@@ -2,8 +2,8 @@
 
 ## Supported versions and reporting
 
-The latest release and `main` are supported. Report vulnerabilities through a
-[private security advisory](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new).
+The latest release and `main` are supported. Report vulnerabilities privately by email at
+[shadowfetchstudio@gmail.com](mailto:shadowfetchstudio@gmail.com).
 Include the affected versions, the impact and steps to reproduce, and leave out
 live credentials. There is no bug bounty program.
 
