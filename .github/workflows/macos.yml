@@ -5,9 +5,9 @@ name: macOS
 on:
   push:
     branches: [main]
-    paths: ['native/**', 'src-tauri/**', 'ui/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/macos.yml']
+    paths: ['native/**', 'src-tauri/**', 'ui/**', 'Cargo.toml', 'Cargo.lock', 'scripts/test-bot-app-accessibility.mjs', '.github/workflows/macos.yml']
   pull_request:
-    paths: ['native/**', 'src-tauri/**', 'ui/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/macos.yml']
+    paths: ['native/**', 'src-tauri/**', 'ui/**', 'Cargo.toml', 'Cargo.lock', 'scripts/test-bot-app-accessibility.mjs', '.github/workflows/macos.yml']
 permissions:
   contents: read
 concurrency:
@@ -34,5 +34,10 @@ jobs:
       - run: npm --prefix ui ci
       - run: npm --prefix ui run build
       - run: cargo +1.95.0 clippy --workspace --all-targets --locked -- -D warnings
-      # Phase 2: engine unit tests pass on macOS; integration tests join later.
       - run: cargo +1.95.0 test -p shadowcode-core --lib --locked
+      - name: Verify Mac bot control, consent and profile persistence
+        run: |
+          node --test scripts/test-bot-app-accessibility.mjs
+          cargo +1.95.0 test -p shadowcode-core --locked --test bots
+          cargo +1.95.0 test -p shadowcode-core --locked --test service_commands bot_
+          cargo +1.95.0 test -p shadowcode-core --locked --test permission_modes app_inspection_card

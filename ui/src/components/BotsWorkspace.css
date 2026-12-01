@@ -356,6 +356,60 @@
   }
 }
 
+/* A narrow stage can sit inside a wide window when the file drawer is open.
+   Older WebKit has no container queries. Reserve room for chat at any stage
+   width and let the details panel float above it on these engines. */
+@supports not (container-type: inline-size) {
+  .bots-workspace,
+  .bots-workspace.details-open {
+    grid-template-columns: clamp(72px, 18%, 245px) minmax(0, 1fr);
+  }
+  .bot-details {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 6;
+    width: min(340px, 85%);
+    box-shadow: var(--shadow-2);
+  }
+  .bots-roster {
+    padding: 8px 4px;
+  }
+  .bot-row,
+  .bots-roster header,
+  .bots-roster footer button {
+    flex-wrap: wrap;
+  }
+  @media (max-width: 760px) {
+    .bots-workspace,
+    .bots-workspace.details-open {
+      grid-template-columns: 72px minmax(0, 1fr);
+    }
+    .bot-list h3,
+    .bots-roster header h2,
+    .bot-row small {
+      display: none;
+    }
+    .bot-row {
+      flex-direction: column;
+      gap: 2px;
+    }
+    .bot-row strong {
+      max-width: 62px;
+      font-size: 10px;
+    }
+    .bots-roster header,
+    .bots-roster footer button {
+      justify-content: center;
+    }
+    .bots-roster footer button {
+      font-size: 10px;
+    }
+    .bot-chat-heading {
+      padding: 8px;
+    }
+  }
+}
+
 .bot-voice-chat {
   background: var(--surface-2);
   padding: 10px 18px;
