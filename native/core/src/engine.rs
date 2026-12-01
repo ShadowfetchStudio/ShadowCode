@@ -3167,7 +3167,7 @@ impl Engine {
                             bail!("Model repeated the same assistant text without making progress; paused to prevent a loop");
                         }
                         if !response.text.is_empty()
-                            && !app_inspection.as_ref().is_some_and(|r| !r.observed)
+                            && app_inspection.as_ref().is_none_or(|r| r.observed)
                         {
                             events.emit("model.delta",json!({"text":response.text,"message_id":message_id,"complete":true}))?;
                         }

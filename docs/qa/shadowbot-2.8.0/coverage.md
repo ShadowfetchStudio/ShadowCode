@@ -2,6 +2,8 @@
 
 Review date December 1, 2026. The first Apple Silicon acceptance build came from `a9de625` and still identified itself as 2.7.1. The candidate merged that work with the supplied theme commit `6387b4f`, which descends from public main `d3d9a74`. At integration commit `0bd6a7c`, both theme stylesheets match the supplied commit byte for byte and the security-contact file matches public main. The release metadata update is `081497a`, the approval and navigation update is `53cc791`, and the WebKit compatibility update is `4d9e28d`.
 
+The [interface inventory](ui-coverage.md) maps the main views and 13 Settings sections to their tests. The [native review](native-coverage.md) covers persistence, model routing, tool approval, remote pairing and release boundaries. [Dependency decisions](dependencies.md) record package versions, compatibility constraints and verification.
+
 | Workflow | Evidence | Qualification |
 |---|---|---|
 | Bot roster, identity and chat | Apple Silicon installed build | Two bots kept separate conversations, model choices and file histories in the same checkout. A custom PNG photo survived conversion to a local JPEG and an app replacement. Qwen3 0.6B read a new project token. Another bot completed an approved file write. A routine returned to its bot conversation. |
