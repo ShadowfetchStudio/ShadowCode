@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { readStore, writeStore } from "../../lib/storage";
 
 const MIN = 320;
@@ -17,7 +17,6 @@ export function PanelResizeHandle() {
       : DEFAULT;
   });
   const [maximum, setMaximum] = useState(900);
-  const drag = useRef<{ x: number; width: number; scale: number } | null>(null);
   const width = Math.min(preferred, maximum);
 
   useEffect(() => {
@@ -60,34 +59,74 @@ export function PanelResizeHandle() {
   };
 
   return (
-    <div
-      ref={ref}
+    <ResizeDivider
+      elementRef={ref}
+      label="Resize workspace panel"
+      controls="drawer-panel"
       className="panel-resizer"
+      minimum={MIN}
+      maximum={maximum}
+      width={width}
+      direction={-1}
+      change={change}
+      reset={() => change(DEFAULT)}
+    />
+  );
+}
+
+export function ResizeDivider({
+  elementRef,
+  label,
+  controls,
+  className,
+  minimum,
+  maximum,
+  width,
+  direction,
+  change,
+  reset,
+}: {
+  elementRef?: RefObject<HTMLDivElement | null>;
+  label: string;
+  controls: string;
+  className: string;
+  minimum: number;
+  maximum: number;
+  width: number;
+  direction: 1 | -1;
+  change: (width: number) => void;
+  reset: () => void;
+}) {
+  const drag = useRef<{ x: number; width: number; scale: number } | null>(null);
+  return (
+    <div
+      ref={elementRef}
+      className={className}
       role="separator"
       tabIndex={0}
-      aria-label="Resize workspace panel"
+      aria-label={label}
       aria-orientation="vertical"
-      aria-controls="drawer-panel"
-      aria-valuemin={MIN}
+      aria-controls={controls}
+      aria-valuemin={minimum}
       aria-valuemax={maximum}
       aria-valuenow={width}
       aria-valuetext={`${width} pixels`}
       title="Drag to resize. Arrow keys adjust width; Enter or double-click resets."
-      onDoubleClick={() => change(DEFAULT)}
+      onDoubleClick={reset}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          change(DEFAULT);
+          reset();
           return;
         }
         const step = event.shiftKey ? 64 : 16;
         const next =
           event.key === "ArrowLeft"
-            ? width + step
+            ? width - direction * step
             : event.key === "ArrowRight"
-              ? width - step
+              ? width + direction * step
               : event.key === "Home"
-                ? MIN
+                ? minimum
                 : event.key === "End"
                   ? maximum
                   : null;
@@ -111,7 +150,8 @@ export function PanelResizeHandle() {
         if (drag.current)
           change(
             drag.current.width +
-              (drag.current.x - event.clientX) / drag.current.scale,
+              (direction * (event.clientX - drag.current.x)) /
+                drag.current.scale,
           );
       }}
       onPointerUp={(event) => {

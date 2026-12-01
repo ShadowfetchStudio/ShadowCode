@@ -1,0 +1,13 @@
+.bot-exchange-messages {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.bot-exchange-messages li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.bot-exchange-messages li > div {
+  white-space: pre-wrap;
+}

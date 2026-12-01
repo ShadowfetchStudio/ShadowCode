@@ -15,6 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { BotTemplate, TeachBot, BotVoice } from "./BotExtras";
+import { BotComputer } from "./BotComputer";
+import { BotPaneHandles } from "./BotPaneHandles";
+import { BotExchangeContext, BotExchangeDialog } from "./BotExchange";
 import { api } from "../api";
 import {
   botsApi,
@@ -209,6 +212,10 @@ export function BotsWorkspace(p: Props) {
   const [retry, setRetry] = useState(0);
   const [extra, setExtra] = useState<"share" | "import" | "teach" | null>(null);
   const [voiceBot, setVoiceBot] = useState("");
+  const [exchange, setExchange] = useState<{
+    bot: string;
+    peer: string;
+  } | null>(null);
   const [showHidden, setShowHidden] = useState(false);
   const [editor, setEditor] = useState<{
     id?: string;
@@ -217,10 +224,12 @@ export function BotsWorkspace(p: Props) {
   } | null>(null);
   const [tab, setTab] = useState<"Activity" | "Library" | null>(null);
   const detailsButton = useRef<HTMLButtonElement>(null);
+  const workspaceElement = useRef<HTMLElement>(null);
   const alive = useRef(true);
   const latest = useRef(p);
   latest.current = p;
   const active = bots.find((b) => b.id === p.sessionId);
+  const peers = bots.filter((b) => b.id !== p.sessionId);
   const canConnectApps =
     active && /Mac/i.test(navigator.platform) && canPickFiles();
   const lastRequest = useRef(p.newRequest);
@@ -303,9 +312,10 @@ export function BotsWorkspace(p: Props) {
     <div className="bots-frame">
       <section
         className={"bots-workspace" + (tab && active ? " details-open" : "")}
+        ref={workspaceElement}
         aria-label="Bots workspace"
       >
-        <aside className="bots-roster">
+        <aside className="bots-roster" id="bots-roster">
           <header>
             <h2>Bots</h2>
             <button
@@ -395,6 +405,10 @@ export function BotsWorkspace(p: Props) {
           </footer>
         </aside>
         <section className="bot-chat">
+          <BotPaneHandles
+            workspace={workspaceElement}
+            detailsOpen={!!(tab && active)}
+          />
           {active ? (
             <>
               <header className="bot-chat-heading">
@@ -447,7 +461,14 @@ export function BotsWorkspace(p: Props) {
                   onSettings={p.onVoice}
                 />
               )}
-              {p.renderChat(active)}
+              <BotExchangeContext.Provider
+                value={{
+                  peers,
+                  open: (peer) => setExchange({ bot: active.id, peer }),
+                }}
+              >
+                {p.renderChat(active)}
+              </BotExchangeContext.Provider>
             </>
           ) : (
             <div className="bot-empty">
@@ -483,7 +504,11 @@ export function BotsWorkspace(p: Props) {
           )}
         </section>
         {active && tab && (
-          <aside className="bot-details" aria-label="Conversation details">
+          <aside
+            className="bot-details"
+            id="bot-details"
+            aria-label="Conversation details"
+          >
             <header>
               <h2>Details</h2>
               <button
@@ -529,12 +554,16 @@ export function BotsWorkspace(p: Props) {
                   onClick={p.onFiles}
                 >
                   <Monitor size={16} />
-                  This computer
+                  Project files on this computer
                   <FolderOpen size={14} />
                 </button>
-                <p className="hint">
-                  {active.profile.apps?.join(", ") || p.workspace}
-                </p>
+                {canConnectApps && (
+                  <BotComputer
+                    key={active.id}
+                    botId={active.id}
+                    apps={active.profile.apps || []}
+                  />
+                )}
                 <button className="bot-detail-link" onClick={p.onPermissions}>
                   Computer permissions
                 </button>
@@ -545,6 +574,19 @@ export function BotsWorkspace(p: Props) {
                   onOpenSession={p.openSession}
                   toast={p.toast}
                 />
+                {peers.length > 0 && (
+                  <>
+                    <h3>Messages between bots</h3>
+                    <button
+                      className="bot-detail-link"
+                      onClick={() =>
+                        setExchange({ bot: active.id, peer: peers[0].id })
+                      }
+                    >
+                      Open exchange
+                    </button>
+                  </>
+                )}
                 <h3>Voice chat</h3>
                 <button
                   className="bot-detail-link"
@@ -591,6 +633,15 @@ export function BotsWorkspace(p: Props) {
               </>
             )}
           </aside>
+        )}
+        {active && exchange?.bot === active.id && (
+          <BotExchangeDialog
+            key={active.id}
+            bot={active}
+            peers={peers}
+            initialPeer={exchange.peer}
+            onClose={() => setExchange(null)}
+          />
         )}
         {extra === "teach" && active && (
           <TeachBot

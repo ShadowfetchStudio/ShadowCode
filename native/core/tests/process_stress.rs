@@ -1,7 +1,19 @@
 #![cfg_attr(not(unix), allow(unused))]
+mod support;
 use shadowcode_core::process::{run, ProcessSpec};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
+
+async fn assert_process_stopped(pid: u32) {
+    // The kernel can report the group leader before every descendant exits.
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while support::running(pid) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Process remained alive after cancellation or timeout");
+}
 
 #[tokio::test]
 async fn output_flood_is_bounded_without_pipe_deadlock() {
@@ -33,24 +45,7 @@ async fn timeout_kills_shell_and_grandchildren() {
     assert!(!result.ok);
     assert!(start.elapsed() < Duration::from_secs(3));
     let pid = std::fs::read_to_string(root.path().join("child.pid")).unwrap();
-    // SIGKILL reaches the entire group, but the kernel need not schedule every
-    // member's exit before wait() returns for the leader. Observe bounded
-    // termination rather than sampling that scheduler race once.
-    let exited = tokio::time::timeout(Duration::from_secs(1), async {
-        loop {
-            let status =
-                std::fs::read_to_string(format!("/proc/{}/status", pid.trim())).unwrap_or_default();
-            if status.is_empty() || status.contains("State:\tZ") || status.contains("State:\tX") {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await;
-    assert!(
-        exited.is_ok(),
-        "Grandchild remained alive after the process-group kill deadline"
-    );
+    assert_process_stopped(pid.trim().parse().unwrap()).await;
     assert!(start.elapsed() < Duration::from_secs(3));
 }
 
@@ -90,28 +85,41 @@ async fn cancellation_stops_active_execution_and_honors_pre_cancel() {
 async fn dropping_execution_does_not_leave_the_process_group_alive() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().to_path_buf();
-    let task = tokio::spawn(run(
-        ProcessSpec::shell(
-            "echo $$ > shell.pid; sleep 60",
-            path.clone(),
-            Duration::from_secs(60),
-        ),
-        CancellationToken::new(),
-        None,
-    ));
-    for _ in 0..100 {
-        if path.join("shell.pid").exists() {
-            break;
+    let timeout = Duration::from_secs(60);
+    #[cfg(unix)]
+    let spec = ProcessSpec::shell("echo $$ > shell.pid; sleep 60", path.clone(), timeout);
+    // Git Bash PIDs use the MSYS process table. Publish a native Windows PID
+    // so the shared process probe observes the child we actually started.
+    #[cfg(windows)]
+    let spec = ProcessSpec {
+        program: "powershell.exe".into(),
+        args: vec![
+            "-NoProfile".into(),
+            "-NonInteractive".into(),
+            "-Command".into(),
+            "[IO.File]::WriteAllText('shell.pid', $PID.ToString()); Start-Sleep 60".into(),
+        ],
+        ..ProcessSpec::shell("", path.clone(), timeout)
+    };
+    let task = tokio::spawn(run(spec, CancellationToken::new(), None));
+    let pid = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(pid) = std::fs::read_to_string(path.join("shell.pid"))
+                .ok()
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|pid| *pid > 0)
+            {
+                break pid;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    let pid = std::fs::read_to_string(path.join("shell.pid")).unwrap();
+    })
+    .await
+    .expect("Child did not publish its PID");
+    assert!(support::running(pid), "Child never became observable");
     task.abort();
     let _ = task.await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let status =
-        std::fs::read_to_string(format!("/proc/{}/status", pid.trim())).unwrap_or_default();
-    assert!(status.is_empty() || status.contains("State:\tZ"));
+    assert_process_stopped(pid).await;
 }
 
 #[cfg(unix)]

@@ -238,6 +238,44 @@ impl Store {
         )
     }
 
+    pub(crate) fn bot_exchange(
+        &self,
+        workspace: &Path,
+        sid: &str,
+        peer: &str,
+        before: i64,
+        limit: usize,
+    ) -> Result<Value> {
+        let mut db = self.lock()?;
+        let tx = db.transaction()?;
+        let participants: i64 = tx.query_row(
+            "SELECT count(*) FROM sessions s JOIN session_meta m
+             ON m.session_id=s.id AND m.key='bot_profile'
+             WHERE s.workspace=? AND s.id IN (?, ?)",
+            params![workspace.to_string_lossy(), sid, peer],
+            |row| row.get(0),
+        )?;
+        ensure!(
+            participants == 2,
+            "Choose two different bots in this project"
+        );
+        let mut messages = query_rows(
+            &tx,
+            "SELECT id, ts, json_extract(payload,'$.from') AS sender_id,
+                    json_extract(payload,'$.sender') AS sender,
+                    json_extract(payload,'$.message') AS message
+             FROM events WHERE type='bot.message' AND id < ?3 AND session_id IN (?1, ?2)
+               AND json_extract(payload,'$.from') = CASE session_id WHEN ?1 THEN ?2 ELSE ?1 END
+             ORDER BY id DESC LIMIT ?4",
+            params![sid, peer, before, limit + 1],
+        )?;
+        tx.commit()?;
+        let has_older = messages.len() > limit;
+        messages.truncate(limit);
+        messages.reverse();
+        Ok(json!({"messages":messages, "has_older":has_older}))
+    }
+
     pub fn bot_files(&self, sid: &str) -> Result<Vec<Value>> {
         self.query("WITH paths(path,ts) AS (
             SELECT f.path,t.created_at FROM file_changes f JOIN tasks t ON t.id=f.task_id WHERE t.session_id=?1

@@ -545,6 +545,7 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
 | `GET` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
 | `POST` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
+| `GET` | `/api/sessions/{id}/bot-exchange?peer={peerId}` | experimental | allowed | [Bots](#bots) |
 | `GET` | `/api/sessions/{id}/bot-files` | experimental | allowed | [Bots](#bots) |
 | `POST` | `/api/sessions/{id}/bot-profile` | experimental | allowed | [Bots](#bots) |
 | `DELETE` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
@@ -641,6 +642,8 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 ## Bots
 
 A project bot owns one session on the host. Creating a bot accepts `workspace`, `profile` and the optional picker ID `target_id`. The profile contains its name, avatar shape and color, optional local photo, label, instructions and roster preferences. The desktop picker accepts PNG or JPEG and stores a centered 160 × 160 JPEG thumbnail in the optional `avatar_image` field. Templates include the thumbnail, and model instructions omit it. A successful create or edit returns the session ID and updated roster. Activating that session uses the existing conversation, model and approval APIs. A routine with `bot_session` uses that conversation and the main checkout. Its default model follows the bot’s selected target.
+
+A bot exchange reads persisted `bot.message` events delivered between two distinct bots in the current project. `GET /api/sessions/{id}/bot-exchange?peer={peerId}` returns `{messages, has_older}`. Each row contains its event ID, timestamp, historical sender name, sender ID and message. A page returns the most recent 40 matching messages in delivery order. Pass `before` with the first event ID to read the previous page. The optional `limit` is bounded to 1–100.
 
 On macOS, `profile.apps` lists the bundle IDs connected to that bot. With the app open, ask the bot to inspect it. Each approved inspection can return the window title and controls, including their paths, roles, labels and available identifiers. A bot can request a press or a text-field fill through the same approval flow. The native `tool.completed` event records whether the operation succeeded.
 

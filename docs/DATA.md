@@ -30,10 +30,11 @@ that every upgrade finds your data. Don't rename them.
   can read it), then upgrades it in one step that either finishes or changes
   nothing. Settings from older versions are read as they are; keys a version
   no longer uses are kept and ignored.
-- **Tested for every release.** The test suite opens a profile written by each
-  published release from 0.28.0 on (`native/core/tests/fixtures/upgrade`) and
-  checks that every conversation, task, job, goal, automation, comparison,
-  unsaved editor draft, usage record, setting and API key is still there.
+- **Migration coverage.** The test suite opens 12 saved profiles from releases
+  between 0.28.0 and 1.0.0, covering database formats 25 through 27. It checks
+  conversations, tasks, jobs, goals, automations, comparisons, editor drafts,
+  usage, settings and placeholder API keys against the fixture records.
+  [Upgrade fixtures](../native/core/tests/fixtures/upgrade)
 - **Going back to an older version.** An older version refuses a database a
   newer version has changed, and says which version to use (the app shows it
   in a message and closes); it changes nothing. To go back, restore a backup

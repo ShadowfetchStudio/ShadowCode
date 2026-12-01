@@ -20,6 +20,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 mod backend;
+mod bot_window;
 mod notices;
 mod web_ui;
 mod window_size;
@@ -493,6 +494,7 @@ fn run() -> Result<()> {
             pick_data_folder,
             pick_local_model,
             pick_bot_app,
+            bot_window::show_bot_app,
             export_session,
             export_diagnostics,
             open_external,

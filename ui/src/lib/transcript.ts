@@ -404,8 +404,30 @@ export function applyEvent(state: Transcript, event: EventRow): Transcript {
   if (event.type === "bot.message") {
     items = [
       ...items,
-      { kind: "note", text: `Message from ${p.sender}: ${p.message}`, taskId },
+      {
+        kind: "note",
+        text: `Message from ${p.sender}: ${p.message}`,
+        taskId,
+        exchangePeer: typeof p.from === "string" ? p.from : undefined,
+      },
     ];
+  }
+  if (
+    event.type === "tool.completed" &&
+    p.tool === "message_bot" &&
+    p.success === true
+  ) {
+    const receipt = objectFields(p.output);
+    if (receipt?.delivered === true && typeof receipt.recipient === "string")
+      items = [
+        ...items,
+        {
+          kind: "note",
+          text: "Handoff delivered.",
+          exchangePeer: receipt.recipient,
+          taskId,
+        },
+      ];
   }
   if (event.type === "agent.warning") {
     items = [

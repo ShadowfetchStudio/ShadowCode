@@ -44,6 +44,14 @@ export type BotProfile = {
 };
 export type Bot = { id: string; profile: BotProfile };
 export type BotFile = { path: string; ts: number };
+export type BotMessage = {
+  id: number;
+  ts: number;
+  sender_id: string;
+  sender: string;
+  message: string;
+};
+export type BotExchangePage = { messages: BotMessage[]; has_older: boolean };
 export const newProfile = (): BotProfile => ({
   name: "",
   label: "",
@@ -73,4 +81,11 @@ export const botsApi = {
     ),
   files: (id: string) =>
     request<{ files: BotFile[] }>(`/api/sessions/${id}/bot-files`),
+  exchange: (id: string, peer: string, before?: number) => {
+    const params = new URLSearchParams({ peer });
+    if (before !== undefined) params.set("before", String(before));
+    return request<BotExchangePage>(
+      `/api/sessions/${id}/bot-exchange?${params}`,
+    );
+  },
 };

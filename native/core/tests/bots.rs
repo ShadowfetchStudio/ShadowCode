@@ -207,3 +207,74 @@ async fn roster_model_mail_routine_and_history_survive_reopening() {
         1
     );
 }
+
+#[tokio::test]
+async fn exchange_reads_only_recorded_handoffs_between_two_current_project_bots(
+) -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let project = root.path().canonical()?;
+    let other = project.join("other-project");
+    std::fs::create_dir(&other)?;
+    let service = Service::open(
+        AppPaths::isolated(&project.join("profile"))?,
+        Some(project.clone()),
+    )?;
+    let store = service.engine.store();
+    let profile =
+        |name: &str| serde_json::from_value(json!({"name":name, "shape":"hex", "color":"Violet"}));
+    let cedar = store.save_bot(None, &project, &profile("Cedar")?, "")?;
+    let rowan = store.save_bot(None, &project, &profile("Rowan")?, "")?;
+    let june = store.save_bot(None, &project, &profile("June")?, "")?;
+    let foreign = store.save_bot(None, &other, &profile("Other")?, "")?;
+    let foreign2 = store.save_bot(None, &other, &profile("Other 2")?, "")?;
+    let ordinary = store.create_session(&project, "", "Ordinary conversation")?;
+    store.message_bot(&cedar, &rowan, "First")?;
+    store.message_bot(&june, &rowan, "Private to another pair")?;
+    store.message_bot(&rowan, &cedar, "Second")?;
+    store.add_event(
+        "user.message",
+        &json!({"from":cedar, "message":"Unrelated prompt"}),
+        Some(&rowan),
+        None,
+    )?;
+    store.message_bot(&cedar, &rowan, "Third")?;
+    let route = |a: &str, b: &str| format!("/api/sessions/{a}/bot-exchange?peer={b}");
+    let newest = call(
+        &service,
+        "GET",
+        &format!("{}&limit=2", route(&cedar, &rowan)),
+        Value::Null,
+    )
+    .await?;
+    assert_eq!(newest["has_older"], true);
+    let rows = newest["messages"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["sender"], "Rowan");
+    assert_eq!(rows[0]["sender_id"], rowan);
+    assert_eq!(rows[0]["message"], "Second");
+    assert_eq!(rows[1]["message"], "Third");
+    let older = call(
+        &service,
+        "GET",
+        &format!("{}&before={}", route(&rowan, &cedar), rows[0]["id"]),
+        Value::Null,
+    )
+    .await?;
+    assert_eq!(older["has_older"], false);
+    assert_eq!(older["messages"].as_array().unwrap().len(), 1);
+    assert_eq!(older["messages"][0]["message"], "First");
+    let empty = call(&service, "GET", &route(&cedar, &june), Value::Null).await?;
+    assert_eq!(empty, json!({"messages":[], "has_older":false}));
+    for path in [
+        route(&cedar, &cedar),
+        route(&cedar, &foreign),
+        route(&foreign, &foreign2),
+        route(&cedar, ordinary["id"].as_str().unwrap()),
+        route(&cedar, "missing"),
+        format!("{}&before=0", route(&cedar, &rowan)),
+        format!("{}&before=invalid", route(&cedar, &rowan)),
+    ] {
+        assert!(call(&service, "GET", &path, Value::Null).await.is_err());
+    }
+    Ok(())
+}

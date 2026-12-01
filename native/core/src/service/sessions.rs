@@ -101,6 +101,23 @@ impl Service {
                 Ok(json!({"id":id,"bots":store.bots(&workspace)?}))
             }
             ("GET", Some("bot-files")) => Ok(json!({"files":store.bot_files(sid)?})),
+            ("GET", Some("bot-exchange")) if parts.len() == 4 => {
+                let before = call
+                    .query
+                    .get("before")
+                    .map(|s| s.parse::<i64>())
+                    .transpose()
+                    .context("Invalid exchange cursor")?
+                    .unwrap_or(i64::MAX);
+                ensure!(before > 0, "Exchange cursor must be positive");
+                store.bot_exchange(
+                    &self.workspace()?,
+                    sid,
+                    call.q("peer"),
+                    before,
+                    call.limit(40, 100),
+                )
+            }
             ("PATCH", None) => {
                 store.rename_session(sid, body.title.as_str())?;
                 Ok(json!({"ok":true}))

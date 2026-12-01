@@ -36,6 +36,7 @@ export type ChatItem = (
   | {
       kind: "note";
       text: string;
+      exchangePeer?: string;
       taskId?: string;
       warning?: boolean;
       /** The plain limit.reached note of this task; a limit.fallback record
