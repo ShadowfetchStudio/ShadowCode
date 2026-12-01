@@ -115,6 +115,8 @@ export function Stage({
   onTryOnModel,
   find: findRequest = 0,
   onCloseFind = () => undefined,
+  botName,
+  botWelcome,
   workspaceBar,
 }: {
   conversation: ReturnType<typeof useConversation>;
@@ -192,6 +194,8 @@ export function Stage({
   find?: number;
   onCloseFind?: () => void;
   workspaceBar?: ReactNode;
+  botWelcome?: ReactNode;
+  botName?: string;
 }) {
   const { transcript, job, busy, connection, history } = conversation;
   const { switching, sessionId, modelChoice, runningChoice } = nav;
@@ -367,6 +371,7 @@ export function Stage({
         onSuggestion={focusWith}
         needsModel={needsModel}
         onChooseModel={() => setPickerOpen(true)}
+        botWelcome={botWelcome}
         modelSetup={modelSetup}
         rows={
           <OpinionContext.Provider value={opinions}>
@@ -437,9 +442,11 @@ export function Stage({
           commands,
           placeholder: queueing
             ? "Add a follow-up to the queue…"
-            : empty
-              ? "Describe what you want to build…"
-              : "Ask for a follow-up change…",
+            : botName
+              ? `Message ${botName}…`
+              : empty
+                ? "Describe what you want to build…"
+                : "Ask for a follow-up change…",
           hint: commandWaiting
             ? "Commands wait until idle"
             : task

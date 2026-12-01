@@ -22,6 +22,8 @@ use std::{
 use tokio_util::sync::CancellationToken;
 
 mod background;
+#[cfg(target_os = "macos")]
+mod bot_app;
 mod intel;
 mod shell;
 
@@ -80,6 +82,9 @@ pub struct ToolExecutor {
     pub approvals: ApprovalHub,
     pub events: TaskEvents,
     pub cancel: CancellationToken,
+    bot: bool,
+    #[cfg(target_os = "macos")]
+    bot_apps: Vec<String>,
     observed: Arc<Mutex<HashMap<String, String>>>,
     plan: Arc<Mutex<Value>>,
     hooks: hooks::Runner,
@@ -127,7 +132,20 @@ impl ToolExecutor {
         let task_env = crate::worktree_tasks::setup::session_env(&events.store, &events.session_id);
         #[cfg(unix)]
         let mcp = crate::mcp::runner::Runner::load(workspace.clone(), config.clone())?;
+        let bot = events
+            .store
+            .session_meta(&events.session_id, "bot_profile")?;
+        #[cfg(target_os = "macos")]
+        let bot_apps = bot
+            .as_ref()
+            .map(|raw| serde_json::from_str::<crate::store::BotProfile>(raw))
+            .transpose()?
+            .map(|p| p.apps)
+            .unwrap_or_default();
         Ok(Self {
+            bot: bot.is_some(),
+            #[cfg(target_os = "macos")]
+            bot_apps,
             workspace,
             config,
             approvals,
@@ -219,6 +237,16 @@ impl ToolExecutor {
     pub fn schemas_for(&self, tier: DescriptionTier) -> Vec<Value> {
         let mut schemas = schemas_tiered(tier);
         schemas.extend(intel_schemas());
+        if self.bot {
+            schemas.push(json!({"type":"function","function":{"name":"message_bot","description":"Send a project bot a short handoff to read on its next turn. Choose its id from the roster.","parameters":{"type":"object","properties":{"recipient":{"type":"string"},"message":{"type":"string"}},"required":["recipient","message"]}}}));
+        }
+        #[cfg(target_os = "macos")]
+        if !self.bot_apps.is_empty()
+            && self.scope.is_none()
+            && self.config.permissions.level != crate::config::PermissionLevel::ReadOnly
+        {
+            schemas.push(bot_app::schema(&self.bot_apps));
+        }
         schemas.extend(self.extensions.schemas().into_iter().map(|mut schema| {
             // Subagent and skill tools follow the same tier as the built-ins.
             if tier == DescriptionTier::Short {
@@ -629,6 +657,20 @@ impl ToolExecutor {
             // models whose runtime reports vision.
             return crate::vision::view_image(&self.workspace, &call.arguments);
         }
+        #[cfg(target_os = "macos")]
+        if call.name == "bot_app" {
+            ensure!(
+                self.scope.is_none(),
+                "App control cannot be restricted to selected project files"
+            );
+            let target = call.arguments["app"]
+                .as_str()
+                .context("Choose a connected app")?;
+            ensure!(
+                self.bot_apps.iter().any(|app| app == target),
+                "Choose an app connected to this bot"
+            );
+        }
         let background_prompt = self.background_prompt(call)?;
         self.preflight_paths(call)?;
         let decision = permissions::check_in(
@@ -687,7 +729,18 @@ impl ToolExecutor {
                         checks.push(section);
                     }
                 }
-                let reason = if call.name == "background_start" {
+                let reason = if call.name == "bot_app" && call.arguments["action"] == "inspect" {
+                    let model = &self.config.model;
+                    let recipient = if crate::config::runs_on_this_computer(model) {
+                        "on this computer"
+                    } else {
+                        "through its configured model provider"
+                    };
+                    format!(
+                        "{reason} The selected model ({}) receives this content {recipient}.",
+                        model.name
+                    )
+                } else if call.name == "background_start" {
                     format!("{reason}\nThis process runs outside ShadowCode's command sandbox. Its file and network access follow your account's permissions and the host's restrictions; command sandbox settings do not apply.")
                 } else {
                     reason
@@ -704,6 +757,18 @@ impl ToolExecutor {
                     arguments: call.arguments.clone(),
                     command: if let Some(prompt) = background_prompt {
                         prompt
+                    } else if call.name == "message_bot" {
+                        format!(
+                            "Send to bot {}\n{}",
+                            call.arguments["recipient"].as_str().unwrap_or(""),
+                            call.arguments["message"].as_str().unwrap_or("")
+                        )
+                    } else if call.name == "bot_app" {
+                        let target = call.arguments["app"].as_str().unwrap_or("");
+                        format!(
+                            "Mac app {target}\n{}",
+                            serde_json::to_string_pretty(&call.arguments)?
+                        )
                     } else if call.name == "mcp_call" {
                         format!(
                             "MCP {} / {}\n{}",
@@ -819,6 +884,36 @@ impl ToolExecutor {
             !self.cancel.is_cancelled(),
             "Task cancelled before executing tool"
         );
+        #[cfg(target_os = "macos")]
+        if call.name == "bot_app" {
+            let profile = self
+                .events
+                .store
+                .session_meta(&self.events.session_id, "bot_profile")?
+                .context("Bot was removed")?;
+            let app = call.arguments["app"]
+                .as_str()
+                .context("Choose a connected app")?;
+            ensure!(
+                serde_json::from_str::<crate::store::BotProfile>(&profile)?
+                    .apps
+                    .iter()
+                    .any(|id| id == app),
+                "The bot's connected apps changed. Start a new turn."
+            );
+            return bot_app::run(app, &call.arguments, self.cancel.clone()).await;
+        }
+        if call.name == "message_bot" {
+            return self.events.store.message_bot(
+                &self.events.session_id,
+                call.arguments["recipient"]
+                    .as_str()
+                    .context("Provide a recipient bot id")?,
+                call.arguments["message"]
+                    .as_str()
+                    .context("Provide a message")?,
+            );
+        }
         if call.name == "spawn_agent" {
             let host = self
                 .extensions

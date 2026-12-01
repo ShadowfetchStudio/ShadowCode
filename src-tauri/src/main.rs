@@ -143,6 +143,44 @@ async fn pick_path(
 }
 
 #[tauri::command]
+async fn pick_bot_app(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("Mac app selection is available on macOS".into())
+    }
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_directory("/Applications")
+            .set_title("Choose an app for this bot")
+            .add_filter("Mac applications", &["app"]);
+        if let Some(window) = app.get_webview_window("main") {
+            picker = picker.set_parent(&window);
+        }
+        let Some(file) = picker.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let bundle = file.into_path().map_err(|e| e.to_string())?;
+        let result = std::process::Command::new("/usr/bin/plutil")
+            .args(["-extract", "CFBundleIdentifier", "raw", "-o", "-", "--"])
+            .arg(bundle.join("Contents/Info.plist"))
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !result.status.success() {
+            return Err("Choose a macOS application bundle".into());
+        }
+        Ok(Some(
+            String::from_utf8_lossy(&result.stdout).trim().to_owned(),
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn export_session(
     app: tauri::AppHandle,
     service: tauri::State<'_, Backend>,
@@ -454,6 +492,7 @@ fn run() -> Result<()> {
             pick_directory,
             pick_data_folder,
             pick_local_model,
+            pick_bot_app,
             export_session,
             export_diagnostics,
             open_external,

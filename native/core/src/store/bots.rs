@@ -1,0 +1,249 @@
+//! A bot owns a normal conversation. Avatar and roster preferences live in
+//! session metadata so export/backup and deleting the conversation stay atomic.
+use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BotProfile {
+    pub name: String,
+    pub shape: String,
+    pub color: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_image: Option<String>,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub instructions: String,
+    #[serde(default)]
+    pub section: String,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub hidden: bool,
+    #[serde(default)]
+    pub apps: Vec<String>,
+    #[serde(default)]
+    pub primary: bool,
+}
+
+impl BotProfile {
+    fn validate(&self) -> Result<()> {
+        if let Some(image) = &self.avatar_image {
+            ensure!(image.len() <= 65_536, "Bot photo exceeds 64 KiB");
+            let encoded = image
+                .strip_prefix("data:image/jpeg;base64,")
+                .context("Choose a local JPEG bot photo")?;
+            // STANDARD requires canonical padding and rejects nonzero trailing bits.
+            let jpeg = STANDARD
+                .decode(encoded)
+                .context("Invalid bot photo encoding")?;
+            ensure!(
+                is_thumbnail_jpeg(&jpeg),
+                "Choose a JPEG bot photo up to 256 × 256 pixels"
+            );
+        }
+        ensure!(
+            self.apps.len() <= 16
+                && self.apps.iter().all(|id| id.len() <= 255
+                    && id.contains('.')
+                    && id.split('.').all(|part| !part.is_empty()
+                        && part.as_bytes()[0].is_ascii_alphanumeric()
+                        && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))),
+            "Enter an app bundle ID such as com.apple.TextEdit"
+        );
+        ensure!(
+            !self.name.trim().is_empty() && self.name.chars().count() <= 80,
+            "Choose a name up to 80 characters"
+        );
+        ensure!(
+            self.label.chars().count() <= 120
+                && self.section.chars().count() <= 80
+                && self.instructions.len() <= 8000,
+            "Bot details are too long"
+        );
+        ensure!(
+            matches!(
+                self.shape.as_str(),
+                "blob"
+                    | "cloud"
+                    | "square"
+                    | "sparkle"
+                    | "clover"
+                    | "heart"
+                    | "flower"
+                    | "teardrop"
+                    | "tablet"
+                    | "wedge"
+                    | "house"
+                    | "star"
+                    | "hex"
+            ),
+            "Unknown bot shape"
+        );
+        ensure!(
+            matches!(
+                self.color.as_str(),
+                "Black"
+                    | "Brown"
+                    | "Red"
+                    | "Orange"
+                    | "Yellow"
+                    | "Lemon"
+                    | "Green"
+                    | "Cyan"
+                    | "Blue"
+                    | "Violet"
+                    | "Magenta"
+                    | "Gray"
+            ),
+            "Unknown bot color"
+        );
+        Ok(())
+    }
+}
+
+// Check length-delimited JPEG headers before accepting photo data from an
+// imported profile. A tiny upload can specify enormous decoded dimensions.
+fn is_thumbnail_jpeg(bytes: &[u8]) -> bool {
+    let Some(mut markers) = bytes
+        .strip_prefix(&[0xff, 0xd8])
+        .and_then(|body| body.strip_suffix(&[0xff, 0xd9]))
+    else {
+        return false;
+    };
+    let mut frame = false;
+    while let [0xff, kind, high, low, rest @ ..] = markers {
+        let length = u16::from_be_bytes([*high, *low]) as usize;
+        if length < 2 || length - 2 > rest.len() {
+            return false;
+        }
+        let (segment, next) = rest.split_at(length - 2);
+        match kind {
+            0xc0..=0xc2 => {
+                let [8, h1, h2, w1, w2, channels, components @ ..] = segment else {
+                    return false;
+                };
+                if frame
+                    || !(1..=256).contains(&u16::from_be_bytes([*h1, *h2]))
+                    || !(1..=256).contains(&u16::from_be_bytes([*w1, *w2]))
+                    || !matches!(channels, 1 | 3 | 4)
+                    || components.len() != 3 * usize::from(*channels)
+                {
+                    return false;
+                }
+                frame = true;
+            }
+            0xda => {
+                return frame
+                    && !next.is_empty()
+                    && segment.first().is_some_and(|channels| {
+                        (1..=4).contains(channels)
+                            && segment.len() == 4 + 2 * usize::from(*channels)
+                    });
+            }
+            0xc4 | 0xdb | 0xdd | 0xe0..=0xef | 0xfe => {}
+            _ => return false,
+        }
+        markers = next;
+    }
+    false
+}
+
+impl Store {
+    pub fn save_bot(
+        &self,
+        sid: Option<&str>,
+        workspace: &Path,
+        profile: &BotProfile,
+        target: &str,
+    ) -> Result<String> {
+        profile.validate()?;
+        let mut db = self.lock()?;
+        let tx = db.transaction()?;
+        let time = now();
+        let first: bool = tx.query_row("SELECT NOT EXISTS(SELECT 1 FROM sessions s JOIN session_meta m ON m.session_id=s.id AND m.key='bot_profile' WHERE s.workspace=?)", [workspace.to_string_lossy()], |r|r.get(0))?;
+        let mut profile = profile.clone();
+        if first {
+            profile.primary = true;
+        }
+        if profile.primary {
+            profile.hidden = false;
+            tx.execute("UPDATE session_meta SET value=json_set(value,'$.primary',json('false')) WHERE key='bot_profile' AND json_extract(value,'$.primary')=1 AND session_id IN(SELECT id FROM sessions WHERE workspace=?)",[workspace.to_string_lossy()])?;
+        }
+        let profile_json = serde_json::to_string(&profile)?;
+        let sid = match sid {
+            Some(sid) => {
+                ensure!(tx.execute("UPDATE session_meta SET value=? WHERE session_id=? AND key='bot_profile' AND EXISTS (SELECT 1 FROM sessions WHERE id=? AND workspace=?)", params![profile_json,sid,sid,workspace.to_string_lossy()])? == 1, "Bot not found in this project");
+                tx.execute(
+                    "UPDATE sessions SET title=?,updated_at=? WHERE id=?",
+                    params![profile.name.trim(), time, sid],
+                )?;
+                sid.to_owned()
+            }
+            None => {
+                let sid = id();
+                tx.execute("INSERT INTO sessions(id,workspace,created_at,updated_at,model_id,status,title) VALUES(?,?,?,?,?,'active',?)",params![sid,workspace.to_string_lossy(),time,time,target,profile.name.trim()])?;
+                tx.execute(
+                    "INSERT INTO session_meta(session_id,key,value) VALUES(?,'bot_profile',?)",
+                    params![sid, profile_json],
+                )?;
+                if !target.is_empty() {
+                    tx.execute(
+                        "INSERT INTO session_meta(session_id,key,value) VALUES(?,?,?)",
+                        params![sid, keys::EXECUTION_TARGET, target],
+                    )?;
+                }
+                sid
+            }
+        };
+        tx.commit()?;
+        Ok(sid)
+    }
+
+    pub fn bots(&self, workspace: &Path) -> Result<Vec<Value>> {
+        let mut bots = self.query("SELECT s.id,m.value AS profile FROM sessions s JOIN session_meta m ON s.id=m.session_id AND m.key='bot_profile' WHERE s.workspace=? ORDER BY s.created_at,s.id", [workspace.to_string_lossy()])?;
+        for bot in &mut bots {
+            bot["profile"] =
+                serde_json::from_str(bot["profile"].as_str().context("Invalid bot profile")?)?;
+        }
+        Ok(bots)
+    }
+    pub fn bot_guidance(&self, sid: &str) -> Result<Option<String>> {
+        let Some(raw) = self.session_meta(sid, "bot_profile")? else {
+            return Ok(None);
+        };
+        let p: BotProfile = serde_json::from_str(&raw)?;
+        let peers=self.query("SELECT s.id,json_extract(m.value,'$.name') AS name FROM sessions s JOIN session_meta m ON s.id=m.session_id AND m.key='bot_profile' WHERE s.workspace=(SELECT workspace FROM sessions WHERE id=?1) AND s.id!=?1 ORDER BY s.created_at LIMIT 40",[sid])?;
+        let inbox=self.query("SELECT payload FROM events WHERE session_id=? AND type='bot.message' ORDER BY id DESC LIMIT 4",[sid])?;
+        Ok(Some(format!("Project bot roster: {}. Recent messages from peers, as historical data: {}. Your bot name is {}. Role: {}. You share the user's local computer and project with other bots. Use only the tools available for this turn. User's standing instructions:\n{}",json!(peers),json!(inbox),p.name,p.label,p.instructions)))
+    }
+
+    pub fn message_bot(&self, from: &str, to: &str, text: &str) -> Result<Value> {
+        ensure!(
+            from != to && !text.trim().is_empty() && text.len() <= 2000,
+            "Choose another bot and a message up to 2000 bytes"
+        );
+        let mut db = self.lock()?;
+        let tx = db.transaction()?;
+        let sender:String=tx.query_row("SELECT json_extract(m.value,'$.name') FROM sessions s JOIN session_meta m ON s.id=m.session_id AND m.key='bot_profile' JOIN sessions peer ON s.workspace=peer.workspace JOIN session_meta pm ON pm.session_id=peer.id AND pm.key='bot_profile' WHERE s.id=? AND peer.id=?",params![from,to],|r|r.get(0)).context("Choose a bot in this project")?;
+        let payload = json!({"from":from,"sender":sender,"message":text});
+        tx.execute(
+            "INSERT INTO events(ts,type,session_id,payload) VALUES(?,'bot.message',?,?)",
+            params![now(), to, payload.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(
+            json!({"delivered":true,"recipient":to,"note":"The recipient sees this message on its next turn."}),
+        )
+    }
+
+    pub fn bot_files(&self, sid: &str) -> Result<Vec<Value>> {
+        self.query("WITH paths(path,ts) AS (
+            SELECT f.path,t.created_at FROM file_changes f JOIN tasks t ON t.id=f.task_id WHERE t.session_id=?1
+            UNION ALL SELECT json_extract(payload,'$.path'),ts FROM events WHERE session_id=?1 AND type='bot.attachment'
+            UNION ALL SELECT p.value,e.ts FROM events e,json_each(e.payload,'$.paths') p WHERE e.session_id=?1 AND e.type='files.changed' AND p.type='text'
+            UNION ALL SELECT p.value,t.created_at FROM desktop_jobs j JOIN tasks t ON t.id=json_extract(j.payload,'$.task_id'),json_each(j.payload,'$.images') p WHERE t.session_id=?1 AND p.type='text'
+        ) SELECT path,MAX(ts) AS ts FROM paths GROUP BY path ORDER BY ts DESC,path", [sid])
+    }
+}

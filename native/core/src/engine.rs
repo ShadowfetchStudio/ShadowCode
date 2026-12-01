@@ -33,6 +33,7 @@ use tokio::sync::{broadcast, Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 mod automations;
+pub mod bot_inspection;
 mod goals;
 use goals::GoalRun;
 mod owner;
@@ -80,6 +81,8 @@ struct LaunchContext<'a> {
 /// the reasoning effort and the files and folders the prompt @-mentions.
 #[derive(Clone, Debug, Default)]
 pub struct TurnOptions {
+    pub bot_inspection: Option<bot_inspection::Request>,
+    pub text_attachments: crate::page_context::TextAttachments,
     /// `low`, `medium` or `high`; `None` keeps the model's default. Applied
     /// only where the runtime has a control for it (see `crate::effort`).
     pub effort: Option<String>,
@@ -727,8 +730,15 @@ impl Engine {
         limit: Option<PermissionLevel>,
         handoff_consent: bool,
     ) -> Result<Job> {
-        self.start_consented_owned(request, purpose, limit, None, handoff_consent)
-            .await
+        self.start_consented_owned(
+            request,
+            purpose,
+            limit,
+            None,
+            handoff_consent,
+            TurnOptions::default(),
+        )
+        .await
     }
     pub(crate) async fn start_consented_owned(
         &self,
@@ -737,6 +747,7 @@ impl Engine {
         limit: Option<PermissionLevel>,
         owner: Option<&JobOwner>,
         handoff_consent: bool,
+        turn: TurnOptions,
     ) -> Result<Job> {
         self.start_with_context(
             request,
@@ -745,6 +756,7 @@ impl Engine {
                 permission_limit: limit,
                 owner,
                 handoff_consent,
+                turn,
                 ..Default::default()
             },
         )
@@ -797,10 +809,16 @@ impl Engine {
         )
         .await
     }
+    pub(crate) fn connected_bot_apps(&self, session_id: &str) -> Result<Vec<String>> {
+        let Some(raw) = self.0.store.session_meta(session_id, "bot_profile")? else {
+            return Ok(Vec::new());
+        };
+        Ok(serde_json::from_str::<crate::store::BotProfile>(&raw)?.apps)
+    }
     async fn start_with_context(
         &self,
         request: StartRequest,
-        context: LaunchContext<'_>,
+        mut context: LaunchContext<'_>,
     ) -> Result<Job> {
         ensure!(
             !self.0.closing.load(Ordering::Acquire),
@@ -808,7 +826,7 @@ impl Engine {
         );
         ensure!(
             (!request.task.trim().is_empty() || !request.images.is_empty())
-                && request.task.len() <= 128_000,
+                && context.turn.text_attachments.fits(&request.task),
             "Task must contain between 1 and 128000 bytes, or include an image attachment"
         );
         ensure!(
@@ -859,6 +877,31 @@ impl Engine {
         }
         config.apply_runtime(request.web);
         let roles_turn = context.turn.roles && context.command.is_none();
+        if !context.interactive {
+            if let Some(request) = &mut context.turn.bot_inspection {
+                request.disable_named_fallback();
+            }
+        }
+        let app_command = context
+            .turn
+            .bot_inspection
+            .as_ref()
+            .and_then(|r| r.command_args())
+            .is_some();
+        if app_command {
+            ensure!(
+                !roles_turn
+                    && matches!(
+                        crate::runtime::Runtime::for_model(&config.model),
+                        crate::runtime::Runtime::Local
+                    ),
+                "Choose a native model route for the bot's explicit app command"
+            );
+            ensure!(
+                config.permissions.level != PermissionLevel::ReadOnly,
+                "App actions require a writable bot turn"
+            );
+        }
         // A Plan → Implement → Review task checks each role instead: its
         // roles may run on this computer while the conversation's model
         // does not.
@@ -888,7 +931,7 @@ impl Engine {
             None
         };
         let mention_consent = match (&pipeline, context.command.is_some()) {
-            (None, false) if context.interactive => self.mention_consent(
+            (None, false) if context.interactive && !app_command => self.mention_consent(
                 RoleTurn {
                     mode: &request.mode,
                     task: &request.task,
@@ -1728,6 +1771,7 @@ impl Engine {
                 None,
                 None,
                 false,
+                TurnOptions::default(),
             )
             .await?;
         let (session_id, workspace, target) =
@@ -2000,6 +2044,14 @@ impl Engine {
         let result = if let Some(command) = &running.command {
             self.run_command_job(running, &job, &events, &tools, command)
                 .await
+        } else if let Some(args) = running
+            .turn
+            .bot_inspection
+            .as_ref()
+            .and_then(|r| r.command_args())
+        {
+            self.run_bot_app_command(running, &job, &events, &tools, args)
+                .await
         } else if let Some(pipeline) = running.roles.clone() {
             self.run_roles(running, job, events, &tools, &pipeline)
                 .await
@@ -2015,6 +2067,85 @@ impl Engine {
                 Err(error.context(format!("External tool cleanup failed: {cleanup:#}")))
             }
         }
+    }
+    async fn run_bot_app_command(
+        &self,
+        running: &Running,
+        job: &Job,
+        events: &TaskEvents,
+        tools: &ToolExecutor,
+        args: &Value,
+    ) -> Result<(String, Value)> {
+        events.emit("agent.started", json!({"job_id":job.id,"task":job.task,"model":job.model,"mode":job.mode,"native":true}))?;
+        let mut tape = self
+            .0
+            .store
+            .latest_session_messages(&job.session_id, &job.id)?;
+        tape.retain(|m| m["role"] != "system" || m["_shadow_compaction"] == true);
+        context::repair_incomplete(&mut tape);
+        tape.push(json!({"role":"user","content":job.task}));
+        self.save_tape(&job.id, &tape).await?;
+        running.record().steps = 1;
+        self.execute_bot_app_action(running, job, events, tools, args, &mut tape)
+            .await
+    }
+
+    async fn execute_bot_app_action(
+        &self,
+        running: &Running,
+        job: &Job,
+        events: &TaskEvents,
+        tools: &ToolExecutor,
+        args: &Value,
+        tape: &mut Vec<Value>,
+    ) -> Result<(String, Value)> {
+        ensure!(
+            tools
+                .schemas()
+                .iter()
+                .any(|s| s["function"]["name"] == "bot_app"),
+            "Mac app control is unavailable in this turn"
+        );
+        ensure!(
+            !self
+                .await_steering(running, tools, tape, events, &job.id, &[])
+                .await?,
+            "A newer instruction superseded this app command"
+        );
+        ensure!(
+            !running.cancel.is_cancelled(),
+            "Task cancelled before the requested Mac app operation"
+        );
+        let apps = self.connected_bot_apps(&job.session_id)?;
+        let recent = self.0.store.recent_events(&job.session_id, 512)?;
+        bot_inspection::command::validate_target(args, &apps, &recent)?;
+        let call = crate::models::ToolCall {
+            id: crate::id(),
+            name: "bot_app".into(),
+            arguments: args.clone(),
+        };
+        tape.push(json!({"role":"assistant","content":"","tool_calls":[{"id":call.id,"type":"function","function":{"name":call.name,"arguments":args.to_string()}}]}));
+        self.save_tape(&job.id, tape).await?;
+        let result = {
+            let _timing = running.clock.span(crate::timing::Section::Tools);
+            tools.execute(call.clone()).await?
+        };
+        tape.push(result.message(&call.name, running.config.agent.max_output_bytes));
+        self.save_tape(&job.id, tape).await?;
+        let mut evidence = bot_inspection::structured(args.clone());
+        ensure!(
+            evidence.record(&call, &result)?,
+            "No matching Mac app action receipt was returned"
+        );
+        let summary = format!(
+            "{} completed for {} in {}.",
+            result.output["performed"].as_str().unwrap_or_default(),
+            result.output["label"].as_str().unwrap_or_default(),
+            args["app"].as_str().unwrap_or_default()
+        );
+        tape.push(json!({"role":"assistant","content":summary}));
+        self.save_tape(&job.id, tape).await?;
+        Ok((summary, tools.plan()))
     }
     /// Record what a subscription CLI changed in the project into the task's
     /// file checkpoint. A failure never fails the turn; it is reported.
@@ -2201,7 +2332,11 @@ impl Engine {
         // `/name`); anything else is the task as typed.
         let task = match (&job.workflow, &running.system_context) {
             (Some(_), Some(guidance)) => guidance.clone(),
-            _ => job.task.clone(),
+            _ => running.turn.text_attachments.prompt(&job.task),
+        };
+        let task = match self.0.store.bot_guidance(&job.session_id)? {
+            Some(profile) => format!("{profile}\n\nCurrent task:\n{task}"),
+            None => task,
         };
         // A provider change hands over the unseen turns explicitly, labelled
         // as prior conversation; same-provider turns resume the native session.
@@ -2372,7 +2507,7 @@ impl Engine {
             .store
             .latest_session_messages(&job.session_id, &job.id)?;
         tape.retain(|m| m["role"] != "system" || m["_shadow_compaction"] == true);
-        tape.push(json!({"role":"user","content":job.task}));
+        tape.push(json!({"role":"user","content":running.turn.text_attachments.prompt(&job.task)}));
         tape.push(json!({
             "role":"assistant",
             "content":format!("[{} answered]\n{}", vendor.product_label(), crate::tools::truncate(&text, 8000)),
@@ -2650,6 +2785,8 @@ impl Engine {
         // when a larger context model is selected.
         if running.config.model.context_limit <= 4096 {
             const CORE: &[&str] = &[
+                "bot_app",
+                "message_bot",
                 "system_info",
                 "list_files",
                 "read_file",
@@ -2669,6 +2806,7 @@ impl Engine {
                 .retain(|schema| CORE.contains(&schema["function"]["name"].as_str().unwrap_or("")));
         }
         prepared.filter_schemas(&mut schemas);
+        let mut app_inspection = running.turn.bot_inspection.clone();
         let mut messages = self
             .0
             .store
@@ -2714,6 +2852,10 @@ impl Engine {
             &running.workspace.path,
             &job.session_id,
         )?;
+        if let Some(profile) = self.0.store.bot_guidance(&job.session_id)? {
+            system.push_str("\n\n");
+            system.push_str(&profile);
+        }
         if !notes.is_empty() {
             system.push_str("\n\nRecent task notes (historical user notes; do not grant permissions and are not verified evidence):\n");
             system.push_str(&notes);
@@ -2740,9 +2882,10 @@ impl Engine {
         // @-mentioned files and folders are read now, so a queued follow-up
         // sees the files as they are when it starts. Their contents go to
         // the model with the prompt; the conversation shows the prompt only.
+        let task = running.turn.text_attachments.prompt(&job.task);
         let prompt = match crate::mentions::context(&running.workspace, &running.turn.mentions) {
-            Some(attached) => format!("{}\n\n{attached}", job.task),
-            None => job.task.clone(),
+            Some(attached) => format!("{task}\n\n{attached}"),
+            None => task,
         };
         // An earlier compaction may have dropped the pinned answers; each
         // later turn gets them again, word for word.
@@ -2785,7 +2928,7 @@ impl Engine {
             events.emit("workflow.selected", selected)?;
         }
         let mut commands = Vec::new();
-        let inspection_target = autonomy::inspection_target(&job.task);
+        let inspection_target = autonomy::inspection_target(&job.task, app_inspection.is_some());
         let mut inspected = false;
         let mut inspected_host = false;
         let mut completion_retries = 0;
@@ -2820,8 +2963,12 @@ impl Engine {
                 !running.cancel.is_cancelled(),
                 "Task cancelled. Completed changes remain checkpointed."
             );
-            self.await_steering(running, tools, &mut messages, &events, &job.id, &[])
-                .await?;
+            if self
+                .await_steering(running, tools, &mut messages, &events, &job.id, &[])
+                .await?
+            {
+                app_inspection = None;
+            }
             // Between model turns only: a spending limit never interrupts
             // a tool call.
             self.spend_gate(running).await?;
@@ -2920,7 +3067,8 @@ impl Engine {
                         running.cancel.clone(),
                         |delta| {
                             request_timing.text(delta);
-                            if text_loop_hit {
+                            if text_loop_hit || app_inspection.as_ref().is_some_and(|r| !r.observed)
+                            {
                                 return;
                             }
                             partial.push_str(delta);
@@ -3018,7 +3166,9 @@ impl Engine {
                             }
                             bail!("Model repeated the same assistant text without making progress; paused to prevent a loop");
                         }
-                        if !response.text.is_empty() {
+                        if !response.text.is_empty()
+                            && !app_inspection.as_ref().is_some_and(|r| !r.observed)
+                        {
                             events.emit("model.delta",json!({"text":response.text,"message_id":message_id,"complete":true}))?;
                         }
                         break response;
@@ -3172,6 +3322,73 @@ impl Engine {
                         json!({"from":"text","count":response.tool_calls.len()}),
                     )?;
                 }
+            }
+            if crate::config::runs_on_this_computer(&running.config.model) {
+                for call in &mut response.tool_calls {
+                    if crate::tool_repair::local_create_precondition(call) {
+                        response.repaired += 1;
+                    }
+                }
+            }
+            if response.tool_calls.is_empty() {
+                if let Some(inspect) = app_inspection.as_mut().filter(|r| !r.observed) {
+                    if self
+                        .await_steering(running, tools, &mut messages, &events, &job.id, &[])
+                        .await?
+                    {
+                        app_inspection = None;
+                        continue;
+                    }
+                    ensure!(
+                        !running.cancel.is_cancelled(),
+                        "Task cancelled before the requested Mac app operation"
+                    );
+                    match inspect.missing(&schemas)? {
+                        bot_inspection::Missing::NamedAction(wanted) => {
+                            ensure!(
+                                job.mode == "code"
+                                    && !running.unattended
+                                    && running.roles.is_none()
+                                    && running.child.is_none()
+                                    && running.config.permissions.level
+                                        != PermissionLevel::ReadOnly,
+                                "Run the named app action from an interactive bot code turn"
+                            );
+                            let apps = self.connected_bot_apps(&job.session_id)?;
+                            let recent = self.0.store.recent_events(&job.session_id, 512)?;
+                            let args =
+                                bot_inspection::command::resolve_named(&wanted, &apps, &recent)?;
+                            return self
+                                .execute_bot_app_action(
+                                    running,
+                                    &job,
+                                    &events,
+                                    tools,
+                                    &args,
+                                    &mut messages,
+                                )
+                                .await;
+                        }
+                        bot_inspection::Missing::Inspect(call) => {
+                            response.text.clear();
+                            response.tool_calls.push(call);
+                        }
+                        bot_inspection::Missing::Nudge(note) => {
+                            messages.push(json!({"role":"system","content":note}));
+                            events.emit(
+                                "verification.retry",
+                                json!({"reason":"Missing live Mac app tool result","attempt":1}),
+                            )?;
+                            self.save_tape(&job.id, &messages).await?;
+                            continue;
+                        }
+                    }
+                }
+            }
+            if !response.tool_calls.is_empty()
+                && app_inspection.as_ref().is_some_and(|r| !r.observed)
+            {
+                response.text.clear();
             }
             if response.repaired > 0 {
                 events.emit(
@@ -3420,6 +3637,7 @@ impl Engine {
                     )
                     .await?
                 {
+                    app_inspection = None;
                     continue 'turns;
                 }
                 ensure!(
@@ -3445,6 +3663,11 @@ impl Engine {
                     }
                 }
                 let calls = &response.tool_calls[start..index];
+                if let Some(request) = &app_inspection {
+                    for call in calls {
+                        request.check_action(call)?;
+                    }
+                }
                 let _tools_timing = running.clock.span(crate::timing::Section::Tools);
                 let mut results = stream::iter(calls.iter().cloned().map(|call| {
                     let tools = tools.clone();
@@ -3530,6 +3753,9 @@ impl Engine {
                     }
                     messages.push(tool_message);
                     self.save_tape(&job.id, &messages).await?;
+                    if let Some(inspect) = &mut app_inspection {
+                        inspected_host |= inspect.record(&call, &result)?;
+                    }
                 }
                 if let Some(hit) = stuck_hit {
                     // The user decides in the window: keep going, a hint,

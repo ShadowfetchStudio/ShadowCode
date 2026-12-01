@@ -4548,7 +4548,11 @@ export function installFakeBackend(options: FakeOptions = {}) {
         kind: "image",
       };
     if (path === "/api/workspace/attach")
-      return { path: `.shadow/attachments/${body.filename}`, kind: "text" };
+      return {
+        path: `.shadow/attachments/${body.filename}`,
+        kind: "text",
+        excerpt: String(body.text).slice(0, 8000),
+      };
     if (path === "/api/doctor")
       return { ok: true, version: "0.33.0-test", checks: [], suggestions: [] };
     // Settings › Rules & skills: a profile, the project's own files, what

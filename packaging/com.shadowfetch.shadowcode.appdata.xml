@@ -29,6 +29,9 @@
     <binary>shadowcode</binary>
   </provides>
   <releases>
+    <release version="2.8.0" date="2026-12-01">
+      <description><p>Create project bots with their own conversations, models and routines on one computer. On macOS, native bots can inspect and operate controls in connected apps with your approval.</p></description>
+    </release>
     <release version="2.7.1" date="2026-11-27">
       <description><p>Improved handling of interrupted assistant replies, phone approval controls, Azure DevOps SSH remotes and desktop installer updates.</p></description>
     </release>

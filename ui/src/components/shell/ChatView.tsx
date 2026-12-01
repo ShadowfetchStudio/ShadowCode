@@ -99,6 +99,7 @@ export function ChatView({
   needsModel,
   onChooseModel,
   modelSetup,
+  botWelcome,
   rows,
   commandCards,
   approvals,
@@ -133,6 +134,7 @@ export function ChatView({
   onChooseModel: () => void;
   /** Shown instead of "Choose a model" (downloads, first model setup). */
   modelSetup?: ReactNode;
+  botWelcome?: ReactNode;
   rows: ReactNode;
   commandCards: CommandResult[];
   approvals: Approval[];
@@ -214,12 +216,19 @@ export function ChatView({
             Opening task…
           </div>
         ) : empty && !history.viewing ? (
-          <WelcomeBanner
-            onSelect={onSuggestion}
-            needsModel={needsModel}
-            onChooseModel={onChooseModel}
-            modelSetup={modelSetup}
-          />
+          botWelcome ? (
+            <>
+              {botWelcome}
+              {needsModel && modelSetup}
+            </>
+          ) : (
+            <WelcomeBanner
+              onSelect={onSuggestion}
+              needsModel={needsModel}
+              onChooseModel={onChooseModel}
+              modelSetup={modelSetup}
+            />
+          )
         ) : (
           <>
             {rows}

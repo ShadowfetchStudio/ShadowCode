@@ -11,6 +11,32 @@ const event = (
 const messages = (items: ReturnType<typeof replay>["items"]) =>
   items.filter((item) => item.kind !== "summary");
 describe("durable transcript", () => {
+  it("shows a failed native tool's error in the transcript and activity, keeping any output", () => {
+    const error = "expected_hash must be the file hash from read_file";
+    const partial = { path: "notes.md", written: false };
+    for (const output of [null, partial]) {
+      const state = replay([
+        event(1, "tool.completed", {
+          tool: "write_file",
+          call_id: "write",
+          success: false,
+          error,
+          output,
+          output_preview: JSON.stringify(output),
+        }),
+      ]);
+      const details = output
+        ? `${error}\n\n${JSON.stringify(output, null, 2)}`
+        : error;
+      expect(state.items[0]).toMatchObject({
+        kind: "tool",
+        ok: false,
+        text: error,
+        fullOutput: details,
+      });
+      expect(state.activity.one.calls[0].output).toBe(details);
+    }
+  });
   it("separates Cursor's earlier permission reason from command output and keeps failures red", () => {
     const output = {
       status: "completed",

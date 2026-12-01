@@ -6,7 +6,32 @@ export type Attachment = {
   name: string;
   kind: "image" | "text";
   preview?: string;
+  excerpt?: string;
 };
+
+/** Excerpts come from completed text uploads. A path in chat is only text. */
+export function attachmentContext(attachments: Attachment[]): string {
+  const blocks: string[] = [];
+  const encoder = new TextEncoder();
+  let remaining = 24_000;
+  let omitted = 0;
+  for (const { name, kind, excerpt } of attachments) {
+    if (kind !== "text" || excerpt === undefined) continue;
+    const block = `File ${JSON.stringify(name)}\n${excerpt || "[Empty file]"}`;
+    const size = encoder.encode(block).length + 2;
+    if (size > remaining) {
+      omitted++;
+    } else {
+      remaining -= size;
+      blocks.push(block);
+    }
+  }
+  if (omitted)
+    blocks.push(
+      `[Skipped ${omitted} file(s) at the attachment context limit.]`,
+    );
+  return blocks.join("\n\n");
+}
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;

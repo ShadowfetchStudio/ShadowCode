@@ -8,7 +8,7 @@ import {
 import { compareBlocked } from "../lib/compare";
 import { sameWorkspacePath } from "../lib/trust";
 import { isReady, type PickerTarget } from "../lib/picker";
-import type { Attachment } from "../lib/attachments";
+import { attachmentContext, type Attachment } from "../lib/attachments";
 import type { ToastKind } from "./useToasts";
 
 /** The open conversation is one lane of a comparison. */
@@ -151,9 +151,11 @@ export function useCompare(ctx: CompareContext) {
       (texts.length ? `\n\nAttached paths: ${texts.join(", ")}` : "")
     ).trim();
     // Throws into the dialog, which shows the engine's reason inline.
+    const attachmentText = attachmentContext(ctx.attachments);
     const record = await api.startCompare({
       workspace: ctx.workspace || undefined,
       task: text,
+      ...(attachmentText ? { attachment_context: attachmentText } : {}),
       models: chosen,
       web: ctx.web,
     });

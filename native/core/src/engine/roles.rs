@@ -445,7 +445,7 @@ impl Engine {
         let mut progress = Progress::new(pipeline, implements);
         progress.emit(&events)?;
         let prior = self.roles_prior(&job)?;
-        let request = job.task.clone();
+        let request = running.turn.text_attachments.prompt(&job.task);
         let mut results: Vec<StageResult> = Vec::new();
         let mut plan: Option<(String, String)> = None;
         for stage in &pipeline.stages {
@@ -663,7 +663,7 @@ impl Engine {
             .store
             .latest_session_messages(&job.session_id, &job.id)?;
         tape.retain(|m| m["role"] != "system" || m["_shadow_compaction"] == true);
-        tape.push(json!({"role":"user","content":job.task}));
+        tape.push(json!({"role":"user","content":request}));
         tape.push(json!({
             "role":"assistant",
             "content":format!("[{}]\n{}", pipeline.label(), crate::tools::truncate(&summary, 8000)),

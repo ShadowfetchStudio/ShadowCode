@@ -16,6 +16,7 @@ struct ExecBody {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct FileBody {
+    session_id: Text,
     workspace: Text,
     name: Text,
     content: Text,
@@ -27,6 +28,30 @@ struct FileBody {
     draft: Text,
     base_hash: Text,
     expected_revision: Text,
+}
+
+/// Build the model-visible text from the exact upload, before it can change on disk.
+fn attachment_excerpt(name: &str, text: &str) -> Result<String> {
+    ensure!(
+        text.len() <= 1_000_000,
+        "Text attachments must be smaller than 1 MB"
+    );
+    ensure!(
+        !text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\x0c')),
+        "This attachment contains binary data"
+    );
+    if crate::redaction::is_secret_path(name) {
+        return Ok("[Credential file contents withheld.]".into());
+    }
+    let redacted = crate::redaction::redact_text(text).text;
+    let excerpt = crate::tools::truncate(&redacted, 8_000);
+    if excerpt.len() == redacted.len() {
+        Ok(redacted)
+    } else {
+        Ok(format!("{excerpt}\n[Attachment excerpt truncated.]"))
+    }
 }
 
 impl Service {
@@ -355,12 +380,19 @@ impl Service {
                     "Invalid attachment name"
                 );
                 let path = format!(".shadow/attachments/{}-{name}", crate::id());
-                self.attachment_workspace()?.write(
-                    &path,
-                    body.text.as_str().as_bytes(),
-                    Some("missing"),
-                )?;
-                Ok(json!({"path":path,"kind":"text"}))
+                let ws = self.attachment_workspace()?;
+                let owner = self.bot_attachment_owner(&ws, body.session_id.as_str())?;
+                let excerpt = attachment_excerpt(name, body.text.as_str())?;
+                ws.write(&path, body.text.as_str().as_bytes(), Some("missing"))?;
+                if let Some(sid) = owner {
+                    self.engine.store().add_event(
+                        "bot.attachment",
+                        &json!({"path":path}),
+                        Some(sid),
+                        None,
+                    )?;
+                }
+                Ok(json!({"path":path,"kind":"text","excerpt":excerpt}))
             }
             ("POST", "/api/workspace/attach-image") => {
                 let name = Path::new(body.filename.as_str())
@@ -369,7 +401,16 @@ impl Service {
                     .context("Invalid image filename")?;
                 let bytes = crate::vision::decode_data_base64(body.data_base64.as_str())?;
                 let ws = self.attachment_workspace()?;
+                let owner = self.bot_attachment_owner(&ws, body.session_id.as_str())?;
                 let stored = crate::vision::store_attachment(&ws, name, &bytes)?;
+                if let Some(sid) = owner {
+                    self.engine.store().add_event(
+                        "bot.attachment",
+                        &json!({"path":stored.path}),
+                        Some(sid),
+                        None,
+                    )?;
+                }
                 Ok(
                     json!({"path":stored.path,"mime":stored.mime,"bytes":stored.bytes,"kind":"image"}),
                 )
@@ -377,6 +418,28 @@ impl Service {
             _ => Err(call.unavailable()),
         }
     }
+    fn bot_attachment_owner<'a>(
+        &self,
+        workspace: &Workspace,
+        id: &'a str,
+    ) -> Result<Option<&'a str>> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let store = self.engine.store();
+        let session = store
+            .session(id)?
+            .context("Conversation no longer exists")?;
+        ensure!(
+            session["workspace"].as_str() == workspace.path.to_str(),
+            "Project changed before attachment was saved"
+        );
+        Ok(store
+            .session_meta(id, "bot_profile")?
+            .is_some()
+            .then_some(id))
+    }
+
     /// POST /api/workspace/exec: the terminal Run button. The exact command
     /// was supplied by the user; agent commands use ApprovalHub instead.
     async fn exec(&self, call: &Call) -> Result<Value> {

@@ -38,6 +38,8 @@ export default defineConfig({
     strictPort: true,
   },
   build: {
+    // Monterey 12.0 can ship WebKit 15. Keep the other Vite 7 baseline targets.
+    target: ["safari15", "chrome107", "edge107", "firefox104"],
     outDir: "dist",
     rollupOptions: {
       output: {

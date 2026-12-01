@@ -67,6 +67,7 @@ impl Store {
         draft.validate()?;
         let time = now();
         let automation = Automation {
+            bot_session: draft.bot_session.clone(),
             id: id(),
             workspace: workspace.to_owned(),
             name: draft.name.trim().to_owned(),
@@ -81,16 +82,23 @@ impl Store {
             created_at: time,
             updated_at: time,
         };
-        let count: i64 = self.lock()?.query_row(
+        let mut db = self.lock()?;
+        let tx = db.transaction()?;
+        if let Some(bot) = &automation.bot_session {
+            let valid: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM sessions s JOIN session_meta m ON m.session_id=s.id WHERE s.id=? AND s.workspace=? AND m.key='bot_profile')",params![bot,workspace.to_string_lossy()], |r|r.get(0))?;
+            ensure!(valid, "Choose a bot in this project");
+        }
+        let count: i64 = tx.query_row(
             "SELECT COUNT(*) FROM automations WHERE workspace=?",
             [workspace.to_string_lossy()],
             |r| r.get(0),
         )?;
         ensure!(count < 50, "A project can have at most 50 automations");
-        self.execute(
+        tx.execute(
             "INSERT INTO automations(id,workspace,name,payload,paused,next_run_at,created_at,updated_at) VALUES(?,?,?,?,0,?,?,?)",
             params![automation.id, workspace.to_string_lossy(), automation.name, serde_json::to_string(&automation)?, next_run_at, time, time],
         )?;
+        tx.commit()?;
         Ok(automation)
     }
     pub fn automation(&self, id: &str) -> Result<Automation> {
@@ -132,6 +140,11 @@ impl Store {
     ) -> Result<Automation> {
         draft.validate()?;
         let mut automation = self.automation(id)?;
+        ensure!(
+            automation.bot_session.is_none()
+                || draft.options.checkout == crate::automations::Checkout::Main,
+            "Bot routines run in their project folder"
+        );
         automation.name = draft.name.trim().to_owned();
         automation.prompt = draft.prompt.clone();
         automation.model = draft.model.trim().to_owned();

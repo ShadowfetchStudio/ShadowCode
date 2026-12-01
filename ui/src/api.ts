@@ -574,6 +574,7 @@ export type CheckJobRequest = {
 
 export type StartJobRequest = {
   task: string;
+  attachment_context?: string;
   workspace?: string;
   session_id?: string;
   model?: string;
@@ -1396,6 +1397,7 @@ export type CompareScore = {
 export type StartCompareRequest = {
   workspace?: string;
   task: string;
+  attachment_context?: string;
   models: string[];
   mode?: "code" | "plan" | "ask";
   web?: boolean;
@@ -2663,16 +2665,25 @@ export const api = {
       content,
       expected_hash: expectedHash,
     }),
-  attach: (filename: string, text: string) =>
-    send<{ path: string; kind?: string }>("/api/workspace/attach", "POST", {
-      filename,
-      text,
-    }),
-  attachImage: (filename: string, data_base64: string) =>
+  attach: (filename: string, text: string, botSession?: string) =>
+    send<{ path: string; kind?: string; excerpt?: string }>(
+      "/api/workspace/attach",
+      "POST",
+      {
+        filename,
+        text,
+        ...(botSession ? { session_id: botSession } : {}),
+      },
+    ),
+  attachImage: (filename: string, data_base64: string, botSession?: string) =>
     send<{ path: string; mime: string; bytes: number; kind: string }>(
       "/api/workspace/attach-image",
       "POST",
-      { filename, data_base64 },
+      {
+        filename,
+        data_base64,
+        ...(botSession ? { session_id: botSession } : {}),
+      },
     ),
   branchSession: (sessionId: string, title = "") =>
     send<{ id: string; parent_id: string }>(

@@ -441,6 +441,14 @@ impl Engine {
             "Trust this project before its automations can run"
         );
         let target = match automation.model.trim() {
+            "" if automation.bot_session.is_some() => Some(
+                store
+                    .session_meta(
+                        automation.bot_session.as_deref().unwrap_or_default(),
+                        keys::EXECUTION_TARGET,
+                    )?
+                    .context("Choose a model for this bot before running its routine")?,
+            ),
             "" => store.native_meta(&keys::execution_target(&workspace))?,
             id => Some(id.to_owned()),
         };
@@ -699,24 +707,32 @@ impl Engine {
             run.id.clone(),
             target.map(str::to_owned),
         );
-        let sid = store
-            .run(move |s| {
-                let session = s.create_session(&folder_owned, &label, &title)?;
-                let sid = session["id"]
-                    .as_str()
-                    .context("Session ID missing")?
-                    .to_owned();
-                s.set_session_meta(&sid, keys::AUTOMATION_ID, &automation_id)?;
-                s.set_session_meta(&sid, keys::AUTOMATION_RUN, &run_id)?;
-                if let Some(target) = &target_owned {
-                    s.set_session_meta(&sid, keys::EXECUTION_TARGET, target)?;
-                }
-                if in_worktree {
-                    s.set_session_meta(&sid, keys::AUTOMATION_WORKTREE, "1")?;
-                }
-                Ok(sid)
-            })
-            .await?;
+        let sid = if let Some(bot) = &automation.bot_session {
+            ensure!(
+                store.session_meta(bot, "bot_profile")?.is_some(),
+                "This bot was removed"
+            );
+            bot.clone()
+        } else {
+            store
+                .run(move |s| {
+                    let session = s.create_session(&folder_owned, &label, &title)?;
+                    let sid = session["id"]
+                        .as_str()
+                        .context("Session ID missing")?
+                        .to_owned();
+                    s.set_session_meta(&sid, keys::AUTOMATION_ID, &automation_id)?;
+                    s.set_session_meta(&sid, keys::AUTOMATION_RUN, &run_id)?;
+                    if let Some(target) = &target_owned {
+                        s.set_session_meta(&sid, keys::EXECUTION_TARGET, target)?;
+                    }
+                    if in_worktree {
+                        s.set_session_meta(&sid, keys::AUTOMATION_WORKTREE, "1")?;
+                    }
+                    Ok(sid)
+                })
+                .await?
+        };
         run.session_id = Some(sid.clone());
         self.save_run(run.clone()).await?;
         let limit = match automation.options.permission {

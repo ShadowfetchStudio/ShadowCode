@@ -36,7 +36,9 @@ const nowSeconds = () => Date.now() / 1000;
 export function AutomationsPanel({
   toast,
   onOpenSession,
+  botId,
 }: {
+  botId?: string;
   toast: Toast;
   onOpenSession: (id: string) => void;
 }) {
@@ -57,7 +59,11 @@ export function AutomationsPanel({
   const load = useCallback(async () => {
     try {
       const list = await automationsApi.list();
-      setRows(list.automations);
+      setRows(
+        botId
+          ? list.automations.filter((a) => a.bot_session === botId)
+          : list.automations,
+      );
       setScheduler(list.scheduler);
       setError("");
       setNow(nowSeconds());
@@ -65,7 +71,7 @@ export function AutomationsPanel({
       setError(String(e));
       setRows((current) => current ?? []);
     }
-  }, []);
+  }, [botId]);
   const running = Boolean(rows?.some((a) => a.running_run));
   useEffect(() => {
     void load();
@@ -126,15 +132,24 @@ export function AutomationsPanel({
     <div className="automations">
       <div className="row">
         <p className="hint grow">
-          Prompts that run on a schedule while ShadowCode is open, each in its
-          own conversation.
+          {botId
+            ? "Scheduled tasks run in this bot’s conversation while ShadowCode is open."
+            : "Prompts that run on a schedule while ShadowCode is open."}
         </p>
         <button
           type="button"
           className="mini primary-mini"
-          onClick={() => setEditing({ id: "", draft: defaultDraft(repo) })}
+          onClick={() =>
+            setEditing({
+              id: "",
+              draft: {
+                ...defaultDraft(botId ? false : repo),
+                ...(botId ? { bot_session: botId } : {}),
+              },
+            })
+          }
         >
-          New automation
+          {botId ? "New routine" : "New automation"}
         </button>
       </div>
       {!scheduler && (
@@ -156,7 +171,7 @@ export function AutomationsPanel({
       )}
       {rows?.length === 0 && !error && (
         <Empty
-          title="No automations yet"
+          title={botId ? "No routines yet" : "No automations yet"}
           body="For example: every weekday at 9:00, review yesterday's commits and list anything risky."
         />
       )}
@@ -425,7 +440,9 @@ export function AutomationEditor({
             value={draft.model}
             onChange={(e) => set("model", e.target.value)}
           >
-            <option value="">The project's model</option>
+            <option value="">
+              {draft.bot_session ? "This bot’s model" : "The project's model"}
+            </option>
             {draft.model && !targets.some((t) => t.id === draft.model) && (
               <option value={draft.model}>{draft.model}</option>
             )}
@@ -538,6 +555,7 @@ export function AutomationEditor({
           <input
             type="radio"
             name="checkout"
+            disabled={Boolean(draft.bot_session)}
             checked={draft.options.checkout === "worktree"}
             onChange={() => option("checkout", "worktree")}
           />{" "}

@@ -12,6 +12,8 @@ use std::{
 
 mod automations;
 mod background;
+mod bots;
+pub use bots::BotProfile;
 mod editor_drafts;
 mod goals;
 pub mod keys;
@@ -1046,6 +1048,11 @@ impl Store {
             ensure!(
                 active == 0,
                 "Stop the running task before deleting this session"
+            );
+            let routines: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM automations WHERE json_extract(payload,'$.bot_session')=?)",[session],|r|r.get(0))?;
+            ensure!(
+                !routines,
+                "Remove this bot’s routines before deleting its conversation"
             );
             let index = keys::subagent_index(session);
             let ids: Vec<String> = tx

@@ -28,6 +28,300 @@ async fn call(service: &Service, method: &str, path: &str, body: Value) -> anyho
         })
         .await
 }
+
+#[tokio::test]
+async fn text_attachment_excerpt_follows_the_upload_into_the_ask_task() {
+    let (root, service) = setup(true);
+    let upload = |name: &str, text: &str| {
+        call(
+            &service,
+            "POST",
+            "/api/workspace/attach",
+            json!({"filename":name, "text":text}),
+        )
+    };
+    let original = "blue kettle\n@explore is a word in this document.";
+    let saved = upload("release smoke.txt", original).await.unwrap();
+    assert_eq!(saved["excerpt"], original);
+    let path = saved["path"].as_str().unwrap();
+    fs::write(
+        root.path().join("project").join(path),
+        "replacement on disk",
+    )
+    .unwrap();
+    let question = format!("What does the file say?\n\nAttached paths: {path}");
+    let missing = call(
+        &service,
+        "POST",
+        "/api/jobs",
+        json!({"task":" ", "attachment_context":"blue kettle"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(missing.to_string().contains("Task must contain"));
+    let missing = call(
+        &service,
+        "POST",
+        "/api/compare",
+        json!({"models":["a", "b"], "attachment_context":"blue kettle"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(missing.to_string().contains("Task must contain"));
+    let job = call(
+        &service,
+        "POST",
+        "/api/jobs",
+        json!({
+            "task":question,"purpose":"reviewer", "attachment_context":saved["excerpt"]
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(job["task"], question);
+    let id = job["id"].as_str().unwrap();
+    tokio::time::timeout(Duration::from_secs(30), service.engine.wait(id))
+        .await
+        .unwrap()
+        .unwrap();
+    let messages = service.engine.store().messages(id).unwrap();
+    let prompt = messages.iter().rev().find(|m| m["role"] == "user").unwrap()["content"]
+        .as_str()
+        .unwrap();
+    assert!(prompt.ends_with(original) && !prompt.contains("replacement on disk"));
+    assert!(!messages.iter().any(|m| m["tool_calls"]
+        .as_array()
+        .is_some_and(|calls| calls.iter().any(|c| c["function"]["name"] == "spawn_agent"))));
+    assert!(upload("binary.txt", "not\0text").await.is_err());
+    assert!(upload("huge.txt", &"m".repeat(1_000_001)).await.is_err());
+    let secret = upload(".env", "password=hidden").await.unwrap();
+    assert!(!secret["excerpt"].as_str().unwrap().contains("hidden"));
+    let clipped = upload("long.txt", &"海".repeat(4000)).await.unwrap();
+    let excerpt = clipped["excerpt"].as_str().unwrap();
+    assert!(excerpt.starts_with('海') && excerpt.ends_with("[Attachment excerpt truncated.]"));
+    assert!(excerpt.len() < 8_100);
+    assert!(call(
+        &service,
+        "POST",
+        "/api/jobs",
+        json!({"task":"x", "attachment_context":"y".repeat(24_577)})
+    )
+    .await
+    .is_err());
+    service.engine.shutdown().await.unwrap();
+}
+#[cfg(target_os = "macos")]
+fn record_bot_inspection(store: &Store, sid: &str, app: &str, control: Value) {
+    for (kind, data) in [
+        ("agent.started", json!({"native":true})),
+        (
+            "tool.started",
+            json!({"tool":"bot_app","call_id":"initial","arguments":{"app":app,"action":"inspect"}}),
+        ),
+        (
+            "approval.resolved",
+            json!({"tool":"bot_app","call_id":"initial","approved":true}),
+        ),
+        (
+            "tool.completed",
+            json!({"tool":"bot_app","call_id":"initial","success":true,"output":{"window":"Example","controls":[control]}}),
+        ),
+    ] {
+        store
+            .add_event(kind, &data, Some(sid), Some("inspection"))
+            .unwrap();
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn bot_inspection_suppresses_unsupported_replies_on_denial_cancel_or_disconnection() {
+    let server = support::server(|_, _| (
+        json!({"choices":[{"message":{"role":"assistant","content":"I inspected Calculator and found a made-up button."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":10,"total_tokens":20}}),
+        Duration::ZERO
+    )).await;
+    for outcome in ["deny", "cancel", "disconnect", "deny_named_press"] {
+        let (root, service) = setup(true);
+        Config::patch(
+            service.engine.paths(),
+            json!({"model":{"endpoint":server.endpoint}}),
+        )
+        .unwrap();
+        let store = service.engine.store();
+        let workspace = root.path().join("project").canonical().unwrap();
+        let mut profile: shadowcode_core::store::BotProfile = serde_json::from_value(json!({
+            "name":"Window test","shape":"blob","color":"Blue","apps":["com.apple.calculator"]
+        }))
+        .unwrap();
+        let sid = store.save_bot(None, &workspace, &profile, "").unwrap();
+        let app = "com.apple.calculator";
+        let (task, expected) = if outcome == "deny_named_press" {
+            let control =
+                json!({"path":[2],"role":"AXButton","label":"Mode","identifier":"modeSelector"});
+            record_bot_inspection(&store, &sid, app, control);
+            (
+                "Press the modeSelector button in Calculator",
+                json!({"app":app,"action":"press","window":"Example","path":[2],"role":"AXButton","label":"Mode","identifier":"modeSelector"}),
+            )
+        } else {
+            (
+                "Use the bot_app tool now. Set action to inspect and app to com.apple.calculator. Return the window title that the tool gives you.",
+                json!({"action":"inspect","app":app}),
+            )
+        };
+        let job = call(
+            &service,
+            "POST",
+            "/api/jobs",
+            json!({"task":task,"session_id":sid}),
+        )
+        .await
+        .unwrap();
+        let id = job["id"].as_str().unwrap();
+        let hub = service.engine.approvals();
+        let approval = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                if let Some(item) = hub.list(Some(&sid)).pop() {
+                    break item;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the real Mac app approval must be pending");
+        assert_eq!(approval.tool, "bot_app");
+        assert_eq!(approval.arguments, expected);
+        match outcome {
+            "cancel" => {
+                service.engine.cancel(id).await.unwrap();
+            }
+            "disconnect" => {
+                profile.apps.clear();
+                store
+                    .save_bot(Some(&sid), &workspace, &profile, "")
+                    .unwrap();
+                hub.decide(&approval.id, &sid, true).unwrap();
+            }
+            _ => {
+                hub.decide(&approval.id, &sid, false).unwrap();
+            }
+        }
+        let done = tokio::time::timeout(Duration::from_secs(5), service.engine.wait(id))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(
+            matches!(done.status.as_str(), "failed" | "cancelled"),
+            "{outcome}: {}",
+            done.status
+        );
+        assert!(!done.summary.contains("made-up button"), "{}", done.summary);
+        let events: Vec<_> = store
+            .recent_events(&sid, 100)
+            .unwrap()
+            .into_iter()
+            .filter(|event| event["task_id"] == job["task_id"])
+            .collect();
+        let count = |kind: &str| events.iter().filter(|event| event["type"] == kind).count();
+        assert_eq!(
+            count("model.request_metadata"),
+            if outcome == "deny_named_press" { 2 } else { 1 }
+        );
+        assert_eq!(count("approval.requested"), 1);
+        assert_eq!(count("tool.started"), 1);
+        assert_eq!(count("agent.started"), 1);
+        assert!(!events.iter().any(|e| matches!(
+            e["type"].as_str(),
+            Some("model.delta" | "model.stream")
+        ) && e["payload"].to_string().contains("made-up button")));
+        assert!(!events
+            .iter()
+            .any(|e| e["type"] == "tool.completed" && e["payload"]["success"] == true));
+        service.engine.shutdown().await.unwrap();
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn explicit_bot_app_command_uses_one_approval_and_no_model_request() {
+    // The selected model endpoint is unreachable. The explicit command uses
+    // the native executor, and denying its card must never touch a real app.
+    let (root, service) = setup(true);
+    let store = service.engine.store();
+    let app = "org.example.Connected";
+    let profile = serde_json::from_value(json!({
+        "name":"Actions", "shape":"blob", "color":"Blue", "apps":[app]
+    }))
+    .unwrap();
+    let workspace = root.path().join("project").canonical().unwrap();
+    let sid = store.save_bot(None, &workspace, &profile, "").unwrap();
+    let control = json!({"path":[2], "role":"AXButton", "label":"Mode"});
+    let args = json!({"action":"press","app":app,"window":"Example","path":[2],"role":"AXButton","label":"Mode"});
+    let body = json!({"session_id":sid, "queue":true, "task":format!("call bot_app {args}")});
+    assert!(call(&service, "POST", "/api/jobs", body.clone())
+        .await
+        .is_err());
+    record_bot_inspection(&store, &sid, app, control);
+    let mut vendor = body.clone();
+    vendor["model"] = json!("cli:codex");
+    let rejected = call(&service, "POST", "/api/jobs", vendor)
+        .await
+        .unwrap_err();
+    assert!(
+        rejected.to_string().contains("native model route"),
+        "{rejected:#}"
+    );
+    let job = call(&service, "POST", "/api/jobs", body.clone())
+        .await
+        .unwrap();
+    let hub = service.engine.approvals();
+    let card = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            if let Some(card) = hub.list(Some(&sid)).pop() {
+                break card;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("pending approval for the exact user command");
+    assert_eq!(card.tool, "bot_app");
+    assert_eq!(card.arguments, args);
+    hub.decide(&card.id, &sid, false).unwrap();
+    let done = tokio::time::timeout(
+        Duration::from_secs(5),
+        service.engine.wait(job["id"].as_str().unwrap()),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(done.status, "failed");
+    let events = store.recent_events(&sid, 100).unwrap();
+    let task_events: Vec<_> = events
+        .iter()
+        .filter(|e| e["task_id"] == job["task_id"])
+        .collect();
+    assert_eq!(
+        task_events
+            .iter()
+            .filter(|e| e["type"] == "tool.started")
+            .count(),
+        1
+    );
+    assert!(task_events
+        .iter()
+        .any(|e| e["type"] == "approval.resolved" && e["payload"]["approved"] == false));
+    assert!(task_events
+        .iter()
+        .any(|e| e["type"] == "tool.completed" && e["payload"]["success"] == false));
+    assert!(!task_events
+        .iter()
+        .any(|e| e["type"] == "model.request_metadata"));
+    // A new press needs a fresh inspection even when the old press was denied.
+    assert!(call(&service, "POST", "/api/jobs", body).await.is_err());
+    service.engine.shutdown().await.unwrap();
+}
+
 fn git(project: &Path, args: &[&str]) -> String {
     let result = Command::new("git")
         .args([

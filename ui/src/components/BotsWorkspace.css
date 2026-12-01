@@ -1,0 +1,378 @@
+.bots-frame {
+  grid-area: stage;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+}
+.bots-workspace {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(158px, 18%, 245px) minmax(0, 1fr);
+  position: relative;
+  background: var(--canvas);
+  overflow: hidden;
+}
+.bots-workspace.details-open {
+  grid-template-columns: clamp(158px, 18%, 245px) minmax(0, 1fr) clamp(
+      240px,
+      25%,
+      360px
+    );
+}
+.bots-roster,
+.bot-details {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 12px;
+  background: var(--sidebar);
+}
+.bots-roster {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.bots-roster header,
+.bot-details header,
+.bot-chat-heading,
+.bot-dialog header,
+.bot-dialog footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bots-workspace h2,
+.bot-dialog h2 {
+  font-size: 17px;
+  margin: 0;
+}
+.bots-workspace h3,
+.bot-dialog legend {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-2);
+}
+.bot-list {
+  flex: 1;
+  overflow: auto;
+}
+.bot-list h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+}
+.bot-row,
+.bot-person,
+.bot-detail-link,
+.bots-roster footer button,
+.bot-file button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+}
+.bot-row,
+.bot-detail-link,
+.bots-roster footer button {
+  width: 100%;
+  padding: 8px;
+  border-radius: 9px;
+}
+.bot-row:hover,
+.bot-detail-link:hover,
+.bots-roster footer button:hover {
+  background: var(--hover);
+}
+.bot-row[aria-current] {
+  background: var(--accent-soft);
+}
+.bot-row > span:last-child,
+.bot-person > span:last-child {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.bot-row strong,
+.bot-row small,
+.bot-person strong,
+.bot-person small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bot-row small,
+.bot-person small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.bot-avatar {
+  display: inline-grid;
+  position: relative;
+  place-items: center;
+  flex-shrink: 0;
+}
+.bot-photo {
+  border-radius: 50%;
+  object-fit: cover;
+}
+.bot-photo-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.bot-avatar i {
+  position: absolute;
+  width: 8%;
+  height: 12%;
+  background: #282331;
+  border-radius: 50%;
+  left: 39%;
+  top: 45%;
+}
+.bot-avatar i:last-child {
+  left: 55%;
+}
+.bot-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.bot-chat-heading {
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.bot-chat > .stage {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.bot-empty,
+.bot-welcome {
+  display: grid;
+  gap: 10px;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  padding: 25px;
+}
+.bot-empty {
+  flex: 1;
+}
+.bot-empty p,
+.bot-welcome p {
+  color: var(--muted);
+  margin: 0 0 10px;
+}
+.bot-details {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+.bot-details-avatar {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.bot-details nav,
+.bot-filters {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bot-details nav button,
+.bot-filters button {
+  background: transparent;
+  border: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+}
+.bot-details nav button[aria-pressed="true"],
+.bot-filters button[aria-pressed="true"],
+.bot-file button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.bot-details nav {
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.bot-details .hint,
+.bot-detail-link {
+  overflow-wrap: anywhere;
+}
+.bot-details .automations .row {
+  flex-wrap: wrap;
+}
+.bot-library > input,
+.bot-dialog input:not([type="checkbox"]),
+.bot-dialog textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--surface);
+}
+.bot-library > input {
+  margin: 12px 0 6px;
+}
+.bot-filters select {
+  max-width: 88px;
+  margin-left: auto;
+  font-size: 11px;
+}
+.bot-file {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding: 8px 0;
+}
+.bot-file button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bot-file svg {
+  flex-shrink: 0;
+}
+.bot-dialog {
+  width: min(430px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 22px;
+}
+.bot-dialog label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.bot-dialog label.check {
+  display: flex;
+}
+.bot-dialog fieldset {
+  padding: 0;
+  border: 0;
+  margin: 14px 0;
+}
+.bot-dialog legend {
+  margin: 0 0 6px;
+}
+.bot-dialog footer {
+  margin-top: 16px;
+}
+.bot-portrait {
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  padding: 14px;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.bot-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.bot-swatches button {
+  width: 27px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  padding: 0;
+}
+.bot-swatches button[aria-pressed="true"] {
+  background: var(--surface-2);
+  outline: 2px solid var(--accent);
+}
+.bot-swatches i:not(.bot-avatar i) {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.bot-dialog summary {
+  cursor: pointer;
+  margin: 12px 0;
+}
+@container (max-width: 950px) {
+  .bot-details {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 6;
+    width: min(340px, 85%);
+    box-shadow: var(--shadow-2);
+  }
+  .bots-workspace.details-open > .bot-chat {
+    grid-column: 2/-1;
+  }
+}
+@container (max-width: 640px) {
+  .bots-roster {
+    padding: 8px 4px;
+  }
+  .bot-list h3,
+  .bots-roster header h2,
+  .bot-row small {
+    display: none;
+  }
+  .bot-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .bot-row strong {
+    max-width: 62px;
+    font-size: 10px;
+  }
+  .bots-roster footer button {
+    justify-content: center;
+    flex-wrap: wrap;
+    font-size: 10px;
+  }
+  .bots-roster header {
+    justify-content: center;
+  }
+  .bot-chat-heading {
+    padding: 8px;
+  }
+  .bots-roster {
+    width: 72px;
+  }
+  .bots-workspace,
+  .bots-workspace.details-open {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+}
+
+.bot-voice-chat {
+  background: var(--surface-2);
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.bot-voice-chat header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bot-voice-chat select {
+  max-width: 150px;
+}
+.bot-voice-chat .bot-detail-link {
+  width: auto;
+}

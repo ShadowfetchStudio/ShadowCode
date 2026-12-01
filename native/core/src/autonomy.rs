@@ -680,7 +680,7 @@ pub(crate) enum InspectionTarget {
 /// Keep the existing anchored inspection requirement, while distinguishing
 /// explicit host questions from project inspection. Tool choice cannot weaken
 /// the request; project/path cues take precedence over a host noun.
-pub(crate) fn inspection_target(task: &str) -> Option<InspectionTarget> {
+pub(crate) fn inspection_target(task: &str, connected_app: bool) -> Option<InspectionTarget> {
     use std::sync::LazyLock;
     static REQUEST: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r"(?i)^(?:please\s+)?(?:read|inspect|open)\b").unwrap());
@@ -695,7 +695,7 @@ pub(crate) fn inspection_target(task: &str) -> Option<InspectionTarget> {
     });
     let task = task.trim();
     REQUEST.is_match(task).then(|| {
-        if HOST.is_match(task) && !PROJECT.is_match(task) {
+        if (connected_app || HOST.is_match(task)) && !PROJECT.is_match(task) {
             InspectionTarget::Host
         } else {
             InspectionTarget::Workspace
@@ -1338,7 +1338,7 @@ mod tests {
             "Inspect my computer running Linux 6.8 and connected displays.",
             "Please inspect the operating system.",
         ] {
-            assert_eq!(inspection_target(task), Some(Host), "{task}");
+            assert_eq!(inspection_target(task, false), Some(Host), "{task}");
         }
         for task in [
             "Inspect my computer OS and project files.",
@@ -1348,12 +1348,20 @@ mod tests {
             "Inspect the project database billing.db",
             "Read whichever file contains the current value",
         ] {
-            assert_eq!(inspection_target(task), Some(Workspace), "{task}");
+            assert_eq!(inspection_target(task, false), Some(Workspace), "{task}");
         }
-        assert_eq!(inspection_target("How many screens do I have?"), None);
+        assert_eq!(inspection_target("Inspect Calculator", true), Some(Host));
+        assert_eq!(
+            inspection_target("Inspect Calculator and compare the project files", true),
+            Some(Workspace)
+        );
+        assert_eq!(
+            inspection_target("How many screens do I have?", false),
+            None
+        );
         // This narrow change does not add arbitrary later-clause parsing.
         assert_eq!(
-            inspection_target("Fix helpers.py. Inspect the files."),
+            inspection_target("Fix helpers.py. Inspect the files.", false),
             None
         );
     }

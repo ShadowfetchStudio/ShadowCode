@@ -11,6 +11,9 @@ import {
 import { flushSync } from "react-dom";
 import { api, type CommandResult, type DownloadModel, type Job } from "./api";
 import { Drawer, type DrawerTab } from "./components/Drawer";
+import { BotsWorkspace } from "./components/BotsWorkspace";
+import { BotAvatar } from "./components/BotProfileDialog";
+import type { Bot } from "./lib/bots";
 import { Sidebar } from "./components/Sidebar";
 import { Onboarding } from "./components/Onboarding";
 import type { PermissionMode } from "./components/ComposerControls";
@@ -69,7 +72,7 @@ import { useRoles } from "./hooks/useRoles";
 import { WorktreeBar } from "./components/WorktreeBar";
 import { ConsentDialog } from "./components/ConsentDialog";
 import { useConversationOpinions } from "./hooks/useConversationOpinions";
-import { isLocal, vendorKey, type PickerTarget } from "./lib/picker";
+import { isReady, isLocal, vendorKey, type PickerTarget } from "./lib/picker";
 import { limitsFrom, resolveFallback } from "./lib/allowance";
 import {
   draftKey,
@@ -133,6 +136,9 @@ export default function App() {
   const layout = useWorkspaceLayout();
   const compactWorkspace = layout.compact;
   const [diffPath, setDiffPath] = useState("");
+  const [botsOpen, setBotsOpen] = useState(false);
+  const [newBotRequest, setNewBotRequest] = useState(0);
+  const beforeBots = useRef("");
   const [missionOpen, setMissionOpen] = useState(false);
   const fileTargetSeq = useRef(0);
   const [fileTarget, setFileTarget] = useState<{
@@ -370,6 +376,8 @@ export default function App() {
     selectedTarget,
   );
   const files = useAttachments({
+    selection: nav.selection,
+    botSession: botsOpen ? sessionId : undefined,
     locked: composerLocked,
     vision: canAttachImages,
     modelName: selectedTarget?.name,
@@ -578,7 +586,7 @@ export default function App() {
     setRunningChoice: nav.setRunningChoice,
     pin: scroll.pin,
     extras,
-    roles: roles.pipeline,
+    roles: !botsOpen && roles.pipeline,
     gitRepo: git.repo,
     inWorktree: Boolean(worktree.task),
   });
@@ -602,10 +610,15 @@ export default function App() {
     project: () => setOverlay("project"),
     "quick-open": () => setOverlay("quick-open"),
     mission: () => {
+      setBotsOpen(false);
       compare.setView("chat");
       setMissionOpen((v) => !v);
     },
     new: () => {
+      if (botsOpen) {
+        setNewBotRequest((n) => n + 1);
+        return;
+      }
       setMissionOpen(false);
       void nav.newSession();
     },
@@ -643,7 +656,7 @@ export default function App() {
       sessionId,
       workspace,
       target: selectedTarget,
-      roles: roles.pipeline,
+      roles: !botsOpen && roles.pipeline,
       busy: busy || submitting,
       queueing,
       openSession: nav.openSession,
@@ -761,6 +774,7 @@ export default function App() {
   const view = compare.view;
   /** Choosing a conversation in the sidebar or the command palette. */
   const openConversation = (id: string) => {
+    setBotsOpen(false);
     setMissionOpen(false);
     compare.setView("chat");
     void nav.openSession(id);
@@ -782,6 +796,7 @@ export default function App() {
     .find((item) => item.kind === "summary")?.taskId;
   const palette = paletteItems({
     newTask: () => {
+      setBotsOpen(false);
       setMissionOpen(false);
       void nav.newSession();
     },
@@ -789,6 +804,7 @@ export default function App() {
     openProject: () => setOverlay("project"),
     quickOpen: () => setOverlay("quick-open"),
     mission: () => {
+      setBotsOpen(false);
       compare.setView("chat");
       setMissionOpen((v) => !v);
     },
@@ -812,9 +828,170 @@ export default function App() {
     find: () => setFind((n) => n + 1),
   });
 
+  const renderChat = (bot?: Bot) => (
+    <Stage
+      botName={bot?.profile.name}
+      botWelcome={
+        bot && (
+          <div className="bot-welcome">
+            <BotAvatar size={60} profile={bot.profile} />
+            <h2>{bot.profile.name}</h2>
+            <p>{bot.profile.label || "Give this bot its first task."}</p>
+          </div>
+        )
+      }
+      workspaceBar={
+        !bot && (
+          <WorkspaceContextBar
+            workspace={workspace}
+            branch={git.branch}
+            runCheck={{
+              workspace,
+              sessionId,
+              disabled: composerLocked || queueing,
+              onRun: runCheck,
+            }}
+            latestTask={latestTask}
+            reviewing={Boolean(review.target)}
+            onReview={(id) => reviewChanges(undefined, id)}
+            onConversation={review.close}
+            onRuns={() => setPanel("background")}
+          />
+        )
+      }
+      conversation={conversation}
+      compare={compare}
+      scroll={scroll}
+      controls={controls}
+      nav={nav}
+      files={files}
+      actions={actions}
+      allowance={allowance}
+      allowanceOpen={overlay === "allowance"}
+      onAllowance={() => {
+        allowanceReturn.current = false;
+        setOverlay("allowance");
+        void allowance.reload();
+      }}
+      health={health}
+      status={status}
+      cfg={cfg}
+      workspace={workspace}
+      gitBranch={git.branch}
+      shutdown={shutdown}
+      sessions={sessions}
+      targets={pickerTargets}
+      pickerLoaded={picker.loaded}
+      onRefreshModels={() => picker.reload(true)}
+      onModelDownloaded={adoptDownload}
+      pickerOpen={pickerOpen}
+      setPickerOpen={(open: boolean) => {
+        if (!open) setTryOn(null);
+        setPickerOpen(open);
+      }}
+      tryOn={tryOn}
+      onTryOnModel={(id: string) => {
+        const pending = tryOn;
+        setTryOn(null);
+        if (pending) void actions.tryOnModel(id, pending);
+      }}
+      find={find}
+      onCloseFind={closeFind}
+      selectedTarget={selectedTarget}
+      queuedJobs={queuedJobs}
+      queuedTaskIds={queuedTaskIds}
+      fallback={fallback}
+      rowActions={rowActions}
+      opinions={secondOpinions.context}
+      onDecide={onDecide}
+      commandCards={commandCards}
+      approvals={approvals}
+      task={task}
+      setTask={setTask}
+      promptRef={promptRef}
+      commands={commands}
+      submitting={submitting}
+      queueing={queueing}
+      commandWaiting={commandWaiting}
+      webEnabled={webEnabled}
+      setWebEnabled={setWebEnabled}
+      openSettings={openSettings}
+      openSetup={openSetup}
+      setPanel={setPanel}
+      reviewChanges={reviewChanges}
+      refresh={refresh}
+      setPermissionMode={(mode) => void setPermissionMode(mode)}
+      toast={toast}
+      issueOffer={issueOffer}
+      extras={extras}
+      roles={bot ? undefined : roles}
+      missionPanel={
+        missionOpen ? (
+          <Suspense fallback={<p role="status">Opening Mission Control…</p>}>
+            <MissionControl
+              key={workspace}
+              workspace={workspace}
+              sessions={sessions}
+              jobs={jobs}
+              approvals={approvals}
+              waitingSessions={feed.waiting}
+              onOpenSession={openConversation}
+              onNewTask={() => {
+                setMissionOpen(false);
+                void nav.newSession();
+              }}
+              onDecide={onDecide}
+              onCancelJob={async (jobId) => {
+                await api.cancelJob(jobId);
+                await refresh();
+              }}
+              onOpenPanel={(tab) => {
+                setMissionOpen(false);
+                setPanel(tab);
+              }}
+              onClose={() => setMissionOpen(false)}
+              toast={toast}
+            />
+          </Suspense>
+        ) : undefined
+      }
+      reviewPanel={
+        review.target ? (
+          <Suspense fallback={<p role="status">Opening review…</p>}>
+            <ReviewView
+              key={review.target.taskId}
+              taskId={review.target.taskId}
+              initialPath={review.target.path}
+              busy={busy}
+              onClose={review.close}
+              toast={toast}
+              refresh={refreshAfterFiles}
+              onAskAgent={(prompt) => {
+                setTask(prompt);
+                review.close();
+                promptRef.current?.focus();
+              }}
+              memory={memory.memory}
+              onMemory={memory.update}
+              targets={pickerTargets}
+            />
+          </Suspense>
+        ) : undefined
+      }
+      worktreeBar={
+        worktree.task && (
+          <WorktreeBar
+            task={worktree.task}
+            acting={worktree.acting}
+            onAct={(action) => void worktree.act(action)}
+          />
+        )
+      }
+    />
+  );
   return (
     <div
-      className={`app ${layout.classes} ${sidebar ? "with-sidebar" : ""} ${panel ? "drawer-open" : ""} ${panel === "preview" ? "drawer-preview" : ""} ${dockOpen ? "terminal-docked" : ""}`}
+      className={`app ${layout.classes} ${sidebar && !botsOpen ? "with-sidebar" : ""} ${panel ? "drawer-open" : ""} ${panel === "preview" ? "drawer-preview" : ""} ${dockOpen ? "terminal-docked" : ""}`}
       onFocusCapture={(event) => {
         const target = event.target as HTMLElement;
         if (
@@ -840,7 +1017,7 @@ export default function App() {
           document.activeElement as HTMLElement | null;
       }}
     >
-      {sidebar && (
+      {sidebar && !botsOpen && (
         <Sidebar
           sessions={sessions}
           projects={listedProjects}
@@ -860,7 +1037,23 @@ export default function App() {
         />
       )}
       <TopBar
-        sidebar={sidebar && !(compactWorkspace && panel)}
+        bots={botsOpen}
+        onBots={() => {
+          if (composerLocked) return;
+          if (botsOpen) {
+            setBotsOpen(false);
+            if (beforeBots.current && beforeBots.current !== sessionId)
+              void nav.openSession(beforeBots.current);
+          } else {
+            beforeBots.current = sessionId;
+            setMissionOpen(false);
+            review.close();
+            compare.setView("chat");
+            setPanel(null);
+            setBotsOpen(true);
+          }
+        }}
+        sidebar={botsOpen || (sidebar && !(compactWorkspace && panel))}
         onShowSidebar={() => {
           if (compactWorkspace) setPanel(null);
           setSidebar(true);
@@ -870,12 +1063,14 @@ export default function App() {
         title={currentSession?.title || compare.laneOf?.title || "New task"}
         comparing={view === "compare"}
         onComparisons={() => {
+          setBotsOpen(false);
           setMissionOpen(false);
           if (view === "compare") compare.setView("chat");
           else compare.openList();
         }}
         mission={missionOpen && view !== "compare"}
         onMission={() => {
+          setBotsOpen(false);
           compare.setView("chat");
           setMissionOpen((v) => !v);
         }}
@@ -888,153 +1083,64 @@ export default function App() {
         terminalVisible={dockOpen || panel === "terminal"}
         onPanel={(next) => setPanel(panel === next ? null : next)}
       />
-      <Stage
-        workspaceBar={
-          <WorkspaceContextBar
-            workspace={workspace}
-            branch={git.branch}
-            runCheck={{
-              workspace,
-              sessionId,
-              disabled: composerLocked || queueing,
-              onRun: runCheck,
-            }}
-            latestTask={latestTask}
-            reviewing={Boolean(review.target)}
-            onReview={(id) => reviewChanges(undefined, id)}
-            onConversation={review.close}
-            onRuns={() => setPanel("background")}
-          />
-        }
-        conversation={conversation}
-        compare={compare}
-        scroll={scroll}
-        controls={controls}
-        nav={nav}
-        files={files}
-        actions={actions}
-        allowance={allowance}
-        allowanceOpen={overlay === "allowance"}
-        onAllowance={() => {
-          allowanceReturn.current = false;
-          setOverlay("allowance");
-          void allowance.reload();
-        }}
-        health={health}
-        status={status}
-        cfg={cfg}
-        workspace={workspace}
-        gitBranch={git.branch}
-        shutdown={shutdown}
-        sessions={sessions}
-        targets={pickerTargets}
-        pickerLoaded={picker.loaded}
-        onRefreshModels={() => picker.reload(true)}
-        onModelDownloaded={adoptDownload}
-        pickerOpen={pickerOpen}
-        setPickerOpen={(open: boolean) => {
-          if (!open) setTryOn(null);
-          setPickerOpen(open);
-        }}
-        tryOn={tryOn}
-        onTryOnModel={(id: string) => {
-          const pending = tryOn;
-          setTryOn(null);
-          if (pending) void actions.tryOnModel(id, pending);
-        }}
-        find={find}
-        onCloseFind={closeFind}
-        selectedTarget={selectedTarget}
-        queuedJobs={queuedJobs}
-        queuedTaskIds={queuedTaskIds}
-        fallback={fallback}
-        rowActions={rowActions}
-        opinions={secondOpinions.context}
-        onDecide={onDecide}
-        commandCards={commandCards}
-        approvals={approvals}
-        task={task}
-        setTask={setTask}
-        promptRef={promptRef}
-        commands={commands}
-        submitting={submitting}
-        queueing={queueing}
-        commandWaiting={commandWaiting}
-        webEnabled={webEnabled}
-        setWebEnabled={setWebEnabled}
-        openSettings={openSettings}
-        openSetup={openSetup}
-        setPanel={setPanel}
-        reviewChanges={reviewChanges}
-        refresh={refresh}
-        setPermissionMode={(mode) => void setPermissionMode(mode)}
-        toast={toast}
-        issueOffer={issueOffer}
-        extras={extras}
-        roles={roles}
-        missionPanel={
-          missionOpen ? (
-            <Suspense fallback={<p role="status">Opening Mission Control…</p>}>
-              <MissionControl
-                key={workspace}
-                workspace={workspace}
-                sessions={sessions}
-                jobs={jobs}
-                approvals={approvals}
-                waitingSessions={feed.waiting}
-                onOpenSession={openConversation}
-                onNewTask={() => {
-                  setMissionOpen(false);
-                  void nav.newSession();
-                }}
-                onDecide={onDecide}
-                onCancelJob={async (jobId) => {
-                  await api.cancelJob(jobId);
-                  await refresh();
-                }}
-                onOpenPanel={(tab) => {
-                  setMissionOpen(false);
-                  setPanel(tab);
-                }}
-                onClose={() => setMissionOpen(false)}
-                toast={toast}
-              />
-            </Suspense>
-          ) : undefined
-        }
-        reviewPanel={
-          review.target ? (
-            <Suspense fallback={<p role="status">Opening review…</p>}>
-              <ReviewView
-                key={review.target.taskId}
-                taskId={review.target.taskId}
-                initialPath={review.target.path}
-                busy={busy}
-                onClose={review.close}
-                toast={toast}
-                refresh={refreshAfterFiles}
-                onAskAgent={(prompt) => {
-                  setTask(prompt);
-                  review.close();
-                  promptRef.current?.focus();
-                }}
-                memory={memory.memory}
-                onMemory={memory.update}
-                targets={pickerTargets}
-              />
-            </Suspense>
-          ) : undefined
-        }
-        worktreeBar={
-          worktree.task && (
-            <WorktreeBar
-              task={worktree.task}
-              acting={worktree.acting}
-              onAct={(action) => void worktree.act(action)}
-            />
-          )
-        }
-      />
+      {botsOpen ? (
+        <BotsWorkspace
+          key={`bots:${workspace}`}
+          workspace={workspace}
+          sessionId={sessionId}
+          model={modelChoice}
+          modelName={selectedTarget?.name}
+          locked={composerLocked}
+          reply={
+            job?.status === "completed" && job.summary
+              ? { id: job.id, text: job.summary }
+              : null
+          }
+          onVoice={() => openSettings("voice")}
+          voiceBlocked={
+            composerLocked || !selectedTarget || !isReady(selectedTarget)
+          }
+          onVoiceTurn={async (id, text) => {
+            if (
+              nav.selectedRef.current !== id ||
+              composerLocked ||
+              submittingRef.current ||
+              !selectedTarget ||
+              !isReady(selectedTarget)
+            )
+              throw Error("Choose a ready model and try again.");
+            await actions.startTask(
+              {
+                workspace,
+                session_id: id,
+                model: selectedTarget.id,
+                task: text,
+                images: [],
+                purpose: "coder",
+                web: webAllowed && webEnabled,
+                queue: queueing,
+              },
+              null,
+            );
+          }}
+          onPermissions={() => openSettings("permissions")}
+          newRequest={newBotRequest}
+          jobRevision={job?.id + ":" + job?.status}
+          badges={conversationBadges.badges}
+          openSession={nav.openSession}
+          onDeleteCurrent={async () => {
+            await nav.newSession({ force: true });
+          }}
+          onConnect={() => openSettings("advanced", { advanced: "mcp" })}
+          onSkills={() => openSettings("advanced", { advanced: "skills" })}
+          onFiles={() => setPanel("files")}
+          onFile={openFileFromQuickOpen}
+          toast={toast}
+          renderChat={renderChat}
+        />
+      ) : (
+        renderChat()
+      )}
       {secondOpinions.consent && (
         <ConsentDialog
           request={secondOpinions.consent.request}
@@ -1045,6 +1151,7 @@ export default function App() {
       )}
       {panel && (
         <Drawer
+          key={`drawer:${workspace}`}
           terminalDocked={terminalDocked}
           onRequestTerminalFocus={requestTerminalFocus}
           onTerminalReady={terminalReady}
@@ -1054,7 +1161,6 @@ export default function App() {
             setPanel("files");
             focusDockedTerminal();
           }}
-          key={workspace}
           tab={panel}
           onTab={setPanel}
           onClose={() => setPanel(null)}
@@ -1084,7 +1190,9 @@ export default function App() {
           }}
           onQuickOpen={() => setOverlay("quick-open")}
           fileTarget={fileTarget?.workspace === workspace ? fileTarget : null}
-          onFileTargetHandled={(seq) => setFileTarget((current) => current?.seq === seq ? null : current)}
+          onFileTargetHandled={(seq) =>
+            setFileTarget((current) => (current?.seq === seq ? null : current))
+          }
           onOpenProject={(path) => void nav.pickProject(path)}
           memory={memory.memory}
           onMemory={memory.update}

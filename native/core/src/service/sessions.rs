@@ -9,6 +9,7 @@ use crate::store::keys;
 #[serde(default)]
 struct SessionBody {
     workspace: Text,
+    profile: Option<crate::store::BotProfile>,
     title: Text,
     target_id: Text,
     label: Text,
@@ -29,6 +30,24 @@ impl Service {
         let store = self.engine.store();
         let body: SessionBody = call.body()?;
         match (call.method.as_str(), call.path.as_str()) {
+            ("GET", "/api/sessions/bots") => {
+                return Ok(json!({"bots":store.bots(&self.workspace()?)?}));
+            }
+            ("POST", "/api/sessions/bots") => {
+                let workspace = self.workspace()?;
+                ensure!(
+                    workspace.to_str() == Some(body.workspace.as_str()),
+                    "Project changed. Open Bots again."
+                );
+                let profile = body.profile.context("Bot profile required")?;
+                let target = body.target_id.as_str();
+                if !target.is_empty() {
+                    let cfg = Config::load(self.engine.paths(), Some(&workspace))?;
+                    self.resolve_model(target, &cfg.model)?;
+                }
+                let id = store.save_bot(None, &workspace, &profile, target)?;
+                return Ok(json!({"id":id,"bots":store.bots(&workspace)?}));
+            }
             ("GET", "/api/resolve") => {
                 return Ok(json!({"id":store.resolve_id(call.q("kind"),call.q("prefix"))?}))
             }
@@ -75,6 +94,13 @@ impl Service {
                     self.session(sid, call.q("view") == "window")
                 }
             }
+            ("POST", Some("bot-profile")) => {
+                let profile = body.profile.context("Bot profile required")?;
+                let workspace = self.workspace()?;
+                let id = store.save_bot(Some(sid), &workspace, &profile, "")?;
+                Ok(json!({"id":id,"bots":store.bots(&workspace)?}))
+            }
+            ("GET", Some("bot-files")) => Ok(json!({"files":store.bot_files(sid)?})),
             ("PATCH", None) => {
                 store.rename_session(sid, body.title.as_str())?;
                 Ok(json!({"ok":true}))

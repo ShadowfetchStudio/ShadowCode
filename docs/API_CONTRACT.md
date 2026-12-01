@@ -543,6 +543,10 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/secrets/move` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
 | `POST` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
+| `GET` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
+| `POST` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
+| `GET` | `/api/sessions/{id}/bot-files` | experimental | allowed | [Bots](#bots) |
+| `POST` | `/api/sessions/{id}/bot-profile` | experimental | allowed | [Bots](#bots) |
 | `DELETE` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
 | `GET` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
 | `PATCH` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
@@ -633,6 +637,18 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/worktrees/review-repair` | stable | allowed | [Worktrees](#worktrees) |
 | `POST` | `/api/worktrees/review-return` | stable | allowed | [Worktrees](#worktrees) |
 <!-- api-routes:end -->
+
+## Bots
+
+A project bot owns one session on the host. Creating a bot accepts `workspace`, `profile` and the optional picker ID `target_id`. The profile contains its name, avatar shape and color, optional local photo, label, instructions and roster preferences. The desktop picker accepts PNG or JPEG and stores a centered 160 × 160 JPEG thumbnail in the optional `avatar_image` field. Templates include the thumbnail, and model instructions omit it. A successful create or edit returns the session ID and updated roster. Activating that session uses the existing conversation, model and approval APIs. A routine with `bot_session` uses that conversation and the main checkout. Its default model follows the bot’s selected target.
+
+On macOS, `profile.apps` lists the bundle IDs connected to that bot. With the app open, ask the bot to inspect it. Each approved inspection can return the window title and controls, including their paths, roles, labels and available identifiers. A bot can request a press or a text-field fill through the same approval flow. The native `tool.completed` event records whether the operation succeeded.
+
+After inspecting Calculator, you can ask “Press the Seven button in Calculator.” The selected model gets the first attempt. If it supplies no tool call after a retry, an interactive native code turn can resolve one exact control name or identifier from that bot’s last approved inspection within ten minutes. A new action still needs approval. If two controls match, choose a unique identifier.
+
+For a precise action, send `call bot_app` followed by one JSON object as the entire chat message. Copy the app, window, path, role, label and any identifier from the latest successful inspection. Set `action` to `press`, or use `fill` and supply `text` for an editable field. Inspect again after an action to obtain the current controls.
+
+Locally rebuilt, ad-hoc-signed copies have a different code signature when the executable changes. If the installed copy reports macOS error `-25211` while the permission switch shows on, quit ShadowCode, remove its old entry from System Settings → Privacy & Security → Device Control and Data Access (Accessibility on earlier versions), add the installed `/Applications/ShadowCode.app`, and reopen it.
 
 ## Conversations
 
@@ -786,6 +802,7 @@ in-band consent refusal ([Errors](#errors)). Body:
 | `purpose` | string? | `planner`/`plan`/`planning`/`researcher`/`architecture` → Plan (read-only); `reviewer`/`review` → Ask (read-only review); anything else → Code |
 | `queue` | bool? | queue behind the project's active job; without it a busy project refuses ("This workspace has an active task. Queue a follow-up or stop the current task first.") |
 | `images` | string[]? | attachment paths from `POST /api/workspace/attach-image`; at most 4. Refused before a job exists for a local row without vision. |
+| `attachment_context` | string? | Labeled text excerpts from completed uploads. The engine includes up to 24,576 bytes in the model's task. |
 | `web` | bool? | offer `web_fetch`/`web_search` (native loop, `network.mode: online` only); echoed as `Job.web` |
 | `handoff_consent` | bool? | the user agreed to hand the conversation to a cloud route (below) |
 | `effort` | string? | `low`/`medium`/`high`; `""`/`"default"` keeps the model's own; anything else is refused |
@@ -1661,7 +1678,7 @@ Compare = {id, workspace, task, mode, web, created_at, finished_at: number|null,
 ```
 
 - `POST /api/compare {task, models: [2–3 distinct picker ids], workspace?, mode?:
-  "code"|"plan"|"ask", web?}` → `Compare`. The project must be a trusted Git
+  "code"|"plan"|"ask", web?, attachment_context?}` → `Compare`. The project must be a trusted Git
   repository root with a first commit and no unresolved merge conflicts;
   every lane starts from HEAD plus uncommitted, non-ignored work (a "ShadowCode
   compare base" commit reachable only from lane branches); the checkout and
@@ -2532,7 +2549,10 @@ All routes act on the selected project.
   expected_hash?}` → `{ok: true}`: writes `.shadow/skills/<name>.md`
   (`name` 1–80 of `[A-Za-z0-9_-]`; content must parse as a skill).
 - `POST /api/workspace/attach {filename, text}` → `{path:
-  ".shadow/attachments/<id>-<name>", kind: "text"}` (name at most 200 bytes).
+  ".shadow/attachments/<id>-<name>", kind: "text", excerpt}` (name at most
+  200 bytes, UTF-8 text up to 1 MB). The model excerpt contains up to 8,000
+  bytes of redacted text and a truncation notice when needed. Credential files
+  return a notice in the excerpt.
 - `POST /api/workspace/attach-image {filename, data_base64}` → `{path, mime,
   bytes, kind: "image"}`: PNG, JPEG or WebP up to 4 MB. Both attach routes
   work in read-only projects; trust is required.

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
+  attachmentContext,
   checkAttachment,
   pastedImages,
   sendBlockedByImages,
@@ -14,6 +15,29 @@ afterEach(() => {
 });
 
 const png = { name: "shot.png", type: "image/png", size: 1000 };
+
+it("sends only saved text excerpts, including empty files, within the total byte budget", () => {
+  const file: Attachment = {
+    name: "release, smoke.txt",
+    path: "saved",
+    kind: "text",
+    excerpt: "blue kettle",
+  };
+  expect(
+    attachmentContext([
+      file,
+      { ...file, kind: "image" },
+      { ...file, excerpt: undefined },
+    ]),
+  ).toBe('File "release, smoke.txt"\nblue kettle');
+  expect(attachmentContext([{ ...file, excerpt: "" }])).toContain(
+    "[Empty file]",
+  );
+  const large = { ...file, excerpt: "海".repeat(2600) };
+  const prompt = attachmentContext([large, large, large, large]);
+  expect(prompt).toContain("Skipped 1 file");
+  expect(new TextEncoder().encode(prompt).length).toBeLessThanOrEqual(24_576);
+});
 
 it("accepts images only for vision rows, with type, size and count limits", () => {
   expect(

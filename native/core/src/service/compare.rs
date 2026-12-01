@@ -32,6 +32,9 @@ impl Service {
                     compare::StartOptions {
                         workspace: workspace_in(body["workspace"].as_str().unwrap_or(""))?,
                         task: body["task"].as_str().unwrap_or("").into(),
+                        text_attachments: crate::page_context::TextAttachments::parse(
+                            body["attachment_context"].as_str().unwrap_or(""),
+                        )?,
                         models,
                         mode: body["mode"].as_str().unwrap_or("code").into(),
                         web: body["web"].as_bool().unwrap_or(false),

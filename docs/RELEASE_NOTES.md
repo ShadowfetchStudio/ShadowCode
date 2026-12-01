@@ -1,3 +1,11 @@
+# ShadowCode 2.8.0
+
+Open **Bots** in a project to create a bot for a recurring job. Give it instructions, choose a local model or another configured model, and pick a character or upload a photo. Each bot keeps its own conversation and model choice while working on the same computer and project. You can share its profile as a template or schedule a routine that reports back in its conversation.
+
+On macOS, connect an app in the bot’s profile and open it. With a model using ShadowCode’s native tools, ask the bot to inspect the app. Approval shares the window title, control labels and visible text with the selected model. You can then ask it to press a named button or fill a field. Each action requires approval, and ShadowCode checks that the control still matches before acting. Subscription CLI sessions use their provider’s own tools.
+
+When you attach a text file, the model receives a bounded excerpt. If you switch bots while an upload is in progress, the attachment stays with the conversation where you added it. Tool errors appear in the conversation and activity panel.
+
 # ShadowCode 2.7.1
 
 The shared desktop client keeps partial model reasoning out of streaming replies, interruption history and repeat warnings. The Git drawer recognizes Azure DevOps SSH remotes and offers named browser pull-request actions. Task summaries show the current check result next to the outcome. Send and approval controls have 44-pixel touch targets on phones.

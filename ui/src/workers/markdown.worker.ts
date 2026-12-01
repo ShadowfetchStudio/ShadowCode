@@ -1,3 +1,4 @@
+import "../lib/webviewCompat.js";
 import { parseMarkdownTree } from "../lib/markdownTree";
 
 self.onmessage = (event: MessageEvent<{ id: number; text: string }>) => {

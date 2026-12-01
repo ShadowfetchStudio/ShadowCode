@@ -546,6 +546,59 @@ fn token() -> String {
     format!("{}{}", "ghp_", "abcdefghijklmnopqrstuvwxyz0123456789")
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn app_inspection_card_names_visible_content_and_model_destination() {
+    for (endpoint, destination) in [
+        ("http://127.0.0.1:8080/v1", "on this computer"),
+        ("https://models.example/v1", "configured model provider"),
+    ] {
+        let mut cfg = Config::default();
+        cfg.model.provider = "openai-compatible".into();
+        cfg.model.name = "Selected model".into();
+        cfg.model.endpoint = endpoint.into();
+        let (_root, fixture) = executor(cfg);
+        fixture.events.store.set_session_meta(
+            &fixture.events.session_id,
+            "bot_profile",
+            &json!({"name":"Cedar","shape":"blob","color":"Blue","apps":["com.apple.calculator"]}).to_string(),
+        ).unwrap();
+        let tools = ToolExecutor::new(
+            fixture.workspace,
+            fixture.config,
+            fixture.approvals,
+            fixture.events,
+            fixture.cancel,
+        )
+        .unwrap();
+        let worker = tools.clone();
+        let task = tokio::spawn(async move {
+            run(
+                &worker,
+                "bot_app",
+                json!({"app":"com.apple.calculator","action":"inspect"}),
+            )
+            .await
+        });
+        let card = pending(&tools).await;
+        for disclosure in [
+            "window title",
+            "control labels",
+            "visible text",
+            "document or message contents",
+            "Selected model",
+            destination,
+        ] {
+            assert!(card.reason.contains(disclosure), "{}", card.reason);
+        }
+        tools
+            .approvals
+            .decide(&card.id, &card.session_id, false)
+            .unwrap();
+        assert!(!task.await.unwrap().success);
+    }
+}
+
 #[tokio::test]
 async fn ask_mode_asks_before_edits_and_durable_events_are_redacted() {
     let mut config = Config::default();

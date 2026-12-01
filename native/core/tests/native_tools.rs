@@ -149,6 +149,52 @@ async fn sqlite_builtins_work_in_read_only_mode_without_external_activation() {
 }
 
 #[tokio::test]
+async fn local_model_empty_write_hash_only_creates_an_absent_file() {
+    let (_root, tools) = fixture(Config::default());
+    let mut model_call = ToolCall {
+        id: shadowcode_core::id(),
+        name: "write_file".into(),
+        arguments: json!({"path":"notes.txt","content":"blue kettle","expected_hash":""}),
+    };
+    assert!(shadowcode_core::tool_repair::local_create_precondition(
+        &mut model_call
+    ));
+    assert_eq!(model_call.arguments["expected_hash"], "missing");
+    let created = tools.execute(model_call.clone()).await.unwrap();
+    assert!(created.success, "{}", created.error);
+    assert!(
+        call(&tools, "read_file", json!({"path":"notes.txt"}))
+            .await
+            .success
+    );
+    model_call.id = shadowcode_core::id();
+    model_call.arguments["content"] = json!("must not replace my notes");
+    model_call.arguments["expected_hash"] = json!("");
+    assert!(shadowcode_core::tool_repair::local_create_precondition(
+        &mut model_call
+    ));
+    let existing = tools.execute(model_call.clone()).await.unwrap();
+    assert!(!existing.success);
+    assert_eq!(
+        tools.workspace.read("notes.txt").unwrap().content,
+        "blue kettle"
+    );
+    for (name, hash) in [
+        ("edit_file", ""),
+        ("delete_file", ""),
+        ("write_file", " "),
+        ("write_file", "incorrect"),
+    ] {
+        model_call.name = name.into();
+        model_call.arguments["expected_hash"] = json!(hash);
+        assert!(!shadowcode_core::tool_repair::local_create_precondition(
+            &mut model_call
+        ));
+        assert_eq!(model_call.arguments["expected_hash"], hash);
+    }
+}
+
+#[tokio::test]
 async fn tool_edits_reject_stale_reads_and_rewind_moves_and_new_files() {
     let (_root, tools) = fixture(Config::default());
     let invalid = call(

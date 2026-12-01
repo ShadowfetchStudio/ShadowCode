@@ -39,6 +39,10 @@ fi
 # session and Automation permission); the image is the same.
 cd "$ROOT"
 bash "$ROOT/scripts/build-desktop-notices.sh"
+# The compiler loads proc macros as host dylibs. Stripping their symbols can
+# leave an unaligned LINKEDIT string pool that dyld on macOS 27 rejects.
+# Shipped binaries retain the workspace's optimized, stripped release profile.
+export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP="${CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP:-none}"
 CI=true "$ROOT/ui/node_modules/.bin/tauri" build --bundles app,dmg \
   --config "$ROOT/packaging/macos/bundle-runtime.conf.json"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"

@@ -238,6 +238,10 @@ it("asks before sending local conversation content to a cloud provider", async (
   );
   await choose(/Codex · GPT-6-Astra/);
   fireEvent.change(prompt(), { target: { value: "Continue in the cloud" } });
+  const file = new File(["blue kettle"], "notes.txt", { type: "text/plain" });
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByRole("button", { name: "Remove notes.txt" });
   await waitFor(() => expect(send()).toHaveProperty("disabled", false));
   fireEvent.click(send());
   const dialog = await screen.findByRole("dialog", {
@@ -249,6 +253,8 @@ it("asks before sending local conversation content to a cloud provider", async (
   expect(within(dialog).getByText(/2,400 characters/)).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(prompt()).toHaveProperty("value", "Continue in the cloud");
+  expect(screen.getByRole("button", { name: "Remove notes.txt" })).toBeTruthy();
+  expect(fake.state.jobs).toHaveLength(1);
   const posts = () =>
     fake.log.filter((r) => r.path === "/api/jobs" && r.method === "POST");
   expect(posts().every((r) => !r.body.handoff_consent)).toBe(true);
@@ -261,6 +267,7 @@ it("asks before sending local conversation content to a cloud provider", async (
     expect(posts().at(-1)?.body).toMatchObject({
       model: "cli:codex:gpt-6-astra",
       handoff_consent: true,
+      attachment_context: 'File "notes.txt"\nblue kettle',
     }),
   );
 });
@@ -293,6 +300,27 @@ it("accepts images only for vision rows and re-checks at send time", async () =>
     ),
   ).toBeTruthy();
   expect(send()).toHaveProperty("disabled", true);
+});
+
+it("sends the uploaded text to the selected local model", async () => {
+  await boot();
+  await choose(/qwen3:14b · This computer/);
+  const file = new File(["blue kettle"], "release smoke.txt", {
+    type: "text/plain",
+  });
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(input, { target: { files: [file] } });
+  await screen.findByRole("button", { name: "Remove release smoke.txt" });
+  fireEvent.change(prompt(), { target: { value: "What does the file say?" } });
+  fireEvent.click(send());
+  await waitFor(() => {
+    const request = fake.log.find(
+      (r) => r.method === "POST" && r.path === "/api/jobs",
+    );
+    expect(request?.body?.attachment_context).toBe(
+      'File "release smoke.txt"\nblue kettle',
+    );
+  });
 });
 
 it("stages a model change during a running task for the next message", async () => {

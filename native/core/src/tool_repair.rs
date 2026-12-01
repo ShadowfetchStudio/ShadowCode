@@ -14,6 +14,17 @@
 //! and fails as before. The transcript notes each repair.
 use serde_json::{Map, Value};
 
+/// Some local models fill optional string arguments with "". For write_file
+/// this can only mean create-only. Never drop the precondition: omission can
+/// authorize replacing an existing file the task already read.
+pub fn local_create_precondition(call: &mut crate::models::ToolCall) -> bool {
+    if call.name != "write_file" || call.arguments["expected_hash"].as_str() != Some("") {
+        return false;
+    }
+    call.arguments["expected_hash"] = Value::String("missing".into());
+    true
+}
+
 /// Parse tool arguments, repairing common slips. `None` when they are not
 /// one JSON object even after repair.
 pub fn arguments(raw: &str) -> Option<Value> {
