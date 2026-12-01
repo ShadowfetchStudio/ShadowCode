@@ -1133,3 +1133,244 @@
   border-radius: var(--radius-sm);
   padding: 7px 10px;
 }
+
+/* Studio finish. Paint only: preserve the existing control geometry, layout,
+   stacking, visibility and interaction states in every workspace size. */
+.stage {
+  background:
+    radial-gradient(ellipse at 48% 0%, var(--ambient), transparent 58%),
+    radial-gradient(ellipse at 100% 100%, var(--ambient-cool), transparent 50%),
+    var(--canvas);
+}
+.top {
+  background: linear-gradient(110deg, var(--surface), var(--canvas));
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.sidebar {
+  background: var(--gradient-sidebar);
+  border-color: var(--border);
+}
+.brand img {
+  filter: drop-shadow(0 2px 5px var(--ambient));
+}
+.brand strong {
+  color: var(--text);
+}
+.new-task {
+  background: var(--gradient-card);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-1);
+}
+.new-task > svg {
+  color: var(--accent);
+}
+.new-task:hover {
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--highlight), 0 0 0 2px var(--accent-soft);
+}
+.task-row.selected {
+  background: linear-gradient(100deg, var(--accent-soft), var(--surface-2));
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 1px 0 var(--highlight);
+}
+.sidebar-section-title,
+.welcome-eyebrow {
+  color: var(--accent);
+}
+.sidebar-bottom {
+  border-color: var(--border);
+}
+.sidebar-bottom button:hover {
+  background: var(--surface-3);
+}
+.top-action,
+.icon-btn,
+.new-task,
+.ghost,
+.composer-chip,
+.unified-picker-trigger {
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
+}
+.top-action:hover,
+.icon-btn:hover {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.top-action.on,
+.icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.top-action.on {
+  border-color: var(--border-strong);
+}
+.welcome .welcome-mark {
+  filter: drop-shadow(0 6px 18px var(--ambient));
+}
+.welcome .welcome-title {
+  color: var(--text);
+  text-shadow: 0 3px 24px var(--ambient);
+}
+.welcome-chip {
+  background: var(--gradient-card);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-1);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.welcome-chip:hover {
+  background: var(--gradient-card);
+  border-color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-2);
+  transform: none;
+}
+.welcome-chip .suggestion-arrow {
+  color: var(--accent);
+}
+.composer {
+  background: var(--gradient-card);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-2);
+}
+.composer:focus-within,
+[data-theme="dark"] .composer:focus-within {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 1px 0 var(--highlight),
+    0 0 0 3px var(--accent-soft),
+    var(--shadow-2);
+}
+.unified-picker-trigger,
+.composer-chip,
+.composer-more-trigger,
+.context-inventory-trigger {
+  background: var(--surface-2);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.unified-picker-trigger:hover,
+.composer-chip:hover,
+.composer-more-trigger:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+.composer-chip.on,
+.composer-chip[aria-expanded="true"],
+.composer-more[open] > .composer-more-trigger {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--border-strong);
+}
+/* Filled controls use their own contrast-safe violet. Semantic danger/stop
+   controls retain their red, and disabled/aria-disabled opacity stays intact. */
+.primary:not(.danger),
+.submit-btn:not(.stop),
+button.mini.primary-mini,
+.boot-timeout button {
+  background: var(--brand-solid);
+  color: var(--on-brand);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), var(--shadow-1);
+}
+.submit-btn.stop {
+  background: var(--danger);
+  color: var(--canvas);
+}
+.ghost {
+  box-shadow: inset 0 0 0 1px var(--border), inset 0 1px 0 var(--highlight);
+}
+.chip.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.seg {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.seg button.on {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-1);
+}
+.user-pill .bubble {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--border), inset 0 1px 0 var(--highlight);
+}
+.code-block,
+.tool-card,
+.op-card.open {
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.approval,
+.task-summary,
+.provider-tile,
+.advanced-card {
+  background: var(--gradient-card);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-1);
+}
+.drawer,
+.terminal-dock {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.drawer-tabs {
+  background: var(--surface-2);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+.drawer-tabs button.on {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.modal,
+.wizard,
+.palette,
+.unified-picker-menu,
+.composer-popover,
+.composer-more-menu,
+.context-inventory,
+.slash-menu {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    inset 0 1px 0 var(--highlight),
+    var(--shadow-float);
+}
+.settings-nav {
+  background: var(--gradient-sidebar);
+  border-color: var(--border);
+}
+.settings-nav button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent), inset 0 1px 0 var(--highlight);
+}
+.palette .hit.on,
+.unified-picker-row.is-active,
+.unified-picker-more.is-active {
+  background: var(--accent-soft);
+}
+.unified-picker-search {
+  background: var(--canvas);
+}
+.kbd {
+  background: var(--surface-2);
+  box-shadow: 0 1px 0 var(--border);
+}
+.toast,
+.jump-latest {
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .top-action,
+  .icon-btn,
+  .new-task,
+  .ghost,
+  .composer-chip,
+  .unified-picker-trigger,
+  .welcome-chip {
+    transition: none;
+  }
+}
