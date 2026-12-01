@@ -1188,10 +1188,9 @@
 .ghost,
 .composer-chip,
 .unified-picker-trigger {
+  /* Foreground and fill switch together to keep labels legible during theme changes. */
   transition:
-    background-color 140ms ease,
     border-color 140ms ease,
-    color 140ms ease,
     box-shadow 140ms ease;
 }
 .top-action:hover,
