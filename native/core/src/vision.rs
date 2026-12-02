@@ -123,23 +123,72 @@ pub fn model_supports_vision(provider: &str, model: &str) -> bool {
             .any(|needle| name.contains(needle))
 }
 
-pub fn cli_images(
+/// Codex opens its localImage after the prompt has been constructed. Hold a
+/// private, immutable-for-this-turn copy until the vendor exits. Other
+/// adapters consume the validated bytes directly.
+pub(crate) struct CliImages {
+    pub images: Vec<crate::cli_agent::PromptImage>,
+    _copies: Vec<tempfile::NamedTempFile>,
+}
+
+pub(crate) fn cli_images(
     workspace: &Workspace,
-    refs: &[ImageRef],
-) -> Result<Vec<crate::cli_agent::PromptImage>> {
-    refs.iter()
-        .map(|img| {
-            let absolute = workspace.path.join(&img.path);
-            let bytes = std::fs::read(&absolute)
-                .with_context(|| format!("Image attachment missing: {}", img.path))?;
-            validate_image_bytes(&bytes, &img.path)?;
-            Ok(crate::cli_agent::PromptImage {
-                mime: img.mime.clone(),
-                absolute_path: absolute,
-                data_base64: B64.encode(bytes),
-            })
-        })
-        .collect()
+    paths: &[String],
+    vendor: crate::cli_agent::Vendor,
+) -> Result<CliImages> {
+    use std::io::Write;
+    ensure!(
+        paths.len() <= MAX_IMAGES_PER_TURN,
+        "At most {MAX_IMAGES_PER_TURN} images may be attached per message"
+    );
+    let mut images = Vec::with_capacity(paths.len());
+    let mut copies = Vec::new();
+    for path in paths {
+        let (mime, bytes) = read_image(workspace, path)?;
+        let absolute_path = if vendor == crate::cli_agent::Vendor::Codex {
+            let extension = match mime {
+                "image/jpeg" => ".jpg",
+                "image/webp" => ".webp",
+                _ => ".png",
+            };
+            let mut copy = tempfile::Builder::new()
+                .prefix("shadowcode-image-")
+                .suffix(extension)
+                .tempfile()?;
+            copy.write_all(&bytes)?;
+            let staged = copy.path().to_owned();
+            copies.push(copy);
+            staged
+        } else {
+            workspace.path.join(workspace.relative(path)?)
+        };
+        images.push(crate::cli_agent::PromptImage {
+            mime: mime.to_owned(),
+            absolute_path,
+            data_base64: if vendor == crate::cli_agent::Vendor::Codex {
+                String::new()
+            } else {
+                B64.encode(bytes)
+            },
+        });
+    }
+    Ok(CliImages {
+        images,
+        _copies: copies,
+    })
+}
+
+fn read_image(workspace: &Workspace, path: &str) -> Result<(&'static str, Vec<u8>)> {
+    ensure!(
+        is_image_path(path),
+        "Attachment '{path}' is not a PNG, JPEG, or WebP image"
+    );
+    let bytes = workspace
+        .snapshot(path)
+        .with_context(|| format!("Cannot read image attachment {path}"))?
+        .bytes
+        .with_context(|| format!("Image attachment missing: {path}"))?;
+    Ok((validate_image_bytes(&bytes, path)?, bytes))
 }
 
 pub fn ensure_vision_or_bail(provider: &str, model: &str, image_count: usize) -> Result<()> {
@@ -193,17 +242,7 @@ pub fn refs_from_paths(workspace: &Workspace, paths: &[String]) -> Result<Vec<Im
     );
     let mut refs = Vec::with_capacity(paths.len());
     for path in paths {
-        ensure!(
-            is_image_path(path),
-            "Attachment '{path}' is not a PNG, JPEG, or WebP image"
-        );
-        let snap = workspace
-            .snapshot(path)
-            .with_context(|| format!("Cannot read image attachment {path}"))?;
-        let bytes = snap
-            .bytes
-            .context(format!("Image attachment missing: {path}"))?;
-        let mime = validate_image_bytes(&bytes, path)?;
+        let (mime, bytes) = read_image(workspace, path)?;
         refs.push(ImageRef {
             path: path.clone(),
             mime: mime.into(),
@@ -264,11 +303,7 @@ pub fn hydrate_for_provider(
         );
         let mut payloads = Vec::with_capacity(refs.len());
         for img in &refs {
-            let snap = workspace.snapshot(&img.path)?;
-            let bytes = snap
-                .bytes
-                .with_context(|| format!("Image attachment missing: {}", img.path))?;
-            let mime = validate_image_bytes(&bytes, &img.path)?;
+            let (mime, bytes) = read_image(workspace, &img.path)?;
             payloads.push((mime.to_owned(), B64.encode(&bytes)));
         }
         let text = message["content"].as_str().unwrap_or("").to_owned();
@@ -426,6 +461,26 @@ mod tests {
             validate_image_bytes(&png_bytes(), "shot.png").unwrap(),
             "image/png"
         );
+    }
+
+    #[test]
+    fn vendor_images_use_one_workspace_snapshot_and_release_staged_files() {
+        use crate::cli_agent::Vendor;
+        let project = tempfile::tempdir().unwrap();
+        let ws = Workspace::open(project.path()).unwrap();
+        let image = store_attachment(&ws, "photo.png", &png_bytes()).unwrap();
+        let paths = vec![image.path.clone()];
+        let codex = cli_images(&ws, &paths, Vendor::Codex).unwrap();
+        let claude = cli_images(&ws, &paths, Vendor::Claude).unwrap();
+        assert_eq!(claude.images[0].data_base64, B64.encode(png_bytes()));
+        let staged = codex.images[0].absolute_path.clone();
+        assert_ne!(staged, project.path().join(&image.path));
+        assert!(codex.images[0].data_base64.is_empty());
+        std::fs::write(project.path().join(image.path), b"edited").unwrap();
+        assert_eq!(std::fs::read(&staged).unwrap(), png_bytes());
+        assert!(cli_images(&ws, &paths, Vendor::Codex).is_err());
+        drop(codex);
+        assert!(!staged.exists());
     }
 
     #[test]

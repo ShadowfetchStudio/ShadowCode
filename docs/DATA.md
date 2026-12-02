@@ -22,6 +22,8 @@ instead, for a separate profile. Your own agent definitions live in
 app's name before ShadowCode, and they keep that name in every 1.x version so
 that every upgrade finds your data. Don't rename them.
 
+Bot knowledge references and named procedures are saved in the owning conversation’s SQLite profile metadata. New optional fields require no manual conversion. Profiles from earlier versions open with empty lists. A profile backup preserves the references, procedures and posted room history. Room posts belong to the project. Removing a recipient bot leaves the original note and the recipients’ names in the room history. An unsent room draft stays in the current client’s local storage until it is posted, cleared, or the client’s site data is removed. Back up referenced project files separately. The shared bot template carries identity and standing instructions; it excludes local file references and saved procedures. For rollback across versions, restore the matching application and profile backup together before editing a bot in an older release.
+
 ## Upgrades
 
 - **Every version since 0.28 upgrades in place.** When a new version opens an

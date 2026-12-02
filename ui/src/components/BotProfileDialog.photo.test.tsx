@@ -67,7 +67,8 @@ it("crops the center of a rectangular upload and persists only its canvas JPEG",
   const encode = vi
     .spyOn(HTMLCanvasElement.prototype, "toDataURL")
     .mockReturnValue(photo);
-  expect(await avatar.prepareBotAvatar(png())).toBe(photo);
+  const image = await avatar.openBotAvatar(png());
+  expect(avatar.cropBotAvatar(image, avatar.centeredFrame)).toBe(photo);
   expect(decode).toHaveBeenCalledOnce();
   expect(draw).toHaveBeenCalledWith(
     expect.anything(),
@@ -80,6 +81,11 @@ it("crops the center of a rectangular upload and persists only its canvas JPEG",
     160,
     160,
   );
+  avatar.cropBotAvatar(image, { zoom: 2, x: 100, y: 0 });
+  expect(draw).toHaveBeenLastCalledWith(image, 6, 0, 2, 2, 0, 0, 160, 160);
+  avatar.cropBotAvatar(image, { zoom: 4, x: 0, y: 100 });
+  expect(draw).toHaveBeenLastCalledWith(image, 0, 3, 1, 1, 0, 0, 160, 160);
+  expect(decode).toHaveBeenCalledOnce();
   expect(encode).toHaveBeenCalledWith("image/jpeg", expect.any(Number));
   expect(release).toHaveBeenCalledWith("blob:avatar");
 });
@@ -88,20 +94,26 @@ it("rejects oversized dimensions and disguised non-image files before decoding",
   const huge = pngHeader.slice();
   new DataView(huge.buffer).setUint32(16, 32_000_000);
   await expect(
-    avatar.prepareBotAvatar(new File([huge], "big.png", { type: "image/png" })),
+    avatar.openBotAvatar(new File([huge], "big.png", { type: "image/png" })),
   ).rejects.toThrow("32 megapixels");
   await expect(
-    avatar.prepareBotAvatar(
+    avatar.openBotAvatar(
       new File(["<svg/>"], "bad.jpg", { type: "image/jpeg" }),
     ),
   ).rejects.toThrow("valid PNG or JPEG");
 });
 
 it("keeps edits while a photo is being prepared and restores the character when a replacement is removed", async () => {
-  let resolve!: (value: string) => void;
-  vi.spyOn(avatar, "prepareBotAvatar").mockImplementation(
+  const image = document.createElement("img");
+  Object.defineProperties(image, {
+    naturalWidth: { value: 8 },
+    naturalHeight: { value: 4 },
+  });
+  let resolve!: (value: HTMLImageElement) => void;
+  vi.spyOn(avatar, "cropBotAvatar").mockReturnValue(photo);
+  vi.spyOn(avatar, "openBotAvatar").mockImplementation(
     () =>
-      new Promise<string>((r) => {
+      new Promise<HTMLImageElement>((r) => {
         resolve = r;
       }),
   );
@@ -125,7 +137,7 @@ it("keeps edits while a photo is being prepared and restores the character when 
   fireEvent.change(screen.getByRole("textbox", { name: "Bot name" }), {
     target: { value: "Juniper" },
   });
-  await act(async () => resolve(photo));
+  await act(async () => resolve(image));
   expect(document.querySelector("img.bot-photo")?.getAttribute("src")).toBe(
     photo,
   );
@@ -138,7 +150,7 @@ it("keeps edits while a photo is being prepared and restores the character when 
   await act(async () => {});
   choose();
   fireEvent.click(screen.getByRole("button", { name: "Remove photo" }));
-  await act(async () => resolve(photo));
+  await act(async () => resolve(image));
   expect(document.querySelector("img.bot-photo")).toBeNull();
   expect(screen.getByRole("group", { name: "Character shape" })).toBeTruthy();
   fireEvent.click(submit);
@@ -147,5 +159,56 @@ it("keeps edits while a photo is being prepared and restores the character when 
     name: "Juniper",
     avatar_image: undefined,
   });
+  await act(async () => {});
+});
+
+it("reframes the decoded original, previews each crop, and retains the saved thumbnail on discard", async () => {
+  const image = document.createElement("img");
+  Object.defineProperties(image, {
+    naturalWidth: { value: 800 },
+    naturalHeight: { value: 400 },
+  });
+  const open = vi.spyOn(avatar, "openBotAvatar").mockResolvedValue(image);
+  const crop = vi.spyOn(avatar, "cropBotAvatar").mockReturnValue(photo);
+  const save = vi.fn(async () => {});
+  render(
+    <BotProfileDialog
+      editing
+      initial={{ ...newProfile(), name: "Cedar", avatar_image: photo }}
+      onSave={save}
+      onClose={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Adjust framing" }));
+  const zoom = await screen.findByRole("slider", { name: "Zoom" });
+  const x = screen.getByRole("slider", { name: "Horizontal position" });
+  const y = screen.getByRole("slider", { name: "Vertical position" });
+  expect(open).toHaveBeenCalledWith(photo);
+  expect(crop).not.toHaveBeenCalled();
+  expect(y).toHaveProperty("disabled", true);
+  fireEvent.change(zoom, { target: { value: "200" } });
+  expect(y).toHaveProperty("disabled", false);
+  fireEvent.change(x, { target: { value: "25" } });
+  fireEvent.change(y, { target: { value: "80" } });
+  expect(crop).toHaveBeenLastCalledWith(image, { zoom: 2, x: 25, y: 80 });
+  expect(
+    screen
+      .getByRole("img", { name: "Current avatar crop" })
+      .getAttribute("src"),
+  ).toBe(photo);
+  expect(zoom.getAttribute("aria-valuetext")).toBe("200%");
+  fireEvent.click(screen.getByRole("button", { name: "Reset crop" }));
+  expect(zoom).toHaveProperty("value", "100");
+  expect(x).toHaveProperty("value", "50");
+  expect(y).toHaveProperty("value", "50");
+  fireEvent.change(zoom, { target: { value: "300" } });
+  expect(open).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Discard crop" }));
+  expect(screen.queryByRole("group", { name: "Photo framing" })).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({ avatar_image: photo }),
+  );
   await act(async () => {});
 });

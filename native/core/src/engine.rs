@@ -2341,13 +2341,12 @@ impl Engine {
                 json!({"text":format!("{} applies its own permission settings and does not ask ShadowCode before running commands or editing files; ShadowCode cannot approve or deny its actions.", vendor.product_label()),"vendor":vendor.id()}),
             )?;
         }
-        let image_refs = crate::vision::refs_from_paths(&running.workspace, &job.images)?;
         crate::vision::ensure_vision_or_bail(
             &running.config.model.provider,
             &running.config.model.name,
-            image_refs.len(),
+            job.images.len(),
         )?;
-        let images = crate::vision::cli_images(&running.workspace, &image_refs)?;
+        let attachments = crate::vision::cli_images(&running.workspace, &job.images, vendor)?;
         // A skill or command the user picked reaches the vendor as its
         // expanded instructions (the vendor does not know ShadowCode's
         // `/name`); anything else is the task as typed.
@@ -2356,7 +2355,10 @@ impl Engine {
             _ => running.turn.text_attachments.prompt(&job.task),
         };
         let task = match self.0.store.bot_guidance(&job.session_id)? {
-            Some(profile) => format!("{profile}\n\nCurrent task:\n{task}"),
+            Some(profile) => {
+                let task = self.0.store.with_bot_room_context(&job.session_id, task)?;
+                format!("{profile}\n\nCurrent task:\n{task}")
+            }
             None => task,
         };
         // A provider change hands over the unseen turns explicitly, labelled
@@ -2457,7 +2459,7 @@ impl Engine {
                 options,
                 config: cli,
                 prompt,
-                images,
+                images: attachments.images,
                 session_id: job.session_id.clone(),
                 task_id: job.task_id.clone(),
                 job_id: job.id.clone(),
@@ -2873,11 +2875,13 @@ impl Engine {
             &running.workspace.path,
             &job.session_id,
         )?;
+        let mut task = running.turn.text_attachments.prompt(&job.task);
         let mut pending_handoff = None;
         let mut nudged_handoff = false;
         if let Some(profile) = self.0.store.bot_guidance(&job.session_id)? {
             system.push_str("\n\n");
             system.push_str(&profile);
+            task = self.0.store.with_bot_room_context(&job.session_id, task)?;
             pending_handoff =
                 bot_handoff::requested_peer(&self.0.store, &job.session_id, &job.task)?;
             if pending_handoff.is_some() {
@@ -2910,7 +2914,6 @@ impl Engine {
         // @-mentioned files and folders are read now, so a queued follow-up
         // sees the files as they are when it starts. Their contents go to
         // the model with the prompt; the conversation shows the prompt only.
-        let task = running.turn.text_attachments.prompt(&job.task);
         let prompt = match crate::mentions::context(&running.workspace, &running.turn.mentions) {
             Some(attached) => format!("{task}\n\n{attached}"),
             None => task,

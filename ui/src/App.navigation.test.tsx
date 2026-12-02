@@ -244,6 +244,50 @@ it("shows loading until bot files arrive and discards a late response after swit
   expect(library.getByRole("status").textContent).toContain("No files match");
 });
 
+it("pages a large bot library and searches across all pages", async () => {
+  installFakeBackend();
+  vi.spyOn(botsApi, "list").mockResolvedValue([
+    { id: "s1", profile: { ...newProfile(), name: "Cedar" } },
+  ]);
+  vi.spyOn(botsApi, "files").mockResolvedValue({
+    files: Array.from({ length: 121 }, (_, i) => ({
+      path: `file-${i}.md`,
+      ts: 1,
+    })),
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Bots" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Conversation details" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Library" }));
+  const library = within(screen.getByRole("region", { name: "Bot library" }));
+  const next = await library.findByRole("button", {
+    name: "Next page of files",
+  });
+  expect(library.getAllByRole("button", { name: /^Star / })).toHaveLength(60);
+  fireEvent.click(next);
+  expect(library.getByRole("button", { name: "file-60.md" })).toBeTruthy();
+  fireEvent.click(next);
+  expect(library.getAllByRole("button", { name: /^Star / })).toHaveLength(1);
+  expect(next).toHaveProperty("disabled", true);
+  fireEvent.click(
+    library.getByRole("button", { name: "Previous page of files" }),
+  );
+  const search = library.getByRole("textbox", { name: "Search bot files" });
+  fireEvent.change(search, { target: { value: "file-120.md" } });
+  fireEvent.click(library.getByRole("button", { name: "Star file-120.md" }));
+  fireEvent.change(search, { target: { value: "" } });
+  expect(library.getByRole("status").textContent).toBe("1–60 of 121");
+  fireEvent.change(library.getByRole("combobox", { name: "Sort and filter" }), {
+    target: { value: "Starred" },
+  });
+  expect(library.getByRole("button", { name: "file-120.md" })).toBeTruthy();
+  expect(
+    library.queryByRole("navigation", { name: "Bot library pages" }),
+  ).toBeNull();
+});
+
 it("reports a failed Library read and retries in place before showing the empty state", async () => {
   installFakeBackend();
   vi.spyOn(botsApi, "list").mockResolvedValue([
@@ -295,3 +339,56 @@ it.each([
     ).toBe("true");
   },
 );
+
+it("teaches a procedure from the bot composer and appends it to the current draft without starting work", async () => {
+  const fake = installFakeBackend();
+  const initial = {
+    ...newProfile(),
+    name: "Studio editor",
+    instructions: "Check the facts.",
+  };
+  vi.spyOn(botsApi, "list").mockResolvedValue([{ id: "s1", profile: initial }]);
+  const save = vi
+    .spyOn(botsApi, "save")
+    .mockImplementation(async (id, profile) => ({
+      id,
+      bots: [{ id, profile }],
+    }));
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Bots" }));
+  const prompt = await screen.findByPlaceholderText("Message Studio editor…");
+  fireEvent.change(prompt, { target: { value: "Keep my notes." } });
+  const options = screen.getByLabelText(/More task options/);
+  fireEvent.click(options);
+  fireEvent.click(screen.getByRole("button", { name: "Teach a task" }));
+  const dialog = within(
+    await screen.findByRole("dialog", { name: "Teach a task" }),
+  );
+  fireEvent.change(dialog.getByLabelText("Task name"), {
+    target: { value: "Check facts" },
+  });
+  fireEvent.change(dialog.getByLabelText("Steps to remember"), {
+    target: { value: "Read the sources." },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: "Save procedure" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Teach a task" })).toBeNull(),
+  );
+  expect(save).toHaveBeenCalledWith(
+    "s1",
+    {
+      ...initial,
+      procedures: [{ name: "Check facts", steps: "Read the sources." }],
+    },
+    initial,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Conversation details" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Add Check facts to draft" }),
+  );
+  expect(prompt).toHaveProperty(
+    "value",
+    "Keep my notes.\n\nFollow this procedure: Check facts\n\nRead the sources.",
+  );
+  expect(fake.state.jobs).toHaveLength(0);
+});

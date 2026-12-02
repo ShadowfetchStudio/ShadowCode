@@ -285,3 +285,409 @@ async fn exchange_reads_only_recorded_handoffs_between_two_current_project_bots(
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn saved_knowledge_and_procedures_follow_their_bot_and_survive_reopening(
+) -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let project = root.path().join("project");
+    std::fs::create_dir_all(project.join("docs"))?;
+    let project = project.canonical()?;
+    let path = "docs/release notes.md";
+    std::fs::write(project.join(path), "Private document body fixture")?;
+    let paths = AppPaths::isolated(&root.path().join("profile"))?;
+    let service = Service::open(paths.clone(), Some(project.clone()))?;
+    let profile = json!({
+        "name":"Editor","shape":"hex","color":"Blue","instructions":"Keep existing guidance",
+        "knowledge_files":[path],
+        "procedures":[{"name":"  Review copy  ","steps":"  Check the headline  "}]
+    });
+    let created = call(
+        &service,
+        "POST",
+        "/api/sessions/bots",
+        json!({"workspace":project,"profile":profile}),
+    )
+    .await?;
+    let sid = created["id"].as_str().unwrap();
+    assert_eq!(
+        created["bots"][0]["profile"]["procedures"][0],
+        json!({"name":"Review copy","steps":"Check the headline"})
+    );
+    let peer = call(
+        &service,
+        "POST",
+        "/api/sessions/bots",
+        json!({"workspace":project,"profile":{"name":"Reporter","shape":"cloud","color":"Blue"}}),
+    )
+    .await?;
+    let peer_id = peer["id"].as_str().unwrap();
+    drop(service);
+
+    let reopened = Service::open(paths, Some(project.clone()))?;
+    let store = reopened.engine.store();
+    let owner = store.bot_guidance(sid)?.unwrap();
+    assert!(owner.contains(path));
+    assert!(owner.contains("Review copy") && owner.contains("Check the headline"));
+    assert!(owner.contains("Keep existing guidance"));
+    assert!(!owner.contains("Private document body fixture"));
+    let other = store.bot_guidance(peer_id)?.unwrap();
+    assert!(!other.contains(path) && !other.contains("Check the headline"));
+
+    std::fs::remove_file(project.join(path))?;
+    let after_move = store.bot_guidance(sid)?.unwrap();
+    assert!(!after_move.contains(path));
+    let mut renamed = profile.clone();
+    renamed["name"] = json!("Copy editor");
+    let route = format!("/api/sessions/{sid}/bot-profile");
+    call(&reopened, "POST", &route, json!({"profile":renamed})).await?;
+    std::fs::write(project.join(path), "Restored content")?;
+    assert!(store.bot_guidance(sid)?.unwrap().contains(path));
+    renamed["knowledge_files"] = json!([]);
+    renamed["procedures"] = json!([]);
+    call(&reopened, "POST", &route, json!({"profile":renamed})).await?;
+    let cleared = store.bot_guidance(sid)?.unwrap();
+    assert!(!cleared.contains(path) && !cleared.contains("Check the headline"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn bot_profile_rejects_invalid_knowledge_and_procedures_atomically() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let project = root.path().join("project");
+    std::fs::create_dir(&project)?;
+    let project = project.canonical()?;
+    std::fs::write(project.join("readme.md"), "Ordinary file")?;
+    std::fs::write(project.join(".env"), "Fixture")?;
+    let service = Service::open(
+        AppPaths::isolated(&root.path().join("profile"))?,
+        Some(project.clone()),
+    )?;
+    let profile =
+        json!({"name":"Editor","shape":"cloud","color":"Blue","knowledge_files":["readme.md"]});
+    let created = call(
+        &service,
+        "POST",
+        "/api/sessions/bots",
+        json!({"workspace":project,"profile":profile}),
+    )
+    .await?;
+    let route = format!(
+        "/api/sessions/{}/bot-profile",
+        created["id"].as_str().unwrap()
+    );
+    for refs in [
+        json!(["missing.md"]),
+        json!(["."]),
+        json!([".env"]),
+        json!([project.join("readme.md")]),
+        json!(["readme.md", "readme.md"]),
+        json!(vec!["readme.md"; 17]),
+        json!(["a".repeat(2049)]),
+    ] {
+        let mut changed = profile.clone();
+        changed["knowledge_files"] = refs;
+        assert!(call(&service, "POST", &route, json!({"profile":changed}))
+            .await
+            .is_err());
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(project.join("readme.md"), project.join("linked.md"))?;
+        let mut changed = profile.clone();
+        changed["knowledge_files"] = json!(["linked.md"]);
+        assert!(call(&service, "POST", &route, json!({"profile":changed}))
+            .await
+            .is_err());
+    }
+    for procedures in [
+        json!([{"name":"  ","steps":"check"}]),
+        json!([{"name":"label","steps":" "}]),
+        json!([{"name":"a".repeat(81),"steps":"check"}]),
+        json!([{"name":"label","steps":"é".repeat(1001)}]),
+        json!([{"name":"Plan","steps":"A"},{"name":" plan ","steps":"B"}]),
+        json!((0..13)
+            .map(|i| json!({"name":i.to_string(),"steps":"check"}))
+            .collect::<Vec<_>>()),
+        json!((0..5)
+            .map(|i| json!({"name":i.to_string(),"steps":"a".repeat(1800)}))
+            .collect::<Vec<_>>()),
+    ] {
+        let mut changed = profile.clone();
+        changed["procedures"] = procedures;
+        assert!(call(&service, "POST", &route, json!({"profile":changed}))
+            .await
+            .is_err());
+    }
+    let rows = call(&service, "GET", "/api/sessions/bots", Value::Null).await?;
+    assert_eq!(rows["bots"], created["bots"]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn profile_precondition_preserves_concurrent_edits_and_supports_legacy_saves(
+) -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let project = root.path().canonical()?;
+    let service = Service::open(
+        AppPaths::isolated(&root.path().join("profile"))?,
+        Some(project.clone()),
+    )?;
+    let profile = json!({"name":"Editor","shape":"cloud","color":"Blue"});
+    let created = call(
+        &service,
+        "POST",
+        "/api/sessions/bots",
+        json!({"workspace":project,"profile":profile}),
+    )
+    .await?;
+    let saved = &created["bots"][0]["profile"];
+    let route = format!(
+        "/api/sessions/{}/bot-profile",
+        created["id"].as_str().unwrap()
+    );
+    let mut first = saved.clone();
+    first["instructions"] = json!("Updated guidance");
+    let mut second = saved.clone();
+    second["label"] = json!("Another editor");
+    let result = call(
+        &service,
+        "POST",
+        &route,
+        json!({"profile":first,"expected_profile":saved}),
+    )
+    .await?;
+    let conflict = call(
+        &service,
+        "POST",
+        &route,
+        json!({"profile":second,"expected_profile":saved}),
+    )
+    .await
+    .unwrap_err();
+    assert!(conflict.to_string().contains("changed in another view"));
+    assert_eq!(
+        call(&service, "GET", "/api/sessions/bots", Value::Null).await?["bots"],
+        result["bots"]
+    );
+    second["instructions"] = first["instructions"].clone();
+    call(
+        &service,
+        "POST",
+        &route,
+        json!({"profile":second,"expected_profile":result["bots"][0]["profile"]}),
+    )
+    .await?;
+    let legacy = call(&service, "POST", &route, json!({"profile":profile})).await?;
+    assert_eq!(legacy["bots"][0]["profile"]["instructions"], "");
+    Ok(())
+}
+
+#[tokio::test]
+async fn bot_library_requires_a_bot_in_the_selected_project() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let project = root.path().canonical()?;
+    let other = project.join("other");
+    std::fs::create_dir(&other)?;
+    let service = Service::open(
+        AppPaths::isolated(&project.join("profile"))?,
+        Some(project.clone()),
+    )?;
+    let store = service.engine.store();
+    let profile = serde_json::from_value(json!({"name":"Editor","shape":"cloud","color":"Blue"}))?;
+    let sid = store.save_bot(None, &project, &profile, "")?;
+    let foreign = store.save_bot(None, &other, &profile, "")?;
+    let regular = store.create_session(&project, "", "Conversation")?;
+    for (id, file) in [(&sid, "own.md"), (&foreign, "other.md")] {
+        store.add_event("files.changed", &json!({"paths":[file]}), Some(id), None)?;
+    }
+    let route = |id: &str| format!("/api/sessions/{id}/bot-files");
+    assert_eq!(
+        call(&service, "GET", &route(&sid), Value::Null).await?["files"][0]["path"],
+        "own.md"
+    );
+    for id in [foreign.as_str(), regular["id"].as_str().unwrap()] {
+        assert!(call(&service, "GET", &route(id), Value::Null)
+            .await
+            .is_err());
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn project_knowledge_picker_returns_bounded_project_file_names_only() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let project = root.path().join("project");
+    std::fs::create_dir_all(project.join("doc-folder"))?;
+    std::fs::write(project.join("doc.key"), "secret fixture")?;
+    for n in 0..15 {
+        std::fs::write(project.join(format!("doc-{n}.md")), "example fixture text")?;
+    }
+    std::fs::write(root.path().join("doc-outside.md"), "other project")?;
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(project.join("doc-0.md"), project.join("doc-alias.md"))?;
+    let service = Service::open(
+        AppPaths::isolated(&root.path().join("profile"))?,
+        Some(project.canonical()?),
+    )?;
+    let route = "/api/workspace/mentions?purpose=bot-knowledge&q=doc";
+    let results = call(&service, "GET", &format!("{route}&limit=8"), Value::Null).await?;
+    assert_eq!(results["items"].as_array().unwrap().len(), 8);
+    let all = call(&service, "GET", &format!("{route}&limit=100"), Value::Null).await?;
+    let rows = all["items"].as_array().unwrap();
+    assert_eq!(rows.len(), 15);
+    assert!(rows
+        .iter()
+        .all(|row| row["kind"] == "file" && row["path"].as_str().unwrap().ends_with(".md")));
+    assert!(!all.to_string().contains("example fixture text"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn project_room_commits_once_and_paginates_retained_posts_without_model_jobs(
+) -> anyhow::Result<()> {
+    use shadowcode_core::data::{create_backup, BackupOptions};
+    let root = tempfile::tempdir()?;
+    let project = root.path().join("team");
+    let other = root.path().join("other");
+    std::fs::create_dir(&project)?;
+    std::fs::create_dir(&other)?;
+    let project = project.canonical()?;
+    let paths = AppPaths::isolated(&root.path().join("profile"))?;
+    let service = Service::open(paths.clone(), Some(project.clone()))?;
+    let store = service.engine.store();
+    let create = |w: &std::path::Path, name: &str| -> anyhow::Result<String> {
+        store.save_bot(
+            None,
+            w,
+            &serde_json::from_value(json!({"name":name,"shape":"cloud","color":"Blue"}))?,
+            "",
+        )
+    };
+    let editor = create(&project, "Editor")?;
+    let producer = create(&project, "Producer")?;
+    let other_bot = create(&other, "Outside")?;
+    let ordinary = store.create_session(&project, "", "Standard")?;
+    let route = "/api/sessions/bot-room";
+    let mut url = reqwest::Url::parse("http://localhost/api/sessions/bot-room")?;
+    url.query_pairs_mut()
+        .append_pair("workspace", project.to_str().unwrap());
+    let history = format!("{route}?{}", url.query().unwrap());
+    let mut post = json!({"workspace":project,"request_id":uuid::Uuid::new_v4().to_string(),"message":"  Review the brief  ","recipient_ids":[editor,producer]});
+    for invalid in [
+        json!({"workspace":other}),
+        json!({"recipient_ids":[editor,other_bot]}),
+        json!({"recipient_ids":[editor,editor]}),
+        json!({"recipient_ids":[editor,ordinary["id"]]}),
+        json!({"recipient_ids":[editor]}),
+        json!({"message":"  "}),
+        json!({"message":"é".repeat(1001)}),
+        json!({"request_id":"missing UUID"}),
+    ] {
+        let mut bad = post.clone();
+        bad.as_object_mut()
+            .unwrap()
+            .extend(invalid.as_object().unwrap().clone());
+        assert!(call(&service, "POST", route, bad).await.is_err());
+    }
+    assert_eq!(
+        call(&service, "GET", &history, Value::Null).await?["messages"],
+        json!([])
+    );
+    let (first, another) = tokio::join!(
+        call(&service, "POST", route, post.clone()),
+        call(&service, "POST", route, post.clone())
+    );
+    let first = first?;
+    assert_eq!(another?, first);
+    assert_eq!(first["message"]["sender"], "user");
+    assert_eq!(first["message"]["message"], "Review the brief");
+    assert_eq!(
+        first["message"]["recipients"],
+        json!([{"id":editor,"name":"Editor"},{"id":producer,"name":"Producer"}])
+    );
+    let first_id = first["message"]["id"].as_i64().unwrap();
+    post["recipient_ids"] = json!([producer, editor]);
+    assert_eq!(call(&service, "POST", route, post.clone()).await?, first);
+    post["message"] = json!("Next note");
+    assert!(call(&service, "POST", route, post.clone()).await.is_err());
+    post["request_id"] = json!(uuid::Uuid::new_v4().to_string());
+    let next = call(&service, "POST", route, post).await?;
+    assert!(store.current_job(&editor, false)?.is_none());
+    assert!(store.current_job(&producer, false)?.is_none());
+    let recent = call(&service, "GET", &format!("{history}&limit=1"), Value::Null).await?;
+    assert_eq!(
+        recent,
+        json!({"messages":[next["message"]],"has_older":true})
+    );
+    let next_id = next["message"]["id"].as_i64().unwrap();
+    assert!(next_id > first_id);
+    let previous = call(
+        &service,
+        "GET",
+        &format!("{history}&before={next_id}"),
+        Value::Null,
+    )
+    .await?;
+    assert_eq!(
+        previous,
+        json!({"messages":[first["message"]],"has_older":false})
+    );
+    for bad in [
+        route.to_string(),
+        format!("{history}&before=0"),
+        format!("{history}&before=invalid"),
+    ] {
+        assert!(call(&service, "GET", &bad, Value::Null).await.is_err());
+    }
+    drop(store);
+    drop(service);
+    let reopened = Service::open(paths.clone(), Some(project.clone()))?;
+    let all = call(&reopened, "GET", &history, Value::Null).await?;
+    assert_eq!(all["messages"].as_array().unwrap().len(), 2);
+    call(
+        &reopened,
+        "DELETE",
+        &format!("/api/sessions/{producer}"),
+        Value::Null,
+    )
+    .await?;
+    assert_eq!(call(&reopened, "GET", &history, Value::Null).await?, all);
+    let (backup, _) = create_backup(
+        &paths,
+        BackupOptions {
+            include_secrets: false,
+            folder: None,
+            reason: "manual",
+            allow_raw: false,
+        },
+    )?;
+    let db = rusqlite::Connection::open(backup.join("state/shadow-agent.db"))?;
+    assert_eq!(
+        db.query_row(
+            "SELECT COUNT(*) FROM events WHERE type='bot.room.post'",
+            [],
+            |r| r.get::<_, i64>(0)
+        )?,
+        2
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT COUNT(*) FROM events WHERE type='bot.room.receipt' AND session_id=?",
+            [&editor],
+            |r| r.get::<_, i64>(0)
+        )?,
+        2
+    );
+    drop(reopened);
+    let other_service = Service::open(paths, Some(other.canonical()?))?;
+    assert!(call(&other_service, "GET", &history, Value::Null)
+        .await
+        .is_err());
+    let other_url = format!("{route}?workspace={}", other.canonical()?.display());
+    assert_eq!(
+        call(&other_service, "GET", &other_url, Value::Null).await?["messages"],
+        json!([])
+    );
+    Ok(())
+}

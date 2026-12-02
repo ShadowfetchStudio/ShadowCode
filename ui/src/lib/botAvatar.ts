@@ -61,48 +61,69 @@ export function isBotAvatarImage(value: unknown): value is string {
   );
 }
 
-export async function prepareBotAvatar(file: File): Promise<string> {
-  if (file.size === 0 || file.size >= 25_000_000) {
-    throw Error("Choose a PNG or JPEG smaller than 25 MB.");
+export const centeredFrame = { zoom: 1, x: 50, y: 50 };
+export type AvatarFrame = typeof centeredFrame;
+
+export async function openBotAvatar(
+  source: File | string,
+): Promise<HTMLImageElement> {
+  let url: string;
+  if (typeof source === "string") {
+    if (!isBotAvatarImage(source))
+      throw Error("Choose a valid saved bot photo.");
+    url = source;
+  } else {
+    if (source.size === 0 || source.size >= 25_000_000) {
+      throw Error("Choose a PNG or JPEG smaller than 25 MB.");
+    }
+    if (source.type && !["image/jpeg", "image/png"].includes(source.type))
+      throw Error("Choose a valid PNG or JPEG image.");
+    const bytes = new Uint8Array(await source.arrayBuffer());
+    const size = jpegDimensions(bytes) || pngDimensions(bytes);
+    if (!size || !size.width || !size.height)
+      throw Error("Choose a valid PNG or JPEG image.");
+    if (size.width * size.height > 32_000_000)
+      throw Error("Choose an image with 32 megapixels or fewer.");
+    url = URL.createObjectURL(source);
   }
-  if (file.type && !["image/jpeg", "image/png"].includes(file.type))
-    throw Error("Choose a valid PNG or JPEG image.");
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const size = jpegDimensions(bytes) || pngDimensions(bytes);
-  if (!size || !size.width || !size.height)
-    throw Error("Choose a valid PNG or JPEG image.");
-  if (size.width * size.height > 32_000_000)
-    throw Error("Choose an image with 32 megapixels or fewer.");
   const image = new Image();
-  const url = URL.createObjectURL(file);
   try {
     image.src = url;
     await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = portraitSize;
-    const context = canvas.getContext("2d");
-    if (!context) throw Error("The image editor is unavailable.");
-    const { naturalWidth: width, naturalHeight: height } = image;
-    const side = Math.min(width, height);
-    if (!side) throw Error("The image could not be opened.");
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, portraitSize, portraitSize);
-    context.drawImage(
-      image,
-      (width - side) / 2,
-      (height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      portraitSize,
-      portraitSize,
-    );
-    const photo = canvas.toDataURL("image/jpeg", 0.82);
-    if (!isBotAvatarImage(photo))
-      throw Error("The image could not be saved as an avatar.");
-    return photo;
+    if (
+      !image.naturalWidth ||
+      !image.naturalHeight ||
+      image.naturalWidth * image.naturalHeight > 32_000_000
+    )
+      throw Error("Choose a decodable image with 32 megapixels or fewer.");
+    return image;
   } finally {
-    URL.revokeObjectURL(url);
+    if (typeof source !== "string") URL.revokeObjectURL(url);
   }
+}
+
+export function cropBotAvatar(image: HTMLImageElement, frame: AvatarFrame) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = portraitSize;
+  const context = canvas.getContext("2d");
+  if (!context) throw Error("The image editor is unavailable.");
+  const { naturalWidth: width, naturalHeight: height } = image;
+  const side = Math.min(width, height) / frame.zoom;
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, portraitSize, portraitSize);
+  context.drawImage(
+    image,
+    ((width - side) * frame.x) / 100,
+    ((height - side) * frame.y) / 100,
+    side,
+    side,
+    0,
+    0,
+    portraitSize,
+    portraitSize,
+  );
+  const photo = canvas.toDataURL("image/jpeg", 0.82);
+  if (!isBotAvatarImage(photo))
+    throw Error("The image could not be saved as an avatar.");
+  return photo;
 }

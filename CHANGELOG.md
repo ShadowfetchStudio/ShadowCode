@@ -2,6 +2,13 @@
 
 ## 2.8.0 — Project bots
 
+- Share notes with two to eight selected bots in the project room. History survives restart, and retrying an interrupted post keeps a single copy.
+- Frame an uploaded avatar with a live crop preview, zoom and position controls.
+- Search the bot roster by name, job title or section, including hidden bots. Set the job and standing instructions directly in the profile editor.
+- Give a bot project knowledge files and reusable procedures. Teach from written steps or a completed plan, then add the saved steps to a draft. Concurrent profile edits report conflicts and protect the other saved changes.
+- The bot Library checks project ownership. The Mac installer checks its final command link and preserves unrelated files during installation.
+
+
 - Added a Bots tab with persistent conversations, per-bot model choices, instructions, custom avatars and shareable profile templates. Project bots share the local checkout. Scheduled routines return to the bot’s conversation.
 - On macOS, bots using ShadowCode’s native tools can inspect a connected app and request a button press or text-field edit. Each operation goes through approval. Actions recheck the window and control, and the conversation records the tool’s result.
 - Explicit handoffs to a named project bot now require a successful delivery receipt for that recipient in the current task before the sender can confirm delivery. Denied messages stay out of the recipient’s exchange.

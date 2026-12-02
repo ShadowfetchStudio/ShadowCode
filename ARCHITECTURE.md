@@ -27,6 +27,8 @@ One executable (`shadowcode`, crate `shadowcode-desktop` in `src-tauri/`) runs t
 the CLI. The engine lives in the `shadowcode-core` crate (`native/core`) and
 runs in-process with the window. There is no HTTP server between them.
 
+A project bot owns a normal session. Its name, avatar, role, project-relative knowledge references and reusable procedures live in that session’s profile metadata. The service checks project membership before listing its Library. Profile edits from the desktop compare the version the user opened with current data in the write transaction. The engine checks saved file references when it prepares guidance and leaves file reads to the selected runtime’s tools. The renderer inserts a chosen procedure into the current bot’s draft. [Bot API contract](docs/API_CONTRACT.md#bots)
+
 ## Layers
 
 - **Desktop** (`src-tauri/src/main.rs`): hosts the React build (`ui/dist`,

@@ -30,6 +30,8 @@ it("round-trips a bot photo while keeping app connections and roster settings lo
     ...fields,
     avatar_image: photo,
     apps: ["com.apple.finder"],
+    knowledge_files: ["docs/private.md"],
+    procedures: [{ name: "Internal review", steps: "Read local notes" }],
     primary: true,
   };
   const onImport = vi.fn();
@@ -43,7 +45,13 @@ it("round-trips a bot photo while keeping app connections and roster settings lo
   shared.unmount();
   render(<BotTemplate onImport={onImport} onClose={vi.fn()} />);
   review(
-    JSON.stringify({ ...JSON.parse(text), apps: profile.apps, primary: true }),
+    JSON.stringify({
+      ...JSON.parse(text),
+      apps: profile.apps,
+      knowledge_files: profile.knowledge_files,
+      procedures: profile.procedures,
+      primary: true,
+    }),
   );
   expect(onImport.mock.calls[0][0]).toEqual({
     ...newProfile(),

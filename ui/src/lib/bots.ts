@@ -29,6 +29,8 @@ export const colors = {
   Magenta: "#da83bb",
   Gray: "#9d9ca5",
 };
+export const MAX_BOT_INSTRUCTION_BYTES = 8000;
+export type BotProcedure = { name: string; steps: string };
 export type BotProfile = {
   name: string;
   label: string;
@@ -40,6 +42,8 @@ export type BotProfile = {
   color: keyof typeof colors;
   avatar_image?: string;
   apps?: string[];
+  knowledge_files?: string[];
+  procedures?: BotProcedure[];
   primary?: boolean;
 };
 export type Bot = { id: string; profile: BotProfile };
@@ -63,6 +67,10 @@ export const newProfile = (): BotProfile => ({
   color: "Violet",
 });
 export const botsApi = {
+  knowledgeMatches: (query: string) =>
+    request<{ items: { path: string; kind: "file" }[]; truncated: boolean }>(
+      `/api/workspace/mentions?${new URLSearchParams({ q: query, limit: "8", purpose: "bot-knowledge" })}`,
+    ),
   async list() {
     const { bots } = await request<{ bots: Bot[] }>("/api/sessions/bots");
     return bots;
@@ -73,11 +81,11 @@ export const botsApi = {
       profile,
       target_id,
     }),
-  save: (id: string, profile: BotProfile) =>
+  save: (id: string, profile: BotProfile, expected_profile?: BotProfile) =>
     request<{ id: string; bots: Bot[] }>(
       `/api/sessions/${id}/bot-profile`,
       "POST",
-      { profile },
+      { profile, expected_profile },
     ),
   files: (id: string) =>
     request<{ files: BotFile[] }>(`/api/sessions/${id}/bot-files`),

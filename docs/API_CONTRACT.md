@@ -543,6 +543,8 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/secrets/move` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
 | `POST` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
+| `GET` | `/api/sessions/bot-room` | experimental | allowed | [Bots](#bots) |
+| `POST` | `/api/sessions/bot-room` | experimental | allowed | [Bots](#bots) |
 | `GET` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
 | `POST` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
 | `GET` | `/api/sessions/{id}/bot-exchange` | experimental | allowed | [Bots](#bots) |
@@ -642,6 +644,15 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 ## Bots
 
 A project bot owns one session on the host. Creating a bot accepts `workspace`, `profile` and the optional picker ID `target_id`. The profile contains its name, avatar shape and color, optional local photo, label, instructions and roster preferences. The desktop picker accepts PNG or JPEG and stores a centered 160 × 160 JPEG thumbnail in the optional `avatar_image` field. Templates include the thumbnail, and model instructions omit it. A successful create or edit returns the session ID and updated roster. Activating that session uses the existing conversation, model and approval APIs. A routine with `bot_session` uses that conversation and the main checkout. Its default model follows the bot’s selected target.
+
+On a profile edit, clients can send `expected_profile` alongside `profile`. Supply the original profile from the roster. If another view has changed it, the service rejects the edit before committing any changes. Fetch the roster and reapply the edit to the current version. Older clients can continue to omit this field.
+
+* Search candidate knowledge files with `GET /api/workspace/mentions?purpose=bot-knowledge&q=guide&limit=8`. The service uses the selected project’s fuzzy filename index, excludes directories, symbolic links and recognized secret names, and returns relative paths. The result carries `truncated: true` when the index reaches its entry limit.
+* `profile.knowledge_files` holds up to 16 distinct project-relative file paths (2,048 UTF-8 bytes combined). New references must name a readable regular project file. The service checks availability and sensitive-file rules when preparing a turn. It sends available path names as guidance. Reading a document uses the selected model route's tools and permissions. References survive a rename or missing file so you can repair them in the profile.
+* `profile.procedures` holds up to 12 objects with a `name` and `steps`. Trimmed names contain 1–80 characters and are unique ignoring case. Trimmed steps contain 1–2,000 UTF-8 bytes per procedure, up to 8,000 bytes combined. Saved procedures accompany the owning bot's model turns. Both fields default to empty lists for existing profiles. Shared templates contain the fields described above and exclude both lists.
+* `GET /api/sessions/{id}/bot-files` returns file history only for a bot belonging to the selected project.
+
+Each project has one local room. `GET /api/sessions/bot-room?workspace=…` returns `{messages, has_older}` in chronological order, newest 40 by default. Supply `before` with the earliest returned message ID and `limit` from 1–100 for earlier pages. POST the current `workspace`, a UUID `request_id`, two to eight distinct bot session IDs in `recipient_ids`, and a `message` of 1–2,000 UTF-8 bytes after trimming. The response contains `{message: {id, ts, sender: "user", message, recipients: [{id, name}]}}`. Reusing a request ID with the same text and recipients returns the original receipt. Recipient names are captured at posting. The room stays with the project's local database and is included in its backups. Posting starts no jobs. Only the explicitly addressed bots receive the latest two room notes as untrusted background text on a later turn. Those notes go to that turn's selected model or provider.
 
 For an explicit named handoff recognized by the native engine, a successful `message_bot` call returns `delivered: true` and the recipient’s session ID after the recipient event commits. The engine checks that ID against the peer selected for the current task before showing the model’s confirmation. A historical receipt cannot satisfy a new send.
 

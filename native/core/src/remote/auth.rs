@@ -155,12 +155,20 @@ struct Attempts {
 #[derive(Default)]
 pub struct Limiter {
     clients: HashMap<IpAddr, Attempts>,
+    /// If every slot is actively blocked, retain those blocks. New addresses
+    /// can use the first slot whose block expires.
+    full_until: Option<Instant>,
 }
 impl Limiter {
     /// `Some(wait)` while `ip` is blocked.
     pub fn blocked(&mut self, ip: IpAddr) -> Option<Duration> {
         let now = Instant::now();
-        let entry = self.clients.get_mut(&ip)?;
+        let Some(entry) = self.clients.get(&ip) else {
+            return self
+                .full_until
+                .filter(|until| *until > now)
+                .map(|until| until - now);
+        };
         match entry.blocked_until {
             Some(until) if until > now => Some(until - now),
             Some(_) => {
@@ -177,11 +185,19 @@ impl Limiter {
             if let Some(oldest) = self
                 .clients
                 .iter()
-                .filter(|(_, a)| a.blocked_until.is_none())
+                .filter(|(_, a)| a.blocked_until.is_none_or(|until| until <= now))
                 .min_by_key(|(_, a)| a.since)
                 .map(|(ip, _)| *ip)
             {
                 self.clients.remove(&oldest);
+                self.full_until = None;
+            } else {
+                self.full_until = self
+                    .clients
+                    .values()
+                    .filter_map(|entry| entry.blocked_until)
+                    .min();
+                return;
             }
         }
         let entry = self.clients.entry(ip).or_insert(Attempts {
@@ -193,7 +209,7 @@ impl Limiter {
             entry.since = now;
             entry.failures = 0;
         }
-        entry.failures += 1;
+        entry.failures = entry.failures.saturating_add(1);
         if entry.failures >= MAX_FAILURES {
             entry.blocked_until = Some(now + FAILURE_WINDOW);
         }
@@ -265,6 +281,37 @@ mod tests {
         assert!(pairing.redeem(&codes[5]));
         pairing.clear();
         assert!(!pairing.redeem(&codes[4]));
+    }
+
+    #[test]
+    fn limiter_keeps_active_blocks_within_its_capacity() {
+        use std::net::Ipv4Addr;
+        let mut limiter = Limiter::default();
+        let until = Instant::now() + FAILURE_WINDOW;
+        for i in 0..MAX_TRACKED {
+            let ip = IpAddr::V4(Ipv4Addr::from(i as u32));
+            limiter.clients.insert(
+                ip,
+                Attempts {
+                    since: Instant::now(),
+                    failures: MAX_FAILURES,
+                    blocked_until: Some(until),
+                },
+            );
+        }
+        let extra = IpAddr::V4(Ipv4Addr::from(MAX_TRACKED as u32));
+        limiter.fail(extra);
+        assert_eq!(limiter.clients.len(), MAX_TRACKED);
+        assert!(limiter.blocked(extra).is_some());
+        let first = IpAddr::V4(Ipv4Addr::from(0u32));
+        assert!(limiter.blocked(first).is_some());
+        limiter.clients.get_mut(&first).unwrap().blocked_until = Some(Instant::now());
+        limiter.full_until = Some(Instant::now());
+        assert!(limiter.blocked(extra).is_none());
+        limiter.fail(extra);
+        assert!(limiter.clients.contains_key(&extra));
+        assert_eq!(limiter.clients.len(), MAX_TRACKED);
+        assert!(limiter.blocked(extra).is_none());
     }
 
     #[test]

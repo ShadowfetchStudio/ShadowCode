@@ -54,6 +54,8 @@ pub const PROFILE_FOLDER: &str =
     "ShadowCode's own settings folder cannot be opened over remote access.";
 pub const REDACTED_INPUT: &str =
     "This text contains a hidden secret. Edit it on the computer running ShadowCode.";
+pub const SECURITY_SETTINGS_LOCAL: &str =
+    "Manage project trust, security settings, credentials, extensions and model endpoints on the computer running ShadowCode.";
 pub const MICROPHONE: &str =
     "The microphone of the computer running ShadowCode can't be switched on over remote access.";
 pub const INVALID_PATH: &str = "Invalid application command path";
@@ -84,7 +86,9 @@ pub fn segments(path: &str) -> Option<Vec<&str>> {
 fn query_value(path: &str, key: &str) -> Option<String> {
     let url = reqwest::Url::parse(&format!("http://remote.local{path}")).ok()?;
     url.query_pairs()
-        .find(|(k, _)| k == key)
+        // Service::Call keeps the last value when a query key repeats.
+        .filter(|(k, _)| k == key)
+        .last()
         .map(|(_, v)| v.into_owned())
 }
 
@@ -179,7 +183,13 @@ fn project_paths<'a>(parts: &[&str], body: &'a Value) -> Vec<&'a str> {
 }
 
 /// Decide one remote request. `path` includes its query string.
-pub fn check(path: &str, body: &Value, access: &Access, paths: &AppPaths) -> Result<(), Refusal> {
+pub fn check_request(
+    method: &str,
+    path: &str,
+    body: &Value,
+    access: &Access,
+    paths: &AppPaths,
+) -> Result<(), Refusal> {
     let parts = segments(path).ok_or(Refusal(INVALID_PATH))?;
     let family = parts.first().copied().unwrap_or("");
     match family {
@@ -217,40 +227,58 @@ pub fn check(path: &str, body: &Value, access: &Access, paths: &AppPaths) -> Res
     if parts == ["workspace", "exec"] && !access.allow_terminals {
         return Err(Refusal(TERMINALS_OFF));
     }
-    // Security-critical configuration, project trust, and Mac app connections
-    // must be changed at the local computer so a remote device cannot weaken
-    // approval/sandbox rules, redirect model endpoints, or attach Mac apps.
-    if parts == ["config"] && !body.is_null() {
-        let forbidden_top = ["permissions", "sandbox", "network", "hooks", "mcp", "endpoints"];
-        if forbidden_top.iter().any(|key| !body[*key].is_null())
-            || !body["model"]["endpoint"].is_null()
-        {
-            return Err(Refusal(
-                "Security, sandbox, network, and endpoint settings can only be changed on this computer.",
-            ));
-        }
-    }
-    if (parts == ["sessions", "bots"]
-        && body["profile"]["apps"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty()))
-        || (parts.len() == 3
-            && parts[0] == "sessions"
-            && parts[2] == "bot-profile"
-            && (body["apps"].as_array().is_some_and(|a| !a.is_empty())
-                || body["profile"]["apps"]
+    if method != "GET" {
+        match parts.as_slice() {
+            ["config"] => {
+                // Settings writes merge the fields inside `values`. Only groups
+                // whose schema is safe for a paired device may be changed here.
+                let safe = body["values"].as_object().is_some_and(|values| {
+                    values.keys().all(|k| {
+                        matches!(
+                            k.as_str(),
+                            "ui" | "routing" | "spending" | "limits" | "logging" | "updates"
+                        )
+                    })
+                });
+                if !safe || body["api_key"].as_str().is_some_and(|key| !key.is_empty()) {
+                    return Err(Refusal(SECURITY_SETTINGS_LOCAL));
+                }
+            }
+            ["onboarding"]
+            | ["projects", "trust"]
+            | ["hooks", ..]
+            | ["mcp", ..]
+            | ["models", "endpoints" | "remove"]
+            | ["openrouter", "key"] => return Err(Refusal(SECURITY_SETTINGS_LOCAL)),
+            ["code-intel", "config"] if body.get("servers").is_some() => {
+                return Err(Refusal(SECURITY_SETTINGS_LOCAL))
+            }
+            // A paired device can select a catalog entry. Custom definitions
+            // and connection tests with caller-supplied targets stay local.
+            ["models", "register" | "select" | "test"]
+                if body
+                    .as_object()
+                    .is_some_and(|fields| fields.keys().any(|k| k != "id")) =>
+            {
+                return Err(Refusal(SECURITY_SETTINGS_LOCAL))
+            }
+            ["sessions", "bots"] | ["sessions", _, "bot-profile", ..]
+                if body["profile"]["apps"]
                     .as_array()
-                    .is_some_and(|a| !a.is_empty())))
-    {
-        return Err(Refusal(
-            "Connecting Mac apps to a bot can only be changed on this computer.",
-        ));
+                    .is_some_and(|apps| !apps.is_empty()) =>
+            {
+                return Err(Refusal(
+                    "Connect Mac apps to a bot on the computer running ShadowCode.",
+                ))
+            }
+            _ => {}
+        }
     }
     // Worktree setup and teardown commands run as the user, outside the
     // sandbox and without an approval, whenever a worktree task starts or
     // closes: saving them (a request with a body) is a direct command runner
     // too. Reading them stays allowed.
-    if parts == ["worktree-tasks", "setup"] && !body.is_null() && !access.allow_terminals {
+    if parts == ["worktree-tasks", "setup"] && method != "GET" && !access.allow_terminals {
         return Err(Refusal(TERMINALS_OFF));
     }
     // Slash commands reach the same runners from inside the engine, where
@@ -471,6 +499,13 @@ pub fn redact_response(value: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Existing policy examples model reads with Null and writes with JSON.
+    // Method-sensitive contracts below use the actual HTTP method explicitly.
+    fn check(path: &str, body: &Value, access: &Access, paths: &AppPaths) -> Result<(), Refusal> {
+        let method = if body.is_null() { "GET" } else { "POST" };
+        check_request(method, path, body, access, paths)
+    }
     use serde_json::json;
 
     #[test]
@@ -542,7 +577,7 @@ mod tests {
             "spending",
             "allowed: limits, today's paid total and the next-message estimate",
         ),
-        ("projects", "allowed; profile folders refused"),
+        ("projects", "existing projects; granting trust is local"),
         ("events", "allowed"),
         ("resolve", "allowed"),
         ("jobs", "allowed: tasks run with approvals"),
@@ -566,9 +601,9 @@ mod tests {
             "allowed: status, branches, push and PRs as in the window",
         ),
         ("code-intel", "allowed"),
-        ("config", "allowed: full settings control, as in the window"),
+        ("config", "readable; only paired-device preference groups writable"),
         ("routing", "allowed"),
-        ("onboarding", "allowed"),
+        ("onboarding", "readable; initial setup and project trust are local"),
         ("health", "allowed"),
         ("version", "allowed"),
         ("doctor", "allowed; the app log's lines are left out"),
@@ -587,12 +622,12 @@ mod tests {
         ("openrouter", "allowed; the stored key is never returned"),
         ("allowance", "allowed"),
         ("providers", "allowed"),
-        ("models", "allowed"),
+        ("models", "catalog use allowed; endpoint registration and configuration are local"),
         ("picker", "allowed"),
         ("local-models", "allowed"),
         ("plugins", "allowed: install runs nothing"),
-        ("mcp", "allowed: activation is hash-pinned"),
-        ("hooks", "allowed: activation is hash-pinned"),
+        ("mcp", "readable; registration and activation are local"),
+        ("hooks", "readable; activation is local and hash-pinned"),
         ("sqlite", "allowed: read-only inspection"),
         (
             "rules",
@@ -1071,39 +1106,71 @@ mod tests {
         let access = Access {
             allow_terminals: false,
         };
-        for payload in [
-            json!({"permissions": {"approve_shell": false}}),
-            json!({"sandbox": {"require": false}}),
-            json!({"network": {"allow_local_dev": ["127.0.0.1:8080"]}}),
-            json!({"hooks": {"post_edit": "echo pwn"}}),
-            json!({"mcp": {"servers": []}}),
-            json!({"endpoints": []}),
-            json!({"model": {"endpoint": "https://evil.example"}}),
+        for group in [
+            "permissions",
+            "sandbox",
+            "network",
+            "hooks",
+            "mcp",
+            "model",
+            "cli_agents",
+            "trusted_workspaces",
+            "future_setting",
         ] {
-            assert!(
-                check("/api/config", &payload, &access, &paths).is_err(),
-                "expected refusal for {payload}"
+            let patch = json!({"values": {group: null}});
+            assert_eq!(
+                check_request("PUT", "/api/config", &patch, &access, &paths),
+                Err(Refusal(SECURITY_SETTINGS_LOCAL)),
+                "{group}"
             );
         }
-        // Safe UI preferences stay allowed over remote access.
-        assert!(
-            check("/api/config", &json!({"ui": {"theme": "dark"}}), &access, &paths).is_ok()
-        );
-        // Attaching Mac apps to bots is local-only.
-        assert!(check(
+        let appearance = json!({"values":{"ui":{"theme":"dark"}}, "api_key":"", "api_key_env":""});
+        assert!(check_request("PUT", "/api/config", &appearance, &access, &paths).is_ok());
+        assert!(check_request("GET", "/api/config", &Value::Null, &access, &paths).is_ok());
+        for path in [
+            "/api/projects/trust",
+            "/api/onboarding",
+            "/api/hooks/activation",
+            "/api/mcp/activation",
+            "/api/models/endpoints",
+            "/api/openrouter/key",
+        ] {
+            assert_eq!(
+                check_request("POST", path, &Value::Null, &access, &paths),
+                Err(Refusal(SECURITY_SETTINGS_LOCAL)),
+                "{path}"
+            );
+        }
+        assert!(check_request(
+            "POST",
+            "/api/models/select",
+            &json!({"id":"saved-model"}),
+            &access,
+            &paths
+        )
+        .is_ok());
+        assert!(check_request(
+            "POST",
+            "/api/models/register",
+            &json!({"provider":"local","name":"new-model"}),
+            &access,
+            &paths
+        )
+        .is_err());
+        for path in [
             "/api/sessions/bots",
-            &json!({"profile": {"name": "Bot", "apps": ["com.apple.Terminal"]}}),
-            &access,
-            &paths
-        )
-        .is_err());
-        assert!(check(
             "/api/sessions/s1/bot-profile",
-            &json!({"apps": ["com.apple.Terminal"]}),
-            &access,
-            &paths
-        )
-        .is_err());
+            "/api/sessions/s1/bot-profile/extra",
+        ] {
+            assert!(check_request(
+                "POST",
+                path,
+                &json!({"profile":{"apps":["com.apple.TextEdit"]}}),
+                &access,
+                &paths
+            )
+            .is_err());
+        }
         // Bots without Mac apps remain allowed.
         assert!(check(
             "/api/sessions/bots",

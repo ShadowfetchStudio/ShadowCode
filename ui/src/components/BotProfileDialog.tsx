@@ -18,8 +18,21 @@ import {
 } from "lucide-react";
 import { invoke, canPickFiles } from "../lib/transport";
 import { Dialog } from "./Dialog";
-import { colors, shapes, type BotProfile } from "../lib/bots";
-import { isBotAvatarImage, prepareBotAvatar } from "../lib/botAvatar";
+import { BotKnowledgeFields } from "./BotKnowledgeFields";
+import {
+  colors,
+  shapes,
+  MAX_BOT_INSTRUCTION_BYTES,
+  type BotProfile,
+} from "../lib/bots";
+import {
+  isBotAvatarImage,
+  openBotAvatar,
+  cropBotAvatar,
+  centeredFrame,
+  type AvatarFrame,
+} from "../lib/botAvatar";
+import { BotAvatarFraming } from "./BotAvatarFraming";
 
 const icons = {
   blob: Pentagon,
@@ -75,20 +88,30 @@ export function BotProfileDialog({
   initial,
   editing,
   focusApps = false,
+  firstBot = false,
   onSave,
+  onReload,
   onClose,
   onDelete,
 }: {
   initial: BotProfile;
   editing: boolean;
   focusApps?: boolean;
+  firstBot?: boolean;
   onSave: (p: BotProfile) => Promise<void>;
+  onReload?: () => Promise<void>;
   onClose: () => void;
   onDelete?: () => Promise<void>;
 }) {
-  const [profile, setProfile] = useState(initial);
+  const [profile, setProfile] = useState(() =>
+    firstBot ? { ...initial, primary: true, hidden: false } : initial,
+  );
+  const tooLong =
+    new TextEncoder().encode(profile.instructions).length >
+    MAX_BOT_INSTRUCTION_BYTES;
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (confirm) cancelRef.current?.focus();
@@ -97,6 +120,13 @@ export function BotProfileDialog({
   const fileInput = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
   const [preparing, setPreparing] = useState(false);
+  const [framing, setFraming] = useState<{
+    image: HTMLImageElement;
+    frame: AvatarFrame;
+    photo: string;
+    saved: boolean;
+  } | null>(null);
+  const shownPhoto = framing?.photo ?? profile.avatar_image;
   useEffect(
     () => () => {
       photoRevision.current++;
@@ -105,13 +135,16 @@ export function BotProfileDialog({
   );
   const change = <K extends keyof BotProfile>(key: K, value: BotProfile[K]) =>
     setProfile((p) => ({ ...p, [key]: value }));
-  async function uploadPhoto(file: File) {
+  async function uploadPhoto(source: File | string) {
     const revision = ++photoRevision.current;
     setPreparing(true);
     setError("");
     try {
-      const photo = await prepareBotAvatar(file);
-      if (photoRevision.current === revision) change("avatar_image", photo);
+      const image = await openBotAvatar(source);
+      if (photoRevision.current !== revision) return;
+      const saved = typeof source === "string";
+      const photo = saved ? source : cropBotAvatar(image, centeredFrame);
+      setFraming({ image, photo, frame: centeredFrame, saved });
     } catch (e) {
       if (photoRevision.current === revision)
         setError(
@@ -121,19 +154,40 @@ export function BotProfileDialog({
       if (photoRevision.current === revision) setPreparing(false);
     }
   }
+  function reframe(frame: AvatarFrame) {
+    if (!framing) return;
+    try {
+      const centered = frame.zoom === 1 && frame.x === 50 && frame.y === 50;
+      const photo =
+        framing.saved && centered && profile.avatar_image
+          ? profile.avatar_image
+          : cropBotAvatar(framing.image, frame);
+      setFraming({ ...framing, frame, photo });
+      setError("");
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "The crop could not be prepared.",
+      );
+    }
+  }
   async function save() {
-    if (busy || preparing) return;
+    if (busy || preparing || (!confirm && (tooLong || !profile.name.trim())))
+      return;
     setBusy(true);
+    setSaveFailed(false);
+    setError("");
     try {
       if (confirm && onDelete) await onDelete();
       else
         await onSave({
           ...profile,
+          ...(framing && { avatar_image: framing.photo }),
           name: profile.name.trim(),
           section: profile.section.trim(),
         });
     } catch (e) {
       setError(String(e));
+      setSaveFailed(!confirm);
     } finally {
       setBusy(false);
     }
@@ -170,65 +224,134 @@ export function BotProfileDialog({
       >
         {confirm ? (
           <p>
-            Delete {profile.name} and its conversation history? This is
+            Delete {initial.name} and its conversation history? This is
             permanent.
           </p>
         ) : (
           <>
-            <div className="bot-portrait">
-              <BotAvatar profile={profile} size={70} />
-              <div className="bot-photo-actions">
-                <input
-                  ref={fileInput}
-                  type="file"
-                  hidden
-                  aria-label="Avatar image file"
-                  accept="image/png,image/jpeg,.png,.jpeg,.jpg"
-                  disabled={busy}
-                  onChange={(e) => {
-                    const file = e.currentTarget.files?.[0];
-                    e.currentTarget.value = "";
-                    if (file) void uploadPhoto(file);
-                  }}
-                />
-                <button
-                  type="button"
-                  className="ghost"
-                  disabled={busy}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  {profile.avatar_image ? "Change photo" : "Upload photo"}
-                </button>
-                {profile.avatar_image && (
+            <div className="bot-profile-summary">
+              <div className="bot-portrait">
+                {framing ? (
+                  <img
+                    className="bot-avatar bot-photo bot-crop-preview"
+                    width={88}
+                    height={88}
+                    src={framing.photo}
+                    alt="Current avatar crop"
+                  />
+                ) : (
+                  <BotAvatar profile={profile} size={70} />
+                )}
+                <div className="bot-photo-actions">
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    hidden
+                    aria-label="Avatar image file"
+                    accept="image/png,image/jpeg,.png,.jpeg,.jpg"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      e.currentTarget.value = "";
+                      if (file) void uploadPhoto(file);
+                    }}
+                  />
                   <button
                     type="button"
                     className="ghost"
                     disabled={busy}
-                    onClick={() => {
-                      photoRevision.current++;
-                      setPreparing(false);
-                      setError("");
-                      change("avatar_image", undefined);
-                    }}
+                    onClick={() => fileInput.current?.click()}
                   >
-                    Remove photo
+                    {shownPhoto ? "Change photo" : "Upload photo"}
                   </button>
-                )}
+                  {profile.avatar_image && !framing && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      disabled={busy || preparing}
+                      onClick={() => {
+                        if (profile.avatar_image)
+                          void uploadPhoto(profile.avatar_image);
+                      }}
+                    >
+                      Adjust framing
+                    </button>
+                  )}
+                  {shownPhoto && (
+                    <button
+                      type="button"
+                      className="ghost"
+                      disabled={busy}
+                      onClick={() => {
+                        photoRevision.current++;
+                        setPreparing(false);
+                        setFraming(null);
+                        setError("");
+                        change("avatar_image", undefined);
+                      }}
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                </div>
+                {preparing && <span role="status">Preparing photo…</span>}
               </div>
-              {preparing && <span role="status">Preparing photo…</span>}
+              <div className="bot-profile-identity">
+                <label>
+                  Bot name
+                  <input
+                    autoFocus={!focusApps}
+                    required
+                    maxLength={80}
+                    placeholder="Name your bot"
+                    value={profile.name}
+                    onChange={(e) => change("name", e.target.value)}
+                  />
+                </label>
+                <label>
+                  Job title
+                  <input
+                    placeholder="e.g. Release engineer"
+                    value={profile.label}
+                    maxLength={120}
+                    onChange={(e) => change("label", e.target.value)}
+                  />
+                </label>
+              </div>
             </div>
+            {framing && (
+              <BotAvatarFraming
+                value={framing.frame}
+                image={framing.image}
+                disabled={busy || preparing}
+                onChange={reframe}
+                onDiscard={() => {
+                  photoRevision.current++;
+                  setFraming(null);
+                  setPreparing(false);
+                  setError("");
+                }}
+              />
+            )}
             <label>
-              Bot name
-              <input
-                autoFocus={!focusApps}
-                required
-                maxLength={80}
-                placeholder="Name your bot"
-                value={profile.name}
-                onChange={(e) => change("name", e.target.value)}
+              Standing instructions
+              <textarea
+                rows={3}
+                value={profile.instructions}
+                aria-invalid={tooLong || undefined}
+                aria-describedby={
+                  tooLong ? "bot-instructions-limit" : undefined
+                }
+                placeholder="What should this bot do, and how should it work?"
+                onChange={(e) => change("instructions", e.target.value)}
               />
             </label>
-            {!profile.avatar_image && (
+            {tooLong && (
+              <p id="bot-instructions-limit" role="alert">
+                Shorten the instructions to fit 8,000 UTF-8 bytes.
+              </p>
+            )}
+            {!shownPhoto && (
               <>
                 <fieldset>
                   <legend>Character shape</legend>
@@ -271,25 +394,20 @@ export function BotProfileDialog({
                 </fieldset>
               </>
             )}
-            <details open={editing || undefined}>
-              <summary>Role and settings</summary>
-              <label>
-                Label
-                <input
-                  value={profile.label}
-                  maxLength={120}
-                  onChange={(e) => change("label", e.target.value)}
-                />
-              </label>
-              <label>
-                Standing instructions
-                <textarea
-                  rows={3}
-                  maxLength={2000}
-                  value={profile.instructions}
-                  onChange={(e) => change("instructions", e.target.value)}
-                />
-              </label>
+            <details className="bot-profile-fold">
+              <summary>
+                Project knowledge
+                {profile.knowledge_files?.length
+                  ? ` (${profile.knowledge_files.length})`
+                  : ""}
+              </summary>
+              <BotKnowledgeFields
+                files={profile.knowledge_files || []}
+                onChange={(files) => change("knowledge_files", files)}
+              />
+            </details>
+            <details className="bot-profile-fold" open={focusApps || undefined}>
+              <summary>Roster and connections</summary>
               <label>
                 Section
                 <input
@@ -352,7 +470,15 @@ export function BotProfileDialog({
                 <input
                   type="checkbox"
                   checked={!!profile.primary}
-                  onChange={(e) => change("primary", e.target.checked)}
+                  disabled={firstBot}
+                  onChange={(e) => {
+                    const primary = e.target.checked;
+                    setProfile((p) => ({
+                      ...p,
+                      primary,
+                      hidden: primary ? false : p.hidden,
+                    }));
+                  }}
                 />
                 Main bot
               </label>
@@ -368,10 +494,23 @@ export function BotProfileDialog({
                 <input
                   type="checkbox"
                   checked={profile.hidden}
-                  onChange={(e) => change("hidden", e.target.checked)}
+                  disabled={firstBot}
+                  onChange={(e) => {
+                    const hidden = e.target.checked;
+                    setProfile((p) => ({
+                      ...p,
+                      hidden,
+                      primary: hidden ? false : p.primary,
+                    }));
+                  }}
                 />
                 Hide from sidebar
               </label>
+              {firstBot && (
+                <p className="hint">
+                  The first bot becomes this project’s main bot.
+                </p>
+              )}
             </details>
           </>
         )}
@@ -379,6 +518,25 @@ export function BotProfileDialog({
           <p role="alert" className="error">
             {error}
           </p>
+        )}
+        {editing && !confirm && saveFailed && onReload && (
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await onReload();
+              } catch (e) {
+                setError(String(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Discard edits and reload profile
+          </button>
         )}
         <footer>
           {editing && !confirm && (
@@ -403,7 +561,11 @@ export function BotProfileDialog({
           </button>
           <button
             className={confirm ? "primary danger" : "primary"}
-            disabled={busy || preparing || (!confirm && !profile.name.trim())}
+            disabled={
+              busy ||
+              preparing ||
+              (!confirm && (!profile.name.trim() || tooLong))
+            }
           >
             {confirm ? "Delete" : editing ? "Save" : "Create"}
           </button>

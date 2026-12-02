@@ -7,7 +7,12 @@ use super::*;
 impl Service {
     pub(super) fn mention_search(&self, call: &Call) -> Result<Value> {
         let workspace = Workspace::open(&self.workspace()?)?;
-        crate::mentions::search(&workspace.path, call.q("q"), call.limit(30, 100))
+        crate::mentions::search_filtered(
+            &workspace.path,
+            call.q("q"),
+            call.limit(30, 100),
+            call.q("purpose") == "bot-knowledge",
+        )
     }
 
     pub(super) fn context_preview(&self, call: &Call) -> Result<Value> {

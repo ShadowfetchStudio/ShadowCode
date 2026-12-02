@@ -628,3 +628,38 @@ fn a_newer_database_is_refused_without_changing_anything() {
     }
     Store::open(&paths.database()).unwrap();
 }
+
+#[test]
+fn existing_profile_gets_sparse_bot_inbox_index_without_rewriting_messages() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("profile.sqlite");
+    drop(Store::open(&path)?);
+    let db = rusqlite::Connection::open(&path)?;
+    // A pre-index profile at the same format version, with interleaved activity.
+    db.execute_batch(
+        "DROP INDEX events_bot_inbox;
+         INSERT INTO events(ts,type,session_id,payload) VALUES
+           (0,'bot.message','recipient','{\"message\":\"first\"}'),
+           (1,'task.progress','recipient','{}'),
+           (2,'bot.message','other','{\"message\":\"unrelated\"}'),
+           (3,'bot.message','recipient','{\"message\":\"last\"}');",
+    )?;
+    drop(db);
+    drop(Store::open(&path)?);
+    let db = rusqlite::Connection::open(&path)?;
+    assert_eq!(user_version(&path), SCHEMA_VERSION);
+    let mut inbox = db.prepare(
+        "SELECT json_extract(payload,'$.message') FROM events INDEXED BY events_bot_inbox
+         WHERE session_id=?1 AND type='bot.message' ORDER BY id DESC LIMIT 4",
+    )?;
+    let rows = inbox
+        .query_map(["recipient"], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    assert_eq!(rows, ["last", "first"]);
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM events", [], |row| row
+            .get::<_, i64>(0))?,
+        4
+    );
+    Ok(())
+}

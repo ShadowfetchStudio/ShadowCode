@@ -8,7 +8,8 @@ export const QUIET_GAP_SECONDS = 5 * 60;
  * nothing when it is missing or unusable. A message never shows a made-up
  * time. */
 export function eventTime(ts: unknown): number | undefined {
-  return typeof ts === "number" && Number.isFinite(ts) && ts > 0
+  // The ECMAScript Date range spans 100 million days on either side of the epoch.
+  return typeof ts === "number" && ts > 0 && ts <= 100_000_000 * 86_400
     ? ts
     : undefined;
 }

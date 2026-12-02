@@ -298,6 +298,10 @@ async fn an_endpoint_is_listed_added_used_and_removed() {
         .unwrap();
     assert_eq!(endpoint_rows(&cached).len(), 1);
 
+    let tested = call(&service, "POST", "/api/models/test", json!({"id":id}))
+        .await
+        .unwrap();
+    assert_eq!(tested["model"], "acme-coder");
     // A task runs on ShadowCode's own loop with the saved key.
     let job = call(
         &service,
@@ -344,6 +348,21 @@ async fn an_endpoint_is_listed_added_used_and_removed() {
     assert!(fs::read_to_string(paths.secrets_file())
         .unwrap()
         .contains(KEY_NAME));
+}
+
+#[tokio::test]
+async fn testing_an_unavailable_picker_model_reports_its_registry_error() {
+    let root = tempfile::tempdir().unwrap();
+    let (_paths, service) = setup(root.path());
+    let error = call(
+        &service,
+        "POST",
+        "/api/models/test",
+        json!({"id":"missing-catalog-entry"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("not registered"), "{error}");
 }
 
 #[tokio::test]

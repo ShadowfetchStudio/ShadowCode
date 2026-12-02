@@ -10,6 +10,7 @@ import {
   WebToggle,
   type PermissionMode,
 } from "../ComposerControls";
+import { TeachTaskAction } from "../BotProcedures";
 import { ComposerMoreOptions } from "../ComposerMoreOptions";
 import { RolesControl } from "../RolesControl";
 import { EffortControl, ModeToggle } from "../ComposerModes";
@@ -226,6 +227,7 @@ export function ComposerDock({
                 {compare.reason}
               </p>
             )}
+            <TeachTaskAction disabled={composer.locked} />
           </ComposerMoreOptions>
         }
       />

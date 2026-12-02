@@ -711,16 +711,17 @@ export default function App() {
         }
       : undefined,
   });
+  function appendToDraft(text: string) {
+    setTask((current) => (current.trim() ? `${current}\n\n${text}` : text));
+    promptRef.current?.focus();
+  }
   const secondOpinions = useConversationOpinions({
     workspace,
     sessionId,
     targets: pickerTargets,
     toast,
     selectTarget: nav.selectTarget,
-    draft: (text) => {
-      setTask((current) => (current.trim() ? `${current}\n\n${text}` : text));
-      promptRef.current?.focus();
-    },
+    draft: appendToDraft,
     reviewTask: (taskId) => reviewChanges(undefined, taskId),
     openSession: nav.openSession,
   });
@@ -1092,7 +1093,9 @@ export default function App() {
           modelName={selectedTarget?.name}
           locked={composerLocked}
           reply={
-            job?.status === "completed" && job.summary
+            job?.session_id === sessionId &&
+            job.status === "completed" &&
+            job.summary
               ? { id: job.id, text: job.summary }
               : null
           }
@@ -1100,6 +1103,14 @@ export default function App() {
           voiceBlocked={
             composerLocked || !selectedTarget || !isReady(selectedTarget)
           }
+          lastPlan={
+            job?.session_id === sessionId && job.status === "completed"
+              ? job.result?.plan?.steps
+                  .filter((step) => step.title.trim())
+                  .map((step) => step.title.trim())
+              : undefined
+          }
+          onUseProcedure={appendToDraft}
           onVoiceTurn={async (id, text) => {
             if (
               nav.selectedRef.current !== id ||

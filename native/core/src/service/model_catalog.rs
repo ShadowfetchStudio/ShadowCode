@@ -238,6 +238,11 @@ impl Service {
             crate::local_engine::entry_for_id(&cfg.local_engine, text("id"))
                 .context("That local model is not in the catalog")?;
             model_registry::resolve(&store, text("id"), &cfg.model)?
+        } else if !text("id").is_empty() && body.as_object().is_some_and(|fields| fields.len() == 1)
+        {
+            // The picker's Test button sends a registry ID. Resolve its saved
+            // endpoint and key name exactly as selecting the same row does.
+            self.resolve_model(text("id"), &cfg.model)?
         } else {
             self.model_from_body(body, &cfg.model)
         };

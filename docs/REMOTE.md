@@ -94,6 +94,12 @@ The same as the desktop window, with these exceptions:
   see or change pairing, devices, the address or phone notifications. The app
   log (Settings › About › Open logs folder) stays on this computer too: a
   health report made on the device leaves its lines out.
+- **Set up trust on the desktop.** Grant project trust, finish first-run setup,
+  edit permissions and sandbox rules, configure provider credentials or custom
+  model endpoints, change language-server commands, connect Mac apps to a bot,
+  and manage hooks or MCP registrations and activations on the host. Paired
+  devices can use existing trusted projects and saved model choices. Appearance,
+  routing, spending, limits, logging and update preferences can be saved remotely.
 - **Spending limits work the same.** A task paused at a spending limit shows
   its Continue and Stop card on the device too.
 - **Your data stays on this computer.** Backups, restore, repair and reset
