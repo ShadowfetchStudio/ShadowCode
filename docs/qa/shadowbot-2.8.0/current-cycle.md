@@ -16,6 +16,8 @@ Baseline: open [feature PR 24](https://github.com/ShadowfetchStudio/ShadowCode/p
 
 ## Coverage and release gates
 
+An additional Settings failure appeared during the visual audit. The previous Advanced → Skills pane could clear an existing project's instructions if the skills list failed to load. A disposable fixture demonstrated the blank write. The editor now loads instructions separately, preserves drafts across a failed or stale save and checks both the project and file revision on write. Five new interaction tests exercise the recovery paths. [API contract](../../API_CONTRACT.md) · [Interface verification](current-ui.md)
+
 | Surface or workflow | Coverage for this cycle |
 | --- | --- |
 | Bot roster, profile editor, avatar crop, narrow navigation, long names | React interaction tests, controlled 1,000-bot measurement and Mac reference review. [Roster receipt](current-roster.md) |

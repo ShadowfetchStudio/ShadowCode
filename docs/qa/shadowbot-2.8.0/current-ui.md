@@ -30,7 +30,7 @@ The Mac's managed command session rejected a loopback listener with EPERM. Local
 
 ## Candidate visuals and controls
 
-A private Safari window rendered the 2.8.0 candidate from a local bundle with the project’s test transport. The 272 production renderer source and configuration files used by the fixture matched `dbb4a116`. The screenshots use seeded project content. The narrow frames set the viewport to exactly 520 × 844 and 390 × 844 CSS pixels. Cropping removed browser chrome. Each retained image was inspected visually and its JPEG format verified.
+A private Safari window rendered the 2.8.0 candidate from a local bundle with the project’s test transport. The 272 production renderer source and configuration files used by the fixture matched `dbb4a116`. The narrow light-editor capture was repeated after the placeholder-opacity correction. The screenshots use seeded project content. The narrow frames set the viewport to exactly 520 × 844 and 390 × 844 CSS pixels. Cropping removed browser chrome. Each retained image was inspected visually and its JPEG format verified.
 
 | Wide conversation, 1,293 × 888 | Project room, 1,293 × 888 |
 | --- | --- |
@@ -46,7 +46,23 @@ A private Safari window rendered the 2.8.0 candidate from a local bundle with th
 - Adding a saved procedure inserted its steps into the current composer's draft. Expanding an existing Project room note listed its named recipients. Choosing Rowan’s draft activated Rowan's conversation, focused its composer and included the selected note. Library returned the seeded three-file list with its star controls.
 - The wide view retained the three columns. The 390 px Finder fit over the compact roster. After capture, all seven temporary fixture tabs were closed.
 
-Axe-core 4.13.0 scanned the application root in real WebKit against WCAG 2.0/2.1 A and AA. The 520 px identity dialog had 17 passing checks, the 390 px Finder had 19 and the wide room dialog had 20. Each scan found zero violations and zero horizontal viewport overflow. All three marked color contrast for manual review. These results cover those three states. Screen-reader speech, engine IPC, OS permissions and real provider responses have separate verification requirements.
+Axe-core 4.13.0 scanned the application root in real WebKit against WCAG 2.0/2.1 A and AA. The 520 px identity dialog had 17 passing checks, the 390 px Finder had 19 and the wide room dialog had 20. Each scan found zero violations and zero horizontal viewport overflow. All three marked color contrast for manual review. Checking the live styles identified a 4.329:1 light placeholder. After the shared CSS correction, the light Finder and identity placeholder measured 6.108:1; the corrected 520 px identity screenshot above shows the new result. [Post-fix measurements in both appearances](current-roster.md#safari-contrast-verification) These results cover those three states. Screen-reader speech, engine IPC, OS permissions and real provider responses have separate verification requirements.
+
+## Workspace-wide navigation in WebKit
+
+The updated renderer reached all 13 Settings sections, including Accounts, Local models, Roles, Agent, Code intelligence, Rules & skills, Voice, Permissions & network, Appearance, Remote access, Your data, Advanced and About. Within Advanced, all seven selectors accepted activation. The Skills list and the Guardian parallel-status read reported missing simulated-service routes. These outcomes establish navigation and error visibility for those two sections. The remaining sections rendered their expected controls.
+
+The file drawer opened and all seven tabs accepted selection. Files showed Quick Open, and Terminal changed the window's dock toggle. The Preview servers read was unavailable in this fixture. Mission Control displayed the seeded completed task. Comparisons displayed its empty state, Review displayed Changed files, and the command palette focused its search combo box.
+
+The Bot voice panel listed an installed system voice. Invoking Preview voice changed its control to Stop voice preview and returned it to Preview voice after local synthesis finished. No microphone turn was started. The test observed the playback state change. Audio intelligibility remains unverified.
+
+## Local service failures and project instructions
+
+The Advanced Skills smoke exposed a data-loss path. With nonempty synthetic instructions in storage, making only the skill catalog read fail left the project instructions editor empty and enabled its Save button. Clicking it replaced the stored text with an empty string in the pre-fix renderer.
+
+The editor now reads instructions independently, disables writes through an unresolved read and keeps a draft across skill saves and retries. A deliberate clear after a successful read remains possible. Each write sends the hash and project returned by the last read. After a conflict, Try again retrieves the saved version for comparison and leaves the draft editable. A response from a different project keeps Save disabled. Five permanent renderer regressions exercise these cases and typing during a pending write. [Regression tests](../../../ui/src/components/settings/AdvancedPage.test.tsx) · [Workspace service contract](../../API_CONTRACT.md)
+
+Three additional deterministic component and bridge scenarios passed in 0.54 seconds. Guardian reported an interrupted parallel-status read, then Refresh status recovered and displayed its disabled diagnostics state. The Preview panel surfaced a failed server discovery and its Find dev servers again control retrieved the synthetic server listing. No server was started or opened. A guarded write through the real frontend API and test transport rejected mismatched projects and stale revisions and kept the previously saved test text.
 
 ## Mixed interaction endurance
 

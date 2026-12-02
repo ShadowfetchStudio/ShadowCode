@@ -1,5 +1,7 @@
 # ShadowCode 2.8.0
 
+The project instructions editor in Settings → Advanced loads independently of the Skills list. Concurrent file changes leave your draft available for comparison with the saved instructions.
+
 - Share notes with two to eight selected bots in the project room. History survives restart, and retrying an interrupted post keeps a single copy. Open a recipient’s draft to follow up with the original note and review it before sending.
 - Frame an uploaded avatar with a live crop preview, zoom and position controls.
 - Search the bot roster by name, job title or section, including hidden bots. Set the job and standing instructions directly in the profile editor.

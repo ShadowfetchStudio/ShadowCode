@@ -2605,9 +2605,22 @@ export const api = {
       { path, hunk: hunk || "" },
     ),
   instructions: () =>
-    get<{ content: string; exists: boolean }>("/api/workspace/instructions"),
-  saveInstructions: (content: string) =>
-    send<{ ok: boolean }>("/api/workspace/instructions", "PUT", { content }),
+    get<{
+      content: string;
+      exists: boolean;
+      path: string;
+      workspace: string;
+      hash: string;
+    }>("/api/workspace/instructions"),
+  saveInstructions: (
+    content: string,
+    ...guard: [] | [expectedHash: string, expectedWorkspace: string]
+  ) =>
+    send<{ ok: boolean; hash: string; workspace: string }>(
+      "/api/workspace/instructions",
+      "PUT",
+      { content, expected_hash: guard[0], workspace: guard[1] },
+    ),
   skills: () =>
     get<{ skills: ProjectSkill[]; issues?: string[] }>("/api/workspace/skills"),
   rules: () => get<RulesOverview>("/api/rules"),

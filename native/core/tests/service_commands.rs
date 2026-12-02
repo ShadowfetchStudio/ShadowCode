@@ -378,6 +378,92 @@ fn existing_profile_migrates_to_private_editor_draft_storage() {
 }
 
 #[tokio::test]
+async fn instruction_saves_validate_the_opened_file_and_content() {
+    let (_root, service) = setup(true);
+    let route = "/api/workspace/instructions";
+    let project = service.workspace().unwrap();
+    let file = project.join(".shadow/instructions.md");
+    let empty = call(&service, "GET", route, Value::Null).await.unwrap();
+    assert_eq!(
+        empty,
+        json!({"workspace": project, "path": ".shadow/instructions.md", "exists": false, "content": "", "hash": "missing"})
+    );
+    let initial =
+        json!({"workspace": project, "expected_hash": empty["hash"], "content": "Initial"});
+    let saved = call(&service, "PUT", route, initial.clone()).await.unwrap();
+    assert_eq!(saved["workspace"], empty["workspace"]);
+    assert!(call(&service, "PUT", route, initial)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("File changed"));
+    let opened = call(&service, "GET", route, Value::Null).await.unwrap();
+    assert_eq!(opened["exists"], true);
+    assert_eq!(opened["content"], "Initial");
+    assert_eq!(opened["hash"], saved["hash"]);
+    fs::write(&file, "External edit").unwrap();
+    let stale =
+        json!({"workspace": project, "expected_hash": opened["hash"], "content": "Overwritten"});
+    assert!(call(&service, "PUT", route, stale)
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("File changed"));
+    for invalid in [
+        json!({}),
+        json!({"content": null}),
+        json!({"content": 10}),
+        json!({"content": "Wrong", "workspace": project}),
+        json!({"content": "Wrong", "expected_hash": null}),
+        json!({"content": "Wrong", "workspace": project, "expected_hash": ""}),
+    ] {
+        assert!(call(&service, "PUT", route, invalid).await.is_err());
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), "External edit");
+    let current = call(&service, "GET", route, Value::Null).await.unwrap();
+    let cleared = call(
+        &service,
+        "PUT",
+        route,
+        json!({"workspace": project, "expected_hash": current["hash"], "content": ""}),
+    )
+    .await
+    .unwrap();
+    assert_ne!(cleared["hash"], "missing");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "");
+    call(&service, "PUT", route, json!({"content":"Legacy client"}))
+        .await
+        .unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), "Legacy client");
+}
+
+#[tokio::test]
+async fn instruction_saves_after_project_switch_leave_both_projects_untouched() {
+    let (root, service) = setup(true);
+    let route = "/api/workspace/instructions";
+    let first = service.workspace().unwrap();
+    let second = root.path().join("second");
+    fs::create_dir(&second).unwrap();
+    let original = call(&service, "GET", route, Value::Null).await.unwrap();
+    // Both files are absent, so their revisions match despite belonging to distinct projects.
+    call(
+        &service,
+        "POST",
+        "/api/projects/trust",
+        json!({"path": second}),
+    )
+    .await
+    .unwrap();
+    let current = call(&service, "GET", route, Value::Null).await.unwrap();
+    assert_ne!(current["workspace"], original["workspace"]);
+    assert_eq!(current["hash"], original["hash"]);
+    let err = call(&service, "PUT", route, json!({"workspace": original["workspace"], "expected_hash": original["hash"], "content": "Old draft"})).await.unwrap_err();
+    assert!(err.to_string().contains("Project changed"));
+    assert!(!first.join(".shadow/instructions.md").exists());
+    assert!(!second.join(".shadow/instructions.md").exists());
+}
+
+#[tokio::test]
 async fn editor_drafts_survive_restart_without_overwriting_workspace_files() {
     let (root, service) = setup(true);
     let project = service.workspace().unwrap();

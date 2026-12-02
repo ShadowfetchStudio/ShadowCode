@@ -30,6 +30,19 @@ struct FileBody {
     expected_revision: Text,
 }
 
+/// Preserve native project paths that JSON cannot represent as text. Normal project
+/// paths are canonical and absolute, so they cannot start with this token prefix.
+fn instruction_workspace(path: &Path) -> String {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    match path.to_str() {
+        Some(path) => path.to_owned(),
+        None => format!(
+            "native-path:{}",
+            URL_SAFE_NO_PAD.encode(path.as_os_str().as_encoded_bytes())
+        ),
+    }
+}
+
 /// Build the model-visible text from the exact upload, before it can change on disk.
 fn attachment_excerpt(name: &str, text: &str) -> Result<String> {
     ensure!(
@@ -326,19 +339,44 @@ impl Service {
             }
             ("GET", "/api/workspace/instructions") => {
                 let ws = Workspace::open(&self.workspace()?)?;
-                let snapshot = ws.snapshot(".shadow/instructions.md")?;
-                Ok(
-                    json!({"exists":snapshot.bytes.is_some(),"content":snapshot.bytes.map(String::from_utf8).transpose()?.unwrap_or_default(),"path":".shadow/instructions.md"}),
-                )
+                let workspace = instruction_workspace(&ws.path);
+                let path = ".shadow/instructions.md";
+                let snapshot = ws.snapshot(path)?;
+                Ok(json!({
+                    "workspace": workspace,
+                    "path": path,
+                    "exists": snapshot.bytes.is_some(),
+                    "hash": snapshot.hash.as_deref().unwrap_or("missing"),
+                    "content": snapshot.bytes.map(String::from_utf8).transpose()?.unwrap_or_default(),
+                }))
             }
             ("PUT", "/api/workspace/instructions") => {
                 let ws = self.mutable_workspace()?;
-                ws.write(
-                    ".shadow/instructions.md",
-                    body.content.as_str().as_bytes(),
-                    None,
-                )?;
-                Ok(json!({"ok":true}))
+                let workspace = instruction_workspace(&ws.path);
+                let content = call.body["content"]
+                    .as_str()
+                    .context("Instruction content must be a string")?;
+                // Older clients sent only content. A partial or malformed guard must
+                // never turn a conditional save into an unconditional write.
+                let guarded = call.body.get("workspace").is_some()
+                    || call.body.get("expected_hash").is_some();
+                let expected = if guarded {
+                    ensure!(
+                        call.body["workspace"].as_str() == Some(workspace.as_str()),
+                        "Project changed. Reopen its instructions before saving."
+                    );
+                    let hash = body.expected_hash.as_str();
+                    ensure!(
+                        hash == "missing"
+                            || (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())),
+                        "A valid opened instruction revision is required to save"
+                    );
+                    Some(hash)
+                } else {
+                    None
+                };
+                let hash = ws.write(".shadow/instructions.md", content.as_bytes(), expected)?;
+                Ok(json!({"ok": true, "hash": hash, "workspace": workspace}))
             }
             ("GET", "/api/workspace/skills") => {
                 let ws = Workspace::open(&self.workspace()?)?;
@@ -493,5 +531,21 @@ impl Service {
         let mut result = json!(result);
         result["command"] = json!(command);
         Ok(result)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    #[test]
+    fn instruction_workspace_identity_preserves_native_paths() {
+        let first = Path::new(OsStr::from_bytes(b"/a/\xff"));
+        let second = Path::new(OsStr::from_bytes(b"/a/\xfe"));
+        assert_eq!(first.to_string_lossy(), second.to_string_lossy());
+        assert_ne!(instruction_workspace(first), instruction_workspace(second));
+        assert_eq!(instruction_workspace(Path::new("/a/team")), "/a/team");
+        assert!(!Path::new(&instruction_workspace(first)).is_absolute());
     }
 }

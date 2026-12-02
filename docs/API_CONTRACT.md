@@ -2559,8 +2559,17 @@ All routes act on the selected project.
   turn is the project's only unfinished task and runs between its
   checkpoints; the answer then has `during_turn: true` and the save is noted
   for that turn (`native_meta` `turn_edits:<task_id>`), so a rewind keeps it.
-- `GET /api/workspace/instructions` → `{exists, content, path:
-  ".shadow/instructions.md"}`; `PUT … {content}` → `{ok: true}`.
+- `GET /api/workspace/instructions` → `{exists, content, path, workspace, hash}`.
+  The path is `.shadow/instructions.md`. The response includes the selected project's
+  canonical directory and the SHA-256 of the bytes read, or `"missing"` when absent.
+  A native directory name that JSON cannot represent uses an opaque workspace
+  identifier. Return it verbatim on save.
+- `PUT /api/workspace/instructions {content, workspace, expected_hash}` →
+  `{ok: true, workspace, hash}`. Send both values from the last read. A changed
+  project or file rejects the save. The response supplies the new revision for
+  subsequent edits. A legacy request containing only `content` saves against the
+  currently selected project without a revision check. Content must be a string.
+  The explicit empty string clears the instructions.
 - `GET /api/workspace/skills` → `{skills, issues}`; `PUT … {name, content,
   expected_hash?}` → `{ok: true}`: writes `.shadow/skills/<name>.md`
   (`name` 1–80 of `[A-Za-z0-9_-]`; content must parse as a skill).

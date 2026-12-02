@@ -16,6 +16,8 @@ import { SkillChecker } from "./SkillChecker";
 /* Project tools: skills and health sit under Settings › Advanced; goals and
  * background processes are in the drawer's Tools tab (used while working). */
 
+type InstructionFile = Awaited<ReturnType<typeof api.instructions>>;
+
 type Toast = (text: string, kind?: "ok" | "err" | "info") => void;
 
 export { SkillsTab, GoalsTab, HealthTab, BackgroundTab };
@@ -34,39 +36,114 @@ function SkillsTab({
   busy: boolean;
 }) {
   const [instructions, setInstructions] = useState("");
+  const [instructionFile, setInstructionFile] =
+    useState<InstructionFile | null>(null);
+  const [instructionLoading, setInstructionLoading] = useState(true);
+  const [showSavedInstructions, setShowSavedInstructions] = useState(false);
+  const [instructionError, setInstructionError] = useState("");
   const [skills, setSkills] = useState<ProjectSkill[]>([]);
+  const [skillsReady, setSkillsReady] = useState(false);
+  const [skillsError, setSkillsError] = useState("");
   const [issues, setIssues] = useState<string[]>([]);
   const [name, setName] = useState("workflow");
   const [body, setBody] = useState("");
   const [hash, setHash] = useState("missing");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const load = useCallback(async () => {
-    const [inst, sk] = await Promise.all([api.instructions(), api.skills()]);
-    setInstructions(inst.content);
-    setSkills(sk.skills);
-    setIssues(sk.issues || []);
+  const instructionRequest = useRef(0);
+  const skillRequest = useRef(0);
+  const savedSkill = useRef<string | null>(null);
+
+  const loadInstructions = useCallback(
+    async (previous: InstructionFile | null = null) => {
+      const request = ++instructionRequest.current;
+      setInstructionError("");
+      setInstructionLoading(true);
+      try {
+        const file = await api.instructions();
+        if (request !== instructionRequest.current) return;
+        if (previous && previous.workspace !== file.workspace) {
+          throw new Error(
+            "The active project changed. Return to the original project to save your draft.",
+          );
+        }
+        setInstructionFile(file);
+        if (previous)
+          setShowSavedInstructions(previous.content !== file.content);
+        else setInstructions(file.content);
+      } catch (e) {
+        if (request === instructionRequest.current)
+          setInstructionError(String(e));
+      } finally {
+        if (request === instructionRequest.current)
+          setInstructionLoading(false);
+      }
+    },
+    [],
+  );
+  const loadSkills = useCallback(async () => {
+    const request = ++skillRequest.current;
+    setSkillsReady(false);
+    setSkillsError("");
+    try {
+      const catalog = await api.skills();
+      if (request !== skillRequest.current) return;
+      setSkills(catalog.skills);
+      setIssues(catalog.issues || []);
+      if (savedSkill.current !== null) {
+        const path = `.shadow/skills/${savedSkill.current}.md`;
+        setHash(
+          catalog.skills.find((item) => item.path === path)?.hash || "missing",
+        );
+        savedSkill.current = null;
+      }
+      setSkillsReady(true);
+    } catch (e) {
+      if (request === skillRequest.current) setSkillsError(String(e));
+    }
   }, []);
   useEffect(() => {
-    void load().catch((error) => setError(String(error)));
-  }, [load]);
+    void loadInstructions();
+    void loadSkills();
+    return () => {
+      instructionRequest.current++;
+      skillRequest.current++;
+    };
+  }, [loadInstructions, loadSkills]);
+
+  const canSaveInstructions =
+    !instructionLoading &&
+    !instructionError &&
+    instructionFile !== null &&
+    instructions !== instructionFile.content;
   const save = async (skill: boolean) => {
+    if (saving || busy || (skill ? !skillsReady : !canSaveInstructions)) return;
     setSaving(true);
     setError("");
     try {
-      if (skill) await api.saveSkill(name, body, isNative() ? hash : undefined);
-      else await api.saveInstructions(instructions);
-      await load();
-      await onChanged();
       if (skill) {
-        const saved = (await api.skills()).skills.find(
-          (item) => item.path === `.shadow/skills/${name}.md`,
+        await api.saveSkill(name, body, isNative() ? hash : undefined);
+        savedSkill.current = name;
+        await loadSkills();
+      } else if (instructionFile) {
+        const result = await api.saveInstructions(
+          instructions,
+          instructionFile.hash,
+          instructionFile.workspace,
         );
-        setHash(saved?.hash || "missing");
+        setInstructionFile({
+          ...instructionFile,
+          content: instructions,
+          exists: true,
+          hash: result.hash,
+        });
+        setShowSavedInstructions(false);
       }
+      await onChanged();
       toast(skill ? `Saved skill ${name}` : "Instructions saved", "ok");
-    } catch (error) {
-      setError(String(error));
+    } catch (e) {
+      if (skill) setError(String(e));
+      else setInstructionError(String(e));
     } finally {
       setSaving(false);
     }
@@ -89,8 +166,28 @@ function SkillsTab({
         <p className="hint">
           <code>.shadow/instructions.md</code>
         </p>
+        {instructionError && (
+          <LoadError
+            message={`Project instructions: ${instructionError}`}
+            onRetry={() => loadInstructions(instructionFile)}
+          />
+        )}
+        {instructionLoading && (
+          <p role="status">Loading project instructions…</p>
+        )}
+        {showSavedInstructions && instructionFile && (
+          <details open>
+            <summary>
+              Saved instructions changed. Review them before saving your draft.
+            </summary>
+            <pre className="op-full">
+              {instructionFile.content || "(Empty file)"}
+            </pre>
+          </details>
+        )}
         <textarea
           id="project-instructions"
+          disabled={instructionFile === null}
           rows={7}
           value={instructions}
           onChange={(e) => setInstructions(e.target.value)}
@@ -99,16 +196,26 @@ function SkillsTab({
         <button
           type="button"
           className="mini"
-          disabled={saving || busy}
+          disabled={saving || busy || !canSaveInstructions}
           onClick={() => void save(false)}
         >
           Save instructions
         </button>
       </div>
       <div className="field">
+        {skillsError && (
+          <LoadError
+            message={`Could not load project skills. ${skillsError}`}
+            onRetry={loadSkills}
+          />
+        )}
+        {!skillsReady && !skillsError && (
+          <p role="status">Loading project skills…</p>
+        )}
         <label htmlFor="skill-name">Skill name</label>
         <input
           id="skill-name"
+          disabled={saving || !skillsReady}
           value={name}
           maxLength={80}
           onChange={(e) => {
@@ -120,6 +227,7 @@ function SkillsTab({
         <label htmlFor="skill-body">Skill instructions</label>
         <textarea
           id="skill-body"
+          disabled={saving || !skillsReady}
           rows={5}
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -131,7 +239,9 @@ function SkillsTab({
         <button
           type="button"
           className="mini"
-          disabled={saving || busy || !name.trim() || !body.trim()}
+          disabled={
+            saving || busy || !skillsReady || !name.trim() || !body.trim()
+          }
           onClick={() => void save(true)}
         >
           Save skill
@@ -171,7 +281,7 @@ function SkillsTab({
               <button
                 type="button"
                 className="mini"
-                disabled={saving}
+                disabled={saving || !skillsReady}
                 onClick={() => {
                   setName(
                     skill.path?.split("/").at(-1)?.replace(/\.md$/, "") ||
