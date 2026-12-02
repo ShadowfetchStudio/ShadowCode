@@ -31,3 +31,7 @@ The one-hour workload and optimized burst used different builds and are document
 During the one-hour write workload the profile grew, and resident memory rose from 31.64 MiB at five minutes to 59.84 MiB at shutdown. A bounded follow-up kept the history size fixed. A new optimized 2.8.0 native process read a disposable copy of the completed database through the real service dispatcher. It cycled through each bot's latest event window and roster 1,200 times, validated the last event ID every time, and issued 2,401 read requests in 0.36 seconds. The final SQLite check found all 28,824 original markers and returned `ok`.
 
 Resident memory was 15.05 MiB before the loop, 15.64 MiB at cycle 100 and 15.80 MiB at cycle 1,200. Repeated reads with fixed history showed 0.16 MiB growth after the initial 100 cycles. The longer mixed run also changed files, appended events, exchanged messages and reopened the service. The fixed-data experiment leaves the individual contributions of those operations unresolved. The measured service workload excludes model inference and webview memory.
+
+## Handoff regression on the pushed source
+
+At `1f627f5`, all 76 tests in the bot, engine-task and permission-mode suites passed. The handoff regression covers an approved delivery, a prose-only response after an earlier successful send, denial, and the wrong recipient. Formatting and strict Clippy passed for the affected targets. The [real-model retest](release-checkpoint.md#december-2-handoff-retest) records what reached the recipient.

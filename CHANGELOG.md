@@ -4,6 +4,8 @@
 
 - Added a Bots tab with persistent conversations, per-bot model choices, instructions, custom avatars and shareable profile templates. Project bots share the local checkout. Scheduled routines return to the bot’s conversation.
 - On macOS, bots using ShadowCode’s native tools can inspect a connected app and request a button press or text-field edit. Each operation goes through approval. Actions recheck the window and control, and the conversation records the tool’s result.
+- Explicit handoffs to a named project bot now require a successful delivery receipt for that recipient in the current task before the sender can confirm delivery. Denied messages stay out of the recipient’s exchange.
+- Fixed a false failure in native endurance qualification when an idle worker returned to a previously observed thread pool size.
 - Kept pending uploads with their original conversation when switching bots. Selected text files now supply bounded excerpts to the model. Failed native tools show the error in the conversation and activity panel.
 
 ## 2.7.1 — Streaming, installer recovery and release integrity

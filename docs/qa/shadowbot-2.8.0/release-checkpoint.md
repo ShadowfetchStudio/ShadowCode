@@ -2,6 +2,12 @@
 
 This candidate brings persistent project bots and the graphite-and-violet theme to ShadowCode. The reference theme is commit `6387b4f`. Its parent `d3d9a74` includes the current security contact. The last published version at the start of qualification was 2.7.1.
 
+## December 2 handoff retest
+
+On Apple Silicon, the native engine at `1f627f5` ran Qwen3 0.6B Q8_0 in CPU mode with an 8,192-token context and 40 seeded conversation turns. With one approval, Juniper received the exact message once and the sender confirmed delivery. Denying a second send in the same conversation produced zero deliveries and no model confirmation. The installed desktop retest for this fix remains open because the managed Mac session refused the app’s local control socket. [Test record](https://github.com/ShadowfetchStudio/ShadowCode/issues/25#issuecomment-7351884405)
+
+The Apple Silicon and Intel DMG jobs both passed for the earlier commit `26322fb`. Consult the checks for the commit you intend to install. PR artifacts are candidate builds. Published installers are on the releases page. [Earlier DMG run](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/46905835661) · [Current PR checks](https://github.com/ShadowfetchStudio/ShadowCode/pull/24/checks) · [Published installers](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest)
+
 ## December 2 Mac checkpoint
 
 The installed Apple Silicon release-profile app reports 2.8.0. Its executable, at `/Applications/ShadowCode.app/Contents/MacOS/shadowcode`, has SHA-256 `b2536e6aec0dc4beb5b38c80cc0769d677365fa6d2ad4f1d968b32f79cde8ef1`. The archive SHA-256 is `75527ef5a4b825fc7841abd36d957a5a528465e2db578121cae3fcc8b0acb9b2`. The embedded local revision is `6d8b452`. Its complete Git source tree, `6b7a1c815fbce3a2dbbaf9866fb1b4cc80b5a05a`, also identifies the corresponding [GitHub source commit](https://github.com/ShadowfetchStudio/ShadowCode/commit/cc347d307ad8a898e2a24d11b857745c2d094aa2). Subsequent documentation commits leave application inputs unchanged.

@@ -4,6 +4,8 @@ Open **Bots** in a project to create a bot for a recurring job. Give it instruct
 
 On macOS, connect an app in the bot’s profile and open it. With a model using ShadowCode’s native tools, ask the bot to inspect the app. Approval shares the window title, control labels and visible text with the selected model. You can then ask it to press a named button or fill a field. Each action requires approval, and ShadowCode checks that the control still matches before acting. Subscription CLI sessions use their provider’s own tools.
 
+A native bot can send a message to a named peer in the same project. Review the recipient and exact text, then approve the send once. The sender waits for a delivery receipt from this task before confirming an explicit named handoff. **Open exchange** shows the messages that reached the recipient.
+
 When you attach a text file, the model receives a bounded excerpt. If you switch bots while an upload is in progress, the attachment stays with the conversation where you added it. Tool errors appear in the conversation and activity panel.
 
 # ShadowCode 2.7.1

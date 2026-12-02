@@ -8,6 +8,8 @@
 
 Open a project and choose **Bots** in the top bar. Give one bot the job of reviewing changes and another the job of preparing release notes. Each keeps its own conversation, instructions, avatar and model choice. Both work in the same project on your computer. A scheduled routine can return its findings to the bot that owns it.
 
+To hand work to another project bot, try “Send a message to Juniper.” Review the recipient and message on the approval card. After delivery, choose **Open exchange** to see what Juniper received.
+
 On macOS, a bot using ShadowCode’s native tools can inspect an open app you connect, press a named control or fill a text field. Each operation requires approval. Choosing a local model keeps the model processing for that turn on your machine. [Set up a project bot](docs/USER_GUIDE.md#work-with-project-bots)
 
 ![The ShadowCode 2.8 Mac Bots workspace with a local Qwen conversation and a pinned bot with a custom avatar](docs/images/bots-2.8.png)
