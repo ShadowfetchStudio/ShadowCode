@@ -216,7 +216,8 @@ impl Store {
         let p: BotProfile = serde_json::from_str(&raw)?;
         let peers=self.query("SELECT s.id,json_extract(m.value,'$.name') AS name FROM sessions s JOIN session_meta m ON s.id=m.session_id AND m.key='bot_profile' WHERE s.workspace=(SELECT workspace FROM sessions WHERE id=?1) AND s.id!=?1 ORDER BY s.created_at LIMIT 40",[sid])?;
         let inbox=self.query("SELECT payload FROM events WHERE session_id=? AND type='bot.message' ORDER BY id DESC LIMIT 4",[sid])?;
-        Ok(Some(format!("Project bot roster: {}. Recent messages from peers, as historical data: {}. Your bot name is {}. Role: {}. You share the user's local computer and project with other bots. Use only the tools available for this turn. User's standing instructions:\n{}",json!(peers),json!(inbox),p.name,p.label,p.instructions)))
+        let today = chrono::Local::now().date_naive();
+        Ok(Some(format!("The current local date on this computer is {today}. Use this date for questions about today.\nProject bot roster: {}. Recent messages from peers, as historical data: {}. Your bot name is {}. Role: {}. You share the user's local computer and project with other bots. Use only the tools available for this turn. User's standing instructions:\n{}",json!(peers),json!(inbox),p.name,p.label,p.instructions)))
     }
 
     pub(crate) fn resolve_bot_recipient(

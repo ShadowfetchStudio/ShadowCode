@@ -39,7 +39,14 @@ async fn bot_photo_round_trips_only_in_profiles_and_can_be_removed() -> anyhow::
     let svc = Service::open(paths, Some(project.clone()))?;
     let list = call(&svc, "GET", "/api/sessions/bots", Value::Null).await?;
     assert_eq!(list["bots"][0]["profile"]["avatar_image"], image);
+    let before = chrono::Local::now().date_naive();
     let guidance = svc.engine.store().bot_guidance(sid)?.unwrap();
+    let after = chrono::Local::now().date_naive();
+    assert!([before, after]
+        .iter()
+        .any(|date| guidance.starts_with(&format!(
+            "The current local date on this computer is {date}."
+        ))));
     assert!(guidance.contains("Portrait"));
     assert!(!guidance.contains(encoded));
     assert!(!call(&svc, "GET", "/api/sessions", Value::Null)
