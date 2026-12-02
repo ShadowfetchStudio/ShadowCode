@@ -69,3 +69,22 @@ Three additional deterministic component and bridge scenarios passed in 0.54 sec
 The disposable fixture renders the full React app on Happy DOM with 45 distinct Bots and a simulated reply listing 25 files. On each cycle it opens Details and Library, checks all 25 rows, searches for one file, toggles its star, searches for an absent file, closes Details, verifies keyboard focus, opens New bot, and dismisses the editor with Escape. Every fifteenth cycle remounts the app with a fresh simulated engine. The harness samples resident memory and cycle duration and waits 2.5 seconds between completed cycles. No model, speech service or network traffic is part of this workload.
 
 An initial intermediate-build run ended when the execution environment disconnected. Its last sample recorded **370 completed cycles, 25 app mounts and 1,003 seconds**. Median and p95 cycle execution times were 192 and 291 ms, with peak test-worker RSS of 353 MiB. It did not record completion of the requested one-hour run.
+
+### Room handoff, failure and memory
+
+The focused room and Finder workload ran for **721 seconds** against the production renderer at `dbb4a116`. Later changes affected the shared placeholder color and project settings. Each iteration searched a roster of 85 for both an absent term and a hidden Bot, checked keyboard focus, moved a room note to its recipient, edited the recipient draft, and verified the original Bot's independent draft. The simulated engine created zero model jobs. On every seventh iteration the first recipient activation failed. Retrying had to preserve the original draft and open the intended recipient.
+
+All **423 cycles, 43 app mounts and 61 injected failures and recoveries** completed. Execution time excluding the 1.5-second pacing delay was 184 ms median and 269 ms p95. The test worker consumed 105.1 user and 2.4 system CPU seconds (14.9% of one core averaged over wall time). Its RSS peaked at 528 MiB and ended at 344 MiB.
+
+An accelerated 160-cycle teardown probe tracked 16 root containers with weak references. After the last unmount, 12.5 seconds of idle time and explicit garbage collection, 15 of the 16 containers had been collected, no document nodes remained attached, and active timeout resources fell to zero. RSS fell from 426 to 162 MiB, and V8 heap usage was 77.7 MiB. These measurements apply to the Node and Happy DOM worker. Native desktop memory has separate qualification.
+
+### Repeat the renderer workloads
+
+From the repository root, install the locked UI dependencies using the project's normal `npm ci` workflow in `ui/`. The runner copies the checkout's UI into a new temporary directory, uses its existing Vitest and Happy DOM installation, and refuses an existing output filename. Each variant uses deterministic synthetic records and the test-only transport. No accounts, local model, microphone or open project are used. These fixtures run independently of the ordinary UI suite. [Runner](../../../scripts/qualification/ui-endurance.mjs) · [Workloads](../../../scripts/qualification/ui-endurance.fixture.tsx)
+
+```sh
+node scripts/qualification/ui-endurance.mjs library 3600 library-60m.jsonl
+node scripts/qualification/ui-endurance.mjs room 720 room-12m.jsonl
+```
+
+The second argument is a whole number of seconds from 1 through the displayed duration for each variant. Each run may finish its current cycle and pacing delay. The trace contains elapsed time, completed cycles, mounts, injected recoveries, process CPU time, RSS, and median and p95 cycle latency. An eight-second Library smoke and a six-second room smoke exercised both entry points at `d4e36c1`. The runner rejected an excessive duration and an existing trace. Interrupting an active runner removed its disposable source directory.
