@@ -10,7 +10,9 @@ The final Mac-native suite ran all 95 test executables. It returned 1,210 passes
 
 The final bot guidance now supplies the local calendar date. The regression checks the date when guidance is generated. In a separate CPU inference check, the configured Qwen3 0.6B Q8_0 produced the correct date for December 2, 2026 with that guidance and no network. The installed GUI reproduced a name-versus-ID handoff failure on the earlier build. The final native regression verified that a renamed bot still receives only the handoff authorized for its original ID.
 
-The updated app retained its ad-hoc signature and bundle ID. macOS required local authentication to renew the existing Device Control entry after the executable identity changed. Earlier installed builds had real Calculator and native text-field receipts. Requalification of the final desktop permission and GUI workflows awaits that authentication. The local bundle remains usable independently of a public release.
+The updated app retained its bundle ID and used an ad-hoc signature. After the executable identity changed, the Mac owner authenticated in System Settings and the installed ShadowCode app was selected again under Privacy & Security → Device Control and Data Access. Its switch showed **on**. The active grant matched the installed executable and all 44 bundle entries matched the release archive.
+
+On that same final build, the Cedar QA bot requested one-time approval to press **Seven** in Calculator. ShadowCode recorded the approval and a successful native press, and Calculator’s own edit field displayed **7**. This test used an explicit app command. A separate natural-language inspection stopped before inference because Qwen’s 16,384-token configuration required about 5.4 GB of estimated headroom and the Mac reported 4.3 GB. The final installed GUI calendar and name-based handoff checks remain outstanding.
 
 [Requirement-by-requirement audit](prompt-audit.md) · [Package and rollback verification](mac-package.md) · [Public feature PR](https://github.com/ShadowfetchStudio/ShadowCode/pull/24) · [Stable releases](https://github.com/ShadowfetchStudio/ShadowCode/releases)
 
