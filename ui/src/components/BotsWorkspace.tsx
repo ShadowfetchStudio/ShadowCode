@@ -374,13 +374,26 @@ export function BotsWorkspace(p: Props) {
                 </section>
               ))}
           </div>
+          {showHidden && visible.length === 0 && (
+            <p className="hint bot-empty-roster">No hidden bots.</p>
+          )}
           <footer>
             {(showHidden || bots.some((b) => b.profile.hidden)) && (
-              <button onClick={() => setShowHidden(!showHidden)}>
-                {showHidden ? "Show roster" : "Hidden bots"}
+              <button
+                type="button"
+                title={showHidden ? "Show roster" : "Hidden bots"}
+                aria-label={showHidden ? "Show roster" : "Hidden bots"}
+                onClick={() => setShowHidden(!showHidden)}
+              >
+                <span>{showHidden ? "Show roster" : "Hidden bots"}</span>
               </button>
             )}
             <button
+              type="button"
+              title={canConnectApps ? "Connect apps" : "Manage MCP servers"}
+              aria-label={
+                canConnectApps ? "Connect apps" : "Manage MCP servers"
+              }
               onClick={() => {
                 if (canConnectApps)
                   setEditor({
@@ -391,16 +404,28 @@ export function BotsWorkspace(p: Props) {
                 else p.onConnect();
               }}
             >
-              <Plug size={16} />
-              {canConnectApps ? "Connect apps" : "Manage MCP servers"}
+              <Plug size={16} aria-hidden="true" />
+              <span>
+                {canConnectApps ? "Connect apps" : "Manage MCP servers"}
+              </span>
             </button>
-            <button onClick={() => setExtra("import")}>
-              <Copy size={16} />
-              Import template
+            <button
+              type="button"
+              title="Import template"
+              aria-label="Import template"
+              onClick={() => setExtra("import")}
+            >
+              <Copy size={16} aria-hidden="true" />
+              <span>Import template</span>
             </button>
-            <button onClick={p.onSkills}>
-              <PanelsTopLeft size={16} />
-              Skills
+            <button
+              type="button"
+              title="Skills"
+              aria-label="Skills"
+              onClick={p.onSkills}
+            >
+              <PanelsTopLeft size={16} aria-hidden="true" />
+              <span>Skills</span>
             </button>
           </footer>
         </aside>
@@ -508,10 +533,19 @@ export function BotsWorkspace(p: Props) {
             className="bot-details"
             id="bot-details"
             aria-label="Conversation details"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                setTab(null);
+                detailsButton.current?.focus();
+              }
+            }}
           >
             <header>
               <h2>Details</h2>
               <button
+                type="button"
                 className="icon-btn"
                 aria-label="Close details"
                 autoFocus
@@ -520,14 +554,14 @@ export function BotsWorkspace(p: Props) {
                   detailsButton.current?.focus();
                 }}
               >
-                <X size={16} />
+                <X size={16} aria-hidden="true" />
               </button>
             </header>
             <div className="bot-details-avatar">
               <BotAvatar profile={active.profile} size={54} />
               <strong>{active.profile.name}</strong>
             </div>
-            <nav aria-label="Conversation details">
+            <nav aria-label="Details sections">
               {(["Activity", "Library"] as const).map((t) => (
                 <button
                   key={t}

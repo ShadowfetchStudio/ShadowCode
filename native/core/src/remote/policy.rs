@@ -217,6 +217,35 @@ pub fn check(path: &str, body: &Value, access: &Access, paths: &AppPaths) -> Res
     if parts == ["workspace", "exec"] && !access.allow_terminals {
         return Err(Refusal(TERMINALS_OFF));
     }
+    // Security-critical configuration, project trust, and Mac app connections
+    // must be changed at the local computer so a remote device cannot weaken
+    // approval/sandbox rules, redirect model endpoints, or attach Mac apps.
+    if parts == ["config"] && !body.is_null() {
+        let forbidden_top = ["permissions", "sandbox", "network", "hooks", "mcp", "endpoints"];
+        if forbidden_top.iter().any(|key| !body[*key].is_null())
+            || !body["model"]["endpoint"].is_null()
+        {
+            return Err(Refusal(
+                "Security, sandbox, network, and endpoint settings can only be changed on this computer.",
+            ));
+        }
+    }
+    if (parts == ["sessions", "bots"]
+        && body["profile"]["apps"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty()))
+        || (parts.len() == 3
+            && parts[0] == "sessions"
+            && parts[2] == "bot-profile"
+            && (body["apps"].as_array().is_some_and(|a| !a.is_empty())
+                || body["profile"]["apps"]
+                    .as_array()
+                    .is_some_and(|a| !a.is_empty())))
+    {
+        return Err(Refusal(
+            "Connecting Mac apps to a bot can only be changed on this computer.",
+        ));
+    }
     // Worktree setup and teardown commands run as the user, outside the
     // sandbox and without an approval, whenever a worktree task starts or
     // closes: saving them (a request with a body) is a direct command runner
@@ -1034,5 +1063,54 @@ mod tests {
             ),
             Err(Refusal(SECRET_FILE))
         );
+    }
+
+    #[test]
+    fn remote_cannot_weaken_security_config_or_attach_bot_apps() {
+        let (_dir, paths) = paths();
+        let access = Access {
+            allow_terminals: false,
+        };
+        for payload in [
+            json!({"permissions": {"approve_shell": false}}),
+            json!({"sandbox": {"require": false}}),
+            json!({"network": {"allow_local_dev": ["127.0.0.1:8080"]}}),
+            json!({"hooks": {"post_edit": "echo pwn"}}),
+            json!({"mcp": {"servers": []}}),
+            json!({"endpoints": []}),
+            json!({"model": {"endpoint": "https://evil.example"}}),
+        ] {
+            assert!(
+                check("/api/config", &payload, &access, &paths).is_err(),
+                "expected refusal for {payload}"
+            );
+        }
+        // Safe UI preferences stay allowed over remote access.
+        assert!(
+            check("/api/config", &json!({"ui": {"theme": "dark"}}), &access, &paths).is_ok()
+        );
+        // Attaching Mac apps to bots is local-only.
+        assert!(check(
+            "/api/sessions/bots",
+            &json!({"profile": {"name": "Bot", "apps": ["com.apple.Terminal"]}}),
+            &access,
+            &paths
+        )
+        .is_err());
+        assert!(check(
+            "/api/sessions/s1/bot-profile",
+            &json!({"apps": ["com.apple.Terminal"]}),
+            &access,
+            &paths
+        )
+        .is_err());
+        // Bots without Mac apps remain allowed.
+        assert!(check(
+            "/api/sessions/bots",
+            &json!({"profile": {"name": "Bot", "apps": []}}),
+            &access,
+            &paths
+        )
+        .is_ok());
     }
 }

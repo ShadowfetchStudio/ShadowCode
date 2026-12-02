@@ -120,13 +120,21 @@ export function BotTemplate({
             Copy template
           </button>
         ) : (
-          <button className="primary" onClick={importBot}>
+          <button
+            className="primary"
+            disabled={!text.trim()}
+            onClick={importBot}
+          >
             Review bot
           </button>
         )}
       </footer>
-      {(exportError || message) && (
-        <p role="status">{exportError || message}</p>
+      {exportError ? (
+        <p role="alert" className="error">
+          {exportError}
+        </p>
+      ) : (
+        message && <p role="status">{message}</p>
       )}
     </Dialog>
   );
@@ -145,6 +153,13 @@ export function TeachBot({
   const [steps, setSteps] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const combined = [
+    profile.instructions,
+    `Procedure: ${name.trim()}\n${steps.trim()}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+  const overLimit = combined.length > 2000;
   return (
     <Dialog
       label="Teach a task"
@@ -157,16 +172,18 @@ export function TeachBot({
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          if (overLimit) {
+            setError(
+              "Combined bot instructions cannot exceed 2,000 characters.",
+            );
+            return;
+          }
           setBusy(true);
+          setError("");
           try {
             await onSave({
               ...profile,
-              instructions: [
-                profile.instructions,
-                `Procedure: ${name.trim()}\n${steps.trim()}`,
-              ]
-                .filter(Boolean)
-                .join("\n\n"),
+              instructions: combined,
             });
             onClose();
           } catch (e) {
@@ -302,12 +319,12 @@ export function BotVoice({
   }, [synth]);
   useEffect(() => {
     if (!enabled || !reply || reply.id === last || !synth) return;
-    setLast(reply.id);
     const selected =
       voices.find((v) => v.voiceURI === voice) ||
       voices.find((v) => v.default) ||
       voices[0];
     if (!selected) return;
+    setLast(reply.id);
     const words = new SpeechSynthesisUtterance(reply.text);
     words.voice = selected;
     words.lang = selected.lang;

@@ -450,12 +450,13 @@ pub struct Device {
 /// Parse `llama-server --list-devices`:
 /// `  Vulkan0: NVIDIA GeForce RTX 5060 Ti (16557 MiB, 14807 MiB free)`.
 pub fn parse_devices(text: &str) -> Vec<Device> {
-    let pattern =
+    static PATTERN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"^\s*([A-Za-z_\-]+\d*):\s+(.+?)\s+\((\d+) MiB,\s*(\d+) MiB free\)\s*$")
-            .expect("device pattern");
+            .expect("device pattern")
+    });
     text.lines()
         .filter_map(|line| {
-            let caps = pattern.captures(line)?;
+            let caps = PATTERN.captures(line)?;
             let mib = |i: usize| caps[i].parse::<u64>().ok().map(|v| v * 1024 * 1024);
             Some(Device {
                 id: caps[1].to_owned(),
@@ -1132,11 +1133,14 @@ fn display_name(header: &GgufHeader, path: &Path) -> String {
         return stem.to_owned();
     };
     // Quantization tag from the file name, e.g. `Qwen3-14B-Q4_K_M.gguf`.
-    let quant =
+    static QUANT_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"(?i)(?:^|[-._])(I?Q\d(?:_[0-9A-Z]{1,2}){0,2}|BF16|F16|F32)(?:$|[-.])")
-            .ok()
-            .and_then(|re| re.captures_iter(stem).last())
-            .map(|c| c[1].to_ascii_uppercase());
+            .expect("quant pattern")
+    });
+    let quant = QUANT_RE
+        .captures_iter(stem)
+        .last()
+        .map(|c| c[1].to_ascii_uppercase());
     match quant {
         Some(q) if !name.to_ascii_uppercase().contains(&q) => format!("{name} · {q}"),
         _ => name,

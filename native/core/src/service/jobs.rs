@@ -505,9 +505,13 @@ impl Service {
             .await;
         let (started, worktree) = match (started, worktree) {
             (Ok(job), Some(record)) => {
-                match crate::worktree_tasks::started(&self.engine, record, &job).await {
+                match crate::worktree_tasks::started(&self.engine, record.clone(), &job).await {
                     Ok(record) => (Ok(job), Some(record)),
-                    Err(error) => (Err(error), None),
+                    Err(error) => {
+                        let _ = self.engine.cancel(&job.id).await;
+                        crate::worktree_tasks::abandon(&self.engine, record).await;
+                        (Err(error), None)
+                    }
                 }
             }
             (Err(error), Some(record)) => {

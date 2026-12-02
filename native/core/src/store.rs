@@ -211,7 +211,11 @@ impl Store {
         prefix: &str,
     ) -> Result<Vec<(String, String)>> {
         let db = self.lock()?;
-        let pattern = format!("{}%", prefix.replace('%', "\\%"));
+        let escaped = prefix
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("{escaped}%");
         let mut statement = db.prepare(
             "SELECT key,value FROM session_meta WHERE session_id=? AND key LIKE ? ESCAPE '\\' ORDER BY key",
         )?;
@@ -296,7 +300,11 @@ impl Store {
     }
     pub fn clear_session_meta_prefix(&self, key_prefix: &str) -> Result<usize> {
         let connection = self.lock()?;
-        let pattern = format!("{}%", key_prefix.replace('%', "\\%"));
+        let escaped = key_prefix
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("{escaped}%");
         let count = connection.execute(
             "DELETE FROM session_meta WHERE key LIKE ? ESCAPE '\\'",
             params![pattern],

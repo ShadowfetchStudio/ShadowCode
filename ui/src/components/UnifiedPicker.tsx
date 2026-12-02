@@ -232,7 +232,8 @@ export function UnifiedPicker({
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open || !activeItem) return;
@@ -394,6 +395,13 @@ export function UnifiedPicker({
           className="unified-picker-menu"
           role="dialog"
           aria-label="Choose a model"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              close(true);
+            }
+          }}
         >
           <label className="unified-picker-search">
             <Search size={14} aria-hidden="true" />

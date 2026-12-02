@@ -528,6 +528,8 @@ impl Engine {
                 return;
             };
             let done = saving.done.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
             if saving.finished.load(Ordering::Acquire) {
                 continue;
             }
@@ -1212,6 +1214,8 @@ impl Engine {
         if let Some(job) = self.running(id)? {
             loop {
                 let notified = job.done.notified();
+                tokio::pin!(notified);
+                notified.as_mut().enable();
                 if job.finished.load(Ordering::Acquire) {
                     break;
                 }
@@ -1414,6 +1418,18 @@ impl Engine {
                 Err(anyhow!("Queued task cancelled")),
                 json!({"steps":[]}),
             )?;
+            let mut queues = self
+                .0
+                .queues
+                .lock()
+                .map_err(|_| anyhow!("Task queue lock poisoned"))?;
+            if let Some(lane) = queues.lanes.get_mut(&job.workspace.path) {
+                lane.retain(|queued| !Arc::ptr_eq(queued, &job));
+                if lane.is_empty() {
+                    queues.lanes.remove(&job.workspace.path);
+                }
+            }
+            queues.jobs.remove(id);
         }
         Ok(())
     }
@@ -1468,6 +1484,8 @@ impl Engine {
             for operation in manual {
                 loop {
                     let notified = operation.done.notified();
+                    tokio::pin!(notified);
+                    notified.as_mut().enable();
                     if operation.finished.load(Ordering::Acquire) {
                         break;
                     }
@@ -1477,6 +1495,8 @@ impl Engine {
             for job in jobs {
                 loop {
                     let notified = job.done.notified();
+                    tokio::pin!(notified);
+                    notified.as_mut().enable();
                     if job.finished.load(Ordering::Acquire) {
                         break;
                     }

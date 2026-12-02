@@ -40,6 +40,8 @@ impl Engine {
             // Registered before looking, so an answer given in between is
             // not missed.
             let answered = meter.notified();
+            tokio::pin!(answered);
+            answered.as_mut().enable();
             let config = self.spending_config(running);
             let now = crate::now();
             let (kind, limit) = match meter.check(&self.0.store, &config, now)? {

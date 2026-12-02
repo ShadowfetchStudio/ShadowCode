@@ -89,6 +89,10 @@ export function BotProfileDialog({
   const [profile, setProfile] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirm) cancelRef.current?.focus();
+  }, [confirm]);
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const photoRevision = useRef(0);
@@ -389,16 +393,17 @@ export function BotProfileDialog({
           )}
           <span className="grow" />
           <button
+            ref={cancelRef}
             type="button"
             className="ghost"
             disabled={busy}
-            onClick={onClose}
+            onClick={() => (confirm ? setConfirm(false) : onClose())}
           >
             Cancel
           </button>
           <button
-            className="primary"
-            disabled={busy || preparing || !profile.name.trim()}
+            className={confirm ? "primary danger" : "primary"}
+            disabled={busy || preparing || (!confirm && !profile.name.trim())}
           >
             {confirm ? "Delete" : editing ? "Save" : "Create"}
           </button>

@@ -68,6 +68,18 @@ pub const DENIED_HOME: &[&str] = &[
     ".git-credentials",
     ".mozilla",
     ".var",
+    #[cfg(target_os = "macos")]
+    "Library/Keychains",
+    #[cfg(target_os = "macos")]
+    "Library/Application Support",
+    #[cfg(target_os = "macos")]
+    "Library/Cookies",
+    #[cfg(target_os = "macos")]
+    "Library/Messages",
+    #[cfg(target_os = "macos")]
+    "Library/Mail",
+    #[cfg(target_os = "macos")]
+    "Library/Preferences",
 ];
 /// Credential files inside allowed toolchain folders; replaced by an empty file.
 const MASKED_IN_BINDS: &[&str] = &[".cargo/credentials", ".cargo/credentials.toml"];

@@ -458,6 +458,8 @@ impl Server {
     pub async fn wait_closed(&self) {
         loop {
             let notified = self.state.done.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
             if self.state.finished.load(Ordering::Acquire) {
                 break;
             }

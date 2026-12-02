@@ -221,7 +221,10 @@ export function Composer({
           setDragging(true);
         }
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);

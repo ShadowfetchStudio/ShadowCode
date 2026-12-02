@@ -221,7 +221,7 @@ async fn export_session(
         };
         let path = file.into_path().map_err(|e| e.to_string())?;
         let content = export["content"].as_str().ok_or("Export content missing")?;
-        paths::atomic_write(&path, content.as_bytes(), false)
+        paths::atomic_write(&path, content.as_bytes(), true)
             .map_err(|e| format!("Could not save export: {e:#}"))?;
         Ok(Some(path.to_string_lossy().into_owned()))
     })
@@ -346,8 +346,13 @@ fn request_shutdown(app: &tauri::AppHandle) {
     if state.requested.swap(true, Ordering::AcqRel) {
         return;
     }
+    let Some(backend) = app.try_state::<Backend>() else {
+        state.complete.store(true, Ordering::Release);
+        app.exit(1);
+        return;
+    };
+    let attached = matches!(backend.inner(), Backend::Attached(_));
     let app = app.clone();
-    let attached = matches!(app.state::<Backend>().inner(), Backend::Attached(_));
     let _ = app.emit("shadowcode:shutdown", json!({"status":"closing", "message": if attached { "Closing this window. Work continues in the shared engine." } else { "Stopping managed work and closing the engine…" }}));
     tauri::async_runtime::spawn(async move {
         match app.state::<Backend>().close().await {

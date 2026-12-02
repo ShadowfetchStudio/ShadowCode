@@ -43,12 +43,16 @@ bash "$ROOT/scripts/build-desktop-notices.sh"
 # leave an unaligned LINKEDIT string pool that dyld on macOS 27 rejects.
 # Shipped binaries retain the workspace's optimized, stripped release profile.
 export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP="${CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP:-none}"
-CI=true "$ROOT/ui/node_modules/.bin/tauri" build --bundles app,dmg \
-  --config "$ROOT/packaging/macos/bundle-runtime.conf.json"
+BUNDLES="${SHADOWCODE_MACOS_BUNDLES:-app,dmg}"
+CI=true "$ROOT/ui/node_modules/.bin/tauri" build --bundles "$BUNDLES" \
+  --config "$ROOT/packaging/macos/bundle-runtime.conf.json" -- --locked
 TARGET="${CARGO_TARGET_DIR:-$ROOT/target}"
-APP="$TARGET/release/bundle/macos/ShadowCode.app"
+TARGET_RELEASE="$TARGET/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release"
+APP="$TARGET_RELEASE/bundle/macos/ShadowCode.app"
 [[ -x "$APP/Contents/MacOS/shadowcode" && -x "$APP/Contents/Resources/llama.cpp/llama-server" ]] \
   || { echo "The bundle is missing the app or its runtime: $APP" >&2; exit 1; }
 codesign --verify --deep --strict "$APP"
 printf 'Built %s\n' "$APP"
-ls "$TARGET"/release/bundle/dmg/*.dmg
+if [[ ",$BUNDLES," == *,dmg,* ]]; then
+  ls "$TARGET_RELEASE"/bundle/dmg/*.dmg
+fi

@@ -362,7 +362,9 @@ impl Service {
         session["event_cursor"] = json!(cursor);
         session["tasks"] = json!(store.tasks(id, 10000)?);
         if format == "json" {
-            let content = serde_json::to_string_pretty(&self.export_memory(session)?)?;
+            let mut exported = self.export_memory(session)?;
+            crate::redaction::redact_value(&mut exported);
+            let content = serde_json::to_string_pretty(&exported)?;
             ensure!(
                 content.len() <= 32_000_000,
                 "This conversation exceeds the 32 MB export limit"
@@ -411,6 +413,7 @@ impl Service {
                 notes.as_str().unwrap_or("")
             ));
         }
+        let text = crate::redaction::redact_text(&text).text;
         ensure!(
             text.len() <= 32_000_000,
             "This conversation exceeds the 32 MB export limit"

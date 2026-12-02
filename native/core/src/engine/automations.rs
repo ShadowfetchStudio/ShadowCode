@@ -40,6 +40,8 @@ impl Active {
     async fn wait(&self) {
         loop {
             let notified = self.done.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
             if self.finished.load(Ordering::Acquire) {
                 break;
             }

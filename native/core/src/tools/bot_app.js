@@ -50,7 +50,7 @@ function windowAction(win, request) {
         return {el, attr, prop, role, secure, fill};
     }
     function summary(n) {
-        const editable = ["AXTextField", "AXTextArea", "AXComboBox"].includes(n.role);
+        const editable = ["AXTextField", "AXTextArea"].includes(n.role);
         const button = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton"].includes(n.role);
         // Some identifiers contain current field values (e.g. "id;value:…").
         // Only stable identifiers for controls may appear in a receipt.
@@ -120,7 +120,8 @@ function windowAction(win, request) {
         }
         return {window, controls};
     }
-    if (fullTitle !== request.window || fullTitle.length > maxTitle) throw Error("The window changed. Inspect it again.");
+    if (fullTitle.length > maxTitle) throw Error("The window title is too long to verify safely.");
+    if (fullTitle !== request.window) throw Error("The window changed. Inspect it again.");
     let current = root;
     for (const index of request.path) {
         const child = children(current)[index];

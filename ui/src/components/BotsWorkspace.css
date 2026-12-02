@@ -338,8 +338,15 @@
   }
   .bots-roster footer button {
     justify-content: center;
-    flex-wrap: wrap;
+    padding: 8px 4px;
     font-size: 10px;
+  }
+  .bots-roster footer button span {
+    display: none;
+  }
+  .bot-empty-roster {
+    padding: 8px 12px;
+    margin: 0;
   }
   .bots-roster header {
     justify-content: center;

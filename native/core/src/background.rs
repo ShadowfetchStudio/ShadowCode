@@ -67,6 +67,8 @@ impl Running {
     async fn wait(&self) {
         loop {
             let done = self.done.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
             if self.finished.load(Ordering::Acquire) {
                 break;
             }

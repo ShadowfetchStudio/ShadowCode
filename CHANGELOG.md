@@ -7,6 +7,9 @@
 - Explicit handoffs to a named project bot now require a successful delivery receipt for that recipient in the current task before the sender can confirm delivery. Denied messages stay out of the recipient’s exchange.
 - Fixed a false failure in native endurance qualification when an idle worker returned to a previously observed thread pool size.
 - Kept pending uploads with their original conversation when switching bots. Selected text files now supply bounded excerpts to the model. Failed native tools show the error in the conversation and activity panel.
+- **Reliability & concurrency:** Fixed Tokio `Notify::notified()` lost-wakeup races across 9 engine, automation, goal, background, spending, and control wait sites; prevented startup `Cmd+Q` panics when `Backend::open` fails; retried transient peer-exit races in `Backend::open`; evicted cancelled queued jobs from lane/job maps so they do not exhaust the 64-job cap; cleaned up orphaned jobs/worktrees when `worktree_tasks::started` fails; avoided cancelling pending model loads when `LocalRuntime::unload` is refused; escaped `_` and `\` in SQLite `session_meta` prefix `LIKE` queries; cached compiled regexes in `local_engine.rs`.
+- **Security hardening:** Blocked remote `PUT /api/config` from mutating security-critical sections (`permissions`, `sandbox`, `network`, `hooks`, `mcp`, `endpoints`, `model.endpoint`) and blocked remote attachment of Mac apps to bots; added macOS `Library/{Keychains,Application Support,Cookies,Messages,Mail,Preferences}` to `sandbox::DENIED_HOME`; added untrusted-data framing for `bot_app` inspection output and peer bot messages; redacted secrets in JSON and Markdown conversation exports and wrote desktop exports with mode `0600`; added `form-action 'none'` to desktop CSP.
+- **UI, accessibility & macOS packaging:** Preserved `activity` timelines on saved history pages; kept SSE `EventSource` connected across active job status transitions; hid composer/worktree controls when Mission Control is open; fixed `BotProfileDialog` deletion confirmation (enabled even if name cleared, `danger` styling, Cancel returns to edit and receives focus); deduplicated concurrent approval clicks and restored focus when cancelling Deny-with-note; added roving `tabIndex` and arrow-key navigation + platform shortcut hints to Appearance radiogroups; improved narrow-window Bots layout, Escape-to-close details, `Dialog` `<summary>` focus trapping, `UnifiedPicker` Escape/listener lifecycle, `CodeEditor` render memoization, and `AutomationsPanel`/`ChangesTab`/`BotVoice`/`TeachBot` edge cases; fixed `CARGO_BUILD_TARGET` path handling and `--locked` in `scripts/build-macos-app.sh` and guarded `patchelf` to Linux in `scripts/build-llama.cpp.sh`.
 
 ## 2.7.1 — Streaming, installer recovery and release integrity
 
@@ -27,7 +30,7 @@ The tag workflow qualifies all nine platform installers before publishing. Each 
 
 - Added Bitbucket, Azure DevOps, and Forgejo/Codeberg/Gitea remote parsing, PR compare URL generation, and PR URL extraction alongside GitHub and GitLab.
 - Improved standalone mobile PWA touch ergonomics (44 px approval/composer targets and safe-area bottom insets) for remote phone control over Tailscale or LAN.
-- Added multi-arch Homebrew Cask (`packaging/homebrew/shadowcode.rb`), WinGet manifests (`packaging/winget/`), and `docs/PACKAGE_MANAGERS.md`.
+- Added multi-arch Homebrew Cask (`Casks/shadowcode.rb`), WinGet manifests (`packaging/winget/`), and `docs/PACKAGE_MANAGERS.md`.
 - Extended the Linux release trust policy ceiling to `2.7.0` using the existing Ed25519 signing key.
 
 ## 2.6.1 — Release audit fixes

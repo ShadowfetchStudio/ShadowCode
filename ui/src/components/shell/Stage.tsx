@@ -402,24 +402,22 @@ export function Stage({
       />
       {/* Outside the conversation, so Compare and Review still hear it. */}
       <Milestones job={job} approvals={approvals} />
-      {view === "chat" &&
-        !reviewPanel &&
-        (!scroll.atBottom || history.viewing) && (
-          <button
-            type="button"
-            className="jump-latest"
-            onClick={() => {
-              if (history.viewing) history.latest();
-              scroll.jumpToLatest();
-            }}
-          >
-            <ArrowDown size={14} aria-hidden="true" />
-            Latest activity
-          </button>
-        )}
-      {view === "chat" && !reviewPanel && worktreeBar}
+      {!chatHidden && (!scroll.atBottom || history.viewing) && (
+        <button
+          type="button"
+          className="jump-latest"
+          onClick={() => {
+            if (history.viewing) history.latest();
+            scroll.jumpToLatest();
+          }}
+        >
+          <ArrowDown size={14} aria-hidden="true" />
+          Latest activity
+        </button>
+      )}
+      {!chatHidden && worktreeBar}
       <ComposerDock
-        hidden={view === "compare" || Boolean(reviewPanel)}
+        hidden={chatHidden}
         queue={{
           jobs: queuedJobs,
           sessions,

@@ -22,7 +22,14 @@ impl Backend {
         let client = control::Endpoint::for_paths(&paths)?.client(workspace.clone(), None);
         for attempt in 0..30 {
             if client.available().await? {
-                return Ok(Self::Attached(client.open_view().await?));
+                match client.open_view().await {
+                    Ok(view) => return Ok(Self::Attached(view)),
+                    Err(_) if attempt < 29 => {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                }
             }
             match Service::open(paths.clone(), Some(workspace.clone())) {
                 Ok(service) => {

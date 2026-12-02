@@ -348,7 +348,7 @@ install_runtime() {
   sed -n '/LLM_ARCH_NAMES/,/^};/p' "$SRC/src/llama-arch.cpp" \
     | grep -oE '\{ *LLM_ARCH_[A-Z0-9_]+ *, *"[^"]+"' | sed -E 's/.*"([^"]+)"/\1/' \
     | grep -v '^(unknown)$' | sort -u > "$dest.new/architectures.txt"
-  if command -v patchelf >/dev/null 2>&1; then
+  if [[ "$DARWIN" == "0" && "$WINDOWS" == "0" ]] && command -v patchelf >/dev/null 2>&1; then
     for bin in llama-cli llama-server; do
       patchelf --set-rpath '$ORIGIN' "$dest.new/$bin"
     done
