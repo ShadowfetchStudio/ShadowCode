@@ -12,9 +12,9 @@ Open **Project room** to share a short note with several bots before their next 
 
 On macOS, a bot using ShadowCode’s native tools can inspect an open app you connect, press a named control or fill a text field. Each operation requires approval. Choosing a local model keeps the model processing for that turn on your machine. [Set up a project bot](docs/USER_GUIDE.md#work-with-project-bots)
 
-![The ShadowCode 2.8 Mac Bots workspace with a local Qwen conversation and a pinned bot with a custom avatar](docs/images/bots-2.8.png)
+![ShadowCode’s bot roster, Juniper’s conversation and the Activity inspector in a disposable example project on Mac WebKit](docs/qa/shadowbot-2.8.0/current-webkit-workspace.jpg)
 
-[Current candidate qualification](docs/qa/shadowbot-2.8.0/current-cycle.md) · [Earlier Mac qualification](docs/qa/shadowbot-2.8.0/release-checkpoint.md)
+[Project room and responsive layouts](docs/qa/shadowbot-2.8.0/current-ui.md) · [Current candidate qualification](docs/qa/shadowbot-2.8.0/current-cycle.md) · [Earlier Mac qualification](docs/qa/shadowbot-2.8.0/release-checkpoint.md)
 
 ## New in 2.7
 

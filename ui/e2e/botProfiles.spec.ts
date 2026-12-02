@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
     page.getByRole("textbox", { name: "Message ShadowCode" }),
   ).toBeVisible();
   // Use the normal fixture for session activation and all other app APIs. Only
-  // the roster and its edit receipt are synthetic in these two workflows.
+  // the roster and its edit receipt are synthetic in these workflows.
   await page.evaluate((bots) => {
     const bridge = window.__SHADOW_TEST_TRANSPORT__!;
     const original = bridge.request.bind(bridge);
@@ -161,4 +161,48 @@ test("at 390px the avatar editor crops real pixels and reopens the saved thumbna
   const saved = editor.locator("img.bot-photo");
   await expect(saved).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
   expect(await centerPixel(saved)).toEqual([160, 160, false, false, true]);
+});
+
+test("the Finder search placeholder meets ordinary-text contrast in each theme", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Find a bot" }).click();
+  const input = page.getByRole("searchbox", { name: "Search bots" });
+  for (const theme of ["light", "dark"]) {
+    const contrast = await input.evaluate((element, theme) => {
+      document.documentElement.dataset.theme = theme;
+      const placeholder = getComputedStyle(element, "::placeholder");
+      const surface = getComputedStyle(
+        element.closest(".bot-search-field")!,
+      ).backgroundColor;
+      const canvas = document.createElement("canvas");
+      canvas.width = 2;
+      canvas.height = 1;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = surface;
+      ctx.fillRect(0, 0, 2, 1);
+      ctx.globalAlpha = Number(placeholder.opacity);
+      ctx.fillStyle = placeholder.color;
+      ctx.fillRect(0, 0, 1, 1);
+      const pixels = ctx.getImageData(0, 0, 2, 1).data;
+      const luminance = (offset: number) =>
+        [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+          const channel = pixels[offset + i] / 255;
+          return (
+            sum +
+            weight *
+              (channel <= 0.04045
+                ? channel / 12.92
+                : ((channel + 0.055) / 1.055) ** 2.4)
+          );
+        }, 0);
+      const text = luminance(0),
+        background = luminance(4);
+      return (
+        (Math.max(text, background) + 0.05) /
+        (Math.min(text, background) + 0.05)
+      );
+    }, theme);
+    expect(contrast, theme).toBeGreaterThanOrEqual(4.5);
+  }
 });

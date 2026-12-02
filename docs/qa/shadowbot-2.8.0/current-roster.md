@@ -45,3 +45,20 @@ node_modules/.bin/vitest run src/components/BotFinder.test.tsx \
 ```
 
 The integrated run passed 23 tests across six files in 2.74 seconds. The navigation tests exercise the React app with a fixture backend. Native package and screenshot results are tracked in the [current cycle](current-cycle.md).
+
+## Safari contrast verification
+
+Safari rendered the seeded candidate in both appearances. The Finder and identity placeholders originally measured 4.33 to 1 in light mode. The shared placeholder rule applied 85% opacity to the muted text color. Setting its opacity to 100% raised both to 6.11 to 1. In dark mode the ratio increased from 6.00 to 7.82. The rebuilt renderer produced the following ratios from computed foregrounds and backgrounds. Measurements included placeholder opacity and used the lower contrast gradient endpoint where applicable.
+
+| State | Light | Dark |
+| --- | ---: | ---: |
+| Finder, identity and room filter placeholders | 6.11 | 7.82 |
+| Composer placeholder | 5.59 | 7.11 |
+| Selected roster role | 5.06 | 6.28 |
+| Other roster roles, lowest gradient contrast | 5.31 | 8.16 |
+| Chat header role, Finder count and room recipients | 6.11 | 7.82 |
+| Identity name label and room note | 15.60 | 15.51 |
+| Enabled Create label | 6.56 | 6.56 |
+| Room follow-up text and Finder focus outline | 6.74 | 8.75 |
+
+Visible ordinary text met 4.5 to 1 across 14 roster, 11 Finder, 11 identity and 20 room elements per appearance. The Finder focus indicator exceeded 3 to 1 against its surrounding surface. This sample covers the shown controls in the standard themes. Thirteen existing appearance regressions passed in 0.53 seconds. The compact browser suite also checks the composited Finder placeholder against its field in both themes. [WCAG text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [WCAG non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)

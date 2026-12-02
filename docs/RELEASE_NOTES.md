@@ -1,11 +1,11 @@
 # ShadowCode 2.8.0
 
-- Share notes with two to eight selected bots in the project room. History survives restart, and retrying an interrupted post keeps a single copy.
+- Share notes with two to eight selected bots in the project room. History survives restart, and retrying an interrupted post keeps a single copy. Open a recipient’s draft to follow up with the original note and review it before sending.
 - Frame an uploaded avatar with a live crop preview, zoom and position controls.
 - Search the bot roster by name, job title or section, including hidden bots. Set the job and standing instructions directly in the profile editor.
 - Give a bot project knowledge files and reusable procedures. Teach from written steps or a completed plan, then add the saved steps to a draft. Concurrent profile edits report conflicts and protect the other saved changes.
-- The bot Library checks project ownership. The Mac installer checks its final command link and preserves unrelated files during installation.
-
+- The bot Library checks project ownership and pages large result sets. Search still covers the full list. Preview an installed bot voice locally, and keep response audio out of active microphone turns.
+- On macOS, explicit profiles have isolated browser storage. The Mac installer and managed model runtime keep a recoverable previous copy until the replacement succeeds.
 
 Open **Bots** in a project to create a bot for a recurring job. Give it instructions, choose a local model or another configured model, and pick a character or upload a photo. Each bot keeps its own conversation and model choice while working on the same computer and project. You can share its profile as a template or schedule a routine that reports back in its conversation.
 

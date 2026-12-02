@@ -1,0 +1,55 @@
+# ShadowBot interface qualification on Apple Silicon
+
+December 2, 2026. The installed baseline was ShadowCode 2.8.0 on macOS 27.2.1. [Source and executable identity](current-cycle.md)
+
+## Native baseline
+
+The Mac accessibility interface reached the installed app's existing test project. Opening Bots displayed its roster and conversation. New bot focused the name field and disabled Create while it was empty. Cancel returned to the roster. Opening the conversation details focused Close details. Switching to Library exposed the existing test attachments and their star states. Closing details returned keyboard focus to the conversation-details button. The starting Code workspace was restored. The following 1,380 × 920 captures contain the disposable project and were inspected at full resolution.
+
+| New Bot | Conversation and Activity |
+| --- | --- |
+| [![Installed baseline Bot identity dialog](current-native-before.jpg)](current-native-before.jpg) | [![Installed baseline conversation and details](current-native-details-before.jpg)](current-native-details-before.jpg) |
+
+## Large Bot Libraries
+
+A synthetic file list exercises a project that accumulates thousands of changed files and attachments. Previously the Library mounted every file and star control. The candidate renders 60 files per page, searches and sorts the complete list, and returns to page one after a filter changes. A regression opens the final page, steps back, finds a file outside that page and retrieves it through Starred.
+
+| Fixture size | Initial file rows, before → after | Open Library, before → after | Narrow to one file, before → after | Clear search, before → after |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 100 → 60 | 33 → 30 ms | 5 → 2 ms | 25 → 15 ms |
+| 1,000 | 1,000 → 60 | 164 → 17 ms | 25 → 2 ms | 153 → 7 ms |
+| 5,000 | 5,000 → 60 | 1,462 → 16 ms | 190 → 2 ms | 1,274 → 6 ms |
+
+Each cell is the median of three fresh mounts on this Mac. The baseline used feature PR commit `a58628b`. The candidate used the new paging code with the same fixture, row names and dependency installation. Vitest ran the React app with Happy DOM and a deterministic simulated engine. Open measures activation through the first committed file controls. Search measures the input change and synchronous DOM update. Layout, paint, voice, inference, SQLite query time and IPC are outside these timings. Candidate acceptance requires at most 60 rendered files and access to all 5,000 by search or paging. Nine existing and new App navigation tests plus the separate measurement fixture passed in 2.83 seconds.
+
+From `ui/`, run the permanent regression with `node_modules/.bin/vitest run src/App.navigation.test.tsx -t 'pages a large bot library'`. [Regression source](../../../ui/src/App.navigation.test.tsx) · [Bot roster performance](current-roster.md)
+
+## Rendering environments
+
+The Mac's managed command session rejected a loopback listener with EPERM. Local Playwright Chromium, WebKit and Firefox all exited during native process registration before creating a page. The installed Mac screenshots above came directly from the running desktop app. Hosted browser results and packaged-app tests have separate receipts.
+
+## Candidate visuals and controls
+
+A private Safari window rendered the 2.8.0 candidate from a local bundle with the project’s test transport. The 272 production renderer source and configuration files used by the fixture matched `dbb4a116`. The screenshots use seeded project content. The narrow frames set the viewport to exactly 520 × 844 and 390 × 844 CSS pixels. Cropping removed browser chrome. Each retained image was inspected visually and its JPEG format verified.
+
+| Wide conversation, 1,293 × 888 | Project room, 1,293 × 888 |
+| --- | --- |
+| [![Candidate conversation, roster and Activity](current-webkit-workspace.jpg)](current-webkit-workspace.jpg) | [![Room note and recipient follow-up actions](current-webkit-room.jpg)](current-webkit-room.jpg) |
+
+| Bot identity, 520 × 844 | Finder, 390 × 844 |
+| --- | --- |
+| [![Light compact identity editor with name, job and standing instructions](current-webkit-profile-520.jpg)](current-webkit-profile-520.jpg) | [![Dark narrow roster search for a hidden teammate](current-webkit-finder-390.jpg)](current-webkit-finder-390.jpg) |
+
+- The identity form displayed name, job title and standing instructions directly. Entering all three enabled Create. Choosing a shape and color changed the preview. The 520 px layout kept the footer and both actions inside the viewport.
+- Safari's file picker loaded a 300 × 100 test bitmap with three solid color bands. Its initial 50% horizontal crop displayed the center band. Moving the control to 100% displayed the right-hand band. Reset restored the 50% position. At minimum zoom the vertical slider explained why it was unavailable.
+- Finder announced zero matches for an unknown phrase and one hidden Bot for a matching job. Down moved focus to the result. Return opened the intended Bot's conversation and Show roster restored visible teammates.
+- Adding a saved procedure inserted its steps into the current composer's draft. Expanding an existing Project room note listed its named recipients. Choosing Rowan’s draft activated Rowan's conversation, focused its composer and included the selected note. Library returned the seeded three-file list with its star controls.
+- The wide view retained the three columns. The 390 px Finder fit over the compact roster. After capture, all seven temporary fixture tabs were closed.
+
+Axe-core 4.13.0 scanned the application root in real WebKit against WCAG 2.0/2.1 A and AA. The 520 px identity dialog had 17 passing checks, the 390 px Finder had 19 and the wide room dialog had 20. Each scan found zero violations and zero horizontal viewport overflow. All three marked color contrast for manual review. These results cover those three states. Screen-reader speech, engine IPC, OS permissions and real provider responses have separate verification requirements.
+
+## Mixed interaction endurance
+
+The disposable fixture renders the full React app on Happy DOM with 45 distinct Bots and a simulated reply listing 25 files. On each cycle it opens Details and Library, checks all 25 rows, searches for one file, toggles its star, searches for an absent file, closes Details, verifies keyboard focus, opens New bot, and dismisses the editor with Escape. Every fifteenth cycle remounts the app with a fresh simulated engine. The harness samples resident memory and cycle duration and waits 2.5 seconds between completed cycles. No model, speech service or network traffic is part of this workload.
+
+An initial intermediate-build run ended when the execution environment disconnected. Its last sample recorded **370 completed cycles, 25 app mounts and 1,003 seconds**. Median and p95 cycle execution times were 192 and 291 ms, with peak test-worker RSS of 353 MiB. It did not record completion of the requested one-hour run.
