@@ -998,3 +998,96 @@ async fn checkpoint_restore_writes_an_event_and_a_note_for_the_next_turn() {
         && e["payload"]["paths"] == json!(["c.txt"])
         && e["task_id"] == third["task_id"]));
 }
+
+#[tokio::test]
+async fn bot_handoff_pins_exact_names_before_approval_and_fails_closed_on_invalid_peers(
+) -> anyhow::Result<()> {
+    let (root, initial) = executor(Config::default());
+    let store = initial.events.store.clone();
+    let profile =
+        |name: &str| serde_json::from_value(json!({"name":name, "shape":"hex", "color":"Violet"}));
+    store.set_session_meta(
+        &initial.events.session_id,
+        "bot_profile",
+        &json!({"name":"Cedar","shape":"hex","color":"Violet"}).to_string(),
+    )?;
+    let tools = ToolExecutor::new(
+        initial.workspace,
+        Config::default(),
+        initial.approvals,
+        initial.events,
+        CancellationToken::new(),
+    )?;
+    let project = &tools.workspace.path;
+    let target = store.save_bot(None, project, &profile("Juniper Retest")?, "")?;
+    let foreign_project = root.path().join("other-project");
+    fs::create_dir(&foreign_project)?;
+    let foreign = store.save_bot(None, &foreign_project, &profile("Juniper Retest")?, "")?;
+    let ordinary = store.create_session(project, "mock", "Ordinary")?;
+    let worker = tools.clone();
+    let task = tokio::spawn(async move {
+        run(&worker,"message_bot",json!({"recipient":"Juniper Retest","recipient_name":"Spoofed client label","message":"Cut ready"})).await
+    });
+    let approval = pending(&tools).await;
+    assert_eq!(approval.arguments["recipient"], target);
+    assert_eq!(approval.arguments["recipient_name"], "Juniper Retest");
+    assert!(approval
+        .command
+        .contains(&format!("Juniper Retest ({target})")));
+    assert!(!approval.command.contains("Spoofed"));
+    store.save_bot(Some(&target), project, &profile("Renamed")?, "")?;
+    let replacement = store.save_bot(None, project, &profile("Juniper Retest")?, "")?;
+    tools
+        .approvals
+        .decide(&approval.id, &approval.session_id, true)?;
+    let result = task.await?;
+    assert!(result.success, "{}", result.error);
+    assert_eq!(result.output["recipient"], target);
+    assert!(store.bot_guidance(&target)?.unwrap().contains("Cut ready"));
+    assert!(!store
+        .bot_guidance(&replacement)?
+        .unwrap()
+        .contains("Cut ready"));
+    store.save_bot(None, project, &profile("Juniper Retest")?, "")?;
+    // The real ID has precedence even if another bot uses it as its display name.
+    store.save_bot(None, project, &profile(&target)?, "")?;
+    let worker = tools.clone();
+    let target_id = target.clone();
+    let task = tokio::spawn(async move {
+        run(
+            &worker,
+            "message_bot",
+            json!({"recipient":target_id,"message":"Second"}),
+        )
+        .await
+    });
+    let approval = pending(&tools).await;
+    assert_eq!(approval.arguments["recipient"], target);
+    assert_eq!(approval.arguments["recipient_name"], "Renamed");
+    tools
+        .approvals
+        .decide(&approval.id, &approval.session_id, false)?;
+    assert!(!task.await?.success);
+    for recipient in [
+        "Juniper Retest",
+        "juniper retest",
+        "Missing",
+        "Cedar",
+        tools.events.session_id.as_str(),
+        &foreign,
+        ordinary["id"].as_str().unwrap(),
+    ] {
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            run(
+                &tools,
+                "message_bot",
+                json!({"recipient":recipient,"message":"Do not send"}),
+            ),
+        )
+        .await?;
+        assert!(!result.success, "unexpected delivery for {recipient}");
+        assert!(tools.approvals.list(None).is_empty());
+    }
+    Ok(())
+}

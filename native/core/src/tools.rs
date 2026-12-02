@@ -192,6 +192,29 @@ impl ToolExecutor {
     /// Calls that are spelled differently for the model: a subagent diff is
     /// an ordinary patch; a namespaced MCP tool is an `mcp_call`.
     fn rewrite(&self, call: &ToolCall) -> Result<Option<ToolCall>> {
+        if call.name == "message_bot" {
+            let recipient = call.arguments["recipient"]
+                .as_str()
+                .context("Provide a recipient bot ID or exact name")?;
+            let message = call.arguments["message"]
+                .as_str()
+                .context("Provide a message")?;
+            ensure!(
+                !message.trim().is_empty() && message.len() <= 2000,
+                "Provide a message up to 2000 bytes"
+            );
+            // Pin the recipient before asking. A rename or a new bot with the
+            // same name while the card is open must never redirect delivery.
+            let (id, name) = self
+                .events
+                .store
+                .resolve_bot_recipient(&self.events.session_id, recipient)?;
+            return Ok(Some(ToolCall {
+                id: call.id.clone(),
+                name: call.name.clone(),
+                arguments: json!({"recipient":id, "recipient_name":name, "message":message}),
+            }));
+        }
         if call.name == "apply_agent_changes" {
             let host = self
                 .extensions
@@ -238,7 +261,7 @@ impl ToolExecutor {
         let mut schemas = schemas_tiered(tier);
         schemas.extend(intel_schemas());
         if self.bot {
-            schemas.push(json!({"type":"function","function":{"name":"message_bot","description":"Send a project bot a short handoff to read on its next turn. Choose its id from the roster.","parameters":{"type":"object","properties":{"recipient":{"type":"string"},"message":{"type":"string"}},"required":["recipient","message"]}}}));
+            schemas.push(json!({"type":"function","function":{"name":"message_bot","description":"Send a project bot a short handoff to read on its next turn. Use its roster ID or exact unique name.","parameters":{"type":"object","properties":{"recipient":{"type":"string"},"message":{"type":"string"}},"required":["recipient","message"]}}}));
         }
         #[cfg(target_os = "macos")]
         if !self.bot_apps.is_empty()
@@ -759,7 +782,8 @@ impl ToolExecutor {
                         prompt
                     } else if call.name == "message_bot" {
                         format!(
-                            "Send to bot {}\n{}",
+                            "Send to bot {} ({})\n{}",
+                            call.arguments["recipient_name"].as_str().unwrap_or(""),
                             call.arguments["recipient"].as_str().unwrap_or(""),
                             call.arguments["message"].as_str().unwrap_or("")
                         )

@@ -545,7 +545,7 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
 | `GET` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
 | `POST` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
-| `GET` | `/api/sessions/{id}/bot-exchange?peer={peerId}` | experimental | allowed | [Bots](#bots) |
+| `GET` | `/api/sessions/{id}/bot-exchange` | experimental | allowed | [Bots](#bots) |
 | `GET` | `/api/sessions/{id}/bot-files` | experimental | allowed | [Bots](#bots) |
 | `POST` | `/api/sessions/{id}/bot-profile` | experimental | allowed | [Bots](#bots) |
 | `DELETE` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
@@ -917,7 +917,7 @@ in-band consent refusal ([Errors](#errors)). Body:
 Approval = {id, session_id, task_id, tool, arguments, command, reason, pending,
             created_at, expires_at, preview: Preview|null, grant: string, note: boolean,
             assessment: Assessment|null, always: string}
-Assessment = {risk: "read_only"|"changes_files"|"network"|"outside"|"destructive"|"remote_code"|"admin",
+Assessment = {risk: "read_only"|"changes_files"|"shares_content"|"controls_app"|"network"|"outside"|"destructive"|"remote_code"|"admin",
               risk_label, explanation, undo: "nothing"|"yes"|"partly"|"no", undo_label,
               notes: string[], read: boolean, checks: [{title, level?: "info"|"warn"|"danger", items: string[]}]}
 Preview = {kind: "files", files: [{path, status: "added"|"modified"|"deleted", diff, added, removed, truncated, binary}]}

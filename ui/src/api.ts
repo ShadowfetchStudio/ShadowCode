@@ -862,6 +862,8 @@ export type Approval = {
 export type ApprovalRisk =
   | "read_only"
   | "changes_files"
+  | "shares_content"
+  | "controls_app"
   | "network"
   | "outside"
   | "destructive"

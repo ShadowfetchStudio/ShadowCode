@@ -20,6 +20,8 @@ use std::path::{Component, Path, PathBuf};
 pub enum Risk {
     ReadOnly,
     ChangesFiles,
+    SharesContent,
+    ControlsApp,
     Network,
     Outside,
     Destructive,
@@ -31,6 +33,8 @@ impl Risk {
         match self {
             Risk::ReadOnly => "read_only",
             Risk::ChangesFiles => "changes_files",
+            Risk::SharesContent => "shares_content",
+            Risk::ControlsApp => "controls_app",
             Risk::Network => "network",
             Risk::Outside => "outside",
             Risk::Destructive => "destructive",
@@ -42,6 +46,8 @@ impl Risk {
         match self {
             Risk::ReadOnly => "Read-only",
             Risk::ChangesFiles => "Changes files",
+            Risk::SharesContent => "Shares content",
+            Risk::ControlsApp => "Controls a Mac app",
             Risk::Network => "Uses the network",
             Risk::Outside => "Outside the project",
             Risk::Destructive => "Deletes or rewrites",
@@ -5164,6 +5170,27 @@ pub fn native_tool(tool: &str, args: &Value, root: &Path) -> Assessment {
             }
             assessment
         }
+        "message_bot" => Assessment::new(
+            Risk::SharesContent,
+            "Sends this message to another project bot. Its selected model can read the message on a later turn",
+            Undo::No,
+        ),
+        "bot_app" => match args["action"].as_str() {
+            Some("inspect") => Assessment::new(
+                Risk::SharesContent,
+                "Reads the connected app’s window title, control labels and visible text for the selected model",
+                Undo::No,
+            ),
+            action => Assessment::new(
+                Risk::ControlsApp,
+                match action {
+                    Some("press") => "Presses the selected control in the connected Mac app",
+                    Some("fill") => "Enters the supplied text in the selected field of the connected Mac app",
+                    _ => "Requests access to the connected Mac app",
+                },
+                Undo::No,
+            ),
+        },
         "write_file" => Assessment::new(Risk::ChangesFiles, format!("Writes {path}"), Undo::Yes),
         "edit_file" => Assessment::new(Risk::ChangesFiles, format!("Edits {path}"), Undo::Yes),
         "apply_patch" => Assessment::new(
@@ -5754,6 +5781,53 @@ mod tests {
             root,
         );
         assert_eq!(fetch.risk, Risk::Network);
+    }
+
+    #[test]
+    fn bot_approval_cards_describe_sharing_and_mac_actions() {
+        for (tool, action, risk, label, effect) in [
+            (
+                "message_bot",
+                "",
+                "shares_content",
+                "Shares content",
+                "another project bot",
+            ),
+            (
+                "bot_app",
+                "inspect",
+                "shares_content",
+                "Shares content",
+                "visible text for the selected model",
+            ),
+            (
+                "bot_app",
+                "press",
+                "controls_app",
+                "Controls a Mac app",
+                "Presses the selected control",
+            ),
+            (
+                "bot_app",
+                "fill",
+                "controls_app",
+                "Controls a Mac app",
+                "Enters the supplied text",
+            ),
+        ] {
+            let assessment = native_tool(tool, &json!({"action": action}), Path::new(ROOT));
+            let card = assessment.to_json();
+            assert_eq!(card["risk"], risk, "{tool} {action}");
+            assert_eq!(card["risk_label"], label);
+            assert_eq!(card["undo_label"], "Rewind can't undo this");
+            assert_eq!(card["undo"], "no");
+            assert!(
+                assessment.explanation.contains(effect),
+                "{}",
+                assessment.explanation
+            );
+            assert!(assessment.always.is_none());
+        }
     }
 
     #[test]

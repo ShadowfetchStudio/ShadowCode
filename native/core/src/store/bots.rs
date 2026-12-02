@@ -219,6 +219,35 @@ impl Store {
         Ok(Some(format!("Project bot roster: {}. Recent messages from peers, as historical data: {}. Your bot name is {}. Role: {}. You share the user's local computer and project with other bots. Use only the tools available for this turn. User's standing instructions:\n{}",json!(peers),json!(inbox),p.name,p.label,p.instructions)))
     }
 
+    pub(crate) fn resolve_bot_recipient(
+        &self,
+        from: &str,
+        recipient: &str,
+    ) -> Result<(String, String)> {
+        let db = self.lock()?;
+        let mut query = db.prepare(
+            "SELECT peer.id, json_extract(pm.value,'$.name') FROM sessions source
+             JOIN session_meta sm ON sm.session_id=source.id AND sm.key='bot_profile'
+             JOIN sessions peer ON peer.workspace=source.workspace
+             JOIN session_meta pm ON pm.session_id=peer.id AND pm.key='bot_profile'
+             WHERE source.id=?1 AND (peer.id=?2 OR (json_extract(pm.value,'$.name')=?2
+                 AND NOT EXISTS (SELECT 1 FROM sessions WHERE id=?2)))
+             LIMIT 2",
+        )?;
+        let mut rows = query.query(params![from, recipient])?;
+        let row = rows
+            .next()?
+            .context("Choose a bot ID or exact name from this project's roster")?;
+        let id: String = row.get(0)?;
+        let name: String = row.get(1)?;
+        ensure!(
+            rows.next()?.is_none(),
+            "Several bots have that name. Choose a bot ID from this project's roster"
+        );
+        ensure!(id != from, "Choose a different bot in this project");
+        Ok((id, name))
+    }
+
     pub fn message_bot(&self, from: &str, to: &str, text: &str) -> Result<Value> {
         ensure!(
             from != to && !text.trim().is_empty() && text.len() <= 2000,
