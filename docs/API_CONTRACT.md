@@ -429,7 +429,7 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/guardian/run` | stable | allowed | [Settings and health](#settings-and-health) |
 | `GET` | `/api/health` | stable | allowed | [Settings and health](#settings-and-health) |
 | `GET` | `/api/hooks` | stable | allowed | [Extensions](#extensions) |
-| `POST` | `/api/hooks/activation` | stable | allowed | [Extensions](#extensions) |
+| `POST` | `/api/hooks/activation` | stable | refused | [Extensions](#extensions) |
 | `GET` | `/api/issues` | stable | allowed | [Git and forge](#git-and-forge) |
 | `GET` | `/api/issues/{number}` | stable | allowed | [Git and forge](#git-and-forge) |
 | `GET` | `/api/jobs` | stable | allowed | [Jobs and approvals](#jobs-and-approvals) |
@@ -460,22 +460,22 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/local-models/unload` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/logs` | stable | refused | [Settings and health](#settings-and-health) |
 | `POST` | `/api/logs/folder` | stable | refused | [Settings and health](#settings-and-health) |
-| `POST` | `/api/mcp/activation` | stable | allowed | [Extensions](#extensions) |
+| `POST` | `/api/mcp/activation` | stable | refused | [Extensions](#extensions) |
 | `GET` | `/api/mcp/servers` | stable | allowed | [Extensions](#extensions) |
-| `POST` | `/api/mcp/servers` | stable | allowed | [Extensions](#extensions) |
-| `POST` | `/api/mcp/servers/delete` | stable | allowed | [Extensions](#extensions) |
+| `POST` | `/api/mcp/servers` | stable | refused | [Extensions](#extensions) |
+| `POST` | `/api/mcp/servers/delete` | stable | refused | [Extensions](#extensions) |
 | `POST` | `/api/memory` | stable | allowed | [Slash commands and memory](#slash-commands-and-memory) |
 | `GET` | `/api/models` | stable | allowed | [Accounts and models](#accounts-and-models) |
-| `POST` | `/api/models/endpoints` | stable | allowed | [Accounts and models](#accounts-and-models) |
+| `POST` | `/api/models/endpoints` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/models/outcomes` | experimental | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/models/register` | stable | allowed | [Accounts and models](#accounts-and-models) |
-| `POST` | `/api/models/remove` | stable | allowed | [Accounts and models](#accounts-and-models) |
+| `POST` | `/api/models/remove` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/models/select` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/models/test` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/onboarding` | stable | allowed | [Settings and health](#settings-and-health) |
-| `POST` | `/api/onboarding` | stable | allowed | [Settings and health](#settings-and-health) |
+| `POST` | `/api/onboarding` | stable | refused | [Settings and health](#settings-and-health) |
 | `GET` | `/api/openrouter` | stable | allowed | [Accounts and models](#accounts-and-models) |
-| `POST` | `/api/openrouter/key` | stable | allowed | [Accounts and models](#accounts-and-models) |
+| `POST` | `/api/openrouter/key` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/openrouter/refresh` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/owned-jobs` | stable | local-only | [Local control socket](#local-control-socket) |
 | `GET` | `/api/parallel` | stable | allowed | [Worktrees](#worktrees) |
@@ -492,7 +492,7 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `GET` | `/api/preview/servers` | stable | refused | [Preview](#preview) |
 | `GET` | `/api/projects` | stable | allowed | [Conversations](#conversations) |
 | `POST` | `/api/projects` | stable | allowed | [Conversations](#conversations) |
-| `POST` | `/api/projects/trust` | stable | allowed | [Conversations](#conversations) |
+| `POST` | `/api/projects/trust` | stable | refused | [Conversations](#conversations) |
 | `GET` | `/api/providers` | experimental | allowed | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/providers/detect` | experimental | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/providers/models` | stable | allowed | [Accounts and models](#accounts-and-models) |
@@ -3087,6 +3087,14 @@ Remote policy (`remote::policy::check`), besides each route's Remote column:
 - `/api/remote*`, `/api/views`, `/api/runtime`, `/api/owned-jobs` and the
   editor-draft routes: 403 "Remote access is managed in Settings › Remote
   access on the computer running ShadowCode."
+- Grant project trust, complete onboarding, configure hooks or MCP, and add or
+  remove model endpoints on the host. A paired client can open an already
+  trusted project. It can register, select or test a saved model by ID.
+  Custom model definitions and writing the OpenRouter key require the host.
+- Paired `PUT /api/config` requests can write `ui`, `routing`, `spending`,
+  `limits`, `logging` and `updates` in `values`. Setting credentials,
+  changing language-server commands through `/api/code-intel/config`, and
+  connecting Mac apps through a bot profile require the host.
 - Paths longer than 4096 bytes or with `%`, `\`, NUL, empty, `.` or `..`
   segments: 403 "Invalid application command path".
 - Any request whose `?path=` names a secret file (`.env`, `secrets.env`,

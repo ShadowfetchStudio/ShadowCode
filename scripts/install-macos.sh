@@ -33,6 +33,10 @@ if [[ "$ARCH" == x64 && "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == 
   ARCH=aarch64
 fi
 
+if ! /usr/bin/ruby --disable-gems -rfiddle -e 'Fiddle::Handle::DEFAULT["renamex_np"]' >/dev/null 2>&1; then
+  fail "safe replacement requires the macOS system Ruby and exclusive rename support."
+fi
+
 fetch() { curl -fsSL --proto '=https' --tlsv1.2 --retry 3 "$@"; }
 VERSION="${SHADOWCODE_VERSION:-}"
 if [[ -z "$VERSION" ]]; then
@@ -52,26 +56,60 @@ STAGE=""
 LOCK=""
 CLI_STAGE=""
 SWITCH_STARTED=0
-# BSD mv treats an existing directory as a container. The final destination
-# here must name the exact file or bundle, including when it changes mid-install.
-rename_exact() { perl -e 'rename($ARGV[0], $ARGV[1]) or die "Cannot rename $ARGV[0] to $ARGV[1]: $!\n"' "$1" "$2"; }
-cleanup() {
-  if [[ -n "$STAGE" ]]; then
-    # The new bundle has left staging, but publishing the CLI link failed.
-    # Recover the old installation (or the original empty destination).
-    if [[ "$SWITCH_STARTED" = 1 && -L "$CLI_STAGE/shadowcode" && ! -e "$STAGE/new.app" && -e "$APP" ]]; then
-      rename_exact "$APP" "$STAGE/new.app" || printf 'Could not roll back %s\n' "$APP" >&2
+NEW_APP_ID=""
+NEW_CLI_ID=""
+APP=""
+CLI=""
+# BSD mv -n checks the target separately and treats directories as containers.
+# Darwin's RENAME_EXCL checks and moves in one filesystem operation.
+rename_unused() {
+  /usr/bin/ruby --disable-gems -rfiddle -e '
+    move = Fiddle::Function.new(Fiddle::Handle::DEFAULT["renamex_np"],
+      [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT], Fiddle::TYPE_INT)
+    exit if move.call(ARGV[0], ARGV[1], 4).zero?
+    abort SystemCallError.new("Cannot move #{ARGV[0]} to #{ARGV[1]}", Fiddle.last_error).message
+  ' "$1" "$2"
+}
+entry_exists() { [[ -e "$1" || -L "$1" ]]; }
+same_entry() { entry_exists "$1" && [[ "$(stat -f '%d:%i' "$1")" = "$2" ]]; }
+
+finish_slot() {
+  local stage="$1" destination="$2" candidate="$3" previous="$4" candidate_id="$5" committed="$6"
+  local retain=0
+  [[ -n "$stage" ]] || return 0
+  if [[ "$SWITCH_STARTED" = 1 && "$committed" = 0 ]]; then
+    # Retract only the entry we published. A different entry may arrive
+    # between stat and rename, so inspect the item we actually displaced.
+    if ! entry_exists "$stage/$candidate" && same_entry "$destination" "$candidate_id"; then
+      if rename_unused "$destination" "$stage/retracted"; then
+        if ! same_entry "$stage/retracted" "$candidate_id"; then
+          rename_unused "$stage/retracted" "$destination" || retain=1
+        fi
+      else
+        retain=1
+      fi
     fi
-    if [[ ( -e "$STAGE/previous.app" || -L "$STAGE/previous.app" ) && ! -e "$APP" && ! -L "$APP" ]]; then
-      rename_exact "$STAGE/previous.app" "$APP" || true
-    fi
-    if [[ -e "$STAGE/previous.app" || -L "$STAGE/previous.app" ]]; then
-      printf 'Previous installation retained in %s\n' "$STAGE" >&2
-    else
-      rm -rf "$STAGE"
+    if entry_exists "$stage/$previous"; then
+      rename_unused "$stage/$previous" "$destination" || retain=1
     fi
   fi
-  if [[ -n "$CLI_STAGE" ]]; then rm -rf "$CLI_STAGE"; fi
+  if [[ "$retain" = 1 ]]; then
+    printf 'Recovery entries retained in %s\n' "$stage" >&2
+  else
+    rm -rf "$stage"
+  fi
+}
+
+cleanup() {
+  local committed=0
+  # The exclusive final rename consumes the staged CLI link even if a
+  # signal arrives before this shell can update a variable.
+  if [[ "$SWITCH_STARTED" = 1 ]] && ! entry_exists "$CLI_STAGE/shadowcode" &&
+     same_entry "$APP" "$NEW_APP_ID" && same_entry "$CLI" "$NEW_CLI_ID"; then
+    committed=1
+  fi
+  finish_slot "$STAGE" "$APP" new.app previous.app "$NEW_APP_ID" "$committed"
+  finish_slot "$CLI_STAGE" "$CLI" shadowcode previous "$NEW_CLI_ID" "$committed"
   if [[ -n "$LOCK" ]]; then rmdir "$LOCK" || true; fi
   if [[ -n "$MOUNT" ]]; then hdiutil detach -quiet "$MOUNT" 2>/dev/null || true; fi
   rm -rf "$WORK"
@@ -110,8 +148,12 @@ codesign --verify --deep --strict "$STAGE/new.app" || fail "the staged app faile
 CLI_DIR="$HOME/.local/bin"
 CLI="$CLI_DIR/shadowcode"
 mkdir -p "$CLI_DIR"
+CLI_ID=""
+CLI_TARGET=""
 if [[ -L "$CLI" ]]; then
-  case "$(readlink "$CLI")" in
+  CLI_ID="$(stat -f '%d:%i' "$CLI")"
+  CLI_TARGET="$(readlink "$CLI")"
+  case "$CLI_TARGET" in
     */ShadowCode.app/Contents/MacOS/shadowcode) ;;
     *) fail "the CLI destination links to a different program: $CLI" ;;
   esac
@@ -120,7 +162,11 @@ elif [[ -e "$CLI" ]]; then
 fi
 CLI_STAGE="$(mktemp -d "$CLI_DIR/.shadowcode-cli.XXXXXXXX")"
 ln -s "$APP/Contents/MacOS/shadowcode" "$CLI_STAGE/shadowcode"
+NEW_CLI_ID="$(stat -f '%d:%i' "$CLI_STAGE/shadowcode")"
+NEW_APP_ID="$(stat -f '%d:%i' "$STAGE/new.app")"
+APP_ID=""
 if [[ -e "$APP" || -L "$APP" ]]; then
+  APP_ID="$(stat -f '%d:%i' "$APP")"
   [[ -d "$APP" && ! -L "$APP" &&
      "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = com.shadowfetch.shadowcode &&
      "$(plutil -extract CFBundleExecutable raw "$APP/Contents/Info.plist")" = shadowcode ]] ||
@@ -141,12 +187,24 @@ if [[ -e "$APP" || -L "$APP" ]]; then
   fi
 fi
 SWITCH_STARTED=1
-if [[ -e "$APP" ]]; then rename_exact "$APP" "$STAGE/previous.app"; fi
-rename_exact "$STAGE/new.app" "$APP"
+if [[ -n "$APP_ID" ]]; then
+  rename_unused "$APP" "$STAGE/previous.app" || fail "the original app moved during installation."
+  same_entry "$STAGE/previous.app" "$APP_ID" ||
+    fail "the app entry changed during installation; restoring it."
+fi
+rename_unused "$STAGE/new.app" "$APP" || fail "could not claim the app path: $APP"
 # The presence of the staged link is also the rollback marker. Once rename
 # succeeds, a signal cannot leave a published link pointing at a removed app.
-rename_exact "$CLI_STAGE/shadowcode" "$CLI"
-rm -rf "$STAGE/previous.app"
+if [[ -n "$CLI_ID" ]]; then
+  rename_unused "$CLI" "$CLI_STAGE/previous" || fail "the original CLI entry moved during installation."
+  [[ -L "$CLI_STAGE/previous" &&
+     "$(stat -f '%d:%i' "$CLI_STAGE/previous")" = "$CLI_ID" &&
+     "$(readlink "$CLI_STAGE/previous")" = "$CLI_TARGET" ]] ||
+    fail "the CLI entry changed during installation; restoring it."
+fi
+rename_unused "$CLI_STAGE/shadowcode" "$CLI" || fail "could not claim the CLI path: $CLI"
+same_entry "$APP" "$NEW_APP_ID" && same_entry "$CLI" "$NEW_CLI_ID" ||
+  fail "an installation path changed before completion."
 printf 'Installed ShadowCode %s in %s.\n' "$VERSION" "$APP"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf 'The shadowcode command is ready in this terminal.\n' ;;

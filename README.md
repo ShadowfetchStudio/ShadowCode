@@ -188,6 +188,12 @@ the `shadowcode` command into `~/.local/bin`:
 curl -fsSL https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh | bash
 ```
 
+Quit ShadowCode before updating. If another process changes either installation
+path during an update, the installer stops and attempts to restore the previous
+entries. A collision during restoration leaves the affected files in the
+recovery directory printed by the installer. Keep that directory until you
+have verified the app and CLI. [Installer recovery checks](docs/qa/shadowbot-2.8.0/installer-concurrency.md)
+
 Or download the `.dmg` from the release page and drag ShadowCode into
 Applications. The app is distributed on GitHub only and is not notarized by
 Apple, so the first time you open a copy downloaded in a browser macOS

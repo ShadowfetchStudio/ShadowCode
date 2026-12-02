@@ -3859,7 +3859,7 @@ async fn bot_handoff_requires_a_current_approved_delivery_to_the_named_peer() ->
     })
     .await;
     let (root, engine) = setup(&server.endpoint);
-    let project = root.path().join("project").canonicalize()?;
+    let project = Workspace::open(&root.path().join("project"))?.path;
     let bot = |name| -> anyhow::Result<String> {
         let profile = serde_json::from_value(json!({"name":name,"shape":"hex","color":"Blue"}))?;
         engine.store().save_bot(None, &project, &profile, "")

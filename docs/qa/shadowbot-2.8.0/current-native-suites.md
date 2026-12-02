@@ -1,8 +1,8 @@
 # Mac native test matrix
 
-The exact baseline was PR 24 at `a58628b`. The native source and manifests tested match `dbb4a11`. The candidate contains the integrated project room, bot knowledge, procedures and permission changes. Each row is one Rust test executable on the Apple M6 Mac mini (macOS 27.2.1, 24 GB). Counts read **passed / failed / ignored**. Test executables with zero Mac cases are marked explicitly. The grouped failure counts include only each parent executable’s final summary. Some tests start a nested copy of the test runner. Its diagnostic output is retained in the raw log and excluded from these totals.
+The exact baseline was PR 24 at `a58628b`. The tested application source matches `d4e36c1`. The final test tree includes the updated custom-endpoint, remote-access, remote-security and engine-handoff fixtures. Its joint native source-and-test SHA-256 was `3be1ee00bb7e3f3979ade870b622a1d0630552af869fb5b6c57d46a2bbc62e1d` before and after the run. The candidate contains the integrated project room, bot knowledge, procedures and permission changes. Each row is one Rust test executable on the Apple M6 Mac mini (macOS 27.2.1, 24 GB). Counts read **passed / failed / ignored**. Test executables with zero Mac cases are marked explicitly. The grouped failure counts include only each parent executable’s final summary. Some tests start a nested copy of the test runner. Its diagnostic output is retained in the raw log and excluded from these totals.
 
-Baseline ran 95 executables in 587.97 seconds, including compilation, with **1211 / 333 / 20**. Candidate ran 96 in 261.17 seconds with **1226 / 333 / 20**. Both used a locked offline dependency set, `-j 4` / `-j 2` compilation (candidate / baseline), and four threads per test process. Cargo returned 101 and 101, respectively.
+Baseline ran 95 executables in 587.97 seconds, including compilation, with **1211 / 333 / 20**. Candidate ran 96 in 232.88 seconds with **1229 / 333 / 20**. Both used a locked offline dependency set, `-j 4` / `-j 2` compilation (candidate / baseline), and four threads per test process. Cargo returned 101 and 101, respectively.
 
 Comparing exact case names gives 0 new failures and 0 cleared failures. The suite is **red** on this host. See the [native report](current-native.md) for environment diagnostics and targeted checks.
 
@@ -74,10 +74,10 @@ Comparing exact case names gives 0 new failures and 0 cleared failures. The suit
 | [sandbox_isolation](../../../native/core/tests/sandbox_isolation.rs) | 2 / 2 / 0 | 2 / 2 / 0 | Failures recorded |
 | [scheduled_resume](../../../native/core/tests/scheduled_resume.rs) | 1 / 2 / 0 | 1 / 2 / 0 | Failures recorded |
 | [second_opinions](../../../native/core/tests/second_opinions.rs) | 3 / 4 / 1 | 3 / 4 / 1 | Failures recorded |
-| [service_commands](../../../native/core/tests/service_commands.rs) | 19 / 3 / 0 | 19 / 3 / 0 | Failures recorded |
+| [service_commands](../../../native/core/tests/service_commands.rs) | 19 / 3 / 0 | 21 / 3 / 0 | Failures recorded |
 | [session_titles](../../../native/core/tests/session_titles.rs) | 1 / 0 / 0 | 1 / 0 / 0 | Pass |
 | [Desktop unit tests](../../../src-tauri/src/main.rs) | 23 / 0 / 0 | 26 / 0 / 0 | Pass |
-| [Core unit tests](../../../native/core/src/lib.rs) | 666 / 34 / 8 | 669 / 34 / 8 | Failures recorded |
+| [Core unit tests](../../../native/core/src/lib.rs) | 666 / 34 / 8 | 670 / 34 / 8 | Failures recorded |
 | [spending](../../../native/core/tests/spending.rs) | 0 / 6 / 0 | 0 / 6 / 0 | Failures recorded |
 | [sqlite](../../../native/core/tests/sqlite.rs) | 6 / 0 / 0 | 6 / 0 / 0 | Pass |
 | [subagents](../../../native/core/tests/subagents.rs) | 2 / 10 / 0 | 2 / 10 / 0 | Failures recorded |
@@ -111,4 +111,4 @@ Comparing exact case names gives 0 new failures and 0 cleared failures. The suit
 cargo test --workspace --offline --locked --tests --no-fail-fast -j 4 -- --test-threads=4
 ```
 
-The desktop crate expects `npm --prefix ui run build` first. On a fresh checkout omit `--offline` while fetching the locked dependencies. The baseline’s raw Cargo output has SHA-256 `50c92b5d0811c7345b650ec5ac50cae48019ba01a3b491fd0479bc4f794effe3`, and the candidate’s has SHA-256 `b01e2728e95ffc78e1a177dda2a2c678e0d58642694ae9dc60a75a44266644c2`. Raw logs are retained locally because they contain paths from this machine.
+The desktop crate expects `npm --prefix ui run build` first. On a fresh checkout omit `--offline` while fetching the locked dependencies. The baseline’s raw Cargo output has SHA-256 `50c92b5d0811c7345b650ec5ac50cae48019ba01a3b491fd0479bc4f794effe3`, and the candidate’s has SHA-256 `3da69a36374ba3f49f743615363de643fd409cb912260d4b3a87556b7a3fe706`. Raw logs are retained locally because they contain paths from this machine.

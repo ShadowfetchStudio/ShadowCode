@@ -1,6 +1,6 @@
 # ShadowBot interface qualification on Apple Silicon
 
-December 2, 2026. The installed baseline was ShadowCode 2.8.0 on macOS 27.2.1. [Source and executable identity](current-cycle.md)
+December 2, 2026. The installed baseline was ShadowCode 2.8.0 on an Apple M6 Mac mini with 12 CPU cores, 24 GB RAM and macOS 27.2.1. [Source and executable identity](current-cycle.md)
 
 ## Native baseline
 
@@ -54,7 +54,7 @@ The updated renderer reached all 13 Settings sections, including Accounts, Local
 
 The file drawer opened and all seven tabs accepted selection. Files showed Quick Open, and Terminal changed the window's dock toggle. The Preview servers read was unavailable in this fixture. Mission Control displayed the seeded completed task. Comparisons displayed its empty state, Review displayed Changed files, and the command palette focused its search combo box.
 
-The Bot voice panel listed an installed system voice. Invoking Preview voice changed its control to Stop voice preview and returned it to Preview voice after local synthesis finished. No microphone turn was started. The test observed the playback state change. Audio intelligibility remains unverified.
+The Bot voice panel listed an installed system voice. Invoking Preview voice changed its control to Stop voice preview and returned it to Preview voice after local synthesis finished. No microphone turn was started. The test observed the playback state change. Audio intelligibility remains unverified. Both additional fixture tabs were closed after this walkthrough.
 
 ## Local service failures and project instructions
 
@@ -69,6 +69,18 @@ Three additional deterministic component and bridge scenarios passed in 0.54 sec
 The disposable fixture renders the full React app on Happy DOM with 45 distinct Bots and a simulated reply listing 25 files. On each cycle it opens Details and Library, checks all 25 rows, searches for one file, toggles its star, searches for an absent file, closes Details, verifies keyboard focus, opens New bot, and dismisses the editor with Escape. Every fifteenth cycle remounts the app with a fresh simulated engine. The harness samples resident memory and cycle duration and waits 2.5 seconds between completed cycles. No model, speech service or network traffic is part of this workload.
 
 An initial intermediate-build run ended when the execution environment disconnected. Its last sample recorded **370 completed cycles, 25 app mounts and 1,003 seconds**. Median and p95 cycle execution times were 192 and 291 ms, with peak test-worker RSS of 353 MiB. It did not record completion of the requested one-hour run.
+
+The uninterrupted replacement ran for **3,602 seconds** (3,605.51 seconds including Vitest startup and teardown). All **1,350 interaction cycles and 90 app mounts** completed. The maximum gap between recorded samples was 16 seconds. Cycle execution took 150 ms median and 225 ms p95. The test worker peaked at 346 MiB RSS and ended at 342 MiB. This run started on the intermediate UI snapshot. Eight production renderer files subsequently changed, covering Bot room and voice, shared styling, project instructions and their API. The following exact-source check and the focused room run cover the later behavior. [Time series for all four runs](current-ui-endurance.csv)
+
+| Elapsed | Completed cycles | Mounts | RSS | Cumulative median / p95 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 min 58 s | 110 | 8 | 283 MiB | 190 / 528 ms |
+| 14 min 58 s | 335 | 23 | 281 MiB | 160 / 341 ms |
+| 29 min 54 s | 670 | 45 | 319 MiB | 156 / 276 ms |
+| 44 min 57 s | 1,010 | 68 | 341 MiB | 150 / 247 ms |
+| 60 min 02 s | 1,350 | 90 | 342 MiB | 150 / 225 ms |
+
+A separate run on the exact release-candidate renderer source (`d4e36c1`, unchanged in `12c7907`) used the published 45-Bot fixture for **902 seconds**. All 339 cycles and 23 mounts passed. Median and p95 cycle latencies were 150 and 197 ms. Test-worker RSS peaked at 330 MiB and ended at 299 MiB. The worker used 65.0 user and 1.3 system CPU seconds, averaging 7.4% of one core.
 
 ### Room handoff, failure and memory
 
@@ -88,3 +100,5 @@ node scripts/qualification/ui-endurance.mjs room 720 room-12m.jsonl
 ```
 
 The second argument is a whole number of seconds from 1 through the displayed duration for each variant. Each run may finish its current cycle and pacing delay. The trace contains elapsed time, completed cycles, mounts, injected recoveries, process CPU time, RSS, and median and p95 cycle latency. An eight-second Library smoke and a six-second room smoke exercised both entry points at `d4e36c1`. The runner rejected an excessive duration and an existing trace. Interrupting an active runner removed its disposable source directory.
+
+All three completed workload processes exited successfully. The disposable UI source copies, local screenshot host and compiler caches created for these checks were removed after the traces and sanitized screenshots were verified.
