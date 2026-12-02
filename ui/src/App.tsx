@@ -14,6 +14,7 @@ import { Drawer, type DrawerTab } from "./components/Drawer";
 import { BotsWorkspace } from "./components/BotsWorkspace";
 import { BotAvatar } from "./components/BotProfileDialog";
 import type { Bot } from "./lib/bots";
+import type { RoomMessage } from "./lib/botRoom";
 import { Sidebar } from "./components/Sidebar";
 import { Onboarding } from "./components/Onboarding";
 import type { PermissionMode } from "./components/ComposerControls";
@@ -715,6 +716,65 @@ export default function App() {
     setTask((current) => (current.trim() ? `${current}\n\n${text}` : text));
     promptRef.current?.focus();
   }
+  const roomContext = useStableCallback(
+    (project: string) =>
+      botsOpen && project === workspace && !submittingRef.current && !shutdown,
+  );
+  const preserveRoomSourceDraft = useStableCallback(() => {
+    // Navigation clears attachments and deliberately skips slash commands.
+    if (attachments.length || isSessionCommand(taskRef.current))
+      throw Error("Finish or clear your current draft before switching bots.");
+    if (!taskRef.current) return;
+    const key = draftKey(nav.selectedRef.current, workspace);
+    writeStore(key, taskRef.current);
+    if (readStore(key) !== taskRef.current)
+      throw Error(
+        "Your current draft could not be saved. Keep a copy before switching bots.",
+      );
+  });
+  async function openRoomDraft(
+    project: string,
+    recipient: string,
+    note: RoomMessage,
+  ) {
+    const unavailable =
+      "The room or conversation changed. Reopen the note to prepare a follow-up.";
+    if (
+      !roomContext(project) ||
+      composerLocked ||
+      !note.recipients.some((r) => r.id === recipient)
+    )
+      throw Error(unavailable);
+    let owner = nav.selection.current;
+    const detail = await api.session(recipient);
+    if (
+      detail.id !== recipient ||
+      detail.workspace !== project ||
+      !roomContext(project) ||
+      nav.selection.current !== owner
+    )
+      throw Error(unavailable);
+    if (nav.selectedRef.current !== recipient) {
+      preserveRoomSourceDraft();
+      const opening = nav.openSession(recipient);
+      owner = nav.selection.current;
+      await opening;
+    }
+    // Navigation resolves even after an activation error. Append only once
+    // this generation has installed the recipient's restored draft.
+    if (
+      !roomContext(project) ||
+      nav.selection.current !== owner ||
+      nav.selectedRef.current !== recipient
+    )
+      throw Error(unavailable);
+    const quote = note.message
+      .split(/\r?\n/)
+      .map((line) => "> " + line)
+      .join("\n");
+    const followUp = `Follow up on my project room note #${note.id}:\n\n${quote}`;
+    setTask((existing) => (existing ? existing + "\n\n" + followUp : followUp));
+  }
   const secondOpinions = useConversationOpinions({
     workspace,
     sessionId,
@@ -1111,6 +1171,7 @@ export default function App() {
               : undefined
           }
           onUseProcedure={appendToDraft}
+          onRoomFollowUp={openRoomDraft}
           onVoiceTurn={async (id, text) => {
             if (
               nav.selectedRef.current !== id ||

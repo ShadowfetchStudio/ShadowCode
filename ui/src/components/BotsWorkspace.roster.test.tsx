@@ -46,6 +46,7 @@ const props = (): ComponentProps<typeof BotsWorkspace> => ({
   toast: vi.fn(),
   renderChat: () => null,
   onUseProcedure: vi.fn(),
+  onRoomFollowUp: vi.fn(),
 });
 afterEach(() => {
   cleanup();

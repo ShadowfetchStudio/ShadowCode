@@ -25,7 +25,13 @@ const saved: RoomMessage = {
     { id: "2", name: "Juniper" },
   ],
 };
-const props = { workspace: "/project", bots, activeId: "1", onClose: vi.fn() };
+const props = {
+  workspace: "/project",
+  bots,
+  activeId: "1",
+  onClose: vi.fn(),
+  onFollowUp: vi.fn(),
+};
 beforeEach(() => {
   localStorage.clear();
   vi.spyOn(botRoomApi, "history").mockResolvedValue({
@@ -148,4 +154,34 @@ it("blocks a duplicate post while the first request is pending", async () => {
   fireEvent.submit(form);
   expect(post).toHaveBeenCalledOnce();
   await act(async () => resolve({ message: saved }));
+});
+
+it("keeps historical audience names but only offers still-existing original recipient IDs for follow-up", async () => {
+  vi.mocked(botRoomApi.history).mockResolvedValue({
+    messages: [saved],
+    has_older: false,
+  });
+  const replacement = { ...bots[1], id: "replacement" };
+  const onFollowUp = vi.fn().mockResolvedValue(undefined);
+  const view = render(
+    <BotRoom
+      {...props}
+      bots={[bots[0], replacement]}
+      onFollowUp={onFollowUp}
+    />,
+  );
+  expect(await screen.findByText("To Cedar, Juniper")).toBeTruthy();
+  fireEvent.click(screen.getByText("Follow up in a bot’s draft"));
+  expect(
+    screen.queryByRole("button", { name: "Open Juniper’s draft" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open Cedar’s draft" }));
+  await waitFor(() => expect(onFollowUp).toHaveBeenCalledWith("1", saved));
+  view.rerender(
+    <BotRoom {...props} bots={[replacement]} onFollowUp={onFollowUp} />,
+  );
+  expect(
+    screen.getByText("Original recipients are no longer available."),
+  ).toBeTruthy();
+  expect(screen.queryByText("Follow up in a bot’s draft")).toBeNull();
 });

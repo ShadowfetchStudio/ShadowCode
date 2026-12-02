@@ -74,3 +74,16 @@
     max-height: 96px;
   }
 }
+
+.bot-room-followup summary {
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+.bot-room-followup button {
+  display: block;
+  margin-top: 4px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

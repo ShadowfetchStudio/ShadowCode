@@ -21,6 +21,8 @@ use tauri_plugin_opener::OpenerExt;
 
 mod backend;
 mod bot_window;
+#[cfg(target_os = "macos")]
+mod mac_webview_store;
 mod notices;
 mod web_ui;
 mod window_size;
@@ -448,6 +450,8 @@ fn run() -> Result<()> {
         std::process::exit(code);
     }
     let isolated = options.profile.is_some();
+    #[cfg(target_os = "macos")]
+    let isolated = isolated || mac_webview_store::custom_xdg_profile(|key| std::env::var_os(key));
     let mut paths = options.paths()?;
     // Resolve user paths before selecting the resource directory required by
     // the AppImage's relocated WebKit subprocesses. CLI commands retain cwd.
@@ -510,6 +514,11 @@ fn run() -> Result<()> {
         ])
         .setup(move |app| {
             let webview_data = paths.data.join("webview");
+            #[cfg(target_os = "macos")]
+            let webkit_store = mac_webview_store::for_profile(
+                isolated.then_some(&paths),
+                objc2::available!(macos = 14.0),
+            );
             let notification_paths = paths.clone();
             let backend = match tauri::async_runtime::block_on(Backend::open(paths, workspace)) {
                 Ok(backend) => backend,
@@ -565,7 +574,14 @@ fn run() -> Result<()> {
                 window_size::fit_config(&mut config, opening);
             }
             let window = tauri::WebviewWindowBuilder::from_config(app, &config)?
-                .data_directory(webview_data)
+                .data_directory(webview_data);
+            #[cfg(target_os = "macos")]
+            let window = match webkit_store {
+                mac_webview_store::Store::Default => window,
+                mac_webview_store::Store::Named(id) => window.data_store_identifier(id),
+                mac_webview_store::Store::Ephemeral => window.incognito(true),
+            };
+            let window = window
                 .on_navigation(move |url| {
                     // WebKitGTK asks for every frame, so this also admits the
                     // preview frame's proxy (and nothing else on loopback).

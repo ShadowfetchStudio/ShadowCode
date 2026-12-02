@@ -24,6 +24,7 @@ import { BotTemplate, BotVoice } from "./BotExtras";
 import { BotFinder } from "./BotFinder";
 import { BotProcedureEditor, TeachTaskContext } from "./BotProcedures";
 import { BotRoom } from "./BotRoom";
+import type { RoomMessage } from "../lib/botRoom";
 import { BotComputer } from "./BotComputer";
 import { BotPaneHandles } from "./BotPaneHandles";
 import { BotExchangeContext, BotExchangeDialog } from "./BotExchange";
@@ -57,6 +58,11 @@ type Props = {
   reply: { id: string; text: string } | null;
   onVoice: () => void;
   onUseProcedure: (text: string) => void;
+  onRoomFollowUp: (
+    project: string,
+    recipient: string,
+    note: RoomMessage,
+  ) => Promise<void>;
   lastPlan?: string[];
   onVoiceTurn: (id: string, text: string) => Promise<void>;
   voiceBlocked: boolean;
@@ -282,8 +288,17 @@ export function BotsWorkspace(p: Props) {
     revision?: number;
   } | null>(null);
   const [tab, setTab] = useState<"Activity" | "Library" | null>(null);
+  const focusAfterRoom = useRef("");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const workspaceElement = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (roomOpen || !focusAfterRoom.current) return;
+    if (focusAfterRoom.current === p.sessionId)
+      workspaceElement.current
+        ?.querySelector<HTMLTextAreaElement>("form.composer textarea")
+        ?.focus();
+    focusAfterRoom.current = "";
+  }, [roomOpen, p.sessionId]);
   const alive = useRef(true);
   const latest = useRef(p);
   latest.current = p;
@@ -913,6 +928,14 @@ export function BotsWorkspace(p: Props) {
             bots={bots}
             activeId={active?.id || ""}
             lastReply={active ? p.reply?.text : undefined}
+            locked={p.locked}
+            onFollowUp={async (id, note) => {
+              await p.onRoomFollowUp(p.workspace, id, note);
+              const recipient = bots.find((bot) => bot.id === id);
+              if (recipient) setShowHidden(recipient.profile.hidden);
+              setTab(null);
+              focusAfterRoom.current = id;
+            }}
             onClose={() => setRoomOpen(false)}
           />
         )}

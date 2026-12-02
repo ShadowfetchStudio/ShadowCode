@@ -18,6 +18,8 @@ them up, restore them, repair them and start over. Everything here is in
 instead, for a separate profile. Your own agent definitions live in
 `~/.config/shadowcode/agents`, next to the profile.
 
+On macOS, a normal launch keeps the existing WebKit store for drafts and browser preferences. An explicit `--profile DIR` or an absolute XDG override for data, configuration or state gets its own persistent WebKit store on macOS 14 and later. Moving or replacing a profile root starts a fresh browser store. On macOS 12 and 13, or when the filesystem cannot identify the profile directory, browser-only state lasts for that window session. Conversations and bot settings are still saved in the selected native profile. Earlier explicit profiles that used the default browser store start with fresh browser preferences when upgraded.
+
 **The folder names are permanent.** They are still called `shadow-agent`, the
 app's name before ShadowCode, and they keep that name in every 1.x version so
 that every upgrade finds your data. Don't rename them.

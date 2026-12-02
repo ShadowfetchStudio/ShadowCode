@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { botsApi, newProfile, type Bot, type BotFile } from "./lib/bots";
 import App from "./App";
+import { botRoomApi, type RoomMessage } from "./lib/botRoom";
 import { api } from "./api";
 import { installFakeBackend } from "../e2e/fakeBackend";
 
@@ -390,5 +391,130 @@ it("teaches a procedure from the bot composer and appends it to the current draf
     "value",
     "Keep my notes.\n\nFollow this procedure: Check facts\n\nRead the sources.",
   );
+  expect(fake.state.jobs).toHaveLength(0);
+});
+
+const roomNote: RoomMessage = {
+  id: 42,
+  ts: 1000,
+  sender: "user",
+  message: "Inspect the release.\nReport findings.",
+  recipients: [
+    { id: "s1", name: "Cedar" },
+    { id: "s2", name: "Juniper" },
+  ],
+};
+
+async function openRoomHistory() {
+  const fake = installFakeBackend({ conversations: ["Juniper"] });
+  vi.spyOn(botsApi, "list").mockResolvedValue([
+    { id: "s1", profile: { ...newProfile(), name: "Cedar" } },
+    { id: "s2", profile: { ...newProfile(), name: "Juniper" } },
+  ]);
+  vi.spyOn(botRoomApi, "history").mockResolvedValue({
+    messages: [roomNote],
+    has_older: false,
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Bots" }));
+  const source = await screen.findByPlaceholderText("Message Cedar…");
+  fireEvent.change(source, { target: { value: "Keep my Cedar draft" } });
+  fireEvent.click(screen.getByRole("button", { name: "Project room" }));
+  const room = within(
+    await screen.findByRole("dialog", { name: "Project room" }),
+  );
+  fireEvent.click(await room.findByText("Follow up in a bot’s draft"));
+  return { fake, room, source };
+}
+
+it("prepares the attributed room note in its original recipient's restored draft, preserving the source and requiring Send", async () => {
+  localStorage.setItem("shadow:draft:s2", "Existing Juniper draft");
+  const { fake, room } = await openRoomHistory();
+  fireEvent.click(room.getByRole("button", { name: "Open Juniper’s draft" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Project room" })).toBeNull(),
+  );
+  const prompt = screen.getByPlaceholderText("Message Juniper…");
+  const expected =
+    "Existing Juniper draft\n\nFollow up on my project room note #42:\n\n> Inspect the release.\n> Report findings.";
+  expect(prompt).toHaveProperty("value", expected);
+  expect(document.activeElement).toBe(prompt);
+  expect(fake.state.activeSession).toBe("s2");
+  expect(fake.state.jobs).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Cedar" }));
+  expect(await screen.findByPlaceholderText("Message Cedar…")).toHaveProperty(
+    "value",
+    "Keep my Cedar draft",
+  );
+  expect(localStorage.getItem("shadow:draft:s2")).toBe(expected);
+});
+
+it("keeps the room and both drafts intact when a recipient's project changes", async () => {
+  localStorage.setItem("shadow:draft:s2", "Original target draft");
+  const { fake, room, source } = await openRoomHistory();
+  const recipient = await api.session("s2");
+  vi.spyOn(api, "session").mockResolvedValueOnce({
+    ...recipient,
+    workspace: "/other-project",
+  });
+  const activate = vi.spyOn(api, "activateSession");
+  fireEvent.click(room.getByRole("button", { name: "Open Juniper’s draft" }));
+  expect((await room.findByRole("alert")).textContent).toContain(
+    "The room or conversation changed",
+  );
+  expect(activate).not.toHaveBeenCalled();
+  expect(source).toHaveProperty("value", "Keep my Cedar draft");
+  expect(localStorage.getItem("shadow:draft:s2")).toBe("Original target draft");
+  expect(fake.state.jobs).toHaveLength(0);
+});
+
+it("appends to the selected bot's live draft without reactivating the session", async () => {
+  const { fake, room } = await openRoomHistory();
+  const activate = vi.spyOn(api, "activateSession");
+  fireEvent.click(room.getByRole("button", { name: "Open Cedar’s draft" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Project room" })).toBeNull(),
+  );
+  expect(screen.getByPlaceholderText("Message Cedar…")).toHaveProperty(
+    "value",
+    "Keep my Cedar draft\n\nFollow up on my project room note #42:\n\n> Inspect the release.\n> Report findings.",
+  );
+  expect(activate).not.toHaveBeenCalled();
+  expect(fake.state.jobs).toHaveLength(0);
+});
+
+it("preserves unsaved text in the current composer when draft storage is unavailable", async () => {
+  const { fake, room, source } = await openRoomHistory();
+  localStorage.removeItem("shadow:draft:s1");
+  const store = localStorage;
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => store.getItem(key),
+    removeItem: (key: string) => store.removeItem(key),
+    setItem() {
+      throw new Error("Storage is full");
+    },
+  });
+  const activate = vi.spyOn(api, "activateSession");
+  fireEvent.click(room.getByRole("button", { name: "Open Juniper’s draft" }));
+  expect((await room.findByRole("alert")).textContent).toContain(
+    "Your current draft could not be saved",
+  );
+  expect(activate).not.toHaveBeenCalled();
+  expect(source).toHaveProperty("value", "Keep my Cedar draft");
+  expect(fake.state.jobs).toHaveLength(0);
+});
+
+it("keeps both drafts intact when a recipient disappears during activation", async () => {
+  localStorage.setItem("shadow:draft:s2", "Original target draft");
+  const { fake, room, source } = await openRoomHistory();
+  vi.spyOn(api, "activateSession").mockRejectedValueOnce(
+    new Error("Conversation was deleted"),
+  );
+  fireEvent.click(room.getByRole("button", { name: "Open Juniper’s draft" }));
+  expect((await room.findByRole("alert")).textContent).toContain(
+    "The room or conversation changed",
+  );
+  expect(source).toHaveProperty("value", "Keep my Cedar draft");
+  expect(localStorage.getItem("shadow:draft:s2")).toBe("Original target draft");
   expect(fake.state.jobs).toHaveLength(0);
 });

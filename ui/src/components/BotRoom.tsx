@@ -6,6 +6,7 @@ import {
   botRoomApi,
   roomRequestId,
   type RoomDraft,
+  type RoomMessage,
   type RoomPage,
 } from "../lib/botRoom";
 import { readStore, writeStore } from "../lib/storage";
@@ -49,12 +50,16 @@ export function BotRoom({
   bots,
   activeId,
   lastReply,
+  locked = false,
+  onFollowUp,
   onClose,
 }: {
   workspace: string;
   bots: Bot[];
   activeId: string;
   lastReply?: string;
+  locked?: boolean;
+  onFollowUp: (recipient: string, note: RoomMessage) => Promise<void>;
   onClose: () => void;
 }) {
   const key = "shadow:bot-room-draft:" + workspace;
@@ -68,6 +73,11 @@ export function BotRoom({
   const [postError, setPostError] = useState("");
   const [receipt, setReceipt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [followUpError, setFollowUpError] = useState<{
+    id: number;
+    text: string;
+  } | null>(null);
+  const [opening, setOpening] = useState("");
   const sending = useRef(false);
   const before = cursor.at(-1);
   useEffect(() => {
@@ -109,6 +119,24 @@ export function BotRoom({
     const updated = { ...next, request_id: "" };
     setDraft(updated);
     writeStore(key, JSON.stringify(updated));
+  }
+  async function followUp(recipient: Bot, note: RoomMessage) {
+    if (locked || sending.current) return;
+    sending.current = true;
+    setOpening(recipient.profile.name);
+    setFollowUpError(null);
+    try {
+      await onFollowUp(recipient.id, note);
+      onClose();
+    } catch (error) {
+      setFollowUpError({
+        id: note.id,
+        text: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      sending.current = false;
+      setOpening("");
+    }
   }
   async function post() {
     if (!canPost || sending.current) return;
@@ -158,7 +186,7 @@ export function BotRoom({
           className="icon-btn"
           type="button"
           aria-label="Close project room"
-          disabled={busy}
+          disabled={busy || !!opening}
           onClick={onClose}
         >
           <X size={18} />
@@ -188,17 +216,51 @@ export function BotRoom({
             <p role="status">Loading notes…</p>
           ) : page.messages.length ? (
             <ol>
-              {page.messages.map((m) => (
-                <li key={m.id}>
-                  <strong>You</strong> <MessageTime ts={m.ts} />
-                  <small>To {m.recipients.map((r) => r.name).join(", ")}</small>
-                  <p>{m.message}</p>
-                </li>
-              ))}
+              {page.messages.map((m) => {
+                const recipients = m.recipients.flatMap((recipient) => {
+                  const bot = bots.find((b) => b.id === recipient.id);
+                  return bot ? [bot] : [];
+                });
+                return (
+                  <li key={m.id}>
+                    <strong>You</strong> <MessageTime ts={m.ts} />
+                    <small>
+                      To {m.recipients.map((r) => r.name).join(", ")}
+                    </small>
+                    <p>{m.message}</p>
+                    {recipients.length ? (
+                      <details className="bot-room-followup">
+                        <summary>Follow up in a bot’s draft</summary>
+                        {recipients.map((recipient) => (
+                          <button
+                            type="button"
+                            className="ghost"
+                            key={recipient.id}
+                            disabled={locked || busy || !!opening}
+                            onClick={() => void followUp(recipient, m)}
+                          >
+                            Open {recipient.profile.name}’s draft
+                          </button>
+                        ))}
+                      </details>
+                    ) : (
+                      <small>
+                        Original recipients are no longer available.
+                      </small>
+                    )}
+                    {followUpError?.id === m.id && (
+                      <p className="error" role="alert">
+                        {followUpError.text}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <p className="hint">No notes in this room yet.</p>
           )}
+          {opening && <p role="status">Opening {opening}’s draft…</p>}
           <nav aria-label="History pages">
             {page?.has_older && !!page.messages.length && (
               <button
@@ -321,7 +383,7 @@ export function BotRoom({
             <button
               className="primary"
               type="submit"
-              disabled={!canPost || busy}
+              disabled={!canPost || busy || !!opening}
             >
               {busy ? "Posting…" : "Post note"}
             </button>

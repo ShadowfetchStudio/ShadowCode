@@ -210,6 +210,12 @@ export function BotVoice({
   const synth = window.speechSynthesis;
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [voice, setVoice] = useState(() => readStore(settingsKey) || "");
+  const selectedVoice =
+    voices.find((v) => v.voiceURI === voice) ||
+    voices.find((v) => v.default) ||
+    voices[0];
+  const [previewing, setPreviewing] = useState(false);
+  const preview = useRef<SpeechSynthesisUtterance | null>(null);
   const [last, setLast] = useState(reply?.id || "");
   useEffect(() => {
     if (!synth) return;
@@ -219,22 +225,65 @@ export function BotVoice({
     synth.addEventListener("voiceschanged", load);
     return () => {
       synth.removeEventListener("voiceschanged", load);
+      preview.current = null;
       synth.cancel();
     };
   }, [synth]);
+  function stopPreview() {
+    if (!preview.current) return;
+    preview.current = null;
+    setPreviewing(false);
+    synth.cancel();
+  }
+  function playPreview() {
+    if (preview.current) {
+      stopPreview();
+      return;
+    }
+    if (!selectedVoice || phase !== "idle") return;
+    const sample = new SpeechSynthesisUtterance(
+      "Hello. This is my voice in ShadowCode.",
+    );
+    sample.voice = selectedVoice;
+    sample.lang = selectedVoice.lang;
+    const finish = () => {
+      if (preview.current !== sample) return;
+      preview.current = null;
+      setPreviewing(false);
+    };
+    sample.onend = finish;
+    sample.onerror = () => {
+      if (preview.current === sample)
+        setError("This voice could not play. Choose another installed voice.");
+      finish();
+    };
+    setError("");
+    synth.cancel();
+    preview.current = sample;
+    setPreviewing(true);
+    synth.speak(sample);
+  }
   useEffect(() => {
-    if (!enabled || !reply || reply.id === last || !synth) return;
-    const selected =
-      voices.find((v) => v.voiceURI === voice) ||
-      voices.find((v) => v.default) ||
-      voices[0];
-    if (!selected) return;
+    if (
+      !enabled ||
+      !reply ||
+      reply.id === last ||
+      !synth ||
+      !selectedVoice ||
+      phase !== "idle"
+    )
+      return;
+    if (preview.current) {
+      preview.current = null;
+      setPreviewing(false);
+      synth.cancel();
+    }
     setLast(reply.id);
     const words = new SpeechSynthesisUtterance(reply.text);
-    words.voice = selected;
-    words.lang = selected.lang;
+    words.voice = selectedVoice;
+    words.lang = selectedVoice.lang;
     synth.speak(words);
-  }, [enabled, reply, last, synth, voice, voices]);
+  }, [enabled, reply, last, synth, selectedVoice, phase]);
   return (
     <section className="bot-voice-chat" aria-label="Voice chat">
       <header>
@@ -245,7 +294,10 @@ export function BotVoice({
       </header>
       <button
         className="primary"
-        onClick={() => void talk()}
+        onClick={() => {
+          stopPreview();
+          void talk();
+        }}
         disabled={
           phase === "starting" ||
           phase === "sending" ||
@@ -269,27 +321,46 @@ export function BotVoice({
           onChange={(e) => {
             setLast(reply?.id || "");
             setEnabled(e.target.checked);
-            if (!e.target.checked) synth?.cancel();
+            if (!e.target.checked) {
+              stopPreview();
+              synth?.cancel();
+            }
           }}
         />
         Speak new replies
       </label>
-      {voices.length > 0 && (
-        <select
-          aria-label="Bot voice"
-          value={voice}
-          onChange={(e) => {
-            setVoice(e.target.value);
-            writeStore(settingsKey, e.target.value);
-          }}
-        >
-          <option value="">System voice</option>
-          {voices.map((v) => (
-            <option key={v.voiceURI} value={v.voiceURI}>
-              {v.name} · {v.lang}
-            </option>
-          ))}
-        </select>
+      {voices.length > 0 ? (
+        <>
+          <select
+            aria-label="Bot voice"
+            value={voice}
+            onChange={(e) => {
+              stopPreview();
+              setVoice(e.target.value);
+              writeStore(settingsKey, e.target.value);
+            }}
+          >
+            <option value="">System voice</option>
+            {voices.map((v) => (
+              <option key={v.voiceURI} value={v.voiceURI}>
+                {v.name} · {v.lang}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="bot-detail-link"
+            disabled={phase !== "idle"}
+            onClick={playPreview}
+          >
+            {previewing ? "Stop voice preview" : "Preview voice"}
+          </button>
+        </>
+      ) : (
+        <span className="hint">
+          Spoken replies need an installed system voice available to this
+          window.
+        </span>
       )}
       <button className="bot-detail-link" onClick={onSettings}>
         Voice input and language
