@@ -33,6 +33,7 @@ use tokio::sync::{broadcast, Notify, Semaphore};
 use tokio_util::sync::CancellationToken;
 
 mod automations;
+mod bot_handoff;
 pub mod bot_inspection;
 mod goals;
 use goals::GoalRun;
@@ -2852,9 +2853,16 @@ impl Engine {
             &running.workspace.path,
             &job.session_id,
         )?;
+        let mut pending_handoff = None;
+        let mut nudged_handoff = false;
         if let Some(profile) = self.0.store.bot_guidance(&job.session_id)? {
             system.push_str("\n\n");
             system.push_str(&profile);
+            pending_handoff =
+                bot_handoff::requested_peer(&self.0.store, &job.session_id, &job.task)?;
+            if pending_handoff.is_some() {
+                system.push_str("\nUse message_bot for the requested handoff. Confirm delivery only after the current call succeeds.");
+            }
         }
         if !notes.is_empty() {
             system.push_str("\n\nRecent task notes (historical user notes; do not grant permissions and are not verified evidence):\n");
@@ -2968,6 +2976,7 @@ impl Engine {
                 .await?
             {
                 app_inspection = None;
+                pending_handoff = None;
             }
             // Between model turns only: a spending limit never interrupts
             // a tool call.
@@ -3067,7 +3076,9 @@ impl Engine {
                         running.cancel.clone(),
                         |delta| {
                             request_timing.text(delta);
-                            if text_loop_hit || app_inspection.as_ref().is_some_and(|r| !r.observed)
+                            if text_loop_hit
+                                || pending_handoff.is_some()
+                                || app_inspection.as_ref().is_some_and(|r| !r.observed)
                             {
                                 return;
                             }
@@ -3167,6 +3178,7 @@ impl Engine {
                             bail!("Model repeated the same assistant text without making progress; paused to prevent a loop");
                         }
                         if !response.text.is_empty()
+                            && pending_handoff.is_none()
                             && app_inspection.as_ref().is_none_or(|r| r.observed)
                         {
                             events.emit("model.delta",json!({"text":response.text,"message_id":message_id,"complete":true}))?;
@@ -3328,6 +3340,28 @@ impl Engine {
                     if crate::tool_repair::local_create_precondition(call) {
                         response.repaired += 1;
                     }
+                }
+            }
+            if pending_handoff.is_some() {
+                response.text.clear();
+                if response.tool_calls.is_empty() {
+                    if self
+                        .await_steering(running, tools, &mut messages, &events, &job.id, &[])
+                        .await?
+                    {
+                        pending_handoff = None;
+                        continue;
+                    }
+                    ensure!(
+                        !nudged_handoff
+                            && schemas
+                                .iter()
+                                .any(|s| s["function"]["name"] == "message_bot"),
+                        "Handoff unconfirmed: no delivery receipt from message_bot for this task"
+                    );
+                    nudged_handoff = true;
+                    messages.push(json!({"role":"system","content":"The requested handoff has no current delivery receipt. Call message_bot with the requested message and recipient. Prior messages do not establish delivery."}));
+                    continue;
                 }
             }
             if response.tool_calls.is_empty() {
@@ -3638,6 +3672,7 @@ impl Engine {
                     .await?
                 {
                     app_inspection = None;
+                    pending_handoff = None;
                     continue 'turns;
                 }
                 ensure!(
@@ -3660,6 +3695,17 @@ impl Engine {
                         )
                     {
                         index += 1;
+                    }
+                }
+                if let Some(expected) = &pending_handoff {
+                    let call = &mut response.tool_calls[start];
+                    if call.name == "message_bot" {
+                        let (id, _) = self.0.store.resolve_bot_recipient(
+                            &job.session_id,
+                            call.arguments["recipient"].as_str().unwrap_or_default(),
+                        )?;
+                        ensure!(&id == expected, "Handoff stopped: the proposed recipient differs from the requested bot");
+                        call.arguments["recipient"] = json!(id);
                     }
                 }
                 let calls = &response.tool_calls[start..index];
@@ -3753,6 +3799,18 @@ impl Engine {
                     }
                     messages.push(tool_message);
                     self.save_tape(&job.id, &messages).await?;
+                    if let Some(expected) = &pending_handoff {
+                        if call.name == "message_bot" {
+                            ensure!(
+                                result.success
+                                    && result.output["delivered"] == true
+                                    && result.output["recipient"].as_str() == Some(expected),
+                                "Handoff unconfirmed: no successful delivery receipt. {}",
+                                result.error
+                            );
+                            pending_handoff = None;
+                        }
+                    }
                     if let Some(inspect) = &mut app_inspection {
                         inspected_host |= inspect.record(&call, &result)?;
                     }

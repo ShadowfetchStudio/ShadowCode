@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { warmupConverged } from "./fixtures/native-endurance-smoke.mjs";
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, copyFile, readFile, writeFile, rm, chmod, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -407,4 +408,15 @@ test('native CI retains auth-library triggers and runs built-project cleanup onl
   assert(position > workflow.indexOf('rustup toolchain install 1.95.0'));
   assert.equal(workflow.split(command).length, 2);
   assert.match(workflow, /cargo \+1\.95\.0 test --workspace --locked -- --skip worktrees::cleanup::tests::actual_built_project_cleanup_is_bounded_and_completes\n/);
+});
+
+test('native warm-up distinguishes a returning worker from thread pool growth', () => {
+  const sample = (workers, start = '11') => ({ processes: [{ pid: 123, start,
+    threadIdentities: Array.from({ length: workers }, () => ({ name: 'worker' })) }] });
+  const converges = counts => warmupConverged(counts.map(n => sample(n)), 3);
+  assert.equal(converges([2, 1, 1, 2]), true);
+  assert.equal(converges([1, 1, 1, 2]), false);
+  assert.equal(converges([1, 2, 3, 4]), false);
+  assert.equal(converges([3, 1, 1, 3]), false);
+  assert.equal(warmupConverged([sample(2, 'old'), sample(1), sample(1), sample(2)], 3), false);
 });
