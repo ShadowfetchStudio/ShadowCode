@@ -21,7 +21,7 @@ Source paths below are relative to `ui/src/components/` unless otherwise marked.
 
 ## Visual references
 
-All 11 repository screenshots in `docs/images/` were inspected. The images cover the light and dark workspace, compact view, composer options, consent, model picker, accounts, local models, parallel setup, task completion and Quick Open. The README dates the full workspace image to native Linux 2.3.3 and the Quick Open image to the shared 2.6 demo. The screenshot set does not contain the Bots workspace. Installed macOS results for that surface are recorded in the [installed-app qualification](coverage.md).
+All 11 repository screenshots in `docs/images/` were inspected. The images cover the light and dark workspace, compact view, composer options, consent, model picker, accounts, local models, parallel setup, task completion and Quick Open. The README dates the full workspace image to native Linux 2.3.3 and the Quick Open image to the shared 2.6 demo. The added Mac comparison shows the [2.7.1 light view](bots-before.jpg) and the [installed 2.8.0 dark view](../../images/bots-2.8.png), with the same local-model conversation at the same window size. Installed macOS results for that surface are recorded in the [installed-app qualification](coverage.md).
 
 ## Reproduced interaction issues
 

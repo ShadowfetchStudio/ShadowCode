@@ -8,6 +8,9 @@ The first GitHub run completed 173 of 175 tests successfully. The failures appea
 
 The repair switches text and fill together and preserves border and shadow transitions. The design's endpoint colors are unchanged. Calculated contrast for the model, secondary and danger labels on their normal button fill is 13.94:1, 6.62:1 and 5.29:1 in light mode and 14.00:1, 9.29:1 and 6.91:1 in dark mode. A new browser regression observes the model and permission controls' running CSS transitions immediately after switching themes. The full suite also retains its axe scans. [Control styles](../../../ui/src/flagship.css) · [Browser regression](../../../ui/e2e/flagship.spec.ts)
 
+The corrected hosted run passed all 985 component tests and all 176 Chromium end-to-end cases, including both theme-transition regressions. The browser uses a simulated backend. The installed Mac checks exercise the packaged native service. [Hosted test job](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/46774786247/job/143097326762)
+
+
 ## Local checks
 
 The normal `npm run test:e2e` command passed the production-bundle check and built the test interface. The local shell denied the Vite preview listener at `127.0.0.1:4178` before a browser test could run. The installed Chromium and WebKit revisions matched the Playwright lockfile. In separate headless launch probes Chromium reported a denied Mach port registration, and WebKit aborted during AppKit registration. The full Chromium job uses GitHub's Ubuntu runner. Windows separately runs the editor and Markdown worker browser cases. [Ubuntu workflow](../../../.github/workflows/ci.yml) · [Windows workflow](../../../.github/workflows/windows.yml)
