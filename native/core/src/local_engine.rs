@@ -1473,6 +1473,7 @@ pub fn catalog_with(
     }
     let loaded = local.and_then(|l| l.loaded_json());
     json!({
+        "context_size": config.context_size,
         "hardware": hardware_json(&runtime),
         "runtime": runtime.to_json(),
         "models": models,

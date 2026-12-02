@@ -292,6 +292,7 @@ export type CodeIntelStatus = {
   };
 };
 export type LocalCatalog = {
+  context_size?: number;
   hardware?: {
     cpu_cores?: number;
     ram_bytes?: number;

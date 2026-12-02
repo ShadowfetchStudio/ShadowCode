@@ -187,6 +187,12 @@ export function LocalModelsPage({
   const runtime = catalog?.runtime;
   const loaded = catalog?.loaded;
   const models = catalog?.models || [];
+  const contextSize = catalog?.context_size;
+  const contextOptions = [0, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144];
+  if (contextSize !== undefined && !contextOptions.includes(contextSize)) {
+    contextOptions.push(contextSize);
+    contextOptions.sort((a, b) => a - b);
+  }
   const ollama = catalog?.ollama_store;
   const hardwareLine = hardware
     ? [
@@ -217,6 +223,29 @@ export function LocalModelsPage({
       {catalog && (
         <>
           <div className="kv local-runtime">
+            {contextSize !== undefined && (
+              <div>
+                <label htmlFor="local-context-size">Maximum context</label>
+                <select
+                  id="local-context-size"
+                  aria-describedby="local-context-hint"
+                  value={contextSize}
+                  disabled={Boolean(pending)}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    void run("context", async () => {
+                      await api.saveConfig({ local_engine: { context_size: value } });
+                    }, "Local context limit saved");
+                  }}
+                >
+                  {contextOptions.map((size) => (
+                    <option key={size} value={size}>
+                      {size === 0 ? "Automatic" : `${size.toLocaleString()} tokens`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <span>Runtime support</span>
               <code
@@ -267,6 +296,12 @@ export function LocalModelsPage({
               </code>
             </div>
           </div>
+          {contextSize !== undefined && (
+            <p className="hint" id="local-context-hint">
+              A smaller context uses less memory and fits less conversation history.
+              The limit applies the next time a local model loads.
+            </p>
+          )}
           {loaded?.fallback_reason && (
             <p className="hint">Fallback reason: {loaded.fallback_reason}</p>
           )}

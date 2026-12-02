@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   localModels: vi.fn(),
   loadLocalModel: vi.fn(),
   unloadLocalModel: vi.fn(),
+  saveConfig: vi.fn(),
 }));
 vi.mock("../../api", () => ({ api }));
 vi.mock("../../hooks/useModelDownloads", () => ({
@@ -36,6 +37,33 @@ const loadedCatalog = {
   ...catalog,
   loaded: { id: "local:gguf:test", name: "Test model", backend: "metal" },
 };
+
+it("keeps a custom context and refreshes estimates after changing only the limit", async () => {
+  api.localModels.mockResolvedValue({ ...catalog, context_size: 6000 });
+  api.saveConfig.mockResolvedValue({});
+  const { onChanged } = await start();
+  const select = screen.getByLabelText<HTMLSelectElement>("Maximum context");
+  expect(select.value).toBe("6000");
+  api.localModels.mockResolvedValue({ ...catalog, context_size: 4096 });
+  fireEvent.change(select, { target: { value: "4096" } });
+  await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+  expect(api.saveConfig).toHaveBeenCalledWith({ local_engine: { context_size: 4096 } });
+  expect(select.value).toBe("4096");
+  expect(screen.getByRole("option", { name: "Automatic" })).toBeTruthy();
+});
+
+it("retains the saved limit if restoring Automatic fails", async () => {
+  api.localModels.mockResolvedValue({ ...catalog, context_size: 8192 });
+  api.saveConfig.mockRejectedValue(new Error("Settings could not be saved"));
+  const { onToast, onChanged } = await start();
+  const select = screen.getByLabelText<HTMLSelectElement>("Maximum context");
+  fireEvent.change(select, { target: { value: "0" } });
+  await waitFor(() => expect(select.disabled).toBe(false));
+  expect(api.saveConfig).toHaveBeenCalledWith({ local_engine: { context_size: 0 } });
+  expect(onToast).toHaveBeenCalledWith(expect.stringContaining("could not be saved"), "err");
+  expect(select.value).toBe("8192");
+  expect(onChanged).not.toHaveBeenCalled();
+});
 let finishLoad: (value: unknown) => void;
 let failLoad: (reason: Error) => void;
 beforeEach(() => {
