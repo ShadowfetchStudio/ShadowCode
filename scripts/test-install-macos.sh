@@ -7,6 +7,11 @@ export SHADOWCODE_APP_DIR="$root/Applications" HOME="$root/home" SHADOWCODE_VERS
 mkdir -p "$root/bin" "$SHADOWCODE_APP_DIR/ShadowCode.app" "$HOME"
 export PATH="$root/bin:$PATH"
 printf old > "$SHADOWCODE_APP_DIR/ShadowCode.app/generation"
+old_info="$SHADOWCODE_APP_DIR/ShadowCode.app/Contents/Info.plist"
+mkdir -p "$(dirname "$old_info")"
+plutil -create xml1 "$old_info"
+plutil -insert CFBundleIdentifier -string com.shadowfetch.shadowcode "$old_info"
+plutil -insert CFBundleExecutable -string shadowcode "$old_info"
 for suffix in new previous; do printf keep > "$SHADOWCODE_APP_DIR/ShadowCode.app.$suffix"; done
 cat > "$root/bin/curl" <<'MOCK'
 #!/bin/bash
@@ -23,17 +28,92 @@ cat > "$root/bin/hdiutil" <<'MOCK'
 [[ "$1" = attach ]] || exit 0
 while [[ "$1" != -mountpoint ]]; do shift; done
 mkdir -p "$2/ShadowCode.app/Contents/MacOS"
-touch "$2/ShadowCode.app/Contents/MacOS/shadowcode"
-chmod +x "$2/ShadowCode.app/Contents/MacOS/shadowcode"
+app="$2/ShadowCode.app"
+cp /usr/bin/true "$app/Contents/MacOS/shadowcode"
+plutil -create xml1 "$app/Contents/Info.plist"
+plutil -insert CFBundleIdentifier -string com.shadowfetch.shadowcode "$app/Contents/Info.plist"
+plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
+plutil -insert CFBundleExecutable -string shadowcode "$app/Contents/Info.plist"
+plutil -insert CFBundleShortVersionString -string "${TEST_BUNDLE_VERSION:-1.0.0}" "$app/Contents/Info.plist"
+codesign --force -s - "$app" || exit 1
+if [[ "${TEST_DAMAGED_SIGNATURE:-}" = 1 ]]; then
+  printf changed >> "$app/Contents/MacOS/shadowcode"
+fi
 MOCK
-cat > "$root/bin/mv" <<'MOCK'
+cat > "$root/bin/pgrep" <<'MOCK'
 #!/bin/bash
-if [[ "${TEST_FINAL_MOVE_FAIL:-}" = 1 && "$1" = */new.app ]]; then exit 42; fi
-exec /bin/mv "$@"
+exit "${TEST_PGREP_STATUS:-1}"
+MOCK
+cat > "$root/bin/lsof" <<'MOCK'
+#!/bin/bash
+if [[ "${TEST_LSOF_ERROR:-}" = 1 ]]; then echo 'Unable to enumerate processes' >&2; fi
+exit "${TEST_LSOF_STATUS:-1}"
+MOCK
+cat > "$root/bin/perl" <<'MOCK'
+#!/bin/bash
+if [[ "${TEST_FINAL_MOVE_FAIL:-}" = 1 && "$3" = */new.app ]]; then exit 42; fi
+if [[ "${TEST_ROLLBACK_MOVE_FAIL:-}" = 1 && "$3" = */previous.app ]]; then exit 44; fi
+if [[ "$4" = */.local/bin/shadowcode ]]; then
+  if [[ "${TEST_CLI_MOVE_FAIL:-}" = 1 ]]; then exit 43; fi
+  if [[ "${TEST_CLI_DIRECTORY_RACE:-}" = 1 ]]; then mkdir "$4" || exit 1; fi
+  if [[ "${TEST_INTERRUPT_AFTER_LINK:-}" = 1 ]]; then
+    /usr/bin/perl "$@" || exit 1
+    kill -TERM "$PPID"
+    exit 0
+  fi
+fi
+exec /usr/bin/perl "$@"
 MOCK
 chmod +x "$root/bin/"*
+for status in 0 2 3; do
+  if TEST_PGREP_STATUS="$status" bash scripts/install-macos.sh; then exit 1; fi
+  [[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+done
+if TEST_LSOF_STATUS=0 bash scripts/install-macos.sh; then exit 1; fi
+if TEST_LSOF_ERROR=1 bash scripts/install-macos.sh; then exit 1; fi
+[[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+plutil -replace CFBundleIdentifier -string org.example.other "$old_info"
+if bash scripts/install-macos.sh; then exit 1; fi
+[[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+plutil -replace CFBundleIdentifier -string com.shadowfetch.shadowcode "$old_info"
 if TEST_FINAL_MOVE_FAIL=1 bash scripts/install-macos.sh; then exit 1; fi
 [[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+if TEST_FINAL_MOVE_FAIL=1 TEST_ROLLBACK_MOVE_FAIL=1 bash scripts/install-macos.sh; then exit 1; fi
+retained=( "$SHADOWCODE_APP_DIR"/.shadowcode-install.*/previous.app )
+[[ "${#retained[@]}" = 1 && "$(cat "${retained[0]}/generation")" = old ]]
+mv "${retained[0]}" "$SHADOWCODE_APP_DIR/ShadowCode.app"
+if TEST_BUNDLE_VERSION=0.9.0 bash scripts/install-macos.sh; then exit 1; fi
+if TEST_DAMAGED_SIGNATURE=1 bash scripts/install-macos.sh; then exit 1; fi
+[[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+mkdir -p "$HOME/.local/bin/shadowcode"
+if bash scripts/install-macos.sh; then echo 'Installer accepted a directory at the CLI destination' >&2; exit 1; fi
+[[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+[[ -z "$(ls -A "$HOME/.local/bin/shadowcode")" ]]
+rmdir "$HOME/.local/bin/shadowcode"
+printf keep > "$HOME/.local/bin/shadowcode"
+if bash scripts/install-macos.sh; then echo 'Installer replaced an unrelated executable' >&2; exit 1; fi
+[[ "$(cat "$HOME/.local/bin/shadowcode")" = keep ]]
+rm "$HOME/.local/bin/shadowcode"
+if TEST_CLI_DIRECTORY_RACE=1 bash scripts/install-macos.sh; then exit 1; fi
+[[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old && -z "$(ls -A "$HOME/.local/bin/shadowcode")" ]]
+rmdir "$HOME/.local/bin/shadowcode"
+ln -s old-target "$HOME/.local/bin/shadowcode"
+if bash scripts/install-macos.sh; then exit 1; fi
+[[ "$(readlink "$HOME/.local/bin/shadowcode")" = old-target ]]
+rm "$HOME/.local/bin/shadowcode"
+prior_cli_target="$root/old/ShadowCode.app/Contents/MacOS/shadowcode"
+ln -s "$prior_cli_target" "$HOME/.local/bin/shadowcode"
+if TEST_CLI_MOVE_FAIL=1 bash scripts/install-macos.sh; then exit 1; fi
+[[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+[[ "$(readlink "$HOME/.local/bin/shadowcode")" = "$prior_cli_target" ]]
+mv "$SHADOWCODE_APP_DIR/ShadowCode.app" "$root/prior-app"
+if TEST_CLI_MOVE_FAIL=1 bash scripts/install-macos.sh; then exit 1; fi
+[[ ! -e "$SHADOWCODE_APP_DIR/ShadowCode.app" && ! -L "$SHADOWCODE_APP_DIR/ShadowCode.app" ]]
+[[ "$(readlink "$HOME/.local/bin/shadowcode")" = "$prior_cli_target" ]]
+if TEST_INTERRUPT_AFTER_LINK=1 bash scripts/install-macos.sh; then exit 1; fi
+[[ -x "$HOME/.local/bin/shadowcode" && -x "$SHADOWCODE_APP_DIR/ShadowCode.app/Contents/MacOS/shadowcode" ]]
+mv "$SHADOWCODE_APP_DIR/ShadowCode.app" "$root/interrupted-install"
+mv "$root/prior-app" "$SHADOWCODE_APP_DIR/ShadowCode.app"
 bash scripts/install-macos.sh
 [[ -x "$HOME/.local/bin/shadowcode" && ! -e "$SHADOWCODE_APP_DIR/.shadowcode-install.lock" ]]
 for suffix in new previous; do [[ "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app.$suffix")" = keep ]]; done

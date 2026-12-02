@@ -50,10 +50,20 @@ WORK="$(mktemp -d)"
 MOUNT=""
 STAGE=""
 LOCK=""
+CLI_STAGE=""
+SWITCH_STARTED=0
+# BSD mv treats an existing directory as a container. The final destination
+# here must name the exact file or bundle, including when it changes mid-install.
+rename_exact() { perl -e 'rename($ARGV[0], $ARGV[1]) or die "Cannot rename $ARGV[0] to $ARGV[1]: $!\n"' "$1" "$2"; }
 cleanup() {
   if [[ -n "$STAGE" ]]; then
+    # The new bundle has left staging, but publishing the CLI link failed.
+    # Recover the old installation (or the original empty destination).
+    if [[ "$SWITCH_STARTED" = 1 && -L "$CLI_STAGE/shadowcode" && ! -e "$STAGE/new.app" && -e "$APP" ]]; then
+      rename_exact "$APP" "$STAGE/new.app" || printf 'Could not roll back %s\n' "$APP" >&2
+    fi
     if [[ ( -e "$STAGE/previous.app" || -L "$STAGE/previous.app" ) && ! -e "$APP" && ! -L "$APP" ]]; then
-      mv "$STAGE/previous.app" "$APP" || true
+      rename_exact "$STAGE/previous.app" "$APP" || true
     fi
     if [[ -e "$STAGE/previous.app" || -L "$STAGE/previous.app" ]]; then
       printf 'Previous installation retained in %s\n' "$STAGE" >&2
@@ -61,6 +71,7 @@ cleanup() {
       rm -rf "$STAGE"
     fi
   fi
+  if [[ -n "$CLI_STAGE" ]]; then rm -rf "$CLI_STAGE"; fi
   if [[ -n "$LOCK" ]]; then rmdir "$LOCK" || true; fi
   if [[ -n "$MOUNT" ]]; then hdiutil detach -quiet "$MOUNT" 2>/dev/null || true; fi
   rm -rf "$WORK"
@@ -85,20 +96,57 @@ if [[ ! -w "$DEST" ]]; then
   mkdir -p "$DEST"
 fi
 APP="$DEST/ShadowCode.app"
-if pgrep -f "$APP/Contents/MacOS/shadowcode" >/dev/null 2>&1; then
-  fail "ShadowCode is running; quit it (ShadowCode › Quit) and run the installer again."
-fi
 mkdir "$DEST/.shadowcode-install.lock" 2>/dev/null || fail "check for an installation already in progress in $DEST."
 LOCK="$DEST/.shadowcode-install.lock"
 STAGE="$(mktemp -d "$DEST/.shadowcode-install.XXXXXXXX")"
 ditto "$MOUNT/ShadowCode.app" "$STAGE/new.app"
 [[ -x "$STAGE/new.app/Contents/MacOS/shadowcode" ]] || fail "the staged app is incomplete."
-if [[ -e "$APP" || -L "$APP" ]]; then mv "$APP" "$STAGE/previous.app"; fi
-mv "$STAGE/new.app" "$APP"
+INFO="$STAGE/new.app/Contents/Info.plist"
+[[ "$(plutil -extract CFBundleIdentifier raw "$INFO")" = com.shadowfetch.shadowcode &&
+   "$(plutil -extract CFBundleExecutable raw "$INFO")" = shadowcode &&
+   "$(plutil -extract CFBundleShortVersionString raw "$INFO")" = "$VERSION" ]] ||
+  fail "the staged app does not match the requested ShadowCode release."
+codesign --verify --deep --strict "$STAGE/new.app" || fail "the staged app failed macOS code-signature verification."
+CLI_DIR="$HOME/.local/bin"
+CLI="$CLI_DIR/shadowcode"
+mkdir -p "$CLI_DIR"
+if [[ -L "$CLI" ]]; then
+  case "$(readlink "$CLI")" in
+    */ShadowCode.app/Contents/MacOS/shadowcode) ;;
+    *) fail "the CLI destination links to a different program: $CLI" ;;
+  esac
+elif [[ -e "$CLI" ]]; then
+  fail "the CLI destination already contains a file or directory: $CLI"
+fi
+CLI_STAGE="$(mktemp -d "$CLI_DIR/.shadowcode-cli.XXXXXXXX")"
+ln -s "$APP/Contents/MacOS/shadowcode" "$CLI_STAGE/shadowcode"
+if [[ -e "$APP" || -L "$APP" ]]; then
+  [[ -d "$APP" && ! -L "$APP" &&
+     "$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")" = com.shadowfetch.shadowcode &&
+     "$(plutil -extract CFBundleExecutable raw "$APP/Contents/Info.plist")" = shadowcode ]] ||
+    fail "the existing destination is not a ShadowCode app bundle: $APP"
+  process_pattern="$(printf '%s' "$APP/Contents/MacOS/shadowcode" | sed 's/[][\\.^$*+?(){}|]/\\&/g')"
+  if pgrep -f "^$process_pattern([[:space:]]|$)" >/dev/null; then
+    fail "ShadowCode is running; quit it (ShadowCode › Quit) and run the installer again."
+  else
+    [[ "$?" = 1 ]] || fail "could not check whether ShadowCode is running; the existing installation was retained."
+  fi
+  # A CLI link or relative invocation can give the same binary a different
+  # argv[0]. Check the executable file itself before moving its bundle.
+  if lsof -nP -t -a -d txt "$APP/Contents/MacOS/shadowcode" > /dev/null 2>"$WORK/lsof.err"; then
+    fail "the installed ShadowCode executable is in use; quit it and run the installer again."
+  else
+    [[ "$?" = 1 && ! -s "$WORK/lsof.err" ]] ||
+      fail "could not confirm the installed executable is idle; the existing installation was retained."
+  fi
+fi
+SWITCH_STARTED=1
+if [[ -e "$APP" ]]; then rename_exact "$APP" "$STAGE/previous.app"; fi
+rename_exact "$STAGE/new.app" "$APP"
+# The presence of the staged link is also the rollback marker. Once rename
+# succeeds, a signal cannot leave a published link pointing at a removed app.
+rename_exact "$CLI_STAGE/shadowcode" "$CLI"
 rm -rf "$STAGE/previous.app"
-
-mkdir -p "$HOME/.local/bin"
-ln -sf "$APP/Contents/MacOS/shadowcode" "$HOME/.local/bin/shadowcode"
 printf 'Installed ShadowCode %s in %s.\n' "$VERSION" "$APP"
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) printf 'The shadowcode command is ready in this terminal.\n' ;;

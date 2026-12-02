@@ -1,6 +1,12 @@
 # Release procedure
 
-## Current publication: 2.4.1
+## Current release and candidate
+
+The public release is [2.7.1](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.7.1). The proposed 2.8.0 release uses the existing [feature PR](https://github.com/ShadowfetchStudio/ShadowCode/pull/24) and [independent trust review](https://github.com/ShadowfetchStudio/ShadowCode/pull/23). See the [current qualification record](qa/shadowbot-2.8.0/current-cycle.md) before building, installing or tagging this candidate.
+
+The macOS and Windows packaging workflows resolve a requested version with its full tag ref. Each package embeds the commit from its own checkout. For a manual dispatch, verify the commit shown in Settings → About against `git rev-parse refs/tags/vVERSION^{commit}`.
+
+## Historical publication of 2.4.1
 
 [Release 2.4.1](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.4.1), ID `442808765`, was published at **2026-11-12 10:46:44 UTC**. Its immutable tag resolves to `a3b09eca6333c2befda3504850f357f09cc25542`. Linux `43192014736`, macOS `43203354756`, Flatpak `43203358489` and Windows `43203362035` all completed successfully on attempt 1.
 
