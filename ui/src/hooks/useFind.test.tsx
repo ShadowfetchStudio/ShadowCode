@@ -11,7 +11,6 @@ import { useRef } from "react";
 import { api, type EventRow } from "../api";
 import type { ChatItem } from "../components/cards";
 import {
-  ROW_WINDOW,
   TranscriptRows,
   type RowActions,
 } from "../components/shell/TranscriptRows";
@@ -120,7 +119,7 @@ const step = async (name: "Next" | "Previous") => {
 
 it("finds rows the transcript has not drawn and draws the current one", async () => {
   const release = vi.fn();
-  render(<Harness items={notes(ROW_WINDOW + 50)} release={release} />);
+  render(<Harness items={notes(160)} release={release} />);
   expect(screen.queryByText("Note 12")).toBeNull();
   // "Note 12" and "Note 120" … "Note 129", whatever the case.
   await type("NOTE  12");

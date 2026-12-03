@@ -1203,9 +1203,9 @@ Subscription CLIs use their own sandboxes, not this one.
 - **Reloading** the window keeps the selected conversation, the transcript and
   your unsent draft. A running task reconnects without repeating output.
 - **Older messages** pages back through long conversations. **Fork from here**
-  starts a new conversation at a response. A very long page shows its latest
-  150 items first; **Show … earlier items** adds more without moving what
-  you are reading.
+  starts a new conversation at a response. A long active conversation shows its latest
+  45 items first. **Show … earlier items** adds up to 150 at a time and keeps
+  your reading position. Opening an older page shows up to 150 items immediately.
 - **Find in conversation** (`Ctrl+F`, or *Find in conversation* in the
   `Ctrl+K` command palette) searches the whole conversation's prompts,
   answers and notes, older messages included, ignoring case, and shows

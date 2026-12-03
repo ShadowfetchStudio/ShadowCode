@@ -2,6 +2,8 @@
 
 ## 2.8.0 — Project bots
 
+- Undo in folders without Git now preserves existing ignored files and recognizes newly created files even when a command preserves or backdates their timestamps.
+
 - Typing in a long conversation skips rendering unchanged messages. Resizing the window now refits a wrapped draft while preserving keyboard focus.
 - Preserve project instructions when the Skills list fails to load. The editor checks the active project and saved file revision before writing and retains your draft if the file changed elsewhere.
 

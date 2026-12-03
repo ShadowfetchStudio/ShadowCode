@@ -399,6 +399,42 @@ async fn folders_without_git_use_a_bounded_copy() {
         .contains("Rewind does not cover"));
 }
 
+#[tokio::test]
+async fn rewind_keeps_an_ignored_file_moved_into_a_new_visible_path() {
+    let f = fixture(shell_config(), |project| {
+        fs::write(project.join(".gitignore"), "cache/\n").unwrap();
+        fs::create_dir_all(project.join("cache/deep")).unwrap();
+        fs::write(project.join("cache/deep/only-copy"), "user data").unwrap();
+        fs::write(project.join("tracked.txt"), "before").unwrap();
+    });
+    let result = exec(
+        &f.tools,
+        "mv cache/deep/only-copy imported.txt && printf after > tracked.txt",
+    )
+    .await;
+    assert!(result.success, "{} {}", result.error, result.output);
+    let point = &result.output["checkpoint"];
+    assert_eq!(sorted(&point["paths"]), ["tracked.txt"], "{point}");
+    assert!(
+        point["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["path"] == "imported.txt"),
+        "{point}"
+    );
+    let ws = Workspace::open(&f.project).unwrap();
+    checkpoint::restore(&f.store, &ws, &f.task).unwrap();
+    assert_eq!(
+        fs::read_to_string(f.project.join("imported.txt")).unwrap(),
+        "user data"
+    );
+    assert_eq!(
+        fs::read_to_string(f.project.join("tracked.txt")).unwrap(),
+        "before"
+    );
+}
+
 /// A step that stops ignoring files (it rewrites `.gitignore`) must not make
 /// rewind delete files that existed, ignored, before the step.
 #[tokio::test]
@@ -449,7 +485,19 @@ async fn rewind_never_deletes_files_that_were_ignored_before_the_step() {
     assert!(result.success, "{} {}", result.error, result.output);
     let point = &result.output["checkpoint"];
     assert_eq!(point["method"], "copy", "{point}");
-    assert_eq!(sorted(&point["paths"]), [".gitignore", "fresh.txt"]);
+    assert_eq!(
+        sorted(&point["paths"]),
+        [".gitignore", "fresh.txt"],
+        "{point}"
+    );
+    assert!(
+        point["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["path"] == "secret.log"),
+        "{point}"
+    );
     let ws = Workspace::open(&f.project).unwrap();
     checkpoint::restore(&f.store, &ws, &f.task).unwrap();
     let read = |p: &str| fs::read_to_string(f.project.join(p)).ok();

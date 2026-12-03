@@ -386,7 +386,8 @@ export function Stage({
               forkDisabled={busy || submitting || switching || controls.forking}
               actions={rowActions}
               scrollRef={scroll.streamRef}
-              resetKey={`${sessionId}:${history.firstCursor}`}
+              resetKey={`${sessionId}:${history.firstCursor}:${history.viewing}`}
+              browsingHistory={history.viewing}
               reveal={find.reveal}
             />
           </OpinionContext.Provider>

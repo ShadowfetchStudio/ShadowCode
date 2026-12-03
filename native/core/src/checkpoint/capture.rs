@@ -32,7 +32,8 @@ use crate::{
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
+    ffi::OsString,
     path::{Path, PathBuf},
     process::Stdio,
     time::{Duration, SystemTime},
@@ -62,8 +63,7 @@ pub struct Before {
 }
 enum Kind {
     Git(Box<GitBase>),
-    /// The files, and when the copy started.
-    Copy(BTreeMap<String, Entry>, SystemTime),
+    Copy(CopyBase),
     Unavailable(String),
     NotNeeded,
 }
@@ -271,6 +271,101 @@ struct Entry {
     modified: Option<SystemTime>,
 }
 
+struct CopyBase {
+    files: BTreeMap<String, Entry>,
+    /// Immediate names in completely enumerated directories. An absent directory
+    /// record means its contents were opaque.
+    directories: HashMap<PathBuf, HashSet<OsString>>,
+    uncopied: HashMap<PathBuf, HashMap<OsString, (u64, u64)>>,
+    complete_inventory: bool,
+    inventory_budget: usize,
+}
+
+impl CopyBase {
+    /// Read only names and identities in excluded directories, never payloads.
+    /// A moved uncopied file can be the user's sole copy even at a new path.
+    fn inventory(&mut self, workspace: &Workspace) -> Result<()> {
+        use cap_fs_ext::{DirEntryExt, MetadataExt};
+        let mut budget = self.inventory_budget;
+        let mut pending = vec![PathBuf::new()];
+        while let Some(parent) = pending.pop() {
+            let mut names = HashSet::new();
+            for entry in workspace.inspect_directory(&parent)?.entries()? {
+                budget = budget
+                    .checked_sub(1)
+                    .context("copy inventory limit reached")?;
+                let entry = entry?;
+                let name = entry.file_name();
+                let path = parent.join(&name);
+                let kind = entry.file_type()?;
+                if kind.is_dir() {
+                    ensure!(name != ".git", "nested Git metadata is opaque");
+                    pending.push(path);
+                } else if kind.is_file()
+                    && path
+                        .to_str()
+                        .and_then(|key| self.files.get(key))
+                        .is_none_or(|file| file.bytes.is_none())
+                {
+                    let meta = entry.full_metadata()?;
+                    ensure!(meta.is_file(), "uncaptured file changed during inventory");
+                    self.uncopied
+                        .entry(parent.clone())
+                        .or_default()
+                        .insert(name.clone(), (meta.dev(), meta.ino()));
+                }
+                names.insert(name);
+            }
+            self.directories.insert(parent, names);
+        }
+        Ok(())
+    }
+
+    /// Verify each possible source still exists at its original location. Only
+    /// an apparent creation pays for these checks. Cap post-step enumeration too.
+    fn uncopied_files_remain(&self, workspace: &Workspace) -> Result<bool> {
+        use cap_fs_ext::{DirEntryExt, MetadataExt};
+        let mut budget = self.inventory_budget;
+        if !self.complete_inventory {
+            return Ok(false);
+        }
+        for (parent, expected) in &self.uncopied {
+            let mut found = 0;
+            for entry in workspace.inspect_directory(parent)?.entries()? {
+                budget = budget
+                    .checked_sub(1)
+                    .context("copy inventory limit reached")?;
+                let entry = entry?;
+                if let Some(id) = expected.get(&entry.file_name()) {
+                    let meta = entry.full_metadata()?;
+                    if !meta.is_file() || *id != (meta.dev(), meta.ino()) {
+                        return Ok(false);
+                    }
+                    found += 1;
+                }
+            }
+            if found != expected.len() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn proves_absent(&self, path: &Path) -> bool {
+        let mut parent = PathBuf::new();
+        for name in path.iter() {
+            let Some(children) = self.directories.get(&parent) else {
+                return false;
+            };
+            if !children.contains(name) {
+                return true;
+            }
+            parent.push(name);
+        }
+        false
+    }
+}
+
 /// What a capture recorded.
 #[derive(Debug, Default)]
 pub struct Outcome {
@@ -468,9 +563,8 @@ pub async fn before(
         Ok(None) => {
             let dir = workspace.to_path_buf();
             let (files, bytes) = (config.max_copy_files, config.max_copy_bytes);
-            let started = SystemTime::now();
             match tokio::task::spawn_blocking(move || copy_before(&dir, files, bytes)).await {
-                Ok(Ok(files)) => Kind::Copy(files, started),
+                Ok(Ok(base)) => Kind::Copy(base),
                 Ok(Err(reason)) => Kind::Unavailable(reason),
                 Err(error) => Kind::Unavailable(format!("the file copy failed ({error})")),
             }
@@ -506,10 +600,9 @@ pub async fn after(
             ..Outcome::default()
         }),
         Kind::Git(base) => git_after(*base, store, workspace, task).await,
-        Kind::Copy(files, started) => {
+        Kind::Copy(base) => {
             let dir = workspace.path.clone();
-            let changes =
-                tokio::task::spawn_blocking(move || copy_after(&dir, files, started)).await??;
+            let changes = tokio::task::spawn_blocking(move || copy_after(&dir, base)).await??;
             let (paths, skipped) = record(store, workspace, task, changes)?;
             Ok(Outcome {
                 method: "copy",
@@ -948,12 +1041,15 @@ fn walk(dir: &Path) -> impl Iterator<Item = (String, std::fs::Metadata)> + '_ {
         .build()
         .filter_map(Result::ok)
         .filter_map(move |entry| {
+            let relative = entry.path().strip_prefix(dir).ok()?;
+            if entry.file_type().is_some_and(|kind| kind.is_dir()) {
+                return None;
+            }
             let meta = std::fs::symlink_metadata(entry.path()).ok()?;
             if !meta.is_file() {
                 return None;
             }
-            let relative = entry.path().strip_prefix(dir).ok()?.to_str()?.to_owned();
-            Some((relative, meta))
+            Some((relative.to_str()?.to_owned(), meta))
         })
 }
 
@@ -971,14 +1067,21 @@ fn copy_before(
     dir: &Path,
     max_files: usize,
     max_bytes: u64,
-) -> std::result::Result<BTreeMap<String, Entry>, String> {
+) -> std::result::Result<CopyBase, String> {
     let too_big = || {
         format!("this folder is not a Git repository and has more than {max_files} files or {} MB; put it under Git for full undo", max_bytes / (1024 * 1024))
     };
-    let mut files = BTreeMap::new();
+    let mut base = CopyBase {
+        files: BTreeMap::new(),
+        directories: HashMap::new(),
+        uncopied: HashMap::new(),
+        complete_inventory: false,
+        inventory_budget: max_files.saturating_mul(2).clamp(5_000, 200_000),
+    };
+    let workspace = Workspace::open(dir).map_err(|error| error.to_string())?;
     let mut total = 0u64;
     for (relative, meta) in walk(dir) {
-        if files.len() >= max_files {
+        if base.files.len() >= max_files {
             return Err(too_big());
         }
         let size = meta.len();
@@ -987,14 +1090,14 @@ fn copy_before(
             if total > max_bytes {
                 return Err(too_big());
             }
-            match std::fs::read(dir.join(&relative)) {
-                Ok(bytes) => Some(bytes),
-                Err(_) => continue,
+            match workspace.inspect(&relative, size as usize + 1) {
+                Ok((bytes, _)) if bytes.len() as u64 == size => Some(bytes),
+                _ => continue,
             }
         } else {
             None
         };
-        files.insert(
+        base.files.insert(
             relative,
             Entry {
                 bytes,
@@ -1004,25 +1107,36 @@ fn copy_before(
             },
         );
     }
-    Ok(files)
+    base.complete_inventory = base.inventory(&workspace).is_ok();
+    Ok(base)
 }
 
-fn copy_after(
-    dir: &Path,
-    mut before: BTreeMap<String, Entry>,
-    started: SystemTime,
-) -> Result<Vec<Change>> {
+fn copy_after(dir: &Path, mut before: CopyBase) -> Result<Vec<Change>> {
     let mut changes = Vec::new();
+    let workspace = Workspace::open(dir)?;
+    let mut sources_intact = None;
     for (relative, meta) in walk(dir) {
-        match before.remove(&relative) {
-            // Not in the copy but last written before it was taken: it was
-            // ignored then (the step changed `.gitignore`), not created.
-            None if meta.modified().is_ok_and(|modified| modified < started) => {
+        match before.files.remove(&relative) {
+            None if !before.proves_absent(Path::new(&relative)) => changes.push(Change {
+                path: relative,
+                before: None,
+                before_mode: None,
+                skip: Some(
+                    "earlier contents were not captured; prior absence cannot be verified".into(),
+                ),
+            }),
+            None if !*sources_intact.get_or_insert_with(|| {
+                before.uncopied_files_remain(&workspace).unwrap_or(false)
+            }) =>
+            {
                 changes.push(Change {
                     path: relative,
                     before: None,
                     before_mode: None,
-                    skip: Some(WAS_IGNORED.into()),
+                    skip: Some(
+                        "may have moved from an uncaptured file; kept to preserve its contents"
+                            .into(),
+                    ),
                 })
             }
             None => changes.push(Change {
@@ -1031,35 +1145,33 @@ fn copy_after(
                 before_mode: None,
                 skip: None,
             }),
-            Some(old) => {
-                let same_stat = old.size == meta.len() && old.modified == meta.modified().ok();
-                match old.bytes {
-                    Some(bytes) => {
-                        let changed = !same_stat
-                            && std::fs::read(dir.join(&relative))
-                                .map(|now| hash(&now) != hash(&bytes))
-                                .unwrap_or(true);
-                        if changed || old.mode != mode_of(&meta) {
-                            changes.push(Change {
-                                path: relative,
-                                before: Some(bytes),
-                                before_mode: Some(old.mode),
-                                skip: None,
-                            });
-                        }
+            Some(old) => match old.bytes {
+                Some(bytes) => {
+                    let changed = old.size != meta.len()
+                        || workspace
+                            .inspect(&relative, bytes.len() + 1)
+                            .map_or(true, |(now, _)| now != bytes);
+                    if changed || old.mode != mode_of(&meta) {
+                        changes.push(Change {
+                            path: relative,
+                            before: Some(bytes),
+                            before_mode: Some(old.mode),
+                            skip: None,
+                        });
                     }
-                    None if !same_stat => changes.push(Change {
+                }
+                None if old.size != meta.len() || old.modified != meta.modified().ok() => changes
+                    .push(Change {
                         path: relative,
                         before: None,
                         before_mode: None,
                         skip: Some("larger than 4 MB".into()),
                     }),
-                    None => {}
-                }
-            }
+                None => {}
+            },
         }
     }
-    for (relative, old) in before {
+    for (relative, old) in before.files {
         changes.push(Change {
             path: relative,
             skip: old.bytes.is_none().then(|| "larger than 4 MB".into()),
@@ -1073,6 +1185,117 @@ fn copy_after(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_uses_pre_step_names_and_bytes_even_when_timestamps_disagree() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let write = |name: &str, bytes: &[u8]| std::fs::write(dir.join(name), bytes).unwrap();
+        let set_time = |name: &str, stamp| {
+            std::fs::File::options()
+                .write(true)
+                .open(dir.join(name))
+                .unwrap()
+                .set_modified(stamp)
+                .unwrap();
+        };
+        let early = SystemTime::UNIX_EPOCH + Duration::from_secs(86400);
+        write(".gitignore", b"*.log\noutput/\n");
+        write("existing.txt", b"old");
+        set_time("existing.txt", early);
+        write("private.log", b"keep");
+        std::fs::create_dir(dir.join("output")).unwrap();
+        write("output/retained", b"outside capture");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("output", dir.join("link")).unwrap();
+
+        let base = copy_before(dir, 100, 1024).unwrap();
+        assert!(!base
+            .files
+            .keys()
+            .any(|key| Path::new(key).starts_with("output")));
+        write(".gitignore", b"");
+        write("existing.txt", b"new");
+        set_time("existing.txt", early);
+        set_time(
+            "private.log",
+            SystemTime::now() + Duration::from_secs(86400),
+        );
+        std::fs::create_dir(dir.join("created")).unwrap();
+        write("created/fresh", b"new");
+        set_time("created/fresh", early);
+        #[cfg(unix)]
+        {
+            std::fs::remove_file(dir.join("link")).unwrap();
+            std::fs::create_dir(dir.join("link")).unwrap();
+            write("link/file", b"uncovered");
+        }
+
+        let changes = copy_after(dir, base).unwrap();
+        let change = |name: &str| {
+            changes
+                .iter()
+                .find(|c| Path::new(&c.path) == Path::new(name))
+                .unwrap()
+        };
+        assert_eq!(
+            change("existing.txt").before.as_deref(),
+            Some(b"old".as_slice())
+        );
+        assert!(change("created/fresh").before.is_none() && change("created/fresh").skip.is_none());
+        assert!(change("private.log").skip.is_some());
+        assert!(change("output/retained").skip.is_some());
+        #[cfg(unix)]
+        assert!(change("link/file").skip.is_some());
+    }
+
+    #[test]
+    fn incomplete_copy_directory_listings_never_prove_a_file_was_created() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(temp.path().join("entry"), b"old").unwrap();
+        let ws = Workspace::open(temp.path()).unwrap();
+        let mut base = CopyBase {
+            files: BTreeMap::new(),
+            directories: HashMap::new(),
+            uncopied: HashMap::new(),
+            complete_inventory: false,
+            inventory_budget: 0,
+        };
+        assert!(base.inventory(&ws).is_err());
+        assert!(!base.uncopied_files_remain(&ws).unwrap());
+        assert!(!base.proves_absent(Path::new("entry")));
+        assert!(!base.proves_absent(Path::new("unseen/entry")));
+    }
+
+    #[test]
+    fn copy_preserves_files_moved_out_of_ignored_paths() {
+        for source in ["private.log", "output/deep/keep", "output"] {
+            let temp = tempfile::tempdir().unwrap();
+            let dir = temp.path();
+            std::fs::write(dir.join(".gitignore"), "*.log\noutput/\n").unwrap();
+            std::fs::write(dir.join("private.log"), b"prior data").unwrap();
+            std::fs::create_dir_all(dir.join("output/deep")).unwrap();
+            std::fs::write(dir.join("output/deep/keep"), b"prior data").unwrap();
+            let base = copy_before(dir, 100, 1024).unwrap();
+            std::fs::rename(dir.join(source), dir.join("imported")).unwrap();
+            let destination = if source == "output" {
+                "imported/deep/keep"
+            } else {
+                // A same-name replacement cannot stand in for the original.
+                std::fs::write(dir.join(source), b"replacement").unwrap();
+                "imported"
+            };
+            let changes = copy_after(dir, base).unwrap();
+            let change = changes
+                .iter()
+                .find(|entry| Path::new(&entry.path) == Path::new(destination))
+                .unwrap();
+            assert!(
+                change.skip.is_some(),
+                "{source} to {destination} must survive rewind"
+            );
+        }
+    }
 
     fn run(dir: &Path, args: &[&str]) {
         let out = std::process::Command::new("git")

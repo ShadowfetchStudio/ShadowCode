@@ -302,6 +302,20 @@ impl Workspace {
             mode,
         })
     }
+    /// Enumerate a workspace directory by handle without following any link
+    /// encountered between checkpoint discovery and name inventory.
+    pub(crate) fn inspect_directory(&self, relative: &Path) -> Result<Dir> {
+        use cap_fs_ext::DirExt;
+        let mut dir = self.dir.try_clone()?;
+        for component in relative.components() {
+            let Component::Normal(name) = component else {
+                bail!("Expected a workspace-relative directory")
+            };
+            dir = dir.open_dir_nofollow(name)?;
+        }
+        Ok(dir)
+    }
+
     /// A bounded inspection read. Nonblocking/no-follow open avoids hanging on
     /// a FIFO or following a symlink swapped in after directory discovery.
     pub(crate) fn inspect(&self, path: &str, limit: usize) -> Result<(Vec<u8>, u64)> {

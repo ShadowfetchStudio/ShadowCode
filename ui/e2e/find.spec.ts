@@ -5,7 +5,7 @@ import { installFakePerformance } from "./fakePerformance";
 
 // Find in conversation (Ctrl+F) over a 1,000-message conversation: the
 // latest 400 events load with the conversation (the transcript draws its
-// latest 150 rows of them) and the rest are five saved history pages.
+// latest 45 rows of them) and the rest are five saved history pages.
 test.beforeEach(async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -52,7 +52,7 @@ test("Ctrl+F finds text in rows not drawn yet and in saved pages", async ({
   await expect(message(page, 990)).toBeInViewport();
   await expect.poll(() => currentHighlight(page)).toBe("message 00990");
 
-  // In the loaded conversation but outside the 150 rows drawn.
+  // In the loaded conversation but outside the initial rows drawn.
   await expect(message(page, 700)).toHaveCount(0);
   await findBox(page).fill("MESSAGE 00700");
   await expect(count(page)).toHaveText("1 of 1");

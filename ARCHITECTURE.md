@@ -248,8 +248,8 @@ Job statuses end in `completed`, `failed`, `cancelled`, `interrupted` or
   (`approval.*`, `job.changed`, `agent.*`), with a 15 s backstop, and keeps
   unchanged arrays so nothing re-renders for them.
 - **Rendering.** Transcript rows carry stable keys (message, call or event
-  ids, `lib/rowKeys.ts`) and are memoized per row; long pages render their
-  latest 150 rows first. The elapsed timer ticks in its own component. Task
+  ids, `lib/rowKeys.ts`) and are memoized per row; the active transcript initially renders
+  45 rows. Browsing saved history and expanding earlier rows each use a 150-row window. The elapsed timer ticks in its own component. Task
   summaries count changed lines for every file in one
   `POST /api/workspace/diffstat`.
 - **Picker and settings.** `ui/src/components/UnifiedPicker.tsx` is filled only
