@@ -407,7 +407,7 @@ test('native CI retains auth-library triggers and runs built-project cleanup onl
   assert(position > workflow.indexOf('npm --prefix ui ci && npm --prefix ui run build'));
   assert(position > workflow.indexOf('rustup toolchain install 1.95.0'));
   assert.equal(workflow.split(command).length, 2);
-  assert.match(workflow, /cargo \+1\.95\.0 test --workspace --locked -- --skip worktrees::cleanup::tests::actual_built_project_cleanup_is_bounded_and_completes\n/);
+  assert.match(workflow, /cargo \+1\.95\.0 test --workspace --locked --no-fail-fast -- --skip worktrees::cleanup::tests::actual_built_project_cleanup_is_bounded_and_completes\n/);
 });
 
 test('native warm-up distinguishes a returning worker from thread pool growth', () => {
