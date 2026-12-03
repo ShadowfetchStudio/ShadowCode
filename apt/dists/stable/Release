@@ -2,22 +2,22 @@ Origin: ShadowCode
 Label: ShadowCode
 Suite: stable
 Codename: stable
-Date: Fri, 27 Nov 2026 22:49:00 UTC
+Date: Thu, 03 Dec 2026 16:28:29 UTC
 Architectures: amd64 arm64
 Components: main
 Acquire-By-Hash: no
 Description: ShadowCode release packages
 MD5Sum:
- 753f50b4d7051954654204f1244c0fd0      12203 main/binary-amd64/Packages
- dcefeaf6f1c305557d64199feec1dec1       1609 main/binary-amd64/Packages.gz
+ d76d920e5c929f20327ff39c0bfbd9c3      13220 main/binary-amd64/Packages
+ 4c4fe8ba3bf20d9917e6c11796cf6089       1692 main/binary-amd64/Packages.gz
  9a8d7c4458a3e3c76e1c023e2437cdd0        103 main/binary-amd64/Release
- be14ca1d0df8ed0bc9fa243073f28cac      12203 main/binary-arm64/Packages
- d082d28cdb051bb14f9045990d59660c       1603 main/binary-arm64/Packages.gz
+ b62dac24fa31ca7aea25be46f9c13872      13220 main/binary-arm64/Packages
+ 98b3328fb31a004a2297e192f5aa6392       1687 main/binary-arm64/Packages.gz
  b0c596d105705a4f9e933858cd2b567b        103 main/binary-arm64/Release
 SHA256:
- a541a59d6160d1b081ffda1d47ed498e515a13b567207d2e8647350858d6ea72      12203 main/binary-amd64/Packages
- 0d28f189b0565fcc0082d02982a385489f41887f2f9dd0c0cbaf4572461f78da       1609 main/binary-amd64/Packages.gz
+ 42a58ae0585e0d14d9391ecfd08189e6877b52a64f0f80af03b44c99f92130de      13220 main/binary-amd64/Packages
+ 9aca9ba2799de6fc3b8e1abd00320883ce2670630d2b7d08aea36812af7cb574       1692 main/binary-amd64/Packages.gz
  4c505dd35a52497c76a01a45dbc9c9934215fd44ad4f1310e5e8991f041f1a98        103 main/binary-amd64/Release
- 730ec8ccbdc745e60780c028f2c0f9a7637278325d6061f6ed2087bfb2ca4d2e      12203 main/binary-arm64/Packages
- 8bc089cf48100400c9913de6a4611dd69fef4f6ee8b2631f85a74a193993ad70       1603 main/binary-arm64/Packages.gz
+ 4377b7848d050e80f49d299cc966c0ecd0900eb75d1d4ce011180f32bea465d3      13220 main/binary-arm64/Packages
+ c6da004cac05742005f6e338f998e1e00d0906930e00b4c8106d285ee7e805ec       1687 main/binary-arm64/Packages.gz
  3b53a4e0c5f33dd1d803f375fd992e951780bbbcc51e0e71621c31ac8d08271c        103 main/binary-arm64/Release
