@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppWindow, MonitorPlay } from "lucide-react";
 import { invoke } from "../lib/transport";
 
@@ -33,7 +33,7 @@ export function BotComputer({
     setPhase("idle");
   }
   useEffect(() => release, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (phase === "watching" && video.current)
       video.current.srcObject = active.current;
   }, [phase]);
