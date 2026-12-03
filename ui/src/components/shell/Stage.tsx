@@ -49,6 +49,7 @@ import { trustRequestFor } from "../../lib/trust";
 import { chipInput } from "../../lib/usageChip";
 import { ContextChip } from "../ContextChip";
 import type { Roles } from "../../hooks/useRoles";
+import type { ComposerDraft } from "../../lib/composerDraft";
 import { useSpendEstimate } from "../../hooks/useSpendEstimate";
 import { useModelOutcomes } from "../../hooks/useModelOutcomes";
 import type { TryOn } from "../../hooks/useTaskActions";
@@ -89,8 +90,7 @@ export function Stage({
   onDecide,
   commandCards,
   approvals,
-  task,
-  setTask,
+  draft,
   promptRef,
   commands,
   submitting,
@@ -153,8 +153,7 @@ export function Stage({
   onDecide: (id: string, answer: ApprovalDecision) => void;
   commandCards: CommandResult[];
   approvals: Approval[];
-  task: string;
-  setTask: (task: string) => void;
+  draft: ComposerDraft;
   promptRef: RefObject<HTMLTextAreaElement | null>;
   commands: { name: string; description: string; arg_spec: string }[];
   submitting: boolean;
@@ -241,10 +240,10 @@ export function Stage({
   const estimate = useSpendEstimate(
     sessionId,
     selectedTarget,
-    task.length,
+    draft,
     `${job?.id || ""}:${job?.status || ""}:${transcript.sessionUsage?.turns || 0}`,
   );
-  const hasContent = Boolean(task.trim() || files.attachments.length);
+  const hasContent = Boolean(draft.current.trim() || files.attachments.length);
   const worktreeReason =
     actions.worktreeBlocked ||
     (!hasContent
@@ -254,7 +253,7 @@ export function Stage({
         : (actions.sendBlocked ??
           (composerLocked ? "Wait until the composer is ready" : null)));
   const focusWith = (text: string) => {
-    setTask(text);
+    draft.set(text);
     promptRef.current?.focus();
   };
   // No model selected: show how to get one. A free model downloaded here is
@@ -418,6 +417,7 @@ export function Stage({
       )}
       {!chatHidden && worktreeBar}
       <ComposerDock
+        draft={draft}
         hidden={chatHidden}
         queue={{
           jobs: queuedJobs,
@@ -430,8 +430,6 @@ export function Stage({
         }}
         plan={transcript.plan}
         composer={{
-          task,
-          onTask: setTask,
           promptRef,
           attachments: files.attachments,
           onRemoveAttachment: files.remove,
@@ -448,7 +446,7 @@ export function Stage({
                 : "Ask for a follow-up change…",
           hint: commandWaiting
             ? "Commands wait until idle"
-            : task
+            : draft.current
               ? queueing
                 ? actions.worktreeBlocked
                   ? "↵ Queue"
@@ -575,7 +573,7 @@ export function Stage({
             onCompact={
               sessionId
                 ? () => {
-                    setTask("/compact");
+                    draft.set("/compact");
                     promptRef.current?.focus();
                   }
                 : undefined

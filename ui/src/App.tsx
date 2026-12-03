@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type SetStateAction,
 } from "react";
 import { flushSync } from "react-dom";
@@ -25,6 +26,7 @@ import { TopBar } from "./components/shell/TopBar";
 import { WorkspaceContextBar } from "./components/shell/WorkspaceContextBar";
 import { TerminalPanel } from "./components/TerminalPanel";
 import { BootScreen, Toasts } from "./components/shell/Chrome";
+import { createComposerDraft } from "./lib/composerDraft";
 import { composerAccess } from "./components/shell/ComposerDock";
 import { AppDialogs, type Overlay } from "./components/shell/AppDialogs";
 import { paletteItems } from "./components/shell/palette";
@@ -107,7 +109,8 @@ export default function App() {
   const [commands, setCommands] = useState<
     { name: string; description: string; arg_spec: string }[]
   >([]);
-  const [task, setTask] = useState("");
+  const [draft] = useState(createComposerDraft);
+  const setTask = draft.set;
   const [settings, setSettings] = useState<{
     section: SettingsSection;
     advanced?: AdvancedTab;
@@ -149,6 +152,12 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [overlay, setOverlay] = useState<Overlay>("");
+  // The Compare dialog displays the exact draft. Other shell controls follow
+  // its readiness while the composer subscribes to the text itself.
+  useSyncExternalStore(
+    draft.subscribe,
+    overlay === "compare" ? draft.getText : draft.getKind,
+  );
   /** Find in conversation: 0 while closed, bumped by each Ctrl+F. */
   const [find, setFind] = useState(0);
   const [submitting, setSubmitting] = useState(false);
@@ -209,8 +218,6 @@ export default function App() {
     }
   }, [dockOpen]);
   const submittingRef = useRef(false);
-  const taskRef = useRef("");
-  taskRef.current = task;
 
   const { toasts, toast, dismiss, hold } = useToasts();
   const shutdown = useDesktopEvents(toast);
@@ -273,7 +280,7 @@ export default function App() {
   const nav = useNavigation({
     ws,
     conversation,
-    taskRef,
+    taskRef: draft,
     setTask,
     clearComposer: () => {
       files.setAttachments([]);
@@ -344,7 +351,7 @@ export default function App() {
     () => new Set(queuedJobs.map((queued) => queued.task_id || "")),
     [queuedJobs],
   );
-  const commandWaiting = queueing && task.trim().startsWith("/");
+  const commandWaiting = queueing && draft.getKind() === "command";
 
   const selectedTarget = pickerTargets.find((t) => t.id === modelChoice);
   const selectedRef = useRef(selectedTarget);
@@ -437,12 +444,20 @@ export default function App() {
   }, [transcript.usageVersion, reloadPicker, reloadAllowance]);
   useEffect(() => {
     const key = draftKey(sessionId, workspace);
-    const timer = setTimeout(() => {
-      if (isSessionCommand(task)) return;
-      writeStore(key, task || null);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [task, sessionId, workspace]);
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      clearTimeout(timer);
+      const text = draft.current;
+      if (!isSessionCommand(text))
+        timer = setTimeout(() => writeStore(key, text || null), 200);
+    };
+    schedule();
+    const unsubscribe = draft.subscribe(schedule);
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [draft, sessionId, workspace]);
   useEffect(() => {
     let current = true;
     api
@@ -498,7 +513,7 @@ export default function App() {
     sessionId,
     sessions,
     selectedRef: nav.selectedRef,
-    task,
+    getTask: draft.getText,
     attachments,
     web: webAllowed && webEnabled,
     repo: git.repo,
@@ -544,7 +559,6 @@ export default function App() {
   });
 
   const actions = useTaskActions({
-    task,
     setTask,
     attachments,
     setAttachments,
@@ -554,7 +568,7 @@ export default function App() {
     selectedRef: nav.selectedRef,
     selection: nav.selection,
     submittingRef,
-    taskRef,
+    taskRef: draft,
     jobRef,
     busy,
     queueing,
@@ -722,12 +736,12 @@ export default function App() {
   );
   const preserveRoomSourceDraft = useStableCallback(() => {
     // Navigation clears attachments and deliberately skips slash commands.
-    if (attachments.length || isSessionCommand(taskRef.current))
+    if (attachments.length || isSessionCommand(draft.current))
       throw Error("Finish or clear your current draft before switching bots.");
-    if (!taskRef.current) return;
+    if (!draft.current) return;
     const key = draftKey(nav.selectedRef.current, workspace);
-    writeStore(key, taskRef.current);
-    if (readStore(key) !== taskRef.current)
+    writeStore(key, draft.current);
+    if (readStore(key) !== draft.current)
       throw Error(
         "Your current draft could not be saved. Keep a copy before switching bots.",
       );
@@ -967,8 +981,7 @@ export default function App() {
       onDecide={onDecide}
       commandCards={commandCards}
       approvals={approvals}
-      task={task}
-      setTask={setTask}
+      draft={draft}
       promptRef={promptRef}
       commands={commands}
       submitting={submitting}
@@ -1399,7 +1412,7 @@ export default function App() {
         onOpenSettings={openSettings}
         onSetup={openSetup}
         compare={{
-          task: task.trim(),
+          task: draft.current.trim(),
           loading: !picker.loaded,
           models: compare.models,
           onModels: compare.setModels,

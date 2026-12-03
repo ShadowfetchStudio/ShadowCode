@@ -1,7 +1,7 @@
 // UI-03: 100 sequential real native-window tasks, including command approvals.
 // The caller owns the isolated X11 window/profile and process cleanup.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, readlink, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -139,6 +139,61 @@ export async function measureKeyboardRoundtrip(fill, selector, text, now = () =>
   return { keyboardRoundtripMs: now() - started, keyboardPhasesMs };
 }
 
+// One same-page comparison after the first failed measured input. A sibling
+// of the React root shares the viewport and WebDriver, but has no React handlers.
+export async function plainKeyboardComparison(ctx, index, text, keyboard) {
+  const id = `shadow-keyboard-control-${randomUUID()}`;
+  const result = { index, characters: text.length, composer: keyboard };
+  try {
+    result.bounds = await ctx.execute(`
+      const field = document.querySelector(arguments[0]);
+      const box = field.getBoundingClientRect();
+      if (!box.width || !box.height) throw Error('Composer has no visible bounds');
+      const probe = document.createElement('textarea');
+      probe.id = arguments[1];
+      probe.setAttribute('aria-label', 'WebDriver keyboard diagnostic ' + probe.id);
+      for (const name of ['dir','wrap','rows','cols','spellcheck','autocapitalize','autocomplete','autocorrect']) {
+        if (field.hasAttribute(name)) probe.setAttribute(name, field.getAttribute(name));
+      }
+      const css = getComputedStyle(field);
+      Object.assign(probe.style, {
+        position: 'fixed', zIndex: '2147483647', top: box.top + 'px', left: box.left + 'px',
+        width: box.width + 'px', height: box.height + 'px', boxSizing: 'border-box',
+        resize: 'none', margin: '0', font: css.font, padding: css.padding,
+        border: css.border, direction: css.direction
+      });
+      probe.value = field.value;
+      probe.previousFocus = document.activeElement;
+      document.body.append(probe);
+      return { x: box.x, y: box.y, width: box.width, height: box.height,
+        viewportWidth: innerWidth, viewportHeight: innerHeight };
+    `, [composer, id]);
+    result.plainTextarea = await measureKeyboardRoundtrip(
+      ctx.fill, `textarea[aria-label="WebDriver keyboard diagnostic ${id}"]`, text);
+  } catch (error) {
+    result.error = String(error);
+  } finally {
+    try {
+      await ctx.execute(`
+        const probe = document.getElementById(arguments[0]);
+        if (probe) {
+          const previous = probe.previousFocus;
+          probe.remove();
+          if (previous?.isConnected) previous.focus({preventScroll: true});
+        }
+      `, [id]);
+    } catch (error) {
+      result.cleanupError = String(error);
+    }
+  }
+  return result;
+}
+
+function assertKeyboardBudget(point, limit) {
+  assert.ok(point.keyboardRoundtripMs < limit,
+    `Idle-task keyboard round-trip at task ${point.index} took ${point.keyboardRoundtripMs} ms (limit ${limit} ms)`);
+}
+
 export async function nativeEndurance(ctx) {
   // Fail up front when the required runtime cannot read persisted task rows.
   const { DatabaseSync } = await import("node:sqlite");
@@ -223,7 +278,8 @@ export async function nativeEndurance(ctx) {
       const totals = Object.fromEntries(["rssKiB", "pssKiB", "fds", "threads"].map(key => [key, processes.reduce((sum, item) => sum + item[key], 0)]));
       // This includes WebDriver transport and UI input handling. It is an upper
       // bound for this short idle-task probe, not long-stream render latency.
-      const keyboard = await measureKeyboardRoundtrip(ctx.fill, composer, `UI-03 keyboard probe ${index}`);
+      const probeText = `UI-03 keyboard probe ${index}`;
+      const keyboard = await measureKeyboardRoundtrip(ctx.fill, composer, probeText);
       await ctx.fill(composer, draft);
       const point = { index, processes, processCount: processes.length, appPssKiB: app.pssKiB,
         totals, renderer, ...keyboard };
@@ -231,6 +287,14 @@ export async function nativeEndurance(ctx) {
       await writeFile(destination, JSON.stringify(report, null, 2) + "\n");
       console.log(`  ..  native UI-03 keyboard ${JSON.stringify({ index, warmup: Number(warmup), ...keyboard })}`);
       console.log(`  ..  native UI-03 ${warmup ? "warm-up " : ""}${index}/${warmup ? report.warmupPolicy.maximum : 100}; PSS ${totals.pssKiB} KiB; ${totals.fds} fds; ${totals.threads} threads; ${renderer.activeListeners} active listeners / ${renderer.retainedListenerRecords} retained records`);
+      if (!warmup && index > 0 && keyboard.keyboardRoundtripMs >= limits.keyboardRoundtripMs && !report.keyboardComparison) {
+        report.keyboardComparison = await plainKeyboardComparison(ctx, index, probeText, keyboard);
+        console.log(`  ..  native UI-03 keyboard comparison ${JSON.stringify(report.keyboardComparison)}`);
+        await writeFile(destination, JSON.stringify(report, null, 2) + "\n");
+        // If the driver cannot remove its overlay, further UI commands may
+        // target it. Preserve the original budget failure and both diagnostics.
+        if (report.keyboardComparison.cleanupError) assertKeyboardBudget(point, limits.keyboardRoundtripMs);
+      }
       return point;
     }
     const cold = await sample(0, true);
@@ -289,8 +353,7 @@ export async function nativeEndurance(ctx) {
       assert.ok(point.renderer.activeListeners <= baseline.renderer.activeListeners + limits.activeListenerGrowth, "Active native event-listener accumulation");
       assert.ok(point.renderer.retainedListenerRecords <= baseline.renderer.retainedListenerRecords + limits.retainedListenerRecordGrowth, "Retired native event-listener metadata accumulates");
       assert.ok(point.renderer.elements <= baseline.renderer.elements + limits.mountedElementGrowth, "Mounted DOM exceeds bounded history allowance");
-      assert.ok(point.keyboardRoundtripMs < limits.keyboardRoundtripMs,
-        `Idle-task keyboard round-trip at task ${point.index} took ${point.keyboardRoundtripMs} ms (limit ${limits.keyboardRoundtripMs} ms)`);
+      assertKeyboardBudget(point, limits.keyboardRoundtripMs);
     }
     const middle = report.samples.find(item => item.index === 50);
     const last = report.samples.at(-1);

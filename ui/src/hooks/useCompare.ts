@@ -27,7 +27,7 @@ export type CompareContext = {
   sessionId: string;
   sessions: Session[];
   selectedRef: RefObject<string>;
-  task: string;
+  getTask: () => string;
   attachments: Attachment[];
   web: boolean;
   /** The project is a Git repository. */
@@ -61,7 +61,7 @@ export function useCompare(ctx: CompareContext) {
   const selectedRef = ctx.selectedRef;
   /** Why Compare cannot start now, or null. */
   const blocked = compareBlocked({
-    task: ctx.task,
+    task: ctx.getTask(),
     repo: ctx.repo,
     inLane: Boolean(laneOf),
     images: ctx.attachments.filter((a) => a.kind === "image").length,
@@ -147,7 +147,7 @@ export function useCompare(ctx: CompareContext) {
       .filter((a) => a.kind === "text")
       .map((a) => a.path);
     const text = (
-      ctx.task.trim() +
+      ctx.getTask().trim() +
       (texts.length ? `\n\nAttached paths: ${texts.join(", ")}` : "")
     ).trim();
     // Throws into the dialog, which shows the engine's reason inline.

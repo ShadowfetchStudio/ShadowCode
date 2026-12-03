@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { measureKeyboardRoundtrip, warmupConverged } from "./fixtures/native-endurance-smoke.mjs";
+import { measureKeyboardRoundtrip, plainKeyboardComparison, warmupConverged } from "./fixtures/native-endurance-smoke.mjs";
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, copyFile, readFile, writeFile, rm, chmod, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -438,4 +438,63 @@ test('native keyboard timing includes the entire input operation and only return
   const observed = await measureKeyboardRoundtrip(fill, 'textarea', 'preserve this exact input', () => clock);
   assert.equal(fills, 1);
   assert.deepEqual(observed, { keyboardRoundtripMs: 36, keyboardPhasesMs: phases });
+});
+
+test('native keyboard comparison uses the identical fill and retains the failing composer measurement', async () => {
+  const original = { keyboardRoundtripMs: 2030, keyboardPhasesMs: { sendKeys: 1800 } };
+  const bounds = { x: 30, y: 80, width: 450, height: 64, viewportWidth: 800, viewportHeight: 600 };
+  const text = 'UI-03 keyboard probe 100';
+  const calls = [];
+  let id;
+  const ctx = {
+    async execute(script, args) {
+      if (args.length === 2) {
+        assert.equal(args[0], 'textarea[aria-label="Message ShadowCode"]');
+        id = args[1]; calls.push('install'); return bounds;
+      }
+      assert.deepEqual(args, [id]); calls.push('cleanup');
+    },
+    async fill(selector, value, phase) {
+      assert.equal(selector, `textarea[aria-label="WebDriver keyboard diagnostic ${id}"]`);
+      assert.equal(value, text);
+      calls.push('fill');
+      for (const name of ['visibility','locateForClick','click','clear','locateForKeys','sendKeys','readback']) phase(name);
+    },
+  };
+  const receipt = await plainKeyboardComparison(ctx, 100, text, original);
+  assert.deepEqual(calls, ['install', 'fill', 'cleanup']);
+  assert.equal(receipt.composer, original);
+  assert.deepEqual(receipt.bounds, bounds);
+  assert.equal(receipt.characters, 24);
+  assert.equal(receipt.index, 100);
+  assert.equal(Object.keys(receipt.plainTextarea.keyboardPhasesMs).length, 7);
+  assert.equal(receipt.error, undefined);
+  assert.equal(receipt.cleanupError, undefined);
+});
+
+test('failed keyboard diagnostics still attempt cleanup and retain the failure receipt', async () => {
+  const original = { keyboardRoundtripMs: 2000, keyboardPhasesMs: {} };
+  for (const failure of ['install', 'fill', 'cleanup']) {
+    const calls = [];
+    const ctx = {
+      async execute(script, args) {
+        const stage = args.length === 2 ? 'install' : 'cleanup';
+        calls.push(stage);
+        if (stage === failure || (failure === 'fill' && stage === 'cleanup')) throw Error(stage);
+        return {};
+      },
+      async fill() { calls.push('fill'); if (failure === 'fill') throw Error('fill'); },
+    };
+    const receipt = await plainKeyboardComparison(ctx, 25, 'UI-03 keyboard probe 25', original);
+    assert.equal(receipt.composer, original);
+    assert.equal(calls.at(-1), 'cleanup');
+    if (failure === 'cleanup') {
+      assert.ok(receipt.plainTextarea);
+      assert.equal(receipt.error, undefined);
+    } else {
+      assert.equal(receipt.plainTextarea, undefined);
+      assert.equal(receipt.error, `Error: ${failure}`);
+    }
+    assert.equal(receipt.cleanupError, failure === 'install' ? undefined : 'Error: cleanup');
+  }
 });

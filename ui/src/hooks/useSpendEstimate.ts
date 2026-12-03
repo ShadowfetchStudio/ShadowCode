@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ComposerDraft } from "../lib/composerDraft";
 import { api } from "../api";
 import type { PickerTarget } from "../lib/picker";
 
@@ -22,7 +23,7 @@ export function mayCost(target: PickerTarget | undefined): boolean {
 export function useSpendEstimate(
   sessionId: string,
   target: PickerTarget | undefined,
-  draftChars: number,
+  draft: ComposerDraft,
   /** Changes when the conversation grows (a task finished). */
   version: string,
 ): ShownEstimate | null {
@@ -30,7 +31,9 @@ export function useSpendEstimate(
   const paid = mayCost(target);
   const targetId = target?.id || "";
   // Recompute when the draft grows by a few lines, not on every key.
-  const bucket = Math.round(draftChars / 400);
+  const bucket = useSyncExternalStore(draft.subscribe, () =>
+    paid ? Math.round(draft.current.length / 400) : 0,
+  );
   useEffect(() => {
     if (!paid || !targetId) {
       setEstimate(null);

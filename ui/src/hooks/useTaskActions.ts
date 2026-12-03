@@ -138,7 +138,6 @@ type Trust = {
 
 /** What sending needs from the window, read on every render. */
 export type TaskActionContext = {
-  task: string;
   setTask: (task: string) => void;
   attachments: Attachment[];
   setAttachments: (attachments: Attachment[]) => void;
@@ -199,12 +198,12 @@ export type TaskActionContext = {
 /** Sending: tasks, follow-ups, slash commands, consent, plan-limit
  * continuations and the plan-limit setting. */
 export function useTaskActions(c: TaskActionContext) {
-  const { task, attachments, selectedTarget, modelChoice, pickerLoaded } = c;
+  const { attachments, selectedTarget, modelChoice, pickerLoaded } = c;
+  const task = c.taskRef.current;
   const creatingSession = useRef(false);
   const { canAttachImages } = c;
   const pending = c.extras?.context.length ?? 0;
-  const sendBlocked = useMemo(() => {
-    if (task.trim().startsWith("/")) return null;
+  const modelBlocked = useMemo(() => {
     if (!pickerLoaded) return null;
     if (!selectedTarget)
       return modelChoice
@@ -217,15 +216,9 @@ export function useTaskActions(c: TaskActionContext) {
       canAttachImages,
       selectedTarget.name,
     );
-  }, [
-    task,
-    pickerLoaded,
-    selectedTarget,
-    modelChoice,
-    attachments,
-    canAttachImages,
-  ]);
+  }, [pickerLoaded, selectedTarget, modelChoice, attachments, canAttachImages]);
   const hasContent = Boolean(task.trim() || attachments.length || pending);
+  const sendBlocked = task.trim().startsWith("/") ? null : modelBlocked;
   const canSend =
     !c.composerLocked &&
     !c.commandWaiting &&
@@ -545,21 +538,31 @@ export function useTaskActions(c: TaskActionContext) {
   }
 
   /** Why "Run in new worktree" is unavailable now, or null. */
-  const worktreeBlocked = !c.gitRepo
-    ? "Running in a new worktree needs a Git repository"
-    : c.inWorktree
-      ? "This conversation already runs in its own worktree"
-      : task.trim().startsWith("/")
-        ? "Slash commands run in the conversation"
-        : null;
+  const worktreeReason = (text: string) =>
+    !c.gitRepo
+      ? "Running in a new worktree needs a Git repository"
+      : c.inWorktree
+        ? "This conversation already runs in its own worktree"
+        : text.trim().startsWith("/")
+          ? "Slash commands run in the conversation"
+          : null;
+
+  const worktreeBlocked = worktreeReason(task);
 
   async function submit(opts: { worktree?: boolean } = {}) {
-    if (c.composerLocked || c.submittingRef.current || !hasContent) return;
-    if (opts.worktree && worktreeBlocked) {
-      c.toast(worktreeBlocked, "info");
+    const task = c.taskRef.current;
+    if (
+      c.composerLocked ||
+      c.submittingRef.current ||
+      !(task.trim() || attachments.length || pending)
+    )
+      return;
+    const reason = opts.worktree ? worktreeReason(task) : null;
+    if (reason) {
+      c.toast(reason, "info");
       return;
     }
-    if (c.commandWaiting && !opts.worktree) {
+    if (c.queueing && task.trim().startsWith("/") && !opts.worktree) {
       c.setError(
         "Wait for this project's active work to finish before running a slash command. You can queue a message now.",
       );
@@ -609,8 +612,8 @@ export function useTaskActions(c: TaskActionContext) {
       return;
     }
     // Re-check at send time: the row may have changed after attaching.
-    if (!selectedTarget || !isReady(selectedTarget) || sendBlocked) {
-      if (sendBlocked) c.toast(sendBlocked, "err");
+    if (!selectedTarget || !isReady(selectedTarget) || modelBlocked) {
+      if (modelBlocked) c.toast(modelBlocked, "err");
       return;
     }
     const images = attachments
