@@ -280,9 +280,13 @@ const visible = (selector) => execute("const e=document.querySelector(arguments[
 async function element(selector) {
   return (await wd("POST", `/session/${session}/element`, { using: "css selector", value: selector }))[ELEMENT];
 }
-async function click(selector) {
+async function click(selector, recordPhase) {
   await until(`Visible: ${selector}`, () => visible(selector));
-  await wd("POST", `/session/${session}/element/${await element(selector)}/click`, {});
+  recordPhase?.("visibility");
+  const target = await element(selector);
+  recordPhase?.("locateForClick");
+  await wd("POST", `/session/${session}/element/${target}/click`, {});
+  recordPhase?.("click");
 }
 /** Click the visible, enabled button whose text (or aria-label) is `label`. */
 async function clickButton(label, scope = "") {
@@ -296,15 +300,20 @@ async function clickButton(label, scope = "") {
   }
   throw new Error(`No displayed button ${label}`);
 }
-async function type(selector, value) {
-  await wd("POST", `/session/${session}/element/${await element(selector)}/value`, { text: value });
+async function type(selector, value, recordPhase) {
+  const target = await element(selector);
+  recordPhase?.("locateForKeys");
+  await wd("POST", `/session/${session}/element/${target}/value`, { text: value });
+  recordPhase?.("sendKeys");
 }
-async function fill(selector, value) {
-  await click(selector);
+async function fill(selector, value, recordPhase) {
+  await click(selector, recordPhase);
   // WebKit's element-clear may skip the input event React needs.
   await execute("const el=document.querySelector(arguments[0]);const p=el instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(p,'value').set.call(el,'');el.dispatchEvent(new Event('input',{bubbles:true}));", [selector]);
-  if (value) await type(selector, value);
+  recordPhase?.("clear");
+  if (value) await type(selector, value, recordPhase);
   await until(`Filled ${selector}`, async () => (await execute("return document.querySelector(arguments[0]).value", [selector])) === value);
+  recordPhase?.("readback");
 }
 async function setWindow({ width, height }) {
   await wd("POST", `/session/${session}/window/rect`, { width, height });

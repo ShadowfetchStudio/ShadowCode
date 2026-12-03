@@ -427,7 +427,7 @@ const TranscriptRow = memo(function TranscriptRow({
 /** The conversation's rows with stable keys, memoized per row. Long
  * transcripts render their latest `ROW_WINDOW` rows first; earlier rows
  * appear on request without moving what is on screen. */
-export function TranscriptRows({
+export const TranscriptRows = memo(function TranscriptRows({
   items,
   activity,
   activeTaskId,
@@ -553,4 +553,4 @@ export function TranscriptRows({
       ))}
     </>
   );
-}
+});

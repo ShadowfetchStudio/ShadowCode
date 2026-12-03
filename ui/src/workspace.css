@@ -736,6 +736,14 @@ kbd {
   font-size: 14px;
   line-height: 1.6;
 }
+@supports (field-sizing: content) {
+  .composer textarea {
+    field-sizing: content;
+    /* Content sizing ignores rows. Retain the two-line field and its block padding. */
+    min-height: max(54px, calc(2lh + 14px));
+    max-height: 200px;
+  }
+}
 .composer-footer {
   display: flex;
   align-items: center;

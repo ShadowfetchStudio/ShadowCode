@@ -2,6 +2,7 @@
 
 ## 2.8.0 — Project bots
 
+- Typing in a long conversation skips rendering unchanged messages. Resizing the window now refits a wrapped draft while preserving keyboard focus.
 - Preserve project instructions when the Skills list fails to load. The editor checks the active project and saved file revision before writing and retains your draft if the file changed elsewhere.
 
 - Share notes with two to eight selected bots in the project room. History survives restart, and retrying an interrupted post keeps a single copy. Open a recipient’s draft to follow up with the original note and review it before sending.
