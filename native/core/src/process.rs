@@ -293,8 +293,15 @@ impl Job {
     }
     /// End every process in the job now.
     pub(crate) fn terminate(&self) {
-        // SAFETY: the handle is open until drop.
-        unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1) };
+        use windows_sys::Win32::System::Threading::WaitForSingleObject;
+        // SAFETY: the handle is open until drop. A job object is signaled
+        // after its last process exits, so wait for termination to finish
+        // before reporting the command as stopped.
+        unsafe {
+            if windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1) != 0 {
+                let _ = WaitForSingleObject(self.0, 3_000);
+            }
+        }
     }
 }
 #[cfg(windows)]
