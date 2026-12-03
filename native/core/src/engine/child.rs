@@ -338,7 +338,7 @@ impl Engine {
             name: "spawn_agent".into(),
             arguments: json!({
                 "agent": definition.name,
-                "prompt": prompt,
+                "prompt": running.turn.text_attachments.prompt(&prompt),
                 "description": format!("@{} request", definition.name),
             }),
         };

@@ -12,6 +12,9 @@ use std::{
 
 mod automations;
 mod background;
+mod bot_room;
+mod bots;
+pub use bots::BotProfile;
 mod editor_drafts;
 mod goals;
 pub mod keys;
@@ -209,7 +212,11 @@ impl Store {
         prefix: &str,
     ) -> Result<Vec<(String, String)>> {
         let db = self.lock()?;
-        let pattern = format!("{}%", prefix.replace('%', "\\%"));
+        let escaped = prefix
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("{escaped}%");
         let mut statement = db.prepare(
             "SELECT key,value FROM session_meta WHERE session_id=? AND key LIKE ? ESCAPE '\\' ORDER BY key",
         )?;
@@ -294,7 +301,11 @@ impl Store {
     }
     pub fn clear_session_meta_prefix(&self, key_prefix: &str) -> Result<usize> {
         let connection = self.lock()?;
-        let pattern = format!("{}%", key_prefix.replace('%', "\\%"));
+        let escaped = key_prefix
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_");
+        let pattern = format!("{escaped}%");
         let count = connection.execute(
             "DELETE FROM session_meta WHERE key LIKE ? ESCAPE '\\'",
             params![pattern],
@@ -366,6 +377,20 @@ impl Store {
         }
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "FULL")?;
+        // Older format-28 profiles and new ones share this optional index. It
+        // keeps unrelated task progress out of the per-turn peer inbox scan.
+        connection.execute_batch(
+            "CREATE INDEX IF NOT EXISTS events_bot_inbox ON events(session_id,id) WHERE type='bot.message'",
+        )?;
+        connection.execute_batch(
+            "CREATE UNIQUE INDEX IF NOT EXISTS events_room_request
+             ON events(json_extract(payload,'$.workspace'),json_extract(payload,'$.request_id'))
+             WHERE type='bot.room.post';
+             CREATE INDEX IF NOT EXISTS events_room_history ON events(json_extract(payload,'$.workspace'),id)
+             WHERE type='bot.room.post';
+             CREATE INDEX IF NOT EXISTS events_room_receipts ON events(session_id,id)
+             WHERE type='bot.room.receipt';",
+        )?;
         // The last version that opened this profile, so an older version
         // that refuses it can name the version to use. Best effort: it only
         // improves a message.
@@ -1046,6 +1071,11 @@ impl Store {
             ensure!(
                 active == 0,
                 "Stop the running task before deleting this session"
+            );
+            let routines: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM automations WHERE json_extract(payload,'$.bot_session')=?)",[session],|r|r.get(0))?;
+            ensure!(
+                !routines,
+                "Remove this bot’s routines before deleting its conversation"
             );
             let index = keys::subagent_index(session);
             let ids: Vec<String> = tx

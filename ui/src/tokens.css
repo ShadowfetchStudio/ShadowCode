@@ -1,35 +1,46 @@
 /* ShadowCode design tokens: the single source for colours, radii and fonts.
-   Text colours keep at least 4.5:1 contrast on every surface in both themes. */
+   Porcelain and graphite surfaces share a violet accent. Text colours keep
+   at least 4.5:1 contrast on every base surface in both themes. */
 :root {
-  --canvas: #fdfdfc;
+  --canvas: #f7f8fc;
   --surface: #fff;
-  --surface-2: #f5f5f2;
-  --surface-3: #eeefec;
-  --border: #e7e8e3;
-  --border-strong: #c8ccc4;
-  --text: #242824;
-  --text-2: #50574f;
-  --muted: #5c6459;
-  --dim: #626a5f;
-  --hover: rgba(0, 0, 0, 0.045);
+  --surface-2: #f0f2f8;
+  --surface-3: #e8ebf3;
+  --border: #dce0ed;
+  --border-strong: #bac2d6;
+  --text: #202331;
+  --text-2: #4f5569;
+  --muted: #596277;
+  --dim: #5e6479;
+  --hover: rgba(83, 67, 136, 0.055);
   --ok: #30704d;
   --warn: #8a5300;
   --info: #336f5d;
   --danger: #b63343;
-  --accent: #386c51;
-  --accent-soft: #e6eee7;
+  --accent: #6544bd;
+  --accent-soft: #ece7fb;
+  --brand-solid: #6842c8;
+  --on-brand: #fff;
   --editor-keyword: #71368a;
   --editor-string: #28633e;
   --editor-number: #855012;
   --editor-comment: #5c6459;
   --editor-type: #245d85;
-  --sidebar: #f2f3ef;
+  --sidebar: #eff1f8;
   --add-bg: rgba(31, 157, 87, 0.09);
   --del-bg: rgba(210, 58, 74, 0.09);
+  --highlight: rgba(255, 255, 255, 0.85);
+  --ambient: rgba(118, 82, 220, 0.07);
+  --ambient-cool: rgba(66, 151, 185, 0.045);
+  --gradient-card: linear-gradient(145deg, #fff, #f5f4fc);
+  --gradient-sidebar: linear-gradient(170deg, #f4f3fb, #eceff7);
   --shadow-1:
-    0 1px 2px rgba(20, 25, 30, 0.04), 0 2px 8px rgba(20, 25, 30, 0.05);
-  --shadow-2: 0 4px 20px #202e2410, 0 1px 3px #202e2408;
-  --radius: 14px;
+    0 1px 2px rgba(30, 24, 56, 0.035), 0 4px 12px rgba(30, 24, 56, 0.045);
+  --shadow-2:
+    0 10px 32px rgba(30, 24, 56, 0.075), 0 2px 6px rgba(30, 24, 56, 0.035);
+  --shadow-float:
+    0 24px 72px rgba(30, 24, 56, 0.14), 0 4px 16px rgba(30, 24, 56, 0.08);
+  --radius: 16px;
   --radius-sm: 8px;
   --pill: 999px;
   --font:
@@ -40,32 +51,41 @@
   --rail-w: 254px;
 }
 [data-theme="dark"] {
-  --canvas: #181a19;
-  --surface: #202321;
-  --surface-2: #252825;
-  --surface-3: #2d312d;
-  --border: #323831;
-  --border-strong: #4a5549;
-  --text: #e9ece5;
-  --text-2: #bec6b8;
-  --muted: #a0aa9a;
-  --dim: #a2ac9b;
-  --hover: rgba(255, 255, 255, 0.07);
+  --canvas: #101118;
+  --surface: #181a25;
+  --surface-2: #202330;
+  --surface-3: #2a2e3e;
+  --border: #303449;
+  --border-strong: #4b526c;
+  --text: #f1f2fa;
+  --text-2: #c2c7db;
+  --muted: #a5aec8;
+  --dim: #a1abc4;
+  --hover: rgba(180, 166, 234, 0.08);
   --ok: #93cda7;
   --warn: #f5c86b;
   --info: #a0cbb2;
   --danger: #fb8c96;
-  --accent: #b1d4b8;
-  --accent-soft: #2d4031;
+  --accent: #beadff;
+  --accent-soft: #302843;
   --editor-keyword: #d8a4ec;
   --editor-string: #a4d4ac;
   --editor-number: #edc185;
   --editor-comment: #a0aa9a;
   --editor-type: #9dc8ec;
-  --sidebar: #141715;
+  --sidebar: #0e1018;
   --add-bg: rgba(61, 220, 132, 0.12);
   --del-bg: rgba(255, 107, 122, 0.12);
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.25);
-  --shadow-2: 0 4px 24px #0003;
+  --highlight: rgba(255, 255, 255, 0.065);
+  --ambient: rgba(118, 82, 220, 0.13);
+  --ambient-cool: rgba(66, 151, 185, 0.055);
+  --gradient-card: linear-gradient(145deg, #202231, #181a25);
+  --gradient-sidebar: linear-gradient(170deg, #151522, #0e1018);
+  --shadow-1:
+    0 1px 2px rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.16);
+  --shadow-2:
+    0 12px 36px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-float:
+    0 28px 80px rgba(0, 0, 0, 0.5), 0 4px 18px rgba(0, 0, 0, 0.28);
   color-scheme: dark;
 }

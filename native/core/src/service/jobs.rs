@@ -16,6 +16,7 @@ struct StartBody {
     base_branch: Text,
     workspace: Text,
     task: Text,
+    attachment_context: Text,
     purpose: Text,
     /// A picker id; empty uses the conversation's remembered target.
     model: Text,
@@ -412,7 +413,32 @@ impl Service {
             Some(value) => serde_json::from_value(value.clone())
                 .context("mentions must be a list of {path, kind}")?,
         };
+        // This marker is created only from the current composer's task. Page
+        // context, attachments and conversation history never supply commands.
+        let user_task = body.task.as_str();
+        let bot_inspection = if crate::engine::bot_inspection::command::is_command(user_task) {
+            ensure!(
+                !body.worktree.is_true(),
+                "Run the app command in the bot's own conversation"
+            );
+            let sid = session_id
+                .as_deref()
+                .context("Open a bot conversation to use call bot_app")?;
+            let apps = self.engine.connected_bot_apps(sid)?;
+            let recent = store.recent_events(sid, 512)?;
+            let args = crate::engine::bot_inspection::command::parse(user_task, &apps, &recent)?
+                .context("Enter call bot_app followed by one control action as JSON")?;
+            Some(crate::engine::bot_inspection::structured(args))
+        } else if let Some(sid) = &session_id {
+            crate::engine::bot_inspection::request(user_task, &self.engine.connected_bot_apps(sid)?)
+        } else {
+            None
+        };
         let turn = crate::engine::TurnOptions {
+            bot_inspection,
+            text_attachments: crate::page_context::TextAttachments::parse(
+                body.attachment_context.as_str(),
+            )?,
             effort: crate::effort::parse(body.effort.as_str())?,
             mentions: crate::mentions::validate(&Workspace::open(&workspace)?, mentions)?,
             roles: body.roles.is_true(),
@@ -462,7 +488,7 @@ impl Service {
             .start_turn_owned(
                 StartRequest {
                     workspace: run_in,
-                    task: task.clone(),
+                    task,
                     session_id,
                     model,
                     mode: mode.into(),
@@ -479,9 +505,13 @@ impl Service {
             .await;
         let (started, worktree) = match (started, worktree) {
             (Ok(job), Some(record)) => {
-                match crate::worktree_tasks::started(&self.engine, record, &job).await {
+                match crate::worktree_tasks::started(&self.engine, record.clone(), &job).await {
                     Ok(record) => (Ok(job), Some(record)),
-                    Err(error) => (Err(error), None),
+                    Err(error) => {
+                        let _ = self.engine.cancel(&job.id).await;
+                        crate::worktree_tasks::abandon(&self.engine, record).await;
+                        (Err(error), None)
+                    }
                 }
             }
             (Err(error), Some(record)) => {

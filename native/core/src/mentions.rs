@@ -72,6 +72,7 @@ const FOLDER_ENTRIES: usize = 200;
 struct Entry {
     path: String,
     dir: bool,
+    regular_file: bool,
 }
 type Listing = Arc<(Vec<Entry>, bool)>;
 
@@ -110,6 +111,7 @@ fn listing(root: &Path) -> Listing {
         entries.push(Entry {
             path: crate::paths::slash(relative),
             dir: entry.file_type().is_some_and(|t| t.is_dir()),
+            regular_file: entry.file_type().is_some_and(|t| t.is_file()),
         });
     }
     let list = Arc::new((entries, truncated));
@@ -166,6 +168,15 @@ pub fn score(query: &str, path: &str) -> Option<i64> {
 /// `{items: [{path, kind}], truncated}`: the best matches first. An empty
 /// query lists the shallowest entries.
 pub fn search(root: &Path, query: &str, limit: usize) -> Result<Value> {
+    search_filtered(root, query, limit, false)
+}
+
+pub(crate) fn search_filtered(
+    root: &Path,
+    query: &str,
+    limit: usize,
+    knowledge_only: bool,
+) -> Result<Value> {
     let limit = limit.clamp(1, 100);
     let query: String = query
         .trim()
@@ -176,15 +187,20 @@ pub fn search(root: &Path, query: &str, limit: usize) -> Result<Value> {
         .collect();
     ensure!(query.len() <= 512, "Search text is too long");
     let list = listing(root);
-    let (entries, truncated) = (&list.0, list.1);
+    let truncated = list.1;
+    let entries = list.0.iter().filter(|e| {
+        !knowledge_only
+            || (e.regular_file
+                && e.path.trim() == e.path
+                && !e.path.chars().any(char::is_control)
+                && !crate::redaction::is_secret_path(&e.path))
+    });
     let mut hits: Vec<(i64, &Entry)> = if query.is_empty() {
         entries
-            .iter()
             .map(|e| (-(e.path.matches('/').count() as i64), e))
             .collect()
     } else {
         entries
-            .iter()
             .filter_map(|e| score(&query, &e.path).map(|s| (s, e)))
             .collect()
     };

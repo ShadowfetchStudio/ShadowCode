@@ -115,7 +115,7 @@ async fn remote_cannot_open_a_private_profile_ancestor_or_inherit_one() {
         .api(
             &token,
             "POST",
-            "/api/projects/trust",
+            "/api/projects",
             Some(json!({"path":parent})),
         )
         .await;
@@ -222,15 +222,16 @@ async fn remote_quoted_git_paths_hide_secret_file_contents() {
         "Fixture",
     ]);
     std::fs::write(folder.join(".env"), "PASSWORD=new-fixture\n").unwrap();
-    let (status, body) = f
-        .api(
-            &token,
-            "POST",
-            "/api/projects/trust",
-            Some(json!({"path":f.workspace})),
-        )
-        .await;
-    assert_eq!(status, 200, "{body}");
+    let local = f
+        .service
+        .dispatch(shadowcode_core::service::Request {
+            method: "POST".into(),
+            path: "/api/projects/trust".into(),
+            body: json!({"path": f.workspace}),
+        })
+        .await
+        .unwrap();
+    assert_eq!(local["ok"], true);
     let (status, diff) = f.api(&token, "GET", "/api/workspace/diff", None).await;
     assert_eq!(status, 200, "{diff}");
     assert!(!diff.to_string().contains("PASSWORD=new-fixture"), "{diff}");

@@ -63,12 +63,14 @@ async function processSample(pid) {
 // Converge on per-process named thread pools, not a rising aggregate ceiling.
 // Thread identities are retained for diagnosis; replaceable workers with the
 // same name may rotate without being mistaken for accumulating live threads.
-function warmupConverged(samples, required) {
+export function warmupConverged(samples, required) {
   if (samples.length < required) return false;
   const recent = samples.slice(-required);
   const identities = point => point.processes.map(item => `${item.pid}:${item.start}`).sort().join(",");
   if (!recent.every(point => identities(point) === identities(recent[0]))) return false;
   for (const process of recent[0].processes) {
+    const preceding = samples.at(-required - 1)?.processes.find(item =>
+      item.pid === process.pid && item.start === process.start);
     const pools = recent.map(point => {
       const current = point.processes.find(item => item.pid === process.pid);
       const counts = new Map();
@@ -77,7 +79,13 @@ function warmupConverged(samples, required) {
     });
     for (const name of new Set(pools.flatMap(pool => [...pool.keys()]))) {
       const counts = pools.map(pool => pool.get(name) || 0);
-      if (Math.max(...counts) - Math.min(...counts) > 1 || counts.at(-1) > counts[0]) return false;
+      if (Math.max(...counts) - Math.min(...counts) > 1) return false;
+      // A one-worker pool can idle and return (2, 1, 1, 2). Its
+      // last sample must not establish a new high for this process.
+      if (counts.at(-1) > counts[0]) {
+        const before = preceding?.threadIdentities.filter(thread => thread.name === name).length ?? 0;
+        if (counts.at(-1) > before) return false;
+      }
     }
   }
   return true;
@@ -117,6 +125,20 @@ async function clickXPath(ctx, expression) {
   await ctx.wd("POST", `/session/${ctx.session}/element/${found[ELEMENT]}/click`, {});
 }
 
+// Keep the end-to-end timer independent of phase accounting so transport and
+// scheduling delays remain part of the existing keyboard responsiveness gate.
+export async function measureKeyboardRoundtrip(fill, selector, text, now = () => performance.now()) {
+  const keyboardPhasesMs = {};
+  const started = now();
+  let previous = started;
+  await fill(selector, text, phase => {
+    const finished = now();
+    keyboardPhasesMs[phase] = finished - previous;
+    previous = finished;
+  });
+  return { keyboardRoundtripMs: now() - started, keyboardPhasesMs };
+}
+
 export async function nativeEndurance(ctx) {
   // Fail up front when the required runtime cannot read persisted task rows.
   const { DatabaseSync } = await import("node:sqlite");
@@ -131,7 +153,7 @@ export async function nativeEndurance(ctx) {
   const report = {
     schema: 1, passed: false, required: 100, warmupTasks: 0, warmupTaskIds: [], warmupObservations: [],
     warmupPolicy: { minimum: 25, maximum: 50, batch: 5, stableSamples: 3,
-      rule: "Same process identities and three consecutive named-thread-pool samples with range at most one and no net growth; otherwise fail after 50 warm-up tasks." },
+      rule: "Same process identities and three consecutive named-thread-pool samples with range at most one and no net growth beyond the immediately preceding sample or the start of the window; otherwise fail after 50 warm-up tasks." },
     completed: 0, tasks: [], samples: [], limits,
     scope: "Real X11/WebKit native window; 100 UI command tasks, each explicitly approved and awaited. App plus owned subprocess PSS/RSS/fds/threads; actual Tauri callback/listener registries and mounted DOM. No reload or forced GC. Does not cover all DOM listener registrations, GPU/model inference growth, Wayland, or UI-01 long-stream input p95.",
     limitRationale: "A bounded measured warm-up separates lazy native/WebKit thread-pool initialization from sustained accumulation. Its observations and task identities remain in this receipt; no convergence means failure. Memory/fd/listener bounds also apply during warm-up. The unchanged post-baseline thread allowance is eight. Retained transcript evidence may grow while the rendered row window stabilizes: allow 64 MiB app and 192 MiB whole-tree PSS, at most 64 MiB in the last 50 tasks. Fixed descriptor/callback allowances cover transient polling; surviving process count may not grow. Native listener metadata must remain bounded independently of transcript history.",
@@ -201,14 +223,13 @@ export async function nativeEndurance(ctx) {
       const totals = Object.fromEntries(["rssKiB", "pssKiB", "fds", "threads"].map(key => [key, processes.reduce((sum, item) => sum + item[key], 0)]));
       // This includes WebDriver transport and UI input handling. It is an upper
       // bound for this short idle-task probe, not long-stream render latency.
-      const started = performance.now();
-      await ctx.fill(composer, `UI-03 keyboard probe ${index}`);
-      const keyboardRoundtripMs = performance.now() - started;
+      const keyboard = await measureKeyboardRoundtrip(ctx.fill, composer, `UI-03 keyboard probe ${index}`);
       await ctx.fill(composer, draft);
       const point = { index, processes, processCount: processes.length, appPssKiB: app.pssKiB,
-        totals, renderer, keyboardRoundtripMs };
+        totals, renderer, ...keyboard };
       (warmup ? report.warmupObservations : report.samples).push(point);
       await writeFile(destination, JSON.stringify(report, null, 2) + "\n");
+      console.log(`  ..  native UI-03 keyboard ${JSON.stringify({ index, warmup: Number(warmup), ...keyboard })}`);
       console.log(`  ..  native UI-03 ${warmup ? "warm-up " : ""}${index}/${warmup ? report.warmupPolicy.maximum : 100}; PSS ${totals.pssKiB} KiB; ${totals.fds} fds; ${totals.threads} threads; ${renderer.activeListeners} active listeners / ${renderer.retainedListenerRecords} retained records`);
       return point;
     }
@@ -268,7 +289,8 @@ export async function nativeEndurance(ctx) {
       assert.ok(point.renderer.activeListeners <= baseline.renderer.activeListeners + limits.activeListenerGrowth, "Active native event-listener accumulation");
       assert.ok(point.renderer.retainedListenerRecords <= baseline.renderer.retainedListenerRecords + limits.retainedListenerRecordGrowth, "Retired native event-listener metadata accumulates");
       assert.ok(point.renderer.elements <= baseline.renderer.elements + limits.mountedElementGrowth, "Mounted DOM exceeds bounded history allowance");
-      assert.ok(point.keyboardRoundtripMs < limits.keyboardRoundtripMs, "Idle-task keyboard round-trip exceeds 2 seconds");
+      assert.ok(point.keyboardRoundtripMs < limits.keyboardRoundtripMs,
+        `Idle-task keyboard round-trip at task ${point.index} took ${point.keyboardRoundtripMs} ms (limit ${limits.keyboardRoundtripMs} ms)`);
     }
     const middle = report.samples.find(item => item.index === 50);
     const last = report.samples.at(-1);

@@ -194,6 +194,14 @@ pub fn check_in(
                 Allow
             }
         }
+        "message_bot" => Ask("Share this message with another bot and its selected model".into()),
+        "bot_app" if cfg!(target_os="macos") => Ask(match args["action"].as_str() {
+            Some("inspect") => "Read the window title, control labels and visible text, which can include document or message contents.",
+            Some("fill") => "Enter the text shown here into the selected field on this Mac.",
+            Some("press") => "Press the selected control on this Mac.",
+            _ => "Access the selected app on this Mac.",
+        }.into()),
+        "bot_app" => Deny("Mac app control is available on macOS".into()),
         "delete_file" => Ask(edit_summary(tool, args)),
         "git_add" => Ask("Stage files; repository clean filters may execute commands".into()),
         "git_commit" | "git_checkout" | "git_branch" => {

@@ -13,7 +13,11 @@ import type { DrawerTab } from "../components/Drawer";
 import type { AdvancedTab, SettingsSection } from "../components/Settings";
 import { continuationTask, type Fallback } from "../lib/allowance";
 import { clockTime } from "../lib/spending";
-import { sendBlockedByImages, type Attachment } from "../lib/attachments";
+import {
+  attachmentContext,
+  sendBlockedByImages,
+  type Attachment,
+} from "../lib/attachments";
 import { isReady, type PickerTarget } from "../lib/picker";
 import { draftKey, isSessionCommand, writeStore } from "../lib/storage";
 import { invoke } from "../lib/transport";
@@ -621,6 +625,7 @@ export function useTaskActions(c: TaskActionContext) {
       (images.length ? `\n\nAttached images: ${images.join(", ")}` : "")
     ).trim();
     const extras = c.extras;
+    const attachmentText = attachmentContext(attachments);
     const mentions = extras ? mentionsInText(task, extras.mentions) : [];
     // Picked elements and console messages from the Preview tab; the engine
     // appends them after the message.
@@ -638,6 +643,7 @@ export function useTaskActions(c: TaskActionContext) {
         model: selectedTarget.id,
         purpose: extras ? purposeFor(extras.mode) : "coder",
         images,
+        ...(attachmentText ? { attachment_context: attachmentText } : {}),
         web: c.webAllowed && c.webEnabled,
         ...(opts.worktree
           ? {

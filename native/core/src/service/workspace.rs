@@ -16,6 +16,7 @@ struct ExecBody {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct FileBody {
+    session_id: Text,
     workspace: Text,
     name: Text,
     content: Text,
@@ -27,6 +28,43 @@ struct FileBody {
     draft: Text,
     base_hash: Text,
     expected_revision: Text,
+}
+
+/// Preserve native project paths that JSON cannot represent as text. Normal project
+/// paths are canonical and absolute, so they cannot start with this token prefix.
+fn instruction_workspace(path: &Path) -> String {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    match path.to_str() {
+        Some(path) => path.to_owned(),
+        None => format!(
+            "native-path:{}",
+            URL_SAFE_NO_PAD.encode(path.as_os_str().as_encoded_bytes())
+        ),
+    }
+}
+
+/// Build the model-visible text from the exact upload, before it can change on disk.
+fn attachment_excerpt(name: &str, text: &str) -> Result<String> {
+    ensure!(
+        text.len() <= 1_000_000,
+        "Text attachments must be smaller than 1 MB"
+    );
+    ensure!(
+        !text
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t' | '\x0c')),
+        "This attachment contains binary data"
+    );
+    if crate::redaction::is_secret_path(name) {
+        return Ok("[Credential file contents withheld.]".into());
+    }
+    let redacted = crate::redaction::redact_text(text).text;
+    let excerpt = crate::tools::truncate(&redacted, 8_000);
+    if excerpt.len() == redacted.len() {
+        Ok(redacted)
+    } else {
+        Ok(format!("{excerpt}\n[Attachment excerpt truncated.]"))
+    }
 }
 
 impl Service {
@@ -301,19 +339,44 @@ impl Service {
             }
             ("GET", "/api/workspace/instructions") => {
                 let ws = Workspace::open(&self.workspace()?)?;
-                let snapshot = ws.snapshot(".shadow/instructions.md")?;
-                Ok(
-                    json!({"exists":snapshot.bytes.is_some(),"content":snapshot.bytes.map(String::from_utf8).transpose()?.unwrap_or_default(),"path":".shadow/instructions.md"}),
-                )
+                let workspace = instruction_workspace(&ws.path);
+                let path = ".shadow/instructions.md";
+                let snapshot = ws.snapshot(path)?;
+                Ok(json!({
+                    "workspace": workspace,
+                    "path": path,
+                    "exists": snapshot.bytes.is_some(),
+                    "hash": snapshot.hash.as_deref().unwrap_or("missing"),
+                    "content": snapshot.bytes.map(String::from_utf8).transpose()?.unwrap_or_default(),
+                }))
             }
             ("PUT", "/api/workspace/instructions") => {
                 let ws = self.mutable_workspace()?;
-                ws.write(
-                    ".shadow/instructions.md",
-                    body.content.as_str().as_bytes(),
-                    None,
-                )?;
-                Ok(json!({"ok":true}))
+                let workspace = instruction_workspace(&ws.path);
+                let content = call.body["content"]
+                    .as_str()
+                    .context("Instruction content must be a string")?;
+                // Older clients sent only content. A partial or malformed guard must
+                // never turn a conditional save into an unconditional write.
+                let guarded = call.body.get("workspace").is_some()
+                    || call.body.get("expected_hash").is_some();
+                let expected = if guarded {
+                    ensure!(
+                        call.body["workspace"].as_str() == Some(workspace.as_str()),
+                        "Project changed. Reopen its instructions before saving."
+                    );
+                    let hash = body.expected_hash.as_str();
+                    ensure!(
+                        hash == "missing"
+                            || (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())),
+                        "A valid opened instruction revision is required to save"
+                    );
+                    Some(hash)
+                } else {
+                    None
+                };
+                let hash = ws.write(".shadow/instructions.md", content.as_bytes(), expected)?;
+                Ok(json!({"ok": true, "hash": hash, "workspace": workspace}))
             }
             ("GET", "/api/workspace/skills") => {
                 let ws = Workspace::open(&self.workspace()?)?;
@@ -355,12 +418,19 @@ impl Service {
                     "Invalid attachment name"
                 );
                 let path = format!(".shadow/attachments/{}-{name}", crate::id());
-                self.attachment_workspace()?.write(
-                    &path,
-                    body.text.as_str().as_bytes(),
-                    Some("missing"),
-                )?;
-                Ok(json!({"path":path,"kind":"text"}))
+                let ws = self.attachment_workspace()?;
+                let owner = self.bot_attachment_owner(&ws, body.session_id.as_str())?;
+                let excerpt = attachment_excerpt(name, body.text.as_str())?;
+                ws.write(&path, body.text.as_str().as_bytes(), Some("missing"))?;
+                if let Some(sid) = owner {
+                    self.engine.store().add_event(
+                        "bot.attachment",
+                        &json!({"path":path}),
+                        Some(sid),
+                        None,
+                    )?;
+                }
+                Ok(json!({"path":path,"kind":"text","excerpt":excerpt}))
             }
             ("POST", "/api/workspace/attach-image") => {
                 let name = Path::new(body.filename.as_str())
@@ -369,7 +439,16 @@ impl Service {
                     .context("Invalid image filename")?;
                 let bytes = crate::vision::decode_data_base64(body.data_base64.as_str())?;
                 let ws = self.attachment_workspace()?;
+                let owner = self.bot_attachment_owner(&ws, body.session_id.as_str())?;
                 let stored = crate::vision::store_attachment(&ws, name, &bytes)?;
+                if let Some(sid) = owner {
+                    self.engine.store().add_event(
+                        "bot.attachment",
+                        &json!({"path":stored.path}),
+                        Some(sid),
+                        None,
+                    )?;
+                }
                 Ok(
                     json!({"path":stored.path,"mime":stored.mime,"bytes":stored.bytes,"kind":"image"}),
                 )
@@ -377,6 +456,28 @@ impl Service {
             _ => Err(call.unavailable()),
         }
     }
+    fn bot_attachment_owner<'a>(
+        &self,
+        workspace: &Workspace,
+        id: &'a str,
+    ) -> Result<Option<&'a str>> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let store = self.engine.store();
+        let session = store
+            .session(id)?
+            .context("Conversation no longer exists")?;
+        ensure!(
+            session["workspace"].as_str() == workspace.path.to_str(),
+            "Project changed before attachment was saved"
+        );
+        Ok(store
+            .session_meta(id, "bot_profile")?
+            .is_some()
+            .then_some(id))
+    }
+
     /// POST /api/workspace/exec: the terminal Run button. The exact command
     /// was supplied by the user; agent commands use ApprovalHub instead.
     async fn exec(&self, call: &Call) -> Result<Value> {
@@ -430,5 +531,21 @@ impl Service {
         let mut result = json!(result);
         result["command"] = json!(command);
         Ok(result)
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    #[test]
+    fn instruction_workspace_identity_preserves_native_paths() {
+        let first = Path::new(OsStr::from_bytes(b"/a/\xff"));
+        let second = Path::new(OsStr::from_bytes(b"/a/\xfe"));
+        assert_eq!(first.to_string_lossy(), second.to_string_lossy());
+        assert_ne!(instruction_workspace(first), instruction_workspace(second));
+        assert_eq!(instruction_workspace(Path::new("/a/team")), "/a/team");
+        assert!(!Path::new(&instruction_workspace(first)).is_absolute());
     }
 }

@@ -242,10 +242,10 @@ export function CodeEditor(props: CodeEditorProps) {
     return entry;
   }
 
+  callbacks.current = props;
   // Synchronize only committed props. An ordinary onChange echo does not
   // dispatch, reset selection or recreate the history extension.
   useLayoutEffect(() => {
-    callbacks.current = props;
     if (!host.current) return;
     const open = new Set(props.openPaths);
     for (const [key, buffer] of buffers.current) {
@@ -338,7 +338,16 @@ export function CodeEditor(props: CodeEditorProps) {
         effects: EditorView.scrollIntoView(line.from, { y: "center" }),
       });
     }
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    props.workspace,
+    props.path,
+    props.value,
+    props.openPaths,
+    props.suspended,
+    props.disabled,
+    props.revealLine,
+  ]);
 
   useLayoutEffect(
     () => () => {

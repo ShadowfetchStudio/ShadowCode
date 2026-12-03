@@ -480,7 +480,22 @@ async fn secrets_are_not_shown_remotely() {
             Some(json!({"path": f.workspace})),
         )
         .await;
-    assert_eq!(status, 200, "{body}");
+    assert_eq!(status, 403, "{body}");
+    assert!(
+        !shadowcode_core::config::Config::load(f.service.engine.paths(), None)
+            .unwrap()
+            .is_trusted(&f.workspace)
+    );
+    let local = f
+        .service
+        .dispatch(Request {
+            method: "POST".into(),
+            path: "/api/projects/trust".into(),
+            body: json!({"path": f.workspace}),
+        })
+        .await
+        .unwrap();
+    assert_eq!(local["ok"], true);
     let (status, body) = f
         .api(&token, "GET", "/api/workspace/file?path=.env", None)
         .await;

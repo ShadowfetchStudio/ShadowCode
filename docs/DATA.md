@@ -18,11 +18,17 @@ them up, restore them, repair them and start over. Everything here is in
 instead, for a separate profile. Your own agent definitions live in
 `~/.config/shadowcode/agents`, next to the profile.
 
+On macOS, a normal launch keeps the existing WebKit store for drafts and browser preferences. An explicit `--profile DIR` or an absolute XDG override for data, configuration or state gets its own persistent WebKit store on macOS 14 and later. Moving or replacing a profile root starts a fresh browser store. On macOS 12 and 13, or when the filesystem cannot identify the profile directory, browser-only state lasts for that window session. Conversations and bot settings are still saved in the selected native profile. Earlier explicit profiles that used the default browser store start with fresh browser preferences when upgraded.
+
 **The folder names are permanent.** They are still called `shadow-agent`, the
 app's name before ShadowCode, and they keep that name in every 1.x version so
 that every upgrade finds your data. Don't rename them.
 
+Bot knowledge references and named procedures are saved in the owning conversation’s SQLite profile metadata. New optional fields require no manual conversion. Profiles from earlier versions open with empty lists. A profile backup preserves the references, procedures and posted room history. Room posts belong to the project. Removing a recipient bot leaves the original note and the recipients’ names in the room history. An unsent room draft stays in the current client’s local storage until it is posted, cleared, or the client’s site data is removed. Back up referenced project files separately. The shared bot template carries identity and standing instructions; it excludes local file references and saved procedures. For rollback across versions, restore the matching application and profile backup together before editing a bot in an older release.
+
 ## Upgrades
+
+When reverting between 2.8.0 candidate builds, check the source revision in Settings → About. Two builds can display 2.8.0 and share SQLite schema 28 while using different bot profile fields. An older editor can discard knowledge references or procedures when it saves a bot. Save a separate backup of any new work, quit the app and restore the earlier bundle together with its matching pre-update profile before editing bots.
 
 - **Every version since 0.28 upgrades in place.** When a new version opens an
   older database it first copies it to
@@ -30,10 +36,11 @@ that every upgrade finds your data. Don't rename them.
   can read it), then upgrades it in one step that either finishes or changes
   nothing. Settings from older versions are read as they are; keys a version
   no longer uses are kept and ignored.
-- **Tested for every release.** The test suite opens a profile written by each
-  published release from 0.28.0 on (`native/core/tests/fixtures/upgrade`) and
-  checks that every conversation, task, job, goal, automation, comparison,
-  unsaved editor draft, usage record, setting and API key is still there.
+- **Migration coverage.** The test suite opens 12 saved profiles from releases
+  between 0.28.0 and 1.0.0, covering database formats 25 through 27. It checks
+  conversations, tasks, jobs, goals, automations, comparisons, editor drafts,
+  usage, settings and placeholder API keys against the fixture records.
+  [Upgrade fixtures](../native/core/tests/fixtures/upgrade)
 - **Going back to an older version.** An older version refuses a database a
   newer version has changed, and says which version to use (the app shows it
   in a message and closes); it changes nothing. To go back, restore a backup

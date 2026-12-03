@@ -1013,6 +1013,7 @@ async fn stop_lanes(engine: &Engine, record: &Record, except: Option<&str>) -> R
 }
 
 pub(crate) struct StartOptions<'a> {
+    pub text_attachments: crate::page_context::TextAttachments,
     pub workspace: PathBuf,
     pub task: String,
     pub models: Vec<String>,
@@ -1041,7 +1042,7 @@ pub(crate) async fn start(engine: &Engine, options: StartOptions<'_>) -> Result<
     );
     let task = options.task.trim().to_owned();
     ensure!(
-        !task.is_empty() && task.len() <= 128_000,
+        !task.is_empty() && options.text_attachments.fits(&task),
         "Task must contain between 1 and 128000 bytes"
     );
     let (mode, purpose) = parse_mode(&options.mode)?;
@@ -1127,6 +1128,10 @@ pub(crate) async fn start(engine: &Engine, options: StartOptions<'_>) -> Result<
                     limit.clone(),
                     options.owner,
                     false,
+                    crate::engine::TurnOptions {
+                        text_attachments: options.text_attachments.clone(),
+                        ..Default::default()
+                    },
                 )
                 .await
         }

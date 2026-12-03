@@ -774,6 +774,16 @@ impl LocalRuntime {
                 loaded.name
             );
         }
+        // Only cancel pending loads if no active lease holds the current server.
+        if let Ok(slot) = self.slot.try_lock() {
+            if let Some(server) = slot.as_ref() {
+                ensure!(
+                    server.leases.load(Ordering::Acquire) == 0,
+                    "A running task is using {}. Stop the task first.",
+                    server.info.name
+                );
+            }
+        }
         self.cancel_loads();
         let mut slot = self.slot.lock().await;
         if let Some(server) = slot.as_ref() {

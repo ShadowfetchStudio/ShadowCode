@@ -551,7 +551,7 @@ async fn api(shared: &Arc<Shared>, peer: SocketAddr, request: Request<Incoming>)
         allow_terminals: shared.manager.allow_terminals(),
     };
     if let Err(policy::Refusal(message)) =
-        policy::check(&path, &body, &access, shared.manager.paths())
+        policy::check_request(&method, &path, &body, &access, shared.manager.paths())
     {
         return error(StatusCode::FORBIDDEN, message);
     }

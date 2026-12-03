@@ -5,6 +5,7 @@ import {
   type EndpointProvider,
   type ModelTest,
 } from "../../api";
+import { preferKeyring } from "../../lib/keyring";
 import type { PickerTarget } from "../../lib/picker";
 import { Dialog } from "../Dialog";
 
@@ -181,7 +182,6 @@ export function EndpointsCard({
         `Added ${count} model${count === 1 ? "" : "s"} to the model picker.`,
         "ok",
       );
-      const { preferKeyring } = await import("../../lib/keyring");
       await preferKeyring(keyName.trim() || found?.api_key_env);
       setKey("");
       setFound(null);

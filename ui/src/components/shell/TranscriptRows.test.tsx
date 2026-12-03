@@ -87,6 +87,62 @@ function rows(items: ChatItem[], resetKey = "s1:0", forkDisabled = false) {
   );
 }
 
+it("skips unchanged history while the draft changes and uses updated row actions", () => {
+  const readKind = vi.fn(() => "user" as const);
+  const prompt: ChatItem = {
+    get kind() {
+      return readKind();
+    },
+    key: "prompt",
+    text: "Review the release checklist",
+    eventId: 10,
+  };
+  const initial = {
+    items: [prompt] as ChatItem[],
+    activity: {},
+    activeTaskId: "",
+    queuedTaskIds: new Set<string>(),
+    fallback: null,
+    locked: false,
+    forkDisabled: false,
+    actions: { ...actions, onCopy: vi.fn() },
+    scrollRef: createRef<HTMLDivElement>(),
+    resetKey: "project:0",
+  };
+  const view = (draft: string, rowProps = initial) => (
+    <>
+      <textarea aria-label="Draft" readOnly value={draft} />
+      <TranscriptRows {...rowProps} />
+    </>
+  );
+  const { rerender } = render(view(""));
+  expect(readKind).toHaveBeenCalled();
+  readKind.mockClear();
+  rerender(view("A new draft"));
+  expect(readKind).not.toHaveBeenCalled();
+
+  const onCopy = vi.fn();
+  rerender(
+    view("A new draft", {
+      ...initial,
+      actions: { ...initial.actions, onCopy },
+      forkDisabled: true,
+      items: [...initial.items, { kind: "note", text: "New event" }],
+    }),
+  );
+  expect(screen.getByText("New event")).toBeTruthy();
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Edit and resend",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Copy message" }));
+  expect(onCopy).toHaveBeenCalledWith(prompt.text);
+  expect(initial.actions.onCopy).not.toHaveBeenCalled();
+});
+
 it("renders the latest rows of a long transcript and reveals earlier ones", () => {
   const items = notes(ROW_WINDOW + 40);
   const { rerender } = render(rows(items));

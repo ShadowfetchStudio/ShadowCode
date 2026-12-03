@@ -1,4 +1,4 @@
-import { memo, useId, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import type { Approval, ApprovalAssessment, PreviewFile } from "../api";
 import { languageOf, parseUnified } from "../lib/diff";
 import { DiffHunk } from "./DiffView";
@@ -186,6 +186,14 @@ export const ApprovalCard = memo(function ApprovalCard({
   const uid = useId();
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
+  const noteBtnRef = useRef<HTMLButtonElement>(null);
+  const wasNoting = useRef(false);
+  useEffect(() => {
+    if (wasNoting.current && !noting) {
+      noteBtnRef.current?.focus();
+    }
+    wasNoting.current = noting;
+  }, [noting]);
   const tool = approval.tool || "";
   const preview = approval.preview || null;
   const { fileChange, main } = actionOf(approval);
@@ -296,6 +304,7 @@ export const ApprovalCard = memo(function ApprovalCard({
           </button>
           {approval.note && (
             <button
+              ref={noteBtnRef}
               type="button"
               className="ghost"
               onClick={() => setNoting(true)}

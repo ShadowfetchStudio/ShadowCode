@@ -10,6 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { ActivityTimeline } from "../ActivityTimeline";
+import { BotExchangeLink } from "../BotExchange";
 import { CommandCardView, OpCard, type ChatItem } from "../cards";
 import { LimitFallbackItem } from "../LimitFallback";
 import { LocalMemoryItem } from "../LocalMemory";
@@ -280,6 +281,12 @@ const TranscriptRow = memo(function TranscriptRow({
     node = (
       <div className={`msg-note ${item.warning ? "warning" : ""}`}>
         {item.text}
+        {item.exchangePeer && (
+          <>
+            {" "}
+            <BotExchangeLink peerId={item.exchangePeer} />
+          </>
+        )}
       </div>
     );
   else if (item.kind === "subagent")
@@ -420,7 +427,7 @@ const TranscriptRow = memo(function TranscriptRow({
 /** The conversation's rows with stable keys, memoized per row. Long
  * transcripts render their latest `ROW_WINDOW` rows first; earlier rows
  * appear on request without moving what is on screen. */
-export function TranscriptRows({
+export const TranscriptRows = memo(function TranscriptRows({
   items,
   activity,
   activeTaskId,
@@ -546,4 +553,4 @@ export function TranscriptRows({
       ))}
     </>
   );
-}
+});

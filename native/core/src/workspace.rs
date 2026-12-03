@@ -256,7 +256,16 @@ impl Workspace {
     }
     pub fn snapshot(&self, path: &str) -> Result<Snapshot> {
         let rel = self.relative(path)?;
-        let file = match self.dir.open(&rel) {
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use cap_std::fs::OpenOptionsExt;
+            // Inspect the opened handle before reading. A FIFO can otherwise
+            // wait for a writer before we get a chance to reject its type.
+            options.custom_flags(libc::O_NONBLOCK);
+        }
+        let file = match self.dir.open_with(&rel, &options) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Snapshot {
@@ -839,6 +848,7 @@ mod mutation_parent_tests {
         let path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
         // SAFETY: path is a live NUL-terminated string for this call.
         assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        assert!(workspace.snapshot("fifo").is_err());
         assert!(workspace.write("fifo", b"no", None).is_err());
         assert!(workspace.delete("fifo", None).is_err());
         assert!(workspace.set_mode("fifo", 0o777).is_err());

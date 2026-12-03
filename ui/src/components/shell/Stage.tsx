@@ -115,6 +115,8 @@ export function Stage({
   onTryOnModel,
   find: findRequest = 0,
   onCloseFind = () => undefined,
+  botName,
+  botWelcome,
   workspaceBar,
 }: {
   conversation: ReturnType<typeof useConversation>;
@@ -192,6 +194,8 @@ export function Stage({
   find?: number;
   onCloseFind?: () => void;
   workspaceBar?: ReactNode;
+  botWelcome?: ReactNode;
+  botName?: string;
 }) {
   const { transcript, job, busy, connection, history } = conversation;
   const { switching, sessionId, modelChoice, runningChoice } = nav;
@@ -367,6 +371,7 @@ export function Stage({
         onSuggestion={focusWith}
         needsModel={needsModel}
         onChooseModel={() => setPickerOpen(true)}
+        botWelcome={botWelcome}
         modelSetup={modelSetup}
         rows={
           <OpinionContext.Provider value={opinions}>
@@ -397,24 +402,22 @@ export function Stage({
       />
       {/* Outside the conversation, so Compare and Review still hear it. */}
       <Milestones job={job} approvals={approvals} />
-      {view === "chat" &&
-        !reviewPanel &&
-        (!scroll.atBottom || history.viewing) && (
-          <button
-            type="button"
-            className="jump-latest"
-            onClick={() => {
-              if (history.viewing) history.latest();
-              scroll.jumpToLatest();
-            }}
-          >
-            <ArrowDown size={14} aria-hidden="true" />
-            Latest activity
-          </button>
-        )}
-      {view === "chat" && !reviewPanel && worktreeBar}
+      {!chatHidden && (!scroll.atBottom || history.viewing) && (
+        <button
+          type="button"
+          className="jump-latest"
+          onClick={() => {
+            if (history.viewing) history.latest();
+            scroll.jumpToLatest();
+          }}
+        >
+          <ArrowDown size={14} aria-hidden="true" />
+          Latest activity
+        </button>
+      )}
+      {!chatHidden && worktreeBar}
       <ComposerDock
-        hidden={view === "compare" || Boolean(reviewPanel)}
+        hidden={chatHidden}
         queue={{
           jobs: queuedJobs,
           sessions,
@@ -437,9 +440,11 @@ export function Stage({
           commands,
           placeholder: queueing
             ? "Add a follow-up to the queue…"
-            : empty
-              ? "Describe what you want to build…"
-              : "Ask for a follow-up change…",
+            : botName
+              ? `Message ${botName}…`
+              : empty
+                ? "Describe what you want to build…"
+                : "Ask for a follow-up change…",
           hint: commandWaiting
             ? "Commands wait until idle"
             : task

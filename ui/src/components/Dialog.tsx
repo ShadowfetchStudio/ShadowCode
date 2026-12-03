@@ -29,7 +29,7 @@ export function Dialog({
     const focusables = () =>
       Array.from(
         dialog.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
+          'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],summary,[tabindex="0"]',
         ),
       ).filter((el) => el.offsetParent !== null);
     if (!dialog.contains(document.activeElement))
@@ -47,15 +47,18 @@ export function Dialog({
       const last = targets.at(-1);
       if (!first) {
         event.preventDefault();
+        event.stopPropagation();
         dialog.focus();
       } else if (
         event.shiftKey &&
         (document.activeElement === first || document.activeElement === dialog)
       ) {
         event.preventDefault();
+        event.stopPropagation();
         last?.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
+        event.stopPropagation();
         first.focus();
       }
     };

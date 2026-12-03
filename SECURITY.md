@@ -307,6 +307,14 @@ default).
   network is not encrypted**: anyone on that network can read the traffic,
   including the access key. Use Tailscale (`tailscale serve` gives HTTPS).
   See [docs/REMOTE.md](docs/REMOTE.md).
+- **Host authorization settings.** Granting project trust, first-run setup,
+  changes to permission rules, custom model endpoints, host language-server
+  commands and MCP or hook activation require the desktop. A paired device
+  can still answer approvals and run configured models in trusted projects.
+- **Vendor image inputs.** The engine reads attached images through its
+  bounded workspace file API. CLI adapters receive the validated bytes.
+  Codex receives a private temporary file with those bytes for the duration
+  of its turn.
 - **Phone notifications (opt-in).** Nothing is sent until you enter an ntfy
   server and topic. Messages carry the event, the project name and a link;
   task details only if you turn them on (redacted). On a public ntfy server,
@@ -370,9 +378,10 @@ default).
 
 ## Releases
 
-Check downloads against `SHA256SUMS`. Checksums catch damaged or mismatched
-files; they are not signatures. The installer refuses an AppImage without a
-matching entry unless you pass `--unverified`. Package notices and the bundled
+The Linux installer verifies the publisher signature, release manifest and
+artifact hash before executing the staged AppImage. It rejects the
+`--unverified` option. See [Release authentication](docs/RELEASE_AUTHENTICATION.md)
+for the trusted keys and verification procedure. Package notices and the bundled
 llama.cpp licence texts are checked during packaging
 ([licenses/native](licenses/native/README.md)). ShadowCode sends no telemetry.
 Its only automatic request is the daily update check: an HTTPS `GET` of
@@ -388,9 +397,12 @@ OpenAI, Google, xAI, GitHub) or a private key, or when a `.env` or
 Contributors run it before pushing; `--staged` and `--value-file F` are
 described in [CONTRIBUTING.md](CONTRIBUTING.md#checks).
 
-Dependencies are checked with `cargo audit` and `npm audit --omit=dev` (the
-interface's shipped packages) before a release. Neither reports a known
-vulnerability. `cargo audit` lists six *unmaintained* notices, all for crates
+Release reviews use `cargo audit` and `npm audit --omit=dev` for the Rust
+and shipped interface dependencies. Check the candidate's audit date,
+database freshness and results before assessing its current exposure.
+The [2.8.0 dependency review](docs/qa/shadowbot-2.8.0/dependencies.md)
+records the environment and available advisory data. An earlier Cargo audit
+reported six *unmaintained* notices for crates
 the GTK and Tauri platform libraries pull in, not ShadowCode's own
 dependencies: `proc-macro-error` (RUSTSEC-2024-0370, a build-time macro helper
 of the GTK bindings) and `unic-char-property`, `unic-char-range`,

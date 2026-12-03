@@ -243,7 +243,7 @@ export function useConversation(onComplete: (done?: Job) => void) {
       source.close();
       clearInterval(timer);
     };
-  }, [job?.id, job?.status, streamEpoch]);
+  }, [job?.id, isActive(job), streamEpoch]);
 
   /** Shows the saved page that ends before `before`; `newer` is the stack
    * "Newer messages" walks back to the latest messages. */
@@ -306,7 +306,11 @@ export function useConversation(onComplete: (done?: Job) => void) {
   );
   return {
     transcript: history
-      ? { ...liveTranscript, items: history.state.items }
+      ? {
+          ...liveTranscript,
+          items: history.state.items,
+          activity: history.state.activity,
+        }
       : liveTranscript,
     setTranscript,
     history: {

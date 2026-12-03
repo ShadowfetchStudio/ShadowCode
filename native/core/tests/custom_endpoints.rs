@@ -62,13 +62,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
         messages = body.get("messages", [])
-        log({"method": "POST", "path": self.path, "auth": self.auth(), "model": body.get("model")})
+        has_tools = bool(body.get("tools"))
+        done = any(m.get("role") == "tool" for m in messages)
+        log({"method": "POST", "path": self.path, "auth": self.auth(), "model": body.get("model"),
+             "has_tools": has_tools, "has_tool_result": done})
         if not self.auth():
             return self.reply(401, {"error": {"message": "Incorrect API key provided"}})
         if self.path != "/v1/chat/completions":
             return self.reply(404, {})
-        done = any(m.get("role") == "tool" for m in messages)
-        if body.get("tools") and not done:
+        if has_tools and not done:
             return sse(self, [
                 {"choices": [{"delta": {"role": "assistant", "content": None, "tool_calls": [
                     {"index": 0, "id": "call_1", "type": "function", "function": {
@@ -116,11 +118,12 @@ impl Fake {
         let host = format!("http://127.0.0.1:{}", line.trim());
         Self { child, host, dir }
     }
-    fn requests(&self) -> Vec<Value> {
+    fn chats(&self) -> Vec<Value> {
         fs::read_to_string(self.dir.path().join("requests.jsonl"))
             .unwrap_or_default()
             .lines()
-            .map(|l| serde_json::from_str(l).unwrap())
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .filter(|r| r["path"] == "/v1/chat/completions")
             .collect()
     }
 }
@@ -298,6 +301,23 @@ async fn an_endpoint_is_listed_added_used_and_removed() {
         .unwrap();
     assert_eq!(endpoint_rows(&cached).len(), 1);
 
+    assert!(
+        fake.chats().is_empty(),
+        "listing models must not run inference"
+    );
+    let tested = call(&service, "POST", "/api/models/test", json!({"id":id}))
+        .await
+        .unwrap();
+    assert_eq!(tested["ok"], true);
+    assert_eq!(tested["model"], "acme-coder");
+    let probe = fake.chats();
+    assert_eq!(
+        probe.len(),
+        1,
+        "the picker's Test must run exactly one completion"
+    );
+    assert_eq!(probe[0]["has_tools"], false);
+    assert_eq!(probe[0]["has_tool_result"], false);
     // A task runs on ShadowCode's own loop with the saved key.
     let job = call(
         &service,
@@ -313,15 +333,24 @@ async fn an_endpoint_is_listed_added_used_and_removed() {
         fs::read_to_string(project.join("hello.txt")).unwrap(),
         "hi from my endpoint\n"
     );
-    let chats: Vec<Value> = fake
-        .requests()
-        .into_iter()
-        .filter(|r| r["path"] == "/v1/chat/completions")
-        .collect();
-    assert_eq!(chats.len(), 2, "{chats:?}");
-    assert!(chats
-        .iter()
-        .all(|r| r["auth"] == true && r["model"] == "acme-coder"));
+    let chats = fake.chats();
+    assert!(
+        chats
+            .iter()
+            .all(|r| r["method"] == "POST" && r["auth"] == true && r["model"] == "acme-coder"),
+        "{chats:?}"
+    );
+    let task = chats
+        .strip_prefix(probe.as_slice())
+        .expect("request log retains the original probe");
+    assert_eq!(
+        task.len(),
+        2,
+        "expected a tool call and its follow-up: {task:?}"
+    );
+    assert_eq!(task[0]["has_tools"], true);
+    assert_eq!(task[0]["has_tool_result"], false);
+    assert_eq!(task[1]["has_tool_result"], true);
 
     // Only the user's endpoint rows can be removed here.
     let not_endpoint = call(&service, "POST", "/api/models/remove", json!({"id":"mock"})).await;
@@ -344,6 +373,21 @@ async fn an_endpoint_is_listed_added_used_and_removed() {
     assert!(fs::read_to_string(paths.secrets_file())
         .unwrap()
         .contains(KEY_NAME));
+}
+
+#[tokio::test]
+async fn testing_an_unavailable_picker_model_reports_its_registry_error() {
+    let root = tempfile::tempdir().unwrap();
+    let (_paths, service) = setup(root.path());
+    let error = call(
+        &service,
+        "POST",
+        "/api/models/test",
+        json!({"id":"missing-catalog-entry"}),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("not registered"), "{error}");
 }
 
 #[tokio::test]

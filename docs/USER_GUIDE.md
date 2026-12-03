@@ -1,8 +1,7 @@
 # ShadowCode user guide
 
-This guide describes the 2.4.1 development workflow: open a
-project, pick a model, describe the task, watch the agent work, then review
-what changed. Installation and a feature overview are in the
+Open a project, pick a model, describe the task, watch the agent work, then
+review what changed. Installation and a feature overview are in the
 [README](../README.md).
 
 On a Mac, the interface displays Command shortcuts in place of Control for
@@ -35,6 +34,42 @@ blinking, including when the system preference changes while the view is open.
 Each project heading has its own **New task** control. Its destination is that
 project; the global New task control uses the current project. Projects with
 the same folder name show their parent path to distinguish them.
+
+## Work with project bots
+
+The **Bots** tab is available in the 2.8.0 candidate. Open a project, pick a ready model in the composer, then choose **Bots** in the top bar. Click **Create a bot** in an empty roster or **New bot** (+). Give it a name such as *Release reviewer*, then enter its **Job title** and **Standing instructions**. For example, “Review changes in this project and ask me before editing release notes.” Pick a character shape and color, or use **Upload photo** for a local PNG or JPEG. Use the preview and sliders to frame the photo before saving. You can crop, replace or remove it later.
+
+The new bot starts with the model selected at creation. Use the model picker in its conversation to change that bot’s target, including a ready local model or configured provider. Returning to a bot restores its conversation and model selection. Click **Bots** again to return to your previous project conversation and draft. The roster belongs to this project. Bots share its working files, so a file one bot changes is visible to the others.
+
+For example, enter “Send a message to Juniper: the release notes are ready.” Check Juniper’s identity and the text on the approval card. If you deny the send, Juniper receives nothing. If a small model answers in prose without calling the tool, ShadowCode asks it to make the call once. Without a receipt, the task reports an unconfirmed handoff.
+
+**Project room** in the roster opens a shared project history. Choose two to eight bots, write a note and click **Post note**. You can copy the current bot’s last completed reply into the editor, review it, and post it under your own name. A posted note does not start work. The two most recent notes addressed to a bot accompany its next task as background context. All room users in the same project can read the history, regardless of the recipients on each note. To discuss a note with one of its original recipients, expand **Follow up in a bot’s draft** in History and choose the bot. Its conversation opens with the note quoted after any existing draft. Edit the text and press **Send** when ready. If you have unsent attachments or a slash command in another bot’s composer, finish or clear that draft first. To keep a conversation between two bots, use their exchange.
+
+A bot can address a handoff to another project bot by its roster ID or exact unique name. The approval shows the saved name, recipient ID and message. When the handoff is delivered, **Open exchange** appears beside the delivery in its transcript and beside the incoming message in the recipient’s transcript. You can also use **Conversation details → Activity → Open exchange** and choose the other bot. Messages appear in delivery order with sender names and times. **Older messages** pages back through earlier deliveries. Opening the exchange does not start a model turn.
+
+Click the bot’s name in its chat header to edit its profile. The roster supports a main bot, pins, sections and hidden bots. **Find a bot** searches names, jobs and sections, including hidden profiles. Use the arrow keys to navigate matches and Enter to open one. **Hidden bots** lets you reopen a hidden profile and restore it to the roster.
+
+Give a bot project reference material in **Knowledge files**. For example, add `docs/style-guide.md` to a release editor. The bot receives eligible project-relative names in its guidance. The selected model can request the relevant contents through its available file tools. Use a local model if you want model processing to stay on this computer. If a referenced file moves, update the saved path.
+
+In a bot conversation, choose **More → Teach a task**, or open **Conversation details → Activity → Teach a task**. Name the procedure and enter its steps. When the current bot’s last completed task includes a plan, **Use steps from last completed task** copies the plan titles into the editor for review. Save up to 12 procedures. The engine supplies the saved procedures to the bot on its turns. In Activity, click a procedure name to append its steps to your existing message draft. Review it and choose Send when ready. The edit control beside a procedure lets you rename it, change its steps or remove it. Procedures previously written into **Standing instructions** remain editable there.
+
+**Share → Copy template** includes the name, avatar, job title and standing instructions. Knowledge files, saved procedures, connected apps and conversation history stay with the local bot. **Import template** opens a draft for review before creating a new bot. **Duplicate profile** creates an editable draft in the same project, including its knowledge references and saved procedures.
+
+**Conversation details → Library** lists files the bot changed and attachments associated with its work. Open a file from the list, search by name, filter for media, or star a file. The files stay in the project. **Activity → New routine** schedules a prompt in that bot’s conversation. Choose **This bot’s model** to use its current selection when the routine runs, or choose a specific target. Bot routines use the main project folder. The desktop app or a headless `shadowcode serve` must be running to dispatch them. Remove a bot’s routines before deleting the bot. [Scheduling and run history](AUTOMATIONS.md)
+
+To hear how a bot will sound, open **Voice**, choose an installed voice and select **Preview voice**. The preview speaks a fixed phrase on this computer. **Stop voice preview** stops it. Starting the microphone also stops playback, and new spoken replies wait until recording finishes.
+
+### Connect a Mac app
+
+1. In the bot’s conversation on the Mac desktop, choose **Connect apps → Choose app…**, select the application, and save the bot profile. Open the application so it has an accessible window.
+2. Use a model that runs through ShadowCode’s native tools and an editing-enabled task without a file-only scope. Ask “Inspect Calculator.” The approval card describes the window information the inspection will collect. Approving can share the window title, control labels and visible text with the selected model. A hosted model can receive that information at its provider. Choose a local model to process it on this Mac.
+3. After inspection, ask for a single action, such as “Press the Seven button in Calculator.” Review the separate approval for the named control. A changed window or control can require another inspection. Check the recorded tool result and the app itself for the outcome.
+
+To watch the result, open **Conversation details → Activity → Computer** and choose **Show** beside the app’s bundle identifier. This brings an already-running connected app forward on the Mac. When the system webview supports selecting an individual window, **Preview a window…** opens the Mac picker. The silent preview stays on this Mac. Stop it with **Stop preview**, close details, or switch to another bot or the Library.
+
+macOS may request Accessibility or Automation permission for ShadowCode. The bot can operate controls that the selected app exposes to Accessibility. Password fields are skipped. Subscription CLI routes use the provider’s own tools. Small models can misread the display even after a successful inspection. [Native bot actions and control matching](API_CONTRACT.md#bots)
+
+Bot profiles, conversation history and routines persist in the ShadowCode profile. Back up through **Settings → Your data** before trying a candidate. Back up the project separately for its working files. If an older app refuses an upgraded profile, use a backup compatible with that version. [Backup, restore and rollback](DATA.md#upgrades)
 
 ## Open a project
 

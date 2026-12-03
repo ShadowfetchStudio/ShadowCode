@@ -3833,3 +3833,92 @@ fn same_timings(stored: &Value, expected: &Value) {
         }
     }
 }
+
+#[tokio::test]
+async fn bot_handoff_requires_a_current_approved_delivery_to_the_named_peer() -> anyhow::Result<()>
+{
+    let server = support::server(|_, body| {
+        let messages = body["messages"].as_array().unwrap();
+        let task =
+            messages.iter().rev().find(|m| m["role"] == "user").unwrap()["content"].to_string();
+        let calls = if task.contains("prose only") || messages.last().unwrap()["role"] == "tool" {
+            json!([])
+        } else {
+            let peer = if task.contains("wrong peer") {
+                "Rowan"
+            } else {
+                "Juniper"
+            };
+            json!([tool(
+                "handoff",
+                "message_bot",
+                json!({"recipient":peer,"message":"Ready"})
+            )])
+        };
+        (response("I delivered it!", calls), Duration::ZERO)
+    })
+    .await;
+    let (root, engine) = setup(&server.endpoint);
+    let project = Workspace::open(&root.path().join("project"))?.path;
+    let bot = |name| -> anyhow::Result<String> {
+        let profile = serde_json::from_value(json!({"name":name,"shape":"hex","color":"Blue"}))?;
+        engine.store().save_bot(None, &project, &profile, "")
+    };
+    let sender = bot("Cedar")?;
+    let recipient = bot("Juniper")?;
+    bot("Rowan")?;
+    for (task, approve, expected) in [
+        (
+            "Send a message to Juniper: success",
+            Some(true),
+            "completed",
+        ),
+        ("Message Juniper: prose only", None, "failed"),
+        ("Please tell Juniper: denied", Some(false), "failed"),
+        (
+            "Could you send Juniper this message: wrong peer",
+            None,
+            "failed",
+        ),
+    ] {
+        let job = engine
+            .start(request(root.path(), task, Some(sender.clone())))
+            .await?;
+        if let Some(allow) = approve {
+            let hub = engine.approvals();
+            let card = tokio::time::timeout(Duration::from_secs(8), async {
+                loop {
+                    if let Some(card) = hub.list(Some(&sender)).pop() {
+                        break card;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await?;
+            assert_eq!(card.arguments["recipient"], recipient);
+            hub.decide(&card.id, &sender, allow)?;
+        }
+        let done = wait(&engine, &job.id).await;
+        assert_eq!(done.status, expected, "{}", done.summary);
+        let events = engine.store().recent_events(&sender, 500)?;
+        let visible = events
+            .iter()
+            .filter(|e| {
+                e["task_id"] == job.task_id
+                    && matches!(e["type"].as_str(), Some("model.delta" | "model.stream"))
+            })
+            .any(|e| {
+                e["payload"]["text"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("delivered"))
+            });
+        assert_eq!(visible, approve == Some(true));
+        let inbox = engine.store().recent_events(&recipient, 100)?;
+        assert_eq!(
+            inbox.iter().filter(|e| e["type"] == "bot.message").count(),
+            1
+        );
+    }
+    engine.shutdown().await?;
+    Ok(())
+}

@@ -1,4 +1,5 @@
 import {
+  Bot,
   ChevronRight,
   FolderOpen,
   GitCompareArrows,
@@ -16,6 +17,8 @@ import { shortcutHint } from "../../lib/shortcuts";
 /** Project crumb, conversation title and the Comparisons, Changes and
  * command palette buttons. */
 export function TopBar({
+  bots,
+  onBots,
   sidebar,
   onShowSidebar,
   projectPath,
@@ -34,6 +37,8 @@ export function TopBar({
   terminalVisible,
   onPanel,
 }: {
+  bots?: boolean;
+  onBots?: () => void;
   sidebar: boolean;
   onShowSidebar: () => void;
   projectPath: string;
@@ -76,10 +81,33 @@ export function TopBar({
       </button>
       <ChevronRight size={13} className="dim" aria-hidden="true" />
       {/* The page's one level-one heading: the open task (or Comparisons / Mission Control). */}
-      <h1 className="top-title" title={title}>
-        {mission ? "Mission Control" : comparing ? "Comparisons" : title}
-      </h1>
+      {(() => {
+        const heading = bots
+          ? "Bots"
+          : mission
+            ? "Mission Control"
+            : comparing
+              ? "Comparisons"
+              : title;
+        return (
+          <h1 className="top-title" title={heading}>
+            {heading}
+          </h1>
+        );
+      })()}
       <div className="top-right">
+        {onBots && (
+          <button
+            type="button"
+            className={`top-action ${bots ? "on" : ""}`}
+            aria-pressed={!!bots}
+            title="Bots"
+            onClick={onBots}
+          >
+            <Bot size={16} aria-hidden="true" />
+            <span>Bots</span>
+          </button>
+        )}
         {onPanel && (
           <nav className="workspace-tools" aria-label="Workspace tools">
             {(

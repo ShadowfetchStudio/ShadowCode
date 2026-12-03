@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { api, type Job } from "../api";
 import type { ApprovalDecision } from "../components/ApprovalCard";
 import { conversationJob } from "../lib/jobs";
@@ -71,9 +71,13 @@ export function useJobControls({
     }
   }
 
+  const pendingApprovals = useRef(new Set<string>());
+
   /** Answer an approval, then read the feed at once (the engine also wakes
-   * it when the tool resumes). */
+   * it when the tool resumes). Deduplicates concurrent clicks on the same ID. */
   async function decide(id: string, answer: ApprovalDecision) {
+    if (pendingApprovals.current.has(id)) return;
+    pendingApprovals.current.add(id);
     const approval = feed.approvals.find((a) => a.id === id);
     try {
       await api.decide(id, answer.decision, approval?.session_id, {
@@ -83,6 +87,8 @@ export function useJobControls({
       await feed.refresh();
     } catch (e) {
       toast(String(e), "err");
+    } finally {
+      pendingApprovals.current.delete(id);
     }
   }
 

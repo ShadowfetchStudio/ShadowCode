@@ -22,6 +22,7 @@ export type AutomationOptions = {
 export type AutomationMode = "code" | "plan" | "ask";
 
 export type AutomationDraft = {
+  bot_session?: string;
   name: string;
   prompt: string;
   /** A picker id; "" runs on the project's model. */
@@ -151,6 +152,7 @@ export function defaultDraft(repo: boolean): AutomationDraft {
 
 export function draftOf(a: Automation): AutomationDraft {
   return {
+    ...(a.bot_session ? { bot_session: a.bot_session } : {}),
     name: a.name,
     prompt: a.prompt,
     model: a.model,

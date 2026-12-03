@@ -1,4 +1,4 @@
-# ShadowCode architecture (2.7 series)
+# ShadowCode architecture
 
 ```text
 React window (ui/)                 shadowcode CLI / TUI / MCP clients
@@ -26,6 +26,8 @@ React window (ui/)                 shadowcode CLI / TUI / MCP clients
 One executable (`shadowcode`, crate `shadowcode-desktop` in `src-tauri/`) runs the desktop window and
 the CLI. The engine lives in the `shadowcode-core` crate (`native/core`) and
 runs in-process with the window. There is no HTTP server between them.
+
+A project bot owns a normal session. Its name, avatar, role, project-relative knowledge references and reusable procedures live in that session’s profile metadata. The service checks project membership before listing its Library. Profile edits from the desktop compare the version the user opened with current data in the write transaction. The engine checks saved file references when it prepares guidance and leaves file reads to the selected runtime’s tools. The renderer inserts a chosen procedure into the current bot’s draft. [Bot API contract](docs/API_CONTRACT.md#bots)
 
 ## Layers
 
@@ -85,6 +87,14 @@ runs in-process with the window. There is no HTTP server between them.
   OpenAI-compatible endpoints. It handles context accounting and compaction,
   tool calls through `permissions.rs`, file checkpoints, verification, web
   tools (`web.rs`) and `view_image` for vision models.
+
+## Project bots in the 2.8.0 candidate
+
+`ui/src/components/BotsWorkspace.tsx` presents the current project’s bot roster around the existing chat, picker and approval surfaces. Creating a bot passes the current workspace, profile and optional picker target to `POST /api/sessions/bots`. The service checks that the project is still selected and resolves the target. In a single SQLite transaction, `native/core/src/store/bots.rs` creates the session, stores its `bot_profile` metadata and records a supplied execution target. Later profile edits retain the session ID. The ordinary project conversation list omits these bot sessions.
+
+The engine uses the saved session target and normal job admission path. Bot guidance adds the role label and standing instructions, project peers and recent received bot messages. Photos, connected app IDs and roster preferences live in the profile. The guidance builder selects the instruction fields explicitly and leaves the photo out of model input. The Library groups file-change and attachment records by session and path. Automations bearing a `bot_session` dispatch to that existing session in the main checkout. An unpinned routine model resolves against the bot’s execution target. [Bot routes and payloads](docs/API_CONTRACT.md#bots)
+
+On macOS, the native tool registry exposes `bot_app` for an eligible bot with connected app bundle IDs. `permissions.rs` requires approval for inspection, pressing and filling. The fixed System Events adapter in `native/core/src/tools/bot_app.rs` and `bot_app.js` serializes individual actions within one engine process and checks the inspected window and control before mutation. App reads can enter the selected model’s context, including an external provider’s context for a hosted native-loop route. The engine checks completed tool receipts before accepting an action claim. Vendor CLI adapters retain their own tool implementations. [Native bot integration tests](native/core/tests/bots.rs)
 
 ## Catalog
 

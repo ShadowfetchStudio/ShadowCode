@@ -546,6 +546,59 @@ fn token() -> String {
     format!("{}{}", "ghp_", "abcdefghijklmnopqrstuvwxyz0123456789")
 }
 
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn app_inspection_card_names_visible_content_and_model_destination() {
+    for (endpoint, destination) in [
+        ("http://127.0.0.1:8080/v1", "on this computer"),
+        ("https://models.example/v1", "configured model provider"),
+    ] {
+        let mut cfg = Config::default();
+        cfg.model.provider = "openai-compatible".into();
+        cfg.model.name = "Selected model".into();
+        cfg.model.endpoint = endpoint.into();
+        let (_root, fixture) = executor(cfg);
+        fixture.events.store.set_session_meta(
+            &fixture.events.session_id,
+            "bot_profile",
+            &json!({"name":"Cedar","shape":"blob","color":"Blue","apps":["com.apple.calculator"]}).to_string(),
+        ).unwrap();
+        let tools = ToolExecutor::new(
+            fixture.workspace,
+            fixture.config,
+            fixture.approvals,
+            fixture.events,
+            fixture.cancel,
+        )
+        .unwrap();
+        let worker = tools.clone();
+        let task = tokio::spawn(async move {
+            run(
+                &worker,
+                "bot_app",
+                json!({"app":"com.apple.calculator","action":"inspect"}),
+            )
+            .await
+        });
+        let card = pending(&tools).await;
+        for disclosure in [
+            "window title",
+            "control labels",
+            "visible text",
+            "document or message contents",
+            "Selected model",
+            destination,
+        ] {
+            assert!(card.reason.contains(disclosure), "{}", card.reason);
+        }
+        tools
+            .approvals
+            .decide(&card.id, &card.session_id, false)
+            .unwrap();
+        assert!(!task.await.unwrap().success);
+    }
+}
+
 #[tokio::test]
 async fn ask_mode_asks_before_edits_and_durable_events_are_redacted() {
     let mut config = Config::default();
@@ -944,4 +997,97 @@ async fn checkpoint_restore_writes_an_event_and_a_note_for_the_next_turn() {
     assert!(events.iter().any(|e| e["type"] == "checkpoint.restored"
         && e["payload"]["paths"] == json!(["c.txt"])
         && e["task_id"] == third["task_id"]));
+}
+
+#[tokio::test]
+async fn bot_handoff_pins_exact_names_before_approval_and_fails_closed_on_invalid_peers(
+) -> anyhow::Result<()> {
+    let (root, initial) = executor(Config::default());
+    let store = initial.events.store.clone();
+    let profile =
+        |name: &str| serde_json::from_value(json!({"name":name, "shape":"hex", "color":"Violet"}));
+    store.set_session_meta(
+        &initial.events.session_id,
+        "bot_profile",
+        &json!({"name":"Cedar","shape":"hex","color":"Violet"}).to_string(),
+    )?;
+    let tools = ToolExecutor::new(
+        initial.workspace,
+        Config::default(),
+        initial.approvals,
+        initial.events,
+        CancellationToken::new(),
+    )?;
+    let project = &tools.workspace.path;
+    let target = store.save_bot(None, project, &profile("Juniper Retest")?, "")?;
+    let foreign_project = root.path().join("other-project");
+    fs::create_dir(&foreign_project)?;
+    let foreign = store.save_bot(None, &foreign_project, &profile("Juniper Retest")?, "")?;
+    let ordinary = store.create_session(project, "mock", "Ordinary")?;
+    let worker = tools.clone();
+    let task = tokio::spawn(async move {
+        run(&worker,"message_bot",json!({"recipient":"Juniper Retest","recipient_name":"Spoofed client label","message":"Cut ready"})).await
+    });
+    let approval = pending(&tools).await;
+    assert_eq!(approval.arguments["recipient"], target);
+    assert_eq!(approval.arguments["recipient_name"], "Juniper Retest");
+    assert!(approval
+        .command
+        .contains(&format!("Juniper Retest ({target})")));
+    assert!(!approval.command.contains("Spoofed"));
+    store.save_bot(Some(&target), project, &profile("Renamed")?, "")?;
+    let replacement = store.save_bot(None, project, &profile("Juniper Retest")?, "")?;
+    tools
+        .approvals
+        .decide(&approval.id, &approval.session_id, true)?;
+    let result = task.await?;
+    assert!(result.success, "{}", result.error);
+    assert_eq!(result.output["recipient"], target);
+    assert!(store.bot_guidance(&target)?.unwrap().contains("Cut ready"));
+    assert!(!store
+        .bot_guidance(&replacement)?
+        .unwrap()
+        .contains("Cut ready"));
+    store.save_bot(None, project, &profile("Juniper Retest")?, "")?;
+    // The real ID has precedence even if another bot uses it as its display name.
+    store.save_bot(None, project, &profile(&target)?, "")?;
+    let worker = tools.clone();
+    let target_id = target.clone();
+    let task = tokio::spawn(async move {
+        run(
+            &worker,
+            "message_bot",
+            json!({"recipient":target_id,"message":"Second"}),
+        )
+        .await
+    });
+    let approval = pending(&tools).await;
+    assert_eq!(approval.arguments["recipient"], target);
+    assert_eq!(approval.arguments["recipient_name"], "Renamed");
+    tools
+        .approvals
+        .decide(&approval.id, &approval.session_id, false)?;
+    assert!(!task.await?.success);
+    for recipient in [
+        "Juniper Retest",
+        "juniper retest",
+        "Missing",
+        "Cedar",
+        tools.events.session_id.as_str(),
+        &foreign,
+        ordinary["id"].as_str().unwrap(),
+    ] {
+        let result = tokio::time::timeout(
+            Duration::from_secs(3),
+            run(
+                &tools,
+                "message_bot",
+                json!({"recipient":recipient,"message":"Do not send"}),
+            ),
+        )
+        .await?;
+        assert!(!result.success, "unexpected delivery for {recipient}");
+        assert!(tools.approvals.list(None).is_empty());
+    }
+    Ok(())
 }

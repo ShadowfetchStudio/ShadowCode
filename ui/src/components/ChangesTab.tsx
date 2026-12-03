@@ -396,20 +396,23 @@ export function ChangesTab({
           type="button"
           className="mini"
           disabled={busy || applying}
-          onClick={() =>
+          onClick={() => {
+            setApplying(true);
             void api
               .gitAdd(["."])
               .then(refresh)
               .catch((e) => toast(String(e), "err"))
-          }
+              .finally(() => setApplying(false));
+          }}
         >
           Stage all
         </button>
         <button
           type="button"
           className="mini primary-mini"
-          disabled={busy || !msg.trim()}
-          onClick={() =>
+          disabled={busy || applying || !msg.trim()}
+          onClick={() => {
+            setApplying(true);
             void guard
               .commit(msg, () => {
                 setMsg("");
@@ -417,7 +420,8 @@ export function ChangesTab({
                 toast("Committed", "ok");
               })
               .catch((err) => toast(String(err), "err"))
-          }
+              .finally(() => setApplying(false));
+          }}
         >
           Commit
         </button>

@@ -4,6 +4,18 @@
 
 [Download ShadowCode for Windows, macOS and Linux](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest) · [User guide](docs/USER_GUIDE.md)
 
+## Project bots in the 2.8.0 candidate
+
+Open a project and choose **Bots** in the top bar. Give one bot the job of reviewing changes and another the job of preparing release notes. Each keeps its own conversation, instructions, avatar and model choice. Both work in the same project on your computer. Use **Find a bot** to search the roster by name, job or section. Give a bot project knowledge files, teach it a repeatable procedure or schedule a routine that reports back in its own conversation.
+
+Open **Project room** to share a short note with several bots before their next tasks. To hand work to another project bot, try “Send a message to Juniper.” Review the recipient and message on the approval card. After delivery, choose **Open exchange** to see what Juniper received.
+
+On macOS, a bot using ShadowCode’s native tools can inspect an open app you connect, press a named control or fill a text field. Each operation requires approval. Choosing a local model keeps the model processing for that turn on your machine. [Set up a project bot](docs/USER_GUIDE.md#work-with-project-bots)
+
+![ShadowCode’s bot roster, Juniper’s conversation and the Activity inspector in a disposable example project on Mac WebKit](docs/qa/shadowbot-2.8.0/current-webkit-workspace.jpg)
+
+[Project room and responsive layouts](docs/qa/shadowbot-2.8.0/current-ui.md) · [Current candidate qualification](docs/qa/shadowbot-2.8.0/current-cycle.md) · [Earlier Mac qualification](docs/qa/shadowbot-2.8.0/release-checkpoint.md)
+
 ## New in 2.7
 
 The 2.7.1 patch improves streaming privacy, installation recovery, mobile approvals and check results. [Patch details](docs/RELEASE_NOTES.md#shadowcode-271)
@@ -175,6 +187,12 @@ the `shadowcode` command into `~/.local/bin`:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh | bash
 ```
+
+Quit ShadowCode before updating. If another process changes either installation
+path during an update, the installer stops and attempts to restore the previous
+entries. A collision during restoration leaves the affected files in the
+recovery directory printed by the installer. Keep that directory until you
+have verified the app and CLI. [Installer recovery checks](docs/qa/shadowbot-2.8.0/installer-concurrency.md)
 
 Or download the `.dmg` from the release page and drag ShadowCode into
 Applications. The app is distributed on GitHub only and is not notarized by

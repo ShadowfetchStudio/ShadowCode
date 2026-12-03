@@ -6,7 +6,7 @@
 }
 ::placeholder {
   color: var(--muted);
-  opacity: 0.85;
+  opacity: 1;
 }
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -735,6 +735,14 @@ kbd {
   padding: 2px 3px 12px;
   font-size: 14px;
   line-height: 1.6;
+}
+@supports (field-sizing: content) {
+  .composer textarea {
+    field-sizing: content;
+    /* Content sizing ignores rows. Retain the two-line field and its block padding. */
+    min-height: max(54px, calc(2lh + 14px));
+    max-height: 200px;
+  }
 }
 .composer-footer {
   display: flex;

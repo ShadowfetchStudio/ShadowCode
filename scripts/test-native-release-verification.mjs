@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { measureKeyboardRoundtrip, warmupConverged } from "./fixtures/native-endurance-smoke.mjs";
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, copyFile, readFile, writeFile, rm, chmod, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -406,5 +407,35 @@ test('native CI retains auth-library triggers and runs built-project cleanup onl
   assert(position > workflow.indexOf('npm --prefix ui ci && npm --prefix ui run build'));
   assert(position > workflow.indexOf('rustup toolchain install 1.95.0'));
   assert.equal(workflow.split(command).length, 2);
-  assert.match(workflow, /cargo \+1\.95\.0 test --workspace --locked -- --skip worktrees::cleanup::tests::actual_built_project_cleanup_is_bounded_and_completes\n/);
+  assert.match(workflow, /cargo \+1\.95\.0 test --workspace --locked --no-fail-fast -- --skip worktrees::cleanup::tests::actual_built_project_cleanup_is_bounded_and_completes\n/);
+});
+
+test('native warm-up distinguishes a returning worker from thread pool growth', () => {
+  const sample = (workers, start = '11') => ({ processes: [{ pid: 123, start,
+    threadIdentities: Array.from({ length: workers }, () => ({ name: 'worker' })) }] });
+  const converges = counts => warmupConverged(counts.map(n => sample(n)), 3);
+  assert.equal(converges([2, 1, 1, 2]), true);
+  assert.equal(converges([1, 1, 1, 2]), false);
+  assert.equal(converges([1, 2, 3, 4]), false);
+  assert.equal(converges([3, 1, 1, 3]), false);
+  assert.equal(warmupConverged([sample(2, 'old'), sample(1), sample(1), sample(2)], 3), false);
+});
+
+test('native keyboard timing includes the entire input operation and only returns numeric timings', async () => {
+  let clock = 10;
+  let fills = 0;
+  const phases = { visibility: 1, locateForClick: 2, click: 3, clear: 4, locateForKeys: 5, sendKeys: 6, readback: 7 };
+  const fill = async (selector, value, recordPhase) => {
+    fills++;
+    assert.equal(selector, 'textarea');
+    assert.equal(value, 'preserve this exact input');
+    for (const [name, milliseconds] of Object.entries(phases)) {
+      clock += milliseconds;
+      recordPhase(name);
+    }
+    clock += 8; // Returning the WebDriver response still counts toward the total.
+  };
+  const observed = await measureKeyboardRoundtrip(fill, 'textarea', 'preserve this exact input', () => clock);
+  assert.equal(fills, 1);
+  assert.deepEqual(observed, { keyboardRoundtripMs: 36, keyboardPhasesMs: phases });
 });

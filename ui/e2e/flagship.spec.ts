@@ -84,6 +84,35 @@ test("workspace tools open the real panels and split width survives closing and 
   ).toHaveAttribute("aria-pressed", "true");
 });
 
+test("theme changes switch the model and permission labels with their fills", async ({
+  page,
+}) => {
+  const controls = page.getByRole("button", {
+    name: /^(Model for this task:|Permissions:)/,
+  });
+  await expect(controls).toHaveCount(2);
+  const textTransitions = await controls.evaluateAll((buttons) => {
+    document.documentElement.dataset.theme = "light";
+    for (const button of buttons)
+      for (const animation of button.getAnimations()) animation.finish();
+    document.documentElement.dataset.theme = "dark";
+    // Observe the transition itself before a fast renderer can finish it.
+    return buttons.flatMap((button) =>
+      button
+        .getAnimations()
+        .filter(
+          (animation) =>
+            animation instanceof CSSTransition &&
+            ["color", "background-color"].includes(
+              animation.transitionProperty,
+            ),
+        )
+        .map(() => button.getAttribute("aria-label")),
+    );
+  });
+  expect(textTransitions).toEqual([]);
+});
+
 test("workspace stays readable, accessible and within the window in both themes", async ({
   page,
 }) => {

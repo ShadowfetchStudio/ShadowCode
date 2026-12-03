@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { api } from "../api";
 import { checkAttachment, toBase64, type Attachment } from "../lib/attachments";
 import type { ToastKind } from "./useToasts";
@@ -7,11 +7,15 @@ import type { ToastKind } from "./useToasts";
  * files must be text (no NUL bytes). */
 export function useAttachments({
   locked,
+  selection,
+  botSession,
   vision,
   modelName,
   toast,
 }: {
   locked: boolean;
+  selection: RefObject<number>;
+  botSession?: string;
   vision: boolean;
   modelName?: string;
   toast: (text: string, kind?: ToastKind) => void;
@@ -20,6 +24,7 @@ export function useAttachments({
 
   async function attach(files: File[]) {
     if (locked) return;
+    const ticket = selection.current;
     let images = attachments.filter((a) => a.kind === "image").length;
     for (const file of files) {
       const check = checkAttachment(file, { vision, images, modelName });
@@ -30,7 +35,10 @@ export function useAttachments({
       try {
         if (check.kind === "image") {
           images += 1;
-          const saved = await api.attachImage(file.name, await toBase64(file));
+          const encoded = await toBase64(file);
+          if (ticket !== selection.current) return;
+          const saved = await api.attachImage(file.name, encoded, botSession);
+          if (ticket !== selection.current) return;
           const preview = URL.createObjectURL(file);
           setAttachments((prev) =>
             prev.some((a) => a.path === saved.path)
@@ -41,19 +49,33 @@ export function useAttachments({
                 ],
           );
         } else {
-          const text = await file.text();
-          if (text.includes("\0")) {
-            toast(`${file.name}: attach a text, source, or image file.`, "err");
+          const bytes = await file.arrayBuffer();
+          if (ticket !== selection.current) return;
+          let text: string;
+          try {
+            text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          } catch {
+            toast(`${file.name}: choose a UTF-8 text file.`, "err");
             continue;
           }
-          const saved = await api.attach(file.name, text);
+          const saved = await api.attach(file.name, text, botSession);
+          if (ticket !== selection.current) return;
           setAttachments((prev) =>
             prev.some((a) => a.path === saved.path)
               ? prev
-              : [...prev, { path: saved.path, name: file.name, kind: "text" }],
+              : [
+                  ...prev,
+                  {
+                    path: saved.path,
+                    name: file.name,
+                    kind: "text",
+                    excerpt: saved.excerpt,
+                  },
+                ],
           );
         }
       } catch (e) {
+        if (ticket !== selection.current) return;
         toast(String(e), "err");
       }
     }

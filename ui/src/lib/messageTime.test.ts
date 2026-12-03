@@ -59,6 +59,8 @@ describe("message times", () => {
   it("never makes up a time", () => {
     expect(messageTime(0, now)).toBeNull();
     expect(messageTime(Number.NaN, now)).toBeNull();
+    expect(messageTime(Number.MAX_VALUE, now)).toBeNull();
+    expect(eventTime(100_000_000 * 86_400)).toBe(100_000_000 * 86_400);
     expect(eventTime(undefined)).toBeUndefined();
     expect(eventTime("1790000000")).toBeUndefined();
     expect(eventTime(-5)).toBeUndefined();

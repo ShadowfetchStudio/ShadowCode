@@ -177,6 +177,10 @@ function objectFields(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
+function toolOutputText(value: unknown): string {
+  return typeof value === "string" && value.trim() !== "null" ? value : "";
+}
+
 /** A prompt bubble. A follow-up written after a plan limit is labelled as
  * such: "manual" when it answers an open "Continue on …" card (which it
  * closes), otherwise "auto" (the engine started it). The bubble keeps the
@@ -396,6 +400,34 @@ export function applyEvent(state: Transcript, event: EventRow): Transcript {
       Number(p.used_estimated_tokens || 0) < 0.75 * Number(p.limit || Infinity);
     if (!quietBudget)
       items = [...items, { kind: "note", taskId, text: detail }];
+  }
+  if (event.type === "bot.message") {
+    items = [
+      ...items,
+      {
+        kind: "note",
+        text: `Message from ${p.sender}: ${p.message}`,
+        taskId,
+        exchangePeer: typeof p.from === "string" ? p.from : undefined,
+      },
+    ];
+  }
+  if (
+    event.type === "tool.completed" &&
+    p.tool === "message_bot" &&
+    p.success === true
+  ) {
+    const receipt = objectFields(p.output);
+    if (receipt?.delivered === true && typeof receipt.recipient === "string")
+      items = [
+        ...items,
+        {
+          kind: "note",
+          text: "Handoff delivered.",
+          exchangePeer: receipt.recipient,
+          taskId,
+        },
+      ];
   }
   if (event.type === "agent.warning") {
     items = [
@@ -1060,21 +1092,24 @@ export function applyEvent(state: Transcript, event: EventRow): Transcript {
     const tool = String(p.tool);
     const vendorOutput = cursorCommandOutput(tool, p.output);
     const success = Boolean(p.success) && !vendorOutput?.failed;
+    const error = typeof p.error === "string" ? p.error : "";
+    const failure = success ? "" : error;
+    const preview = toolOutputText(p.output_preview);
+    const output =
+      vendorOutput?.fullOutput ||
+      toolOutputText(p.output_full) ||
+      (p.output != null ? JSON.stringify(p.output, null, 2) : "") ||
+      preview;
     const previous = index >= 0 ? items[index] : undefined;
     const card: ChatItem = {
       kind: "tool",
       originEventId: event.id,
       tool,
-      text: vendorOutput?.text || String(p.output_preview || p.error || ""),
+      text: failure || vendorOutput?.text || preview || error,
       fullOutput:
-        vendorOutput?.fullOutput ||
-        String(
-          p.output_full ||
-            (p.output ? JSON.stringify(p.output, null, 2) : "") ||
-            p.output_preview ||
-            p.error ||
-            "",
-        ),
+        failure && output && failure !== output
+          ? `${failure}\n\n${output}`
+          : output || error,
       live: false,
       ok: success,
       collapsed: previous?.kind === "tool" ? previous.collapsed : true,

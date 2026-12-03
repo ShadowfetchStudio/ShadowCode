@@ -47,6 +47,11 @@ export type SlashCommand = {
   arg_spec: string;
 };
 
+function fitPromptHeight(field: HTMLTextAreaElement) {
+  field.style.height = "auto";
+  field.style.height = `${Math.min(field.scrollHeight, 200)}px`;
+}
+
 /** Message field, attachments, the model picker and Send/Stop. Everything that
  * decides whether a message may be sent is computed by the caller. */
 export function Composer({
@@ -202,13 +207,32 @@ export function Composer({
   };
   const trackCaret = (el: HTMLTextAreaElement) =>
     setCaret(el.selectionStart ?? el.value.length);
+  const [nativeFieldSizing] = useState(
+    () => globalThis.CSS?.supports?.("field-sizing", "content") === true,
+  );
   useEffect(() => {
-    const el = promptRef.current;
-    if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-    }
-  }, [task, promptRef]);
+    const field = promptRef.current;
+    if (!nativeFieldSizing && field) fitPromptHeight(field);
+  }, [nativeFieldSizing, promptRef, task]);
+  useEffect(() => {
+    const field = promptRef.current;
+    if (
+      nativeFieldSizing ||
+      !field?.form ||
+      typeof ResizeObserver === "undefined"
+    )
+      return;
+    let lastWidth: number | undefined;
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width !== lastWidth) {
+        lastWidth = width;
+        fitPromptHeight(field);
+      }
+    });
+    observer.observe(field.form);
+    return () => observer.disconnect();
+  }, [nativeFieldSizing, promptRef]);
   useEffect(() => {
     if (!task.startsWith("/")) setSlashOpen(false);
   }, [task]);
@@ -221,7 +245,10 @@ export function Composer({
           setDragging(true);
         }
       }}
-      onDragLeave={() => setDragging(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false);
+      }}
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);

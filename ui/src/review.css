@@ -480,6 +480,8 @@
   color: var(--muted);
   background: var(--surface-2, var(--surface));
 }
+.risk-tag.risk-shares_content,
+.risk-tag.risk-controls_app,
 .risk-tag.risk-network,
 .risk-tag.risk-outside,
 .undo-tag.undo-partly {

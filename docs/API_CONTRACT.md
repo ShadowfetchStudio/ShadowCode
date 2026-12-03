@@ -429,7 +429,7 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/guardian/run` | stable | allowed | [Settings and health](#settings-and-health) |
 | `GET` | `/api/health` | stable | allowed | [Settings and health](#settings-and-health) |
 | `GET` | `/api/hooks` | stable | allowed | [Extensions](#extensions) |
-| `POST` | `/api/hooks/activation` | stable | allowed | [Extensions](#extensions) |
+| `POST` | `/api/hooks/activation` | stable | refused | [Extensions](#extensions) |
 | `GET` | `/api/issues` | stable | allowed | [Git and forge](#git-and-forge) |
 | `GET` | `/api/issues/{number}` | stable | allowed | [Git and forge](#git-and-forge) |
 | `GET` | `/api/jobs` | stable | allowed | [Jobs and approvals](#jobs-and-approvals) |
@@ -460,22 +460,22 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/local-models/unload` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/logs` | stable | refused | [Settings and health](#settings-and-health) |
 | `POST` | `/api/logs/folder` | stable | refused | [Settings and health](#settings-and-health) |
-| `POST` | `/api/mcp/activation` | stable | allowed | [Extensions](#extensions) |
+| `POST` | `/api/mcp/activation` | stable | refused | [Extensions](#extensions) |
 | `GET` | `/api/mcp/servers` | stable | allowed | [Extensions](#extensions) |
-| `POST` | `/api/mcp/servers` | stable | allowed | [Extensions](#extensions) |
-| `POST` | `/api/mcp/servers/delete` | stable | allowed | [Extensions](#extensions) |
+| `POST` | `/api/mcp/servers` | stable | refused | [Extensions](#extensions) |
+| `POST` | `/api/mcp/servers/delete` | stable | refused | [Extensions](#extensions) |
 | `POST` | `/api/memory` | stable | allowed | [Slash commands and memory](#slash-commands-and-memory) |
 | `GET` | `/api/models` | stable | allowed | [Accounts and models](#accounts-and-models) |
-| `POST` | `/api/models/endpoints` | stable | allowed | [Accounts and models](#accounts-and-models) |
+| `POST` | `/api/models/endpoints` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/models/outcomes` | experimental | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/models/register` | stable | allowed | [Accounts and models](#accounts-and-models) |
-| `POST` | `/api/models/remove` | stable | allowed | [Accounts and models](#accounts-and-models) |
+| `POST` | `/api/models/remove` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/models/select` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/models/test` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/onboarding` | stable | allowed | [Settings and health](#settings-and-health) |
-| `POST` | `/api/onboarding` | stable | allowed | [Settings and health](#settings-and-health) |
+| `POST` | `/api/onboarding` | stable | refused | [Settings and health](#settings-and-health) |
 | `GET` | `/api/openrouter` | stable | allowed | [Accounts and models](#accounts-and-models) |
-| `POST` | `/api/openrouter/key` | stable | allowed | [Accounts and models](#accounts-and-models) |
+| `POST` | `/api/openrouter/key` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/openrouter/refresh` | stable | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/owned-jobs` | stable | local-only | [Local control socket](#local-control-socket) |
 | `GET` | `/api/parallel` | stable | allowed | [Worktrees](#worktrees) |
@@ -492,7 +492,7 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `GET` | `/api/preview/servers` | stable | refused | [Preview](#preview) |
 | `GET` | `/api/projects` | stable | allowed | [Conversations](#conversations) |
 | `POST` | `/api/projects` | stable | allowed | [Conversations](#conversations) |
-| `POST` | `/api/projects/trust` | stable | allowed | [Conversations](#conversations) |
+| `POST` | `/api/projects/trust` | stable | refused | [Conversations](#conversations) |
 | `GET` | `/api/providers` | experimental | allowed | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/providers/detect` | experimental | allowed | [Accounts and models](#accounts-and-models) |
 | `POST` | `/api/providers/models` | stable | allowed | [Accounts and models](#accounts-and-models) |
@@ -543,6 +543,13 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/secrets/move` | stable | refused | [Accounts and models](#accounts-and-models) |
 | `GET` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
 | `POST` | `/api/sessions` | stable | allowed | [Conversations](#conversations) |
+| `GET` | `/api/sessions/bot-room` | experimental | allowed | [Bots](#bots) |
+| `POST` | `/api/sessions/bot-room` | experimental | allowed | [Bots](#bots) |
+| `GET` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
+| `POST` | `/api/sessions/bots` | experimental | allowed | [Bots](#bots) |
+| `GET` | `/api/sessions/{id}/bot-exchange` | experimental | allowed | [Bots](#bots) |
+| `GET` | `/api/sessions/{id}/bot-files` | experimental | allowed | [Bots](#bots) |
+| `POST` | `/api/sessions/{id}/bot-profile` | experimental | allowed | [Bots](#bots) |
 | `DELETE` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
 | `GET` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
 | `PATCH` | `/api/sessions/{id}` | stable | allowed | [Conversations](#conversations) |
@@ -633,6 +640,31 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 | `POST` | `/api/worktrees/review-repair` | stable | allowed | [Worktrees](#worktrees) |
 | `POST` | `/api/worktrees/review-return` | stable | allowed | [Worktrees](#worktrees) |
 <!-- api-routes:end -->
+
+## Bots
+
+A project bot owns one session on the host. Creating a bot accepts `workspace`, `profile` and the optional picker ID `target_id`. The profile contains its name, avatar shape and color, optional local photo, label, instructions and roster preferences. The desktop picker accepts PNG or JPEG and stores a centered 160 × 160 JPEG thumbnail in the optional `avatar_image` field. Templates include the thumbnail, and model instructions omit it. A successful create or edit returns the session ID and updated roster. Activating that session uses the existing conversation, model and approval APIs. A routine with `bot_session` uses that conversation and the main checkout. Its default model follows the bot’s selected target.
+
+On a profile edit, clients can send `expected_profile` alongside `profile`. Supply the original profile from the roster. If another view has changed it, the service rejects the edit before committing any changes. Fetch the roster and reapply the edit to the current version. Older clients can continue to omit this field.
+
+* Search candidate knowledge files with `GET /api/workspace/mentions?purpose=bot-knowledge&q=guide&limit=8`. The service uses the selected project’s fuzzy filename index, excludes directories, symbolic links and recognized secret names, and returns relative paths. The result carries `truncated: true` when the index reaches its entry limit.
+* `profile.knowledge_files` holds up to 16 distinct project-relative file paths (2,048 UTF-8 bytes combined). New references must name a readable regular project file. The service checks availability and sensitive-file rules when preparing a turn. It sends available path names as guidance. Reading a document uses the selected model route's tools and permissions. References survive a rename or missing file so you can repair them in the profile.
+* `profile.procedures` holds up to 12 objects with a `name` and `steps`. Trimmed names contain 1–80 characters and are unique ignoring case. Trimmed steps contain 1–2,000 UTF-8 bytes per procedure, up to 8,000 bytes combined. Saved procedures accompany the owning bot's model turns. Both fields default to empty lists for existing profiles. Shared templates contain the fields described above and exclude both lists.
+* `GET /api/sessions/{id}/bot-files` returns file history only for a bot belonging to the selected project.
+
+Each project has one local room. `GET /api/sessions/bot-room?workspace=…` returns `{messages, has_older}` in chronological order, newest 40 by default. Supply `before` with the earliest returned message ID and `limit` from 1–100 for earlier pages. POST the current `workspace`, a UUID `request_id`, two to eight distinct bot session IDs in `recipient_ids`, and a `message` of 1–2,000 UTF-8 bytes after trimming. The response contains `{message: {id, ts, sender: "user", message, recipients: [{id, name}]}}`. Reusing a request ID with the same text and recipients returns the original receipt. Recipient names are captured at posting. The room stays with the project's local database and is included in its backups. Posting starts no jobs. Only the explicitly addressed bots receive the latest two room notes as untrusted background text on a later turn. Those notes go to that turn's selected model or provider.
+
+For an explicit named handoff recognized by the native engine, a successful `message_bot` call returns `delivered: true` and the recipient’s session ID after the recipient event commits. The engine checks that ID against the peer selected for the current task before showing the model’s confirmation. A historical receipt cannot satisfy a new send.
+
+A bot exchange reads persisted `bot.message` events delivered between two distinct bots in the current project. `GET /api/sessions/{id}/bot-exchange?peer={peerId}` returns `{messages, has_older}`. Each row contains its event ID, timestamp, historical sender name, sender ID and message. A page returns the most recent 40 matching messages in delivery order. Pass `before` with the first event ID to read the previous page. The optional `limit` is bounded to 1–100.
+
+On macOS, `profile.apps` lists the bundle IDs connected to that bot. With the app open, ask the bot to inspect it. Each approved inspection can return the window title and controls, including their paths, roles, labels and available identifiers. A bot can request a press or a text-field fill through the same approval flow. The native `tool.completed` event records whether the operation succeeded.
+
+After inspecting Calculator, you can ask “Press the Seven button in Calculator.” The selected model gets the first attempt. If it supplies no tool call after a retry, an interactive native code turn can resolve one exact control name or identifier from that bot’s last approved inspection within ten minutes. A new action still needs approval. If two controls match, choose a unique identifier.
+
+For a precise action, send `call bot_app` followed by one JSON object as the entire chat message. Copy the app, window, path, role, label and any identifier from the latest successful inspection. Set `action` to `press`, or use `fill` and supply `text` for an editable field. Inspect again after an action to obtain the current controls.
+
+Locally rebuilt, ad-hoc-signed copies have a different code signature when the executable changes. If the installed copy reports macOS error `-25211` while the permission switch shows on, quit ShadowCode, remove its old entry from System Settings → Privacy & Security → Device Control and Data Access (Accessibility on earlier versions), add the installed `/Applications/ShadowCode.app`, and reopen it.
 
 ## Conversations
 
@@ -786,6 +818,7 @@ in-band consent refusal ([Errors](#errors)). Body:
 | `purpose` | string? | `planner`/`plan`/`planning`/`researcher`/`architecture` → Plan (read-only); `reviewer`/`review` → Ask (read-only review); anything else → Code |
 | `queue` | bool? | queue behind the project's active job; without it a busy project refuses ("This workspace has an active task. Queue a follow-up or stop the current task first.") |
 | `images` | string[]? | attachment paths from `POST /api/workspace/attach-image`; at most 4. Refused before a job exists for a local row without vision. |
+| `attachment_context` | string? | Labeled text excerpts from completed uploads. The engine includes up to 24,576 bytes in the model's task. |
 | `web` | bool? | offer `web_fetch`/`web_search` (native loop, `network.mode: online` only); echoed as `Job.web` |
 | `handoff_consent` | bool? | the user agreed to hand the conversation to a cloud route (below) |
 | `effort` | string? | `low`/`medium`/`high`; `""`/`"default"` keeps the model's own; anything else is refused |
@@ -897,7 +930,7 @@ in-band consent refusal ([Errors](#errors)). Body:
 Approval = {id, session_id, task_id, tool, arguments, command, reason, pending,
             created_at, expires_at, preview: Preview|null, grant: string, note: boolean,
             assessment: Assessment|null, always: string}
-Assessment = {risk: "read_only"|"changes_files"|"network"|"outside"|"destructive"|"remote_code"|"admin",
+Assessment = {risk: "read_only"|"changes_files"|"shares_content"|"controls_app"|"network"|"outside"|"destructive"|"remote_code"|"admin",
               risk_label, explanation, undo: "nothing"|"yes"|"partly"|"no", undo_label,
               notes: string[], read: boolean, checks: [{title, level?: "info"|"warn"|"danger", items: string[]}]}
 Preview = {kind: "files", files: [{path, status: "added"|"modified"|"deleted", diff, added, removed, truncated, binary}]}
@@ -1661,7 +1694,7 @@ Compare = {id, workspace, task, mode, web, created_at, finished_at: number|null,
 ```
 
 - `POST /api/compare {task, models: [2–3 distinct picker ids], workspace?, mode?:
-  "code"|"plan"|"ask", web?}` → `Compare`. The project must be a trusted Git
+  "code"|"plan"|"ask", web?, attachment_context?}` → `Compare`. The project must be a trusted Git
   repository root with a first commit and no unresolved merge conflicts;
   every lane starts from HEAD plus uncommitted, non-ignored work (a "ShadowCode
   compare base" commit reachable only from lane branches); the checkout and
@@ -2526,13 +2559,25 @@ All routes act on the selected project.
   turn is the project's only unfinished task and runs between its
   checkpoints; the answer then has `during_turn: true` and the save is noted
   for that turn (`native_meta` `turn_edits:<task_id>`), so a rewind keeps it.
-- `GET /api/workspace/instructions` → `{exists, content, path:
-  ".shadow/instructions.md"}`; `PUT … {content}` → `{ok: true}`.
+- `GET /api/workspace/instructions` → `{exists, content, path, workspace, hash}`.
+  The path is `.shadow/instructions.md`. The response includes the selected project's
+  canonical directory and the SHA-256 of the bytes read, or `"missing"` when absent.
+  A native directory name that JSON cannot represent uses an opaque workspace
+  identifier. Return it verbatim on save.
+- `PUT /api/workspace/instructions {content, workspace, expected_hash}` →
+  `{ok: true, workspace, hash}`. Send both values from the last read. A changed
+  project or file rejects the save. The response supplies the new revision for
+  subsequent edits. A legacy request containing only `content` saves against the
+  currently selected project without a revision check. Content must be a string.
+  The explicit empty string clears the instructions.
 - `GET /api/workspace/skills` → `{skills, issues}`; `PUT … {name, content,
   expected_hash?}` → `{ok: true}`: writes `.shadow/skills/<name>.md`
   (`name` 1–80 of `[A-Za-z0-9_-]`; content must parse as a skill).
 - `POST /api/workspace/attach {filename, text}` → `{path:
-  ".shadow/attachments/<id>-<name>", kind: "text"}` (name at most 200 bytes).
+  ".shadow/attachments/<id>-<name>", kind: "text", excerpt}` (name at most
+  200 bytes, UTF-8 text up to 1 MB). The model excerpt contains up to 8,000
+  bytes of redacted text and a truncation notice when needed. Credential files
+  return a notice in the excerpt.
 - `POST /api/workspace/attach-image {filename, data_base64}` → `{path, mime,
   bytes, kind: "image"}`: PNG, JPEG or WebP up to 4 MB. Both attach routes
   work in read-only projects; trust is required.
@@ -3042,6 +3087,14 @@ Remote policy (`remote::policy::check`), besides each route's Remote column:
 - `/api/remote*`, `/api/views`, `/api/runtime`, `/api/owned-jobs` and the
   editor-draft routes: 403 "Remote access is managed in Settings › Remote
   access on the computer running ShadowCode."
+- Grant project trust, complete onboarding, configure hooks or MCP, and add or
+  remove model endpoints on the host. A paired client can open an already
+  trusted project. It can register, select or test a saved model by ID.
+  Custom model definitions and writing the OpenRouter key require the host.
+- Paired `PUT /api/config` requests can write `ui`, `routing`, `spending`,
+  `limits`, `logging` and `updates` in `values`. Setting credentials,
+  changing language-server commands through `/api/code-intel/config`, and
+  connecting Mac apps through a bot profile require the host.
 - Paths longer than 4096 bytes or with `%`, `\`, NUL, empty, `.` or `..`
   segments: 403 "Invalid application command path".
 - Any request whose `?path=` names a secret file (`.env`, `secrets.env`,

@@ -104,8 +104,11 @@ if [[ "$WINDOWS" == "1" ]]; then
 elif command -v ninja >/dev/null 2>&1; then
   GENERATOR=(-G Ninja)
 fi
-CPUS="$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
-JOBS="${SHADOWCODE_BUILD_JOBS:-$(( CPUS > 2 ? CPUS - 2 : 1 ))}"
+JOBS="${SHADOWCODE_BUILD_JOBS:-}"
+if [[ -z "$JOBS" ]]; then
+  CPUS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)"
+  JOBS="$(( CPUS > 2 ? CPUS - 2 : 1 ))"
+fi
 
 mkdir -p "$(dirname "$SRC")" "$OUT_REPO/bin"
 if [[ ! -d "$SRC/.git" ]]; then
@@ -324,12 +327,37 @@ BIN_DIR="$BUILD_DIR/bin"
 [[ -x "$BIN_DIR/llama-server$EXE" && -x "$BIN_DIR/llama-cli$EXE" ]] || { echo "llama.cpp build did not produce llama-cli/llama-server" >&2; exit 1; }
 BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-install_runtime() {
-  local dest="$1"
-  rm -rf "$dest.new"
-  mkdir -p "$dest.new"
-  install -m 755 "$BIN_DIR/llama-cli$EXE" "$dest.new/llama-cli$EXE"
-  install -m 755 "$BIN_DIR/llama-server$EXE" "$dest.new/llama-server$EXE"
+install_runtime() (
+  local dest="$1" stage="" next="" switching=0 committed=0 lock="$1.install-lock"
+  mkdir -p "$(dirname "$dest")"
+  mkdir "$lock" || { echo "The runtime installation is already locked: $lock" >&2; exit 1; }
+  cleanup_runtime() {
+    if [[ -n "$stage" ]]; then
+      if [[ "$switching" == 1 && "$committed" == 0 && ! -e "$next" && -d "$dest" ]]; then
+        mv "$dest" "$next" || echo "Could not withdraw the incomplete runtime switch at $dest" >&2
+      fi
+      if [[ -e "$stage/previous" && ! -e "$dest" && ! -L "$dest" ]]; then
+        mv "$stage/previous" "$dest" || echo "Could not restore the previous runtime at $dest" >&2
+      fi
+      if [[ -e "$stage/previous" || -L "$stage/previous" ]]; then
+        echo "Previous runtime retained at $stage/previous" >&2
+      else
+        rm -rf "$stage"
+      fi
+    fi
+    rmdir "$lock"
+  }
+  trap cleanup_runtime EXIT
+  trap 'exit 1' HUP INT TERM
+  if [[ -L "$dest" || ( -e "$dest" && ! -d "$dest" ) ]]; then
+    echo "Runtime destination must be a directory: $dest" >&2
+    exit 1
+  fi
+  stage="$(mktemp -d "$(dirname "$dest")/.llama-runtime.XXXXXXXX")"
+  next="$stage/new"
+  mkdir "$next"
+  install -m 755 "$BIN_DIR/llama-cli$EXE" "$next/llama-cli$EXE"
+  install -m 755 "$BIN_DIR/llama-server$EXE" "$next/llama-server$EXE"
   # Core libraries, the two tool implementations, and every loadable backend
   # module (libggml-cpu-*.so, libggml-vulkan.so). Other tool libraries from
   # the build tree (bench, quantize, perplexity, ...) are not shipped.
@@ -342,40 +370,39 @@ install_runtime() {
     -o -name 'libggml*.dylib' -o -name 'libmtmd*.dylib' -o -name '*.metallib' \
     -o -name 'llama.dll' -o -name 'llama-common.dll' -o -name 'llama-server-impl.dll' \
     -o -name 'llama-cli-impl.dll' -o -name 'ggml*.dll' -o -name 'mtmd*.dll' \) \
-    -exec cp -a {} "$dest.new/" \;
+    -exec sh -c 'out=$1; shift; cp -a "$@" "$out/"' sh "$next" {} +
   # Model architectures the pinned runtime can load, from its own source, so
   # the catalog can say "unsupported architecture" instead of guessing.
   sed -n '/LLM_ARCH_NAMES/,/^};/p' "$SRC/src/llama-arch.cpp" \
     | grep -oE '\{ *LLM_ARCH_[A-Z0-9_]+ *, *"[^"]+"' | sed -E 's/.*"([^"]+)"/\1/' \
-    | grep -v '^(unknown)$' | sort -u > "$dest.new/architectures.txt"
-  if command -v patchelf >/dev/null 2>&1; then
+    | grep -v '^(unknown)$' | sort -u > "$next/architectures.txt"
+  if [[ "$DARWIN" == "0" && "$WINDOWS" == "0" ]] && command -v patchelf >/dev/null 2>&1; then
     for bin in llama-cli llama-server; do
-      patchelf --set-rpath '$ORIGIN' "$dest.new/$bin"
+      patchelf --set-rpath '$ORIGIN' "$next/$bin"
     done
-    for lib in "$dest.new"/lib*.so*; do
+    for lib in "$next"/lib*.so*; do
       [[ -f "$lib" && ! -L "$lib" ]] || continue
       patchelf --set-rpath '$ORIGIN' "$lib"
     done
   fi
-  write_notices "$dest.new"
-  write_commit "$dest.new/COMMIT"
-  # Replace atomically so a running app never sees a half-copied runtime.
-  if [[ -d "$dest" ]]; then
-    rm -rf "$dest.old"
-    mv "$dest" "$dest.old"
+  write_notices "$next"
+  write_commit "$next/COMMIT"
+  if [[ "$DARWIN" == "1" && ( ! -f "$next/default.metallib" || ! -s "$next/default.metallib" ) ]]; then
+    echo "Metal shader library missing from the staged runtime: default.metallib" >&2
+    exit 1
   fi
-  mv "$dest.new" "$dest"
-  rm -rf "$dest.old"
-}
+  "$next/llama-server$EXE" --version
+  # Only switch directories once the copied runtime loads successfully.
+  switching=1
+  if [[ -d "$dest" ]]; then mv "$dest" "$stage/previous"; fi
+  mv "$next" "$dest"
+  committed=1
+  rm -rf "$stage/previous"
+)
 install_runtime "$OUT_REPO/bin"
-if [[ "$DARWIN" == "1" && ! -f "$OUT_REPO/bin/default.metallib" ]]; then
-  echo "Metal shader library missing after the runtime build: $OUT_REPO/bin/default.metallib" >&2
-  exit 1
-fi
 if [[ "$USER_INSTALL" == "1" ]]; then
   install_runtime "$OUT_USER"
 fi
-"$OUT_REPO/bin/llama-server$EXE" --version
 if [[ "$DARWIN" == "1" ]]; then
   "$OUT_REPO/bin/llama-server$EXE" --list-devices || true
 fi

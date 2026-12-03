@@ -173,6 +173,7 @@ export function installFakeSettings() {
     suggestions: [],
   };
   let instructions = "Use TypeScript strict mode.\n";
+  let instructionRevision = 1;
   function route(method: string, path: string, body: any): unknown {
     if (path === "/api/code-intel/status" && method === "GET") return codeIntel;
     if (path === "/api/mcp/servers" && method === "GET") return mcp;
@@ -180,11 +181,27 @@ export function installFakeSettings() {
     if (path === "/api/hooks" && method === "GET") return hooks;
     if (path === "/api/doctor" && method === "GET") return doctor;
     if (path === "/api/workspace/instructions" && method === "GET")
-      return { content: instructions, exists: true };
+      return {
+        content: instructions,
+        exists: true,
+        workspace,
+        hash: String(instructionRevision),
+        path: ".shadow/instructions.md",
+      };
     if (path === "/api/workspace/instructions" && method === "PUT") {
+      if (body.workspace !== undefined && body.workspace !== workspace)
+        throw new Error("Project changed");
+      if (
+        body.expected_hash !== undefined &&
+        body.expected_hash !== String(instructionRevision)
+      )
+        throw new Error("Project instructions changed");
       instructions = String(body?.content ?? "");
-      return { ok: true };
+      instructionRevision++;
+      return { ok: true, hash: String(instructionRevision), workspace };
     }
+    if (path === "/api/workspace/skills" && method === "GET")
+      return { skills: [], issues: [] };
     return undefined;
   }
   const bridge = {

@@ -20,6 +20,9 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 mod backend;
+mod bot_window;
+#[cfg(target_os = "macos")]
+mod mac_webview_store;
 mod notices;
 mod web_ui;
 mod window_size;
@@ -143,6 +146,44 @@ async fn pick_path(
 }
 
 #[tauri::command]
+async fn pick_bot_app(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Err("Mac app selection is available on macOS".into())
+    }
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_directory("/Applications")
+            .set_title("Choose an app for this bot")
+            .add_filter("Mac applications", &["app"]);
+        if let Some(window) = app.get_webview_window("main") {
+            picker = picker.set_parent(&window);
+        }
+        let Some(file) = picker.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let bundle = file.into_path().map_err(|e| e.to_string())?;
+        let result = std::process::Command::new("/usr/bin/plutil")
+            .args(["-extract", "CFBundleIdentifier", "raw", "-o", "-", "--"])
+            .arg(bundle.join("Contents/Info.plist"))
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !result.status.success() {
+            return Err("Choose a macOS application bundle".into());
+        }
+        Ok(Some(
+            String::from_utf8_lossy(&result.stdout).trim().to_owned(),
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn export_session(
     app: tauri::AppHandle,
     service: tauri::State<'_, Backend>,
@@ -182,7 +223,7 @@ async fn export_session(
         };
         let path = file.into_path().map_err(|e| e.to_string())?;
         let content = export["content"].as_str().ok_or("Export content missing")?;
-        paths::atomic_write(&path, content.as_bytes(), false)
+        paths::atomic_write(&path, content.as_bytes(), true)
             .map_err(|e| format!("Could not save export: {e:#}"))?;
         Ok(Some(path.to_string_lossy().into_owned()))
     })
@@ -307,8 +348,13 @@ fn request_shutdown(app: &tauri::AppHandle) {
     if state.requested.swap(true, Ordering::AcqRel) {
         return;
     }
+    let Some(backend) = app.try_state::<Backend>() else {
+        state.complete.store(true, Ordering::Release);
+        app.exit(1);
+        return;
+    };
+    let attached = matches!(backend.inner(), Backend::Attached(_));
     let app = app.clone();
-    let attached = matches!(app.state::<Backend>().inner(), Backend::Attached(_));
     let _ = app.emit("shadowcode:shutdown", json!({"status":"closing", "message": if attached { "Closing this window. Work continues in the shared engine." } else { "Stopping managed work and closing the engine…" }}));
     tauri::async_runtime::spawn(async move {
         match app.state::<Backend>().close().await {
@@ -404,6 +450,8 @@ fn run() -> Result<()> {
         std::process::exit(code);
     }
     let isolated = options.profile.is_some();
+    #[cfg(target_os = "macos")]
+    let isolated = isolated || mac_webview_store::custom_xdg_profile(|key| std::env::var_os(key));
     let mut paths = options.paths()?;
     // Resolve user paths before selecting the resource directory required by
     // the AppImage's relocated WebKit subprocesses. CLI commands retain cwd.
@@ -454,6 +502,8 @@ fn run() -> Result<()> {
             pick_directory,
             pick_data_folder,
             pick_local_model,
+            pick_bot_app,
+            bot_window::show_bot_app,
             export_session,
             export_diagnostics,
             open_external,
@@ -464,6 +514,11 @@ fn run() -> Result<()> {
         ])
         .setup(move |app| {
             let webview_data = paths.data.join("webview");
+            #[cfg(target_os = "macos")]
+            let webkit_store = mac_webview_store::for_profile(
+                isolated.then_some(&paths),
+                objc2::available!(macos = 14.0),
+            );
             let notification_paths = paths.clone();
             let backend = match tauri::async_runtime::block_on(Backend::open(paths, workspace)) {
                 Ok(backend) => backend,
@@ -519,7 +574,14 @@ fn run() -> Result<()> {
                 window_size::fit_config(&mut config, opening);
             }
             let window = tauri::WebviewWindowBuilder::from_config(app, &config)?
-                .data_directory(webview_data)
+                .data_directory(webview_data);
+            #[cfg(target_os = "macos")]
+            let window = match webkit_store {
+                mac_webview_store::Store::Default => window,
+                mac_webview_store::Store::Named(id) => window.data_store_identifier(id),
+                mac_webview_store::Store::Ephemeral => window.incognito(true),
+            };
+            let window = window
                 .on_navigation(move |url| {
                     // WebKitGTK asks for every frame, so this also admits the
                     // preview frame's proxy (and nothing else on loopback).

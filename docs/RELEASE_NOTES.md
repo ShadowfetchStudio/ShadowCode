@@ -1,3 +1,24 @@
+# ShadowCode 2.8.0
+
+The project instructions editor in Settings → Advanced loads independently of the Skills list. Concurrent file changes leave your draft available for comparison with the saved instructions.
+
+- Share notes with two to eight selected bots in the project room. History survives restart, and retrying an interrupted post keeps a single copy. Open a recipient’s draft to follow up with the original note and review it before sending.
+- Frame an uploaded avatar with a live crop preview, zoom and position controls.
+- Search the bot roster by name, job title or section, including hidden bots. Set the job and standing instructions directly in the profile editor.
+- Give a bot project knowledge files and reusable procedures. Teach from written steps or a completed plan, then add the saved steps to a draft. Concurrent profile edits report conflicts and protect the other saved changes.
+- The bot Library checks project ownership and pages large result sets. Search still covers the full list. Preview an installed bot voice locally, and keep response audio out of active microphone turns.
+- On macOS, explicit profiles have isolated browser storage. The Mac installer and managed model runtime keep a recoverable previous copy until the replacement succeeds.
+
+Open **Bots** in a project to create a bot for a recurring job. Give it instructions, choose a local model or another configured model, and pick a character or upload a photo. Each bot keeps its own conversation and model choice while working on the same computer and project. You can share its profile as a template or schedule a routine that reports back in its conversation.
+
+On macOS, connect an app in the bot’s profile and open it. With a model using ShadowCode’s native tools, ask the bot to inspect the app. Approval shares the window title, control labels and visible text with the selected model. You can then ask it to press a named button or fill a field. Each action requires approval, and ShadowCode checks that the control still matches before acting. Subscription CLI sessions use their provider’s own tools.
+
+A native bot can send a message to a named peer in the same project. Review the recipient and exact text, then approve the send once. The sender waits for a delivery receipt from this task before confirming an explicit named handoff. **Open exchange** shows the messages that reached the recipient.
+
+When you attach a text file, the model receives a bounded excerpt. If you switch bots while an upload is in progress, the attachment stays with the conversation where you added it. Tool errors appear in the conversation and activity panel.
+
+This candidate also includes reliability, security, and UI polish improvements: fixed Tokio `Notify::notified()` lost-wakeup races across engine/automation/goal/background/control waiters; hardened remote access policy against security-config and Mac-app mutations; protected macOS `~/Library` credential folders in the Seatbelt sandbox; framed `bot_app` inspection output and peer bot messages as untrusted data; redacted and mode-`0600`-protected conversation exports; preserved history activity timelines and stable SSE connections; and polished Bots narrow-window layout, delete confirmation, and keyboard accessibility.
+
 # ShadowCode 2.7.1
 
 The shared desktop client keeps partial model reasoning out of streaming replies, interruption history and repeat warnings. The Git drawer recognizes Azure DevOps SSH remotes and offers named browser pull-request actions. Task summaries show the current check result next to the outcome. Send and approval controls have 44-pixel touch targets on phones.
@@ -10,7 +31,7 @@ The tag workflow qualifies all nine platform installers before publishing. Each 
 
 - **Multi-forge source control.** Git remote detection, pull-request compare URLs, and PR URL extraction now support **Bitbucket**, **Azure DevOps**, and **Forgejo / Codeberg / Gitea** alongside GitHub and GitLab.
 - **Phone PWA ergonomics.** Remote web access adds 44 px minimum touch targets on approval and composer controls plus `env(safe-area-inset-bottom)` safe-area padding for standalone iOS and Android home-screen installs.
-- **Package manager manifests.** Ships a multi-arch **Homebrew Cask** (`packaging/homebrew/shadowcode.rb` for Apple Silicon and Intel Macs) and **WinGet** manifests (`packaging/winget/`), documented in `docs/PACKAGE_MANAGERS.md`.
+- **Package manager manifests.** Ships a multi-arch **Homebrew Cask** (`Casks/shadowcode.rb` for Apple Silicon and Intel Macs) and **WinGet** manifests (`packaging/winget/`), documented in `docs/PACKAGE_MANAGERS.md`.
 - **Streamlined Quick Install & provenance.** Updated `README.md` with a scannable platform install matrix. Verify any 2.7.0 download with `gh attestation verify <file> --repo ShadowfetchStudio/ShadowCode --source-ref refs/tags/v2.7.0`. The Linux trust policy ceiling is extended to `2.7.0` using the existing studio Ed25519 signing key.
 
 # ShadowCode 2.6.1

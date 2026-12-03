@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { api, type AlwaysAllowed } from "../../api";
 import type { AppearanceControls } from "../../hooks/useAppearance";
+import { shortcutHint } from "../../lib/shortcuts";
 import {
   DEFAULT_ZOOM,
   ZOOM_STEPS,
@@ -296,6 +297,33 @@ export function AppearancePage({
     setZoom(shown.zoom);
     preview?.(shown);
   };
+  const onRadioKey = <T,>(
+    event: KeyboardEvent<HTMLButtonElement>,
+    values: readonly T[],
+    current: T,
+    select: (value: T) => void,
+  ) => {
+    const index = values.indexOf(current);
+    if (index < 0) return;
+    let next = -1;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown")
+      next = (index + 1) % values.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp")
+      next = (index - 1 + values.length) % values.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = values.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    select(values[next]);
+    const group = event.currentTarget.closest('[role="radiogroup"]');
+    const radios = group?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios?.[next]?.focus();
+  };
+  const themes = [
+    ["system", "System"],
+    ["light", "Light"],
+    ["dark", "Dark"],
+  ] as const;
   return (
     <section className="settings-page">
       <h3>Appearance</h3>
@@ -305,18 +333,23 @@ export function AppearancePage({
       <fieldset className="seg-field">
         <legend>Theme</legend>
         <div className="seg" role="radiogroup" aria-label="Theme">
-          {[
-            ["system", "System"],
-            ["light", "Light"],
-            ["dark", "Dark"],
-          ].map(([id, label]) => (
+          {themes.map(([id, label]) => (
             <button
               type="button"
               role="radio"
               aria-checked={theme === id}
+              tabIndex={theme === id ? 0 : -1}
               key={id}
               className={theme === id ? "on" : ""}
               onClick={() => pick({ theme: id })}
+              onKeyDown={(e) =>
+                onRadioKey(
+                  e,
+                  themes.map(([v]) => v),
+                  theme,
+                  (v) => pick({ theme: v }),
+                )
+              }
             >
               {label}
             </button>
@@ -336,9 +369,13 @@ export function AppearancePage({
                 type="button"
                 role="radio"
                 aria-checked={zoom === step}
+                tabIndex={zoom === step ? 0 : -1}
                 key={step}
                 className={zoom === step ? "on" : ""}
                 onClick={() => pick({ zoom: step })}
+                onKeyDown={(e) =>
+                  onRadioKey(e, ZOOM_STEPS, zoom, (v) => pick({ zoom: v }))
+                }
               >
                 {zoomPercent(step)}
               </button>
@@ -354,8 +391,8 @@ export function AppearancePage({
           </button>
         </div>
         <p className="hint">
-          Ctrl+= and Ctrl+- change it anywhere in the window, and Ctrl+0 resets
-          it.
+          {shortcutHint("=")} and {shortcutHint("-")} change it anywhere in the
+          window, and {shortcutHint("0")} resets it.
         </p>
       </fieldset>
       <NotificationFields value={notify} onChange={setNotify} />

@@ -292,6 +292,7 @@ export type CodeIntelStatus = {
   };
 };
 export type LocalCatalog = {
+  context_size?: number;
   hardware?: {
     cpu_cores?: number;
     ram_bytes?: number;
@@ -574,6 +575,7 @@ export type CheckJobRequest = {
 
 export type StartJobRequest = {
   task: string;
+  attachment_context?: string;
   workspace?: string;
   session_id?: string;
   model?: string;
@@ -861,6 +863,8 @@ export type Approval = {
 export type ApprovalRisk =
   | "read_only"
   | "changes_files"
+  | "shares_content"
+  | "controls_app"
   | "network"
   | "outside"
   | "destructive"
@@ -1396,6 +1400,7 @@ export type CompareScore = {
 export type StartCompareRequest = {
   workspace?: string;
   task: string;
+  attachment_context?: string;
   models: string[];
   mode?: "code" | "plan" | "ask";
   web?: boolean;
@@ -2600,9 +2605,22 @@ export const api = {
       { path, hunk: hunk || "" },
     ),
   instructions: () =>
-    get<{ content: string; exists: boolean }>("/api/workspace/instructions"),
-  saveInstructions: (content: string) =>
-    send<{ ok: boolean }>("/api/workspace/instructions", "PUT", { content }),
+    get<{
+      content: string;
+      exists: boolean;
+      path: string;
+      workspace: string;
+      hash: string;
+    }>("/api/workspace/instructions"),
+  saveInstructions: (
+    content: string,
+    ...guard: [] | [expectedHash: string, expectedWorkspace: string]
+  ) =>
+    send<{ ok: boolean; hash: string; workspace: string }>(
+      "/api/workspace/instructions",
+      "PUT",
+      { content, expected_hash: guard[0], workspace: guard[1] },
+    ),
   skills: () =>
     get<{ skills: ProjectSkill[]; issues?: string[] }>("/api/workspace/skills"),
   rules: () => get<RulesOverview>("/api/rules"),
@@ -2663,16 +2681,25 @@ export const api = {
       content,
       expected_hash: expectedHash,
     }),
-  attach: (filename: string, text: string) =>
-    send<{ path: string; kind?: string }>("/api/workspace/attach", "POST", {
-      filename,
-      text,
-    }),
-  attachImage: (filename: string, data_base64: string) =>
+  attach: (filename: string, text: string, botSession?: string) =>
+    send<{ path: string; kind?: string; excerpt?: string }>(
+      "/api/workspace/attach",
+      "POST",
+      {
+        filename,
+        text,
+        ...(botSession ? { session_id: botSession } : {}),
+      },
+    ),
+  attachImage: (filename: string, data_base64: string, botSession?: string) =>
     send<{ path: string; mime: string; bytes: number; kind: string }>(
       "/api/workspace/attach-image",
       "POST",
-      { filename, data_base64 },
+      {
+        filename,
+        data_base64,
+        ...(botSession ? { session_id: botSession } : {}),
+      },
     ),
   branchSession: (sessionId: string, title = "") =>
     send<{ id: string; parent_id: string }>(

@@ -9,6 +9,8 @@ use crate::store::keys;
 #[serde(default)]
 struct SessionBody {
     workspace: Text,
+    profile: Option<crate::store::BotProfile>,
+    expected_profile: Option<crate::store::BotProfile>,
     title: Text,
     target_id: Text,
     label: Text,
@@ -29,6 +31,62 @@ impl Service {
         let store = self.engine.store();
         let body: SessionBody = call.body()?;
         match (call.method.as_str(), call.path.as_str()) {
+            ("GET", "/api/sessions/bot-room") => {
+                let workspace = self.workspace()?;
+                ensure!(
+                    workspace.to_str() == Some(call.q("workspace")),
+                    "Project changed. Reopen the room."
+                );
+                let before = call
+                    .query
+                    .get("before")
+                    .map(|v| v.parse::<i64>())
+                    .transpose()
+                    .context("Invalid room cursor")?
+                    .unwrap_or(i64::MAX);
+                ensure!(before > 0, "Room cursor must be positive");
+                return store.bot_room(&workspace, before, call.limit(40, 100));
+            }
+            ("POST", "/api/sessions/bot-room") => {
+                #[derive(Default, Deserialize)]
+                struct Post {
+                    workspace: String,
+                    request_id: String,
+                    recipient_ids: Vec<String>,
+                    message: String,
+                }
+                let post: Post = call.body()?;
+                let workspace = self.workspace()?;
+                ensure!(
+                    workspace.to_str() == Some(&post.workspace),
+                    "Project changed. Reopen the room."
+                );
+                let message = store.post_bot_room(
+                    &workspace,
+                    &post.request_id,
+                    &post.recipient_ids,
+                    &post.message,
+                )?;
+                return Ok(json!({"message":message}));
+            }
+            ("GET", "/api/sessions/bots") => {
+                return Ok(json!({"bots":store.bots(&self.workspace()?)?}));
+            }
+            ("POST", "/api/sessions/bots") => {
+                let workspace = self.workspace()?;
+                ensure!(
+                    workspace.to_str() == Some(body.workspace.as_str()),
+                    "Project changed. Open Bots again."
+                );
+                let profile = body.profile.context("Bot profile required")?;
+                let target = body.target_id.as_str();
+                if !target.is_empty() {
+                    let cfg = Config::load(self.engine.paths(), Some(&workspace))?;
+                    self.resolve_model(target, &cfg.model)?;
+                }
+                let id = store.save_bot(None, &workspace, &profile, target)?;
+                return Ok(json!({"id":id,"bots":store.bots(&workspace)?}));
+            }
             ("GET", "/api/resolve") => {
                 return Ok(json!({"id":store.resolve_id(call.q("kind"),call.q("prefix"))?}))
             }
@@ -74,6 +132,39 @@ impl Service {
                 } else {
                     self.session(sid, call.q("view") == "window")
                 }
+            }
+            ("POST", Some("bot-profile")) => {
+                let profile = body.profile.context("Bot profile required")?;
+                let workspace = self.workspace()?;
+                let id = store.save_bot_if_current(
+                    Some(sid),
+                    &workspace,
+                    &profile,
+                    "",
+                    body.expected_profile.as_ref(),
+                )?;
+                Ok(json!({"id":id,"bots":store.bots(&workspace)?}))
+            }
+            ("GET", Some("bot-files")) if parts.len() == 4 => {
+                store.project_bot_knowledge(&self.workspace()?, sid)?;
+                Ok(json!({"files":store.bot_files(sid)?}))
+            }
+            ("GET", Some("bot-exchange")) if parts.len() == 4 => {
+                let before = call
+                    .query
+                    .get("before")
+                    .map(|s| s.parse::<i64>())
+                    .transpose()
+                    .context("Invalid exchange cursor")?
+                    .unwrap_or(i64::MAX);
+                ensure!(before > 0, "Exchange cursor must be positive");
+                store.bot_exchange(
+                    &self.workspace()?,
+                    sid,
+                    call.q("peer"),
+                    before,
+                    call.limit(40, 100),
+                )
             }
             ("PATCH", None) => {
                 store.rename_session(sid, body.title.as_str())?;
@@ -319,7 +410,9 @@ impl Service {
         session["event_cursor"] = json!(cursor);
         session["tasks"] = json!(store.tasks(id, 10000)?);
         if format == "json" {
-            let content = serde_json::to_string_pretty(&self.export_memory(session)?)?;
+            let mut exported = self.export_memory(session)?;
+            crate::redaction::redact_value(&mut exported);
+            let content = serde_json::to_string_pretty(&exported)?;
             ensure!(
                 content.len() <= 32_000_000,
                 "This conversation exceeds the 32 MB export limit"
@@ -368,6 +461,7 @@ impl Service {
                 notes.as_str().unwrap_or("")
             ));
         }
+        let text = crate::redaction::redact_text(&text).text;
         ensure!(
             text.len() <= 32_000_000,
             "This conversation exceeds the 32 MB export limit"

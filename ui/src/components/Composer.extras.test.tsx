@@ -270,3 +270,85 @@ describe("mode and effort", () => {
     expect(onEffort).toHaveBeenCalledWith("high");
   });
 });
+
+it("fits a legacy textarea after width changes without reacting to its own height", () => {
+  vi.stubGlobal("CSS", { supports: () => false });
+  let deliver!: (width: number) => void;
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: ResizeObserverCallback) {
+        deliver = (width) =>
+          callback(
+            [{ contentRect: { width } } as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+      }
+      observe = observe;
+      disconnect = disconnect;
+    },
+  );
+  try {
+    const view = render(<Harness />);
+    const field = screen.getByRole("textbox", {
+      name: "Message ShadowCode",
+    }) as HTMLTextAreaElement;
+    let intrinsic = 100;
+    const measured = vi.fn(() => intrinsic);
+    Object.defineProperty(field, "scrollHeight", { get: measured });
+    field.focus();
+    fireEvent.change(field, {
+      target: { value: "A draft with several lines" },
+    });
+    expect(field.style.height).toBe("100px");
+    expect(observe).toHaveBeenCalledWith(field.form);
+    intrinsic = 260;
+    deliver(220);
+    expect(field.style.height).toBe("200px");
+    measured.mockClear();
+    deliver(220);
+    expect(measured).not.toHaveBeenCalled();
+    intrinsic = 59;
+    deliver(680);
+    expect(field.style.height).toBe("59px");
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("A draft with several lines");
+    view.unmount();
+    expect(disconnect).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("leaves textarea layout to a browser with native content sizing", () => {
+  vi.stubGlobal("CSS", {
+    supports: (key: string, value: string) =>
+      key === "field-sizing" && value === "content",
+  });
+  const observe = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = observe;
+      disconnect() {}
+    },
+  );
+  try {
+    render(<Harness />);
+    const field = screen.getByRole("textbox", {
+      name: "Message ShadowCode",
+    }) as HTMLTextAreaElement;
+    const measured = vi.fn(() => 83);
+    Object.defineProperty(field, "scrollHeight", { get: measured });
+    fireEvent.change(field, {
+      target: { value: "Keep the browser in charge of this draft" },
+    });
+    expect(measured).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
+    expect(field.style.height).toBe("");
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

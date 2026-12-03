@@ -1,0 +1,10 @@
+.bot-procedure-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bot-procedure-row .bot-detail-link {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

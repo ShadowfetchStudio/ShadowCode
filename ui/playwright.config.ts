@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 // VITE_SHADOW_TEST_TRANSPORT=1. Each test injects the deterministic fake engine
 // from e2e/fakeBackend.ts; the regular production build ignores it
 // (e2e/check-bundle.mjs proves the fake is absent from that bundle).
-const port = 4178;
+const port = Number(process.env.PLAYWRIGHT_PORT || 4178);
 
 export default defineConfig({
   testDir: "./e2e",

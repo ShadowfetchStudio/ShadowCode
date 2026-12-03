@@ -111,6 +111,8 @@ impl Default for Options {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Automation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_session: Option<String>,
     pub id: String,
     pub workspace: PathBuf,
     pub name: String,
@@ -139,6 +141,7 @@ pub struct Automation {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Draft {
+    pub bot_session: Option<String>,
     pub name: String,
     pub prompt: String,
     pub model: String,
@@ -150,6 +153,10 @@ pub struct Draft {
 
 impl Draft {
     pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.bot_session.is_none() || self.options.checkout == Checkout::Main,
+            "Bot routines run in their project folder"
+        );
         let name = self.name.trim();
         ensure!(
             !name.is_empty() && name.chars().count() <= 80,
