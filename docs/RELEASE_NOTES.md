@@ -17,7 +17,7 @@ A native bot can send a message to a named peer in the same project. Review the 
 
 When you attach a text file, the model receives a bounded excerpt. If you switch bots while an upload is in progress, the attachment stays with the conversation where you added it. Tool errors appear in the conversation and activity panel.
 
-This candidate also includes reliability, security, and UI polish improvements: fixed Tokio `Notify::notified()` lost-wakeup races across engine/automation/goal/background/control waiters; hardened remote access policy against security-config and Mac-app mutations; protected macOS `~/Library` credential folders in the Seatbelt sandbox; framed `bot_app` inspection output and peer bot messages as untrusted data; redacted and mode-`0600`-protected conversation exports; preserved history activity timelines and stable SSE connections; and polished Bots narrow-window layout, delete confirmation, and keyboard accessibility.
+The engine fixes wake-up races in task, automation, goal and background-work waiters. Remote clients have tighter limits on security configuration and connected Mac apps. The macOS sandbox protects credential folders, and the engine handles inspected app content and peer messages as untrusted input. Conversation exports redact sensitive values and use owner-only file permissions. This release also preserves activity timelines and event streams, improves the narrow Bots layout, and adds keyboard and deletion safeguards.
 
 # ShadowCode 2.7.1
 

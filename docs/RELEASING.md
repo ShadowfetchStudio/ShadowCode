@@ -1,8 +1,8 @@
 # Release procedure
 
-## Current release and candidate
+## Current release
 
-The public release is [2.7.1](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.7.1). The proposed 2.8.0 release uses the existing [feature PR](https://github.com/ShadowfetchStudio/ShadowCode/pull/24) and [independent trust review](https://github.com/ShadowfetchStudio/ShadowCode/pull/23). See the [current qualification record](qa/shadowbot-2.8.0/current-cycle.md) before building, installing or tagging this candidate.
+GitHub published [ShadowCode 2.8.0](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0) at 2026-12-03 16:14:26 UTC from [`935398e0887abc584c4a74c0979b56052643ce28`](https://github.com/ShadowfetchStudio/ShadowCode/commit/935398e0887abc584c4a74c0979b56052643ce28). [Release workflow](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/47131765790) · [Source qualification](qa/shadowbot-2.8.0/current-cycle.md) · [Feature changes](https://github.com/ShadowfetchStudio/ShadowCode/pull/24) · [Linux trust review](https://github.com/ShadowfetchStudio/ShadowCode/pull/23)
 
 The macOS and Windows packaging workflows resolve a requested version with its full tag ref. Each package embeds the commit from its own checkout. For a manual dispatch, verify the commit shown in Settings → About against `git rev-parse refs/tags/vVERSION^{commit}`.
 

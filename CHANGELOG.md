@@ -2,6 +2,8 @@
 
 ## 2.8.0 — Project bots
 
+[Release downloads and checksums](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0)
+
 - Undo in folders without Git now preserves existing ignored files and recognizes newly created files even when a command preserves or backdates their timestamps.
 
 - Typing in a long conversation skips rendering unchanged messages. Resizing the window now refits a wrapped draft while preserving keyboard focus.

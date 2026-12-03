@@ -28,7 +28,7 @@ Bot knowledge references and named procedures are saved in the owning conversati
 
 ## Upgrades
 
-When reverting between 2.8.0 candidate builds, check the source revision in Settings → About. Two builds can display 2.8.0 and share SQLite schema 28 while using different bot profile fields. An older editor can discard knowledge references or procedures when it saves a bot. Save a separate backup of any new work, quit the app and restore the earlier bundle together with its matching pre-update profile before editing bots.
+If you roll back from 2.8.0 to an earlier 2.8.0 preview, check the source revision in Settings → About. Two builds can display 2.8.0 and share SQLite schema 28 while using different bot profile fields. An older editor can discard knowledge references or procedures when it saves a bot. Save a separate backup of any new work, quit the app and restore the earlier bundle together with its matching pre-update profile before editing bots.
 
 - **Every version since 0.28 upgrades in place.** When a new version opens an
   older database it first copies it to
