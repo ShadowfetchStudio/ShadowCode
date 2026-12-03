@@ -1,9 +1,9 @@
 cask "shadowcode" do
   arch arm: "aarch64", intel: "x64"
 
-  version "2.7.1"
-  sha256 arm: "d6a5624543d068bbfa19f3e1cf80c8a913bae1b27e1daf99eda667fa45315cf0",
-         intel: "e4f1c3804be074638504a34a9b8f7ae438a382230481cd0b31571c6c0fb85864"
+  version "2.8.0"
+  sha256 arm: "7e6a6d93d2f46a5b4d177bb3f1b015f12a0b5dbfe6a510ee15b8f71439fb6a58",
+         intel: "69a1bd28abd5d19788e3f3237dc92bf99fd7cbc637e487138ec0f3c618c0e090"
 
   url "https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v#{version}/ShadowCode_#{version}_#{arch}.dmg"
   name "ShadowCode"

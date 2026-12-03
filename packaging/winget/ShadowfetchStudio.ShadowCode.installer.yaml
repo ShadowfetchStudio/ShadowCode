@@ -1,11 +1,11 @@
 PackageIdentifier: ShadowfetchStudio.ShadowCode
-PackageVersion: 2.7.1
+PackageVersion: 2.8.0
 InstallerType: nullsoft
 Scope: user
 UpgradeBehavior: install
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v2.7.1/ShadowCode_2.7.1_x64-setup.exe
-    InstallerSha256: 1402479FA1BF7BF1017D9427A6354A6E5B051901FC42D376102889340B9B1173
+    InstallerUrl: https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v2.8.0/ShadowCode_2.8.0_x64-setup.exe
+    InstallerSha256: 7A668BC90A4615512C9D61CE39205D0E353814BE2C65101A538EC6D887C2DEF7
 ManifestType: installer
 ManifestVersion: 1.6.0

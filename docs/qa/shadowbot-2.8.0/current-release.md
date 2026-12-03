@@ -88,3 +88,12 @@ gh attestation verify ShadowCode_2.8.0_aarch64.dmg \
   --signer-workflow ShadowfetchStudio/ShadowCode/.github/workflows/release-macos.yml \
   --source-ref refs/tags/v2.8.0
 ```
+
+## Public publication and Mac activation receipt (2026-12-03)
+
+- **GitHub release:** [v2.8.0](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0), published at `2026-12-03 16:14:26 UTC` (27 assets, non-draft, non-prerelease, resolved by `releases/latest`).
+- **Source and tag:** annotated tag `v2.8.0` peeled to `935398e0887abc584c4a74c0979b56052643ce28` ([release workflow run 47131765790](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/47131765790), attempt 1 — all platform builds, protected `sign`, `publish`, and `apt-repository` jobs passed).
+- **APT repository:** `InRelease` published at `2026-12-03 16:28:29 UTC`; live `amd64` (`1a6191f34ccd85de2a40747c5939b5817f5f8d367d941a84ac0773aa4bd1ec22`) and `arm64` (`661c5b41b44eefbd1c45135befab0d2cc82f4abd623d6739675526b65a7ae380`) pool `.deb` hashes match the public GitHub release assets byte-for-byte.
+- **Verified Apple Silicon DMG:** `ShadowCode_2.8.0_aarch64.dmg` SHA-256 `7e6a6d93d2f46a5b4d177bb3f1b015f12a0b5dbfe6a510ee15b8f71439fb6a58` matched `ShadowCode_2.8.0_macos.sha256` and passed `gh attestation verify` against `refs/tags/v2.8.0` (`.github/workflows/release.yml` / `.github/workflows/release-macos.yml`).
+- **Installed application:** `/Applications/ShadowCode.app` (`com.shadowfetch.shadowcode`, version `2.8.0`, embedded revision `935398e0887abc584c4a74c0979b56052643ce28`). Strict code signature verification (`codesign --verify --deep --strict`) passed before and after replacement. The installed and running executable SHA-256 (`8ae5c64a7abe1113f8ce943ea7fc1bdd48cf42c0b330ffb92d8844cd3b59a13d`) matched the mounted release DMG binary byte-for-byte; `ShadowCode 2.8.0` launched cleanly and SQLite profile integrity checked `ok`.
+- **Rollback availability:** a verified pre-activation backup of the prior application bundle (`a154c14ca4c055a4b6670825b40b2855b88f86f84ed04d8ad82719ac2a1cb8f1`) and SQLite state (secrets excluded) is retained outside Git in the local rollback directory.

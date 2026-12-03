@@ -37,7 +37,7 @@ the same folder name show their parent path to distinguish them.
 
 ## Work with project bots
 
-The **Bots** tab is available in the 2.8.0 candidate. Open a project, pick a ready model in the composer, then choose **Bots** in the top bar. Click **Create a bot** in an empty roster or **New bot** (+). Give it a name such as *Release reviewer*, then enter its **Job title** and **Standing instructions**. For example, “Review changes in this project and ask me before editing release notes.” Pick a character shape and color, or use **Upload photo** for a local PNG or JPEG. Use the preview and sliders to frame the photo before saving. You can crop, replace or remove it later.
+In ShadowCode 2.8.0, open a project, pick a ready model in the composer, then choose **Bots** in the top bar. Click **Create a bot** in an empty roster or **New bot** (+). Give it a name such as *Release reviewer*, then enter its **Job title** and **Standing instructions**. For example, “Review changes in this project and ask me before editing release notes.” Pick a character shape and color, or use **Upload photo** for a local PNG or JPEG. Use the preview and sliders to frame the photo before saving. You can crop, replace or remove it later.
 
 The new bot starts with the model selected at creation. Use the model picker in its conversation to change that bot’s target, including a ready local model or configured provider. Returning to a bot restores its conversation and model selection. Click **Bots** again to return to your previous project conversation and draft. The roster belongs to this project. Bots share its working files, so a file one bot changes is visible to the others.
 
@@ -69,7 +69,7 @@ To watch the result, open **Conversation details → Activity → Computer** and
 
 macOS may request Accessibility or Automation permission for ShadowCode. The bot can operate controls that the selected app exposes to Accessibility. Password fields are skipped. Subscription CLI routes use the provider’s own tools. Small models can misread the display even after a successful inspection. [Native bot actions and control matching](API_CONTRACT.md#bots)
 
-Bot profiles, conversation history and routines persist in the ShadowCode profile. Back up through **Settings → Your data** before trying a candidate. Back up the project separately for its working files. If an older app refuses an upgraded profile, use a backup compatible with that version. [Backup, restore and rollback](DATA.md#upgrades)
+Bot profiles, conversation history and routines persist in the ShadowCode profile. Back up through **Settings → Your data** before updating ShadowCode. Back up the project separately for its working files. If an older app refuses an upgraded profile, use a backup compatible with that version. [Backup, restore and rollback](DATA.md#upgrades)
 
 ## Open a project
 
