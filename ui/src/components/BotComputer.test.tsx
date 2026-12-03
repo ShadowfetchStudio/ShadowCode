@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BotComputer } from "./BotComputer";
@@ -78,7 +79,9 @@ it.each(["stop", "close", "system"])(
       video: { displaySurface: "window" },
       audio: false,
     });
-    expect((player as HTMLVideoElement).srcObject).toBe(stream);
+    await waitFor(() =>
+      expect((player as HTMLVideoElement).srcObject).toBe(stream),
+    );
     if (how === "stop") fireEvent.click(screen.getByText("Stop preview"));
     if (how === "close") unmount();
     if (how === "system") act(() => track.onended?.());
