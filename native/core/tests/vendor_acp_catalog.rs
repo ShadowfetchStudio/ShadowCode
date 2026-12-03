@@ -5,52 +5,7 @@ use serde_json::{json, Value};
 use shadowcode_core::cli_agent::{
     acp_probe, catalog::VendorCatalog, picker::Availability, CliAgentsConfig, Vendor,
 };
-use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::Duration};
-
-const FAKE: &str = r#"#!/usr/bin/env python3
-import json, sys
-from pathlib import Path
-root = Path(__file__).parent
-cfg = json.loads((root / 'fixture.json').read_text())
-args = sys.argv[1:]
-with (root / 'invocations.jsonl').open('a') as log:
-    log.write(json.dumps(args) + '\n')
-if args == ['--version']:
-    print('fake-acp 1.0'); sys.exit(0)
-if args == ['models']:
-    print('You are logged in with grok.com.\nDefault model: fallback-model\nAvailable models:\n  * fallback-model (default)')
-    sys.exit(0)
-if args not in (['acp'], ['agent', 'stdio']):
-    sys.exit(2)
-for raw in sys.stdin:
-    frame = json.loads(raw)
-    method = frame.get('method')
-    with (root / 'methods.jsonl').open('a') as log:
-        log.write(json.dumps(method) + '\n')
-    error = None
-    if method == 'initialize':
-        result = {'agentCapabilities':{'promptCapabilities':{'image':True}},
-                  'authMethods':cfg.get('auth_methods', [{'id':'cursor_login'}]),
-                  '_meta':{'modelState':{'currentModelId':'fixture-model',
-                       'availableModels':[{'modelId':'fixture-model','name':'Fixture model'}]}}}
-        if 'version' in cfg: result['protocolVersion'] = cfg['version']
-        if cfg.get('initialize_error'): error = 'fixture handshake failure'
-    elif method == 'authenticate':
-        (root / 'selected_auth.json').write_text(json.dumps(frame['params']['methodId']))
-        result = {}
-        if cfg.get('auth_error'): error = 'authentication required'
-    elif method == 'session/new':
-        result = {'sessionId':'fixture-session','models':{'currentModelId':'fixture-model',
-                  'availableModels':[{'modelId':'fixture-model','name':'Fixture model'}]}}
-        if cfg.get('session_error'): error = 'fixture session unavailable'
-        if cfg.get('session_auth_required'): error = 'authentication required'
-    else:
-        result = {}
-    reply = {'jsonrpc':'2.0','id':frame['id']}
-    if error: reply['error'] = {'code':-1,'message':error}
-    else: reply['result'] = result
-    print(json.dumps(reply), flush=True)
-"#;
+use std::{fs, os::unix::fs::symlink, path::PathBuf, time::Duration};
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -61,8 +16,16 @@ impl Fixture {
     fn new(config: Value) -> Self {
         let root = tempfile::tempdir().unwrap();
         let binary = root.path().join("fake-acp");
-        fs::write(&binary, FAKE).unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        // A concurrent fork may inherit a writable descriptor to a newly created
+        // script and make exec fail with ETXTBSY on Linux. Only the alias is new.
+        symlink(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/fixtures/vendor-acp-catalog.py"
+            ),
+            &binary,
+        )
+        .unwrap();
         let fixture = Self { root, binary };
         fixture.configure(config);
         fixture
@@ -172,18 +135,19 @@ async fn acp_discovery_rejects_unsupported_versions_before_auth_or_session() {
 async fn acp_catalog_rejects_incompatible_runtime_even_when_grok_models_is_logged_in() {
     for vendor in [Vendor::Cursor, Vendor::Grok] {
         for config in [json!({}), json!({"version":2})] {
-            let fake = Fixture::new(config);
+            let fake = Fixture::new(config.clone());
             let catalog = VendorCatalog::new();
             let cfg = fake.config(vendor);
             let status = catalog.refresh(vendor, &cfg, true).await;
             assert_eq!(status.availability, Availability::Unavailable, "{status:?}");
             assert!(!status.accepts_images);
             assert!(status.models.is_empty());
-            assert!(status
-                .error
-                .as_deref()
-                .unwrap()
-                .contains("supports version 1"));
+            assert!(
+                status.error.as_deref().is_some_and(|error| error.contains("supports version 1")),
+                "{vendor:?} fixture {config} returned {status:?}; invocations={:?}, ACP methods={:?}",
+                fake.log("invocations.jsonl"),
+                fake.log("methods.jsonl"),
+            );
             assert!(status.detail.contains("No session was started"));
             assert!(status.detail.contains("runtime is incompatible"));
             let rows = catalog.picker_rows(&cfg, false).await;

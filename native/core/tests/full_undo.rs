@@ -449,7 +449,19 @@ async fn rewind_never_deletes_files_that_were_ignored_before_the_step() {
     assert!(result.success, "{} {}", result.error, result.output);
     let point = &result.output["checkpoint"];
     assert_eq!(point["method"], "copy", "{point}");
-    assert_eq!(sorted(&point["paths"]), [".gitignore", "fresh.txt"]);
+    assert_eq!(
+        sorted(&point["paths"]),
+        [".gitignore", "fresh.txt"],
+        "{point}"
+    );
+    assert!(
+        point["skipped"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["path"] == "secret.log"),
+        "{point}"
+    );
     let ws = Workspace::open(&f.project).unwrap();
     checkpoint::restore(&f.store, &ws, &f.task).unwrap();
     let read = |p: &str| fs::read_to_string(f.project.join(p)).ok();
