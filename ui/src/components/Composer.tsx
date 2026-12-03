@@ -234,8 +234,8 @@ export function Composer({
     return () => observer.disconnect();
   }, [nativeFieldSizing, promptRef]);
   useEffect(() => {
-    if (!task.startsWith("/")) setSlashOpen(false);
-  }, [task]);
+    if (slashOpen && !task.startsWith("/")) setSlashOpen(false);
+  }, [slashOpen, task]);
   return (
     <div
       className={`composer-shell ${dragging ? "is-dragging" : ""}`}

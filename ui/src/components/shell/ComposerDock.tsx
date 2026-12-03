@@ -1,4 +1,5 @@
-import type { ComponentProps } from "react";
+import { useSyncExternalStore, type ComponentProps } from "react";
+import type { ComposerDraft } from "../../lib/composerDraft";
 import { GitCompareArrows } from "lucide-react";
 import type { Job, PlanStep, Session } from "../../api";
 import { Composer } from "../Composer";
@@ -64,10 +65,48 @@ export function composerAccess(
   };
 }
 
+type VoiceControl = {
+  onError: (message: string) => void;
+  onOpenSettings: () => void;
+};
+
+/** Picker, permissions and other slots retain their elements during typing. */
+function DraftComposer({
+  draft,
+  voice,
+  ...props
+}: Omit<ComposerProps, "task" | "onTask" | "voice"> & {
+  draft: ComposerDraft;
+  voice: VoiceControl & { disabled: boolean };
+}) {
+  const task = useSyncExternalStore(draft.subscribe, draft.getText);
+  return (
+    <Composer
+      {...props}
+      task={task}
+      onTask={draft.set}
+      voice={
+        // The host computer's microphone is never used for a remote device.
+        isRemote() ? undefined : (
+          <MicButton
+            task={task}
+            onTask={draft.set}
+            promptRef={props.promptRef}
+            disabled={voice.disabled}
+            onError={voice.onError}
+            onOpenSettings={voice.onOpenSettings}
+          />
+        )
+      }
+    />
+  );
+}
+
 /** Everything below the conversation: queued follow-ups, the task plan and
  * the composer with its model picker, permission and web controls and the
  * Compare button. */
 export function ComposerDock({
+  draft,
   hidden,
   queue,
   plan,
@@ -84,6 +123,7 @@ export function ComposerDock({
   roles,
 }: {
   hidden: boolean;
+  draft: ComposerDraft;
   queue: {
     jobs: Job[];
     sessions: Session[];
@@ -94,7 +134,10 @@ export function ComposerDock({
     onOpen: (id: string) => void;
   };
   plan: PlanStep[];
-  composer: Omit<ComposerProps, "picker" | "controls" | "more">;
+  composer: Omit<
+    ComposerProps,
+    "task" | "onTask" | "picker" | "controls" | "more" | "voice"
+  >;
   picker: ComponentProps<typeof UnifiedPicker>;
   permission: {
     mode: PermissionMode;
@@ -112,7 +155,7 @@ export function ComposerDock({
   };
   compare: { reason: string | null; locked: boolean; onOpen: () => void };
   /** Dictation: errors to show, and Settings › Voice when not set up. */
-  voice: { onError: (message: string) => void; onOpenSettings: () => void };
+  voice: VoiceControl;
   /** Code / Plan / Ask, and reasoning effort where the row supports it. */
   modes?: {
     mode: TaskMode;
@@ -139,27 +182,16 @@ export function ComposerDock({
   // Unavailable options stay in the More menu so they can be found, with the
   // reason shown beside them rather than only in a hover tooltip. An empty
   // composer gets one line instead of the same reason under every option.
-  const needsTask = !composer.task.trim() && !composer.attachments?.length;
+  const needsTask = !draft.current.trim() && !composer.attachments?.length;
   return (
     <div className="composer-wrap" hidden={hidden}>
       <QueuedTasks {...queue} />
       <TaskPlan plan={plan} />
-      <Composer
+      <DraftComposer
+        draft={draft}
         {...composer}
         picker={<UnifiedPicker {...picker} />}
-        voice={
-          // The host computer's microphone is never used for a remote device.
-          isRemote() ? undefined : (
-            <MicButton
-              task={composer.task}
-              onTask={composer.onTask}
-              promptRef={composer.promptRef}
-              disabled={hidden}
-              onError={voice.onError}
-              onOpenSettings={voice.onOpenSettings}
-            />
-          )
-        }
+        voice={{ ...voice, disabled: hidden }}
         controls={
           <>
             {modes && <ModeToggle mode={modes.mode} onChange={modes.onMode} />}

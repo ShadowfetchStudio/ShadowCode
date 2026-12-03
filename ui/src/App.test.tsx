@@ -46,6 +46,34 @@ async function choose(name: RegExp) {
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
 }
 
+it("edits and sends the exact current draft without rendering the sidebar on each key", async () => {
+  const sidebar = vi.spyOn(await import("./components/Sidebar"), "Sidebar");
+  try {
+    await boot();
+    await choose(/qwen3:14b · This computer/);
+    const field = prompt() as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: "R" } });
+    sidebar.mockClear();
+    for (const key of "eview the final change") {
+      fireEvent.keyDown(field, { key });
+      fireEvent.input(field, { target: { value: field.value + key } });
+      fireEvent.keyUp(field, { key });
+    }
+    expect(sidebar).not.toHaveBeenCalled();
+    expect(field.value).toBe("Review the final change");
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(
+        fake.log
+          .filter((r) => r.path === "/api/jobs" && r.method === "POST")
+          .map((r) => r.body.task),
+      ).toEqual(["Review the final change"]),
+    );
+  } finally {
+    sidebar.mockRestore();
+  }
+});
+
 it("runs an approved check without a model and preserves the unsent composer draft", async () => {
   // Happy DOM has no layout visibility observations; assess the mounted card.
   vi.stubGlobal("IntersectionObserver", undefined);
