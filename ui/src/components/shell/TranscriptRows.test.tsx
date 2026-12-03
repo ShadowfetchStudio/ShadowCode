@@ -8,7 +8,6 @@ import {
 } from "@testing-library/react";
 import { createRef } from "react";
 import {
-  ROW_WINDOW,
   TranscriptRows,
   transcriptRows,
   type RowActions,
@@ -67,7 +66,11 @@ const notes = (count: number): ChatItem[] =>
     key: `e:${i + 1}:0`,
   }));
 
-function rows(items: ChatItem[], resetKey = "s1:0", forkDisabled = false) {
+function rows(
+  items: ChatItem[],
+  resetKey = "s1:0",
+  options: { forkDisabled?: boolean; browsingHistory?: boolean } = {},
+) {
   const scrollRef = createRef<HTMLDivElement>();
   return (
     <div ref={scrollRef}>
@@ -78,7 +81,8 @@ function rows(items: ChatItem[], resetKey = "s1:0", forkDisabled = false) {
         queuedTaskIds={new Set()}
         fallback={null}
         locked={false}
-        forkDisabled={forkDisabled}
+        forkDisabled={!!options.forkDisabled}
+        browsingHistory={options.browsingHistory}
         actions={actions}
         scrollRef={scrollRef}
         resetKey={resetKey}
@@ -143,20 +147,32 @@ it("skips unchanged history while the draft changes and uses updated row actions
   expect(initial.actions.onCopy).not.toHaveBeenCalled();
 });
 
-it("renders the latest rows of a long transcript and reveals earlier ones", () => {
-  const items = notes(ROW_WINDOW + 40);
+it("starts with 45 live rows, adds 150 at a time and resets for another conversation", () => {
+  const items = notes(210);
   const { rerender } = render(rows(items));
-  expect(screen.queryByText("Note 40")).toBeNull();
-  expect(screen.getByText("Note 41")).toBeTruthy();
-  expect(screen.getByText(`Note ${ROW_WINDOW + 40}`)).toBeTruthy();
+  expect(screen.queryByText("Note 165")).toBeNull();
+  expect(screen.getByText("Note 166")).toBeTruthy();
+  expect(screen.getByText("Note 210")).toBeTruthy();
   fireEvent.click(
-    screen.getByRole("button", { name: "Show 40 earlier items" }),
+    screen.getByRole("button", { name: "Show 150 earlier items" }),
+  );
+  expect(screen.queryByText("Note 15")).toBeNull();
+  expect(screen.getByText("Note 16")).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Show 15 earlier items" }),
   );
   expect(screen.getByText("Note 1")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /earlier items/ })).toBeNull();
-  // Another conversation starts from its latest rows again.
   rerender(rows(items, "s2:0"));
-  expect(screen.queryByText("Note 1")).toBeNull();
+  expect(screen.queryByText("Note 165")).toBeNull();
+  expect(screen.getByText("Note 166")).toBeTruthy();
+});
+
+it("shows a requested 128-event history page in full", () => {
+  render(rows(notes(128), "s1:129", { browsingHistory: true }));
+  expect(screen.getByText("Note 1")).toBeTruthy();
+  expect(screen.getByText("Note 128")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /earlier items/ })).toBeNull();
 });
 
 it("a failed task's Try again waits while a request is being sent", () => {
@@ -167,11 +183,11 @@ it("a failed task's Try again waits while a request is being sent", () => {
     request: "Fix the add function",
     key: "m:f",
   };
-  const { rerender } = render(rows([failed], "s1:0", true));
+  const { rerender } = render(rows([failed], "s1:0", { forkDisabled: true }));
   const retry = () =>
     screen.getByRole("button", { name: "Try again" }) as HTMLButtonElement;
   expect(retry().disabled).toBe(true);
-  rerender(rows([failed], "s1:0", false));
+  rerender(rows([failed], "s1:0"));
   fireEvent.click(retry());
   expect(actions.onRetry).toHaveBeenCalledWith("Fix the add function");
 });

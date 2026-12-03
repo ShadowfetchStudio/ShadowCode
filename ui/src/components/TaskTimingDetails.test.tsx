@@ -1,5 +1,11 @@
 import { afterEach, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { TaskTimingDetails } from "./TaskTimingDetails";
 import { TaskSummary } from "./TaskSummary";
 import { parseTimings } from "../lib/timing";
@@ -25,8 +31,38 @@ const timing: TaskTimings = {
   check_process_seconds: 0.7,
   final_checks_seconds: 0.2,
 };
-it("renders measured durations and explains overlap and first-text limits", () => {
+async function openTiming() {
+  const summary = screen.getByText(/^Timing details/);
+  fireEvent.click(summary);
+  const details = summary.closest("details")!;
+  await waitFor(() => expect(details.querySelector("dl")).not.toBeNull());
+  return details;
+}
+
+it("keeps unvisited observations searchable and mounts up-to-date rows on first open", async () => {
+  const { container, rerender } = render(
+    <TaskTimingDetails timings={timing} />,
+  );
+  const root = container.querySelector("details")!;
+  expect(root.open).toBe(false);
+  expect(root.children).toHaveLength(1);
+  expect(root.textContent).toContain("Total elapsed 21.0s");
+  rerender(<TaskTimingDetails timings={{ ...timing, total_seconds: 24 }} />);
+  expect(root.textContent).toContain("Total elapsed 24.0s");
+  const details = await openTiming();
+  const table = details.querySelector("dl");
+  expect(screen.getByText("24.0s").tagName).toBe("DD");
+  fireEvent.click(details.querySelector("summary")!);
+  expect(details.open).toBe(false);
+  rerender(<TaskTimingDetails timings={{ ...timing, total_seconds: 28 }} />);
+  expect(details.querySelector("dl")).toBe(table);
+  await openTiming();
+  expect(screen.getByText("28.0s").tagName).toBe("DD");
+});
+
+it("renders measured durations and explains overlap and first-text limits", async () => {
   render(<TaskTimingDetails timings={timing} />);
+  await openTiming();
   expect(screen.getByText("Model load · within preparation")).toBeTruthy();
   expect(screen.getByText("1.50s")).toBeTruthy();
   expect(screen.getByText("Loaded for this task")).toBeTruthy();
@@ -36,7 +72,7 @@ it("renders measured durations and explains overlap and first-text limits", () =
     screen.getByText(/excludes approval waits and file fingerprinting/),
   ).toBeTruthy();
 });
-it("does not invent missing or invalid observations for old and subscription tasks", () => {
+it("does not invent missing or invalid observations for old and subscription tasks", async () => {
   const { rerender, container } = render(<TaskTimingDetails />);
   expect(container.textContent).toBe("");
   rerender(
@@ -50,6 +86,7 @@ it("does not invent missing or invalid observations for old and subscription tas
       }}
     />,
   );
+  await openTiming();
   expect(screen.queryByText(/First text/)).toBeNull();
   expect(screen.queryByText(/Model requests/)).toBeNull();
   rerender(
@@ -64,7 +101,7 @@ it("does not invent missing or invalid observations for old and subscription tas
     parseTimings({ ...timing, model_load_seconds: -1 })?.model_load_seconds,
   ).toBeNull();
 });
-it("replays the durable timing receipt in the existing task summary", () => {
+it("replays the durable timing receipt in the existing task summary", async () => {
   const state = replay([
     {
       id: 1,
@@ -76,14 +113,16 @@ it("replays the durable timing receipt in the existing task summary", () => {
   ]);
   render(<TaskSummary activity={state.activity.t} onReview={() => {}} />);
   expect(screen.getByText("Timing details")).toBeTruthy();
+  await openTiming();
   expect(screen.getByText("21.0s")).toBeTruthy();
 });
-it("keeps incomplete measurements visibly partial", () => {
+it("keeps incomplete measurements visibly partial", async () => {
   render(
     <TaskTimingDetails
       timings={{ ...timing, complete: false, first_text_seconds: null }}
     />,
   );
   expect(screen.getByText("Timing details · partial")).toBeTruthy();
+  await openTiming();
   expect(screen.getByText(/No text was observed/)).toBeTruthy();
 });

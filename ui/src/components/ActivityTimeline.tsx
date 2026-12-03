@@ -1,11 +1,13 @@
-import { memo, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Check, CircleAlert, CircleDashed, LoaderCircle } from "lucide-react";
 import {
   deriveSteps,
+  type ActivityCall,
   type TaskActivity,
   type TimelineStep,
 } from "../lib/activity";
 import { ToolOutput } from "./ToolOutput";
+import { outputView, showAllLabel } from "../lib/toolOutput";
 
 /** One compact timeline for a task. Every step is backed by recorded events
  * and expands to the real tool calls and their output. Memoized: a task's
@@ -71,6 +73,30 @@ function StepIcon({ state }: { state: TimelineStep["state"] }) {
   return <CircleDashed size={14} aria-hidden="true" />;
 }
 
+function callOutcome(call: ActivityCall) {
+  if (call.live) return "running";
+  if (call.ok === false) return "failed";
+  if (call.ok !== true) return "outcome unknown";
+  return call.tool.includes(".") ? call.tool : "done";
+}
+
+/** Keep closed evidence searchable through browser Find before the interactive
+ * controls are first used. Preview limits match the expanded disclosure. */
+function searchableCall(call: ActivityCall): string {
+  const name = call.command || call.path || call.label;
+  const label = [name, callOutcome(call)];
+  if (call.output) {
+    const preview = outputView(call.output, false);
+    label.push(preview.text, "Copy");
+    if (preview.long)
+      label.push(
+        showAllLabel(preview, call.output.length),
+        "of the output of " + name,
+      );
+  }
+  return label.join("\n");
+}
+
 function Step({
   step,
   activity,
@@ -78,6 +104,7 @@ function Step({
   step: TimelineStep;
   activity: TaskActivity;
 }) {
+  const [visited, setVisited] = useState(false);
   const sources = step.id === "web" ? activity.sources : [];
   const expandable = step.calls.length > 0 || sources.length > 0;
   const head = (
@@ -102,52 +129,61 @@ function Step({
   if (!expandable)
     return <div className={`activity-step is-${step.state}`}>{head}</div>;
   return (
-    <details className={`activity-step is-${step.state}`}>
+    <details
+      className={`activity-step is-${step.state}`}
+      onToggle={(event) => {
+        if (event.target === event.currentTarget && event.currentTarget.open)
+          setVisited(true);
+      }}
+    >
       <summary>{head}</summary>
-      <ol className="activity-calls">
-        {step.calls.map((call, index) => (
-          <li
-            key={`${call.callId}-${index}`}
-            className={call.ok === false ? "bad" : ""}
-          >
-            <code>{call.command || call.path || call.label}</code>
-            <span className="dim">
-              {call.live
-                ? "running"
-                : call.ok === false
-                  ? "failed"
-                  : call.ok !== true
-                    ? "outcome unknown"
-                    : call.tool.includes(".")
-                      ? call.tool
-                      : "done"}
-            </span>
-            {call.output && (
-              <ToolOutput
-                text={call.output}
-                name={call.command || call.path || call.label}
-              />
-            )}
-          </li>
-        ))}
-      </ol>
-      {sources.length > 0 && (
-        <ul className="activity-sources" aria-label="Web sources">
-          {sources.map((source) => (
-            <li key={source.url}>
-              <a
-                href={source.final_url || source.url}
-                target="_blank"
-                rel="noreferrer"
+      {visited || !activity.finished ? (
+        <>
+          <ol className="activity-calls">
+            {step.calls.map((call, index) => (
+              <li
+                key={`${call.callId}-${index}`}
+                className={call.ok === false ? "bad" : ""}
               >
-                {source.title || source.final_url || source.url}
-              </a>
-              {source.status != null && (
-                <span className="dim"> · {String(source.status)}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+                <code>{call.command || call.path || call.label}</code>
+                <span className="dim">{callOutcome(call)}</span>
+                {call.output && (
+                  <ToolOutput
+                    text={call.output}
+                    name={call.command || call.path || call.label}
+                  />
+                )}
+              </li>
+            ))}
+          </ol>
+          {sources.length > 0 && (
+            <ul className="activity-sources" aria-label="Web sources">
+              {sources.map((source) => (
+                <li key={source.url}>
+                  <a
+                    href={source.final_url || source.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {source.title || source.final_url || source.url}
+                  </a>
+                  {source.status != null && (
+                    <span className="dim"> · {String(source.status)}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
+        [
+          ...step.calls.map(searchableCall),
+          ...sources.map(
+            (source) =>
+              (source.title || source.final_url || source.url) +
+              (source.status == null ? "" : " · " + source.status),
+          ),
+        ].join("\n")
       )}
     </details>
   );

@@ -34,8 +34,8 @@ import type { RunCheckAction } from "../RunCheck";
 import type { TaskActivity } from "../../lib/activity";
 import type { Fallback } from "../../lib/allowance";
 
-/** Rows rendered at first; "Show earlier" adds this many more. */
-export const ROW_WINDOW = 150;
+const INITIAL_ROWS = 45;
+const HISTORY_ROWS = 150;
 
 type LimitItem = Extract<ChatItem, { kind: "limit" }>;
 type SpendItem = Extract<ChatItem, { kind: "spend" }>;
@@ -425,8 +425,8 @@ const TranscriptRow = memo(function TranscriptRow({
 });
 
 /** The conversation's rows with stable keys, memoized per row. Long
- * transcripts render their latest `ROW_WINDOW` rows first; earlier rows
- * appear on request without moving what is on screen. */
+ * conversations start with their latest rows. Opening a saved history page or
+ * requesting earlier rows reveals a larger chunk without losing context. */
 export const TranscriptRows = memo(function TranscriptRows({
   items,
   activity,
@@ -439,6 +439,7 @@ export const TranscriptRows = memo(function TranscriptRows({
   actions,
   scrollRef,
   resetKey,
+  browsingHistory = false,
   reveal,
 }: {
   items: ChatItem[];
@@ -453,6 +454,8 @@ export const TranscriptRows = memo(function TranscriptRows({
   scrollRef: RefObject<HTMLDivElement | null>;
   /** Changes when another conversation or history page opens. */
   resetKey: string;
+  /** An explicitly opened history page starts with its full regular chunk. */
+  browsingHistory?: boolean;
   /** A row Find in conversation is showing: earlier rows render down to it. */
   reveal?: string;
 }) {
@@ -461,9 +464,10 @@ export const TranscriptRows = memo(function TranscriptRows({
       transcriptRows(items, activity, activeTaskId, liveTaskId, queuedTaskIds),
     [items, activity, activeTaskId, liveTaskId, queuedTaskIds],
   );
-  const [limit, setLimit] = useState({ key: resetKey, rows: ROW_WINDOW });
-  if (limit.key !== resetKey) setLimit({ key: resetKey, rows: ROW_WINDOW });
-  const shown = limit.key === resetKey ? limit.rows : ROW_WINDOW;
+  const initialRows = browsingHistory ? HISTORY_ROWS : INITIAL_ROWS;
+  const [limit, setLimit] = useState({ key: resetKey, rows: initialRows });
+  if (limit.key !== resetKey) setLimit({ key: resetKey, rows: initialRows });
+  const shown = limit.key === resetKey ? limit.rows : initialRows;
   const anchor = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -475,7 +479,7 @@ export const TranscriptRows = memo(function TranscriptRows({
   if (revealAt >= 0 && revealAt < rows.length - shown)
     setLimit({
       key: resetKey,
-      rows: Math.ceil((rows.length - revealAt) / ROW_WINDOW) * ROW_WINDOW,
+      rows: Math.ceil((rows.length - revealAt) / HISTORY_ROWS) * HISTORY_ROWS,
     });
   const start = Math.max(0, rows.length - shown);
   // Second opinions about a task follow the task's last row.
@@ -506,10 +510,10 @@ export const TranscriptRows = memo(function TranscriptRows({
               className="ghost"
               onClick={() => {
                 anchor.current = scrollRef.current?.scrollHeight ?? null;
-                setLimit({ key: resetKey, rows: shown + ROW_WINDOW });
+                setLimit({ key: resetKey, rows: shown + HISTORY_ROWS });
               }}
             >
-              Show {Math.min(start, ROW_WINDOW)} earlier items
+              Show {Math.min(start, HISTORY_ROWS)} earlier items
             </button>
           </div>
         </div>

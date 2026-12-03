@@ -13,6 +13,8 @@ test("10,000 saved messages remain accessible through bounded history pages", as
   await page.goto("/");
   await page.locator('.task-link[data-session-id="s1"]').click();
   const rows = page.locator(".msg-user .bubble, .msg-agent .markdown");
+  await expect(rows).toHaveCount(45);
+  await page.getByRole("button", { name: "Show 83 earlier items" }).click();
   await expect(rows).toHaveCount(128);
   await expect(rows.last()).toContainText("Saved message 10000.");
   const seen = new Set<number>();
@@ -48,6 +50,7 @@ test("10,000 saved messages remain accessible through bounded history pages", as
   await page
     .getByRole("button", { name: "Latest messages", exact: true })
     .click();
+  await expect(rows).toHaveCount(45);
   await expect(rows.last()).toContainText("Saved message 10000.");
   expect(
     await page.evaluate(() =>
