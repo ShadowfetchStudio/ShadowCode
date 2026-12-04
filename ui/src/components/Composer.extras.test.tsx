@@ -231,6 +231,7 @@ describe("composer history", () => {
     render(<Harness onSubmit={submit} />);
     fireEvent.keyDown(field(), { key: "ArrowUp" });
     expect(screen.getByTestId("task").textContent).toBe("second prompt");
+    expect((field() as HTMLTextAreaElement).value).toBe("second prompt");
     fireEvent.keyDown(field(), { key: "ArrowUp" });
     expect(screen.getByTestId("task").textContent).toBe("first prompt");
     fireEvent.keyDown(field(), { key: "ArrowUp" });
@@ -239,6 +240,7 @@ describe("composer history", () => {
     expect(screen.getByTestId("task").textContent).toBe("second prompt");
     fireEvent.keyDown(field(), { key: "ArrowDown" });
     expect(screen.getByTestId("task").textContent).toBe("");
+    expect((field() as HTMLTextAreaElement).value).toBe("");
     // With text of its own, ↑ moves the caret instead.
     typed("draft");
     fireEvent.keyDown(field(), { key: "ArrowUp" });
