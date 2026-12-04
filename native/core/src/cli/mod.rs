@@ -621,7 +621,22 @@ pub async fn run(options: Options) -> Result<i32> {
     }
     let serving = matches!(options.command, Some(Command::Serve { .. }));
     let events = options.events();
-    let backend = Backend::open(paths, workspace.clone(), serving, parent).await?;
+    // Longer-lived commands keep their existing socket so that another CLI
+    // can inspect jobs, approve tools or cancel a running task.
+    let brief = matches!(
+        options.command,
+        Some(
+            Command::Status
+                | Command::Memory { .. }
+                | Command::Sessions { .. }
+                | Command::Jobs { watch: false, .. }
+        )
+    );
+    let backend = if cfg!(all(target_os = "macos", target_arch = "aarch64")) && brief {
+        Backend::open_one_shot(paths, workspace.clone(), parent).await?
+    } else {
+        Backend::open(paths, workspace.clone(), serving, parent).await?
+    };
     let result = execute(&backend, &workspace, &options).await;
     let closed = backend.close().await;
     let outcome = match (result, closed) {

@@ -50,7 +50,7 @@ impl Target {
 type WindowInfo = CFDictionary<CFString, CFType>;
 
 fn number(info: &WindowInfo, key: &str) -> Option<i64> {
-    info.find(&CFString::new(key))?
+    info.find(CFString::new(key))?
         .downcast::<CFNumber>()?
         .to_i64()
 }
@@ -64,7 +64,7 @@ fn candidate(info: &WindowInfo, target: &Target) -> Option<Result<u32>> {
         return None;
     }
     let dict = info
-        .find(&CFString::new("kCGWindowBounds"))?
+        .find(CFString::new("kCGWindowBounds"))?
         .downcast::<CFDictionary>()?;
     let rect = CGRect::from_dict_representation(&dict)?;
     let bounds = &target.bounds;
@@ -81,7 +81,7 @@ fn candidate(info: &WindowInfo, target: &Target) -> Option<Result<u32>> {
         return None;
     }
     let name = info
-        .find(&CFString::new("kCGWindowName"))
+        .find(CFString::new("kCGWindowName"))
         .and_then(|value| value.downcast::<CFString>());
     // An unreadable title at the same position could be the intended window.
     let Some(name) = name else {
@@ -89,7 +89,7 @@ fn candidate(info: &WindowInfo, target: &Target) -> Option<Result<u32>> {
             "Window title is unavailable. Check Screen Recording permission."
         )));
     };
-    if name.to_string() != target.window {
+    if name != target.window.as_str() {
         return None;
     }
     if !matches!(number(info, "kCGWindowSharingState"), Some(1 | 2)) {

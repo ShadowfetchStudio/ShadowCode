@@ -806,7 +806,7 @@ The editor's project must be trusted in ShadowCode (or start the agent with
 | Settings | `~/.config/shadow-agent/config.yaml` ([example](config.example.yaml)) |
 | Secrets for HTTP providers, including the OpenRouter key (`OPENROUTER_API_KEY`) | `~/.config/shadow-agent/secrets.env` (mode 600) |
 | Remote access: switches, paired devices (token digests only), phone notifications | `~/.config/shadow-agent/remote.json` (mode 600) |
-| Conversations, jobs, events, goals, usage snapshots | `~/.local/state/shadow-agent/shadow-agent.db` (SQLite, database format 27; copied to `shadow-agent.pre-native-<id>.sqlite` before an upgrade changes it) |
+| Conversations, jobs, events, goals, usage snapshots | `~/.local/state/shadow-agent/shadow-agent.db` (SQLite, database format 28; copied to `shadow-agent.pre-native-<id>.sqlite` before an upgrade changes it) |
 | Backups (Settings › Your data, `shadowcode backup`) | `~/.local/share/shadow-agent/backups` |
 | OpenRouter model list (cache) | `~/.local/state/shadow-agent/openrouter-models.json` |
 | The update check's last answer | `~/.local/state/shadow-agent/update-check.json` |
