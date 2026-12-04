@@ -1,40 +1,11 @@
-/* Parallel tasks: worktree runs, conversation badges and menu, the context
-   & cost chip. Colours come from tokens.css. */
-
+/* Parallel tasks: worktree runs, conversation badges and menu, the context & cost chip. Colours come from tokens.css. */
 /* Sidebar badges */
-.task-link .task-title {
-  flex: 1;
-  min-width: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-.task-row.badge-approval .task-link,
-.task-row.badge-spending .task-link,
-.task-row.badge-failed .task-link,
-.task-row.badge-unread .task-link {
-  color: var(--text);
-  font-weight: 500;
-}
-.task-link .badge-approval-icon {
-  color: var(--warn);
-  opacity: 1;
-}
-.task-row.badge-approval,
-.task-row.badge-spending {
-  box-shadow: inset 2px 0 0 var(--warn);
-}
-.task-link .badge-failed-icon {
-  color: var(--danger);
-  opacity: 1;
-}
-.unread-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
-}
+.task-link .task-title { flex: 1; min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.task-row.badge-approval .task-link, .task-row.badge-spending .task-link, .task-row.badge-failed .task-link, .task-row.badge-unread .task-link { color: var(--text); font-weight: 500; }
+.task-link .badge-approval-icon { color: var(--warn); opacity: 1; }
+.task-row.badge-approval, .task-row.badge-spending { box-shadow: inset 2px 0 0 var(--warn); }
+.task-link .badge-failed-icon { color: var(--danger); opacity: 1; }
+.unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 .task-state {
   flex-shrink: 0;
   font-size: 10px;
@@ -45,24 +16,10 @@
   border: 1px solid var(--border);
   color: var(--text-2);
 }
-.task-state-running,
-.task-state-queued {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.task-state-approval,
-.task-state-spending {
-  border-color: var(--warn);
-  color: var(--warn);
-}
-.task-state-failed {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-.task-state-unread {
-  border-color: var(--accent);
-  color: var(--accent);
-}
+.task-state-running, .task-state-queued { border-color: var(--accent); color: var(--accent); }
+.task-state-approval, .task-state-spending { border-color: var(--warn); color: var(--warn); }
+.task-state-failed { border-color: var(--danger); color: var(--danger); }
+.task-state-unread { border-color: var(--accent); color: var(--accent); }
 .task-rename {
   flex: 1;
   margin: 3px 6px;
@@ -74,7 +31,6 @@
   background: var(--surface);
   color: var(--text);
 }
-
 /* Conversation context menu */
 .conversation-menu {
   position: fixed;
@@ -98,20 +54,9 @@
   text-align: left;
   color: var(--text);
 }
-.conversation-menu button:hover,
-.conversation-menu button:focus-visible {
-  background: var(--hover);
-}
-.conversation-menu .danger {
-  color: var(--danger);
-}
-.menu-confirm p {
-  margin: 6px 8px;
-  font-size: 12px;
-  color: var(--text-2);
-  max-width: 220px;
-}
-
+.conversation-menu button:hover, .conversation-menu button:focus-visible { background: var(--hover); }
+.conversation-menu .danger { color: var(--danger); }
+.menu-confirm p { margin: 6px 8px; font-size: 12px; color: var(--text-2); max-width: 220px; }
 /* Run in new worktree */
 .worktree-btn {
   display: flex;
@@ -123,24 +68,12 @@
   color: var(--text-2);
   border: 1px solid var(--border);
 }
-.worktree-btn:hover {
-  background: var(--hover);
-}
-.worktree-btn.emphasis {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.worktree-btn[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
-}
+.worktree-btn:hover { background: var(--hover); }
+.worktree-btn.emphasis { color: var(--accent); border-color: var(--accent); }
+.worktree-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 @media (max-width: 760px) {
-  .worktree-btn-text {
-    display: none;
-  }
-  .composer-more-menu .worktree-btn-text {
-    display: inline;
-  }
+  .worktree-btn-text { display: none; }
+  .composer-more-menu .worktree-btn-text { display: inline; }
 }
 .worktree-bar {
   width: 100%;
@@ -155,12 +88,7 @@
   flex-direction: column;
   gap: 8px;
 }
-.worktree-bar-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-2);
-}
+.worktree-bar-head { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
 .worktree-badge {
   display: inline-flex;
   align-items: center;
@@ -182,49 +110,21 @@
   font-family: var(--mono);
   font-size: 11px;
 }
-.worktree-files li {
-  display: flex;
-  gap: 8px;
-}
-.wt-status {
-  width: 12px;
-  font-weight: 600;
-}
-.wt-added {
-  color: var(--ok);
-}
-.wt-deleted {
-  color: var(--danger);
-}
-.wt-modified {
-  color: var(--warn);
-}
-.wt-path {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wt-counts {
-  color: var(--muted);
-}
-.worktree-port {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-}
+.worktree-files li { display: flex; gap: 8px; }
+.wt-status { width: 12px; font-weight: 600; }
+.wt-added { color: var(--ok); }
+.wt-deleted { color: var(--danger); }
+.wt-modified { color: var(--warn); }
+.wt-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wt-counts { color: var(--muted); }
+.worktree-port { margin-left: auto; flex-shrink: 0; color: var(--muted); font-family: var(--mono); font-size: 11px; }
 .worktree-setup-failed {
   padding: 6px 10px;
   border-left: 3px solid var(--warn);
   border-radius: 4px;
   color: var(--text);
 }
-.worktree-setup-failed summary {
-  cursor: pointer;
-}
+.worktree-setup-failed summary { cursor: pointer; }
 .worktree-setup-failed pre {
   max-height: 180px;
   margin: 6px 0 0;
@@ -240,12 +140,7 @@
   border-radius: 4px;
   color: var(--text);
 }
-.worktree-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
+.worktree-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .worktree-actions button {
   display: inline-flex;
   align-items: center;
@@ -257,24 +152,11 @@
   color: var(--text);
   background: var(--surface);
 }
-.worktree-actions button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--canvas);
-}
-.worktree-actions button.danger {
-  color: var(--danger);
-  border-color: var(--danger);
-}
-.worktree-actions button:disabled {
-  opacity: 0.55;
-}
-
+.worktree-actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--canvas); }
+.worktree-actions button.danger { color: var(--danger); border-color: var(--danger); }
+.worktree-actions button:disabled { opacity: 0.55; }
 /* Context & cost chip */
-.ctx-chip-wrap {
-  display: inline-flex;
-  flex-shrink: 0;
-}
+.ctx-chip-wrap { display: inline-flex; flex-shrink: 0; }
 .statusline button.ctx-chip {
   gap: 6px;
   padding: 2px 8px;
@@ -284,9 +166,7 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.ctx-chip:hover {
-  background: var(--hover);
-}
+.ctx-chip:hover { background: var(--hover); }
 .ctx-mini {
   width: 32px;
   height: 4px;
@@ -295,24 +175,11 @@
   overflow: hidden;
   display: inline-block;
 }
-.ctx-mini-fill {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.4s;
-}
-.ctx-chip.ctx-warn .ctx-mini-fill {
-  background: var(--warn);
-}
-.ctx-chip.ctx-full .ctx-mini-fill {
-  background: var(--danger);
-}
-.ctx-chip.ctx-full {
-  border-color: var(--danger);
-}
-.ctx-source {
-  color: var(--muted);
-}
+.ctx-mini-fill { display: block; height: 100%; background: var(--accent); transition: width 0.4s; }
+.ctx-chip.ctx-warn .ctx-mini-fill { background: var(--warn); }
+.ctx-chip.ctx-full .ctx-mini-fill { background: var(--danger); }
+.ctx-chip.ctx-full { border-color: var(--danger); }
+.ctx-source { color: var(--muted); }
 .ctx-breakdown {
   position: fixed;
   right: 16px;
@@ -327,49 +194,16 @@
   font-size: 12px;
   white-space: normal;
 }
-.ctx-breakdown dl {
-  margin: 8px 0 0;
-  display: grid;
-  gap: 4px;
-}
-.ctx-breakdown dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-.ctx-breakdown dt {
-  color: var(--muted);
-}
-.ctx-breakdown dd {
-  margin: 0;
-  text-align: right;
-  color: var(--text);
-}
-
+.ctx-breakdown dl { margin: 8px 0 0; display: grid; gap: 4px; }
+.ctx-breakdown dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.ctx-breakdown dt { color: var(--muted); }
+.ctx-breakdown dd { margin: 0; text-align: right; color: var(--text); }
 /* Settings › Appearance › notifications */
-.notify-fields {
-  border: 0;
-  padding: 0;
-  margin: 12px 0 0;
-}
-.notify-fields legend {
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.notify-kinds {
-  margin-left: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
+.notify-fields { border: 0; padding: 0; margin: 12px 0 0; }
+.notify-fields legend { font-weight: 600; margin-bottom: 6px; }
+.notify-kinds { margin-left: 22px; display: flex; flex-direction: column; gap: 2px; }
 /* Task search: the prompt or answer that matched, under the title. */
-.task-title-block {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  gap: 2px;
-}
+.task-title-block { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .search-snippet {
   color: var(--muted);
   font-size: 11px;
@@ -381,12 +215,5 @@
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
 }
-.search-snippet-field {
-  color: var(--text-2);
-}
-.search-snippet mark {
-  background: var(--accent-soft);
-  color: var(--text);
-  border-radius: 3px;
-  padding: 0 1px;
-}
+.search-snippet-field { color: var(--text-2); }
+.search-snippet mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; padding: 0 1px; }

@@ -2,7 +2,9 @@
 
 **One harness. All models.**
 
-[Apple Silicon release 2.10.0](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/macos-arm64-v2.10.0) · [Windows, Intel Mac and Linux release 2.8.0](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0) · [User guide](docs/USER_GUIDE.md)
+[Apple Silicon release 2.11.0](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/macos-arm64-v2.11.0) · [Legacy Windows, Intel Mac and Linux release 2.8.0 (no longer updated)](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0) · [User guide](docs/USER_GUIDE.md)
+
+> **Platform Support Notice:** ShadowCode is now actively developed and updated exclusively for **macOS on Apple Silicon (`aarch64`)**. **Linux and Windows versions will no longer be updated going forward** (the archived 2.8.0 builds remain available as-is).
 
 ## Project bots and Mac computer use
 
@@ -22,12 +24,12 @@ The 2.7.1 patch improves streaming privacy, installation recovery, mobile approv
 
 ShadowCode 2.7 brings **multi-forge PR compare support** (GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo / Codeberg / Gitea), **phone-friendly standalone PWA touch & safe-area polish** for approving tasks over Tailscale or LAN, and ready-to-use **Homebrew Cask** and **WinGet** manifests (`docs/PACKAGE_MANAGERS.md`). [2.7 release notes](docs/RELEASE_NOTES.md#shadowcode-270)
 
-| Platform | Quick install |
+| Platform | Status & Quick install |
 |---|---|
-| **macOS on Apple Silicon** | [Install or update to 2.10.0](docs/PACKAGE_MANAGERS.md#apple-silicon-maintenance-releases) |
-| **macOS on Intel** | [Intel disk image](https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v2.8.0/ShadowCode_2.8.0_x64.dmg) · [Homebrew](docs/PACKAGE_MANAGERS.md#homebrew) |
-| **Windows** (x64) | `irm https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-windows.ps1 \| iex` *(WinGet manifests in `packaging/winget/`)* |
-| **Linux** (`amd64`, `arm64`) | Signed APT repo (`shadowfetchstudio.github.io/ShadowCode/apt`), signed AppImage, or Flatpak — see [Install](#install) |
+| **macOS on Apple Silicon** | **Actively maintained** — [Install or update to 2.11.0](docs/PACKAGE_MANAGERS.md#apple-silicon-maintenance-releases) |
+| **macOS on Intel** | *Frozen at 2.8.0* — [Intel disk image](https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v2.8.0/ShadowCode_2.8.0_x64.dmg) |
+| **Windows** (x64) | **No longer updated going forward** *(archived 2.8.0 release only)* |
+| **Linux** (`amd64`, `arm64`) | **No longer updated going forward** *(archived 2.8.0 release only)* |
 
 ## New in 2.6
 

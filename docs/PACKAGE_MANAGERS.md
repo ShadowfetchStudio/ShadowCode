@@ -1,23 +1,21 @@
 # Package Managers
 
-ShadowCode ships native installers for macOS, Windows, and Linux alongside ready-to-use package manager manifests:
+> **Platform Support Notice:** ShadowCode is now actively maintained exclusively for **macOS on Apple Silicon (`aarch64`)**. **Linux and Windows versions will no longer be updated going forward** (archived 2.8.0 builds remain available as-is).
 
-| Platform | Recommended Install | Manifest / Repo |
+| Platform | Status & Install | Manifest / Repo |
 |---|---|---|
-| **Apple Silicon Mac** | [2.10.0 Apple Silicon installer](#apple-silicon-maintenance-releases) | Architecture-specific disk image |
-| **Intel Mac** | [Homebrew tap](#homebrew) | `Casks/shadowcode.rb` |
-| **Windows (x64)** | `irm https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-windows.ps1 \| iex` | `packaging/winget/` |
-| **Debian / Ubuntu (`amd64`, `arm64`)** | Signed APT repository (`shadowfetchstudio.github.io/ShadowCode/apt`) | `docs/DISTRIBUTING.md` |
-| **Linux AppImage (`amd64`, `arm64`)** | Publisher-signed AppImage + `scripts/install-appimage.sh` | `docs/RELEASE_AUTHENTICATION.md` |
-| **Linux Flatpak (`x86_64`, `aarch64`)** | `flatpak install --user ShadowCode_<version>_<arch>.flatpak` | `docs/FLATPAK.md` |
+| **Apple Silicon Mac** | **Actively maintained** — [2.11.0 Apple Silicon installer](#apple-silicon-maintenance-releases) | Architecture-specific disk image |
+| **Intel Mac** | *Frozen at 2.8.0* — [Homebrew tap](#homebrew) | `Casks/shadowcode.rb` |
+| **Windows (x64)** | **No longer updated going forward** *(archived 2.8.0)* | `packaging/winget/` |
+| **Linux (`amd64`, `arm64`)** | **No longer updated going forward** *(archived 2.8.0)* | `docs/DISTRIBUTING.md`, `docs/FLATPAK.md` |
 
 ## Apple Silicon maintenance releases
 
-For the 2.10.0 Apple Silicon release, quit ShadowCode and use the release installer:
+For the 2.11.0 Apple Silicon release, quit ShadowCode and use the release installer:
 
 ```bash
-curl -fL -o install-macos.sh https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/macos-arm64-v2.10.0/scripts/install-macos.sh
-SHADOWCODE_VERSION=2.10.0 bash install-macos.sh
+curl -fL -o install-macos.sh https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh
+SHADOWCODE_VERSION=2.11.0 bash install-macos.sh
 ```
 
 The installer verifies the downloaded disk image against the release checksum

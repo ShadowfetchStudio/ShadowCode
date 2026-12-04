@@ -48,29 +48,37 @@ impl Service {
         let session = Some(call.q("session_id")).filter(|id| !id.is_empty());
         // For sidebar badges: every conversation with a pending approval or
         // a spending card, and those whose only wait is a spending card.
-        let approvals: Vec<String> = self
-            .engine
-            .approvals()
-            .list(None)
-            .into_iter()
-            .map(|approval| approval.session_id)
+        let all_approvals = self.engine.approvals().list(None);
+        let approval_sessions: Vec<String> = all_approvals
+            .iter()
+            .map(|approval| approval.session_id.clone())
             .collect();
         let mut spending: Vec<String> = self
             .engine
             .spending_waiting()?
             .iter()
             .filter_map(|card| card["session_id"].as_str().map(str::to_owned))
-            .filter(|id| !approvals.contains(id))
+            .filter(|id| !approval_sessions.contains(id))
             .collect();
         spending.sort();
         spending.dedup();
-        let mut waiting: Vec<String> = approvals.into_iter().chain(spending.clone()).collect();
+        let mut waiting: Vec<String> = approval_sessions
+            .into_iter()
+            .chain(spending.clone())
+            .collect();
         waiting.sort();
         waiting.dedup();
+        let scoped_approvals: Vec<_> = match session {
+            Some(id) => all_approvals
+                .into_iter()
+                .filter(|approval| approval.session_id == id)
+                .collect(),
+            None => all_approvals,
+        };
         Ok(json!({
             "waiting": waiting,
             "spending": spending,
-            "approvals": self.engine.approvals().list(session),
+            "approvals": scoped_approvals,
             "jobs": self.engine.store().job_summaries(call.limit(100, 100))?,
             "events": FEED_EVENTS,
         }))

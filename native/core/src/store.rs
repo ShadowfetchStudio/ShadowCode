@@ -242,29 +242,41 @@ impl Store {
     /// Workspace paths a set of tasks changed, from vendor `files.changed`
     /// events and native file-change records.
     pub fn changed_files(&self, task_ids: &[String]) -> Result<Vec<String>> {
+        if task_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders = std::iter::repeat_n("?", task_ids.len())
+            .collect::<Vec<_>>()
+            .join(",");
+        let params: Vec<&dyn rusqlite::ToSql> =
+            task_ids.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+        let connection = self.lock()?;
         let mut paths = Vec::new();
-        for task in task_ids {
-            for row in self.query(
-                "SELECT payload FROM events WHERE task_id=? AND type='files.changed'",
-                [task],
-            )? {
-                let payload: Value = match &row["payload"] {
-                    Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
-                    other => other.clone(),
-                };
-                for path in payload["paths"].as_array().into_iter().flatten() {
-                    if let Some(path) = path.as_str() {
-                        paths.push(path.to_owned());
+        {
+            let sql = format!(
+                "SELECT payload FROM events WHERE task_id IN ({placeholders}) AND type='files.changed'"
+            );
+            let mut stmt = connection.prepare(&sql)?;
+            let rows = stmt.query_map(params.as_slice(), |row| row.get::<_, String>(0))?;
+            for text in rows.flatten() {
+                if let Ok(payload) = serde_json::from_str::<Value>(&text) {
+                    for path in payload["paths"].as_array().into_iter().flatten() {
+                        if let Some(path) = path.as_str() {
+                            paths.push(path.to_owned());
+                        }
                     }
                 }
             }
-            for row in self.query("SELECT path FROM file_changes WHERE task_id=?", [task])? {
-                if let Some(path) = row["path"].as_str() {
-                    paths.push(path.to_owned());
-                }
+        }
+        {
+            let sql = format!("SELECT path FROM file_changes WHERE task_id IN ({placeholders})");
+            let mut stmt = connection.prepare(&sql)?;
+            let rows = stmt.query_map(params.as_slice(), |row| row.get::<_, String>(0))?;
+            for path in rows.flatten() {
+                paths.push(path);
             }
         }
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = std::collections::HashSet::with_capacity(paths.len());
         paths.retain(|p| seen.insert(p.clone()));
         Ok(paths)
     }
@@ -376,11 +388,15 @@ impl Store {
             tx.commit()?;
         }
         connection.pragma_update(None, "journal_mode", "WAL")?;
-        connection.pragma_update(None, "synchronous", "FULL")?;
+        connection.pragma_update(None, "synchronous", "NORMAL")?;
+        connection.pragma_update(None, "cache_size", -16_000i64)?;
+        connection.pragma_update(None, "temp_store", "MEMORY")?;
+        connection.pragma_update(None, "mmap_size", 67_108_864i64)?;
         // Older format-28 profiles and new ones share this optional index. It
         // keeps unrelated task progress out of the per-turn peer inbox scan.
         connection.execute_batch(
-            "CREATE INDEX IF NOT EXISTS events_bot_inbox ON events(session_id,id) WHERE type='bot.message'",
+            "CREATE INDEX IF NOT EXISTS events_bot_inbox ON events(session_id,id) WHERE type='bot.message';
+             CREATE INDEX IF NOT EXISTS desktop_jobs_session ON desktop_jobs(json_extract(payload,'$.session_id'));",
         )?;
         connection.execute_batch(
             "CREATE UNIQUE INDEX IF NOT EXISTS events_room_request

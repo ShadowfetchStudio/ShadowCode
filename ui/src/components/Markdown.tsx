@@ -141,7 +141,7 @@ function LongMarkdown({ text }: { text: string }) {
   }, [text, generation, failed]);
   if (failed)
     return (
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>
         {text}
       </ReactMarkdown>
     );
@@ -150,6 +150,8 @@ function LongMarkdown({ text }: { text: string }) {
   // Retain readable source while the first parse is pending; no blank answer.
   return <div style={{ whiteSpace: "pre-wrap" }}>{text}</div>;
 }
+
+const REMARK_PLUGINS = [remarkGfm];
 
 // Streaming one response must not reparse every earlier message.
 export const Markdown = memo(function Markdown({
@@ -170,7 +172,7 @@ export const Markdown = memo(function Markdown({
       typeof Worker !== "undefined" ? (
         <LongMarkdown text={visible} />
       ) : (
-        <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={components}>
           {visible}
         </ReactMarkdown>
       )}

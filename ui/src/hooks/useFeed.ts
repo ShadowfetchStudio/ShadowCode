@@ -45,8 +45,32 @@ export function isFeedEvent(payload: unknown, kinds: ReadonlySet<string>) {
   return kinds.has(type) || type.startsWith("view.");
 }
 
-const same = (a: unknown, b: unknown) =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!same(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    const ka = Object.keys(a as Record<string, unknown>);
+    const kb = Object.keys(b as Record<string, unknown>);
+    if (ka.length !== kb.length) return false;
+    for (const k of ka) {
+      if (
+        !same(
+          (a as Record<string, unknown>)[k],
+          (b as Record<string, unknown>)[k],
+        )
+      )
+        return false;
+    }
+    return true;
+  }
+  return false;
+}
 const NO_APPROVALS: Approval[] = [];
 
 export const defaultFeed: FeedDependencies = {

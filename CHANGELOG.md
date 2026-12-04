@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.11.0 — Apple Silicon performance, UI optimization & leaner codebase
+
+- **Faster SQLite persistence & feed queries:** switched WAL persistence to `PRAGMA synchronous = NORMAL` with tuned cache/temp/mmap pragmas, added an expression index on `desktop_jobs(json_extract(payload,'$.session_id'))`, batched `changed_files` into single `IN (...)` queries instead of N+1 per-task loops, and eliminated the duplicate `approvals().list()` call in `/api/feed`.
+- **Zero-copy native streaming & lighter UI bundle:** eliminated the double `JSON.stringify`/`JSON.parse` round-trip in `nativeJobStream`, batched live transcript updates into a single React state transition per IPC page, hoisted `remarkPlugins` in `Markdown`, replaced `JSON.stringify` feed diffing with a structural comparator, and lazy-loaded heavy views/dialogs (`BotsWorkspace`, `Onboarding`, `RewindDialog`, `ConsentDialog`) to shrink initial JS/CSS payloads.
+- **Security & reliability hardening:** evicted closed preview ports from `PreviewPorts` on `/api/preview/close`, enabled `worker-src 'self'` in remote mode CSP so the Markdown Web Worker operates without CSP errors, switched `launch_bot_app` to async `tokio::process::Command`, and guarded `bundle_id` against leading-dash arguments.
+- **Leaner frontend codebase:** consolidated duplicate CSS selectors and refactored `ui/src/api.ts` query/request helpers for a >5% non-test LOC reduction with zero functionality removed.
+- **Platform support policy:** explicitly documented that ShadowCode is now maintained exclusively for **macOS on Apple Silicon**; Linux and Windows versions will no longer be updated going forward.
+
 ## 2.10.0 — Enhanced Apple Silicon computer use
 
 - **Window-relative Quartz mouse control (`click` & `drag`):** on Apple Silicon, bots can left-click, right-click, double-click (with optional `command`/`shift`/`option`/`control` modifiers), drag between window-relative points, and scroll at specific window coordinates via Quartz `CGEventPostToPid` strictly clamped inside the verified non-secure target window bounds.

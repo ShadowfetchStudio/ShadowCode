@@ -174,6 +174,32 @@ export function useConversation(onComplete: (done?: Job) => void) {
         setConnection("connected");
       }
     };
+    function handleRows(rows: EventRow[]) {
+      if (closed || current !== generation.current || rows.length === 0) return;
+      let startedTs: number | undefined;
+      for (const row of rows) {
+        cursor.current = Math.max(cursor.current, row.id || 0);
+        if (
+          startedTs === undefined &&
+          (row.type === "agent.started" ||
+            row.type === "local.runtime_progress" ||
+            row.type === "local.runtime_ready") &&
+          (!job?.task_id || row.task_id === job.task_id)
+        ) {
+          startedTs = row.ts || 0;
+        }
+      }
+      if (startedTs !== undefined) {
+        const ts = startedTs;
+        setJob((cur) =>
+          cur?.id === id && cur.status === "queued"
+            ? { ...cur, status: "running", started_at: ts || cur.started_at }
+            : cur,
+        );
+      }
+      setLiveTranscript((s) => rows.reduce(applyEvent, s));
+    }
+    source.onbatch = handleRows;
     source.onmessage = (event) => {
       if (closed || current !== generation.current) return;
       try {
@@ -187,26 +213,7 @@ export function useConversation(onComplete: (done?: Job) => void) {
           finish(row.payload as Job);
           return;
         }
-        cursor.current = Math.max(cursor.current, row.id || 0);
-        if (
-          [
-            "agent.started",
-            "local.runtime_progress",
-            "local.runtime_ready",
-          ].includes(row.type) &&
-          (!job?.task_id || row.task_id === job.task_id)
-        ) {
-          setJob((current) =>
-            current?.id === id && current.status === "queued"
-              ? {
-                  ...current,
-                  status: "running",
-                  started_at: row.ts || current.started_at,
-                }
-              : current,
-          );
-        }
-        setLiveTranscript((s) => applyEvent(s, row));
+        handleRows([row]);
       } catch {
         /* malformed events do not tear down a working connection */
       }

@@ -65,18 +65,29 @@ async fn api(
     service: tauri::State<'_, Backend>,
     previews: tauri::State<'_, PreviewPorts>,
 ) -> std::result::Result<Value, String> {
-    let preview = request.method == "POST" && request.path == "/api/preview/open";
+    let is_open = request.method == "POST" && request.path == "/api/preview/open";
+    let is_close = request.method == "POST" && request.path == "/api/preview/close";
+    let close_port = is_close
+        .then(|| request.body["proxy_port"].as_u64().and_then(|p| u16::try_from(p).ok()))
+        .flatten();
     let value = service
         .dispatch(request)
         .await
         .map_err(|e| format!("{e:#}"))?;
-    if let Some(port) = value["proxy_port"].as_u64().filter(|_| preview) {
+    if let Some(port) = value["proxy_port"].as_u64().filter(|_| is_open) {
         if let Ok(port) = u16::try_from(port) {
             previews
                 .0
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(port);
+        }
+    } else if is_close {
+        let mut ports = previews.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(port) = close_port {
+            ports.remove(&port);
+        } else {
+            ports.clear();
         }
     }
     Ok(value)

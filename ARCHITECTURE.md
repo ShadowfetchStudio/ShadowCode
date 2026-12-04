@@ -1,5 +1,7 @@
 # ShadowCode architecture
 
+> **Platform Support Notice:** ShadowCode is actively maintained exclusively for **macOS on Apple Silicon (`aarch64`)**. Linux and Windows versions are frozen at 2.8.0 and will no longer be updated going forward.
+
 ```text
 React window (ui/)                 shadowcode CLI / TUI / MCP clients
       │ Tauri IPC  invoke("api")              │ private local transport
@@ -129,7 +131,7 @@ vendor with official interfaces only:
   keyed by vendor, account and pool. After a restart they appear as
   *Last checked …* until the next probe. A snapshot older than 30 minutes is
   marked stale. Disconnect deletes the vendor's rows.
-- **Database.** SQLite `user_version` is 27 (`store.rs`). Opening an older
+- **Database.** SQLite `user_version` is 28 (`store.rs`). Opening an older
   database first copies it to `shadow-agent.pre-native-<id>.sqlite` (mode 600)
   with the SQLite backup API. Migrations then run forward in order inside one
   transaction. A database from a newer version is refused from its file

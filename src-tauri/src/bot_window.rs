@@ -175,14 +175,15 @@ pub async fn launch_bot_app(
             })
             .await
             .map_err(|e| e.to_string())?;
-        if !connected(&roster, &bot_id, &bundle_id) {
+        if bundle_id.is_empty() || bundle_id.starts_with('-') || !connected(&roster, &bot_id, &bundle_id) {
             return Err(
                 "This app is no longer connected to this bot in the current project.".into(),
             );
         }
-        let status = std::process::Command::new("/usr/bin/open")
+        let status = tokio::process::Command::new("/usr/bin/open")
             .args(["-b", &bundle_id])
             .status()
+            .await
             .map_err(|e| e.to_string())?;
         if status.success() {
             Ok(())

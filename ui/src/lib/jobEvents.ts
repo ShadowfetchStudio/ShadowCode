@@ -5,6 +5,7 @@ import { listen, request } from "./transport";
 export interface JobStream {
   onopen: (() => void) | null;
   onmessage: ((event: { data: string }) => void) | null;
+  onbatch?: ((rows: EventRow[]) => void) | null;
   onerror: (() => void) | null;
   close(): void;
 }
@@ -103,11 +104,19 @@ export function nativeJobStream(after: number, deps: Dependencies): JobStream {
             data: JSON.stringify({ type: "job.state", payload: page.job }),
           });
         }
-        for (const event of compactStreamRows(page.events, cursor)) {
-          if (closed) return;
-          if (event.id && event.id > cursor) {
-            source.onmessage?.({ data: JSON.stringify(event) });
-            cursor = event.id;
+        const rows = compactStreamRows(page.events, cursor);
+        if (rows.length > 0) {
+          if (source.onbatch) {
+            source.onbatch(rows);
+            cursor = rows[rows.length - 1].id || cursor;
+          } else {
+            for (const event of rows) {
+              if (closed) return;
+              if (event.id && event.id > cursor) {
+                source.onmessage?.({ data: JSON.stringify(event) });
+                cursor = event.id;
+              }
+            }
           }
         }
         if (!active && cursor >= (page.job.event_cursor || 0)) {

@@ -11,24 +11,21 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { api, type CommandResult, type DownloadModel, type Job } from "./api";
-import { Drawer, type DrawerTab } from "./components/Drawer";
-import { BotsWorkspace } from "./components/BotsWorkspace";
+import type { DrawerTab } from "./components/Drawer";
 import { BotAvatar } from "./components/BotProfileDialog";
 import type { Bot } from "./lib/bots";
 import type { RoomMessage } from "./lib/botRoom";
 import { Sidebar } from "./components/Sidebar";
-import { Onboarding } from "./components/Onboarding";
 import type { PermissionMode } from "./components/ComposerControls";
 import type { ApprovalDecision } from "./components/ApprovalCard";
 import type { AdvancedTab, SettingsSection } from "./components/Settings";
 import { Stage } from "./components/shell/Stage";
 import { TopBar } from "./components/shell/TopBar";
 import { WorkspaceContextBar } from "./components/shell/WorkspaceContextBar";
-import { TerminalPanel } from "./components/TerminalPanel";
 import { BootScreen, Toasts } from "./components/shell/Chrome";
 import { createComposerDraft } from "./lib/composerDraft";
 import { composerAccess } from "./components/shell/ComposerDock";
-import { AppDialogs, type Overlay } from "./components/shell/AppDialogs";
+import type { Overlay } from "./components/shell/AppDialogs";
 import { paletteItems } from "./components/shell/palette";
 import { ZoomStatus } from "./components/shell/ZoomStatus";
 import { useConversation } from "./hooks/useConversation";
@@ -57,7 +54,6 @@ import { tryOnFor } from "./lib/transcript";
 import { useAttachments } from "./hooks/useAttachments";
 import { useComposerExtras } from "./hooks/useComposerExtras";
 import { useConversationEdits } from "./hooks/useConversationEdits";
-import { RewindDialog } from "./components/RewindDialog";
 import { useNavigation } from "./hooks/useNavigation";
 import { useJobControls } from "./hooks/useJobControls";
 import {
@@ -73,7 +69,6 @@ import { useNotificationLinks } from "./hooks/useNotificationLinks";
 import { useWorktreeTask } from "./hooks/useWorktreeTask";
 import { useRoles } from "./hooks/useRoles";
 import { WorktreeBar } from "./components/WorktreeBar";
-import { ConsentDialog } from "./components/ConsentDialog";
 import { useConversationOpinions } from "./hooks/useConversationOpinions";
 import { isReady, isLocal, vendorKey, type PickerTarget } from "./lib/picker";
 import { limitsFrom, resolveFallback } from "./lib/allowance";
@@ -89,14 +84,31 @@ import { exportSession as saveExport } from "./lib/transport";
 import { isActive } from "./lib/jobs";
 
 const ReviewView = lazy(() =>
-  import("./components/ReviewView").then((module) => ({
-    default: module.ReviewView,
-  })),
+  import("./components/ReviewView").then((m) => ({ default: m.ReviewView })),
 );
 const MissionControl = lazy(() =>
-  import("./components/MissionControl").then((module) => ({
-    default: module.MissionControl,
-  })),
+  import("./components/MissionControl").then((m) => ({ default: m.MissionControl })),
+);
+const BotsWorkspace = lazy(() =>
+  import("./components/BotsWorkspace").then((m) => ({ default: m.BotsWorkspace })),
+);
+const Onboarding = lazy(() =>
+  import("./components/Onboarding").then((m) => ({ default: m.Onboarding })),
+);
+const Drawer = lazy(() =>
+  import("./components/Drawer").then((m) => ({ default: m.Drawer })),
+);
+const TerminalPanel = lazy(() =>
+  import("./components/TerminalPanel").then((m) => ({ default: m.TerminalPanel })),
+);
+const RewindDialog = lazy(() =>
+  import("./components/RewindDialog").then((m) => ({ default: m.RewindDialog })),
+);
+const ConsentDialog = lazy(() =>
+  import("./components/ConsentDialog").then((m) => ({ default: m.ConsentDialog })),
+);
+const AppDialogs = lazy(() =>
+  import("./components/shell/AppDialogs").then((m) => ({ default: m.AppDialogs })),
 );
 
 /** The window. Behaviour lives in `hooks/` (navigation, the approvals and
@@ -834,16 +846,18 @@ export default function App() {
     );
   if (nav.needsOnboard)
     return (
-      <Onboarding
-        onDone={(next) => {
-          nav.setNeedsOnboard(false);
-          void nav.boot();
-          if (next === "openrouter")
-            openSettings("accounts", { vendor: "openrouter" });
-          else if (next === "subscription") openSettings("accounts");
-          else if (next === "local") openSettings("local");
-        }}
-      />
+      <Suspense fallback={null}>
+        <Onboarding
+          onDone={(next) => {
+            nav.setNeedsOnboard(false);
+            void nav.boot();
+            if (next === "openrouter")
+              openSettings("accounts", { vendor: "openrouter" });
+            else if (next === "subscription") openSettings("accounts");
+            else if (next === "local") openSettings("local");
+          }}
+        />
+      </Suspense>
     );
 
   const view = compare.view;
@@ -1158,7 +1172,8 @@ export default function App() {
         onPanel={(next) => setPanel(panel === next ? null : next)}
       />
       {botsOpen ? (
-        <BotsWorkspace
+        <Suspense fallback={null}>
+          <BotsWorkspace
           key={`bots:${workspace}`}
           workspace={workspace}
           sessionId={sessionId}
@@ -1223,19 +1238,23 @@ export default function App() {
           toast={toast}
           renderChat={renderChat}
         />
+        </Suspense>
       ) : (
         renderChat()
       )}
       {secondOpinions.consent && (
-        <ConsentDialog
-          request={secondOpinions.consent.request}
-          attachments={[]}
-          onSend={secondOpinions.consent.send}
-          onCancel={secondOpinions.consent.cancel}
-        />
+        <Suspense fallback={null}>
+          <ConsentDialog
+            request={secondOpinions.consent.request}
+            attachments={[]}
+            onSend={secondOpinions.consent.send}
+            onCancel={secondOpinions.consent.cancel}
+          />
+        </Suspense>
       )}
       {panel && (
-        <Drawer
+        <Suspense fallback={null}>
+          <Drawer
           key={`drawer:${workspace}`}
           terminalDocked={terminalDocked}
           onRequestTerminalFocus={requestTerminalFocus}
@@ -1285,6 +1304,7 @@ export default function App() {
           onResolveFileDraftConflict={memory.resolveFileDraftConflict}
           targets={pickerTargets}
         />
+        </Suspense>
       )}
       {dockOpen && (
         <section
@@ -1319,29 +1339,35 @@ export default function App() {
               Hide
             </button>
           </header>
-          <TerminalPanel
-            onRequestFocus={requestTerminalFocus}
-            onReady={terminalReady}
-            key={workspace}
-            workspace={workspace}
-            toast={toast}
-            memory={memory.memory}
-            onMemory={memory.update}
-          />
+          <Suspense fallback={null}>
+            <TerminalPanel
+              onRequestFocus={requestTerminalFocus}
+              onReady={terminalReady}
+              key={workspace}
+              workspace={workspace}
+              toast={toast}
+              memory={memory.memory}
+              onMemory={memory.update}
+            />
+          </Suspense>
         </section>
       )}
       <Toasts toasts={toasts} onDismiss={dismiss} onHold={hold} />
       <ZoomStatus notice={appearance.notice} />
       {rewinding.asking && (
-        <RewindDialog
-          paths={rewinding.asking.paths}
-          kept={rewinding.asking.kept}
-          unreported={rewinding.asking.unreported}
-          onConfirm={rewinding.confirm}
-          onCancel={rewinding.cancel}
-        />
+        <Suspense fallback={null}>
+          <RewindDialog
+            paths={rewinding.asking.paths}
+            kept={rewinding.asking.kept}
+            unreported={rewinding.asking.unreported}
+            onConfirm={rewinding.confirm}
+            onCancel={rewinding.cancel}
+          />
+        </Suspense>
       )}
-      <AppDialogs
+      {(overlay || trust || consent) && (
+        <Suspense fallback={null}>
+          <AppDialogs
         overlay={overlay}
         setOverlay={setOverlay}
         trust={trust}
@@ -1442,6 +1468,8 @@ export default function App() {
         sessions={sessions}
         onOpenSession={openConversation}
       />
+        </Suspense>
+      )}
     </div>
   );
 }

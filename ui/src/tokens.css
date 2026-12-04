@@ -1,6 +1,4 @@
-/* ShadowCode design tokens: the single source for colours, radii and fonts.
-   Porcelain and graphite surfaces share a violet accent. Text colours keep
-   at least 4.5:1 contrast on every base surface in both themes. */
+/* ShadowCode design tokens: the single source for colours, radii and fonts. Porcelain and graphite surfaces share a violet accent. Text colours keep at least 4.5:1 contrast on every base surface in both themes. */
 :root {
   --canvas: #f7f8fc;
   --surface: #fff;
@@ -34,18 +32,13 @@
   --ambient-cool: rgba(66, 151, 185, 0.045);
   --gradient-card: linear-gradient(145deg, #fff, #f5f4fc);
   --gradient-sidebar: linear-gradient(170deg, #f4f3fb, #eceff7);
-  --shadow-1:
-    0 1px 2px rgba(30, 24, 56, 0.035), 0 4px 12px rgba(30, 24, 56, 0.045);
-  --shadow-2:
-    0 10px 32px rgba(30, 24, 56, 0.075), 0 2px 6px rgba(30, 24, 56, 0.035);
-  --shadow-float:
-    0 24px 72px rgba(30, 24, 56, 0.14), 0 4px 16px rgba(30, 24, 56, 0.08);
+  --shadow-1: 0 1px 2px rgba(30, 24, 56, 0.035), 0 4px 12px rgba(30, 24, 56, 0.045);
+  --shadow-2: 0 10px 32px rgba(30, 24, 56, 0.075), 0 2px 6px rgba(30, 24, 56, 0.035);
+  --shadow-float: 0 24px 72px rgba(30, 24, 56, 0.14), 0 4px 16px rgba(30, 24, 56, 0.08);
   --radius: 16px;
   --radius-sm: 8px;
   --pill: 999px;
-  --font:
-    -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui,
-    sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --drawer-w: 420px;
   --rail-w: 254px;
@@ -81,11 +74,8 @@
   --ambient-cool: rgba(66, 151, 185, 0.055);
   --gradient-card: linear-gradient(145deg, #202231, #181a25);
   --gradient-sidebar: linear-gradient(170deg, #151522, #0e1018);
-  --shadow-1:
-    0 1px 2px rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.16);
-  --shadow-2:
-    0 12px 36px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.2);
-  --shadow-float:
-    0 28px 80px rgba(0, 0, 0, 0.5), 0 4px 18px rgba(0, 0, 0, 0.28);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.22), 0 4px 12px rgba(0, 0, 0, 0.16);
+  --shadow-2: 0 12px 36px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-float: 0 28px 80px rgba(0, 0, 0, 0.5), 0 4px 18px rgba(0, 0, 0, 0.28);
   color-scheme: dark;
 }
