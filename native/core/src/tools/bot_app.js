@@ -1,13 +1,14 @@
 // Fixed JXA program. Model arguments are data; the target must already be open.
 function run(argv) {
-    const matches = Application("System Events").applicationProcesses.whose({bundleIdentifier: argv[0]})();
+    const se = Application("System Events");
+    const matches = se.applicationProcesses.whose({bundleIdentifier: argv[0]})();
     if (matches.length !== 1) throw Error("Open the selected app on this Mac first.");
     const app = matches[0];
     if (!app.windows.length) throw Error("The selected app has no accessible window.");
-    return JSON.stringify(windowAction(app.windows[0], JSON.parse(argv[1])));
+    return JSON.stringify(windowAction(se, app, app.windows[0], JSON.parse(argv[1])));
 }
 
-function windowAction(win, request) {
+function windowAction(se, app, win, request) {
     const maxNodes = 200, maxDepth = 12, maxLabel = 160, maxTitle = 512;
     function read(get) {
         try { return get(); } catch (_) { return undefined; }
@@ -98,6 +99,53 @@ function windowAction(win, request) {
     if (root.secure) throw Error("The window is protected or inaccessible.");
     const fullTitle = text(root.attr("AXTitle")) || text(root.prop("title")) || text(root.prop("name"));
     const window = fullTitle.slice(0, maxTitle);
+    if (request.action === "focus") {
+        if (request.window && fullTitle !== request.window)
+            throw Error("The window changed. Inspect it again.");
+        app.frontmost = true;
+        try { win.actions.byName("AXRaise").perform(); } catch (_) {}
+        return {performed:"focus", window};
+    }
+    if (request.action === "screenshot") {
+        if (request.window && fullTitle !== request.window)
+            throw Error("The window changed. Inspect it again.");
+        app.frontmost = true;
+        try { win.actions.byName("AXRaise").perform(); } catch (_) {}
+        const pos = read(() => win.position());
+        const size = read(() => win.size());
+        if (!Array.isArray(pos) || pos.length < 2 || !Array.isArray(size) || size.length < 2)
+            throw Error("Could not read window bounds for screenshot.");
+        return {window, bounds:{x:Math.round(pos[0]), y:Math.round(pos[1]), width:Math.round(size[0]), height:Math.round(size[1])}};
+    }
+    if (request.action === "keystroke") {
+        if (request.window && fullTitle !== request.window)
+            throw Error("The window changed. Inspect it again.");
+        const focused = read(() => app.attributes.byName("AXFocusedUIElement").value());
+        if (focused && node(focused).secure)
+            throw Error("Focused field is protected or inaccessible.");
+        app.frontmost = true;
+        const modMap = {command:"command down", shift:"shift down", option:"option down", control:"control down"};
+        const using = (Array.isArray(request.modifiers) ? request.modifiers : []).map(m => modMap[m]).filter(Boolean);
+        const keyCodes = {return:36, enter:36, escape:53, tab:48, delete:51, backspace:51, space:49, up:126, down:125, left:123, right:124};
+        const lower = String(request.key || "").toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(keyCodes, lower)) {
+            se.keyCode(keyCodes[lower], using.length ? {using} : undefined);
+        } else {
+            se.keystroke(String(request.key), using.length ? {using} : undefined);
+        }
+        return {performed:"keystroke", window, key:request.key, modifiers:request.modifiers || []};
+    }
+    if (request.action === "scroll") {
+        if (request.window && fullTitle !== request.window)
+            throw Error("The window changed. Inspect it again.");
+        app.frontmost = true;
+        const amount = Math.max(1, Math.min(20, Number(request.amount) || 3));
+        const dirCodes = {up:126, down:125, left:123, right:124};
+        const code = dirCodes[request.direction];
+        if (!code) throw Error("Choose scroll direction up, down, left, or right.");
+        for (let s = 0; s < amount; s++) se.keyCode(code);
+        return {performed:"scroll", window, direction:request.direction, amount};
+    }
     if (request.action === "inspect") {
         const controls = [], queue = [{el:win, path:[]}];
         let bytes = 0;

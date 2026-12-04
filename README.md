@@ -2,15 +2,15 @@
 
 **One harness. All models.**
 
-[Download ShadowCode 2.8.0 for Windows, macOS and Linux](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0) · [User guide](docs/USER_GUIDE.md)
+[Download ShadowCode 2.9.0 (macOS Apple Silicon) & 2.8.0 (Windows/Linux)](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest) · [User guide](docs/USER_GUIDE.md)
 
-## Project bots in 2.8.0
+## Project bots & local Mac computer use in 2.9.0
 
-Open a project and choose **Bots** in the top bar. Give one bot the job of reviewing changes and another the job of preparing release notes. Each keeps its own conversation, instructions, avatar and model choice. Both work in the same project on your computer. Use **Find a bot** to search the roster by name, job or section. Give a bot project knowledge files, teach it a repeatable procedure or schedule a routine that reports back in its own conversation.
+Open a project and choose **Bots** in the top bar. Pick a one-click **Quick start** preset (*Mac Operator*, *Code Reviewer*, *Research Analyst*, *Routine Runner*, or *Writer & Editor*) or create a custom bot with its own conversation, instructions, 20 character shapes (or cropped photo), and model choice. Open the **Abilities** tab (or click **Abilities** in the bot header) to toggle **Local Computer Use**, **Shell Commands**, **File Edits**, and **Peer Bot Handoff** per bot, set per-bot **Approval rules** (*Always ask*, *Allow safe reads*, *Auto-approve project*), and jump to connected Mac apps, knowledge files, skills, and MCP servers.
 
 Open **Project room** to share a short note with several bots before their next tasks. To hand work to another project bot, try “Send a message to Juniper.” Review the recipient and message on the approval card. After delivery, choose **Open exchange** to see what Juniper received.
 
-On macOS, a bot using ShadowCode’s native tools can inspect an open app you connect, press a named control or fill a text field. Each operation requires approval. Choosing a local model keeps the model processing for that turn on your machine. [Set up a project bot](docs/USER_GUIDE.md#work-with-project-bots)
+On macOS, a bot using ShadowCode’s native tools can **launch (`open_app`)**, **focus**, **inspect**, **press**, **fill**, send **keystrokes/shortcuts**, **scroll**, and capture local **window screenshots** in apps you connect, with live Accessibility and Screen Recording status checks and one-click System Settings links right inside **Details → Activity → Computer**. Each operation requires approval and skips password/protected fields. Choosing a local model keeps all processing on your Mac. [Set up a project bot](docs/USER_GUIDE.md#work-with-project-bots) · [2.9.0 cycle record](docs/qa/shadowbot-2.9.0/release-cycle.md)
 
 ![ShadowCode’s bot roster, Juniper’s conversation and the Activity inspector in a disposable example project on Mac WebKit](docs/qa/shadowbot-2.8.0/current-webkit-workspace.jpg)
 

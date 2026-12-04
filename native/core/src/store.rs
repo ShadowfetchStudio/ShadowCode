@@ -14,7 +14,7 @@ mod automations;
 mod background;
 mod bot_room;
 mod bots;
-pub use bots::BotProfile;
+pub use bots::{BotAbilities, BotProfile};
 mod editor_drafts;
 mod goals;
 pub mod keys;

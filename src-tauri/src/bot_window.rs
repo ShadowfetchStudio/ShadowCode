@@ -78,9 +78,124 @@ pub async fn show_bot_app(
     }
 }
 
+#[cfg(target_os = "macos")]
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightScreenCaptureAccess() -> bool;
+}
+
+#[derive(serde::Serialize)]
+pub struct ComputerUsePermissions {
+    pub platform: &'static str,
+    pub accessibility: bool,
+    pub screen_recording: bool,
+}
+
+#[tauri::command]
+pub fn computer_use_permissions() -> ComputerUsePermissions {
+    #[cfg(target_os = "macos")]
+    {
+        let accessibility = unsafe { AXIsProcessTrusted() };
+        let screen_recording = unsafe { CGPreflightScreenCaptureAccess() };
+        ComputerUsePermissions {
+            platform: "macos",
+            accessibility,
+            screen_recording,
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        ComputerUsePermissions {
+            platform: std::env::consts::OS,
+            accessibility: false,
+            screen_recording: false,
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn privacy_settings_url(pane: &str) -> Option<&'static str> {
+    match pane {
+        "accessibility" => {
+            Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        }
+        "screen_recording" => {
+            Some("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        }
+        _ => None,
+    }
+}
+
+#[tauri::command]
+pub fn open_mac_privacy_settings(pane: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let url = privacy_settings_url(&pane)
+            .ok_or_else(|| "Unsupported macOS privacy settings pane.".to_string())?;
+        let status = std::process::Command::new("/usr/bin/open")
+            .arg(url)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("Could not open macOS System Settings.".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = pane;
+        Err("macOS privacy settings are only available on macOS.".into())
+    }
+}
+
+#[tauri::command]
+pub async fn launch_bot_app(
+    service: tauri::State<'_, Backend>,
+    bot_id: String,
+    bundle_id: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let roster = service
+            .dispatch(shadowcode_core::service::Request {
+                method: "GET".into(),
+                path: "/api/sessions/bots".into(),
+                body: serde_json::Value::Null,
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+        if !connected(&roster, &bot_id, &bundle_id) {
+            return Err(
+                "This app is no longer connected to this bot in the current project.".into(),
+            );
+        }
+        let status = std::process::Command::new("/usr/bin/open")
+            .args(["-b", &bundle_id])
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("macOS could not launch this connected app.".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (service, bot_id, bundle_id);
+        Err("Launching a connected app requires the Mac desktop app.".into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::connected;
+    use super::{connected, privacy_settings_url};
     use serde_json::json;
 
     #[test]
@@ -94,5 +209,13 @@ mod tests {
         assert!(!connected(&roster, "other", "com.apple.calculator"));
         assert!(!connected(&roster, "cedar", "/Applications/Calculator.app"));
         assert!(!connected(&json!({}), "cedar", "com.apple.calculator"));
+    }
+
+    #[test]
+    fn privacy_settings_only_allows_known_panes() {
+        assert!(privacy_settings_url("accessibility").is_some());
+        assert!(privacy_settings_url("screen_recording").is_some());
+        assert!(privacy_settings_url("files").is_none());
+        assert!(privacy_settings_url("https://example.com").is_none());
     }
 }

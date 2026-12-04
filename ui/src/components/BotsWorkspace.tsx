@@ -17,9 +17,11 @@ import {
   FolderOpen,
   Copy,
   Settings2,
+  SlidersHorizontal,
   Star,
   X,
 } from "lucide-react";
+import { BotAbilitiesPanel } from "./BotAbilitiesPanel";
 import { BotTemplate, BotVoice } from "./BotExtras";
 import { BotFinder } from "./BotFinder";
 import { BotProcedureEditor, TeachTaskContext } from "./BotProcedures";
@@ -287,7 +289,9 @@ export function BotsWorkspace(p: Props) {
     focusApps?: boolean;
     revision?: number;
   } | null>(null);
-  const [tab, setTab] = useState<"Activity" | "Library" | null>(null);
+  const [tab, setTab] = useState<"Activity" | "Abilities" | "Library" | null>(
+    null,
+  );
   const focusAfterRoom = useRef("");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const workspaceElement = useRef<HTMLElement>(null);
@@ -611,6 +615,31 @@ export function BotsWorkspace(p: Props) {
                   </span>
                 </button>
                 <span className="grow" />
+                {canConnectApps &&
+                  (active.profile.apps?.length ?? 0) > 0 &&
+                  active.profile.abilities?.computer_use !== false && (
+                    <button
+                      type="button"
+                      className="bot-cu-pill"
+                      title="Local Mac computer use is active for this bot"
+                      onClick={() => setTab("Activity")}
+                    >
+                      <Monitor size={13} aria-hidden="true" />
+                      <span>Local Mac</span>
+                    </button>
+                  )}
+                <button
+                  className="ghost bot-toolbar-action"
+                  title="Bot abilities and permissions"
+                  aria-label="Abilities"
+                  aria-pressed={tab === "Abilities"}
+                  onClick={() =>
+                    setTab(tab === "Abilities" ? null : "Abilities")
+                  }
+                >
+                  <SlidersHorizontal size={15} aria-hidden="true" />
+                  <span>Abilities</span>
+                </button>
                 <button
                   className="ghost bot-toolbar-action"
                   title="Voice chat"
@@ -737,7 +766,7 @@ export function BotsWorkspace(p: Props) {
               {active.profile.label && <small>{active.profile.label}</small>}
             </div>
             <nav aria-label="Details sections">
-              {(["Activity", "Library"] as const).map((t) => (
+              {(["Activity", "Abilities", "Library"] as const).map((t) => (
                 <button
                   key={t}
                   aria-pressed={t === tab}
@@ -753,6 +782,34 @@ export function BotsWorkspace(p: Props) {
                 id={active.id}
                 revision={p.jobRevision}
                 onFile={p.onFile}
+              />
+            ) : tab === "Abilities" ? (
+              <BotAbilitiesPanel
+                key={active.id}
+                profile={active.profile}
+                canConnectApps={!!canConnectApps}
+                locked={p.locked}
+                onSaveProfile={async (nextProfile) => {
+                  const r = await botsApi.save(
+                    active.id,
+                    nextProfile,
+                    active.profile,
+                  );
+                  if (alive.current) setBots(r.bots);
+                }}
+                onOpenApps={() =>
+                  setEditor({
+                    id: active.id,
+                    profile: active.profile,
+                    focusApps: true,
+                  })
+                }
+                onOpenKnowledge={() =>
+                  setEditor({ id: active.id, profile: active.profile })
+                }
+                onOpenSkills={p.onSkills}
+                onOpenMcp={p.onConnect}
+                onOpenPermissions={p.onPermissions}
               />
             ) : (
               <>

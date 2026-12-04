@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.0 — Native Local Computer Use & Bot Abilities
+
+- **Expanded local macOS computer use (`bot_app`):** added `open_app`, `focus`, `keystroke` (with `command`/`shift`/`option`/`control` modifiers and secure-field protection), `scroll` (`up`/`down`/`left`/`right`), and `screenshot` (owner-only `0600` local window capture with untrusted-data framing) alongside `inspect`, `press`, and `fill`.
+- **Live macOS computer-use permissions & quick launch:** check live Accessibility (`AXIsProcessTrusted`) and Screen Recording (`CGPreflightScreenCaptureAccess`) status inside a bot’s Computer panel with one-click System Settings links, plus direct **Launch** and **Show** controls per connected app.
+- **Custom Abilities & per-bot Approval Rules:** added an **Abilities** tab in the Bots Details pane (and quick-open toolbar button) with toggle switches for Local Computer Use, Shell Commands, File Edits, and Peer Bot Handoff enforced in the native engine, plus per-bot Approval Policy (`Project default`, `Always ask`, `Allow safe reads`, `Auto-approve project`) and quick links to Connected Mac Apps, Knowledge Files, Skills, and MCP Servers.
+- **Starter bot templates & 20 avatar shapes:** added 5 one-click starter presets (*Mac Operator*, *Code Reviewer*, *Research Analyst*, *Routine Runner*, *Writer & Editor*) in the New Bot dialog and 7 additional expressive avatar shapes (`arch`, `capsule`, `crystal`, `dome`, `gem`, `leaf`, `shield`).
+- **Bots workspace UI polish:** refined active roster indicator, 3-tab pill segmented control (`Activity` | `Abilities` | `Library`), elevated detail cards, tactile switch toggles, and a live `Local Mac` indicator in the chat header when local computer use is enabled.
+
 ## 2.8.0 — Project bots
 
 [Release downloads and checksums](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0)

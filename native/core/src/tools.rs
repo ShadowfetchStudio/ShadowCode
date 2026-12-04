@@ -83,6 +83,7 @@ pub struct ToolExecutor {
     pub events: TaskEvents,
     pub cancel: CancellationToken,
     bot: bool,
+    bot_abilities: crate::store::BotAbilities,
     #[cfg(target_os = "macos")]
     bot_apps: Vec<String>,
     observed: Arc<Mutex<HashMap<String, String>>>,
@@ -135,15 +136,19 @@ impl ToolExecutor {
         let bot = events
             .store
             .session_meta(&events.session_id, "bot_profile")?;
-        #[cfg(target_os = "macos")]
-        let bot_apps = bot
+        let parsed_bot = bot
             .as_ref()
             .map(|raw| serde_json::from_str::<crate::store::BotProfile>(raw))
-            .transpose()?
-            .map(|p| p.apps)
+            .transpose()?;
+        let bot_abilities = parsed_bot
+            .as_ref()
+            .map(|p| p.abilities.clone())
             .unwrap_or_default();
+        #[cfg(target_os = "macos")]
+        let bot_apps = parsed_bot.map(|p| p.apps).unwrap_or_default();
         Ok(Self {
             bot: bot.is_some(),
+            bot_abilities,
             #[cfg(target_os = "macos")]
             bot_apps,
             workspace,
@@ -260,15 +265,39 @@ impl ToolExecutor {
     pub fn schemas_for(&self, tier: DescriptionTier) -> Vec<Value> {
         let mut schemas = schemas_tiered(tier);
         schemas.extend(intel_schemas());
-        if self.bot {
+        if self.bot && self.bot_abilities.bot_handoff {
             schemas.push(json!({"type":"function","function":{"name":"message_bot","description":"Send a project bot a short handoff to read on its next turn. Use its roster ID or exact unique name.","parameters":{"type":"object","properties":{"recipient":{"type":"string"},"message":{"type":"string"}},"required":["recipient","message"]}}}));
         }
         #[cfg(target_os = "macos")]
-        if !self.bot_apps.is_empty()
+        if self.bot_abilities.computer_use
+            && !self.bot_apps.is_empty()
             && self.scope.is_none()
             && self.config.permissions.level != crate::config::PermissionLevel::ReadOnly
         {
             schemas.push(bot_app::schema(&self.bot_apps));
+        }
+        if self.bot && !self.bot_abilities.shell_commands {
+            schemas.retain(|s| {
+                !matches!(
+                    s["function"]["name"].as_str(),
+                    Some("exec" | "background_start" | "background_stop")
+                )
+            });
+        }
+        if self.bot && !self.bot_abilities.file_edits {
+            schemas.retain(|s| {
+                !matches!(
+                    s["function"]["name"].as_str(),
+                    Some(
+                        "write_file"
+                            | "edit_file"
+                            | "apply_patch"
+                            | "create_directory"
+                            | "move_file"
+                            | "delete_file"
+                    )
+                )
+            });
         }
         schemas.extend(self.extensions.schemas().into_iter().map(|mut schema| {
             // Subagent and skill tools follow the same tier as the built-ins.
@@ -680,8 +709,36 @@ impl ToolExecutor {
             // models whose runtime reports vision.
             return crate::vision::view_image(&self.workspace, &call.arguments);
         }
+        if self.bot {
+            if call.name == "message_bot" && !self.bot_abilities.bot_handoff {
+                bail!("Peer bot handoff is disabled in this bot's Abilities");
+            }
+            if matches!(
+                call.name.as_str(),
+                "exec" | "background_start" | "background_stop"
+            ) && !self.bot_abilities.shell_commands
+            {
+                bail!("Shell commands are disabled in this bot's Abilities");
+            }
+            if matches!(
+                call.name.as_str(),
+                "write_file"
+                    | "edit_file"
+                    | "apply_patch"
+                    | "create_directory"
+                    | "move_file"
+                    | "delete_file"
+            ) && !self.bot_abilities.file_edits
+            {
+                bail!("File edits are disabled in this bot's Abilities");
+            }
+        }
         #[cfg(target_os = "macos")]
         if call.name == "bot_app" {
+            ensure!(
+                self.bot_abilities.computer_use,
+                "Local computer use is disabled in this bot's Abilities"
+            );
             ensure!(
                 self.scope.is_none(),
                 "App control cannot be restricted to selected project files"
@@ -702,6 +759,26 @@ impl ToolExecutor {
             &call.arguments,
             Some(&self.workspace.path),
         );
+        let decision = if self.bot
+            && self.bot_abilities.approval_mode == "always_ask"
+            && matches!(decision, Decision::Allow)
+            && matches!(
+                call.name.as_str(),
+                "write_file"
+                    | "edit_file"
+                    | "apply_patch"
+                    | "create_directory"
+                    | "move_file"
+                    | "delete_file"
+                    | "exec"
+                    | "background_start"
+                    | "bot_app"
+                    | "message_bot"
+            ) {
+            Decision::Ask("This bot is set to Always ask before actions".into())
+        } else {
+            decision
+        };
         // "Only change these": an edit elsewhere asks first, even when edits
         // are allowed.
         let outside = self.outside_scope(call);

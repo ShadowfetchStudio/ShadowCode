@@ -197,8 +197,13 @@ pub fn check_in(
         "message_bot" => Ask("Share this message with another bot and its selected model".into()),
         "bot_app" if cfg!(target_os="macos") => Ask(match args["action"].as_str() {
             Some("inspect") => "Read the window title, control labels and visible text, which can include document or message contents.",
+            Some("screenshot") => "Capture a local screenshot of the connected app window, which can include visible screen contents.",
+            Some("open_app") => "Launch or activate the connected Mac app on this computer.",
+            Some("focus") => "Bring the connected Mac app window to the front on this computer.",
             Some("fill") => "Enter the text shown here into the selected field on this Mac.",
             Some("press") => "Press the selected control on this Mac.",
+            Some("keystroke") => "Send the requested key or keyboard shortcut to the connected Mac app.",
+            Some("scroll") => "Scroll the connected Mac app window on this computer.",
             _ => "Access the selected app on this Mac.",
         }.into()),
         "bot_app" => Deny("Mac app control is available on macOS".into()),
