@@ -224,7 +224,7 @@ describe("composer / menu", () => {
 });
 
 describe("composer history", () => {
-  it("recalls earlier prompts with ↑ and ↓ only from an empty field", () => {
+  it("recalls earlier prompts into the native field with ↑ and ↓", () => {
     pushHistory("/p", "first prompt");
     pushHistory("/p", "second prompt");
     const submit = vi.fn();
