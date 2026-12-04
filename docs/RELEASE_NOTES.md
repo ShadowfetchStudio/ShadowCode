@@ -1,3 +1,34 @@
+# ShadowCode 2.10.0 for Apple Silicon
+
+ShadowCode 2.10.0 upgrades native local Apple Silicon computer use with verified
+window-relative mouse actions, multi-character Unicode typing, native macOS menu
+bar invocation, and richer Accessibility geometry — all running locally on your
+Mac with per-action approval and strict password/protected-field isolation.
+
+- **Quartz mouse actions (`click`, `drag`, targeted `scroll`):** left-click,
+  right-click, double-click (with optional modifiers), drag between points, and
+  scroll at specific window-relative coordinates. Every coordinate is validated
+  against the verified target window bounds and posted to the connected process
+  via `CGEventPostToPid`.
+- **Multi-character typing (`type_text`):** enter up to 500 Unicode characters
+  (including newlines and tabs) into the focused non-secure field in a single
+  approved step. Protected and password fields are refused.
+- **Native menu bar actions (`menu_action`):** invoke connected app menu bar
+  items such as `["File", "Save"]` or `["File", "Export", "PDF"]` directly via
+  macOS System Events after focus verification.
+- **Control bounds & checkbox state in `inspect`:** `inspect` now returns window
+  `bounds`, window-relative control `bounds`, and checkbox/radio `checked` state
+  so models can pair Accessibility inspection with local vision screenshots.
+- **Computer panel capability badges:** **Details → Activity → Computer** shows
+  live readiness for Click & drag, Type & shortcuts, Menu bar, and Window vision
+  alongside Accessibility and Screen Recording permissions.
+
+Download `ShadowCode_2.10.0_aarch64.dmg` and `ShadowCode_2.10.0_macos.sha256`
+from the [Apple Silicon release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/macos-arm64-v2.10.0).
+Quit ShadowCode, run `shasum -a 256 -c ShadowCode_2.10.0_macos.sha256` in the
+download folder, and replace the existing app in Applications.
+[Installer and rollback](PACKAGE_MANAGERS.md#apple-silicon-maintenance-releases)
+
 # ShadowCode 2.9.1 for Apple Silicon
 
 Ask a project bot to list the windows of a connected Mac app, inspect one by

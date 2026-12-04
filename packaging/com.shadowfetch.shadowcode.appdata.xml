@@ -29,6 +29,9 @@
     <binary>shadowcode</binary>
   </provides>
   <releases>
+    <release version="2.10.0" date="2026-12-04">
+      <description><p>Apple Silicon computer-use upgrade: verified window-relative Quartz click, double-click, right-click, drag, targeted scroll, multi-character Unicode type_text, native macOS menu bar actions, and window-relative control bounds and checkbox state in inspect.</p></description>
+    </release>
     <release version="2.9.1" date="2026-12-04">
       <description><p>Apple Silicon maintenance update for connected-app computer use. The published installer for this version targets macOS arm64.</p></description>
     </release>

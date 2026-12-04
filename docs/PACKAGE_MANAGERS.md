@@ -4,7 +4,7 @@ ShadowCode ships native installers for macOS, Windows, and Linux alongside ready
 
 | Platform | Recommended Install | Manifest / Repo |
 |---|---|---|
-| **Apple Silicon Mac** | [2.9.1 maintenance installer](#apple-silicon-maintenance-releases) | Architecture-specific disk image |
+| **Apple Silicon Mac** | [2.10.0 Apple Silicon installer](#apple-silicon-maintenance-releases) | Architecture-specific disk image |
 | **Intel Mac** | [Homebrew tap](#homebrew) | `Casks/shadowcode.rb` |
 | **Windows (x64)** | `irm https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-windows.ps1 \| iex` | `packaging/winget/` |
 | **Debian / Ubuntu (`amd64`, `arm64`)** | Signed APT repository (`shadowfetchstudio.github.io/ShadowCode/apt`) | `docs/DISTRIBUTING.md` |
@@ -13,17 +13,17 @@ ShadowCode ships native installers for macOS, Windows, and Linux alongside ready
 
 ## Apple Silicon maintenance releases
 
-For the 2.9.1 Apple Silicon patch, quit ShadowCode and use the release installer:
+For the 2.10.0 Apple Silicon release, quit ShadowCode and use the release installer:
 
 ```bash
-curl -fL -o install-macos.sh https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/macos-arm64-v2.9.1/scripts/install-macos.sh
-SHADOWCODE_VERSION=2.9.1 bash install-macos.sh
+curl -fL -o install-macos.sh https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/macos-arm64-v2.10.0/scripts/install-macos.sh
+SHADOWCODE_VERSION=2.10.0 bash install-macos.sh
 ```
 
 The installer verifies the downloaded disk image against the release checksum
 and checks the staged app's signature and bundle identity. The command requires
 a Mac with Apple Silicon. The shared Homebrew cask continues to track the
-checksum-pinned release available for both Mac architectures. See the [2.9.1 release verification](qa/mac-computer-2.9.1/release-receipt.md) for the expected disk image digest and provenance command.
+checksum-pinned release available for both Mac architectures. See the [2.10.0 release verification](qa/mac-computer-2.10.0/release-cycle.md) for the expected disk image digest and audit record.
 
 For rollback, quit ShadowCode and retain a copy of the existing application
 and `~/Library/Application Support/ShadowCode` before installing. If present,

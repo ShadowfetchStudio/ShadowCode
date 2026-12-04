@@ -29,13 +29,20 @@ const macAccessChecks = [
   {
     pane: "accessibility",
     label: "Accessibility",
-    detail: "Read controls and send input",
+    detail: "Read controls, menus, and send Quartz input",
   },
   {
     pane: "screen_recording",
     label: "Screen Recording",
-    detail: "Capture a connected window",
+    detail: "Capture verified windows for local vision",
   },
+] as const;
+
+const siliconCapabilities = [
+  { label: "Click & drag", needs: "accessibility" },
+  { label: "Type & shortcuts", needs: "accessibility" },
+  { label: "Menu bar", needs: "accessibility" },
+  { label: "Window vision", needs: "screen_recording" },
 ] as const;
 
 export function BotComputer({
@@ -294,9 +301,27 @@ export function BotComputer({
               );
             })}
             {tracksMacAccess && (
-              <p className="bot-mac-access-note">
-                macOS may also ask to let ShadowCode control System Events.
-              </p>
+              <>
+                <div
+                  className="bot-mac-capabilities"
+                  aria-label="Apple Silicon computer-use capabilities"
+                >
+                  {siliconCapabilities.map(({ label, needs }) => {
+                    const ready = macPerms[needs];
+                    return (
+                      <span
+                        key={label}
+                        className={`bot-mac-cap-pill ${ready ? "is-ready" : "is-locked"}`}
+                      >
+                        {label}
+                      </span>
+                    );
+                  })}
+                </div>
+                <p className="bot-mac-access-note">
+                  macOS may also ask to let ShadowCode control System Events.
+                </p>
+              </>
             )}
           </div>
         )}

@@ -142,14 +142,38 @@ function inputFixture() {
         set(value) { state.frontmost = value; state.focusedWindow = win; }
     });
     const deliveries = [];
+    const menuClicks = [];
+    const saveItem = element("AXMenuItem", {AXTitle:"Save", AXEnabled:true}, {click:() => menuClicks.push("File>Save")});
+    const disabledItem = element("AXMenuItem", {AXTitle:"Revert", AXEnabled:false}, {click:() => menuClicks.push("File>Revert")});
+    const secretItem = element("AXMenuItem", {AXTitle:"Reveal Key", AXContainsProtectedContent:true}, {click:() => menuClicks.push("File>Reveal Key")});
+    const subItem = element("AXMenuItem", {AXTitle:"PDF", AXEnabled:true}, {click:() => menuClicks.push("File>Export>PDF")});
+    const exportMenu = element("AXMenuItem", {AXTitle:"Export"}, {
+        menus:[{menuItems:{byName:name => { if (name === "PDF") return subItem; throw Error("missing"); }}}]
+    });
+    const fileMenuBarItem = element("AXMenuBarItem", {AXTitle:"File"}, {
+        menus:[{menuItems:{byName:name => {
+            if (name === "Save") return saveItem;
+            if (name === "Revert") return disabledItem;
+            if (name === "Reveal Key") return secretItem;
+            if (name === "Export") return exportMenu;
+            throw Error("missing");
+        }}}]
+    });
+    app.menuBars = [{menuBarItems:{byName:name => {
+        if (name === "File") return fileMenuBarItem;
+        throw Error("missing");
+    }}}];
     const transport = {
         keyPair:(key, mods) => [{key, mods, down:true}, {key, mods, down:false}],
+        textEvents:str => [{text:str}],
         wheel:(direction, amount, point) => ({direction, amount, point}),
+        mouseClick:(point, button, clicks, mods) => [{point, button, clicks, mods}],
+        mouseDrag:(fromPoint, toPoint) => [{fromPoint, toPoint}],
         post:(pid, events) => deliveries.push(JSON.parse(JSON.stringify({pid, events})))
     };
     const action = request => JSON.parse(JSON.stringify(
         sandbox.windowAction(null, app, win, request, true, transport)));
-    return {action, app, win, other, state, deliveries, transport};
+    return {action, app, win, other, state, deliveries, menuClicks, transport};
 }
 
 test("Apple Silicon raises the intended window and addresses shortcuts to its process", () => {
@@ -264,4 +288,83 @@ test("an inspected action refuses a window that changes during target traversal"
     const root = element("AXWindow", {AXTitle:() => title, AXChildren:[button]});
     assert.throws(() => press(root, {role:"AXButton",label:"Seven",path:[0]}), /window changed/);
     assert.equal(button.action, undefined);
+});
+
+test("Apple Silicon supports window-relative click, drag, targeted scroll, type_text, and menu_action", () => {
+    const {action, deliveries, menuClicks, state} = inputFixture();
+    const clicked = action({action:"click", x:120, y:80, button:"right", clicks:2, modifiers:["command"]});
+    assert.deepEqual(clicked, {performed:"click", window:"Notes", x:120, y:80, button:"right", clicks:2, modifiers:["command"]});
+    assert.deepEqual(deliveries.at(-1), {pid:137, events:[{point:{x:-680, y:100}, button:"right", clicks:2, mods:["command"]}]});
+
+    const dragged = action({action:"drag", x:10, y:20, to_x:310, to_y:220});
+    assert.deepEqual(dragged, {performed:"drag", window:"Notes", x:10, y:20, to_x:310, to_y:220});
+    assert.deepEqual(deliveries.at(-1), {pid:137, events:[{fromPoint:{x:-790, y:40}, toPoint:{x:-490, y:240}}]});
+
+    const scrolled = action({action:"scroll", direction:"down", amount:5, x:50, y:60});
+    assert.equal(scrolled.amount, 5);
+    assert.deepEqual(deliveries.at(-1), {pid:137, events:[{direction:"down", amount:5, point:{x:-750, y:80}}]});
+
+    const typed = action({action:"type_text", text:"Hello\n🍎"});
+    assert.deepEqual(typed, {performed:"type_text", window:"Notes", length:7});
+    assert.deepEqual(deliveries.at(-1), {pid:137, events:[{text:"Hello\n🍎"}]});
+
+    assert.deepEqual(action({action:"menu_action", menu_path:["File", "Save"]}), {performed:"menu_action", window:"Notes", menu_path:["File", "Save"]});
+    assert.deepEqual(action({action:"menu_action", menu_path:["File", "Export", "PDF"]}), {performed:"menu_action", window:"Notes", menu_path:["File", "Export", "PDF"]});
+    assert.deepEqual(menuClicks, ["File>Save", "File>Export>PDF"]);
+
+    // Reject out-of-bounds coordinates, disabled/protected menus, and secure fields.
+    assert.throws(() => action({action:"click", x:800, y:10}), /window bounds/);
+    assert.throws(() => action({action:"click", x:-1, y:10}), /window bounds/);
+    assert.throws(() => action({action:"drag", x:10, y:10, to_x:10, to_y:600}), /window bounds/);
+    assert.throws(() => action({action:"menu_action", menu_path:["File", "Revert"]}), /disabled/);
+    assert.throws(() => action({action:"menu_action", menu_path:["File", "Reveal Key"]}), /protected/);
+    assert.throws(() => action({action:"menu_action", menu_path:["File", "Missing"]}), /not found/);
+    state.field = element("AXTextField", {AXSubrole:"AXSecureTextField"});
+    assert.throws(() => action({action:"type_text", text:"secret"}), /protected/);
+    assert.throws(() => action({action:"click", x:10, y:10}), /protected/);
+    assert.throws(() => action({action:"menu_action", menu_path:["File", "Save"]}), /protected/);
+});
+
+test("Apple Silicon inspect returns window-relative control bounds and checkbox checked state", () => {
+    const cb = element("AXCheckBox", {AXTitle:"Auto-save", AXValue:1}, {position:() => [-750, 70], size:() => [120, 24]});
+    const btn = element("AXButton", {AXTitle:"Run"}, {position:() => [-700, 120], size:() => [80, 32]});
+    const win = element("AXWindow", {AXTitle:"Editor", AXChildren:[cb, btn]}, {position:() => [-800, 20], size:() => [800, 600]});
+    const result = inspect(win);
+    assert.deepEqual(result.bounds, {x:-800, y:20, width:800, height:600});
+    assert.deepEqual(result.controls[1].bounds, {x:50, y:50, width:120, height:24});
+    assert.equal(result.controls[1].checked, true);
+    assert.deepEqual(result.controls[2].bounds, {x:100, y:100, width:80, height:32});
+});
+
+test("Quartz builds mouse click, double-click, drag, and multi-char Unicode text events without posting", {
+    skip:process.platform !== "darwin" || process.arch !== "arm64"
+}, () => {
+    const fixture = `${source.replace("function run(argv)", "function runLiveAdapter(argv)")}
+function run() {
+    const transport = quartzInput();
+    const dbl = transport.mouseClick({x:100, y:200}, "left", 2, ["shift"]);
+    const right = transport.mouseClick({x:40, y:50}, "right", 1, []);
+    const drag = transport.mouseDrag({x:10, y:20}, {x:90, y:100});
+    const text = transport.textEvents("Hi\\n🍎");
+    return JSON.stringify({
+        dblTypes: dbl.map(e => $.CGEventGetType(e)),
+        dblStates: dbl.map(e => Number($.CGEventGetIntegerValueField(e, $.kCGMouseEventClickState))),
+        dblShift: (Number($.CGEventGetFlags(dbl[0])) & $.kCGEventFlagMaskShift) !== 0,
+        rightTypes: right.map(e => $.CGEventGetType(e)),
+        dragCount: drag.length,
+        dragStart: $.CGEventGetLocation(drag[0]),
+        dragEnd: $.CGEventGetLocation(drag[drag.length - 1]),
+        textCount: text.length
+    });
+}`;
+    const output = execFileSync("/usr/bin/osascript", ["-l","JavaScript","-e",fixture], {encoding:"utf8"});
+    const data = JSON.parse(output);
+    assert.deepEqual(data.dblTypes, [1, 2, 1, 2]);
+    assert.deepEqual(data.dblStates, [1, 1, 2, 2]);
+    assert.equal(data.dblShift, true);
+    assert.deepEqual(data.rightTypes, [3, 4]);
+    assert.equal(data.dragCount, 10);
+    assert.deepEqual(data.dragStart, {x:10, y:20});
+    assert.deepEqual(data.dragEnd, {x:90, y:100});
+    assert.equal(data.textCount, 8);
 });

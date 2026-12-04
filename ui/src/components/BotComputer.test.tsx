@@ -149,6 +149,10 @@ it("opens the named privacy pane and refreshes grants after returning from Setti
   expect(
     screen.queryByRole("button", { name: "Open Accessibility settings" }),
   ).toBeNull();
+  const caps = screen.getByLabelText("Apple Silicon computer-use capabilities");
+  expect(caps.textContent).toContain("Click & drag");
+  expect(caps.textContent).toContain("Menu bar");
+  expect(caps.textContent).toContain("Window vision");
   settings.focus();
   fireEvent.click(settings);
   expect(call).toHaveBeenCalledWith("open_mac_privacy_settings", {

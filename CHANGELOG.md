@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.10.0 — Enhanced Apple Silicon computer use
+
+- **Window-relative Quartz mouse control (`click` & `drag`):** on Apple Silicon, bots can left-click, right-click, double-click (with optional `command`/`shift`/`option`/`control` modifiers), drag between window-relative points, and scroll at specific window coordinates via Quartz `CGEventPostToPid` strictly clamped inside the verified non-secure target window bounds.
+- **Multi-character Unicode typing (`type_text`):** type up to 500 characters (including Unicode, newlines, and tabs) into the focused non-secure field in one approved action instead of repeated single-keystroke approvals, while strictly refusing password and protected fields.
+- **Native macOS menu bar actions (`menu_action`):** invoke connected app menu bar paths (e.g. `["File", "Save"]` or `["File", "Export", "PDF"]`) after verifying window focus and rejecting disabled or protected items.
+- **Richer `inspect` geometry & state:** Apple Silicon `inspect` now includes window `bounds`, window-relative control `bounds` (for correlating AX controls with vision screenshots and coordinate actions), and safe `checked` state for checkboxes and radio buttons while continuing to exclude `AXSecureTextField`, `AXContainsProtectedContent`, and text field values.
+- **Bot Computer panel polish:** the Apple Silicon Mac access card now shows live readiness badges for Click & drag, Type & shortcuts, Menu bar, and Window vision alongside Accessibility and Screen Recording status.
+- The Apple Silicon disk image and checksum use the architecture-specific release tag `macos-arm64-v2.10.0`.
+
 ## 2.9.1 — Apple Silicon computer use
 
 - Bots can list a connected app’s accessible windows and select a uniquely titled window. Keyboard and wheel input target the connected process. The desktop action queue rechecks the bot’s Computer Use ability and connected apps after waiting.
