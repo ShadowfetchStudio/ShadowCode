@@ -10,7 +10,7 @@ Open a project and choose **Bots** in the top bar. Pick a one-click **Quick star
 
 Open **Project room** to share a short note with several bots before their next tasks. To hand work to another project bot, try “Send a message to Juniper.” Review the recipient and message on the approval card. After delivery, choose **Open exchange** to see what Juniper received.
 
-On Apple Silicon, ask your bot to list the windows in a connected app, inspect a document by its exact window title, then press a named control or send a key. Scroll sends a wheel event to that app. Window screenshots capture only the selected window, even when another app overlaps it. The managed local model can use an approved screenshot on its next request when its loaded model supports vision. Open **Details → Activity → Computer** to check Mac permissions. [Connect a Mac app](docs/USER_GUIDE.md#connect-a-mac-app) · [Apple Silicon qualification](docs/qa/mac-computer-2.9.1/coverage.md)
+On Apple Silicon, ask your bot to list the windows in a connected app, inspect a document by its exact window title, then press a named control or send a key. Scroll sends a wheel event to that app. Window screenshots capture only the selected window, even when another app overlaps it. The managed local model can use an approved screenshot on its next request when its loaded model supports vision. Open **Details → Activity → Computer** to check Mac permissions. [Connect a Mac app](docs/USER_GUIDE.md#connect-a-mac-app) · [Apple Silicon qualification](docs/qa/mac-computer-2.9.1/coverage.md) · [Release verification](docs/qa/mac-computer-2.9.1/release-receipt.md)
 
 ![Apple Silicon computer permissions in the bot’s Activity inspector](docs/qa/mac-computer-2.9.1/after-light.jpg)
 
@@ -24,7 +24,8 @@ ShadowCode 2.7 brings **multi-forge PR compare support** (GitHub, GitLab, Bitbuc
 
 | Platform | Quick install |
 |---|---|
-| **macOS** (Apple Silicon & Intel) | `curl -fsSL https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh \| bash` ([Homebrew tap instructions](docs/PACKAGE_MANAGERS.md#homebrew)) |
+| **macOS on Apple Silicon** | [Install or update to 2.9.1](docs/PACKAGE_MANAGERS.md#apple-silicon-maintenance-releases) |
+| **macOS on Intel** | [Intel disk image](https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v2.8.0/ShadowCode_2.8.0_x64.dmg) · [Homebrew](docs/PACKAGE_MANAGERS.md#homebrew) |
 | **Windows** (x64) | `irm https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-windows.ps1 \| iex` *(WinGet manifests in `packaging/winget/`)* |
 | **Linux** (`amd64`, `arm64`) | Signed APT repo (`shadowfetchstudio.github.io/ShadowCode/apt`), signed AppImage, or Flatpak — see [Install](#install) |
 
@@ -180,13 +181,7 @@ silicon) and `ShadowCode_VERSION_x64.dmg` (Intel), for macOS 12 or later,
 with their SHA-256 checksums in `ShadowCode_VERSION_macos.sha256`. The app
 includes llama.cpp with Metal for local models.
 
-Install or update with one command; it picks your Mac's image, checks it
-against the release's checksums, puts ShadowCode in Applications and links
-the `shadowcode` command into `~/.local/bin`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh | bash
-```
+Use the Apple Silicon maintenance installer for 2.9.1. It checks the disk image against the published checksum, verifies the app signature, stages the app in Applications and links the CLI into `~/.local/bin`. [Apple Silicon installer and rollback](docs/PACKAGE_MANAGERS.md#apple-silicon-maintenance-releases)
 
 Quit ShadowCode before updating. If another process changes either installation
 path during an update, the installer stops and attempts to restore the previous

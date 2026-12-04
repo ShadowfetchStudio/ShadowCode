@@ -33,8 +33,29 @@ An independent baseline stress check launched three short-lived CLI readers toge
 
 ## Candidate results
 
-- All 11 AX adapter cases passed on the physical arm64 Mac, including real JXA interpreter and Quartz construction cases. The screenshot resolver’s three Rust tests passed. They cover overlapping applications, ambiguous IDs, protected windows, changed geometry, negative display coordinates, caps, PNG truncation and actual image dimensions.
+- All 12 AX adapter cases passed on the physical arm64 Mac, including real JXA interpreter and Quartz construction cases. The screenshot resolver’s three Rust tests passed. They cover overlapping applications, ambiguous IDs, protected windows, changed geometry, negative display coordinates, caps, PNG truncation and actual image dimensions.
 - The two native screenshot-to-model tests passed. They cover route eligibility, receipt matching, changed files and single-request behavior. Separately, the bundled Metal-capable llama.cpp runtime on this machine ran SmolVLM-256M Q8_0 with its Q8_0 projector using two CPU threads and a 2,048-token context. It identified the dominant color of three isolated 128×128 PNGs over loopback. Red took 5.820 s, blue 6.251 s and green 4.105 s. The green answer also described a gradient absent from the fixture. This checks real image inference on synthetic pixels. A complete protected-window-to-model-to-app interaction requires a separate desktop acceptance run.
-- Both targeted native service tests passed. They exercise one-approval explicit commands and denial, cancellation or disconnection. An intermediate run of the full native core unit suite passed 705 tests, failed five and ignored eight. The five failures were nested macOS Seatbelt tests; sandbox-exec returned exit 71 or “Operation not permitted” from this restricted runner. The hosted Mac job is the independent environment for these checks.
+- Both targeted native service tests passed. They exercise one-approval explicit commands and denial, cancellation or disconnection. The final local run of the full native core unit suite passed 710 tests, failed five and ignored eight. The five failures were nested macOS Seatbelt tests; sandbox-exec returned exit 71 or “Operation not permitted” from this restricted runner. The hosted Mac job is the independent environment for these checks.
 - On the 300-button Node fixture, the baseline and candidate both returned a 14,495-byte receipt in all 2,000 measured calls. Baseline median/p95 were 2.35/3.01 ms and candidate median/p95 were 3.37/5.81 ms. In the actual JXA interpreter, five samples per build were executed in shuffled order (seed 291), with 10 warm-up and 50 timed traversals per sample. The median sample mean rose from 1.40 ms to 1.78 ms. These in-memory timings cover the adapter only and were obtained on a Mac also running builds. There is no measured overall input-latency improvement.
-- For keyboard navigation, responsive rendering, duplicate focus events, and before-and-after visual evidence, see the [Mac access panel report](mac-access.md).
+- The release UI suite passed 1,039 tests in 181 files. Workspace clippy passed with warnings denied. Nine bot integration cases and 13 permission-mode cases passed. The staged signed Apple Silicon bundle launched on the physical Mac, restored a QA workspace and bot roster, displayed v2.9.1 and quit normally. Through native accessibility the reviewer opened **Bots → Conversation details → Check Mac computer-use access**. Both Accessibility and Screen Recording reported **Needs access** and exposed a labeled Settings action. This exercised real denied grants in the app. For keyboard navigation, responsive rendering, duplicate focus events, and before-and-after visual evidence, see the [Mac access panel report](mac-access.md).
+
+## Packaged engine and upgrade evidence
+
+The final locally signed Apple Silicon application was built from `e5647189`. Its executable SHA-256 is `c1569398e4bb37bb337857018c48b71dbaa2f4ba9e290d191e5e9c0fbc53f4a2`. A new isolated profile opened with onboarding incomplete, a mock model and empty sessions. Restoring a 2.9.0 backup into another isolated profile recovered the project trust record and local context setting of 8,192. The project note remained readable, a new 2.9.1 backup retained schema 28, and both databases passed SQLite integrity checks.
+
+The same packaged executable passed the cold-start regression: 198 consecutive groups in 60.1 seconds. Each group ran status, sessions and jobs concurrently with no long-lived engine, then appended and verified one project note. All 990 operations succeeded, and the database passed the final integrity check. Read-command p95 was 61.7 ms for status, 62.3 ms for sessions and 60.9 ms for jobs. A comparable baseline burst had failed on group 24. In a separate 2.9.0 control run using a persistent engine, all 235 operations passed over 565.3 seconds and the database passed its final integrity check.
+
+## One-hour final package soak
+
+The qualified application executable ran a persistent headless engine for 3,602.2 seconds with an isolated profile on the physical arm64 Mac. All 300 cycles completed. Each cycle had three concurrent CLI reads (status, sessions, jobs), a project memory append and an exact note readback. A separate JXA process per cycle exercised the candidate adapter with a deterministic set of 2 to 25 synthetic windows, selected one by title, verified the inspected control, pressed it once and confirmed that the stale target was refused after removal. This covered 1,500 packaged CLI operations and 300 adapter sequences. The AX objects were fixtures; the runtime, transport, persistence and operating-system JavaScript interpreter were real.
+
+| Operation | Median | p95 |
+| --- | ---: | ---: |
+| CLI status | 22.6 ms | 26.7 ms |
+| CLI sessions | 21.5 ms | 25.8 ms |
+| CLI jobs | 19.7 ms | 24.4 ms |
+| Project memory append | 18.8 ms | 23.2 ms |
+| Project memory read | 7.0 ms | 12.3 ms |
+| JXA process plus window sequence | 83.8 ms | 137.8 ms |
+
+The engine’s resident memory started at 21.38 MiB, peaked at 21.42 MiB and ended at 16.83 MiB, with a maximum of 16 threads across 300 process samples. All notes were verified in their respective cycles. The isolated engine exited cleanly on SIGTERM, SQLite returned `ok` for its final integrity check, and the temporary profile and project were removed.

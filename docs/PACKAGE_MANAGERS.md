@@ -4,7 +4,8 @@ ShadowCode ships native installers for macOS, Windows, and Linux alongside ready
 
 | Platform | Recommended Install | Manifest / Repo |
 |---|---|---|
-| **macOS (Apple Silicon & Intel)** | `curl -fsSL https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh \| bash` | `Casks/shadowcode.rb` |
+| **Apple Silicon Mac** | [2.9.1 maintenance installer](#apple-silicon-maintenance-releases) | Architecture-specific disk image |
+| **Intel Mac** | [Homebrew tap](#homebrew) | `Casks/shadowcode.rb` |
 | **Windows (x64)** | `irm https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-windows.ps1 \| iex` | `packaging/winget/` |
 | **Debian / Ubuntu (`amd64`, `arm64`)** | Signed APT repository (`shadowfetchstudio.github.io/ShadowCode/apt`) | `docs/DISTRIBUTING.md` |
 | **Linux AppImage (`amd64`, `arm64`)** | Publisher-signed AppImage + `scripts/install-appimage.sh` | `docs/RELEASE_AUTHENTICATION.md` |
@@ -22,7 +23,7 @@ SHADOWCODE_VERSION=2.9.1 bash install-macos.sh
 The installer verifies the downloaded disk image against the release checksum
 and checks the staged app's signature and bundle identity. The command requires
 a Mac with Apple Silicon. The shared Homebrew cask continues to track the
-checksum-pinned release available for both Mac architectures.
+checksum-pinned release available for both Mac architectures. See the [2.9.1 release verification](qa/mac-computer-2.9.1/release-receipt.md) for the expected disk image digest and provenance command.
 
 For rollback, quit ShadowCode and retain a copy of the existing application
 and `~/Library/Application Support/ShadowCode` before installing. If present,
