@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -210,10 +211,20 @@ export function Composer({
   const [nativeFieldSizing] = useState(
     () => globalThis.CSS?.supports?.("field-sizing", "content") === true,
   );
+  // Keep ordinary typing in the native textarea. Programmatic draft changes
+  // such as history, dictation, navigation and submission still synchronize
+  // before paint.
+  useLayoutEffect(() => {
+    const field = promptRef.current;
+    if (!field || field.value === task) return;
+    field.value = task;
+    field.setSelectionRange(task.length, task.length);
+    if (!nativeFieldSizing) fitPromptHeight(field);
+  }, [nativeFieldSizing, promptRef, task]);
   useEffect(() => {
     const field = promptRef.current;
     if (!nativeFieldSizing && field) fitPromptHeight(field);
-  }, [nativeFieldSizing, promptRef, task]);
+  }, [nativeFieldSizing, promptRef]);
   useEffect(() => {
     const field = promptRef.current;
     if (
@@ -390,10 +401,11 @@ export function Composer({
           }
           aria-label="Message ShadowCode"
           aria-describedby={sendBlocked ? "composer-blocked" : undefined}
-          value={task}
+          defaultValue={task}
           rows={2}
           placeholder={placeholder}
           onChange={(e) => {
+            if (!nativeFieldSizing) fitPromptHeight(e.currentTarget);
             onTask(e.target.value);
             trackCaret(e.target);
             history?.reset();
