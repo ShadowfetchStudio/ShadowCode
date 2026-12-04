@@ -299,8 +299,7 @@ impl Job {
         // SAFETY: the handle is open and the output buffer has the exact
         // structure and size required by JobObjectBasicAccountingInformation.
         unsafe {
-            let mut accounting: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION =
-                std::mem::zeroed();
+            let mut accounting: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = std::mem::zeroed();
             (QueryInformationJobObject(
                 self.0,
                 JobObjectBasicAccountingInformation,
