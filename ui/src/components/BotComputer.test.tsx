@@ -125,3 +125,112 @@ it("stops a late picker result when switching away from its bot", async () => {
   expect(track.stop).toHaveBeenCalledOnce();
   expect(invoke).not.toHaveBeenCalled();
 });
+
+const siliconAccess = {
+  platform: "macos",
+  apple_silicon: true,
+  accessibility: true,
+  screen_recording: false,
+};
+
+it("opens the named privacy pane and refreshes grants after returning from Settings", async () => {
+  const call = vi.mocked(invoke);
+  call
+    .mockResolvedValueOnce(siliconAccess)
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({ ...siliconAccess, screen_recording: true });
+  const { unmount } = render(app);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check Mac computer-use access" }),
+  );
+  const settings = await screen.findByRole("button", {
+    name: "Open Screen Recording settings",
+  });
+  expect(
+    screen.queryByRole("button", { name: "Open Accessibility settings" }),
+  ).toBeNull();
+  settings.focus();
+  fireEvent.click(settings);
+  expect(call).toHaveBeenCalledWith("open_mac_privacy_settings", {
+    pane: "screen_recording",
+  });
+  fireEvent.focus(window);
+  await waitFor(() =>
+    expect(
+      screen.getByRole("status", { name: "Screen Recording" }).textContent,
+    ).toBe("Granted"),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Open Screen Recording settings" }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: "Recheck Mac access" })).toBe(
+    document.activeElement,
+  );
+  unmount();
+  fireEvent.focus(window);
+  expect(call).toHaveBeenCalledTimes(3);
+});
+
+it("coalesces concurrent focus and manual checks and clears stale results on a failed recheck", async () => {
+  let fail!: (error: Error) => void;
+  const call = vi.mocked(invoke);
+  call.mockResolvedValueOnce(siliconAccess).mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  );
+  render(app);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check Mac computer-use access" }),
+  );
+  await screen.findByRole("group", { name: "Mac access results" });
+  for (let i = 0; i < 100; i++) fireEvent.focus(window);
+  fireEvent.click(screen.getByRole("button", { name: "Checking Mac access…" }));
+  expect(call).toHaveBeenCalledTimes(2);
+  await act(async () => fail(new Error("Native bridge unavailable")));
+  expect(screen.getByRole("alert").textContent).toBe(
+    "Native bridge unavailable",
+  );
+  expect(
+    screen.queryByRole("group", { name: "Mac access results" }),
+  ).toBeNull();
+  expect(
+    screen
+      .getByRole("button", { name: "Check Mac computer-use access" })
+      .getAttribute("aria-disabled"),
+  ).toBe("false");
+});
+
+it("rejects incomplete native grant data and permits a manual retry", async () => {
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ platform: "macos", accessibility: true })
+    .mockResolvedValueOnce(siliconAccess);
+  render(app);
+  const check = screen.getByRole("button", {
+    name: "Check Mac computer-use access",
+  });
+  fireEvent.click(check);
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "could not be checked",
+  );
+  expect(screen.queryByText("Needs access")).toBeNull();
+  fireEvent.click(check);
+  await screen.findByRole("group", { name: "Mac access results" });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the older Mac bridge's permission view and manual refresh behavior", async () => {
+  vi.mocked(invoke).mockResolvedValueOnce({
+    platform: "macos",
+    accessibility: true,
+    screen_recording: false,
+  });
+  render(app);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Check Mac computer-use access" }),
+  );
+  await screen.findByText("Accessibility: Granted");
+  fireEvent.focus(window);
+  expect(invoke).toHaveBeenCalledTimes(1);
+});

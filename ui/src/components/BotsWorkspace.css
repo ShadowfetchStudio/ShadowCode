@@ -947,6 +947,59 @@
   padding: 2px 7px;
   font-size: 11px;
 }
+.bot-mac-access-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--canvas);
+}
+.bot-mac-access-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  padding: 10px;
+}
+.bot-mac-access-row + .bot-mac-access-row,
+.bot-mac-access-note {
+  border-top: 1px solid var(--border);
+}
+.bot-mac-access-row > svg {
+  margin-top: 2px;
+}
+.bot-mac-access-row .is-granted {
+  color: var(--ok);
+}
+.bot-mac-access-row .needs-access {
+  color: var(--warn);
+}
+.bot-mac-access-desc {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.bot-mac-access-desc strong {
+  font-size: 13px;
+}
+.bot-mac-access-desc > span {
+  color: var(--text-2);
+}
+.bot-mac-access-desc > [role="status"] {
+  font-weight: 650;
+}
+.bot-mac-access-row .bot-perm-open {
+  align-self: center;
+  min-height: 28px;
+}
+.bot-mac-access-note {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .bot-starter-presets {
   display: grid;
   gap: 6px;

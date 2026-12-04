@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.1 — Apple Silicon computer use
+
+- Bots can list a connected app’s accessible windows and select a uniquely titled window. Keyboard and wheel input target the connected process. The desktop action queue rechecks the bot’s Computer Use ability and connected apps after waiting.
+- Window capture selects a WindowServer window by its verified process, title and bounds. A compatible managed local vision model can receive the most recent approved window image with its next request.
+- The Computer panel explains which macOS permission each operation needs and refreshes its status when ShadowCode regains focus after the first check.
+- The Apple Silicon disk image and checksum use the architecture-specific release tag `macos-arm64-v2.9.1`.
+
 ## 2.9.0 — Native Local Computer Use & Bot Abilities
 
 - **Expanded local macOS computer use (`bot_app`):** added `open_app`, `focus`, `keystroke` (with `command`/`shift`/`option`/`control` modifiers and secure-field protection), `scroll` (`up`/`down`/`left`/`right`), and `screenshot` (owner-only `0600` local window capture with untrusted-data framing) alongside `inspect`, `press`, and `fill`.

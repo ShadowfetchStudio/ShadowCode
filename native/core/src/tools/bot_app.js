@@ -4,52 +4,174 @@ function run(argv) {
     const matches = se.applicationProcesses.whose({bundleIdentifier: argv[0]})();
     if (matches.length !== 1) throw Error("Open the selected app on this Mac first.");
     const app = matches[0];
-    if (!app.windows.length) throw Error("The selected app has no accessible window.");
-    return JSON.stringify(windowAction(se, app, app.windows[0], JSON.parse(argv[1])));
+    const request = JSON.parse(argv[1]);
+    const silicon = argv[2] === "apple_silicon";
+    return JSON.stringify(connectedAction(se, app, request, silicon));
 }
 
-function windowAction(se, app, win, request) {
-    const maxNodes = 200, maxDepth = 12, maxLabel = 160, maxTitle = 512;
-    function read(get) {
-        try { return get(); } catch (_) { return undefined; }
-    }
-    function text(value) {
-        return typeof value === "string" || typeof value === "number" ? String(value) : "";
-    }
-    // System Events can return a value through an indexed attribute or a
-    // direct UI element property when its by-name attribute specifier fails.
-    function node(el) {
-        const names = read(() => el.attributes.name());
-        const values = Object.create(null);
-        function attr(key) {
-            if (!(key in values)) {
-                let value;
-                const i = Array.isArray(names) ? names.indexOf(key) : -1;
-                if (i >= 0) value = read(() => el.attributes[i].value());
-                if (value == null || value === "") {
-                    if (i >= 0 || !Array.isArray(names)) value = read(() => el.attributes.byName(key).value());
+function read(get) {
+    try { return get(); } catch (_) { return undefined; }
+}
+function text(value) {
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+// System Events can return a value through an indexed attribute or a
+// direct UI element property when its by-name attribute specifier fails.
+function node(el) {
+    const names = read(() => el.attributes.name());
+    const values = Object.create(null);
+    function attr(key) {
+        if (!(key in values)) {
+            let value;
+            const i = Array.isArray(names) ? names.indexOf(key) : -1;
+            if (i >= 0) value = read(() => el.attributes[i].value());
+            if (value == null || value === "") {
+                if (i >= 0 || !Array.isArray(names)) {
+                    const named = read(() => el.attributes.byName(key).value());
+                    if (named != null) value = named;
                 }
-                values[key] = value;
             }
-            return values[key];
+            values[key] = value;
         }
-        function prop(key) { return read(() => el[key]()); }
-        const role = text(attr("AXRole")) || text(prop("role"));
-        const subrole = text(attr("AXSubrole")) || text(prop("subrole"));
-        const protectedContent = attr("AXContainsProtectedContent");
-        const unreadableProtection = Array.isArray(names) &&
-            ((names.includes("AXContainsProtectedContent") && protectedContent == null) ||
-             (names.includes("AXSubrole") && !subrole && values.AXSubrole == null && prop("subrole") === undefined));
-        const secure = !role || role === "AXSecureTextField" || subrole === "AXSecureTextField" ||
-            protectedContent === true || protectedContent === 1 || /^(true|yes|1)$/i.test(text(protectedContent)) ||
-            unreadableProtection;
-        function fill(value) {
-            const i = Array.isArray(names) ? names.indexOf("AXValue") : -1;
-            const field = i >= 0 ? el.attributes[i] : el.attributes.byName("AXValue");
-            field.value = value;
-        }
-        return {el, attr, prop, role, secure, fill};
+        return values[key];
     }
+    function prop(key) { return read(() => el[key]()); }
+    const role = text(attr("AXRole")) || text(prop("role"));
+    const subrole = text(attr("AXSubrole")) || text(prop("subrole"));
+    const protectedContent = attr("AXContainsProtectedContent");
+    const unreadableProtection = Array.isArray(names) &&
+        ((names.includes("AXContainsProtectedContent") && protectedContent == null) ||
+         (names.includes("AXSubrole") && !subrole && values.AXSubrole == null && prop("subrole") === undefined));
+    const secure = !role || role === "AXSecureTextField" || subrole === "AXSecureTextField" ||
+        protectedContent === true || protectedContent === 1 || /^(true|yes|1)$/i.test(text(protectedContent)) ||
+        unreadableProtection;
+    function fill(value) {
+        const i = Array.isArray(names) ? names.indexOf("AXValue") : -1;
+        const field = i >= 0 ? el.attributes[i] : el.attributes.byName("AXValue");
+        field.value = value;
+    }
+    return {el, attr, prop, role, secure, fill};
+}
+
+// Preserve genuinely untitled windows while omitting titles that could not be
+// read. Secure elements must be filtered before consulting any title field.
+function windowTitle(n) {
+    let empty;
+    for (const get of [() => n.attr("AXTitle"), () => n.prop("title"), () => n.prop("name")]) {
+        const value = get();
+        if (typeof value === "string") {
+            if (value) return value;
+            empty = "";
+        }
+    }
+    return empty;
+}
+
+const windowLimit = 32;
+
+function windowInventory(app) {
+    const count = app.windows.length, list = [];
+    for (let i = 0; i < Math.min(count, windowLimit); i++) {
+        const el = app.windows[i], n = node(el);
+        if (n.secure) continue;
+        const title = windowTitle(n);
+        if (title !== undefined && title.length <= 512) list.push({el, window:title});
+    }
+    return {list, truncated:count > windowLimit};
+}
+
+function connectedAction(se, app, request, silicon) {
+    if (silicon && (request.action === "list_windows" || request.window !== undefined)) {
+        const {list, truncated} = windowInventory(app);
+        if (request.action === "list_windows") {
+            const windows = [];
+            let bytes = 0;
+            for (const entry of list) {
+                const item = {window:entry.window};
+                bytes += JSON.stringify(item).length * 3 + 1;
+                if (bytes > 56000) return {windows, truncated:true};
+                windows.push(item);
+            }
+            return {windows, truncated};
+        }
+        if (truncated) throw Error("Too many windows to verify a unique title. Close some windows and retry.");
+        const matches = list.filter(item => item.window === request.window);
+        if (!matches.length) throw Error("The selected window changed or is unavailable. List windows again.");
+        if (matches.length !== 1) throw Error("Several windows have that title. Choose a uniquely named window.");
+        return windowAction(se, app, matches[0].el, request, true);
+    }
+    if (!app.windows.length) throw Error("The selected app has no accessible window.");
+    return windowAction(se, app, app.windows[0], request, silicon);
+}
+
+// Quartz posts to the connected process, even if a different app takes focus
+// between the last Accessibility check and event delivery.
+function quartzInput() {
+    ObjC.import("AppKit");
+    ObjC.import("CoreGraphics");
+    // Not all macOS BridgeSupport versions describe this public Quartz API.
+    if (typeof $.CGPreflightPostEventAccess !== "function")
+        ObjC.bindFunction("CGPreflightPostEventAccess", ["bool", []]);
+    const namedKeys = {return:36, enter:36, escape:53, tab:48, delete:51, backspace:51,
+        space:49, up:126, down:125, left:123, right:124};
+    const flags = {command:$.kCGEventFlagMaskCommand, shift:$.kCGEventFlagMaskShift,
+        option:$.kCGEventFlagMaskAlternate, control:$.kCGEventFlagMaskControl};
+
+    function keyPair(key, modifiers) {
+        let mask = 0;
+        for (const modifier of modifiers) mask |= flags[modifier];
+        let code = namedKeys[key.toLowerCase()];
+        let unicode = false;
+        if (code === undefined) {
+            // Use the active keyboard layout for physical shortcuts. A Unicode
+            // override alone cannot reliably represent a Command shortcut.
+            for (const shift of [0, flags.shift]) {
+                for (let i = 0; i < 128; i++) {
+                    const sample = $.CGEventCreateKeyboardEvent(null, i, true);
+                    $.CGEventSetFlags(sample, shift);
+                    const event = $.NSEvent.eventWithCGEvent(sample);
+                    if (event.type !== $.NSEventTypeKeyDown) continue;
+                    const value = ObjC.unwrap(event.charactersIgnoringModifiers);
+                    if (value === key) { code = i; mask |= shift; break; }
+                }
+                if (code !== undefined) break;
+            }
+            if (code === undefined) {
+                if (modifiers.length) throw Error("That shortcut is unavailable in the current keyboard layout.");
+                code = 0;
+                unicode = true;
+            }
+        }
+        return [true, false].map(down => {
+            const event = $.CGEventCreateKeyboardEvent(null, code, down);
+            $.CGEventSetFlags(event, mask);
+            if (unicode) {
+                // Rust limits key to one scalar (one or two UTF-16 units).
+                if (Array.from(key).length !== 1) throw Error("Provide one character.");
+                const units = Ref();
+                $.CFStringGetCharacters($(key), {location:0, length:key.length}, units);
+                $.CGEventKeyboardSetUnicodeString(event, key.length, units);
+            }
+            return event;
+        });
+    }
+    function wheel(direction, amount, point) {
+        const delta = {up:[amount,0], down:[-amount,0], left:[0,amount], right:[0,-amount]}[direction];
+        if (!delta) throw Error("Choose a valid scroll direction.");
+        const event = $.CGEventCreateScrollWheelEvent2(null, $.kCGScrollEventUnitLine, 2, delta[0], delta[1], 0);
+        $.CGEventSetLocation(event, point);
+        return event;
+    }
+    function post(pid, events) {
+        if (!$.CGPreflightPostEventAccess())
+            throw Error("Allow ShadowCode in Privacy & Security → Accessibility to send input.");
+        for (const event of events) $.CGEventPostToPid(pid, event);
+    }
+    return {keyPair, wheel, post};
+}
+
+function windowAction(se, app, win, request, silicon, input) {
+    const maxNodes = 200, maxDepth = 12, maxLabel = 160, maxTitle = 512;
     function summary(n) {
         const editable = ["AXTextField", "AXTextArea"].includes(n.role);
         const button = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton"].includes(n.role);
@@ -97,8 +219,101 @@ function windowAction(se, app, win, request) {
     }
     const root = node(win);
     if (root.secure) throw Error("The window is protected or inaccessible.");
-    const fullTitle = text(root.attr("AXTitle")) || text(root.prop("title")) || text(root.prop("name"));
+    const title = windowTitle(root);
+    if (silicon && (title === undefined || (request.window !== undefined && title !== request.window)))
+        throw Error("The selected window changed or cannot be verified. List windows again.");
+    const fullTitle = title || "";
     const window = fullTitle.slice(0, maxTitle);
+    function recheckWindow() {
+        const checked = node(win);
+        if (checked.secure || windowTitle(checked) !== fullTitle)
+            throw Error("The selected window changed. Inspect it again.");
+    }
+    function bounds(el) {
+        const pos = read(() => el.position()), size = read(() => el.size());
+        if (![pos, size].every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) ||
+            size[0] <= 0 || size[1] <= 0) throw Error("Could not verify the window bounds.");
+        return {x:pos[0], y:pos[1], width:size[0], height:size[1]};
+    }
+    // Read a declared attribute strictly. An unreadable focus is not evidence
+    // that the focused field is safe. No AX value or field contents are read.
+    function appAttribute(key) {
+        const names = app.attributes.name();
+        const i = names.indexOf(key);
+        if (i < 0) return undefined;
+        return app.attributes[i].value();
+    }
+    function checkFocusedField(requireField) {
+        let field;
+        try { field = appAttribute("AXFocusedUIElement"); }
+        catch (_) { throw Error("Could not verify the focused control. Inspect the app again."); }
+        if (requireField && !field) throw Error("Could not verify the focused control. Inspect the app again.");
+        for (let depth = 0; field; depth++) {
+            const current = node(field);
+            if (current.secure || depth >= 32)
+                throw Error("The focused control is protected or inaccessible.");
+            if (current.role === "AXWindow" || current.role === "AXApplication") break;
+            field = current.attr("AXParent");
+        }
+    }
+    if (silicon && ["focus","screenshot","keystroke","scroll"].includes(request.action)) {
+        if (fullTitle.length > maxTitle)
+            throw Error("The selected window changed or cannot be verified. Inspect it again.");
+        const pid = app.unixId(), target = bounds(win);
+        if (!Number.isSafeInteger(pid) || pid <= 0) throw Error("Could not identify the connected process.");
+        if (request.action === "screenshot") {
+            checkFocusedField(false);
+            return {window, pid, bounds:target};
+        }
+
+        // System Events window specifiers can follow a new front window.
+        // Record geometry and title before activating, then verify the focused
+        // window independently. Refuse indistinguishable same-app windows.
+        function matchesTarget(el) {
+            const n = node(el);
+            if (n.secure || windowTitle(n) !== fullTitle) return false;
+            const b = bounds(el);
+            return b.x === target.x && b.y === target.y && b.width === target.width && b.height === target.height;
+        }
+        if (app.windows.length > windowLimit || app.windows().filter(matchesTarget).length !== 1)
+            throw Error("The selected window is ambiguous. Choose a uniquely identifiable window.");
+        function targetIsFocused() {
+            if (app.unixId() !== pid || !app.frontmost()) return false;
+            const focused = appAttribute("AXFocusedWindow");
+            return !!focused && matchesTarget(focused);
+        }
+        if (!targetIsFocused()) {
+            try { win.actions.byName("AXRaise").perform(); } catch (_) {}
+            app.frontmost = true;
+            // Allow activation to complete, without queuing any input.
+            const until = Date.now() + 750;
+            while (!targetIsFocused() && Date.now() < until) delay(0.025);
+        }
+        function verifyTarget() {
+            if (!targetIsFocused()) throw Error("The target window lost focus. Inspect it again.");
+        }
+        verifyTarget();
+        if (request.action === "focus") return {performed:"focus", window};
+
+        const transport = input || quartzInput();
+        const modifiers = request.modifiers || [];
+        const amount = request.amount === undefined ? 3 : request.amount;
+        let events;
+        if (request.action === "keystroke") {
+            events = transport.keyPair(request.key, modifiers);
+        } else {
+            if (!Number.isInteger(amount) || amount < 1 || amount > 20)
+                throw Error("Scroll amount must be an integer between 1 and 20.");
+            events = [transport.wheel(request.direction, amount, {
+                x:target.x + target.width / 2, y:target.y + target.height / 2
+            })];
+        }
+        checkFocusedField(request.action === "keystroke");
+        verifyTarget();
+        transport.post(pid, events);
+        if (request.action === "scroll") return {performed:"scroll", window, direction:request.direction, amount};
+        return {performed:"keystroke", window, key:request.key, modifiers};
+    }
     if (request.action === "focus") {
         if (request.window && fullTitle !== request.window)
             throw Error("The window changed. Inspect it again.");
@@ -166,6 +381,7 @@ function windowAction(se, app, win, request) {
                 queue.push({el:list[j], path:current.path.concat(j)});
             }
         }
+        if (silicon && request.window !== undefined) recheckWindow();
         return {window, controls};
     }
     if (fullTitle.length > maxTitle) throw Error("The window title is too long to verify safely.");
@@ -183,6 +399,7 @@ function windowAction(se, app, win, request) {
     const expectedID = request.identifier || "";
     if (expectedID !== (view.identifier || "") && !(expectedID === "" && view.identifier === view.label))
         throw Error("The control identifier changed or was omitted. Inspect it again and copy its identifier.");
+    if (silicon) recheckWindow();
     if (request.action === "press") current.el.actions.byName("AXPress").perform();
     else if (request.action === "fill") {
         if (!["AXTextField", "AXTextArea"].includes(view.role)) throw Error("Choose an editable text control.");

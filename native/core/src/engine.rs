@@ -36,6 +36,8 @@ mod automations;
 mod bot_handoff;
 pub mod bot_inspection;
 mod goals;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod window_frame;
 use goals::GoalRun;
 mod owner;
 pub(crate) use owner::JobOwner;
@@ -2989,6 +2991,11 @@ impl Engine {
         }
         self.mention_preflight(running, &job, tools, &schemas, &mut messages)
             .await?;
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        let local_window_vision =
+            window_frame::eligible(&prepared.config, prepared.lease.is_some(), prepared.vision);
+        #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+        let mut pending_frame = None;
         'turns: for step in 0..running.config.agent.max_steps {
             ensure!(
                 !running.cancel.is_cancelled(),
@@ -3000,6 +3007,10 @@ impl Engine {
             {
                 app_inspection = None;
                 pending_handoff = None;
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                {
+                    pending_frame = None;
+                }
             }
             // Between model turns only: a spending limit never interrupts
             // a tool call.
@@ -3075,6 +3086,11 @@ impl Engine {
             }
             context::validate_pairs(&messages)?;
             self.save_tape(&job.id, &messages).await?;
+            // This image belongs only to the next model request (including its
+            // transport retries). Never put its bytes or a rehydratable reference
+            // into messages, SQLite, compaction, steering or a later task.
+            #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+            let request_frame: Option<Value> = pending_frame.take();
             let mut attempts = 0;
             let mut response = loop {
                 let message_id = crate::id();
@@ -3091,6 +3107,9 @@ impl Engine {
                     &running.workspace,
                     &running.config.model.provider,
                 )?;
+                #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                let request_messages =
+                    window_frame::for_request(request_messages, request_frame.as_ref());
                 let request_timing = running.clock.span(crate::timing::Section::ModelRequest);
                 let response = model
                     .chat_observed(
@@ -3276,6 +3295,10 @@ impl Engine {
                     response.usage.prompt_tokens = (context::estimate_tokens(&json!(messages))
                         + context::estimate_tokens(&json!(schemas)))
                         as u64;
+                    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                    if request_frame.is_some() {
+                        response.usage.prompt_tokens += crate::vision::IMAGE_TOKEN_ESTIMATE as u64;
+                    }
                     response.usage.completion_tokens = context::estimate_tokens(
                         &json!({"text":response.text,"tool_calls":response.tool_calls}),
                     ) as u64;
@@ -3696,6 +3719,10 @@ impl Engine {
                 {
                     app_inspection = None;
                     pending_handoff = None;
+                    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                    {
+                        pending_frame = None;
+                    }
                     continue 'turns;
                 }
                 ensure!(
@@ -3806,6 +3833,18 @@ impl Engine {
                     if call.name == "view_image" && result.success && prepared.vision() {
                         viewed_images.extend(crate::vision::viewed_image(&result.output));
                     }
+                    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+                    let result = {
+                        let mut result = result;
+                        window_frame::observe(
+                            &call,
+                            &mut result,
+                            local_window_vision,
+                            &mut pending_frame,
+                        )
+                        .await;
+                        result
+                    };
                     let tool_message = result.message(
                         &call.name,
                         (running.config.model.context_limit * 2)

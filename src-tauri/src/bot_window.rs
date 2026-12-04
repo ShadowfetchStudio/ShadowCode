@@ -93,6 +93,8 @@ extern "C" {
 #[derive(serde::Serialize)]
 pub struct ComputerUsePermissions {
     pub platform: &'static str,
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    pub apple_silicon: bool,
     pub accessibility: bool,
     pub screen_recording: bool,
 }
@@ -105,6 +107,8 @@ pub fn computer_use_permissions() -> ComputerUsePermissions {
         let screen_recording = unsafe { CGPreflightScreenCaptureAccess() };
         ComputerUsePermissions {
             platform: "macos",
+            #[cfg(target_arch = "aarch64")]
+            apple_silicon: true,
             accessibility,
             screen_recording,
         }

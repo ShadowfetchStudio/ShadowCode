@@ -16,6 +16,11 @@ for suffix in new previous; do printf keep > "$SHADOWCODE_APP_DIR/ShadowCode.app
 cat > "$root/bin/curl" <<'MOCK'
 #!/bin/bash
 if [[ -n "${TEST_FETCH_MARKER:-}" ]]; then touch "$TEST_FETCH_MARKER"; fi
+if [[ " $* " == *" --write-out "* ]]; then
+  printf '%s' "${TEST_SCOPED_TAG_STATUS:-404}"
+  exit 0
+fi
+if [[ -n "${TEST_DOWNLOAD_URLS:-}" ]]; then printf '%s\n' "${!#}" >> "$TEST_DOWNLOAD_URLS"; fi
 while [[ "$1" != -o ]]; do shift; done
 case "$2" in
   *.sha256) for arch in aarch64 x64; do
@@ -105,6 +110,25 @@ MOCK
 if TEST_NO_RENAME=1 TEST_FETCH_MARKER="$root/fetched" bash scripts/install-macos.sh > "$root/preflight.log" 2>&1; then exit 1; fi
 grep -F 'safe replacement requires the macOS system Ruby' "$root/preflight.log"
 [[ ! -e "$root/fetched" && ! -e "$HOME/.local" && "$(cat "$SHADOWCODE_APP_DIR/ShadowCode.app/generation")" = old ]]
+
+# A scoped ARM release downloads both files from exactly that tag. A missing
+# scoped tag uses coordinated assets, but an indeterminate response stops.
+if [[ "$(uname -m)" == arm64 || "$(sysctl -n hw.optional.arm64 2>/dev/null || true)" == 1 ]]; then
+  for tag_status in 200 404 503; do
+    urls="$root/downloads-$tag_status"
+    if TEST_SCOPED_TAG_STATUS="$tag_status" TEST_DOWNLOAD_URLS="$urls" TEST_PGREP_STATUS=0 bash scripts/install-macos.sh > "$root/tag-$tag_status.log" 2>&1; then exit 1; fi
+    if [[ "$tag_status" == 503 ]]; then
+      [[ ! -e "$urls" ]]
+      grep -F 'GitHub returned HTTP 503' "$root/tag-$tag_status.log"
+    else
+      tag=v1.0.0
+      if [[ "$tag_status" == 200 ]]; then tag=macos-arm64-v1.0.0; fi
+      base="https://github.com/ShadowfetchStudio/ShadowCode/releases/download/$tag"
+      printf '%s\n' "$base/ShadowCode_1.0.0_macos.sha256" "$base/ShadowCode_1.0.0_aarch64.dmg" > "$root/expected-urls"
+      cmp "$root/expected-urls" "$urls"
+    fi
+  done
+fi
 
 for status in 0 2 3; do
   if TEST_PGREP_STATUS="$status" bash scripts/install-macos.sh; then exit 1; fi

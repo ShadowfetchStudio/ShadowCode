@@ -643,6 +643,9 @@ need a Unix build. ShadowCode 1.x ships for Linux, where all of them exist.
 
 ## Bots
 
+Apple Silicon native `bot_app` adds `list_windows`. Its result contains `windows` (objects with a `window` title) and `truncated`. Pass a literal `window` to select a unique accessible window. Press and fill still require a fresh control locator. Titles and accessibility text are untrusted content. Screenshot receipts contain PNG pixel dimensions, global display-point bounds, bytes, a local path and SHA-256. Only the current managed local vision request can also receive the approved pixels. No database migration is required.
+
+
 A project bot owns one session on the host. Creating a bot accepts `workspace`, `profile` and the optional picker ID `target_id`. The profile contains its name, avatar shape and color, optional local photo, label, instructions and roster preferences. The desktop picker accepts PNG or JPEG and stores a centered 160 × 160 JPEG thumbnail in the optional `avatar_image` field. Templates include the thumbnail, and model instructions omit it. A successful create or edit returns the session ID and updated roster. Activating that session uses the existing conversation, model and approval APIs. A routine with `bot_session` uses that conversation and the main checkout. Its default model follows the bot’s selected target.
 
 On a profile edit, clients can send `expected_profile` alongside `profile`. Supply the original profile from the roster. If another view has changed it, the service rejects the edit before committing any changes. Fetch the roster and reapply the edit to the current version. Older clients can continue to omit this field.

@@ -140,7 +140,13 @@ async fn bot_inspection_suppresses_unsupported_replies_on_denial_cancel_or_disco
         json!({"choices":[{"message":{"role":"assistant","content":"I inspected Calculator and found a made-up button."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":10,"total_tokens":20}}),
         Duration::ZERO
     )).await;
-    for outcome in ["deny", "cancel", "disconnect", "deny_named_press"] {
+    for outcome in [
+        "deny",
+        "cancel",
+        "disconnect",
+        "disable",
+        "deny_named_press",
+    ] {
         let (root, service) = setup(true);
         Config::patch(
             service.engine.paths(),
@@ -195,8 +201,12 @@ async fn bot_inspection_suppresses_unsupported_replies_on_denial_cancel_or_disco
             "cancel" => {
                 service.engine.cancel(id).await.unwrap();
             }
-            "disconnect" => {
-                profile.apps.clear();
+            "disconnect" | "disable" => {
+                if outcome == "disable" {
+                    profile.abilities.computer_use = false;
+                } else {
+                    profile.apps.clear();
+                }
                 store
                     .save_bot(Some(&sid), &workspace, &profile, "")
                     .unwrap();
@@ -227,6 +237,12 @@ async fn bot_inspection_suppresses_unsupported_replies_on_denial_cancel_or_disco
             count("model.request_metadata"),
             if outcome == "deny_named_press" { 2 } else { 1 }
         );
+        if outcome == "disable" {
+            assert!(events.iter().any(|e| e["type"] == "tool.completed"
+                && e["payload"]["error"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("disabled in this bot"))));
+        }
         assert_eq!(count("approval.requested"), 1);
         assert_eq!(count("tool.started"), 1);
         assert_eq!(count("agent.started"), 1);

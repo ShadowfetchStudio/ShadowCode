@@ -5176,6 +5176,11 @@ pub fn native_tool(tool: &str, args: &Value, root: &Path) -> Assessment {
             Undo::No,
         ),
         "bot_app" => match args["action"].as_str() {
+            Some("list_windows") => Assessment::new(
+                Risk::SharesContent,
+                "Reads window titles from the connected Mac app for the selected model",
+                Undo::No,
+            ),
             Some("inspect") => Assessment::new(
                 Risk::SharesContent,
                 "Reads the connected app’s window title, control labels and visible text for the selected model",
@@ -5183,7 +5188,11 @@ pub fn native_tool(tool: &str, args: &Value, root: &Path) -> Assessment {
             ),
             Some("screenshot") => Assessment::new(
                 Risk::SharesContent,
-                "Captures a local screenshot of the connected Mac app window for the selected model",
+                if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+                    "Saves a local window screenshot. A managed local vision model can also see the latest approved capture on its next request"
+                } else {
+                    "Captures a local screenshot of the connected Mac app window for the selected model"
+                },
                 Undo::No,
             ),
             action => Assessment::new(

@@ -24,6 +24,8 @@ use tokio_util::sync::CancellationToken;
 mod background;
 #[cfg(target_os = "macos")]
 mod bot_app;
+#[cfg(target_os = "macos")]
+static MAC_DESKTOP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 mod intel;
 mod shell;
 
@@ -829,7 +831,11 @@ impl ToolExecutor {
                         checks.push(section);
                     }
                 }
-                let reason = if call.name == "bot_app" && call.arguments["action"] == "inspect" {
+                let reason = if call.name == "bot_app"
+                    && matches!(
+                        call.arguments["action"].as_str(),
+                        Some("inspect" | "list_windows")
+                    ) {
                     let model = &self.config.model;
                     let recipient = if crate::config::runs_on_this_computer(model) {
                         "on this computer"
@@ -987,6 +993,13 @@ impl ToolExecutor {
         );
         #[cfg(target_os = "macos")]
         if call.name == "bot_app" {
+            // Other bots can own the desktop while this call waits for approval.
+            // Read the current profile only after this action obtains its turn.
+            let _desktop = tokio::select! {
+                biased;
+                _ = self.cancel.cancelled() => bail!("Task cancelled"),
+                guard = MAC_DESKTOP.lock() => guard,
+            };
             let profile = self
                 .events
                 .store
@@ -995,11 +1008,13 @@ impl ToolExecutor {
             let app = call.arguments["app"]
                 .as_str()
                 .context("Choose a connected app")?;
+            let profile: crate::store::BotProfile = serde_json::from_str(&profile)?;
             ensure!(
-                serde_json::from_str::<crate::store::BotProfile>(&profile)?
-                    .apps
-                    .iter()
-                    .any(|id| id == app),
+                profile.abilities.computer_use,
+                "Local computer use is disabled in this bot's Abilities"
+            );
+            ensure!(
+                profile.apps.iter().any(|id| id == app),
                 "The bot's connected apps changed. Start a new turn."
             );
             return bot_app::run(app, &call.arguments, self.cancel.clone()).await;

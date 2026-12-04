@@ -2,17 +2,17 @@
 
 **One harness. All models.**
 
-[Download ShadowCode 2.9.0 (macOS Apple Silicon) & 2.8.0 (Windows/Linux)](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest) · [User guide](docs/USER_GUIDE.md)
+[Apple Silicon release 2.9.1](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/macos-arm64-v2.9.1) · [Windows, Intel Mac and Linux release 2.8.0](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.8.0) · [User guide](docs/USER_GUIDE.md)
 
-## Project bots & local Mac computer use in 2.9.0
+## Project bots and Mac computer use
 
 Open a project and choose **Bots** in the top bar. Pick a one-click **Quick start** preset (*Mac Operator*, *Code Reviewer*, *Research Analyst*, *Routine Runner*, or *Writer & Editor*) or create a custom bot with its own conversation, instructions, 20 character shapes (or cropped photo), and model choice. Open the **Abilities** tab (or click **Abilities** in the bot header) to toggle **Local Computer Use**, **Shell Commands**, **File Edits**, and **Peer Bot Handoff** per bot, set per-bot **Approval rules** (*Always ask*, *Allow safe reads*, *Auto-approve project*), and jump to connected Mac apps, knowledge files, skills, and MCP servers.
 
 Open **Project room** to share a short note with several bots before their next tasks. To hand work to another project bot, try “Send a message to Juniper.” Review the recipient and message on the approval card. After delivery, choose **Open exchange** to see what Juniper received.
 
-On macOS, a bot using ShadowCode’s native tools can **launch (`open_app`)**, **focus**, **inspect**, **press**, **fill**, send **keystrokes/shortcuts**, **scroll**, and capture local **window screenshots** in apps you connect, with live Accessibility and Screen Recording status checks and one-click System Settings links right inside **Details → Activity → Computer**. Each operation requires approval and skips password/protected fields. Choosing a local model keeps all processing on your Mac. [Set up a project bot](docs/USER_GUIDE.md#work-with-project-bots) · [2.9.0 cycle record](docs/qa/shadowbot-2.9.0/release-cycle.md)
+On Apple Silicon, ask your bot to list the windows in a connected app, inspect a document by its exact window title, then press a named control or send a key. Scroll sends a wheel event to that app. Window screenshots capture only the selected window, even when another app overlaps it. The managed local model can use an approved screenshot on its next request when its loaded model supports vision. Open **Details → Activity → Computer** to check Mac permissions. [Connect a Mac app](docs/USER_GUIDE.md#connect-a-mac-app) · [Apple Silicon qualification](docs/qa/mac-computer-2.9.1/coverage.md)
 
-![ShadowCode’s bot roster, Juniper’s conversation and the Activity inspector in a disposable example project on Mac WebKit](docs/qa/shadowbot-2.8.0/current-webkit-workspace.jpg)
+![Apple Silicon computer permissions in the bot’s Activity inspector](docs/qa/mac-computer-2.9.1/after-light.jpg)
 
 [Project room and responsive layouts](docs/qa/shadowbot-2.8.0/current-ui.md) · [2.8.0 source qualification](docs/qa/shadowbot-2.8.0/current-cycle.md) · [Earlier Mac qualification](docs/qa/shadowbot-2.8.0/release-checkpoint.md)
 

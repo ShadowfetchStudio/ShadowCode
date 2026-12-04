@@ -160,7 +160,8 @@ impl Request {
     pub(super) fn check_action(&self, call: &ToolCall) -> Result<()> {
         if let Some(wanted) = &self.action {
             if call.name == "bot_app"
-                && matches!(call.arguments["action"].as_str(), Some("press" | "fill"))
+                && !(call.arguments["action"] == "inspect"
+                    && call.arguments["app"] == wanted["app"])
             {
                 ensure!(
                     !self.observed,
@@ -255,7 +256,9 @@ impl Request {
             return Ok(false);
         }
         ensure!(
-            result.output["window"].is_string() && result.output["controls"].is_array(),
+            result.id == call.id
+                && result.output["window"].is_string()
+                && result.output["controls"].is_array(),
             "Mac app inspection returned no accessible window observation for {}",
             self.bundle
         );
