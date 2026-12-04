@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
+  CircleDot,
   Cloud,
   Clover,
   Diamond,
   Droplet,
   Flower,
+  Gem,
   Heart,
   Hexagon,
   House,
+  Landmark,
+  Leaf,
+  Octagon,
   Pentagon,
+  Pill,
+  Shield,
   Sparkle,
   Square,
   Star,
@@ -20,6 +27,7 @@ import { invoke, canPickFiles } from "../lib/transport";
 import { Dialog } from "./Dialog";
 import { BotKnowledgeFields } from "./BotKnowledgeFields";
 import {
+  BOT_STARTER_PRESETS,
   colors,
   shapes,
   MAX_BOT_INSTRUCTION_BYTES,
@@ -48,6 +56,13 @@ const icons = {
   house: House,
   star: Star,
   hex: Hexagon,
+  arch: Landmark,
+  capsule: Pill,
+  crystal: Gem,
+  dome: CircleDot,
+  gem: Octagon,
+  leaf: Leaf,
+  shield: Shield,
 };
 export function BotAvatar({
   profile,
@@ -229,6 +244,31 @@ export function BotProfileDialog({
           </p>
         ) : (
           <>
+            {!editing && (
+              <div className="bot-starter-presets" aria-label="Starter templates">
+                <span className="bot-starter-heading">Quick start</span>
+                <div className="bot-starter-chips">
+                  {BOT_STARTER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="bot-starter-chip"
+                      title={preset.summary}
+                      onClick={() =>
+                        setProfile((prev) => ({
+                          ...prev,
+                          ...preset.profile,
+                          primary: prev.primary,
+                        }))
+                      }
+                    >
+                      <strong>{preset.title}</strong>
+                      <small>{preset.summary}</small>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="bot-profile-summary">
               <div className="bot-portrait">
                 {framing ? (

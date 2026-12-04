@@ -29,6 +29,9 @@
     <binary>shadowcode</binary>
   </provides>
   <releases>
+    <release version="2.9.0" date="2026-12-03">
+      <description><p>Expanded local macOS computer use (open_app, focus, keystroke, scroll, screenshot), live Accessibility and Screen Recording checks, per-bot Custom Abilities and approval rules, starter bot templates, 20 avatar shapes, and polished Bots workspace UI.</p></description>
+    </release>
     <release version="2.8.0" date="2026-12-01">
       <description><p>Create project bots with their own conversations, models and routines on one computer. On macOS, native bots can inspect and operate controls in connected apps with your approval.</p></description>
     </release>

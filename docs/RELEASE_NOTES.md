@@ -1,3 +1,13 @@
+# ShadowCode 2.9.0
+
+ShadowCode 2.9.0 brings native local macOS computer use, custom per-bot abilities, starter templates, and a refined Bots workspace UI — all running locally on your Mac.
+
+- **Expanded local Mac computer use:** connected-app bots can now `open_app`, `focus`, send `keystroke` shortcuts, `scroll`, and capture a local window `screenshot` in addition to `inspect`, `press`, and `fill`. Every action requires approval, enforces the connected-app allowlist, and blocks secure/password fields.
+- **Live macOS permission status & quick controls:** check Accessibility and Screen Recording status directly in **Details → Activity → Computer**, jump straight to the matching macOS System Settings pane, and **Show** or **Launch** connected apps with one click.
+- **Custom Abilities & Approval Rules:** open the new **Abilities** tab (or click **Abilities** in the bot header) to toggle Local Computer Use, Shell Commands, File Edits, and Peer Bot Handoff per bot, choose a per-bot approval policy (*Project default*, *Always ask*, *Allow safe reads*, *Auto-approve project*), and jump directly to Connected Mac Apps, Knowledge Files, Skills, and MCP Servers.
+- **Starter templates & 20 avatar shapes:** start a new bot in one click from five local presets (*Mac Operator*, *Code Reviewer*, *Research Analyst*, *Routine Runner*, *Writer & Editor*) and choose from 20 character shapes.
+- **Polished Bots UI:** pill-style segmented Details navigation, elevated ability cards, tactile macOS switches, active roster indicator, and a `Local Mac` status pill when computer use is active.
+
 # ShadowCode 2.8.0
 
 The project instructions editor in Settings → Advanced loads independently of the Skills list. Concurrent file changes leave your draft available for comparison with the saved instructions.

@@ -5181,11 +5181,20 @@ pub fn native_tool(tool: &str, args: &Value, root: &Path) -> Assessment {
                 "Reads the connected app’s window title, control labels and visible text for the selected model",
                 Undo::No,
             ),
+            Some("screenshot") => Assessment::new(
+                Risk::SharesContent,
+                "Captures a local screenshot of the connected Mac app window for the selected model",
+                Undo::No,
+            ),
             action => Assessment::new(
                 Risk::ControlsApp,
                 match action {
                     Some("press") => "Presses the selected control in the connected Mac app",
                     Some("fill") => "Enters the supplied text in the selected field of the connected Mac app",
+                    Some("open_app") => "Launches or activates the connected Mac app",
+                    Some("focus") => "Brings the connected Mac app window to the front",
+                    Some("keystroke") => "Sends the requested key or shortcut to the connected Mac app",
+                    Some("scroll") => "Scrolls the connected Mac app window",
                     _ => "Requests access to the connected Mac app",
                 },
                 Undo::No,
