@@ -291,16 +291,42 @@ impl Job {
         }
         Ok(job)
     }
-    /// End every process in the job now.
-    pub(crate) fn terminate(&self) {
-        use windows_sys::Win32::System::Threading::WaitForSingleObject;
-        // SAFETY: the handle is open until drop. A job object is signaled
-        // after its last process exits, so wait for termination to finish
-        // before reporting the command as stopped.
+    fn active_processes(&self) -> Option<u32> {
+        use windows_sys::Win32::System::JobObjects::{
+            JobObjectBasicAccountingInformation, QueryInformationJobObject,
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+        };
+        // SAFETY: the handle is open and the output buffer has the exact
+        // structure and size required by JobObjectBasicAccountingInformation.
         unsafe {
-            if windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1) != 0 {
-                let _ = WaitForSingleObject(self.0, 3_000);
-            }
+            let mut accounting: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION =
+                std::mem::zeroed();
+            (QueryInformationJobObject(
+                self.0,
+                JobObjectBasicAccountingInformation,
+                (&mut accounting as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                std::ptr::null_mut(),
+            ) != 0)
+                .then_some(accounting.ActiveProcesses)
+        }
+    }
+    /// End every process in the job now. A successful command normally leaves
+    /// an empty job, so it returns without the termination wait.
+    pub(crate) fn terminate(&self) {
+        use windows_sys::Win32::System::JobObjects::TerminateJobObject;
+        if self.active_processes() == Some(0) {
+            return;
+        }
+        // SAFETY: the handle is open until drop.
+        if unsafe { TerminateJobObject(self.0, 1) } == 0 {
+            return;
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        while self.active_processes().is_some_and(|active| active > 0)
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 }
