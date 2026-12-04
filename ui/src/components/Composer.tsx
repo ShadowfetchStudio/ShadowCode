@@ -211,9 +211,9 @@ export function Composer({
   const [nativeFieldSizing] = useState(
     () => globalThis.CSS?.supports?.("field-sizing", "content") === true,
   );
-  // Keep ordinary typing in the native textarea. Programmatic draft changes
-  // such as history, dictation, navigation and submission still synchronize
-  // before paint.
+  // Keep ordinary typing in the native textarea without React rewriting
+  // each keystroke. History, dictation, navigation and submission still
+  // synchronize programmatic draft changes before paint.
   useLayoutEffect(() => {
     const field = promptRef.current;
     if (!field || field.value === task) return;
