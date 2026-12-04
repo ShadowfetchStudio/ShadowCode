@@ -68,7 +68,11 @@ async fn api(
     let is_open = request.method == "POST" && request.path == "/api/preview/open";
     let is_close = request.method == "POST" && request.path == "/api/preview/close";
     let close_port = is_close
-        .then(|| request.body["proxy_port"].as_u64().and_then(|p| u16::try_from(p).ok()))
+        .then(|| {
+            request.body["proxy_port"]
+                .as_u64()
+                .and_then(|p| u16::try_from(p).ok())
+        })
         .flatten();
     let value = service
         .dispatch(request)

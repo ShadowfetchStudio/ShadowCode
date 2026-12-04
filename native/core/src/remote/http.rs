@@ -53,7 +53,7 @@ const MAX_VIEWS: usize = 32;
 const VIEW_IDLE: Duration = Duration::from_secs(60 * 60);
 const API_TIMEOUT: Duration = Duration::from_secs(600);
 const KEEPALIVE: Duration = Duration::from_secs(20);
-const HTML_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; media-src 'self' blob:; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+const HTML_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; media-src 'self' blob:; worker-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 const DATA_CSP: &str = "default-src 'none'; frame-ancestors 'none'; sandbox";
 pub const VIEW_HEADER: &str = "x-shadow-view";
 

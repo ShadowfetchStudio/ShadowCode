@@ -11,7 +11,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { api, type CommandResult, type DownloadModel, type Job } from "./api";
-import type { DrawerTab } from "./components/Drawer";
+import { Drawer, type DrawerTab } from "./components/Drawer";
 import { BotAvatar } from "./components/BotProfileDialog";
 import type { Bot } from "./lib/bots";
 import type { RoomMessage } from "./lib/botRoom";
@@ -25,7 +25,9 @@ import { WorkspaceContextBar } from "./components/shell/WorkspaceContextBar";
 import { BootScreen, Toasts } from "./components/shell/Chrome";
 import { createComposerDraft } from "./lib/composerDraft";
 import { composerAccess } from "./components/shell/ComposerDock";
-import type { Overlay } from "./components/shell/AppDialogs";
+import { TerminalPanel } from "./components/TerminalPanel";
+import { ConsentDialog } from "./components/ConsentDialog";
+import { AppDialogs, type Overlay } from "./components/shell/AppDialogs";
 import { paletteItems } from "./components/shell/palette";
 import { ZoomStatus } from "./components/shell/ZoomStatus";
 import { useConversation } from "./hooks/useConversation";
@@ -95,20 +97,8 @@ const BotsWorkspace = lazy(() =>
 const Onboarding = lazy(() =>
   import("./components/Onboarding").then((m) => ({ default: m.Onboarding })),
 );
-const Drawer = lazy(() =>
-  import("./components/Drawer").then((m) => ({ default: m.Drawer })),
-);
-const TerminalPanel = lazy(() =>
-  import("./components/TerminalPanel").then((m) => ({ default: m.TerminalPanel })),
-);
 const RewindDialog = lazy(() =>
   import("./components/RewindDialog").then((m) => ({ default: m.RewindDialog })),
-);
-const ConsentDialog = lazy(() =>
-  import("./components/ConsentDialog").then((m) => ({ default: m.ConsentDialog })),
-);
-const AppDialogs = lazy(() =>
-  import("./components/shell/AppDialogs").then((m) => ({ default: m.AppDialogs })),
 );
 
 /** The window. Behaviour lives in `hooks/` (navigation, the approvals and
@@ -1365,9 +1355,7 @@ export default function App() {
           />
         </Suspense>
       )}
-      {(overlay || trust || consent) && (
-        <Suspense fallback={null}>
-          <AppDialogs
+      <AppDialogs
         overlay={overlay}
         setOverlay={setOverlay}
         trust={trust}
@@ -1468,8 +1456,6 @@ export default function App() {
         sessions={sessions}
         onOpenSession={openConversation}
       />
-        </Suspense>
-      )}
     </div>
   );
 }
