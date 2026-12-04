@@ -176,6 +176,9 @@ fn a_press_receipt_must_match_the_requested_app_action_and_control() {
         wrong_tool,
         call("fill", "Mode"),
         call("press", "Next"),
+        call("keystroke", "Mode"),
+        call("open_app", "Mode"),
+        call("screenshot", "Mode"),
     ] {
         if wrong.name == "bot_app" {
             assert!(req.check_action(&wrong).is_err());

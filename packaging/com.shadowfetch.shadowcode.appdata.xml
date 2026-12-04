@@ -29,6 +29,9 @@
     <binary>shadowcode</binary>
   </provides>
   <releases>
+    <release version="2.9.1" date="2026-12-04">
+      <description><p>Apple Silicon maintenance update for connected-app computer use. The published installer for this version targets macOS arm64.</p></description>
+    </release>
     <release version="2.9.0" date="2026-12-03">
       <description><p>Expanded local macOS computer use (open_app, focus, keystroke, scroll, screenshot), live Accessibility and Screen Recording checks, per-bot Custom Abilities and approval rules, starter bot templates, 20 avatar shapes, and polished Bots workspace UI.</p></description>
     </release>

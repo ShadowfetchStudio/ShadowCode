@@ -94,10 +94,30 @@ only those three 2.3.x tags were allowed and the reviewed tooling pin was
 `fd13dc10dbdcc6aac63cdfb292f9ec4d47838347`. The reviewed policy extension through
 2.4.0 preserved the existing key identity, epoch, historical floor and targets.
 
+### Apple Silicon maintenance releases
+
+For an Apple Silicon-only release, use an annotated `macos-arm64-v<version>` tag
+at the qualified source revision. The coordinated `v*` workflow retains its
+existing platform and signing requirements. Use a `macos-arm64/` pull-request
+branch for ARM-only Mac package checks, or dispatch the macOS release workflow
+on an untagged branch with architecture `aarch64` and an empty tag. An
+untagged run retains the candidate artifact for testing. Pushing the scoped tag starts the
+macOS release workflow on an Apple Silicon runner. It checks the version,
+builds the pinned Metal runtime and app, tests the packaged binary and sandbox,
+verifies the disk image, and attests its digest. Download the
+`qualified-macos-<attempt>` artifact. Verify the DMG against its checksum and
+`gh attestation verify <dmg> --repo ShadowfetchStudio/ShadowCode --source-ref refs/tags/<tag>`.
+Upload `ShadowCode_<version>_aarch64.dmg` and
+`ShadowCode_<version>_macos.sha256` (containing the digest and bare DMG
+filename) to that tag with `--verify-tag --latest=false`. Verify both downloaded
+assets. On an Apple Silicon Mac, `SHADOWCODE_VERSION=<version>` selects the
+scoped release in the Mac installer. The default GitHub update channel continues
+to follow the latest coordinated tag.
+
 ## 1. Version files
 
 These application and packaging fields must carry the same version, and the
-tag must be `v<version>`. The release tag gate checks the four application fields;
+coordinated release tag must be `v<version>`. The release tag gate checks the four application fields;
 the Debian metadata suite independently compares the newest AppStream entry
 with Cargo, UI and Tauri versions before packaging:
 

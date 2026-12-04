@@ -106,6 +106,11 @@ cpal = { version = "=0.18.2", default-features = false }
 # API keys in the macOS Keychain (keyring.rs). MIT OR Apache-2.0.
 security-framework = { version = "3", default-features = false }
 
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+# Resolve the approved accessibility window to its WindowServer ID.
+core-foundation = "0.10"
+core-graphics = "0.25"
+
 [target.'cfg(windows)'.dependencies]
 # Voice input on Windows: the same cpal, through WASAPI.
 cpal = { version = "=0.18.2", default-features = false }

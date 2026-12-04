@@ -1,6 +1,9 @@
 name: macOS release
-# Build and qualify the macos artifacts for the coordinated release.
+# Qualify both Mac installers for coordinated releases, or only the ARM image
+# for an architecture-scoped maintenance tag.
 on:
+  push:
+    tags: ['macos-arm64-v*']
   workflow_call:
     inputs:
       tag:
@@ -12,8 +15,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and attach (for example v2.3.0)'
-        required: true
+        description: 'Release tag to qualify; leave empty to test a branch'
+        required: false
+      architecture:
+        description: 'Architectures for an untagged branch test'
+        type: choice
+        options: [both, aarch64]
+        default: both
   pull_request:
     paths:
       - '.github/workflows/release-macos.yml'
@@ -35,16 +43,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-15
-            arch: aarch64
-          - runner: macos-15-intel
-            arch: x64
+        include: >-
+          ${{ fromJSON((startsWith(github.ref, 'refs/tags/macos-arm64-v')
+              || startsWith(github.head_ref, 'macos-arm64/')
+              || (github.event_name == 'workflow_dispatch' && !inputs.tag && github.ref_type == 'branch' && inputs.architecture == 'aarch64'))
+              && '[{"runner":"macos-15","arch":"aarch64"}]'
+              || '[{"runner":"macos-15","arch":"aarch64"},{"runner":"macos-15-intel","arch":"x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
       RUSTUP_TOOLCHAIN: '1.95.0'
-      TAG: ${{ inputs.tag || '' }}
+      TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -61,7 +70,9 @@ jobs:
         if: env.TAG != ''
         run: |
           version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          test "v$version" = "$TAG" || { echo "Tag $TAG does not match app version $version" >&2; exit 1; }
+          expected="v$version"
+          if [[ "$GITHUB_REF" == refs/tags/macos-arm64-v* ]]; then expected="macos-arm64-v$version"; fi
+          test "$expected" = "$TAG" || { echo "Tag $TAG does not match app version $version" >&2; exit 1; }
       - name: Verify installer replacement and rollback
         run: bash scripts/test-install-macos.sh
       - name: Build the Metal runtime, ShadowCode.app and the .dmg
@@ -96,7 +107,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.qualified.outputs.artifact-id }}
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -104,7 +115,7 @@ jobs:
       attestations: write
       id-token: write
     env:
-      TAG: ${{ inputs.tag }}
+      TAG: ${{ inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -120,12 +131,15 @@ jobs:
           subject-path: dmg/*.dmg
       - name: Check required files and calculate their digests
         run: |
-          version="${TAG#v}"
+          version="${TAG##*v}"
           cd dmg
-          ls
-          test -f "ShadowCode_${version}_aarch64.dmg"
-          test -f "ShadowCode_${version}_x64.dmg"
-          sha256sum "ShadowCode_${version}_aarch64.dmg" "ShadowCode_${version}_x64.dmg" > "ShadowCode_${version}_macos.sha256"
+          images=("ShadowCode_${version}_aarch64.dmg")
+          if [[ "$TAG" == macos-arm64-v* ]]; then
+            test ! -e "ShadowCode_${version}_x64.dmg"
+          else
+            images+=("ShadowCode_${version}_x64.dmg")
+          fi
+          sha256sum "${images[@]}" > "ShadowCode_${version}_macos.sha256"
           cat "ShadowCode_${version}_macos.sha256"
       - id: qualified
         name: Retain the qualified release files

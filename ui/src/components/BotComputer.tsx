@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   AppWindow,
   CheckCircle2,
@@ -12,9 +18,25 @@ import { invoke } from "../lib/transport";
 
 type MacPermissions = {
   platform: string;
+  apple_silicon?: boolean;
   accessibility: boolean;
   screen_recording: boolean;
 };
+
+type MacPane = "accessibility" | "screen_recording";
+
+const macAccessChecks = [
+  {
+    pane: "accessibility",
+    label: "Accessibility",
+    detail: "Read controls and send input",
+  },
+  {
+    pane: "screen_recording",
+    label: "Screen Recording",
+    detail: "Capture a connected window",
+  },
+] as const;
 
 export function BotComputer({
   botId,
@@ -94,23 +116,63 @@ export function BotComputer({
     }
   }
 
-  async function checkPermissions() {
-    if (checkingPerms) return;
+  const permissionRequest = useRef(false);
+  const accessPanel = useRef<HTMLDivElement>(null);
+  const recheckButton = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<Element | null>(null);
+  const [accessError, setAccessError] = useState("");
+  const checkPermissions = useCallback(async () => {
+    if (permissionRequest.current) return;
+    permissionRequest.current = true;
+    const focused = document.activeElement;
+    previousFocus.current = accessPanel.current?.contains(focused)
+      ? focused
+      : null;
     setCheckingPerms(true);
-    setNotice("");
+    setAccessError("");
     try {
       const res = await invoke<MacPermissions>("computer_use_permissions");
-      if (res && typeof res.accessibility === "boolean") {
-        setMacPerms(res);
+      if (
+        res?.platform !== "macos" ||
+        typeof res.accessibility !== "boolean" ||
+        typeof res.screen_recording !== "boolean"
+      ) {
+        throw new Error(
+          "Mac access could not be checked. Try again in the desktop app.",
+        );
       }
+      setMacPerms(res);
     } catch (error) {
-      setNotice(String(error));
+      setMacPerms(null);
+      setAccessError(error instanceof Error ? error.message : String(error));
     } finally {
+      permissionRequest.current = false;
       setCheckingPerms(false);
     }
-  }
+  }, []);
 
-  async function openPrivacyPane(pane: "accessibility" | "screen_recording") {
+  useLayoutEffect(() => {
+    if (checkingPerms) return;
+    if (
+      previousFocus.current &&
+      !previousFocus.current.isConnected &&
+      document.activeElement === document.body
+    ) {
+      recheckButton.current?.focus();
+    }
+    previousFocus.current = null;
+  }, [checkingPerms, macPerms]);
+
+  // Preflight only after the first explicit check. Returning from macOS
+  // settings can change either grant without remounting this panel.
+  const tracksMacAccess = macPerms?.apple_silicon === true;
+  useEffect(() => {
+    if (!tracksMacAccess) return;
+    window.addEventListener("focus", checkPermissions);
+    return () => window.removeEventListener("focus", checkPermissions);
+  }, [tracksMacAccess, checkPermissions]);
+
+  async function openPrivacyPane(pane: MacPane) {
     setNotice("");
     try {
       await invoke("open_mac_privacy_settings", { pane });
@@ -155,11 +217,12 @@ export function BotComputer({
           </button>
         </div>
       ))}
-      <div className="bot-mac-perms">
+      <div className="bot-mac-perms" ref={accessPanel}>
         <button
           type="button"
           className="bot-detail-link"
-          disabled={checkingPerms}
+          ref={recheckButton}
+          aria-disabled={checkingPerms}
           onClick={() => void checkPermissions()}
         >
           <ShieldCheck size={15} aria-hidden="true" />
@@ -169,52 +232,72 @@ export function BotComputer({
               ? "Recheck Mac access"
               : "Check Mac computer-use access"}
         </button>
-        {macPerms && macPerms.platform === "macos" && (
-          <div className="bot-mac-perm-pills" role="status">
-            <div className="bot-mac-perm-item">
-              <span
-                className={`bot-perm-badge ${macPerms.accessibility ? "ok" : "warn"}`}
-              >
-                {macPerms.accessibility ? (
-                  <CheckCircle2 size={13} aria-hidden="true" />
-                ) : (
-                  <ShieldAlert size={13} aria-hidden="true" />
-                )}
-                Accessibility:{" "}
-                {macPerms.accessibility ? "Granted" : "Needs access"}
-              </span>
-              {!macPerms.accessibility && (
-                <button
-                  type="button"
-                  className="ghost bot-perm-open"
-                  onClick={() => void openPrivacyPane("accessibility")}
+        {accessError && (
+          <p role="alert" className="hint">
+            {accessError}
+          </p>
+        )}
+        {macPerms && (
+          <div
+            className={
+              tracksMacAccess ? "bot-mac-access-card" : "bot-mac-perm-pills"
+            }
+            aria-label="Mac access results"
+            role="group"
+            aria-busy={checkingPerms}
+          >
+            {macAccessChecks.map(({ pane, label, detail }) => {
+              const granted = macPerms[pane];
+              const Icon = granted ? CheckCircle2 : ShieldAlert;
+              return (
+                <div
+                  key={pane}
+                  className={
+                    tracksMacAccess ? "bot-mac-access-row" : "bot-mac-perm-item"
+                  }
                 >
-                  Open <ExternalLink size={12} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            <div className="bot-mac-perm-item">
-              <span
-                className={`bot-perm-badge ${macPerms.screen_recording ? "ok" : "warn"}`}
-              >
-                {macPerms.screen_recording ? (
-                  <CheckCircle2 size={13} aria-hidden="true" />
-                ) : (
-                  <ShieldAlert size={13} aria-hidden="true" />
-                )}
-                Screen Recording:{" "}
-                {macPerms.screen_recording ? "Granted" : "Needs access"}
-              </span>
-              {!macPerms.screen_recording && (
-                <button
-                  type="button"
-                  className="ghost bot-perm-open"
-                  onClick={() => void openPrivacyPane("screen_recording")}
-                >
-                  Open <ExternalLink size={12} aria-hidden="true" />
-                </button>
-              )}
-            </div>
+                  {tracksMacAccess ? (
+                    <>
+                      <Icon
+                        className={granted ? "is-granted" : "needs-access"}
+                        size={16}
+                        aria-hidden="true"
+                      />
+                      <div className="bot-mac-access-desc">
+                        <strong>{label}</strong>
+                        <span>{detail}</span>
+                        <span role="status" aria-label={label}>
+                          {granted ? "Granted" : "Needs access"}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <span
+                      className={`bot-perm-badge ${granted ? "ok" : "warn"}`}
+                    >
+                      <Icon size={13} aria-hidden="true" />
+                      {label}: {granted ? "Granted" : "Needs access"}
+                    </span>
+                  )}
+                  {!granted && (
+                    <button
+                      type="button"
+                      aria-label={`Open ${label} settings`}
+                      className="ghost bot-perm-open"
+                      onClick={() => void openPrivacyPane(pane)}
+                    >
+                      {tracksMacAccess ? "Settings" : "Open"}{" "}
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {tracksMacAccess && (
+              <p className="bot-mac-access-note">
+                macOS may also ask to let ShadowCode control System Events.
+              </p>
+            )}
           </div>
         )}
       </div>

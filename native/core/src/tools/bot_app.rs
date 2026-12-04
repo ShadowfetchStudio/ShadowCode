@@ -1,15 +1,54 @@
 use super::*;
 
-static DESKTOP: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+#[cfg(target_arch = "aarch64")]
+#[path = "bot_app_capture.rs"]
+mod capture;
 
 pub(super) fn schema(bundles: &[String]) -> Value {
-    json!({"type":"function","function":{"name":"bot_app","description":"Control a connected Mac app locally: inspect controls, press a button, fill a text field, open_app, focus, send a keystroke/shortcut, scroll, or take a window screenshot. For press or fill copy window, path, role, label and any identifier from inspection.","parameters":{"type":"object","properties":{"app":{"type":"string","enum":bundles},"action":{"type":"string","enum":["inspect","press","fill","open_app","focus","keystroke","scroll","screenshot"]},"window":{"type":"string"},"path":{"type":"array","items":{"type":"integer"}},"role":{"type":"string"},"label":{"type":"string"},"identifier":{"type":"string"},"text":{"type":"string"},"key":{"type":"string"},"modifiers":{"type":"array","items":{"type":"string","enum":["command","shift","option","control"]}},"direction":{"type":"string","enum":["up","down","left","right"]},"amount":{"type":"integer","minimum":1,"maximum":20}},"required":["app","action"],"additionalProperties":false}}})
+    let mut actions = vec![
+        "inspect",
+        "press",
+        "fill",
+        "open_app",
+        "focus",
+        "keystroke",
+        "scroll",
+        "screenshot",
+    ];
+    let mut description = String::from("Control a connected Mac app. For press and fill, copy window, path, role, label and any identifier from inspect.");
+    if cfg!(target_arch = "aarch64") {
+        actions.push("list_windows");
+        description.push_str(" Use list_windows to discover window titles, then supply the exact window to inspect or act on it. If duplicate titles prevent selection, ask the user to choose a window.");
+    }
+    json!({"type":"function","function":{
+        "name":"bot_app","description":description,
+        "parameters":{"type":"object","properties":{
+            "app":{"type":"string","enum":bundles},
+            "action":{"type":"string","enum":actions},
+            "window":{"type":"string","maxLength":512},
+            "path":{"type":"array","items":{"type":"integer"}},
+            "role":{"type":"string"},"label":{"type":"string"},"identifier":{"type":"string"},
+            "text":{"type":"string"},"key":{"type":"string"},
+            "modifiers":{"type":"array","uniqueItems":true,"items":{"type":"string","enum":["command","shift","option","control"]}},
+            "direction":{"type":"string","enum":["up","down","left","right"]},
+            "amount":{"type":"integer","minimum":1,"maximum":20}
+        },"required":["app","action"],"additionalProperties":false}
+    }})
 }
 
-pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -> Result<Value> {
+fn validate(args: &Value) -> Result<&str> {
     ensure!(args.to_string().len() <= 8192, "App action is too large");
     let action = args["action"].as_str().unwrap_or("");
+    if let Some(window) = args.get("window") {
+        ensure!(
+            window
+                .as_str()
+                .is_some_and(|s| s.encode_utf16().count() <= 512),
+            "Choose a valid window title from inspection"
+        );
+    }
     match action {
+        "list_windows" if cfg!(target_arch = "aarch64") => {}
         "inspect" | "focus" | "open_app" | "screenshot" => {}
         "press" | "fill" => {
             let path = args["path"]
@@ -48,9 +87,13 @@ pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -
             );
             let valid_char = key.chars().count() == 1 && !key.chars().any(char::is_control);
             ensure!(valid_named || valid_char, "Unsupported key value");
-            if let Some(mods) = args["modifiers"].as_array() {
+            if let Some(modifiers) = args.get("modifiers") {
+                let mods = modifiers
+                    .as_array()
+                    .context("Key modifiers must be an array")?;
                 ensure!(mods.len() <= 4, "Too many key modifiers");
-                for m in mods {
+                for (index, m) in mods.iter().enumerate() {
+                    ensure!(!mods[..index].contains(m), "Repeated key modifier");
                     ensure!(
                         matches!(m.as_str(), Some("command" | "shift" | "option" | "control")),
                         "Unsupported key modifier"
@@ -66,20 +109,23 @@ pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -
                 ),
                 "Choose scroll direction up, down, left, or right"
             );
-            if let Some(amount) = args["amount"].as_u64() {
+            if let Some(amount) = args.get("amount") {
                 ensure!(
-                    (1..=20).contains(&amount),
+                    amount.as_u64().is_some_and(|n| (1..=20).contains(&n)),
                     "Scroll amount must be between 1 and 20"
                 );
             }
         }
         _ => {
-            bail!("Choose inspect, press, fill, open_app, focus, keystroke, scroll, or screenshot")
+            bail!("Choose a supported action from the bot_app schema")
         }
     }
-    let _desktop =
-        tokio::select! {guard=DESKTOP.lock()=>guard,_=cancel.cancelled()=>bail!("Task cancelled")};
 
+    Ok(action)
+}
+
+pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -> Result<Value> {
+    let action = validate(args)?;
     if action == "open_app" {
         let mut spec = ProcessSpec::command(
             "/usr/bin/open",
@@ -110,15 +156,28 @@ pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -
             include_str!("bot_app.js"),
             bundle,
             &input,
+            if cfg!(target_arch = "aarch64") {
+                "apple_silicon"
+            } else {
+                "legacy"
+            },
         ],
         std::path::PathBuf::from("/"),
     );
     spec.timeout = Duration::from_secs(30);
     spec.output_limit = 64000;
+    #[cfg(target_arch = "aarch64")]
+    let recheck = (action == "screenshot").then(|| spec.clone());
     let result = process::run(spec, cancel.clone(), None).await?;
     ensure!(result.ok,"Mac app action failed. Check that the app is open and ShadowCode has Accessibility and Automation access. {}",result.stderr.trim());
     let mut parsed: Value = serde_json::from_str(result.stdout.trim())?;
 
+    #[cfg(target_arch = "aarch64")]
+    if let Some(recheck) = recheck {
+        return capture::window(bundle, &parsed, recheck, cancel).await;
+    }
+
+    #[cfg(not(target_arch = "aarch64"))]
     if action == "screenshot" {
         let window_title = parsed["window"].as_str().unwrap_or("").to_string();
         let x = parsed["bounds"]["x"].as_i64().unwrap_or(0);
@@ -177,7 +236,7 @@ pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -
         }));
     }
 
-    if action == "inspect" {
+    if matches!(action, "inspect" | "list_windows") {
         if let Some(obj) = parsed.as_object_mut() {
             obj.insert(
                 "_untrusted_notice".into(),
@@ -186,4 +245,34 @@ pub(super) async fn run(bundle: &str, args: &Value, cancel: CancellationToken) -
         }
     }
     Ok(parsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_typed_target_and_input_before_dispatch() {
+        for amount in [json!(-1), json!(1.5), json!(21), json!("10"), Value::Null] {
+            assert!(
+                validate(&json!({"action":"scroll","direction":"down","amount":amount})).is_err()
+            );
+        }
+        for modifiers in [
+            json!("command"),
+            json!(["command", "command"]),
+            json!(["meta"]),
+        ] {
+            assert!(
+                validate(&json!({"action":"keystroke","key":"v","modifiers":modifiers})).is_err()
+            );
+        }
+        assert!(validate(&json!({"action":"inspect","window":false})).is_err());
+        assert!(validate(&json!({"action":"scroll","direction":"up","amount":20})).is_ok());
+        assert!(validate(&json!({"action":"keystroke","key":"v","modifiers":["command"]})).is_ok());
+        assert_eq!(
+            validate(&json!({"action":"list_windows"})).is_ok(),
+            cfg!(target_arch = "aarch64")
+        );
+    }
 }

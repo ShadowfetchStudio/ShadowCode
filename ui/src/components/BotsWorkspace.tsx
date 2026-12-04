@@ -621,7 +621,7 @@ export function BotsWorkspace(p: Props) {
                     <button
                       type="button"
                       className="bot-cu-pill"
-                      title="Local Mac computer use is active for this bot"
+                      title="View connected apps and Mac access"
                       onClick={() => setTab("Activity")}
                     >
                       <Monitor size={13} aria-hidden="true" />

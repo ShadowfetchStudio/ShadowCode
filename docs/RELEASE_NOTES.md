@@ -1,3 +1,30 @@
+# ShadowCode 2.9.1 for Apple Silicon
+
+Ask a project bot to list the windows of a connected Mac app, inspect one by
+its full title, or capture that window. ShadowCode resolves the capture against
+the window owner and its bounds so an overlapping app stays out of the image.
+A connected app with several windows of the same name needs a unique title
+before the bot can select one by name.
+
+Keyboard and scroll events target the connected app’s process. Bots share one
+desktop action queue, and each queued action checks the current bot abilities
+and connected-app list when its turn arrives. The Computer panel shows which
+macOS permissions support input and capture, and refreshes after you return
+from System Settings.
+
+When you approve a screenshot, a vision-capable model running in ShadowCode’s
+managed local llama.cpp runtime can receive the image on its next request.
+Other model routes receive a capture receipt. [Computer-use guide](USER_GUIDE.md#work-with-project-bots)
+
+Download `ShadowCode_2.9.1_aarch64.dmg` and
+`ShadowCode_2.9.1_macos.sha256` from the
+[Apple Silicon release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/macos-arm64-v2.9.1).
+Quit ShadowCode, run `shasum -a 256 -c ShadowCode_2.9.1_macos.sha256` in the
+download folder, and replace the existing app in Applications. The bundle
+uses the project's ad-hoc signature. macOS may request first-launch approval.
+Your existing profiles and history use the same data location.
+[Installer and rollback](PACKAGE_MANAGERS.md#apple-silicon-maintenance-releases)
+
 # ShadowCode 2.9.0
 
 ShadowCode 2.9.0 brings native local macOS computer use, custom per-bot abilities, starter templates, and a refined Bots workspace UI — all running locally on your Mac.

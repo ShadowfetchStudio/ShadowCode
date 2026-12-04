@@ -196,6 +196,7 @@ pub fn check_in(
         }
         "message_bot" => Ask("Share this message with another bot and its selected model".into()),
         "bot_app" if cfg!(target_os="macos") => Ask(match args["action"].as_str() {
+            Some("list_windows") => "Read this connected app's window titles, which can include document or conversation names.",
             Some("inspect") => "Read the window title, control labels and visible text, which can include document or message contents.",
             Some("screenshot") => "Capture a local screenshot of the connected app window, which can include visible screen contents.",
             Some("open_app") => "Launch or activate the connected Mac app on this computer.",

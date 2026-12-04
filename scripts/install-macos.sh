@@ -49,7 +49,21 @@ fi
 
 DMG="ShadowCode_${VERSION}_${ARCH}.dmg"
 SUMS="ShadowCode_${VERSION}_macos.sha256"
-BASE="https://github.com/$REPO/releases/download/v$VERSION"
+TAG="v$VERSION"
+# ARM-only patches have an architecture-scoped tag. Older and coordinated
+# versions use vVERSION. Only a missing release permits that fallback.
+if [[ "$ARCH" == aarch64 && -n "${SHADOWCODE_VERSION:-}" ]]; then
+  scoped_tag="macos-arm64-v$VERSION"
+  status="$(curl --silent --show-error --head --output /dev/null --write-out '%{http_code}' \
+    --proto '=https' --tlsv1.2 --retry 3 "https://github.com/$REPO/releases/tag/$scoped_tag")" || \
+    fail "could not check the release tag for Apple silicon."
+  case "$status" in
+    200) TAG="$scoped_tag" ;;
+    404) ;;
+    *) fail "GitHub returned HTTP $status while checking the release tag for Apple silicon." ;;
+  esac
+fi
+BASE="https://github.com/$REPO/releases/download/$TAG"
 WORK="$(mktemp -d)"
 MOUNT=""
 STAGE=""
@@ -117,8 +131,8 @@ cleanup() {
 trap cleanup EXIT
 
 printf 'Downloading ShadowCode %s for %s...\n' "$VERSION" "$([[ $ARCH == x64 ]] && echo Intel || echo 'Apple silicon')"
-fetch -o "$WORK/$SUMS" "$BASE/$SUMS" || fail "release v$VERSION has no macOS checksums ($SUMS)."
-fetch -o "$WORK/$DMG" "$BASE/$DMG" || fail "release v$VERSION has no $DMG."
+fetch -o "$WORK/$SUMS" "$BASE/$SUMS" || fail "release $TAG has no macOS checksums ($SUMS)."
+fetch -o "$WORK/$DMG" "$BASE/$DMG" || fail "release $TAG has no $DMG."
 EXPECTED="$(awk -v name="$DMG" '$2 == name || $2 == "*" name { print $1 }' "$WORK/$SUMS")"
 ACTUAL="$(shasum -a 256 "$WORK/$DMG" | awk '{ print $1 }')"
 [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ && "$EXPECTED" == "$ACTUAL" ]] || fail "$DMG does not match the release's checksum; nothing was installed."

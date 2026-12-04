@@ -10,6 +10,28 @@ ShadowCode ships native installers for macOS, Windows, and Linux alongside ready
 | **Linux AppImage (`amd64`, `arm64`)** | Publisher-signed AppImage + `scripts/install-appimage.sh` | `docs/RELEASE_AUTHENTICATION.md` |
 | **Linux Flatpak (`x86_64`, `aarch64`)** | `flatpak install --user ShadowCode_<version>_<arch>.flatpak` | `docs/FLATPAK.md` |
 
+## Apple Silicon maintenance releases
+
+For the 2.9.1 Apple Silicon patch, quit ShadowCode and use the release installer:
+
+```bash
+curl -fL -o install-macos.sh https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/macos-arm64-v2.9.1/scripts/install-macos.sh
+SHADOWCODE_VERSION=2.9.1 bash install-macos.sh
+```
+
+The installer verifies the downloaded disk image against the release checksum
+and checks the staged app's signature and bundle identity. The command requires
+a Mac with Apple Silicon. The shared Homebrew cask continues to track the
+checksum-pinned release available for both Mac architectures.
+
+For rollback, quit ShadowCode and retain a copy of the existing application
+and `~/Library/Application Support/ShadowCode` before installing. If present,
+also save `~/Library/Preferences/com.shadowfetch.shadowcode.plist` and
+`~/Library/Application Support/com.shadowfetch.shadowcode`. Use a private
+backup location because profiles contain conversations and settings. To revert,
+quit the new version and restore the matching app and data copies. Save any work
+added since the backup before restoring data.
+
 ## Homebrew
 
 Register this repository as a tap. Homebrew 7 requires you to trust the ShadowCode cask before it can load the install instructions. You can review the [cask](../Casks/shadowcode.rb) first. Homebrew selects the disk image and checks its SHA-256 for your Mac's architecture.

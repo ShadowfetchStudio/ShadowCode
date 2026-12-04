@@ -287,3 +287,8 @@ policy (`/etc/shadowcode/policy.yaml`, `<prefix>/share/shadowcode/policy.yaml`),
 `GET /api/updates?auto=1` asks GitHub's latest-release API. The request has a
 fixed User-Agent and no identifiers; the answer is kept in
 `update-check.json` in the state folder. Nothing is downloaded.
+
+
+### Connected windows on Apple Silicon
+
+The native `bot_app` tool checks the saved bot profile again after it obtains the desktop action lock. System Events reads accessibility controls and verifies the chosen window. Quartz targets input at the connected process. Capture matches the accessibility observation against WindowServer process, bounds and title before and after extracting one window. The capture receipt carries image dimensions and a digest. A bounded frame can accompany the next request to a managed local vision model with a loaded projector. The event log stores the capture receipt. [Mac API contract](docs/API_CONTRACT.md#bots)
