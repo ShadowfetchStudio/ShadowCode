@@ -32,9 +32,24 @@
 | `permissions.rs` & `approvals/assess.rs` | Yes | Yes | Verified | `cargo test -p shadowcode-core --locked --lib bot_approval_cards` |
 | `BotComputer.tsx` & `BotsWorkspace.css` | Yes | Yes | Verified | `npm --prefix ui run typecheck && npm --prefix ui test && npm --prefix ui run build` |
 | Secret & hygiene gate | Yes | Yes | Verified | `node scripts/check-secrets.mjs` |
-| Local Apple Silicon build, backup, install & launch | Pending | Pending | In progress | Updated after merge & build |
-| GitHub Apple Silicon release (`macos-arm64-v2.10.0`) | Pending | Pending | In progress | Updated after publish |
+| Local Apple Silicon build, backup, install & launch | Yes | Yes | Verified | `ShadowCode 2.10.0` (`arm64`), `codesign --verify --deep --strict` PASS, installed at `/Applications/ShadowCode.app`, running PID verified |
+| GitHub Apple Silicon release (`macos-arm64-v2.10.0`) | Yes | Yes | Verified | Published DMG + SHA-256 checksum (`hdiutil verify` VALID) |
 
 ## Verification & Release Receipt
 
-*Populated upon completion of verification, local installation, and GitHub release publication.*
+| Field | Value |
+|---|---|
+| Merged PR | `ShadowfetchStudio/ShadowCode#33` (`a7765e73`) |
+| GitHub release tag | `macos-arm64-v2.10.0` |
+| Release URL | https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/macos-arm64-v2.10.0 |
+| Installed binary | `/Applications/ShadowCode.app/Contents/MacOS/shadowcode` (`ShadowCode 2.10.0`, `arm64`) |
+| Executable SHA-256 | `d76e1e3a386d1fa62040e10534cbc4357eb3ffa3cfb29d8df0e02bad8f4e8420` |
+| DMG asset | `ShadowCode_2.10.0_aarch64.dmg` (45 MiB) |
+| DMG SHA-256 | `650160b66f95446f0480f2b3adc4aca935525338b8b674f20072ea48b20756dd` |
+| `hdiutil verify` | VALID |
+| `codesign --verify --deep --strict` | PASS (ad-hoc `-`) |
+| UI suite | `tsc --noEmit` PASS; Vitest 181/181 files PASS; `vite build` PASS (2.01s) |
+| JXA & Quartz suite | `node scripts/test-bot-app-accessibility.mjs` 15/15 PASS (234 ms, incl. live arm64 Quartz mouse/drag/Unicode text event construction) |
+| Rust & clippy | `cargo fmt --all --check` PASS; `bot_app` + `bot_approval_cards` + `--test bots` + `bot_window` PASS; `cargo clippy --workspace --all-targets --locked -- -D warnings` PASS |
+| Secret scan | `node scripts/check-secrets.mjs` PASS (0 secrets in 1,684 tracked files) |
+| Rollback backup | Pre-activation `ShadowCode 2.9.1` app bundle + SQLite snapshot stored locally outside Git |
