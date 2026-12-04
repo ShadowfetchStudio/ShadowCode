@@ -17,8 +17,8 @@ pub(super) fn schema(bundles: &[String]) -> Value {
     ];
     let mut description = String::from("Control a connected Mac app. For press and fill, copy window, path, role, label and any identifier from inspect.");
     if cfg!(target_arch = "aarch64") {
-        actions.push("list_windows");
-        description.push_str(" Use list_windows to discover window titles, then supply the exact window to inspect or act on it. If duplicate titles prevent selection, ask the user to choose a window.");
+        actions.extend(["list_windows", "click", "drag", "type_text", "menu_action"]);
+        description.push_str(" Use list_windows to discover window titles, then supply the exact window to inspect or act on it. On Apple Silicon, inspect returns window-relative control bounds for click, drag, and targeted scroll; type_text enters text into the focused non-secure field; menu_action invokes a native menu bar path such as [\"File\", \"Save\"]. If duplicate titles prevent selection, ask the user to choose a window.");
     }
     json!({"type":"function","function":{
         "name":"bot_app","description":description,
@@ -31,9 +31,44 @@ pub(super) fn schema(bundles: &[String]) -> Value {
             "text":{"type":"string"},"key":{"type":"string"},
             "modifiers":{"type":"array","uniqueItems":true,"items":{"type":"string","enum":["command","shift","option","control"]}},
             "direction":{"type":"string","enum":["up","down","left","right"]},
-            "amount":{"type":"integer","minimum":1,"maximum":20}
+            "amount":{"type":"integer","minimum":1,"maximum":20},
+            "x":{"type":"number","minimum":0,"maximum":16384},
+            "y":{"type":"number","minimum":0,"maximum":16384},
+            "to_x":{"type":"number","minimum":0,"maximum":16384},
+            "to_y":{"type":"number","minimum":0,"maximum":16384},
+            "button":{"type":"string","enum":["left","right"]},
+            "clicks":{"type":"integer","minimum":1,"maximum":2},
+            "menu_path":{"type":"array","minItems":2,"maxItems":4,"items":{"type":"string","minLength":1,"maxLength":120}}
         },"required":["app","action"],"additionalProperties":false}
     }})
+}
+
+fn validate_modifiers(args: &Value) -> Result<()> {
+    if let Some(modifiers) = args.get("modifiers") {
+        let mods = modifiers
+            .as_array()
+            .context("Key modifiers must be an array")?;
+        ensure!(mods.len() <= 4, "Too many key modifiers");
+        for (index, m) in mods.iter().enumerate() {
+            ensure!(!mods[..index].contains(m), "Repeated key modifier");
+            ensure!(
+                matches!(m.as_str(), Some("command" | "shift" | "option" | "control")),
+                "Unsupported key modifier"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn validate_coord(value: &Value, name: &str) -> Result<f64> {
+    let n = value
+        .as_f64()
+        .with_context(|| format!("Provide a finite {name} coordinate inside the window"))?;
+    ensure!(
+        n.is_finite() && (0.0..=16384.0).contains(&n),
+        "Coordinate {name} must be between 0 and 16384"
+    );
+    Ok(n)
 }
 
 fn validate(args: &Value) -> Result<&str> {
@@ -87,19 +122,7 @@ fn validate(args: &Value) -> Result<&str> {
             );
             let valid_char = key.chars().count() == 1 && !key.chars().any(char::is_control);
             ensure!(valid_named || valid_char, "Unsupported key value");
-            if let Some(modifiers) = args.get("modifiers") {
-                let mods = modifiers
-                    .as_array()
-                    .context("Key modifiers must be an array")?;
-                ensure!(mods.len() <= 4, "Too many key modifiers");
-                for (index, m) in mods.iter().enumerate() {
-                    ensure!(!mods[..index].contains(m), "Repeated key modifier");
-                    ensure!(
-                        matches!(m.as_str(), Some("command" | "shift" | "option" | "control")),
-                        "Unsupported key modifier"
-                    );
-                }
-            }
+            validate_modifiers(args)?;
         }
         "scroll" => {
             ensure!(
@@ -113,6 +136,74 @@ fn validate(args: &Value) -> Result<&str> {
                 ensure!(
                     amount.as_u64().is_some_and(|n| (1..=20).contains(&n)),
                     "Scroll amount must be between 1 and 20"
+                );
+            }
+            let has_x = args.get("x").is_some();
+            let has_y = args.get("y").is_some();
+            ensure!(
+                has_x == has_y,
+                "Provide both x and y coordinates or neither"
+            );
+            if has_x {
+                validate_coord(&args["x"], "x")?;
+                validate_coord(&args["y"], "y")?;
+            }
+        }
+        "click" if cfg!(target_arch = "aarch64") => {
+            validate_coord(&args["x"], "x")?;
+            validate_coord(&args["y"], "y")?;
+            if let Some(button) = args.get("button") {
+                ensure!(
+                    matches!(button.as_str(), Some("left" | "right")),
+                    "Choose button left or right"
+                );
+            }
+            if let Some(clicks) = args.get("clicks") {
+                ensure!(
+                    clicks.as_u64().is_some_and(|n| (1..=2).contains(&n)),
+                    "Clicks must be 1 or 2"
+                );
+            }
+            validate_modifiers(args)?;
+        }
+        "drag" if cfg!(target_arch = "aarch64") => {
+            validate_coord(&args["x"], "x")?;
+            validate_coord(&args["y"], "y")?;
+            validate_coord(&args["to_x"], "to_x")?;
+            validate_coord(&args["to_y"], "to_y")?;
+        }
+        "type_text" if cfg!(target_arch = "aarch64") => {
+            let text = args["text"]
+                .as_str()
+                .context("Provide non-empty text to type")?;
+            let count = text.chars().count();
+            ensure!(
+                (1..=500).contains(&count),
+                "Text to type must be between 1 and 500 characters"
+            );
+            ensure!(
+                text.chars()
+                    .all(|c| c == '\n' || c == '\t' || !c.is_control()),
+                "Text contains unsupported control characters"
+            );
+        }
+        "menu_action" if cfg!(target_arch = "aarch64") => {
+            let menu_path = args["menu_path"]
+                .as_array()
+                .context("Provide menu_path as an array of 2 to 4 menu item names")?;
+            ensure!(
+                (2..=4).contains(&menu_path.len()),
+                "menu_path must contain between 2 and 4 items"
+            );
+            for item in menu_path {
+                let name = item
+                    .as_str()
+                    .context("Each menu_path item must be a non-empty string")?;
+                ensure!(
+                    !name.is_empty()
+                        && name.chars().count() <= 120
+                        && !name.chars().any(char::is_control),
+                    "Invalid menu item name"
                 );
             }
         }
@@ -274,5 +365,32 @@ mod tests {
             validate(&json!({"action":"list_windows"})).is_ok(),
             cfg!(target_arch = "aarch64")
         );
+        assert!(validate(&json!({"action":"scroll","direction":"up","x":10,"y":20})).is_ok());
+        assert!(validate(&json!({"action":"scroll","direction":"up","x":10})).is_err());
+        assert_eq!(
+            validate(&json!({"action":"click","x":120,"y":48,"button":"right","clicks":1})).is_ok(),
+            cfg!(target_arch = "aarch64")
+        );
+        assert!(validate(&json!({"action":"click","x":-1,"y":10})).is_err());
+        assert!(validate(&json!({"action":"click","x":10,"y":10,"clicks":3})).is_err());
+        assert!(validate(&json!({"action":"click","x":10,"y":10,"button":"middle"})).is_err());
+        assert_eq!(
+            validate(&json!({"action":"drag","x":10,"y":10,"to_x":200,"to_y":120})).is_ok(),
+            cfg!(target_arch = "aarch64")
+        );
+        assert!(validate(&json!({"action":"drag","x":10,"y":10,"to_x":200})).is_err());
+        assert_eq!(
+            validate(&json!({"action":"type_text","text":"Hello\nworld\t!"})).is_ok(),
+            cfg!(target_arch = "aarch64")
+        );
+        assert!(validate(&json!({"action":"type_text","text":""})).is_err());
+        assert!(validate(&json!({"action":"type_text","text":"a".repeat(501)})).is_err());
+        assert!(validate(&json!({"action":"type_text","text":"bad\u{0007}bell"})).is_err());
+        assert_eq!(
+            validate(&json!({"action":"menu_action","menu_path":["File","Save"]})).is_ok(),
+            cfg!(target_arch = "aarch64")
+        );
+        assert!(validate(&json!({"action":"menu_action","menu_path":["File"]})).is_err());
+        assert!(validate(&json!({"action":"menu_action","menu_path":["File",""]})).is_err());
     }
 }

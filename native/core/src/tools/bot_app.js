@@ -117,11 +117,21 @@ function quartzInput() {
     const flags = {command:$.kCGEventFlagMaskCommand, shift:$.kCGEventFlagMaskShift,
         option:$.kCGEventFlagMaskAlternate, control:$.kCGEventFlagMaskControl};
 
+    function unicodeKeyPair(ch, mask) {
+        if (Array.from(ch).length !== 1) throw Error("Provide one character.");
+        return [true, false].map(down => {
+            const event = $.CGEventCreateKeyboardEvent(null, 0, down);
+            $.CGEventSetFlags(event, mask || 0);
+            const units = Ref();
+            $.CFStringGetCharacters($(ch), {location:0, length:ch.length}, units);
+            $.CGEventKeyboardSetUnicodeString(event, ch.length, units);
+            return event;
+        });
+    }
     function keyPair(key, modifiers) {
         let mask = 0;
         for (const modifier of modifiers) mask |= flags[modifier];
         let code = namedKeys[key.toLowerCase()];
-        let unicode = false;
         if (code === undefined) {
             // Use the active keyboard layout for physical shortcuts. A Unicode
             // override alone cannot reliably represent a Command shortcut.
@@ -138,22 +148,23 @@ function quartzInput() {
             }
             if (code === undefined) {
                 if (modifiers.length) throw Error("That shortcut is unavailable in the current keyboard layout.");
-                code = 0;
-                unicode = true;
+                return unicodeKeyPair(key, mask);
             }
         }
         return [true, false].map(down => {
             const event = $.CGEventCreateKeyboardEvent(null, code, down);
             $.CGEventSetFlags(event, mask);
-            if (unicode) {
-                // Rust limits key to one scalar (one or two UTF-16 units).
-                if (Array.from(key).length !== 1) throw Error("Provide one character.");
-                const units = Ref();
-                $.CFStringGetCharacters($(key), {location:0, length:key.length}, units);
-                $.CGEventKeyboardSetUnicodeString(event, key.length, units);
-            }
             return event;
         });
+    }
+    function textEvents(str) {
+        const events = [];
+        for (const ch of Array.from(str)) {
+            if (ch === "\n") events.push(...keyPair("return", []));
+            else if (ch === "\t") events.push(...keyPair("tab", []));
+            else events.push(...unicodeKeyPair(ch, 0));
+        }
+        return events;
     }
     function wheel(direction, amount, point) {
         const delta = {up:[amount,0], down:[-amount,0], left:[0,amount], right:[0,-amount]}[direction];
@@ -162,17 +173,49 @@ function quartzInput() {
         $.CGEventSetLocation(event, point);
         return event;
     }
+    function mouseClick(point, button, clicks, modifiers) {
+        let mask = 0;
+        for (const modifier of modifiers) mask |= flags[modifier];
+        const right = button === "right";
+        const downType = right ? $.kCGEventRightMouseDown : $.kCGEventLeftMouseDown;
+        const upType = right ? $.kCGEventRightMouseUp : $.kCGEventLeftMouseUp;
+        const btn = right ? $.kCGMouseButtonRight : $.kCGMouseButtonLeft;
+        const events = [];
+        for (let state = 1; state <= clicks; state++) {
+            for (const type of [downType, upType]) {
+                const event = $.CGEventCreateMouseEvent(null, type, point, btn);
+                $.CGEventSetIntegerValueField(event, $.kCGMouseEventClickState, state);
+                if (mask) $.CGEventSetFlags(event, mask);
+                events.push(event);
+            }
+        }
+        return events;
+    }
+    function mouseDrag(fromPoint, toPoint) {
+        const steps = 8;
+        const events = [$.CGEventCreateMouseEvent(null, $.kCGEventLeftMouseDown, fromPoint, $.kCGMouseButtonLeft)];
+        for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            const p = {
+                x: fromPoint.x + (toPoint.x - fromPoint.x) * t,
+                y: fromPoint.y + (toPoint.y - fromPoint.y) * t
+            };
+            events.push($.CGEventCreateMouseEvent(null, $.kCGEventLeftMouseDragged, p, $.kCGMouseButtonLeft));
+        }
+        events.push($.CGEventCreateMouseEvent(null, $.kCGEventLeftMouseUp, toPoint, $.kCGMouseButtonLeft));
+        return events;
+    }
     function post(pid, events) {
         if (!$.CGPreflightPostEventAccess())
             throw Error("Allow ShadowCode in Privacy & Security → Accessibility to send input.");
         for (const event of events) $.CGEventPostToPid(pid, event);
     }
-    return {keyPair, wheel, post};
+    return {keyPair, textEvents, wheel, mouseClick, mouseDrag, post};
 }
 
 function windowAction(se, app, win, request, silicon, input) {
     const maxNodes = 200, maxDepth = 12, maxLabel = 160, maxTitle = 512;
-    function summary(n) {
+    function summary(n, winBounds) {
         const editable = ["AXTextField", "AXTextArea"].includes(n.role);
         const button = ["AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton"].includes(n.role);
         // Some identifiers contain current field values (e.g. "id;value:…").
@@ -203,6 +246,25 @@ function windowAction(se, app, win, request, silicon, input) {
             const value = n.attr("AXValue");
             const visible = text(value == null || value === "" ? n.prop("value") : value);
             if (visible) view.value = visible.slice(0, 256);
+        } else if (n.role === "AXCheckBox" || n.role === "AXRadioButton") {
+            const value = n.attr("AXValue");
+            const checked = value == null ? n.prop("value") : value;
+            if (checked === 1 || checked === true || checked === 0 || checked === false) {
+                view.checked = checked === 1 || checked === true;
+            }
+        }
+        if (silicon && winBounds) {
+            const pos = read(() => n.el.position()), size = read(() => n.el.size());
+            if (Array.isArray(pos) && pos.length === 2 && pos.every(Number.isFinite) &&
+                Array.isArray(size) && size.length === 2 && size.every(Number.isFinite) &&
+                size[0] > 0 && size[1] > 0) {
+                view.bounds = {
+                    x: Math.round(pos[0] - winBounds.x),
+                    y: Math.round(pos[1] - winBounds.y),
+                    width: Math.round(size[0]),
+                    height: Math.round(size[1])
+                };
+            }
         }
         return view;
     }
@@ -256,7 +318,7 @@ function windowAction(se, app, win, request, silicon, input) {
             field = current.attr("AXParent");
         }
     }
-    if (silicon && ["focus","screenshot","keystroke","scroll"].includes(request.action)) {
+    if (silicon && ["focus","screenshot","keystroke","scroll","click","drag","type_text","menu_action"].includes(request.action)) {
         if (fullTitle.length > maxTitle)
             throw Error("The selected window changed or cannot be verified. Inspect it again.");
         const pid = app.unixId(), target = bounds(win);
@@ -292,8 +354,39 @@ function windowAction(se, app, win, request, silicon, input) {
         function verifyTarget() {
             if (!targetIsFocused()) throw Error("The target window lost focus. Inspect it again.");
         }
+        function windowPoint(x, y) {
+            if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y) ||
+                x < 0 || x >= target.width || y < 0 || y >= target.height)
+                throw Error("Coordinates must stay inside the selected window bounds.");
+            return {x: target.x + x, y: target.y + y};
+        }
         verifyTarget();
         if (request.action === "focus") return {performed:"focus", window};
+
+        if (request.action === "menu_action") {
+            const menuPath = request.menu_path;
+            if (!Array.isArray(menuPath) || menuPath.length < 2 || menuPath.length > 4)
+                throw Error("Provide menu_path with 2 to 4 menu item names.");
+            let item;
+            try {
+                item = app.menuBars[0].menuBarItems.byName(menuPath[0]);
+                for (let i = 1; i < menuPath.length; i++) {
+                    item = item.menus[0].menuItems.byName(menuPath[i]);
+                }
+            } catch (_) {
+                throw Error("The requested menu item was not found.");
+            }
+            const itemNode = node(item);
+            if (itemNode.secure) throw Error("The requested menu item is protected or inaccessible.");
+            const itemEnabled = itemNode.attr("AXEnabled");
+            const enabled = itemEnabled == null ? itemNode.prop("enabled") : itemEnabled;
+            if (enabled === false || enabled === 0 || /^(false|no|0)$/i.test(text(enabled)))
+                throw Error("The requested menu item is currently disabled.");
+            checkFocusedField(false);
+            verifyTarget();
+            item.click();
+            return {performed:"menu_action", window, menu_path:menuPath};
+        }
 
         const transport = input || quartzInput();
         const modifiers = request.modifiers || [];
@@ -301,17 +394,39 @@ function windowAction(se, app, win, request, silicon, input) {
         let events;
         if (request.action === "keystroke") {
             events = transport.keyPair(request.key, modifiers);
+        } else if (request.action === "type_text") {
+            const chars = Array.from(typeof request.text === "string" ? request.text : "");
+            if (!chars.length || chars.length > 500)
+                throw Error("Text to type must be between 1 and 500 characters.");
+            events = transport.textEvents(request.text);
+        } else if (request.action === "click") {
+            const button = request.button || "left";
+            const clicks = request.clicks === undefined ? 1 : request.clicks;
+            if (button !== "left" && button !== "right")
+                throw Error("Choose button left or right.");
+            if (!Number.isInteger(clicks) || clicks < 1 || clicks > 2)
+                throw Error("Clicks must be 1 or 2.");
+            const point = windowPoint(request.x, request.y);
+            events = transport.mouseClick(point, button, clicks, modifiers);
+        } else if (request.action === "drag") {
+            const fromPoint = windowPoint(request.x, request.y);
+            const toPoint = windowPoint(request.to_x, request.to_y);
+            events = transport.mouseDrag(fromPoint, toPoint);
         } else {
             if (!Number.isInteger(amount) || amount < 1 || amount > 20)
                 throw Error("Scroll amount must be an integer between 1 and 20.");
-            events = [transport.wheel(request.direction, amount, {
-                x:target.x + target.width / 2, y:target.y + target.height / 2
-            })];
+            const point = request.x !== undefined || request.y !== undefined
+                ? windowPoint(request.x, request.y)
+                : {x:target.x + target.width / 2, y:target.y + target.height / 2};
+            events = [transport.wheel(request.direction, amount, point)];
         }
-        checkFocusedField(request.action === "keystroke");
+        checkFocusedField(request.action === "keystroke" || request.action === "type_text");
         verifyTarget();
         transport.post(pid, events);
         if (request.action === "scroll") return {performed:"scroll", window, direction:request.direction, amount};
+        if (request.action === "click") return {performed:"click", window, x:request.x, y:request.y, button:request.button || "left", clicks:request.clicks === undefined ? 1 : request.clicks, modifiers};
+        if (request.action === "drag") return {performed:"drag", window, x:request.x, y:request.y, to_x:request.to_x, to_y:request.to_y};
+        if (request.action === "type_text") return {performed:"type_text", window, length:Array.from(request.text).length};
         return {performed:"keystroke", window, key:request.key, modifiers};
     }
     if (request.action === "focus") {
@@ -362,12 +477,16 @@ function windowAction(se, app, win, request, silicon, input) {
         return {performed:"scroll", window, direction:request.direction, amount};
     }
     if (request.action === "inspect") {
+        let winBounds;
+        if (silicon) {
+            try { winBounds = bounds(win); } catch (_) {}
+        }
         const controls = [], queue = [{el:win, path:[]}];
         let bytes = 0;
         for (let i = 0; i < queue.length; i++) {
             const current = queue[i], n = i === 0 ? root : node(current.el);
             if (n.secure) continue;
-            const view = summary(n);
+            const view = summary(n, winBounds);
             if (view.label || ["AXTextField", "AXTextArea", "AXButton", "AXCheckBox", "AXStaticText"].includes(view.role)) {
                 const item = Object.assign({path:current.path}, view);
                 // UTF-8 never needs more than three bytes per UTF-16 code unit.
@@ -382,7 +501,7 @@ function windowAction(se, app, win, request, silicon, input) {
             }
         }
         if (silicon && request.window !== undefined) recheckWindow();
-        return {window, controls};
+        return winBounds ? {window, bounds:winBounds, controls} : {window, controls};
     }
     if (fullTitle.length > maxTitle) throw Error("The window title is too long to verify safely.");
     if (fullTitle !== request.window) throw Error("The window changed. Inspect it again.");
