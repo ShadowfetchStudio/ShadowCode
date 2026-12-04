@@ -5,6 +5,42 @@ use crate::workspace::Workspace;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
 
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotAbilities {
+    #[serde(default = "default_true")]
+    pub computer_use: bool,
+    #[serde(default = "default_true")]
+    pub shell_commands: bool,
+    #[serde(default = "default_true")]
+    pub file_edits: bool,
+    #[serde(default = "default_true")]
+    pub bot_handoff: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub approval_mode: String,
+}
+
+impl Default for BotAbilities {
+    fn default() -> Self {
+        Self {
+            computer_use: true,
+            shell_commands: true,
+            file_edits: true,
+            bot_handoff: true,
+            approval_mode: String::new(),
+        }
+    }
+}
+
+impl BotAbilities {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BotProcedure {
     pub name: String,
@@ -34,6 +70,8 @@ pub struct BotProfile {
     pub knowledge_files: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub procedures: Vec<BotProcedure>,
+    #[serde(default, skip_serializing_if = "BotAbilities::is_default")]
+    pub abilities: BotAbilities,
     #[serde(default)]
     pub primary: bool,
 }
@@ -139,6 +177,13 @@ impl BotProfile {
         );
         ensure!(
             matches!(
+                self.abilities.approval_mode.as_str(),
+                "" | "always_ask" | "allow_safe_reads" | "auto_approve_project"
+            ),
+            "Unknown bot approval mode"
+        );
+        ensure!(
+            matches!(
                 self.shape.as_str(),
                 "blob"
                     | "cloud"
@@ -153,6 +198,13 @@ impl BotProfile {
                     | "house"
                     | "star"
                     | "hex"
+                    | "arch"
+                    | "capsule"
+                    | "crystal"
+                    | "dome"
+                    | "gem"
+                    | "leaf"
+                    | "shield"
             ),
             "Unknown bot shape"
         );

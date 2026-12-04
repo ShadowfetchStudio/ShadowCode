@@ -14,6 +14,13 @@ export const shapes = [
   "house",
   "star",
   "hex",
+  "arch",
+  "capsule",
+  "crystal",
+  "dome",
+  "gem",
+  "leaf",
+  "shield",
 ] as const;
 export const colors = {
   Black: "#44424a",
@@ -30,6 +37,35 @@ export const colors = {
   Gray: "#9d9ca5",
 };
 export const MAX_BOT_INSTRUCTION_BYTES = 8000;
+export type BotApprovalMode =
+  | ""
+  | "always_ask"
+  | "allow_safe_reads"
+  | "auto_approve_project";
+export type BotAbilities = {
+  computer_use: boolean;
+  shell_commands: boolean;
+  file_edits: boolean;
+  bot_handoff: boolean;
+  approval_mode?: BotApprovalMode;
+};
+export const defaultAbilities = (): BotAbilities => ({
+  computer_use: true,
+  shell_commands: true,
+  file_edits: true,
+  bot_handoff: true,
+  approval_mode: "",
+});
+export function normalizedAbilities(profile?: Pick<BotProfile, "abilities">): BotAbilities {
+  const a = profile?.abilities;
+  return {
+    computer_use: a?.computer_use ?? true,
+    shell_commands: a?.shell_commands ?? true,
+    file_edits: a?.file_edits ?? true,
+    bot_handoff: a?.bot_handoff ?? true,
+    approval_mode: a?.approval_mode ?? "",
+  };
+}
 export type BotProcedure = { name: string; steps: string };
 export type BotProfile = {
   name: string;
@@ -44,8 +80,117 @@ export type BotProfile = {
   apps?: string[];
   knowledge_files?: string[];
   procedures?: BotProcedure[];
+  abilities?: BotAbilities;
   primary?: boolean;
 };
+export type BotStarterPreset = {
+  id: string;
+  title: string;
+  summary: string;
+  profile: Partial<BotProfile>;
+};
+export const BOT_STARTER_PRESETS: BotStarterPreset[] = [
+  {
+    id: "mac-operator",
+    title: "Mac Operator",
+    summary: "Local computer use, window inspection & app automation",
+    profile: {
+      name: "Mac Operator",
+      label: "Local Mac automation",
+      shape: "shield",
+      color: "Cyan",
+      instructions:
+        "Inspect connected Mac apps before acting. Confirm targets clearly, take a screenshot when visual confirmation helps, and report every action taken.",
+      abilities: {
+        computer_use: true,
+        shell_commands: true,
+        file_edits: true,
+        bot_handoff: true,
+        approval_mode: "always_ask",
+      },
+    },
+  },
+  {
+    id: "code-reviewer",
+    title: "Code Reviewer",
+    summary: "Read-only diffs, bug & security audits",
+    profile: {
+      name: "Code Reviewer",
+      label: "Diff & security audit",
+      shape: "crystal",
+      color: "Violet",
+      instructions:
+        "Review changes for correctness, edge cases, security risks, and test gaps. Keep feedback concise with exact file paths and line numbers.",
+      abilities: {
+        computer_use: false,
+        shell_commands: true,
+        file_edits: false,
+        bot_handoff: true,
+        approval_mode: "allow_safe_reads",
+      },
+    },
+  },
+  {
+    id: "research-analyst",
+    title: "Research Analyst",
+    summary: "Synthesize project docs & local files",
+    profile: {
+      name: "Research Analyst",
+      label: "Docs & file research",
+      shape: "sparkle",
+      color: "Blue",
+      instructions:
+        "Read project files and knowledge docs carefully, cite exact sources, and summarize findings in clear tables or bullet points.",
+      abilities: {
+        computer_use: false,
+        shell_commands: false,
+        file_edits: false,
+        bot_handoff: true,
+        approval_mode: "allow_safe_reads",
+      },
+    },
+  },
+  {
+    id: "routine-runner",
+    title: "Routine Runner",
+    summary: "Scheduled checks, builds & status briefings",
+    profile: {
+      name: "Routine Runner",
+      label: "Scheduled local checks",
+      shape: "capsule",
+      color: "Green",
+      instructions:
+        "Run scheduled project checks reliably, report pass/fail status concisely, and highlight only changes or failures that need attention.",
+      abilities: {
+        computer_use: true,
+        shell_commands: true,
+        file_edits: false,
+        bot_handoff: true,
+        approval_mode: "always_ask",
+      },
+    },
+  },
+  {
+    id: "writer-editor",
+    title: "Writer & Editor",
+    summary: "Release notes, guides & clear prose",
+    profile: {
+      name: "Writer & Editor",
+      label: "Docs & release notes",
+      shape: "leaf",
+      color: "Orange",
+      instructions:
+        "Draft clear, accurate user documentation and release notes grounded in verified repository changes. Ask before overwriting existing docs.",
+      abilities: {
+        computer_use: false,
+        shell_commands: false,
+        file_edits: true,
+        bot_handoff: true,
+        approval_mode: "always_ask",
+      },
+    },
+  },
+];
 export type Bot = { id: string; profile: BotProfile };
 export type BotFile = { path: string; ts: number };
 export type BotMessage = {

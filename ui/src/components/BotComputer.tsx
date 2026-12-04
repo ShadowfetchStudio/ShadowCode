@@ -1,6 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppWindow, MonitorPlay } from "lucide-react";
+import {
+  AppWindow,
+  CheckCircle2,
+  ExternalLink,
+  MonitorPlay,
+  Play,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { invoke } from "../lib/transport";
+
+type MacPermissions = {
+  platform: string;
+  accessibility: boolean;
+  screen_recording: boolean;
+};
 
 export function BotComputer({
   botId,
@@ -11,6 +25,8 @@ export function BotComputer({
 }) {
   const [notice, setNotice] = useState("");
   const [phase, setPhase] = useState<"idle" | "choosing" | "watching">("idle");
+  const [macPerms, setMacPerms] = useState<MacPermissions | null>(null);
+  const [checkingPerms, setCheckingPerms] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const active = useRef<MediaStream | null>(null);
   const request = useRef(0);
@@ -78,25 +94,130 @@ export function BotComputer({
     }
   }
 
+  async function checkPermissions() {
+    if (checkingPerms) return;
+    setCheckingPerms(true);
+    setNotice("");
+    try {
+      const res = await invoke<MacPermissions>("computer_use_permissions");
+      if (res && typeof res.accessibility === "boolean") {
+        setMacPerms(res);
+      }
+    } catch (error) {
+      setNotice(String(error));
+    } finally {
+      setCheckingPerms(false);
+    }
+  }
+
+  async function openPrivacyPane(pane: "accessibility" | "screen_recording") {
+    setNotice("");
+    try {
+      await invoke("open_mac_privacy_settings", { pane });
+    } catch (error) {
+      setNotice(String(error));
+    }
+  }
+
   return (
     <>
       {apps.map((bundleId) => (
-        <button
-          className="bot-detail-link"
-          key={bundleId}
-          onClick={async () => {
-            setNotice("");
-            try {
-              await invoke("show_bot_app", { botId, bundleId });
-            } catch (error) {
-              setNotice(String(error));
-            }
-          }}
-        >
-          <AppWindow size={16} />
-          Show {bundleId}
-        </button>
+        <div className="bot-app-row" key={bundleId}>
+          <button
+            className="bot-detail-link"
+            onClick={async () => {
+              setNotice("");
+              try {
+                await invoke("show_bot_app", { botId, bundleId });
+              } catch (error) {
+                setNotice(String(error));
+              }
+            }}
+          >
+            <AppWindow size={16} />
+            Show {bundleId}
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title={`Launch ${bundleId}`}
+            aria-label={`Launch ${bundleId}`}
+            onClick={async () => {
+              setNotice("");
+              try {
+                await invoke("launch_bot_app", { botId, bundleId });
+              } catch (error) {
+                setNotice(String(error));
+              }
+            }}
+          >
+            <Play size={14} aria-hidden="true" />
+          </button>
+        </div>
       ))}
+      <div className="bot-mac-perms">
+        <button
+          type="button"
+          className="bot-detail-link"
+          disabled={checkingPerms}
+          onClick={() => void checkPermissions()}
+        >
+          <ShieldCheck size={15} aria-hidden="true" />
+          {checkingPerms
+            ? "Checking Mac access…"
+            : macPerms
+              ? "Recheck Mac access"
+              : "Check Mac computer-use access"}
+        </button>
+        {macPerms && macPerms.platform === "macos" && (
+          <div className="bot-mac-perm-pills" role="status">
+            <div className="bot-mac-perm-item">
+              <span
+                className={`bot-perm-badge ${macPerms.accessibility ? "ok" : "warn"}`}
+              >
+                {macPerms.accessibility ? (
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                ) : (
+                  <ShieldAlert size={13} aria-hidden="true" />
+                )}
+                Accessibility:{" "}
+                {macPerms.accessibility ? "Granted" : "Needs access"}
+              </span>
+              {!macPerms.accessibility && (
+                <button
+                  type="button"
+                  className="ghost bot-perm-open"
+                  onClick={() => void openPrivacyPane("accessibility")}
+                >
+                  Open <ExternalLink size={12} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <div className="bot-mac-perm-item">
+              <span
+                className={`bot-perm-badge ${macPerms.screen_recording ? "ok" : "warn"}`}
+              >
+                {macPerms.screen_recording ? (
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                ) : (
+                  <ShieldAlert size={13} aria-hidden="true" />
+                )}
+                Screen Recording:{" "}
+                {macPerms.screen_recording ? "Granted" : "Needs access"}
+              </span>
+              {!macPerms.screen_recording && (
+                <button
+                  type="button"
+                  className="ghost bot-perm-open"
+                  onClick={() => void openPrivacyPane("screen_recording")}
+                >
+                  Open <ExternalLink size={12} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
       {canChooseWindow && (
         <>
           <button
