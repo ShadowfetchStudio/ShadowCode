@@ -457,6 +457,15 @@ async fn attached_views_receive_bounded_completion_notifications_and_detect_owne
         completed.get("id").is_none(),
         "Wakeup messages are not durable event rows"
     );
+    let source_id = completed["source_event_id"].as_i64().unwrap();
+    let rows = service
+        .engine
+        .store()
+        .recent_events(started["session_id"].as_str().unwrap(), 20)
+        .unwrap();
+    assert!(rows
+        .iter()
+        .any(|row| { row["id"].as_i64() == Some(source_id) && row["type"] == "agent.completed" }));
     server.close();
     server.wait_closed().await;
     let disconnected = tokio::time::timeout(Duration::from_secs(3), async {

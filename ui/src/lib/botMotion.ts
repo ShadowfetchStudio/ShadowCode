@@ -58,12 +58,14 @@ export const ERROR_HOLD_MS = 8000;
 export type ToolMotionKind = "typing" | "reading" | "working";
 
 const TYPING_TOOLS = new Set([
+  "claude.write",
+  "claude.edit",
+  "claude.multiedit",
+  "claude.notebookedit",
+  "codex.file_change",
   "write_file",
   "edit_file",
   "apply_patch",
-  "create_directory",
-  "move_file",
-  "delete_file",
   "write",
   "edit",
   "patch",
@@ -72,10 +74,17 @@ const TYPING_TOOLS = new Set([
 ]);
 
 const READING_TOOLS = new Set([
+  "claude.read",
+  "claude.glob",
+  "claude.grep",
+  "claude.webfetch",
+  "claude.websearch",
+  "codex.web_search",
   "read_file",
   "list_files",
   "list_dir",
   "search_files",
+  "search_text",
   "find_files",
   "grep",
   "glob",
@@ -125,6 +134,8 @@ export type LiveOutcome = {
 
 export type BotSignalSnapshot = {
   activeTaskId?: string;
+  lastEventId?: number;
+  awaitingModel?: boolean;
   liveTools: Record<string, ToolMotionKind>;
   streaming: boolean;
   streamHoldUntil: number;
@@ -142,6 +153,7 @@ export const emptyBotSignal = (): BotSignalSnapshot => ({
 });
 
 export type BotBroadcastEvent = {
+  id?: number;
   session_id?: string;
   type?: string;
   task_id?: string;
@@ -165,6 +177,23 @@ export function isJobActiveStatus(status: string): boolean {
   return ACTIVE_JOB_STATUSES.has(status);
 }
 
+const MOTION_EVENTS = new Set([
+  "agent.started",
+  "agent.completed",
+  "agent.paused",
+  "agent.resumed",
+  "tool.started",
+  "tool.completed",
+  "model.request_metadata",
+  "model.stream",
+  "model.stream_end",
+  "model.delta",
+  "approval.requested",
+  "approval.resolved",
+  "spend.limit_reached",
+  "spend.limit_resolved",
+]);
+
 /** Pure reducer for live broadcast events belonging to one bot session.
  * Duplicate events are idempotent; stale completion events from an older
  * task_id never clear a newer active run. */
@@ -174,12 +203,28 @@ export function reduceBotSignal(
   now: number,
 ): BotSignalSnapshot {
   const type = event.type || "";
-  if (!type) return prev;
-
-  if (type === "agent.started") {
+  if (!MOTION_EVENTS.has(type)) return prev;
+  if (typeof event.id === "number" && event.id <= (prev.lastEventId ?? 0))
+    return prev;
+  if (typeof event.id === "number") prev = { ...prev, lastEventId: event.id };
+  const isStaleTask = Boolean(
+    event.task_id && prev.activeTaskId && event.task_id !== prev.activeTaskId,
+  );
+  if (type !== "agent.started" && isStaleTask) return prev;
+  if (event.task_id && event.task_id === prev.outcome?.jobOrTaskId) return prev;
+  if (type === "model.request_metadata")
     return {
       ...prev,
       activeTaskId: event.task_id || prev.activeTaskId,
+      awaitingModel: true,
+    };
+
+  if (type === "agent.started") {
+    if (event.task_id && prev.activeTaskId === event.task_id) return prev;
+    return {
+      ...prev,
+      activeTaskId: event.task_id || prev.activeTaskId,
+      awaitingModel: true,
       liveTools: {},
       streaming: false,
       streamHoldUntil: 0,
@@ -206,14 +251,7 @@ export function reduceBotSignal(
     return { ...prev, waitingEvent: false };
   }
 
-  // Guard against stale events from an older task when a newer task is active.
-  const isStaleTask =
-    Boolean(event.task_id) &&
-    Boolean(prev.activeTaskId) &&
-    event.task_id !== prev.activeTaskId;
-
   if (type === "tool.started") {
-    if (isStaleTask) return prev;
     const callId = event.call_id || `${event.tool || "tool"}:live`;
     const kind = classifyToolMotion(event.tool, event.action);
     if (prev.liveTools[callId] === kind && !prev.waitingEvent) return prev;
@@ -221,12 +259,14 @@ export function reduceBotSignal(
       ...prev,
       activeTaskId: event.task_id || prev.activeTaskId,
       waitingEvent: false,
+      awaitingModel: false,
+      streaming: false,
+      streamHoldUntil: 0,
       liveTools: { ...prev.liveTools, [callId]: kind },
     };
   }
 
   if (type === "tool.completed") {
-    if (isStaleTask) return prev;
     const callId = event.call_id || `${event.tool || "tool"}:live`;
     if (!(callId in prev.liveTools)) return prev;
     const nextTools = { ...prev.liveTools };
@@ -234,19 +274,24 @@ export function reduceBotSignal(
     return { ...prev, liveTools: nextTools };
   }
 
-  if (type === "model.stream" || (type === "model.delta" && event.complete !== true)) {
-    if (isStaleTask) return prev;
+  if (
+    type === "model.stream" ||
+    (type === "model.delta" && event.complete !== true)
+  ) {
     return {
       ...prev,
       activeTaskId: event.task_id || prev.activeTaskId,
       waitingEvent: false,
+      awaitingModel: false,
       streaming: true,
       streamHoldUntil: now + STREAM_HOLD_MS,
     };
   }
 
-  if (type === "model.stream_end" || (type === "model.delta" && event.complete === true)) {
-    if (isStaleTask) return prev;
+  if (
+    type === "model.stream_end" ||
+    (type === "model.delta" && event.complete === true)
+  ) {
     return {
       ...prev,
       streaming: false,
@@ -256,7 +301,6 @@ export function reduceBotSignal(
 
   if (type === "agent.completed") {
     // Never let an older task's completion clear a newer active task.
-    if (isStaleTask) return prev;
     const kind: LiveOutcome["kind"] = event.cancelled
       ? "stopped"
       : event.success === false
@@ -271,6 +315,7 @@ export function reduceBotSignal(
     return {
       ...prev,
       activeTaskId: undefined,
+      awaitingModel: false,
       liveTools: {},
       streaming: false,
       streamHoldUntil: 0,
@@ -298,6 +343,28 @@ export function reconcileJobsForBot(
   const ownCurr = currentJobs.filter((j) => j.session_id === sessionId);
   const activeCurr = ownCurr.find((j) => isJobActiveStatus(j.status));
 
+  if (isInitialHydration || ownPrev.length === 0) {
+    // Events committed before a restored terminal snapshot are history.
+    const cursor = ownCurr.reduce(
+      (max, job) =>
+        isJobActiveStatus(job.status)
+          ? max
+          : Math.max(max, job.event_cursor || 0),
+      0,
+    );
+    if (cursor > (prev.lastEventId ?? 0))
+      prev = { ...prev, lastEventId: cursor };
+  }
+  // A feed read begun before agent.started can still return the preceding job.
+  if (
+    prev.activeTaskId &&
+    !ownCurr.some((j) => j.task_id === prev.activeTaskId) &&
+    ownPrev.some(
+      (j) => isJobActiveStatus(j.status) && j.task_id !== prev.activeTaskId,
+    )
+  ) {
+    return prev;
+  }
   if (activeCurr) {
     const nextTaskId = activeCurr.task_id || prev.activeTaskId;
     const taskChanged =
@@ -310,13 +377,17 @@ export function reconcileJobsForBot(
       liveTools: taskChanged ? {} : prev.liveTools,
       streaming: taskChanged ? false : prev.streaming,
       streamHoldUntil: taskChanged ? 0 : prev.streamHoldUntil,
-      outcome: undefined,
+      waitingEvent: taskChanged ? false : prev.waitingEvent,
+      awaitingModel: taskChanged ? false : prev.awaitingModel,
+      outcome: prev.outcome?.jobOrTaskId === nextTaskId ? prev.outcome : undefined,
     };
   }
 
   // No active job right now: clear any lingering live tools / stream flags.
   let next = prev;
   if (
+    prev.awaitingModel ||
+    prev.waitingEvent ||
     prev.streaming ||
     prev.streamHoldUntil > 0 ||
     Object.keys(prev.liveTools).length > 0 ||
@@ -325,6 +396,7 @@ export function reconcileJobsForBot(
     next = {
       ...prev,
       activeTaskId: undefined,
+      awaitingModel: false,
       liveTools: {},
       streaming: false,
       streamHoldUntil: 0,
@@ -352,10 +424,10 @@ export function reconcileJobsForBot(
         : kind === "stopped"
           ? STOPPED_HOLD_MS
           : ERROR_HOLD_MS;
-    if (next.outcome?.jobOrTaskId === job.id) return next;
+    if (next.outcome?.jobOrTaskId === (job.task_id || job.id)) return next;
     return {
       ...next,
-      outcome: { kind, until: now + hold, jobOrTaskId: job.id },
+      outcome: { kind, until: now + hold, jobOrTaskId: job.task_id || job.id },
     };
   }
 
@@ -379,7 +451,7 @@ export function deriveBotActivity(
 ): BotActivityState {
   const s = signal ?? emptyBotSignal();
 
-  if (opts.waitingInFeed || s.waitingEvent) {
+  if (opts.waitingInFeed || opts.activeJob?.status === "paused" || s.waitingEvent) {
     return "waiting";
   }
   if (s.voice.listening) {
@@ -391,8 +463,8 @@ export function deriveBotActivity(
 
   const activeJob = opts.activeJob;
   if (activeJob && isJobActiveStatus(activeJob.status)) {
-    if (activeJob.status === "paused") {
-      return "waiting";
+    if (s.outcome && activeJob.task_id && s.outcome.jobOrTaskId === activeJob.task_id) {
+      return s.outcome.until > opts.now ? s.outcome.kind : "idle";
     }
     const toolKinds = Object.values(s.liveTools);
     if (
@@ -409,11 +481,11 @@ export function deriveBotActivity(
       return "working";
     }
     // Background job running without granular tool/stream detail yet:
-    // queued/just started → thinking, running → working (or thinking if brand new).
+    // Queued requests await a model. Running snapshots may lack tool detail.
     if (activeJob.status === "queued") {
       return "thinking";
     }
-    return s.activeTaskId ? "thinking" : "working";
+    return s.awaitingModel ? "thinking" : "working";
   }
 
   if (s.outcome && s.outcome.until > opts.now) {

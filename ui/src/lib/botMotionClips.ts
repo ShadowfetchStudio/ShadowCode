@@ -69,7 +69,7 @@ export function acquireMotionClipUrl(
     const url = URL.createObjectURL(blob);
     if (entry.refs <= 0) {
       URL.revokeObjectURL(url);
-      cache.delete(key);
+      if (cache.get(key) === entry) cache.delete(key);
       throw new Error("Clip released before load completed.");
     }
     entry.url = url;
@@ -100,4 +100,32 @@ export function releaseMotionClipUrl(botId: string, assetId: string): void {
 
 export function activeMotionClipCacheSize(): number {
   return cache.size;
+}
+
+/** Validate frame decoding in the same webview that will play the loop. */
+export async function verifyMotionFrame(botId: string, assetId: string) {
+  const url = await acquireMotionClipUrl(botId, assetId);
+  const video = document.createElement("video");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const fail = () => reject(new Error("This MP4 could not be decoded. Choose a playable H.264 clip."));
+      const timer = setTimeout(fail, 10000);
+      video.onloadeddata = () => {
+        clearTimeout(timer);
+        if (video.videoWidth && video.videoHeight) resolve();
+        else fail();
+      };
+      video.onerror = () => { clearTimeout(timer); fail(); };
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.src = url;
+      video.load();
+    });
+  } finally {
+    video.onloadeddata = video.onerror = null;
+    video.removeAttribute("src");
+    video.load();
+    releaseMotionClipUrl(botId, assetId);
+  }
 }

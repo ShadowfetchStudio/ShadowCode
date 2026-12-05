@@ -123,3 +123,93 @@ describe("botMotion deterministic state machine", () => {
     expect(deriveBotActivity(sig, { waitingInFeed: false, activeJob: undefined, now })).toBe("idle");
   });
 });
+
+it("ignores duplicate and late events, and keeps a paused job visible during playback", () => {
+  const job = makeJob({ id: "new", session_id: "s", task_id: "next" });
+  const started = reduceBotSignal(
+    emptyBotSignal(),
+    { id: 5, type: "agent.started", task_id: "next" },
+    1,
+  );
+  const reading = reduceBotSignal(
+    started,
+    { id: 6, type: "tool.started", task_id: "next", tool: "read_file" },
+    2,
+  );
+  expect(
+    reduceBotSignal(
+      reading,
+      { id: 5, type: "agent.started", task_id: "old" },
+      3,
+    ),
+  ).toBe(reading);
+  const late = reduceBotSignal(
+    reading,
+    { id: 7, type: "agent.paused", task_id: "old" },
+    4,
+  );
+  expect(
+    deriveBotActivity(late, { activeJob: job, waitingInFeed: false, now: 4 }),
+  ).toBe("reading");
+  expect(
+    deriveBotActivity(
+      { ...late, voice: { speaking: true, listening: false } },
+      { activeJob: { ...job, status: "paused" }, waitingInFeed: false, now: 5 },
+    ),
+  ).toBe("waiting");
+});
+
+it("keeps a retry's tool through a delayed terminal snapshot of the preceding run", () => {
+  const old = makeJob({ id: "old", session_id: "bot" });
+  const retry = makeJob({ id: "retry", session_id: "bot" });
+  const start = reduceBotSignal(
+    emptyBotSignal(),
+    { type: "agent.started", task_id: retry.task_id },
+    10,
+  );
+  const reading = reduceBotSignal(
+    start,
+    { type: "tool.started", task_id: retry.task_id, tool: "read_file" },
+    12,
+  );
+  const lagged = reconcileJobsForBot(
+    reading,
+    [old],
+    [{ ...old, status: "completed" }],
+    "bot",
+    13,
+    false,
+  );
+  const fresh = reconcileJobsForBot(lagged, [old], [retry], "bot", 14, false);
+  expect(
+    deriveBotActivity(fresh, {
+      activeJob: retry,
+      waitingInFeed: false,
+      now: 15,
+    }),
+  ).toBe("reading");
+});
+
+it("suppresses a completion already represented by the relaunch cursor", () => {
+  const done = makeJob({
+    id: "old",
+    session_id: "bot",
+    status: "completed",
+    event_cursor: 44,
+  });
+  const loaded = reconcileJobsForBot(
+    emptyBotSignal(),
+    [],
+    [done],
+    "bot",
+    10,
+    true,
+  );
+  expect(
+    reduceBotSignal(
+      loaded,
+      { id: 44, type: "agent.completed", task_id: done.task_id },
+      12,
+    ),
+  ).toBe(loaded);
+});

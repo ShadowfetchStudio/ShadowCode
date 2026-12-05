@@ -319,7 +319,7 @@ impl Store {
         profile: &BotProfile,
         target: &str,
     ) -> Result<String> {
-        self.save_bot_if_current(sid, workspace, profile, target, None)
+        self.save_bot_if_current(sid, workspace, profile, target, None, None)
     }
 
     pub(crate) fn save_bot_if_current(
@@ -329,6 +329,7 @@ impl Store {
         profile: &BotProfile,
         target: &str,
         expected: Option<&BotProfile>,
+        media_dir: Option<&Path>,
     ) -> Result<String> {
         profile.validate()?;
         if !profile.knowledge_files.is_empty() {
@@ -396,7 +397,14 @@ impl Store {
                 sid
             }
         };
+        let kept: Vec<String> = profile.motion.clips.values().cloned().collect();
+        if let Some(dir) = media_dir {
+            super::bot_motion::prepare_bot_clips(dir, &sid, &kept)?;
+        }
         tx.commit()?;
+        if let Some(dir) = media_dir {
+            let _ = super::bot_motion::prune_bot_clips(dir, &sid, &kept);
+        }
         Ok(sid)
     }
 

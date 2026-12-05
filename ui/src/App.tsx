@@ -318,6 +318,7 @@ export default function App() {
   });
   const botActivity = useBotActivity({
     jobs,
+    project: workspace,
     waiting: feed.waiting,
   });
   const worktree = useWorktreeTask({
@@ -1183,6 +1184,7 @@ export default function App() {
           model={modelChoice}
           modelName={selectedTarget?.name}
           locked={composerLocked}
+          runningReplyId={job?.session_id === sessionId && isActive(job) ? job.id : undefined}
           reply={
             job?.session_id === sessionId &&
             job.status === "completed" &&

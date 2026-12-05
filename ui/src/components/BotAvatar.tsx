@@ -325,7 +325,18 @@ export function BotAvatar({
   const reducedMotion = useReducedMotion();
   const pageVisible = usePageVisible();
   const motionEnabled = profile.motion?.enabled !== false;
-  const animate = motionEnabled && !reducedMotion && !paused && pageVisible;
+  const root = useRef<HTMLSpanElement>(null);
+  const [inView, setInView] = useState(true);
+  useEffect(() => {
+    if (!root.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setInView(entry.isIntersecting),
+    );
+    observer.observe(root.current);
+    return () => observer.disconnect();
+  }, []);
+  const animate =
+    inView && motionEnabled && !reducedMotion && !paused && pageVisible;
 
   const photo = useMemo(
     () =>
@@ -339,12 +350,12 @@ export function BotAvatar({
 
   // Only mount a <video> player when motion is enabled, a clip is assigned for
   // the current state, and we are not in reduced-motion mode.
-  const shouldUseVideo = Boolean(clipAssetId && motionEnabled && !reducedMotion);
+  const shouldUseVideo = Boolean(clipAssetId && animate && variant === "full");
   useEffect(() => {
     if (!shouldUseVideo) setVideoReady(false);
   }, [shouldUseVideo, clipAssetId]);
 
-  const compact = variant === "compact" || size <= 36;
+  const compact = variant === "compact";
   const stateClass = `bot-state-${activity}`;
   const motionClass = animate ? "is-animated" : "is-still";
   const videoClass = shouldUseVideo && videoReady ? "has-video" : "";
@@ -353,6 +364,7 @@ export function BotAvatar({
     <span
       className={`bot-avatar ${photo ? "bot-photo-wrap" : "bot-char-wrap"} ${stateClass} ${motionClass} ${videoClass}${compact ? " is-compact" : ""}`}
       style={{ width: size, height: size, color: colors[profile.color] }}
+      ref={root}
       data-activity={activity}
       data-motion={animate ? "on" : "off"}
       title={activity !== "idle" ? MOTION_STATE_LABELS[activity] : undefined}

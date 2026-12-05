@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { BotVoice } from "./BotExtras";
 import { voiceApi } from "../lib/voice";
@@ -53,6 +59,8 @@ function setup(hasLocalVoice = true) {
   );
   const props = {
     reply: null,
+    runningReplyId: "reply-1",
+    onVoiceActivity: vi.fn(),
     settingsKey: "qa:voice-sample",
     blocked: false,
     onSend: vi.fn(),
@@ -107,6 +115,10 @@ it("keeps response audio and voice previews out of an active microphone turn", a
   const { speech, props, view } = setup();
   fireEvent.click(screen.getByRole("button", { name: "Talk" }));
   const finish = await screen.findByRole("button", { name: "Finish and send" });
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: true,
+    speaking: false,
+  });
   view.rerender(
     <BotVoice
       {...props}
@@ -120,6 +132,63 @@ it("keeps response audio and voice previews out of an active microphone turn", a
   expect(speech.speak).not.toHaveBeenCalled();
   fireEvent.click(finish);
   await screen.findByRole("button", { name: "Talk" });
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: false,
+    speaking: false,
+  });
   expect(props.onSend).toHaveBeenCalledWith("Review the changes");
   expect(speech.speak.mock.calls[0][0].text).toBe("Previous task finished.");
+});
+
+it("reports actual playback and ignores late callbacks and hydrated history", () => {
+  const { speech, props, view } = setup();
+  view.rerender(
+    <BotVoice
+      {...props}
+      runningReplyId={undefined}
+      reply={{ id: "history", text: "Old" }}
+    />,
+  );
+  expect(speech.speak).not.toHaveBeenCalled();
+  view.rerender(
+    <BotVoice {...props} reply={{ id: "reply-1", text: "Live" }} />,
+  );
+  const first = speech.speak.mock.calls[0][0];
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: false,
+    speaking: false,
+  });
+  act(() => first.onstart());
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: false,
+    speaking: true,
+  });
+  act(() => first.onpause());
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: false,
+    speaking: false,
+  });
+  act(() => first.onresume());
+  view.rerender(<BotVoice {...props} runningReplyId="reply-2" reply={null} />);
+  view.rerender(
+    <BotVoice
+      {...props}
+      runningReplyId={undefined}
+      reply={{ id: "reply-2", text: "Next" }}
+    />,
+  );
+  const second = speech.speak.mock.calls[1][0];
+  act(() => {
+    second.onstart();
+    first.onend();
+  });
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: false,
+    speaking: true,
+  });
+  act(() => second.onerror());
+  expect(props.onVoiceActivity).toHaveBeenLastCalledWith({
+    listening: false,
+    speaking: false,
+  });
 });

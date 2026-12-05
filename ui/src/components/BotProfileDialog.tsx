@@ -44,11 +44,11 @@ export function BotProfileDialog({
   onDelete?: () => Promise<void>;
 }) {
   const stagedAssets = useRef<string[]>([]);
-  const savedRef = useRef(false);
+  const [importingClip, setImportingClip] = useState(false);
   useEffect(
     () => () => {
-      if (!savedRef.current && stagedAssets.current.length > 0) {
-        void discardBotMotionClips(botId, stagedAssets.current).catch(
+      if (stagedAssets.current.length > 0) {
+        void discardBotMotionClips("", stagedAssets.current).catch(
           () => undefined,
         );
       }
@@ -123,14 +123,13 @@ export function BotProfileDialog({
     }
   }
   async function save() {
-    if (busy || preparing || (!confirm && (tooLong || !profile.name.trim())))
+    if (busy || preparing || importingClip || (!confirm && (tooLong || !profile.name.trim())))
       return;
     setBusy(true);
     setSaveFailed(false);
     setError("");
     try {
       if (confirm && onDelete) {
-        savedRef.current = true;
         await onDelete();
       } else {
         await onSave({
@@ -139,7 +138,6 @@ export function BotProfileDialog({
           name: profile.name.trim(),
           section: profile.section.trim(),
         });
-        savedRef.current = true;
       }
     } catch (e) {
       setError(String(e));
@@ -386,9 +384,10 @@ export function BotProfileDialog({
               </summary>
               <BotMotionEditor
                 botId={botId}
-                profile={profile}
+                profile={{ ...profile, avatar_image: shownPhoto }}
                 disabled={busy}
                 onChange={(motion) => change("motion", motion)}
+                onImporting={setImportingClip}
                 onStageAsset={(assetId) => {
                   stagedAssets.current.push(assetId);
                 }}
@@ -563,7 +562,7 @@ export function BotProfileDialog({
             className={confirm ? "primary danger" : "primary"}
             disabled={
               busy ||
-              preparing ||
+              preparing || importingClip ||
               (!confirm && (!profile.name.trim() || tooLong))
             }
           >

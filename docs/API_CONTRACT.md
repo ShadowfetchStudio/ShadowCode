@@ -156,10 +156,13 @@ treat broadcasts as **wake-ups** and read committed rows by cursor
     notification is clicked.
 - **Remote** `GET /_remote/stream` sends the same two wake-ups as Server-Sent
   Events (see [Remote access](#remote-access)); `view.*` types are dropped.
-- **Attached views** receive `{type, session_id, payload?, terminal_id?}`
+- **Attached views** receive `{type, session_id, task_id?, source_event_id?, payload?, terminal_id?}`
   where `payload` is a bounded notification hint (`notify::hint`: summary at
   most 180 characters, success, cancelled, limit, command, tool, a spending
-  card's title), never transcript content.
+  card's title). Activity hints can include a tool name, call ID, action or
+  stream completion flag. When present, `source_event_id` identifies the
+  committed event for ordering and deduplication. Clients read the event
+  through the cursor endpoint for its full payload.
 
 The window's feed re-reads `GET /api/feed` for the types listed in its
 `events` field, for `view.*` hints and for untyped wake-ups, at most once per

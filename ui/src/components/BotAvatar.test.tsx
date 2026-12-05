@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BotAvatar } from "./BotAvatar";
 import { BotMotionEditor } from "./BotMotionEditor";
@@ -76,6 +76,61 @@ describe("BotAvatar animated cues, photo fallback, and clip playback", () => {
     expect(revokeUrl).toHaveBeenCalledWith("blob:mock-clip");
     expect(activeMotionClipCacheSize()).toBe(0);
     unmount();
+  });
+
+  it("keeps one full player across switches and none while hidden or reduced", async () => {
+    vi.spyOn(transport, "isNative").mockReturnValue(true);
+    vi.spyOn(transport, "invoke").mockResolvedValue(new ArrayBuffer(4));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:asset");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const media = new EventTarget() as MediaQueryList;
+    Object.defineProperty(media, "matches", {
+      value: false,
+      configurable: true,
+    });
+    vi.spyOn(window, "matchMedia").mockReturnValue(media);
+    const profile = {
+      ...newProfile(),
+      motion: { enabled: true, clips: { typing: "clip_fixture" } },
+    };
+    const avatars = (selected: string) => (
+      <>
+        {["a", "b"].map((id) => (
+          <BotAvatar
+            key={id}
+            botId={id}
+            profile={profile}
+            activity="typing"
+            variant="compact"
+          />
+        ))}
+        <BotAvatar botId={selected} profile={profile} activity="typing" />
+      </>
+    );
+    const view = render(avatars("a"));
+    for (const id of ["b", "a", "b", "a"]) {
+      view.rerender(avatars(id));
+      await waitFor(() =>
+        expect(view.container.querySelectorAll("video")).toHaveLength(1),
+      );
+      expect(activeMotionClipCacheSize()).toBe(1);
+    }
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    expect(view.container.querySelectorAll("video")).toHaveLength(0);
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() =>
+      expect(view.container.querySelectorAll("video")).toHaveLength(1),
+    );
+    Object.defineProperty(media, "matches", { value: true });
+    act(() => {
+      media.dispatchEvent(new Event("change"));
+    });
+    expect(view.container.querySelectorAll("video")).toHaveLength(0);
+    expect(view.container.querySelectorAll('[title="Typing"]')).toHaveLength(3);
+    expect(activeMotionClipCacheSize()).toBe(0);
   });
 
   it("BotMotionEditor keeps previous clip on broken import error and supports restore defaults", async () => {
