@@ -73,6 +73,17 @@ pub async fn server(
     }
 }
 
+pub async fn assert_process_stopped(pid: u32) {
+    // The kernel can report the group leader before every descendant exits.
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while running(pid) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Process remained alive after cancellation or timeout");
+}
+
 /// Whether a process exists and has not exited (a zombie has).
 pub fn running(pid: u32) -> bool {
     #[cfg(target_os = "linux")]
