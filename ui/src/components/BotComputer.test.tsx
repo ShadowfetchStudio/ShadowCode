@@ -17,7 +17,7 @@ const originalMedia = Object.getOwnPropertyDescriptor(
 );
 afterEach(() => {
   cleanup();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   if (originalMedia)
     Object.defineProperty(navigator, "mediaDevices", originalMedia);
   else Reflect.deleteProperty(navigator, "mediaDevices");
@@ -185,9 +185,11 @@ it("coalesces concurrent focus and manual checks and clears stale results on a f
       }),
   );
   render(app);
-  fireEvent.click(
-    screen.getByRole("button", { name: "Check Mac computer-use access" }),
-  );
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: "Check Mac computer-use access" }),
+    );
+  });
   await screen.findByRole("group", { name: "Mac access results" });
   for (let i = 0; i < 100; i++) fireEvent.focus(window);
   fireEvent.click(screen.getByRole("button", { name: "Checking Mac access…" }));
