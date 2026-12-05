@@ -85,6 +85,9 @@ impl Service {
                     self.resolve_model(target, &cfg.model)?;
                 }
                 let id = store.save_bot(None, &workspace, &profile, target)?;
+                let kept: Vec<String> = profile.motion.clips.values().cloned().collect();
+                let _ =
+                    crate::store::bot_motion::sync_bot_clips(&self.engine.paths().data, &id, &kept);
                 return Ok(json!({"id":id,"bots":store.bots(&workspace)?}));
             }
             ("GET", "/api/resolve") => {
@@ -143,6 +146,9 @@ impl Service {
                     "",
                     body.expected_profile.as_ref(),
                 )?;
+                let kept: Vec<String> = profile.motion.clips.values().cloned().collect();
+                let _ =
+                    crate::store::bot_motion::sync_bot_clips(&self.engine.paths().data, &id, &kept);
                 Ok(json!({"id":id,"bots":store.bots(&workspace)?}))
             }
             ("GET", Some("bot-files")) if parts.len() == 4 => {
@@ -221,6 +227,7 @@ impl Service {
             })),
             ("DELETE", None) => {
                 self.engine.delete_session(sid)?;
+                let _ = crate::store::bot_motion::delete_bot_clips(&self.engine.paths().data, sid);
                 let mut selection = self
                     .selection
                     .write()

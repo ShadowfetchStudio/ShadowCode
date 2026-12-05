@@ -4,6 +4,7 @@ use super::*;
 use crate::workspace::Workspace;
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 fn default_true() -> bool {
     true
@@ -42,6 +43,29 @@ impl BotAbilities {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotAvatarMotion {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub clips: BTreeMap<String, String>,
+}
+
+impl Default for BotAvatarMotion {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            clips: BTreeMap::new(),
+        }
+    }
+}
+
+impl BotAvatarMotion {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BotProcedure {
     pub name: String,
     pub steps: String,
@@ -72,6 +96,8 @@ pub struct BotProfile {
     pub procedures: Vec<BotProcedure>,
     #[serde(default, skip_serializing_if = "BotAbilities::is_default")]
     pub abilities: BotAbilities,
+    #[serde(default, skip_serializing_if = "BotAvatarMotion::is_default")]
+    pub motion: BotAvatarMotion,
     #[serde(default)]
     pub primary: bool,
 }
@@ -174,6 +200,14 @@ impl BotProfile {
                 && self.section.chars().count() <= 80
                 && self.instructions.len() <= 8000,
             "Bot details are too long"
+        );
+        ensure!(
+            self.motion.clips.len() <= crate::store::bot_motion::MOTION_STATES.len()
+                && self.motion.clips.iter().all(|(state, asset_id)| {
+                    crate::store::bot_motion::is_valid_state(state)
+                        && crate::store::bot_motion::is_valid_asset_id(asset_id)
+                }),
+            "Invalid bot avatar motion clip reference"
         );
         ensure!(
             matches!(

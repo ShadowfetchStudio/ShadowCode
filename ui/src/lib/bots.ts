@@ -66,6 +66,37 @@ export function normalizedAbilities(profile?: Pick<BotProfile, "abilities">): Bo
     approval_mode: a?.approval_mode ?? "",
   };
 }
+export type BotAvatarMotionState =
+  | "idle"
+  | "thinking"
+  | "working"
+  | "typing"
+  | "reading"
+  | "waiting"
+  | "listening"
+  | "speaking"
+  | "done"
+  | "error";
+
+export type BotAvatarMotion = {
+  enabled: boolean;
+  clips?: Partial<Record<BotAvatarMotionState, string>>;
+};
+
+export const defaultMotion = (): BotAvatarMotion => ({
+  enabled: true,
+  clips: {},
+});
+
+export function normalizedMotion(
+  profile?: Pick<BotProfile, "motion">,
+): BotAvatarMotion {
+  return {
+    enabled: profile?.motion?.enabled ?? true,
+    clips: profile?.motion?.clips ? { ...profile.motion.clips } : {},
+  };
+}
+
 export type BotProcedure = { name: string; steps: string };
 export type BotProfile = {
   name: string;
@@ -81,6 +112,7 @@ export type BotProfile = {
   knowledge_files?: string[];
   procedures?: BotProcedure[];
   abilities?: BotAbilities;
+  motion?: BotAvatarMotion;
   primary?: boolean;
 };
 export type BotStarterPreset = {

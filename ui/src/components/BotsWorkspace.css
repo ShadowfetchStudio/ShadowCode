@@ -524,6 +524,46 @@
   border: 1px solid var(--border);
   background: var(--canvas);
 }
+.bot-motion-editor {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0 6px;
+}
+.bot-motion-preview-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--canvas);
+}
+.bot-motion-preview-stage {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+}
+.bot-motion-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  text-align: center;
+}
+.bot-motion-controls {
+  display: grid;
+  gap: 8px;
+}
+.bot-motion-clip-status {
+  margin: 0;
+}
+.bot-motion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 .bot-starter-heading {
   font-size: 11px;
   font-weight: 650;
