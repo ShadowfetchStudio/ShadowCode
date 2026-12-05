@@ -269,7 +269,7 @@ fn notification(event: &Value) -> Value {
         result["payload"] = hint;
     }
     if let Some(id) = event["id"].as_u64() {
-        result["id"] = json!(id);
+        result["source_event_id"] = json!(id);
     }
     if let Some(task) = event["task_id"].as_str().filter(|s| s.len() <= 128) {
         result["task_id"] = json!(task);
@@ -409,7 +409,7 @@ mod tests {
             "payload":{"tool":"bot_app","call_id":"call","arguments":{"action":"inspect","text":"private"}}});
         assert_eq!(
             notification(&event),
-            json!({"id":42,"type":"tool.started",
+            json!({"source_event_id":42,"type":"tool.started",
             "session_id":"bot","task_id":"run","payload":{"tool":"bot_app","call_id":"call","action":"inspect"}})
         );
     }

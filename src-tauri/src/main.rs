@@ -755,7 +755,7 @@ fn run() -> Result<()> {
                             let payload = &event["payload"];
                             let mut notice = json!({
                                 "session_id": event["session_id"],
-                                "id": event["id"],
+                                "id": event["id"].as_u64().or_else(|| event["source_event_id"].as_u64()),
                                 "type": event["type"],
                             });
                             if let Some(obj) = notice.as_object_mut() {
