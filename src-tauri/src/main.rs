@@ -198,6 +198,96 @@ async fn pick_bot_app(app: tauri::AppHandle) -> Result<Option<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
+#[derive(Clone)]
+struct MotionDataDir(PathBuf);
+
+#[tauri::command]
+async fn pick_bot_motion_clip(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut picker = app
+            .dialog()
+            .file()
+            .set_title("Choose an H.264 MP4 avatar motion clip")
+            .add_filter("MP4 video", &["mp4", "m4v"]);
+        if let Some(window) = app.get_webview_window("main") {
+            picker = picker.set_parent(&window);
+        }
+        let Some(file) = picker.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        Ok(Some(path.to_string_lossy().into_owned()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn import_bot_motion_clip(
+    data_dir: tauri::State<'_, MotionDataDir>,
+    bot_id: String,
+    source_path: String,
+) -> Result<Value, String> {
+    let dir = data_dir.0.clone();
+    let owner = if bot_id.trim().is_empty() {
+        shadowcode_core::store::bot_motion::DRAFT_OWNER.to_owned()
+    } else {
+        bot_id
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let (asset_id, bytes) = shadowcode_core::store::bot_motion::import_clip(
+            &dir,
+            &owner,
+            std::path::Path::new(&source_path),
+        )
+        .map_err(|e| format!("{e:#}"))?;
+        Ok(json!({ "asset_id": asset_id, "bytes": bytes }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn read_bot_motion_clip(
+    data_dir: tauri::State<'_, MotionDataDir>,
+    bot_id: String,
+    asset_id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let dir = data_dir.0.clone();
+    let owner = if bot_id.trim().is_empty() {
+        shadowcode_core::store::bot_motion::DRAFT_OWNER.to_owned()
+    } else {
+        bot_id
+    };
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        shadowcode_core::store::bot_motion::read_clip(&dir, &owner, &asset_id)
+            .map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn discard_bot_motion_clips(
+    data_dir: tauri::State<'_, MotionDataDir>,
+    bot_id: String,
+    asset_ids: Vec<String>,
+) -> Result<(), String> {
+    let dir = data_dir.0.clone();
+    let owner = if bot_id.trim().is_empty() {
+        shadowcode_core::store::bot_motion::DRAFT_OWNER.to_owned()
+    } else {
+        bot_id
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        shadowcode_core::store::bot_motion::discard_clips(&dir, &owner, &asset_ids)
+            .map_err(|e| format!("{e:#}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn export_session(
     app: tauri::AppHandle,
@@ -518,6 +608,10 @@ fn run() -> Result<()> {
             pick_data_folder,
             pick_local_model,
             pick_bot_app,
+            pick_bot_motion_clip,
+            import_bot_motion_clip,
+            read_bot_motion_clip,
+            discard_bot_motion_clips,
             bot_window::show_bot_app,
             bot_window::launch_bot_app,
             bot_window::computer_use_permissions,
@@ -538,6 +632,7 @@ fn run() -> Result<()> {
                 objc2::available!(macos = 14.0),
             );
             let notification_paths = paths.clone();
+            let motion_data_dir = paths.data.clone();
             let backend = match tauri::async_runtime::block_on(Backend::open(paths, workspace)) {
                 Ok(backend) => backend,
                 Err(error) => {
@@ -563,6 +658,7 @@ fn run() -> Result<()> {
                 Backend::Owned { service, .. } => service.engine.subscribe(),
                 Backend::Attached(view) => view.subscribe(),
             };
+            app.manage(MotionDataDir(motion_data_dir));
             app.manage(backend);
             let mut config = app
                 .config()
@@ -654,13 +750,43 @@ fn run() -> Result<()> {
                                 );
                                 continue;
                             }
-                            // Broadcast is only a wakeup. The UI fetches committed
-                            // rows in SQLite cursor order, including after lag.
-                            // The type lets the approvals/jobs feed skip stream noise.
-                            let _ = handle.emit(
-                                "shadowcode:events",
-                                json!({"session_id":event["session_id"],"type":event["type"]}),
-                            );
+                            // Broadcast is only a wakeup plus minimal non-content activity
+                            // metadata so every bot's avatar tracks its own execution state.
+                            let payload = &event["payload"];
+                            let mut notice = json!({
+                                "session_id": event["session_id"],
+                                "type": event["type"],
+                            });
+                            if let Some(obj) = notice.as_object_mut() {
+                                if let Some(task_id) = event["task_id"].as_str() {
+                                    obj.insert("task_id".into(), json!(task_id));
+                                }
+                                if let Some(tool) = payload["tool"]
+                                    .as_str()
+                                    .or_else(|| payload["name"].as_str())
+                                {
+                                    obj.insert("tool".into(), json!(tool));
+                                }
+                                if let Some(call_id) = payload["call_id"].as_str() {
+                                    obj.insert("call_id".into(), json!(call_id));
+                                }
+                                if let Some(action) = payload["arguments"]["action"]
+                                    .as_str()
+                                    .or_else(|| payload["action"].as_str())
+                                {
+                                    obj.insert("action".into(), json!(action));
+                                }
+                                if let Some(complete) = payload["complete"].as_bool() {
+                                    obj.insert("complete".into(), json!(complete));
+                                }
+                                if let Some(success) = payload["success"].as_bool() {
+                                    obj.insert("success".into(), json!(success));
+                                }
+                                if let Some(cancelled) = payload["cancelled"].as_bool() {
+                                    obj.insert("cancelled".into(), json!(cancelled));
+                                }
+                            }
+                            let _ = handle.emit("shadowcode:events", notice);
                             if event["type"] == "view.disconnected" {
                                 {
                                     let backend = handle.state::<Backend>();

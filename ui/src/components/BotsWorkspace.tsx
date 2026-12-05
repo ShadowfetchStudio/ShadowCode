@@ -43,6 +43,11 @@ import { canPickFiles } from "../lib/transport";
 import { BotAvatar, BotProfileDialog } from "./BotProfileDialog";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { BADGE_LABELS, type Badge } from "../lib/badges";
+import {
+  MOTION_SHORT_LABELS,
+  MOTION_STATE_LABELS,
+  type BotActivityState,
+} from "../lib/botMotion";
 import type { ToastKind } from "../hooks/useToasts";
 import "./BotsWorkspace.css";
 
@@ -55,6 +60,11 @@ type Props = {
   newRequest: number;
   jobRevision: string;
   badges: Record<string, Badge>;
+  botActivities?: Record<string, BotActivityState>;
+  onVoiceActivity?: (
+    botId: string,
+    voice: { listening?: boolean; speaking?: boolean },
+  ) => void;
   openSession: (id: string) => Promise<void>;
   onDeleteCurrent: () => Promise<void>;
   reply: { id: string; text: string } | null;
@@ -475,40 +485,56 @@ export function BotsWorkspace(p: Props) {
                 <h3>
                   {!key && <Pin size={12} />} {key || "Pinned bots"}
                 </h3>
-                {rows.map((bot) => (
-                  <button
-                    className="bot-row"
-                    aria-current={active?.id === bot.id ? "page" : undefined}
-                    key={bot.id}
-                    title={[
-                      bot.profile.name,
-                      bot.profile.label,
-                      p.badges[bot.id] && BADGE_LABELS[p.badges[bot.id]],
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                    disabled={p.locked}
-                    onClick={() => open(bot)}
-                    onDoubleClick={() =>
-                      setEditor({ id: bot.id, profile: bot.profile })
-                    }
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setEditor({ id: bot.id, profile: bot.profile });
-                    }}
-                  >
-                    <BotAvatar profile={bot.profile} />
-                    <span>
-                      <strong>{bot.profile.name}</strong>
-                      <small data-status={p.badges[bot.id]}>
-                        {p.badges[bot.id]
-                          ? BADGE_LABELS[p.badges[bot.id]]
-                          : bot.profile.label ||
+                {rows.map((bot) => {
+                  const activity = p.botActivities?.[bot.id] ?? "idle";
+                  const activityLabel =
+                    MOTION_SHORT_LABELS[activity] ||
+                    (p.badges[bot.id] ? BADGE_LABELS[p.badges[bot.id]] : "");
+                  return (
+                    <button
+                      className="bot-row"
+                      aria-current={active?.id === bot.id ? "page" : undefined}
+                      key={bot.id}
+                      title={[
+                        bot.profile.name,
+                        bot.profile.label,
+                        activity !== "idle"
+                          ? MOTION_STATE_LABELS[activity]
+                          : p.badges[bot.id] && BADGE_LABELS[p.badges[bot.id]],
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      disabled={p.locked}
+                      onClick={() => open(bot)}
+                      onDoubleClick={() =>
+                        setEditor({ id: bot.id, profile: bot.profile })
+                      }
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setEditor({ id: bot.id, profile: bot.profile });
+                      }}
+                    >
+                      <BotAvatar
+                        botId={bot.id}
+                        profile={bot.profile}
+                        activity={activity}
+                        variant="compact"
+                      />
+                      <span>
+                        <strong>{bot.profile.name}</strong>
+                        <small
+                          data-status={
+                            activity !== "idle" ? activity : p.badges[bot.id]
+                          }
+                        >
+                          {activityLabel ||
+                            bot.profile.label ||
                             (bot.profile.primary ? "Main bot" : "")}
-                      </small>
-                    </span>
-                  </button>
-                ))}
+                        </small>
+                      </span>
+                    </button>
+                  );
+                })}
               </section>
             ))}
             {roster.shown < roster.count && (
@@ -606,11 +632,21 @@ export function BotsWorkspace(p: Props) {
                     setEditor({ id: active.id, profile: active.profile })
                   }
                 >
-                  <BotAvatar profile={active.profile} size={32} />
+                  <BotAvatar
+                    botId={active.id}
+                    profile={active.profile}
+                    size={36}
+                    activity={p.botActivities?.[active.id] ?? "idle"}
+                    variant="full"
+                  />
                   <span>
                     <strong>{active.profile.name}</strong>
-                    <small>
-                      {active.profile.label || p.modelName || "Choose a model"}
+                    <small data-status={p.botActivities?.[active.id]}>
+                      {(p.botActivities?.[active.id] &&
+                        MOTION_STATE_LABELS[p.botActivities[active.id]]) ||
+                        active.profile.label ||
+                        p.modelName ||
+                        "Choose a model"}
                     </small>
                   </span>
                 </button>
@@ -677,10 +713,19 @@ export function BotsWorkspace(p: Props) {
                   key={active.id}
                   settingsKey={"shadow:bot-voice:" + active.id}
                   blocked={p.voiceBlocked}
-                  onEnd={() => setVoiceBot("")}
+                  onEnd={() => {
+                    p.onVoiceActivity?.(active.id, {
+                      listening: false,
+                      speaking: false,
+                    });
+                    setVoiceBot("");
+                  }}
                   onSend={(text) => p.onVoiceTurn(active.id, text)}
                   reply={p.reply}
                   onSettings={p.onVoice}
+                  onVoiceActivity={(voice) =>
+                    p.onVoiceActivity?.(active.id, voice)
+                  }
                 />
               )}
               <BotExchangeContext.Provider
@@ -761,9 +806,22 @@ export function BotsWorkspace(p: Props) {
               </button>
             </header>
             <div className="bot-details-avatar">
-              <BotAvatar profile={active.profile} size={54} />
+              <BotAvatar
+                botId={active.id}
+                profile={active.profile}
+                size={54}
+                activity={p.botActivities?.[active.id] ?? "idle"}
+                variant="full"
+              />
               <strong>{active.profile.name}</strong>
-              {active.profile.label && <small>{active.profile.label}</small>}
+              {p.botActivities?.[active.id] &&
+              p.botActivities[active.id] !== "idle" ? (
+                <small data-status={p.botActivities[active.id]}>
+                  {MOTION_STATE_LABELS[p.botActivities[active.id]]}
+                </small>
+              ) : (
+                active.profile.label && <small>{active.profile.label}</small>
+              )}
             </div>
             <nav aria-label="Details sections">
               {(["Activity", "Abilities", "Library"] as const).map((t) => (
@@ -920,6 +978,9 @@ export function BotsWorkspace(p: Props) {
                       profile: {
                         ...active.profile,
                         name: active.profile.name.slice(0, 74) + " copy",
+                        motion: active.profile.motion
+                          ? { enabled: active.profile.motion.enabled }
+                          : undefined,
                         hidden: false,
                         pinned: false,
                         primary: false,
@@ -1011,6 +1072,7 @@ export function BotsWorkspace(p: Props) {
         {editor && (
           <BotProfileDialog
             key={editor.revision || 0}
+            botId={editor.id || ""}
             onReload={reloadEditor}
             initial={editor.profile}
             firstBot={loaded && !bots.length && !editor.id}

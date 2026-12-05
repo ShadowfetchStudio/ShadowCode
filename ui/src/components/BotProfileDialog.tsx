@@ -1,31 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Box,
-  CircleDot,
-  Cloud,
-  Clover,
-  Diamond,
-  Droplet,
-  Flower,
-  Gem,
-  Heart,
-  Hexagon,
-  House,
-  Landmark,
-  Leaf,
-  Octagon,
-  Pentagon,
-  Pill,
-  Shield,
-  Sparkle,
-  Square,
-  Star,
-  Tablet,
-  X,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { invoke, canPickFiles } from "../lib/transport";
 import { Dialog } from "./Dialog";
 import { BotKnowledgeFields } from "./BotKnowledgeFields";
+import { BotAvatar } from "./BotAvatar";
+import { BotMotionEditor } from "./BotMotionEditor";
+import { discardBotMotionClips } from "../lib/botMotionClips";
 import {
   BOT_STARTER_PRESETS,
   colors,
@@ -34,7 +14,6 @@ import {
   type BotProfile,
 } from "../lib/bots";
 import {
-  isBotAvatarImage,
   openBotAvatar,
   cropBotAvatar,
   centeredFrame,
@@ -42,64 +21,9 @@ import {
 } from "../lib/botAvatar";
 import { BotAvatarFraming } from "./BotAvatarFraming";
 
-const icons = {
-  blob: Pentagon,
-  cloud: Cloud,
-  square: Square,
-  sparkle: Sparkle,
-  clover: Clover,
-  heart: Heart,
-  flower: Flower,
-  teardrop: Droplet,
-  tablet: Tablet,
-  wedge: Diamond,
-  house: House,
-  star: Star,
-  hex: Hexagon,
-  arch: Landmark,
-  capsule: Pill,
-  crystal: Gem,
-  dome: CircleDot,
-  gem: Octagon,
-  leaf: Leaf,
-  shield: Shield,
-};
-export function BotAvatar({
-  profile,
-  size = 38,
-}: {
-  profile: Pick<BotProfile, "shape" | "color" | "avatar_image">;
-  size?: number;
-}) {
-  const Icon = icons[profile.shape] || Box;
-  const photo = useMemo(
-    () =>
-      isBotAvatarImage(profile.avatar_image) ? profile.avatar_image : undefined,
-    [profile.avatar_image],
-  );
-  if (photo)
-    return (
-      <img
-        className="bot-avatar bot-photo"
-        src={photo}
-        width={size}
-        height={size}
-        alt=""
-      />
-    );
-  return (
-    <span
-      className="bot-avatar"
-      style={{ width: size, height: size, color: colors[profile.color] }}
-      aria-hidden="true"
-    >
-      <Icon size={size} fill="currentColor" strokeWidth={1.6} />
-      <i />
-      <i />
-    </span>
-  );
-}
+export { BotAvatar };
 export function BotProfileDialog({
+  botId = "",
   initial,
   editing,
   focusApps = false,
@@ -109,6 +33,7 @@ export function BotProfileDialog({
   onClose,
   onDelete,
 }: {
+  botId?: string;
   initial: BotProfile;
   editing: boolean;
   focusApps?: boolean;
@@ -118,6 +43,18 @@ export function BotProfileDialog({
   onClose: () => void;
   onDelete?: () => Promise<void>;
 }) {
+  const stagedAssets = useRef<string[]>([]);
+  const savedRef = useRef(false);
+  useEffect(
+    () => () => {
+      if (!savedRef.current && stagedAssets.current.length > 0) {
+        void discardBotMotionClips(botId, stagedAssets.current).catch(
+          () => undefined,
+        );
+      }
+    },
+    [botId],
+  );
   const [profile, setProfile] = useState(() =>
     firstBot ? { ...initial, primary: true, hidden: false } : initial,
   );
@@ -192,14 +129,18 @@ export function BotProfileDialog({
     setSaveFailed(false);
     setError("");
     try {
-      if (confirm && onDelete) await onDelete();
-      else
+      if (confirm && onDelete) {
+        savedRef.current = true;
+        await onDelete();
+      } else {
         await onSave({
           ...profile,
           ...(framing && { avatar_image: framing.photo }),
           name: profile.name.trim(),
           section: profile.section.trim(),
         });
+        savedRef.current = true;
+      }
     } catch (e) {
       setError(String(e));
       setSaveFailed(!confirm);
@@ -280,7 +221,7 @@ export function BotProfileDialog({
                     alt="Current avatar crop"
                   />
                 ) : (
-                  <BotAvatar profile={profile} size={70} />
+                  <BotAvatar botId={botId} profile={profile} size={70} />
                 )}
                 <div className="bot-photo-actions">
                   <input
@@ -434,6 +375,25 @@ export function BotProfileDialog({
                 </fieldset>
               </>
             )}
+            <details className="bot-profile-fold">
+              <summary>
+                Avatar motion
+                {profile.motion?.enabled === false
+                  ? " (Off)"
+                  : Object.keys(profile.motion?.clips || {}).length
+                    ? ` (${Object.keys(profile.motion?.clips || {}).length} custom)`
+                    : ""}
+              </summary>
+              <BotMotionEditor
+                botId={botId}
+                profile={profile}
+                disabled={busy}
+                onChange={(motion) => change("motion", motion)}
+                onStageAsset={(assetId) => {
+                  stagedAssets.current.push(assetId);
+                }}
+              />
+            </details>
             <details className="bot-profile-fold">
               <summary>
                 Project knowledge

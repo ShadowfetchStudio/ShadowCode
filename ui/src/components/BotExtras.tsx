@@ -31,6 +31,9 @@ export function BotTemplate({
             shape: profile.shape,
             color: profile.color,
             avatar_image: profile.avatar_image,
+            ...(profile.motion?.enabled === false && {
+              motion: { enabled: false },
+            }),
           },
           null,
           2,
@@ -75,6 +78,9 @@ export function BotTemplate({
         shape: b.shape,
         color: b.color,
         ...(b.avatar_image !== undefined && { avatar_image: b.avatar_image }),
+        ...(typeof b.motion?.enabled === "boolean" && {
+          motion: { enabled: b.motion.enabled },
+        }),
       });
     } catch (e) {
       setMessage(String(e));
@@ -147,6 +153,7 @@ export function BotVoice({
   onSend,
   blocked,
   onEnd,
+  onVoiceActivity,
 }: {
   reply: { id: string; text: string } | null;
   settingsKey: string;
@@ -154,21 +161,34 @@ export function BotVoice({
   blocked: boolean;
   onEnd: () => void;
   onSettings: () => void;
+  onVoiceActivity?: (voice: { listening: boolean; speaking: boolean }) => void;
 }) {
   const [enabled, setEnabled] = useState(true);
   const [phase, setPhase] = useState<
     "idle" | "starting" | "recording" | "sending"
   >("idle");
+  const [speakingReply, setSpeakingReply] = useState(false);
   const [error, setError] = useState("");
   const owner = useRef(true);
   const recording = useRef(false);
   const sending = useRef(false);
+  const replyUtterance = useRef<SpeechSynthesisUtterance | null>(null);
   const currentSend = useRef(onSend);
   currentSend.current = onSend;
+  const reportVoice = useRef(onVoiceActivity);
+  reportVoice.current = onVoiceActivity;
+  useEffect(() => {
+    reportVoice.current?.({
+      listening: phase === "recording",
+      speaking: speakingReply,
+    });
+  }, [phase, speakingReply]);
   useEffect(() => {
     owner.current = true;
     return () => {
       owner.current = false;
+      replyUtterance.current = null;
+      reportVoice.current?.({ listening: false, speaking: false });
       if (recording.current) void voiceApi.cancel().catch(() => undefined);
     };
   }, []);
@@ -186,6 +206,8 @@ export function BotVoice({
         else setError(result.message || "No speech detected.");
         setPhase("idle");
       } else {
+        replyUtterance.current = null;
+        setSpeakingReply(false);
         synth?.cancel();
         setPhase("starting");
         await voiceApi.start();
@@ -282,6 +304,18 @@ export function BotVoice({
     const words = new SpeechSynthesisUtterance(reply.text);
     words.voice = selectedVoice;
     words.lang = selectedVoice.lang;
+    const finishReply = () => {
+      if (replyUtterance.current !== words) return;
+      replyUtterance.current = null;
+      if (owner.current) setSpeakingReply(false);
+    };
+    words.onstart = () => {
+      if (owner.current && replyUtterance.current === words)
+        setSpeakingReply(true);
+    };
+    words.onend = finishReply;
+    words.onerror = finishReply;
+    replyUtterance.current = words;
     synth.speak(words);
   }, [enabled, reply, last, synth, selectedVoice, phase]);
   return (
@@ -323,6 +357,8 @@ export function BotVoice({
             setEnabled(e.target.checked);
             if (!e.target.checked) {
               stopPreview();
+              replyUtterance.current = null;
+              setSpeakingReply(false);
               synth?.cancel();
             }
           }}

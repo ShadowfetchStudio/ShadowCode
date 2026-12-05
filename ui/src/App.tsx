@@ -66,6 +66,7 @@ import {
 import { useRowActions } from "./hooks/useRowActions";
 import { useRunCheck } from "./hooks/useRunCheck";
 import { useConversationBadges } from "./hooks/useConversationBadges";
+import { useBotActivity } from "./hooks/useBotActivity";
 import { useConversationMenu } from "./hooks/useConversationMenu";
 import { useNotificationLinks } from "./hooks/useNotificationLinks";
 import { useWorktreeTask } from "./hooks/useWorktreeTask";
@@ -314,6 +315,10 @@ export default function App() {
     spending: feed.spending,
     sessionId,
     sessions,
+  });
+  const botActivity = useBotActivity({
+    jobs,
+    waiting: feed.waiting,
   });
   const worktree = useWorktreeTask({
     sessionId,
@@ -913,7 +918,13 @@ export default function App() {
       botWelcome={
         bot && (
           <div className="bot-welcome">
-            <BotAvatar size={60} profile={bot.profile} />
+            <BotAvatar
+              size={60}
+              botId={bot.id}
+              profile={bot.profile}
+              activity={botActivity.activities[bot.id] ?? "idle"}
+              variant="full"
+            />
             <h2>{bot.profile.name}</h2>
             <p>{bot.profile.label || "Give this bot its first task."}</p>
           </div>
@@ -1167,6 +1178,8 @@ export default function App() {
           key={`bots:${workspace}`}
           workspace={workspace}
           sessionId={sessionId}
+          botActivities={botActivity.activities}
+          onVoiceActivity={botActivity.setVoiceActivity}
           model={modelChoice}
           modelName={selectedTarget?.name}
           locked={composerLocked}

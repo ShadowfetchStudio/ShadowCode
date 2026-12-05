@@ -1,0 +1,491 @@
+/* Animated per-bot avatars: lightweight GPU-friendly layered motion for built-in
+ * characters, restrained portrait cues for cropped photos, and seamless H.264 MP4 loops. */
+
+.bot-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: visible;
+  user-select: none;
+}
+
+.bot-avatar-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.bot-photo-wrap .bot-avatar-stage {
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent);
+}
+
+.bot-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 50%;
+  transition: transform 220ms ease;
+}
+
+.bot-avatar-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 160ms ease;
+  pointer-events: none;
+}
+
+.bot-avatar.has-video .bot-avatar-video {
+  opacity: 1;
+}
+
+.bot-char-body {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  transform-origin: center 70%;
+}
+
+.bot-avatar .bot-eye {
+  position: absolute;
+  top: 42%;
+  width: 4px;
+  height: 5px;
+  border-radius: 999px;
+  background: #14151c;
+  transform-origin: center;
+  transition: transform 160ms ease;
+}
+
+.bot-avatar .bot-eye-l {
+  left: 36%;
+}
+
+.bot-avatar .bot-eye-r {
+  right: 36%;
+}
+
+/* ---- Built-in character poses & animations (active only when .is-animated) ---- */
+
+/* Idle: quiet breathing + occasional blink */
+.bot-avatar.is-animated.bot-state-idle .bot-char-body {
+  animation: bot-idle-breathe 4.4s ease-in-out infinite;
+}
+.bot-avatar.is-animated.bot-state-idle .bot-eye {
+  animation: bot-blink 5.6s ease-in-out infinite;
+}
+
+/* Thinking: considered glance + gentle float */
+.bot-avatar.is-animated.bot-state-thinking .bot-char-body {
+  animation: bot-think-tilt 2.6s ease-in-out infinite;
+}
+.bot-avatar.is-animated.bot-state-thinking .bot-eye {
+  animation: bot-think-glance 2.6s ease-in-out infinite;
+}
+
+/* Typing: focused forward bob + alternating hands over keyboard */
+.bot-avatar.is-animated.bot-state-typing .bot-char-body {
+  animation: bot-type-bob 0.42s ease-in-out infinite;
+}
+.bot-avatar.is-animated.bot-state-typing .bot-eye {
+  transform: translateY(1.5px);
+}
+.bot-avatar.is-animated.bot-state-typing.bot-photo-wrap .bot-photo-img {
+  animation: bot-photo-subtle 0.9s ease-in-out infinite;
+}
+
+/* Reading: eyes scanning lines left-to-right + subtle nod */
+.bot-avatar.is-animated.bot-state-reading .bot-char-body {
+  animation: bot-read-sway 2.2s ease-in-out infinite;
+}
+.bot-avatar.is-animated.bot-state-reading .bot-eye {
+  animation: bot-read-scan 1.6s ease-in-out infinite;
+}
+.bot-avatar.is-animated.bot-state-reading.bot-photo-wrap .bot-photo-img {
+  animation: bot-photo-subtle 2.2s ease-in-out infinite;
+}
+
+/* Working: steady productive rhythm */
+.bot-avatar.is-animated.bot-state-working .bot-char-body {
+  animation: bot-work-bob 1.2s ease-in-out infinite;
+}
+
+/* Waiting: visibly paused, calm attention */
+.bot-avatar.bot-state-waiting .bot-avatar-stage {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn, #e5a00d) 70%, transparent);
+}
+.bot-avatar.is-animated.bot-state-waiting .bot-char-body {
+  animation: bot-wait-pulse 2.2s ease-in-out infinite;
+}
+
+/* Listening: attentive mic capture */
+.bot-avatar.bot-state-listening .bot-avatar-stage {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #6b9deb) 75%, transparent);
+}
+.bot-avatar.is-animated.bot-state-listening .bot-char-body {
+  animation: bot-listen-lean 1.4s ease-in-out infinite;
+}
+
+/* Speaking: active voice playback */
+.bot-avatar.bot-state-speaking .bot-avatar-stage {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok, #3fb950) 75%, transparent);
+}
+.bot-avatar.is-animated.bot-state-speaking .bot-char-body {
+  animation: bot-speak-bounce 0.55s ease-in-out infinite;
+}
+
+/* Done: single brief acknowledgment */
+.bot-avatar.is-animated.bot-state-done .bot-char-body {
+  animation: bot-done-nod 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* Error / stopped */
+.bot-avatar.bot-state-error .bot-avatar-stage {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger, #eb615e) 75%, transparent);
+}
+
+/* ---- Activity Cues & Props ---- */
+
+.bot-cue {
+  position: absolute;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+/* Typing: miniature keyboard + alternating hands below character/portrait */
+.bot-cue-typing {
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  width: 96%;
+  height: 44%;
+  min-width: 28px;
+  min-height: 13px;
+}
+.bot-cue-typing.is-compact {
+  bottom: -3px;
+  width: 102%;
+  height: 46%;
+}
+.bot-kbd-base {
+  fill: #1b2030;
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 1;
+}
+.bot-kbd-key {
+  fill: rgba(255, 255, 255, 0.55);
+}
+.bot-hand {
+  fill: currentColor;
+  stroke: #14151c;
+  stroke-width: 1.1;
+}
+.bot-avatar.is-animated .bot-hand-l {
+  animation: bot-hand-left 0.32s ease-in-out infinite;
+}
+.bot-avatar.is-animated .bot-hand-r {
+  animation: bot-hand-right 0.32s ease-in-out infinite;
+}
+
+/* Reading: open mini book with scanning lines & turning page */
+.bot-cue-reading {
+  left: 50%;
+  bottom: -4px;
+  transform: translateX(-50%);
+  width: 90%;
+  height: 46%;
+  min-width: 26px;
+  min-height: 14px;
+}
+.bot-book-pages {
+  fill: #f6f7fb;
+  stroke: #242938;
+  stroke-width: 1.2;
+}
+.bot-book-spine {
+  stroke: #7a8399;
+  stroke-width: 1;
+}
+.bot-book-line {
+  stroke: #56627a;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+.bot-book-turn {
+  fill: color-mix(in srgb, currentColor 30%, #ffffff);
+  stroke: #242938;
+  stroke-width: 0.9;
+  transform-origin: 17px 10px;
+}
+.bot-avatar.is-animated .bot-book-turn {
+  animation: bot-page-turn 1.9s ease-in-out infinite;
+}
+
+/* Thinking: 3 staggered dots at top-right */
+.bot-cue-thinking {
+  top: -3px;
+  right: -4px;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: var(--surface, #1d2230);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.14));
+}
+.bot-dot {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.5;
+}
+.bot-avatar.is-animated .bot-dot-1 {
+  animation: bot-dot-pulse 1.2s ease-in-out infinite;
+}
+.bot-avatar.is-animated .bot-dot-2 {
+  animation: bot-dot-pulse 1.2s ease-in-out 0.2s infinite;
+}
+.bot-avatar.is-animated .bot-dot-3 {
+  animation: bot-dot-pulse 1.2s ease-in-out 0.4s infinite;
+}
+
+/* Working: crisp rotating ring badge */
+.bot-cue-working {
+  right: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface, #1d2230);
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+}
+.bot-work-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.8px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+}
+.bot-avatar.is-animated .bot-work-ring {
+  animation: bot-spin 0.9s linear infinite;
+}
+
+/* Waiting: amber pause badge */
+.bot-cue-waiting {
+  right: -3px;
+  bottom: -2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #e5a00d;
+  color: #14151c;
+  gap: 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.bot-pause-bar {
+  width: 2.2px;
+  height: 7px;
+  border-radius: 1px;
+  background: currentColor;
+}
+
+/* Listening: pulsing mic sound waves */
+.bot-cue-listening {
+  right: -4px;
+  bottom: -2px;
+  gap: 1.5px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: #2f6feb;
+  color: #ffffff;
+  height: 14px;
+}
+.bot-wave {
+  width: 2px;
+  height: 5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.bot-avatar.is-animated .bot-wave-1 {
+  animation: bot-eq-bar 0.7s ease-in-out infinite;
+}
+.bot-avatar.is-animated .bot-wave-2 {
+  animation: bot-eq-bar 0.7s ease-in-out 0.15s infinite;
+}
+.bot-avatar.is-animated .bot-wave-3 {
+  animation: bot-eq-bar 0.7s ease-in-out 0.3s infinite;
+}
+
+/* Speaking: lively audio equalizer bars */
+.bot-cue-speaking {
+  right: -4px;
+  bottom: -2px;
+  gap: 1.5px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: #2da44e;
+  color: #ffffff;
+  height: 14px;
+}
+.bot-eq {
+  width: 2px;
+  height: 5px;
+  border-radius: 1px;
+  background: currentColor;
+}
+.bot-avatar.is-animated .bot-eq-1 {
+  animation: bot-eq-bar 0.48s ease-in-out infinite;
+}
+.bot-avatar.is-animated .bot-eq-2 {
+  animation: bot-eq-bar 0.48s ease-in-out 0.12s infinite;
+}
+.bot-avatar.is-animated .bot-eq-3 {
+  animation: bot-eq-bar 0.48s ease-in-out 0.24s infinite;
+}
+
+/* Done: brief emerald check badge */
+.bot-cue-done {
+  right: -3px;
+  bottom: -2px;
+  width: 15px;
+  height: 15px;
+  padding: 2px;
+  border-radius: 50%;
+  background: #2da44e;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.bot-avatar.is-animated .bot-cue-done {
+  animation: bot-pop-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+/* Error / Stopped badges */
+.bot-cue-error,
+.bot-cue-stopped {
+  right: -3px;
+  bottom: -2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+.bot-cue-error {
+  background: #d94b48;
+}
+.bot-cue-stopped {
+  background: #6c7385;
+}
+
+/* ---- Keyframes (transform/opacity only) ---- */
+
+@keyframes bot-idle-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-0.8px) scale(1.018); }
+}
+@keyframes bot-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
+}
+@keyframes bot-think-tilt {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(-4deg) translateY(-1.2px); }
+}
+@keyframes bot-think-glance {
+  0%, 100% { transform: translate(0, 0); }
+  35%, 65% { transform: translate(1.8px, -1.5px); }
+}
+@keyframes bot-type-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.2px); }
+}
+@keyframes bot-hand-left {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(3px); }
+}
+@keyframes bot-hand-right {
+  0%, 100% { transform: translateY(3px); }
+  50% { transform: translateY(0); }
+}
+@keyframes bot-read-sway {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(1.5deg); }
+}
+@keyframes bot-read-scan {
+  0%, 100% { transform: translate(-1.8px, 1px); }
+  50% { transform: translate(1.8px, 1px); }
+}
+@keyframes bot-page-turn {
+  0%, 60%, 100% { transform: scaleX(1); opacity: 0.9; }
+  80% { transform: scaleX(-0.85); opacity: 0.55; }
+}
+@keyframes bot-work-bob {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-1.6px) scale(1.03); }
+}
+@keyframes bot-wait-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.86; }
+}
+@keyframes bot-listen-lean {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
+}
+@keyframes bot-speak-bounce {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05, 0.97); }
+}
+@keyframes bot-done-nod {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1) translateY(-2px); }
+  100% { transform: scale(1); }
+}
+@keyframes bot-photo-subtle {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+@keyframes bot-dot-pulse {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-1.5px); }
+}
+@keyframes bot-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes bot-eq-bar {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1.45); }
+}
+@keyframes bot-pop-in {
+  0% { transform: scale(0.4); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-avatar *,
+  .bot-avatar *::before,
+  .bot-avatar *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

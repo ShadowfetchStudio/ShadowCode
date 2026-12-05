@@ -12,9 +12,10 @@ use std::{
 
 mod automations;
 mod background;
+pub mod bot_motion;
 mod bot_room;
 mod bots;
-pub use bots::{BotAbilities, BotProfile};
+pub use bots::{BotAbilities, BotAvatarMotion, BotProfile};
 mod editor_drafts;
 mod goals;
 pub mod keys;
