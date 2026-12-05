@@ -84,10 +84,14 @@ impl Service {
                     let cfg = Config::load(self.engine.paths(), Some(&workspace))?;
                     self.resolve_model(target, &cfg.model)?;
                 }
-                let id = store.save_bot(None, &workspace, &profile, target)?;
-                let kept: Vec<String> = profile.motion.clips.values().cloned().collect();
-                let _ =
-                    crate::store::bot_motion::sync_bot_clips(&self.engine.paths().data, &id, &kept);
+                let id = store.save_bot_if_current(
+                    None,
+                    &workspace,
+                    &profile,
+                    target,
+                    None,
+                    Some(&self.engine.paths().data),
+                )?;
                 return Ok(json!({"id":id,"bots":store.bots(&workspace)?}));
             }
             ("GET", "/api/resolve") => {
@@ -145,10 +149,8 @@ impl Service {
                     &profile,
                     "",
                     body.expected_profile.as_ref(),
+                    Some(&self.engine.paths().data),
                 )?;
-                let kept: Vec<String> = profile.motion.clips.values().cloned().collect();
-                let _ =
-                    crate::store::bot_motion::sync_bot_clips(&self.engine.paths().data, &id, &kept);
                 Ok(json!({"id":id,"bots":store.bots(&workspace)?}))
             }
             ("GET", Some("bot-files")) if parts.len() == 4 => {

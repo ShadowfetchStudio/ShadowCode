@@ -263,34 +263,30 @@ pub fn discard_clips(app_data: &Path, owner_id: &str, asset_ids: &[String]) -> R
     Ok(())
 }
 
-/// Promote any `_draft` clips referenced by a newly saved bot into `<bot_id>/`,
-/// and remove any orphaned files inside `<bot_id>/` that are no longer referenced.
-pub fn sync_bot_clips(app_data: &Path, bot_id: &str, kept_asset_ids: &[String]) -> Result<()> {
-    ensure!(
-        bot_id != DRAFT_OWNER && is_valid_owner_id(bot_id),
-        "Invalid bot identifier"
-    );
-    let kept: HashSet<&str> = kept_asset_ids
-        .iter()
-        .map(String::as_str)
-        .filter(|id| is_valid_asset_id(id))
-        .collect();
+/// Materialize all media before committing profile metadata. Drafts and old
+/// assets survive a failed transaction so the editor can retry or cancel.
+pub fn prepare_bot_clips(app_data: &Path, bot_id: &str, kept: &[String]) -> Result<()> {
+    ensure!(bot_id != DRAFT_OWNER, "Invalid bot identifier");
     let dir = owner_dir(app_data, bot_id)?;
-
     if !kept.is_empty() {
         fs::create_dir_all(&dir)?;
-        for asset_id in &kept {
-            let target = dir.join(format!("{asset_id}.mp4"));
-            if !target.is_file() {
-                let draft = clip_path(app_data, DRAFT_OWNER, asset_id)?;
-                if draft.is_file() && fs::rename(&draft, &target).is_err() {
-                    fs::copy(&draft, &target)?;
-                    let _ = fs::remove_file(&draft);
-                }
-            }
+    }
+    for asset_id in kept {
+        let target = clip_path(app_data, bot_id, asset_id)?;
+        if !target.is_file() {
+            let draft = clip_path(app_data, DRAFT_OWNER, asset_id)?;
+            // Both paths are in the same app-managed directory tree. Linking
+            // installs complete immutable bytes atomically, without duplicating them.
+            fs::hard_link(&draft, &target).context("Could not save clip. Import the MP4 again.")?;
         }
     }
+    Ok(())
+}
 
+/// Called after commit while the store lock still serializes profile edits.
+pub fn prune_bot_clips(app_data: &Path, bot_id: &str, asset_ids: &[String]) -> Result<()> {
+    let dir = owner_dir(app_data, bot_id)?;
+    let kept: HashSet<&str> = asset_ids.iter().map(String::as_str).collect();
     if dir.is_dir() {
         for entry in fs::read_dir(&dir)? {
             let entry = entry?;
@@ -382,6 +378,58 @@ mod tests {
     }
 
     #[test]
+    fn two_saved_profiles_keep_their_own_clips_after_rename_and_reopen() -> Result<()> {
+        use crate::store::{BotProfile, Store};
+        use serde_json::json;
+        let dir = tempdir()?;
+        let root = dir.path();
+        let db = root.join("test.db");
+        let store = Store::open(&db)?;
+        let mut expected = Vec::new();
+        for (name, shape) in [("Writer", "cloud"), ("Reader", "star")] {
+            let bytes = [minimal_h264_mp4(), box_bytes(b"free", name.as_bytes())].concat();
+            let source = root.join(format!("{name}.mp4"));
+            fs::write(&source, &bytes)?;
+            let (asset, _) = import_clip(root, DRAFT_OWNER, &source)?;
+            let profile: BotProfile = serde_json::from_value(json!({"name":name,"shape":shape,
+                "color":"Blue","motion":{"enabled":true,"clips":{"typing":asset}}}))?;
+            let id = store.save_bot_if_current(None, root, &profile, "", None, Some(root))?;
+            discard_clips(root, DRAFT_OWNER, std::slice::from_ref(&asset))?;
+            expected.push((id, asset, bytes));
+        }
+        let writer = &expected[0].0;
+        let current: BotProfile = serde_json::from_value(
+            store
+                .bots(root)?
+                .into_iter()
+                .find(|b| b["id"] == *writer)
+                .unwrap()["profile"]
+                .clone(),
+        )?;
+        let mut renamed = current.clone();
+        renamed.name = "Scribe".into();
+        store.save_bot_if_current(Some(writer), root, &renamed, "", Some(&current), Some(root))?;
+        let mut missing = renamed.clone();
+        missing
+            .motion
+            .clips
+            .insert("typing".into(), "clip_missing".into());
+        assert!(store
+            .save_bot_if_current(Some(writer), root, &missing, "", Some(&renamed), Some(root))
+            .is_err());
+        drop(store);
+        let reopened = Store::open(&db)?;
+        let roster = reopened.bots(root)?;
+        for (id, asset, bytes) in expected {
+            let saved = roster.iter().find(|b| b["id"] == id).unwrap();
+            assert_eq!(saved["profile"]["motion"]["clips"]["typing"], asset);
+            assert_eq!(read_clip(root, &id, &asset)?, bytes);
+        }
+        assert!(roster.iter().any(|b| b["profile"]["name"] == "Scribe"));
+        Ok(())
+    }
+
+    #[test]
     fn promotes_draft_clips_on_save_and_prunes_orphans() {
         let dir = tempdir().unwrap();
         let src = dir.path().join("typing.mp4");
@@ -389,7 +437,9 @@ mod tests {
 
         let (draft_clip, _) = import_clip(dir.path(), DRAFT_OWNER, &src).unwrap();
         let (old_clip, _) = import_clip(dir.path(), "bot_new", &src).unwrap();
-        sync_bot_clips(dir.path(), "bot_new", std::slice::from_ref(&draft_clip)).unwrap();
+        prepare_bot_clips(dir.path(), "bot_new", std::slice::from_ref(&draft_clip)).unwrap();
+        prune_bot_clips(dir.path(), "bot_new", std::slice::from_ref(&draft_clip)).unwrap();
+        discard_clips(dir.path(), DRAFT_OWNER, std::slice::from_ref(&draft_clip)).unwrap();
 
         assert!(read_clip(dir.path(), "bot_new", &draft_clip).is_ok());
         assert!(read_clip(dir.path(), "bot_new", &old_clip).is_err());

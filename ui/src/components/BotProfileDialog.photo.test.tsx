@@ -141,6 +141,9 @@ it("keeps edits while a photo is being prepared and restores the character when 
   expect(document.querySelector("img.bot-photo")?.getAttribute("src")).toBe(
     photo,
   );
+  const motionPreview = document.querySelector(".bot-motion-preview-stage");
+  expect(motionPreview?.querySelector("img")?.getAttribute("src")).toBe(photo);
+  expect(motionPreview?.querySelector(".bot-cue-typing")).toBeTruthy();
   fireEvent.click(submit);
   expect(save).toHaveBeenLastCalledWith({
     ...profile,

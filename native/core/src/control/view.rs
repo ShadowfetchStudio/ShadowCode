@@ -268,6 +268,32 @@ fn notification(event: &Value) -> Value {
     if !hint.is_null() {
         result["payload"] = hint;
     }
+    if let Some(id) = event["id"].as_u64() {
+        result["id"] = json!(id);
+    }
+    if let Some(task) = event["task_id"].as_str().filter(|s| s.len() <= 128) {
+        result["task_id"] = json!(task);
+    }
+    let payload = &event["payload"];
+    match event["type"].as_str() {
+        Some("tool.started" | "tool.completed") => {
+            for (key, value) in [
+                ("tool", &payload["tool"]),
+                ("call_id", &payload["call_id"]),
+                ("action", &payload["arguments"]["action"]),
+            ] {
+                if let Some(text) = value.as_str().filter(|s| s.len() <= 128) {
+                    result["payload"][key] = json!(text);
+                }
+            }
+        }
+        Some("model.delta") => {
+            if let Some(complete) = payload["complete"].as_bool() {
+                result["payload"]["complete"] = json!(complete);
+            }
+        }
+        _ => {}
+    }
     // Terminal wake-ups name the terminal (never its output). Every view hears
     // them; a view reads only terminals its own hub owns.
     if let Some(id) = event["terminal_id"]
@@ -375,6 +401,17 @@ mod tests {
         .unwrap();
         assert!(view.closed.load(Ordering::Acquire));
         view.close().await.unwrap();
+    }
+
+    #[test]
+    fn attached_avatar_events_keep_identity_and_tool_without_arguments() {
+        let event = json!({"id":42,"type":"tool.started","session_id":"bot","task_id":"run",
+            "payload":{"tool":"bot_app","call_id":"call","arguments":{"action":"inspect","text":"private"}}});
+        assert_eq!(
+            notification(&event),
+            json!({"id":42,"type":"tool.started",
+            "session_id":"bot","task_id":"run","payload":{"tool":"bot_app","call_id":"call","action":"inspect"}})
+        );
     }
 
     #[test]

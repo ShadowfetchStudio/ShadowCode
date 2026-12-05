@@ -1396,7 +1396,17 @@ export function installFakeBackend(options: FakeOptions = {}) {
       session_id: sessionId,
       task_id: taskId,
     });
-    wake({ type, session_id: sessionId });
+    wake({
+      id: state.cursor,
+      type,
+      session_id: sessionId,
+      task_id: taskId,
+      tool: payload.tool,
+      call_id: payload.call_id,
+      complete: payload.complete,
+      success: payload.success,
+      cancelled: payload.cancelled,
+    });
   }
 
   /** A tool asks for permission: the record is listed at once and the
@@ -5260,6 +5270,6 @@ export function installFakeBackend(options: FakeOptions = {}) {
     },
   };
   (window as any).__SHADOW_TEST_TRANSPORT__ = bridge;
-  (window as any).__SHADOW_FAKE__ = { log, state, requestApproval };
+  (window as any).__SHADOW_FAKE__ = { log, state, requestApproval, emit };
   return { bridge, log, state, requestApproval };
 }

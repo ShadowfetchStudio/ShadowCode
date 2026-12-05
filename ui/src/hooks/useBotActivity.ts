@@ -17,10 +17,12 @@ import {
  * independent of which conversation is currently selected. */
 export function useBotActivity({
   jobs,
+  project,
   waiting,
   subscribe,
 }: {
   jobs: Job[];
+  project: string;
   waiting: string[];
   subscribe?: (
     handler: (payload: unknown) => void,
@@ -29,6 +31,11 @@ export function useBotActivity({
   const [signals, setSignals] = useState<Record<string, BotSignalSnapshot>>({});
   const [tick, setTick] = useState(() => Date.now());
   const prevJobsRef = useRef<Job[] | null>(null);
+
+  useEffect(() => {
+    prevJobsRef.current = null;
+    setSignals({});
+  }, [project]);
 
   // Reconcile authoritative job snapshots across all sessions.
   useEffect(() => {
@@ -62,7 +69,7 @@ export function useBotActivity({
       }
       return changed ? next : current;
     });
-  }, [jobs]);
+  }, [jobs, project]);
 
   // Subscribe to project-wide engine events for granular per-bot tool & stream activity.
   useEffect(() => {
@@ -78,6 +85,28 @@ export function useBotActivity({
     void sub((payload) => {
       if (stopped || !payload || typeof payload !== "object") return;
       const event = payload as BotBroadcastEvent;
+      // A dropped broadcast can hide a tool end. Resume at the authoritative
+      // job pose until the engine sends fresh detail, preserving actual audio.
+      if (
+        !event.type ||
+        event.type === "view.lagged" ||
+        event.type === "view.disconnected"
+      ) {
+        prevJobsRef.current = null;
+        setSignals((current) =>
+          Object.fromEntries(
+            Object.entries(current).map(([id, old]) => [
+              id,
+              {
+                ...emptyBotSignal(),
+                voice: old.voice,
+                lastEventId: old.lastEventId,
+              },
+            ]),
+          ),
+        );
+        return;
+      }
       const sid = typeof event.session_id === "string" ? event.session_id : "";
       if (!sid || !event.type) return;
       const now = Date.now();

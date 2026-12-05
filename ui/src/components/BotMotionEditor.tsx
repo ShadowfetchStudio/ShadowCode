@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   defaultMotion,
   normalizedMotion,
@@ -12,6 +12,8 @@ import {
 } from "../lib/botMotion";
 import {
   importBotMotionClip,
+  discardBotMotionClips,
+  verifyMotionFrame,
   pickBotMotionClip,
 } from "../lib/botMotionClips";
 import { canPickFiles } from "../lib/transport";
@@ -23,13 +25,20 @@ export function BotMotionEditor({
   disabled,
   onChange,
   onStageAsset,
+  onImporting,
 }: {
   botId: string;
   profile: BotProfile;
   disabled?: boolean;
   onChange: (next: BotAvatarMotion) => void;
   onStageAsset: (assetId: string) => void;
+  onImporting?: (busy: boolean) => void;
 }) {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
   const motion = normalizedMotion(profile);
   const clips = motion.clips ?? {};
   const [previewState, setPreviewState] =
@@ -47,11 +56,22 @@ export function BotMotionEditor({
   async function handleImportClip() {
     if (disabled || importing) return;
     setClipError("");
+    setImporting(true);
+    onImporting?.(true);
     try {
       const sourcePath = await pickBotMotionClip();
-      if (!sourcePath) return;
-      setImporting(true);
-      const { asset_id } = await importBotMotionClip(botId, sourcePath);
+      if (!sourcePath || !alive.current) return;
+      const { asset_id } = await importBotMotionClip("", sourcePath);
+      try {
+        await verifyMotionFrame(botId, asset_id);
+      } catch (error) {
+        await discardBotMotionClips("", [asset_id]);
+        throw error;
+      }
+      if (!alive.current) {
+        await discardBotMotionClips("", [asset_id]);
+        return;
+      }
       onStageAsset(asset_id);
       onChange({
         ...motion,
@@ -64,7 +84,10 @@ export function BotMotionEditor({
           : String(err) || "Could not import this MP4 clip.",
       );
     } finally {
-      setImporting(false);
+      if (alive.current) {
+        setImporting(false);
+        onImporting?.(false);
+      }
     }
   }
 
@@ -87,7 +110,7 @@ export function BotMotionEditor({
         <input
           type="checkbox"
           checked={motion.enabled}
-          disabled={disabled}
+          disabled={disabled || importing}
           onChange={(e) =>
             onChange({ ...motion, enabled: e.target.checked })
           }
@@ -98,6 +121,13 @@ export function BotMotionEditor({
         Follows macOS Reduce Motion automatically. Status labels remain visible
         even when motion is off.
       </p>
+
+      {profile.avatar_image && (
+        <p className="hint">
+          Use a video of this character for the selected action. Other actions
+          keep your cropped portrait until you assign their own clips.
+        </p>
+      )}
 
       <div className="bot-motion-preview-row">
         <div className="bot-motion-preview-stage">
@@ -119,7 +149,7 @@ export function BotMotionEditor({
             <select
               aria-label="Preview motion state"
               value={previewState}
-              disabled={disabled}
+              disabled={disabled || importing}
               onChange={(e) => {
                 setClipError("");
                 setPreviewState(e.target.value as BotAvatarMotionState);

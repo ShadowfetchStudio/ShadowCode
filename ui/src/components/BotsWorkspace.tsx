@@ -67,6 +67,7 @@ type Props = {
   ) => void;
   openSession: (id: string) => Promise<void>;
   onDeleteCurrent: () => Promise<void>;
+  runningReplyId?: string;
   reply: { id: string; text: string } | null;
   onVoice: () => void;
   onUseProcedure: (text: string) => void;
@@ -635,7 +636,8 @@ export function BotsWorkspace(p: Props) {
                   <BotAvatar
                     botId={active.id}
                     profile={active.profile}
-                    size={36}
+                    size={44}
+                    paused={Boolean(editor)}
                     activity={p.botActivities?.[active.id] ?? "idle"}
                     variant="full"
                   />
@@ -721,6 +723,7 @@ export function BotsWorkspace(p: Props) {
                     setVoiceBot("");
                   }}
                   onSend={(text) => p.onVoiceTurn(active.id, text)}
+                  runningReplyId={p.runningReplyId}
                   reply={p.reply}
                   onSettings={p.onVoice}
                   onVoiceActivity={(voice) =>
@@ -810,8 +813,8 @@ export function BotsWorkspace(p: Props) {
                 botId={active.id}
                 profile={active.profile}
                 size={54}
+                variant="compact"
                 activity={p.botActivities?.[active.id] ?? "idle"}
-                variant="full"
               />
               <strong>{active.profile.name}</strong>
               {p.botActivities?.[active.id] &&

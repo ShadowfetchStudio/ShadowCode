@@ -148,6 +148,7 @@ export function BotTemplate({
 
 export function BotVoice({
   reply,
+  runningReplyId,
   settingsKey,
   onSettings,
   onSend,
@@ -155,6 +156,7 @@ export function BotVoice({
   onEnd,
   onVoiceActivity,
 }: {
+  runningReplyId?: string;
   reply: { id: string; text: string } | null;
   settingsKey: string;
   onSend: (text: string) => Promise<void>;
@@ -238,6 +240,10 @@ export function BotVoice({
     voices[0];
   const [previewing, setPreviewing] = useState(false);
   const preview = useRef<SpeechSynthesisUtterance | null>(null);
+  const observedRun = useRef(runningReplyId);
+  useEffect(() => {
+    if (runningReplyId) observedRun.current = runningReplyId;
+  }, [runningReplyId]);
   const [last, setLast] = useState(reply?.id || "");
   useEffect(() => {
     if (!synth) return;
@@ -289,6 +295,7 @@ export function BotVoice({
     if (
       !enabled ||
       !reply ||
+      reply.id !== observedRun.current ||
       reply.id === last ||
       !synth ||
       !selectedVoice ||
@@ -298,6 +305,11 @@ export function BotVoice({
     if (preview.current) {
       preview.current = null;
       setPreviewing(false);
+      synth.cancel();
+    }
+    if (replyUtterance.current) {
+      replyUtterance.current = null;
+      setSpeakingReply(false);
       synth.cancel();
     }
     setLast(reply.id);
@@ -313,6 +325,10 @@ export function BotVoice({
       if (owner.current && replyUtterance.current === words)
         setSpeakingReply(true);
     };
+    words.onpause = () => {
+      if (owner.current && replyUtterance.current === words) setSpeakingReply(false);
+    };
+    words.onresume = words.onstart;
     words.onend = finishReply;
     words.onerror = finishReply;
     replyUtterance.current = words;
