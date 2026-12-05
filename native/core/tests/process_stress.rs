@@ -4,17 +4,6 @@ use shadowcode_core::process::{run, ProcessSpec};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
-async fn assert_process_stopped(pid: u32) {
-    // The kernel can report the group leader before every descendant exits.
-    tokio::time::timeout(Duration::from_secs(1), async {
-        while support::running(pid) {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Process remained alive after cancellation or timeout");
-}
-
 #[tokio::test]
 async fn output_flood_is_bounded_without_pipe_deadlock() {
     let root = tempfile::tempdir().unwrap();
@@ -45,7 +34,7 @@ async fn timeout_kills_shell_and_grandchildren() {
     assert!(!result.ok);
     assert!(start.elapsed() < Duration::from_secs(3));
     let pid = std::fs::read_to_string(root.path().join("child.pid")).unwrap();
-    assert_process_stopped(pid.trim().parse().unwrap()).await;
+    support::assert_process_stopped(pid.trim().parse().unwrap()).await;
     assert!(start.elapsed() < Duration::from_secs(3));
 }
 
@@ -129,7 +118,7 @@ async fn dropping_execution_does_not_leave_the_process_group_alive() {
     assert!(support::running(pid), "Child never became observable");
     task.abort();
     let _ = task.await;
-    assert_process_stopped(pid).await;
+    support::assert_process_stopped(pid).await;
 }
 
 #[cfg(unix)]

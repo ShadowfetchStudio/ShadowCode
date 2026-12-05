@@ -232,6 +232,7 @@ async fn completion_failure_graceful_stop_and_forced_child_cleanup_are_truthful(
         .trim()
         .parse()
         .unwrap();
+    assert!(support::running(child), "Child never became observable");
     let stopped = tokio::time::timeout(
         Duration::from_secs(6),
         service.engine.background().stop(&task.id),
@@ -240,7 +241,7 @@ async fn completion_failure_graceful_stop_and_forced_child_cleanup_are_truthful(
     .unwrap()
     .unwrap();
     assert_eq!(stopped.status, "CANCELLED");
-    assert!(dead(child));
+    support::assert_process_stopped(child).await;
     assert!(dead(stopped.pid));
     service.engine.shutdown().await.unwrap();
 }
