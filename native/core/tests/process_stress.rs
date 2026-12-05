@@ -81,6 +81,14 @@ async fn cancellation_stops_active_execution_and_honors_pre_cancel() {
     assert!(!root.path().join("should-not-exist").exists());
 }
 
+#[cfg(windows)]
+#[test]
+#[ignore = "child process for the execution-drop test"]
+fn publish_native_pid_and_wait() {
+    std::fs::write("shell.pid", std::process::id().to_string()).unwrap();
+    std::thread::sleep(Duration::from_secs(60));
+}
+
 #[tokio::test]
 async fn dropping_execution_does_not_leave_the_process_group_alive() {
     let root = tempfile::tempdir().unwrap();
@@ -88,16 +96,18 @@ async fn dropping_execution_does_not_leave_the_process_group_alive() {
     let timeout = Duration::from_secs(60);
     #[cfg(unix)]
     let spec = ProcessSpec::shell("echo $$ > shell.pid; sleep 60", path.clone(), timeout);
-    // Git Bash PIDs use the MSYS process table. Publish a native Windows PID
-    // so the shared process probe observes the child we actually started.
+    // Run a native child so the PID can be probed without depending on a
+    // shell's process table, startup time, or current-directory semantics.
     #[cfg(windows)]
     let spec = ProcessSpec {
-        program: "powershell.exe".into(),
+        program: std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned(),
         args: vec![
-            "-NoProfile".into(),
-            "-NonInteractive".into(),
-            "-Command".into(),
-            "[IO.File]::WriteAllText('shell.pid', $PID.ToString()); Start-Sleep 60".into(),
+            "--ignored".into(),
+            "--exact".into(),
+            "publish_native_pid_and_wait".into(),
         ],
         ..ProcessSpec::shell("", path.clone(), timeout)
     };

@@ -29,10 +29,13 @@
     <binary>shadowcode</binary>
   </provides>
   <releases>
-    <release version="2.10.0" date="2026-12-04">
+    <release version="2.11.0" date="2026-12-04T14:28:01Z">
+      <description><p>Faster project activity queries and streamed replies. Project bots display their current activity with individual animated avatars.</p></description>
+    </release>
+    <release version="2.10.0" date="2026-12-04T12:55:08Z">
       <description><p>Apple Silicon computer-use upgrade: verified window-relative Quartz click, double-click, right-click, drag, targeted scroll, multi-character Unicode type_text, native macOS menu bar actions, and window-relative control bounds and checkbox state in inspect.</p></description>
     </release>
-    <release version="2.9.1" date="2026-12-04">
+    <release version="2.9.1" date="2026-12-04T10:29:42Z">
       <description><p>Apple Silicon maintenance update for connected-app computer use. The published installer for this version targets macOS arm64.</p></description>
     </release>
     <release version="2.9.0" date="2026-12-03">

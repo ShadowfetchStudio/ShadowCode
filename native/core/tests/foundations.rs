@@ -650,12 +650,12 @@ fn identifier_resolution_uses_all_history_and_rejects_ambiguous_or_invalid_prefi
     let tx = db.transaction().unwrap();
     tx.execute("INSERT INTO sessions(id,workspace,created_at,updated_at,status,title) VALUES('old-session','/old',1,1,'idle','Older conversation')",[]).unwrap();
     tx.execute(
-        "INSERT INTO desktop_jobs(id,payload) VALUES('old-job','not decoded by ID lookup')",
+        "INSERT INTO desktop_jobs(id,payload) VALUES('old-job','{}')",
         [],
     )
     .unwrap();
     tx.execute("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<10050) INSERT INTO sessions(id,workspace,created_at,updated_at,status,title) SELECT printf('new-%05d',i),'/new',i+1,i+1,'idle','Newer conversation' FROM n",[]).unwrap();
-    tx.execute("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1100) INSERT INTO desktop_jobs(id,payload) SELECT printf('new-job-%05d',i),'not decoded by ID lookup' FROM n",[]).unwrap();
+    tx.execute("WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1100) INSERT INTO desktop_jobs(id,payload) SELECT printf('new-job-%05d',i),'{}' FROM n",[]).unwrap();
     tx.commit().unwrap();
     assert_eq!(store.resolve_id("session", "old-").unwrap(), "old-session");
     assert_eq!(store.resolve_id("job", "old-job").unwrap(), "old-job");

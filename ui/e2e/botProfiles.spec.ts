@@ -158,7 +158,7 @@ test("at 390px the avatar editor crops real pixels and reopens the saved thumbna
   await expect(editor).toHaveCount(0);
   await expect(opener).toBeFocused();
   await opener.press("Enter");
-  const saved = editor.locator("img.bot-photo");
+  const saved = editor.locator(".bot-portrait img");
   await expect(saved).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
   expect(await centerPixel(saved)).toEqual([160, 160, false, false, true]);
 });
