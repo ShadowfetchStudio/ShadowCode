@@ -189,6 +189,21 @@ struct RuntimeInstallTests {
         #expect(found.state == .ready && found.executable == program)
     }
 
+    /// Opt-in: SHADOWCODE_LIVE_OPENINTERPRETER_TARBALL names a downloaded copy of the pinned
+    /// Open Interpreter release. Checks the real archive installs, runs and is found (no network).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_OPENINTERPRETER_TARBALL"] != nil))
+    func installsTheRealOpenInterpreterRelease() async throws {
+        let tarball = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_OPENINTERPRETER_TARBALL"]))
+        let release = try #require(RuntimeInstall.release(for: .openinterpreter))
+        let runtimes = temporaryDirectory("runtimes")
+        let started = ContinuousClock.now
+        let program = try await RuntimeInstall.install(release, fromArchive: tarball, runtimes: runtimes) { _ in }
+        print("LIVE-RI openinterpreter installed=\(program.path) duration=\(ContinuousClock.now - started)")
+        let found = await OpenInterpreterAdapter(runtimes: runtimes).detect(home: temporaryDirectory("home"))
+        #expect(found.state == .ready && found.executable == program && found.version == "0.0.71")
+        try? FileManager.default.removeItem(at: runtimes)
+    }
+
     /// Opt-in: SHADOWCODE_LIVE_PI_TARBALL names a downloaded copy of the pinned Pi release.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_PI_TARBALL"] != nil))
     func installsTheRealPiRelease() async throws {

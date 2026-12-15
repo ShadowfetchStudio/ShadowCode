@@ -64,6 +64,13 @@ public enum RuntimeInstall {
             sha256: "08586c0d50e03a02f62bd18dee885fe7cb06b21ba4d94887fccc6891986d8783",
             packaging: .tarball, member: "goose-acp",
             source: "goose's v1.63.0 GitHub release (github.com/aaif-goose/goose), the goose-acp server; the checksum matches GitHub's digest."),
+        .openinterpreter: RuntimeRelease(
+            kind: .openinterpreter, name: "Open Interpreter", version: "0.0.71",
+            url: URL(string: "https://github.com/openinterpreter/openinterpreter/releases/download/rust-v0.0.71/codex-aarch64-apple-darwin.tar.gz")!,
+            fileName: "codex-aarch64-apple-darwin.tar.gz", sizeBytes: 98_886_638,
+            sha256: "1c5dcc6fc5cf5296f8629ddc3b40daa1b5c39aab5e09f5df5e6116930ad83327",
+            packaging: .tarball, member: "codex-aarch64-apple-darwin",
+            source: "Open Interpreter's rust-v0.0.71 GitHub release (github.com/openinterpreter/openinterpreter); the checksum matches GitHub's digest."),
     ]
 
     public static func release(for kind: AgentKind) -> RuntimeRelease? { pinned[kind] }

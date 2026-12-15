@@ -178,3 +178,13 @@
     closing until the model's answer starts. Regression test:
     `StressGatewayTests.aRequestCancelledDuringARestartLeavesAtOnce` (before: slot still held
     at 2 s with the restart loading; after: freed in 0.02 s).
+45. Open Interpreter with Qwen3 4B: the model can't write Open Interpreter's patch format on
+    its own (it puts line numbers after `@@`, and the patch fails), and after a successful
+    change it may send the same patch again; ShadowCode's instructions ask it not to retry.
+    The live test gives it the exact patch. A larger local model should do better (not yet
+    measured). Token counts stay 0: over Chat Completions it doesn't request usage
+    (`stream_options` absent) and reported none. Read-only commands inside its sandbox run
+    without a card (the sandbox allows reading the project only, no writes, no network).
+    An Open Interpreter the person installed themselves is used whatever its version; a
+    future release could change the app-server messages. The in-app download hasn't run
+    live (as in 38).

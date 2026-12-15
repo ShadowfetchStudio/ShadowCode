@@ -17,10 +17,11 @@ The Mac app bundles the following third-party material. Each license text ships 
 | goose desktop icon (`ui/desktop/src/images/icon.svg`) | goose in the agent directory | Apache-2.0 | Copyright 2024 Block, Inc. | `Goose-LICENSE.txt` |
 | nanobot mark (`images/nanobot_mark.svg`) | nanobot in the agent directory | MIT | Copyright (c) 2025-present Xubin Ren and the nanobot contributors | `Nanobot-LICENSE.txt` |
 
-Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly)
-Pi (MIT, Earendil) or goose (Apache-2.0, Agentic AI Foundation), ShadowCode downloads that
-project's own release asset from GitHub (github.com/anomalyco/opencode,
-github.com/earendil-works/pi, github.com/aaif-goose/goose), checks its pinned SHA-256,
+Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly),
+Pi (MIT, Earendil), Open Interpreter (Apache-2.0, Open Interpreter) or goose (Apache-2.0,
+Agentic AI Foundation), ShadowCode downloads that project's own release asset from GitHub
+(github.com/anomalyco/opencode, github.com/earendil-works/pi,
+github.com/openinterpreter/openinterpreter, github.com/aaif-goose/goose), checks its pinned SHA-256,
 and keeps it in ShadowCode's data folder (`Runtimes/<agent>`), unmodified, under the
 project's licence.
 

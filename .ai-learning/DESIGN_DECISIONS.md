@@ -570,7 +570,7 @@ that all open source options use their own logo and icons in the app." Spec:
 - **Supported** after `LivePiTests` passed twice on Qwen3 4B; the outside-the-project read
   gate was also checked live (asked, refused, no contents returned).
 
-## D36. goose over its ACP server, in Manual Approval mode; Open Interpreter not supported (M3 stage 3)
+## D36. goose over its ACP server, in Manual Approval mode; Open Interpreter not supported (M3 stage 3; Open Interpreter part superseded by D37)
 - **Route.** `goose-acp --with-builtin developer`, goose's dedicated ACP server (v1.63.0
   `crates/goose/src/acp/server.rs`, `tool_calls/conversion.rs`; docs
   `environment-variables.md`, `providers.md`, `goose-permissions.md`). It runs on
@@ -601,4 +601,52 @@ that all open source options use their own logo and icons in the app." Spec:
   its ACP permission requests carry only a title and a reason. There is no path, diff or
   command, and a file change is titled "File change". ShadowCode couldn't show what the person
   would approve. Those details exist only in its Codex app-server protocol, which would be a
-  third session type; that route waits for the coordinator's decision.
+  third session type; that route waits for the coordinator's decision. **Superseded by D37**
+  (the owner chose the app-server route: "Build it").
+
+## D37. Open Interpreter over its Codex app-server protocol (M3 stage 3; supersedes the Open Interpreter part of D36)
+- **Decision.** The owner chose to build it ("Build it"). Open Interpreter (Apache-2.0, a
+  Codex fork; pinned rust-v0.0.71) runs as `<program> app-server`, the third session type
+  beside ACP and Pi's RPC: `AppServerSession`. JSON-RPC without the "jsonrpc" field, one
+  message per line on stdio; `initialize`, `initialized`, `thread/start` (cwd, approval
+  policy on-request, ephemeral), then `turn/start` and `turn/interrupt`. Checked against
+  the schema its binary generates and its docs (config-reference, providers, harness,
+  permissions, sandbox).
+- **Approval cards.** A change's path and unified diff arrive in the fileChange item
+  (`item/started`, `item/fileChange/patchUpdated`); the approval request names only the
+  item. ShadowCode keeps each item's changes and builds the card from them: for an update
+  the hunks are applied to the file as it is now, so the card shows the whole file before
+  and after (if the hunks don't match, the changed lines with a note saying so); adds,
+  deletes, moves, a `grantRoot` and paths outside the project are spelled out. Commands show
+  the exact command line and folder. A request whose change was never described, or a
+  command with no text, is declined without a card; commands are declined without asking
+  unless Settings › Permissions allows them. Extra permission requests get nothing, input
+  requests get no answers, MCP elicitations and the legacy approval methods are refused.
+  Options are Allow once and Reject only (never "for this session"). Stop answers open
+  requests "cancel" and sends `turn/interrupt`; the end of a turn declines anything still
+  open. Never auto-approved.
+- **Private and local.** `CODEX_HOME=<profile>/codex` and `HOME=<profile>/home`: its
+  config, credentials (file store), sessions and history are its own, never `~/.codex` or
+  `~/.openinterpreter`. A project's `.codex/config.toml` asking for `never` and
+  `danger-full-access` was ignored live. One provider: Chat Completions at the gateway,
+  token from `SHADOWCODE_GATEWAY_KEY` (environment only). No update check, analytics,
+  feedback, history, hooks, memories, apps, plugins, web search or subagents. HTTPS closed
+  as for goose (D36). A logging deny-proxy saw no outbound request at start-up in the probe;
+  the live test checks for established non-loopback connections (none).
+- **Sandbox.** Permission profile `shadowcode`: commands may read the system minimum and the
+  project, write nothing, use no network. A read outside the project was refused live.
+  Read-only commands inside the sandbox run without asking (as `on-request` intends); any
+  write goes through apply_patch and its card.
+- **Making a 4B model edit.** Three settings were needed, each found in the probe: the
+  native harness (`harness = ""`; the qwen-code and local harnesses advertise `{input}` tools
+  their handlers reject over Chat Completions), a model catalog entry
+  (`model_catalog_json`, `apply_patch_tool_type = "freeform"`; unknown models get no edit
+  tool) with ShadowCode's short instructions and the patch format, and `approval_policy =
+  "on-request"` (`untrusted` is no longer accepted).
+- **Install.** Pinned: rust-v0.0.71 `codex-aarch64-apple-darwin.tar.gz`, 98,886,638 bytes,
+  SHA-256 1c5dcc6f…3327 (matches GitHub's digest), from
+  github.com/openinterpreter/openinterpreter; the logo stays the site icon already in
+  THIRD_PARTY_NOTICES.
+- **Supported** after `LiveOpenInterpreterTests` passed twice on Qwen3 4B Instruct 2507.
+  Qwen3 4B can't write the patch format unaided (it puts line numbers after `@@`), so the
+  live test's edit prompts give it the patch (KNOWN_ISSUES 45).

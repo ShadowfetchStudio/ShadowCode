@@ -374,6 +374,36 @@ Live (isolated data; models named per run):
   14.2 s); ShadowCodeAppTests 38 tests in 13 suites passed (1.3 s). Logs
   `swift-test-goose-1/2.log`.
 
+### Open Interpreter adapter (stage 3, D37)
+- Probe (rust-v0.0.71, scratch, temp HOME and CODEX_HOME, Qwen3 4B through a local
+  llama-server): `untrusted` rejected, the qwen-code and local harnesses' tools fail over
+  Chat Completions, unknown models get no apply_patch tool. Fixed by `harness = ""`, a
+  model catalog entry (freeform apply_patch) and `on-request`. A logging deny-proxy saw 0
+  outbound requests at start-up.
+- Live, Qwen3 4B Instruct 2507 through the gateway (`LiveOpenInterpreterTests`), three passes
+  (17.05 s, 17.07 s, 18.57 s). Check 5.0-5.8 s; reply 0.75-0.77 s; no established
+  non-loopback connection; a read of a file beside the project refused by the sandbox (marker
+  never returned); card "Edit calc.py" after 1.67-1.73 s with the whole file before and after
+  (Allow once / Reject); approved edit applied; denied edit byte-identical (SHA-256 e4c26d94…
+  before and after); Stop cancelled in 0.021-0.025 s, then "still here"; a planted project
+  `.codex/config.toml` (never, danger-full-access) ignored; no `.codex`, `.openinterpreter` or
+  `.agents` in the test HOME; no survivors. Qwen's patch kept a stray leading space it wrote
+  itself, and the card showed exactly that. Tokens reported 0 (KNOWN_ISSUES 45). Logs
+  `live-oi-1..3.log`.
+- `OpenInterpreterTests` (12, `Tests/Fixtures/fake_app_server.py`): approved edit with the
+  whole-file diff, usage and token counts; rejected and withdrawn edits byte-identical; an
+  undescribed change declined without a card; commands declined unless allowed, then the
+  exact command shown; permission and input requests get nothing; two-hunk and stale diffs;
+  Stop interrupts within 5 s and the session answers again; a failed turn is reported and
+  the session survives; UnifiedDiff placement; private profile (token not on disk, private
+  CODEX_HOME and HOME, read-only no-network profile, HTTPS closed, 0600 config); TOML
+  escaping; detection. `RuntimeInstallTests` opt-in real tarball: installed and detected as
+  0.0.71 in 2.27 s. AgentDirectoryTests: Open Interpreter Supported via app-server.
+- `swift test` twice: ShadowCodeKitTests 214 tests in 49 suites passed (13.7 s);
+  ShadowCodeAppTests 38 tests in 13 suites passed (1.2 s). Logs `swift-test-oi-1/2.log`.
+  Thread Sanitizer on OpenInterpreterTests, PiTests and AgentDirectoryTests: 25 passed,
+  0 warnings (`tsan-oi.log`).
+
 ### Stress check of 24228b8 (2026-12-15, coordinator; detached worktree in scratch)
 - Thread Sanitizer, full suite: 180 + 38 passed, 0 warnings.
 - Address Sanitizer, full suite plus the stress tests: 182 + 38 passed, 0 errors.

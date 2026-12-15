@@ -26,7 +26,12 @@
 - **goose** connects in Manual Approval mode: it asks before every tool, and each file change
   shows its diff. It uses only the local model, keeps its settings apart from any goose you
   use, never touches your Keychain and makes no internet requests.
-- **Install** for OpenCode, Pi and goose: ShadowCode downloads its official release only when you click,
+- **Open Interpreter** connects through its app-server: every file change shows the whole
+  file before and after and waits for you, and a command that needs more than reading the
+  project shows the exact command line (or is declined if you don't allow commands). It
+  uses only the local model, runs its commands in a read-only sandbox with no network, and
+  never uses your own Open Interpreter or Codex settings.
+- **Install** for OpenCode, Pi, Open Interpreter and goose: ShadowCode downloads its official release only when you click,
   shows the size and source first, checks the published checksum, and keeps it in its own
   folder. Already downloaded it? Use My Archive… runs the same checks.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.
