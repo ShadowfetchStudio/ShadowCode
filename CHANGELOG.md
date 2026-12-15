@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### ShadowCode for Mac: milestone 3 (in progress)
+- **Simple first launch.** A short setup: choose agents, get a local model if one is
+  needed, connect (each agent is Connected only after it really answers), then open a
+  first room with a starter prompt that waits for you to press Send. Skip works on every
+  step; Agents › Set Up Agents reopens it.
+- **Agent directory.** Your subscriptions (Grok, Grok Bot) first, then open-source agents
+  ranked by GitHub stars, each with its own official logo, licence and an honest status:
+  Supported, Coming soon or Not supported (with the reason). Installed agents are found
+  without running them.
+- **Grok** (Grok Build) verified for real work: edits show their diff before you approve,
+  a denial ends the turn as "stopped after you denied a request", usage is read.
+- Fixed: Quit did nothing while a sheet was open.
+
 ### ShadowCode for Mac: milestone 2 (ShadowBridge, read-only)
 - **Connect T3 Code.** A guided sheet (File › Connect T3 Code…): paste T3 Code's MCP URL,
   approve Read only on T3 Code's own sign-in page in your browser, see a real connection

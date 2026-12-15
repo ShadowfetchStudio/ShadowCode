@@ -15,24 +15,20 @@ struct AgentsView: View {
                         ForEach(model.agents) { agent in ConnectedAgentRow(agent: agent) }
                     }
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Available agents").font(.title3.weight(.semibold))
-                    Text("You can add more than one agent of the same kind, each with its own name, role and instructions.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
-                        ForEach(AgentKind.allCases) { kind in
-                            AgentGalleryCard(kind: kind, detection: detections[kind]) {
-                                model.showAddAgent = true
-                            }
-                        }
-                    }
-                }
+                DirectorySection(title: "Your subscriptions", note: "Agents you already pay for, with your own sign-in.",
+                                 entries: AgentDirectory.subscriptions, detections: detections)
+                DirectorySection(title: "Open source", note: "Ranked by GitHub stars (\(AgentDirectory.starsCheckedOn)). You can add more than one agent of the same kind, each with its own name, role and instructions.",
+                                 entries: AgentDirectory.openSource, detections: detections)
             }
             .padding(24)
             .frame(maxWidth: 900, alignment: .leading)
         }
         .navigationTitle("Agents")
         .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.showOnboarding = true } label: { Label("Set Up Agents", systemImage: "sparkles") }
+                    .help("Choose and connect agents step by step")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button { model.showAddAgent = true } label: { Label("Add Agent", systemImage: "plus") }
                     .help("Add Agent (⇧⌘A)")
@@ -317,6 +313,88 @@ struct AgentProfileSheet: View {
                 failure = UserFacingError(error)
             }
         }
+    }
+}
+
+/// A section of the agent directory: logos, rank, whether it's on this Mac, and whether
+/// ShadowCode can connect it yet. Supported entries open Add Agent; the others say why not.
+struct DirectorySection: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    let note: String
+    let entries: [DirectoryEntry]
+    let detections: [AgentKind: Detection]
+    @State private var installed: [String: URL] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.title3.weight(.semibold))
+            Text(note).font(.callout).foregroundStyle(.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+                ForEach(entries) { entry in DirectoryCard(entry: entry, found: found(entry)) }
+            }
+        }
+        .task {
+            installed = AgentLocator(home: model.coordinator.home, runtimes: model.coordinator.paths.runtimes).locateAll(entries)
+        }
+    }
+
+    func found(_ entry: DirectoryEntry) -> Bool? {
+        if let kind = entry.support.kind, let detection = detections[kind] { return detection.state == .ready }
+        if entry.commands.isEmpty { return nil }
+        return installed[entry.id] != nil
+    }
+}
+
+struct DirectoryCard: View {
+    @Environment(AppModel.self) private var model
+    let entry: DirectoryEntry
+    let found: Bool?
+
+    var status: (String, String) {
+        switch entry.support {
+        case .supported: found == true ? ("Found on this Mac", "checkmark.circle") : ("Not installed", "arrow.down.circle")
+        case .comingSoon: (found == true ? "Installed · coming soon" : "Coming soon", "clock")
+        case .notSupported: ("Not supported", "nosign")
+        }
+    }
+
+    var body: some View {
+        // Unsupported entries aren't disabled buttons: disabling would dim their official
+        // logos (brand terms forbid altering them). Their state is said in words instead.
+        if entry.support.kind != nil {
+            Button { model.showAddAgent = true } label: { card }
+                .buttonStyle(.plain)
+                .help(entry.summary)
+                .accessibilityLabel("\(entry.name), \(status.0)")
+                .accessibilityHint("Opens Add Agent")
+        } else {
+            card
+                .help({ if case .notSupported(let reason) = entry.support { return reason }; return entry.summary }())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(entry.name), \(status.0)")
+                .accessibilityAddTraits(.isStaticText)
+        }
+    }
+
+    private var card: some View {
+        HStack(alignment: .top, spacing: 12) {
+            DirectoryLogo(entry, size: 44)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.name).font(.headline)
+                if let rank = entry.rank, let stars = entry.starsLabel {
+                    Text("#\(rank) · \(stars) stars · \(entry.licence)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    Text(entry.publisher).font(.caption).foregroundStyle(.secondary)
+                }
+                Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 

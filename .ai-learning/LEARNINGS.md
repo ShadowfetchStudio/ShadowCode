@@ -114,3 +114,14 @@
 - `.onExitCommand` needs focus inside the view; with a List that isn't focused, Esc does
   nothing. A visible button with `.keyboardShortcut(.cancelAction)` works and is
   discoverable.
+
+## 2026-12-15, M3 onboarding
+- `NSApp.terminate(nil)` called from a `Task { @MainActor in … }` can deadlock when the
+  delegate answers `.terminateLater`: `_shouldTerminate` runs a nested run loop in a mode
+  that doesn't drain the main dispatch queue. Call it from a `Timer` (a run-loop source).
+- SwiftUI's default Quit menu item doesn't reach `applicationShouldTerminate` while a
+  `.sheet` is up; own the command with `CommandGroup(replacing: .appTermination)`.
+- `.disabled(true)` on a tile also dims images inside it; to show "not available" without
+  hurting a third-party logo, keep the tile enabled and state it in words.
+- To wait for a real connection in UI scripts, poll the database row the app writes after
+  the check passes, not the accessibility tree (static text isn't in `audit`).

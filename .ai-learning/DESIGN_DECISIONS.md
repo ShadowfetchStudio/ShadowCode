@@ -423,3 +423,44 @@ priority; resume after the onboarding milestone):
   to it. Tools: get_account, list_channels, get_channel, list_posts, get_post, create_post,
   edit_post, delete_post, ideas, templates. Rate limits shared with the API key, 429 with
   Retry-After. Contract tests use a fake; live posting waits for the owner per run.
+
+## D32. Onboarding and the agent directory (M3, owner priority 2026-12-15)
+Owner: "for the app and for people who download it I want onboarding to be very simple.
+Connect grok bot to hermes, open claw and the other half dozen rank by popularity. Make sure
+that all open source options use their own logo and icons in the app." Spec:
+`output/shadowcode-plans/ONBOARDING_SPEC.md`.
+- **One directory, one source of truth.** `AgentDirectory` (ShadowCodeKit) lists every
+  agent once: "Your subscriptions" (Grok, Grok Bot) first, then open source ranked by
+  GitHub stars measured 2026-12-15 (OpenClaw 396k, Hermes 273k, OpenCode 233k, AutoGPT
+  189k, Pi 127k, OpenHands 96k, Open Interpreter 69k, goose 58k, nanobot 51k). Onboarding
+  and Agents both read it. Support is explicit per entry: Supported (an adapter that
+  passed live tests), Coming soon, or Not supported with a reason (AutoGPT: a
+  Docker-hosted web platform with no local agent interface). Nothing says Supported before
+  its live Qwen3 4B test (reply, approved edit, denied edit, cancel).
+- **Detection never runs anything.** `AgentLocator` only checks for executable files in
+  ShadowCode's runtimes, each agent's documented install folders, the usual user bins,
+  PATH and Homebrew. For supported kinds the adapter's own `detect` decides, so onboarding
+  and Add Agent can never disagree (they did once: PATH found `grok` that the adapter
+  didn't accept).
+- **Five steps, fewer when they don't apply.** Welcome → Choose → Local model → Connect →
+  First room. The model step appears only when a chosen agent thinks with a local model
+  and none is installed. *Deviation from the spec order* (connect before model): a
+  local-model agent can't answer its check without a model, so asking for the model first
+  avoids a guaranteed failure and a second pass. Skip Setup is on every step; Agents ›
+  Set Up Agents and the Agents menu reopen it. Connected only after a real reply
+  ("It replied in 47.0 s"); failures say one sentence and offer one fix (Sign in to Grok,
+  Check Again, Open Models). The Grok sign-in button runs Grok Build's own `grok login`
+  only on a click. The first room gets the connected agents and a starter prompt that
+  waits in the composer: nothing is sent until the person presses Send.
+- **Logos.** Every open-source entry shows its official logo, unmodified, from a pinned
+  commit with its SHA-256 (THIRD_PARTY_NOTICES), following each brand page (no
+  recolouring, no words beside the logo, no implied endorsement). Marks without their
+  own tile sit on a plain backing (white or grey, or the system fill the project's own
+  macOS icon definition names). AutoGPT (logo only under the Polyform Shield platform
+  licence), Grok and Grok Bot (no xAI licence) get neutral tiles. Unsupported tiles keep
+  full-strength logos; their state is a word ("Coming soon"), not dimming.
+- **Quit with a sheet open** (bug found here, existed before): SwiftUI's Quit item didn't
+  reach the app delegate while a sheet was up, and calling `NSApp.terminate` from a
+  main-actor Task deadlocked (AppKit's `_shouldTerminate` spins a nested run loop waiting
+  for `.terminateLater`, while the shutdown needs the main queue). The app now owns the
+  Quit command: `AppModel.quit()` closes any sheet, then terminates from a run-loop timer.

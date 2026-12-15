@@ -104,6 +104,11 @@ public final class AppModel {
     /// Sidebars and inspector hidden; the conversation fills the window.
     public var presentationMode = false
     public var showAddAgent = false
+    /// First-launch setup (and Settings › Agents › Set Up Agents…).
+    public var showOnboarding = false {
+        didSet { if showOnboarding && onboarding == nil { onboarding = OnboardingModel(app: self) } else if !showOnboarding { onboarding = nil } }
+    }
+    public private(set) var onboarding: OnboardingModel?
     public var roomEditor: RoomEditorRequest?
     public var editingAgent: AgentRecord?
     public var showCommandPalette = false
@@ -253,8 +258,27 @@ public final class AppModel {
             }
             // With no rooms yet, the welcome page shows the next setup step.
             ready = true
+            // First launch: the setup sheet, until it is finished or skipped once.
+            if agents.isEmpty, rooms.isEmpty, (try? await coordinator.setting(OnboardingModel.completedKey)) != "1",
+               ProcessInfo.processInfo.environment["SHADOWCODE_SKIP_ONBOARDING"] == nil {
+                showOnboarding = true
+            }
         } catch {
             startupFailure = error.localizedDescription
+        }
+    }
+
+    /// Quit from the menu or ⌘Q. Open sheets are closed first: with a sheet open, SwiftUI's
+    /// own Quit item never reached the app delegate (macOS 27), so ShadowCode didn't quit.
+    /// `terminate` is called from a run-loop timer, never from a main-queue task: AppKit then
+    /// waits in a nested run loop for the delegate's `.terminateLater` reply, and the shutdown
+    /// task that sends that reply needs the main queue to be free.
+    public func quit() {
+        let sheetOpen = showAddAgent || showOnboarding || roomEditor != nil || editingAgent != nil || showCommandPalette || bridge.showConnect
+        showAddAgent = false; showOnboarding = false; roomEditor = nil; editingAgent = nil; showCommandPalette = false
+        if bridge.showConnect { bridge.closeConnect() }
+        Timer.scheduledTimer(withTimeInterval: sheetOpen ? 0.35 : 0, repeats: false) { _ in
+            MainActor.assumeIsolated { NSApp.terminate(nil) }
         }
     }
 

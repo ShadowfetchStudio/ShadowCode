@@ -126,3 +126,12 @@
 32. Event latency is measured from T3 Code's `occurredAt` to ShadowCode; it assumes both
     clocks agree, true on one Mac, not across machines.
 
+
+33. RESOLVED (M3 onboarding): ⌘Q did nothing while any sheet was open (Add Agent, room
+    editor, onboarding). Cause and fix in D32. Verified by hand in the test app with the
+    Add Agent sheet and the onboarding sheet open; no automated test drives the menu yet.
+34. Onboarding's Grok sign-in runs `grok login` in the background and relies on Grok
+    Build opening the browser; not exercised live (the owner's account must not be used
+    by an agent). Covered by a test with a stand-in.
+35. GitHub star counts in the directory are a snapshot from 2026-12-15 shipped with the
+    app; they are not refreshed online (no network calls on launch).

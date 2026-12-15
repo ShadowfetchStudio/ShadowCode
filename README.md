@@ -133,10 +133,14 @@ copy in atomically. Signing uses your Apple Development identity
 
 **First launch.** The app is signed for development and not notarized, so macOS blocks
 the first open of a copy built elsewhere: open it once, then go to **System Settings ›
-Privacy & Security** and choose **Open Anyway** next to ShadowCode. The welcome steps then
-offer a local model (size and license shown before anything downloads), find agents
-installed on your Mac (Hermes, Grok Build and OpenClaw connect; Muse Code and DotBot are
-listed with their status), and open a project folder. You can also open a project folder or a
+Privacy & Security** and choose **Open Anyway** next to ShadowCode. A short setup then
+lists agents: your subscriptions (Grok, Grok Bot) first, then open-source agents ranked by
+GitHub stars, each with its own logo and an honest status (Hermes, OpenClaw and Grok
+connect today; the others say Coming soon or why they aren't supported). It finds the ones
+already on your Mac without running them, offers one recommended local model if an agent
+needs it (size and license shown before anything downloads), marks each agent Connected
+only after it really answers, and opens a first room with a starter prompt that waits for
+you to press Send. Skip works on every step; **Agents › Set Up Agents** brings it back. You can also open a project folder or a
 known `.gguf` model file with ShadowCode from the Finder.
 
 Your data is in `~/Library/Application Support/ShadowCode/`; agent keys for the local

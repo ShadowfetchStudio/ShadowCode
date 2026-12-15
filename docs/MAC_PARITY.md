@@ -11,7 +11,7 @@ not done (with the reason). Evidence paths are under
 |---|---|---|---|---|---|---|
 | 1 | Native Mac window (3 panes, menus, shortcuts, Settings) | improve | Tauri/WebKit window replaced by SwiftUI/AppKit; fixes oversized windows and theme bugs | `RootView`, `ShadowCodeCommands`, `SettingsView` | done | UI runs light/dark, `shots/` |
 | 2 | Light/dark, Increase Contrast, Reduce Motion, VoiceOver labels | improve | system appearance only; no forced theme on first run | all views | done (contrast/motion code paths not screenshot) | dark run; `ax_driver audit` 0 unnamed of 16 |
-| 3 | First-run onboarding | improve | Welcome steps: model, agent, project | `WelcomeView` | done | `shots/light-01`, `light-16` |
+| 3 | First-run onboarding | improve | Welcome steps: model, agent, project; replaced in M3 by the setup in row 81 | `WelcomeView` (empty state), `OnboardingView` | done | `shots/light-01`, `light-16` |
 | 4 | Rooms (multi-agent conversations per project) | new | directive core | sidebar, `RoomView` | done (one agent verified live) | UI runs, CoordinatorTests |
 | 5 | Add Agent wizard (choose, find, check, model, finish after a real reply) | new | directive §5 | `AddAgentWizard` | done | `shots/light-06..15`, `light-44..47` |
 | 6 | Hermes Agent over ACP | new | first real agent | `HermesAdapter`, `ACPSession` | done | live with Qwen3 4B and Muse Glimmer 30B |
@@ -118,6 +118,19 @@ Rows 70-76: new 7; done 6, design only 1.
 | 74 | Event subscription: three SSE streams with cursors, reconnect with capped jittered backoff, expiry on revoke, polling fallback | new | `MCPClient`, `ShadowBridge` | done | dropped stream resumes from cursor; revoked → expired without a retry storm; legacy server polled; live latency 3.5-5.7 ms received (first 164 ms) |
 | 75 | Mission Control: link status, threads by shared project and phase (word + symbol), filter, needs-input list, model assignments, recent events, thread view with runs, items and completion evidence; sidebar item only while connected | new | `MissionControlView`, `BridgeModel` | done | BridgeModelTests; `matrix-m2/mission-*`, `thread-*` (sheet at 760 wide); AX 0 unnamed |
 | 76 | Supervised delegation through T3 Code (launch, message, cancel, results, worktrees) | new | `Delegation.swift` (types only) | design only (stage 2, needs the owner's go-ahead) | DelegationDesignTests (state machine, evidence needs an independent review, policy refusals) |
+
+## Milestone 3: real work and onboarding (2026-12-15, in progress)
+Evidence: `logs/live-grok-tools-*.log`, `shots/matrix-onb/` (light and dark; choose step at
+760×560, 1200×760, 1440×900; connect and first room at 1200×760), `logs/swift-test-onb-*.log`.
+Rows 77-81: new 4, improve 1.
+
+| # | Feature | Decision | Where | Status | How verified |
+|---|---|---|---|---|---|
+| 77 | Grok Build for real work: edit diffs from its rawInput, fetch/search shown on the card, denial ends as "stopped after you denied", usage from `_meta` | improve | `ACPSession`, `RawInputPreview` | done | ACPSessionTests (2 new); live `LiveGrokToolsTests` 2 of 3 runs passed (run 1 found the missing diff, fixed) |
+| 78 | Agent directory: subscriptions first, open source ranked by GitHub stars (2026-12-15), honest Supported / Coming soon / Not supported | new | `AgentDirectory`, Agents › directory, onboarding | done | AgentDirectoryTests (4); `matrix-onb/choose-*` |
+| 79 | Official logos for every open-source agent, unmodified, pinned with SHA-256, licences and brand terms | new | `DirectoryLogo`, `Resources/AgentArt`, THIRD_PARTY_NOTICES | done | files hashed against the pinned commits; `matrix-onb/choose-*` light/dark |
+| 80 | Detection of installed agents without running them | new | `AgentLocator`, adapters' `detect` | done | AgentDirectoryTests (temp HOME, runtimes searched first); onboarding test |
+| 81 | First-launch setup: welcome, choose, local model (only if needed), connect after a real reply, first room with a starter prompt; Skip everywhere; reopen from Agents | new | `OnboardingModel`, `OnboardingView` | done (Grok sign-in not run live by design) | OnboardingTests (3, fake ACP agent); live: Hermes + Qwen3 4B connected through onboarding, room created with the draft and no message sent (`matrix-onb/connect-light`, `first-room-*`) |
 
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"

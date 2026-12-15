@@ -1,0 +1,282 @@
+import AppKit
+import Foundation
+import Observation
+import ShadowCodeKit
+
+/// First-launch setup (ONBOARDING_SPEC, owner 2026-12-15): Welcome, Choose your agents,
+/// Local model, Connect, Your first room. One screen per step, no Terminal, Skip everywhere.
+///
+/// The spec lists "set up each choice" before "local model"; here the model comes first
+/// because agents that think with the local model can only answer the connection check once
+/// a model exists, and an agent is shown as Connected only after a real reply (D32). The
+/// model step is left out when no chosen agent needs it or a model is already installed.
+@MainActor @Observable
+public final class OnboardingModel {
+    public enum Step: Int, CaseIterable, Sendable {
+        case welcome, choose, model, connect, room
+        public var title: String {
+            switch self {
+            case .welcome: "Welcome"
+            case .choose: "Choose Your Agents"
+            case .model: "Local Model"
+            case .connect: "Connect"
+            case .room: "Your First Room"
+            }
+        }
+    }
+
+    public enum SetupState: Equatable, Sendable {
+        case waiting
+        case checking(String)
+        case connected(agentID: String, detail: String)
+        case notInstalled([String])
+        case needsModel
+        case needsSignIn(String)
+        case failed(String)
+
+        public var isConnected: Bool { if case .connected = self { true } else { false } }
+        public var isFinished: Bool {
+            switch self {
+            case .waiting, .checking: false
+            default: true
+            }
+        }
+    }
+
+    let app: AppModel
+    public var step: Step = .welcome
+    /// Where each entry was found on this Mac (no program is run to find it).
+    public private(set) var installed: [String: URL] = [:]
+    public var selection: Set<String> = []
+    public private(set) var states: [String: SetupState] = [:]
+    public private(set) var located = false
+    public var roomWorkspaceID: String?
+    public var starterPrompt = "Say hello, and tell me in one sentence how you can help with this project."
+    public private(set) var working = false
+    public var failure: String?
+    /// Replaced in tests: starts Grok Build's own sign-in (it opens the browser itself).
+    var startSignIn: (URL) throws -> Void = { grok in
+        let process = Process()
+        process.executableURL = grok
+        process.arguments = ["login"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+    }
+
+    public init(app: AppModel) { self.app = app }
+
+    // MARK: Step 2: choose
+
+    /// Finds installed agents and preselects Hermes and OpenClaw when they're installed (and
+    /// any supported agent that is already connected).
+    public func locate() async {
+        let locator = AgentLocator(home: app.coordinator.home, runtimes: app.coordinator.paths.runtimes)
+        var found = locator.locateAll()
+        // Supported agents: their adapter decides (it knows extra places, such as OpenClaw set
+        // up from an archive, and checks versions), so the tile and the connect step agree.
+        for entry in AgentDirectory.entries {
+            guard let kind = entry.support.kind else { continue }
+            let detection = await app.coordinator.detect(kind)
+            found[entry.id] = detection.state == .ready ? detection.executable : nil
+        }
+        installed = found
+        if !located {
+            for entry in AgentDirectory.entries where entry.support.kind != nil {
+                if (AgentDirectory.preselected.contains(entry.id) && found[entry.id] != nil) || connectedAgent(entry) != nil {
+                    selection.insert(entry.id)
+                }
+            }
+        }
+        located = true
+    }
+
+    public func connectedAgent(_ entry: DirectoryEntry) -> AgentRecord? {
+        guard let kind = entry.support.kind else { return nil }
+        return app.agents.first { $0.kind == kind && !$0.isRemoved && $0.state == .connected }
+    }
+
+    public func isSelectable(_ entry: DirectoryEntry) -> Bool { entry.support.kind != nil }
+
+    public func toggle(_ entry: DirectoryEntry) {
+        guard isSelectable(entry) else { return }
+        if selection.contains(entry.id) { selection.remove(entry.id) } else { selection.insert(entry.id) }
+    }
+
+    /// Chosen entries in display order: subscriptions first, then by rank.
+    public var chosen: [DirectoryEntry] {
+        (AgentDirectory.subscriptions + AgentDirectory.openSource).filter { selection.contains($0.id) && isSelectable($0) }
+    }
+
+    func needsLocalModel(_ entry: DirectoryEntry) -> Bool {
+        guard let kind = entry.support.kind else { return false }
+        return app.coordinator.adapter(kind).capabilities.contains(.localModel)
+    }
+
+    public var modelStepNeeded: Bool { chosen.contains(where: needsLocalModel) && app.installedModels.isEmpty }
+
+    public var recommendedModel: CatalogModel? { ModelCatalog.recommended() }
+
+    // MARK: Navigation
+
+    public func next() {
+        switch step {
+        case .welcome: step = .choose
+        case .choose:
+            step = modelStepNeeded ? .model : .connect
+            if step == .connect { connectAll() }
+        case .model:
+            step = .connect
+            connectAll()
+        case .connect: step = .room
+        case .room: break
+        }
+    }
+
+    public func back() {
+        switch step {
+        case .welcome: break
+        case .choose: step = .welcome
+        case .model: step = .choose
+        case .connect: step = modelStepNeeded ? .model : .choose
+        case .room: step = .connect
+        }
+    }
+
+    public var canContinue: Bool {
+        switch step {
+        case .welcome, .choose, .model: true
+        case .connect: chosen.allSatisfy { (states[$0.id] ?? .waiting).isFinished }
+        case .room: true
+        }
+    }
+
+    public var connectedAgentIDs: [String] {
+        chosen.compactMap { entry in
+            if case .connected(let id, _) = states[entry.id] { return id }
+            return nil
+        }
+    }
+
+    // MARK: Step 4: connect (a real reply for every agent)
+
+    private var connecting: Task<Void, Never>?
+
+    public func connectAll() {
+        connecting?.cancel()
+        connecting = Task { [weak self] in
+            guard let self else { return }
+            for entry in self.chosen {
+                if Task.isCancelled { return }
+                if self.states[entry.id]?.isConnected == true { continue }
+                await self.connect(entry)
+            }
+        }
+    }
+
+    public func retry(_ entry: DirectoryEntry) {
+        Task { await connect(entry) }
+    }
+
+    public func connect(_ entry: DirectoryEntry) async {
+        guard let kind = entry.support.kind else { return }
+        if let existing = connectedAgent(entry) {
+            states[entry.id] = .connected(agentID: existing.id, detail: "Already connected as \(existing.name).")
+            return
+        }
+        states[entry.id] = .checking("Looking for \(entry.name)…")
+        let detection = await app.coordinator.detect(kind)
+        guard detection.state == .ready, let executable = detection.executable else {
+            switch detection.state {
+            case .unsupported(let reason): states[entry.id] = .failed(reason)
+            default: states[entry.id] = .notInstalled(detection.installSteps)
+            }
+            return
+        }
+        var modelID: String?
+        if needsLocalModel(entry) {
+            guard let model = app.selectedModelID ?? app.installedModels.first?.id else {
+                states[entry.id] = .needsModel
+                return
+            }
+            modelID = model
+        }
+        states[entry.id] = .checking("Asking \(entry.name) for a reply…")
+        let agentID = newID()
+        let check = await app.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+        guard check.outcome == .passed else {
+            if kind == .grok, Self.looksSignedOut(check.summary) {
+                states[entry.id] = .needsSignIn(check.summary)
+            } else {
+                states[entry.id] = .failed(check.summary)
+            }
+            return
+        }
+        do {
+            let record = try await app.coordinator.connect(kind: kind, name: entry.name, executable: executable, modelID: modelID,
+                                                           agentID: agentID, check: check)
+            try await app.reloadAgents()
+            let seconds = Double(check.duration.components.seconds) + Double(check.duration.components.attoseconds) / 1e18
+            states[entry.id] = .connected(agentID: record.id, detail: "It replied in \(seconds.formatted(.number.precision(.fractionLength(1)))) s.")
+        } catch {
+            states[entry.id] = .failed(error.localizedDescription)
+        }
+    }
+
+    static func looksSignedOut(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return ["auth", "sign in", "signed in", "log in", "login", "logged in", "credential", "unauthorized"].contains { lower.contains($0) }
+    }
+
+    /// Grok: starts Grok Build's own sign-in (`grok login`, which opens the browser). The person
+    /// signs in there; ShadowCode never sees the credentials. Check Again re-runs the reply check.
+    public func signIn(_ entry: DirectoryEntry) {
+        guard let executable = installed[entry.id] else { return }
+        do {
+            try startSignIn(executable)
+            states[entry.id] = .needsSignIn("Finish signing in in your browser, then choose Check Again.")
+        } catch {
+            states[entry.id] = .failed("Grok's sign-in didn't start: \(error.localizedDescription)")
+        }
+    }
+
+    // MARK: Step 5: first room
+
+    /// Creates the room with every connected agent, leaves the starter prompt in its composer
+    /// (not sent: the person sends it), and closes onboarding.
+    public func createRoom(folder: URL? = nil) async {
+        working = true
+        defer { working = false }
+        do {
+            var workspaceID = roomWorkspaceID ?? app.workspaces.first?.id
+            if let folder {
+                let workspace = try await app.addWorkspace(folder: folder)
+                workspaceID = workspace.id
+            }
+            guard let workspaceID else {
+                failure = "Choose the project folder your agents will work in."
+                return
+            }
+            app.workspaces = try await app.coordinator.workspaces()
+            let room = try await app.coordinator.createRoom(workspaceID: workspaceID, title: "First Room", agentIDs: connectedAgentIDs)
+            if !starterPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                try await app.coordinator.saveDraft(Draft(roomID: room.id, body: starterPrompt))
+            }
+            app.rooms = try await app.coordinator.rooms()
+            app.selection = .room(room.id)
+            await finish()
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    public static let completedKey = "onboarding.completed"
+
+    /// Marks onboarding done (also on Skip). Settings › Agents reopens it.
+    public func finish() async {
+        connecting?.cancel()
+        try? await app.coordinator.setSetting(Self.completedKey, "1")
+        app.showOnboarding = false
+    }
+}

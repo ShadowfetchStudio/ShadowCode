@@ -74,6 +74,14 @@ public enum ModelCatalog {
     public static let all: [CatalogModel] = [qwen3_4b, museGlimmer30B]
 
     public static func entry(_ id: String) -> CatalogModel? { all.first { $0.id == id } }
+
+    /// The model onboarding recommends: the largest downloadable model that runs well within
+    /// this Mac's memory budget, else the smallest downloadable one (shown with its fit).
+    public static func recommended(budget: Int64 = MemoryBudget.defaultBudget()) -> CatalogModel? {
+        let downloadable = all.filter(\.downloadable)
+        return downloadable.filter { MemoryBudget.fit($0, budget: budget) == .fits }.max { $0.sizeBytes < $1.sizeBytes }
+            ?? downloadable.min { $0.sizeBytes < $1.sizeBytes }
+    }
 }
 
 /// Unified memory on this Mac and how much of it local models may use.

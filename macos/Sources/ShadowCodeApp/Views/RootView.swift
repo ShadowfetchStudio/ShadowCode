@@ -67,6 +67,7 @@ public struct RootView: View {
             model.windowHeight = size.height
         }
         .sheet(isPresented: $model.showAddAgent) { AddAgentWizard() }
+        .sheet(isPresented: $model.showOnboarding) { if let onboarding = model.onboarding { OnboardingView(onboarding: onboarding) } }
         .sheet(item: $model.roomEditor) { request in RoomEditorSheet(request: request) }
         .sheet(item: $model.editingAgent) { agent in AgentProfileSheet(agent: agent) }
         .sheet(isPresented: $model.showCommandPalette) { CommandPalette() }

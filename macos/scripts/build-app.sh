@@ -42,10 +42,10 @@ cp "$BIN/shadowcode-watchdog" "$APP/Contents/Helpers/shadowcode-watchdog"
 cp "$LLAMA" "$APP/Contents/Helpers/llama-server"
 cp "$ART/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 cp "$PACKAGE/Resources/Help.html" "$APP/Contents/Resources/Help.html"
-# Official Hermes and OpenClaw icons (MIT), unmodified, with their licenses.
+# Official open-source agent icons, unmodified, with their licenses (THIRD_PARTY_NOTICES.md).
 mkdir -p "$APP/Contents/Resources/AgentArt"
 cp "$PACKAGE"/Resources/AgentArt/*.svg "$APP/Contents/Resources/AgentArt/"
-cp "$PACKAGE/Resources/AgentArt/Hermes-Agent-LICENSE.txt" "$PACKAGE/Resources/AgentArt/OpenClaw-LICENSE.txt" "$APP/Contents/Resources/Licenses/"
+cp "$PACKAGE"/Resources/AgentArt/*-LICENSE.txt "$APP/Contents/Resources/Licenses/"
 cp "$PACKAGE/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
 cp "$PACKAGE/../LICENSE" "$APP/Contents/Resources/Licenses/ShadowCode-LICENSE.txt"
 cp "$(dirname "$LLAMA")/../../LICENSE" "$APP/Contents/Resources/Licenses/llama.cpp-LICENSE.txt"

@@ -13,3 +13,14 @@ Rules for ShadowCode:
 - Prefer the SVG masters for rendering at 24/32/40/72pt; PNGs are fallbacks. Avatar is identity only: connection status stays outside the image (UI kit spec 01, 09).
 - The user may still replace any avatar with their own picture (private normalized copy).
 - Muse, Dot, Grok and the ShadowCode mark keep the UI kit's original concept art until official or owner-approved art is provided.
+
+## Agent directory logos (2026-12-15)
+
+The owner asked that every open-source agent show its own logo and icons (ONBOARDING_SPEC).
+Files, pinned sources, SHA-256 checksums, licences and brand terms: `macos/THIRD_PARTY_NOTICES.md`.
+All files were checked before use: plain SVG (no scripts, no external references), used
+unmodified. Renderings: OpenCode uses its brand kit's square logos (dark logo on light square in
+light mode, the reverse in dark mode); Pi its logo on the system fill its macOS icon.json names;
+OpenHands its app icon as is; Open Interpreter, goose and nanobot their marks on a plain backing
+(goose's black mark needs a white one in dark mode). AutoGPT (logo only under the Polyform
+Shield platform licence), Grok and Grok Bot (no xAI licence) get neutral tiles.

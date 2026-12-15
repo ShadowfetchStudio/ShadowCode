@@ -68,12 +68,20 @@ public struct ShadowCodeCommands: Commands {
     public init(model: AppModel) { self.model = model }
 
     public var body: some Commands {
+        // SwiftUI's own Quit item does nothing while a sheet is open (seen on macOS 27 with the
+        // setup and Add Agent sheets: applicationShouldTerminate is never asked). This one
+        // closes sheets and asks AppKit, so ⌘Q always reaches the quit path (see `AppModel.quit`).
+        CommandGroup(replacing: .appTermination) {
+            Button("Quit \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "ShadowCode")") { model.quit() }
+                .keyboardShortcut("q", modifiers: .command)
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Conversation…") { model.roomEditor = .create(workspaceID: model.currentWorkspace?.id) }
                 .keyboardShortcut("n", modifiers: .command)
             Button("Open Project Folder…") { model.chooseProjectFolder() }.keyboardShortcut("o", modifiers: .command)
             Divider()
             Button("Add Agent…") { model.showAddAgent = true }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Button("Set Up Agents…") { model.showOnboarding = true }
             Button(model.bridge.isConnected ? "T3 Code Connection…" : "Connect T3 Code…") { model.bridge.openConnect() }
         }
         CommandGroup(after: .textEditing) {

@@ -261,3 +261,23 @@ Live (isolated data; models named per run):
   bde40917687a53a5378528e47c3fb697cf4b02ecc08e02b0ed9f5ff930d7c8ea, CDHash
   973a3f87f1e36277c0c3f2da2bb74da1774b5dd4, team MJ53Q33F9P; `codesign --verify --deep
   --strict` passes.
+
+## Milestone 3 (2026-12-15, in progress)
+### Grok Build verified (809a3dc)
+- `LiveGrokToolsTests` (opt-in, the owner's Grok login, grok-4.7): run 1 failed (edit card
+  had no diff: Grok sends only rawInput), fixed; runs 2 and 3 passed (29-32 s each:
+  research, approved edit, denied edit with the file unchanged, cancel then "still here").
+- ACPSessionTests + CoordinatorTests + OpenClaw suites: 45 tests in 9 suites passed.
+
+### Onboarding and agent directory (stage 1)
+- `swift test` twice: ShadowCodeKitTests 160 tests in 38 suites passed (13.9 s);
+  ShadowCodeAppTests 37 tests in 13 suites passed (1.0 s). New: AgentDirectoryTests (4),
+  OnboardingTests (3). Logs `swift-test-onb-1.log`, `swift-test-onb-2.log`.
+- UI matrix (`ui/matrix-onb.sh`, test app, temp HOME with the real Hermes, Qwen3 4B
+  Instruct 2507 Q4_K_M through the gateway), light and dark: welcome and choose at
+  760×560, 1200×760, 1440×900; a real Hermes connection through onboarding ("It replied in
+  47.0 s" cold, 18.4 s in the second run's dark pass); room step; "Open First Room"
+  created the room with Hermes and the starter prompt as a draft, 0 messages sent,
+  `onboarding.completed=1`. AX audit 0 unnamed on every audited screen (the project
+  picker was unnamed in run 1; fixed). Agents directory light/dark at 1200×760 and
+  760×560. Quit with the onboarding sheet open exits (no process left).
