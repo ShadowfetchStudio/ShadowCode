@@ -57,12 +57,21 @@ public struct AgentRecord: Sendable, Codable, Identifiable, Equatable {
     public var lastCheckAt: Date?
     public var lastCheckSummary: String
     public var createdAt: Date
+    /// Set when the user removed the agent. The record stays as a tombstone so the room
+    /// history it wrote keeps its name and picture; it is never listed as an agent again.
+    public var removedAt: Date?
+    /// A private, normalized copy of a custom picture, relative to the agent's folder.
+    public var avatarRef: String?
 
     public init(id: String = newID(), kind: AgentKind, name: String, executablePath: String, modelID: String?,
-                state: AgentConnectionState, lastCheckAt: Date?, lastCheckSummary: String, createdAt: Date = .now) {
+                state: AgentConnectionState, lastCheckAt: Date?, lastCheckSummary: String, createdAt: Date = .now,
+                removedAt: Date? = nil, avatarRef: String? = nil) {
         self.id = id; self.kind = kind; self.name = name; self.executablePath = executablePath; self.modelID = modelID
         self.state = state; self.lastCheckAt = lastCheckAt; self.lastCheckSummary = lastCheckSummary; self.createdAt = createdAt
+        self.removedAt = removedAt; self.avatarRef = avatarRef
     }
+
+    public var isRemoved: Bool { removedAt != nil }
 }
 
 // MARK: - Workspaces and rooms

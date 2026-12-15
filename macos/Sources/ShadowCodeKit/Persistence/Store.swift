@@ -62,6 +62,11 @@ public actor Store {
             installed_at REAL NOT NULL);
         CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """,
+        // 2: removed agents stay as tombstones so history keeps their name and picture
+        """
+        ALTER TABLE agents ADD COLUMN removed_at REAL;
+        ALTER TABLE agents ADD COLUMN avatar_ref TEXT;
+        """,
     ]
 
     public init(url: URL) throws {
@@ -141,26 +146,40 @@ public actor Store {
                            executablePath: row.string("executable_path") ?? "", modelID: row.string("model_id"),
                            state: AgentConnectionState(rawValue: row.string("state") ?? "") ?? .disconnected,
                            lastCheckAt: row.date("last_check_at"), lastCheckSummary: row.string("last_check_summary") ?? "",
-                           createdAt: row.date("created_at") ?? .now)
+                           createdAt: row.date("created_at") ?? .now, removedAt: row.date("removed_at"),
+                           avatarRef: row.string("avatar_ref"))
     }
 
+    /// Agents the user has (not removed ones).
     public func agents() throws -> [AgentRecord] {
+        try db.query("SELECT * FROM agents WHERE removed_at IS NULL ORDER BY created_at").compactMap(Self.agent)
+    }
+
+    /// Every agent that ever wrote in a room, removed ones included, for showing history.
+    public func agentDirectory() throws -> [AgentRecord] {
         try db.query("SELECT * FROM agents ORDER BY created_at").compactMap(Self.agent)
     }
 
     public func save(_ agent: AgentRecord) throws {
         try db.run("""
-            INSERT INTO agents(id, kind, name, executable_path, model_id, state, last_check_at, last_check_summary, created_at)
-            VALUES(?,?,?,?,?,?,?,?,?)
+            INSERT INTO agents(id, kind, name, executable_path, model_id, state, last_check_at, last_check_summary, created_at,
+              avatar_ref)
+            VALUES(?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET name = excluded.name, executable_path = excluded.executable_path,
               model_id = excluded.model_id, state = excluded.state, last_check_at = excluded.last_check_at,
-              last_check_summary = excluded.last_check_summary
+              last_check_summary = excluded.last_check_summary, avatar_ref = excluded.avatar_ref
             """, [agent.id, agent.kind.rawValue, agent.name, agent.executablePath, agent.modelID, agent.state.rawValue,
-                  agent.lastCheckAt, agent.lastCheckSummary, agent.createdAt])
+                  agent.lastCheckAt, agent.lastCheckSummary, agent.createdAt, agent.avatarRef])
     }
 
-    public func deleteAgent(_ id: String) throws {
-        try db.run("DELETE FROM agents WHERE id = ?", [id])
+    /// Removes an agent from every room and marks it removed. Its record stays as a
+    /// tombstone (name, kind, picture, date), so messages it wrote keep their sender;
+    /// stored messages are never rewritten.
+    public func removeAgent(_ id: String) throws {
+        try db.transaction {
+            try db.run("DELETE FROM room_agents WHERE agent_id = ?", [id])
+            try db.run("UPDATE agents SET removed_at = ?, state = 'disconnected' WHERE id = ? AND removed_at IS NULL", [Date.now, id])
+        }
     }
 
     // MARK: Rooms

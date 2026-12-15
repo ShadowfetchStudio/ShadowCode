@@ -220,20 +220,52 @@ struct ArtifactsSection: View {
     let room: Room
 
     var body: some View {
-        let changes = model.approvals.filter { $0.roomID == room.id && $0.state == .approved }.flatMap(\.diffs)
+        // One row per file (the newest change first); each row keeps every approved change.
+        let files = ChangedFiles.summarize(model.approvals.filter { $0.roomID == room.id })
         InspectorSection("Changed files", systemImage: "doc.on.doc") {
-            if changes.isEmpty {
+            if files.isEmpty {
                 Text("Files agents change with your approval appear here.").foregroundStyle(.secondary).font(.callout)
             }
-            ForEach(Array(changes.enumerated()), id: \.offset) { _, diff in
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: diff.path)])
-                } label: {
-                    Label(URL(fileURLWithPath: diff.path).lastPathComponent, systemImage: "doc")
+            ForEach(files) { file in ChangedFileRow(file: file) }
+        }
+    }
+}
+
+struct ChangedFileRow: View {
+    @Environment(AppModel.self) private var model
+    let file: ChangedFile
+    @State private var expanded = false
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(file.changes) { change in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(change.created ? "Created" : "Changed") by \(model.agent(change.agentID)?.name ?? "an agent"), \(change.at.formatted(date: .abbreviated, time: .shortened))")
+                            .font(.caption)
+                        if let task = model.roomTasks.first(where: { $0.id == change.taskID }) ?? model.allTasks.first(where: { $0.id == change.taskID }) {
+                            Text(task.objective).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .buttonStyle(.link)
-                .help("Show \(diff.path) in Finder")
+                Button("Show in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: file.path)])
+                }
+                .controlSize(.small)
             }
+            .padding(.top, 2)
+        } label: {
+            HStack(spacing: 6) {
+                Label(file.name, systemImage: file.latest.created ? "doc.badge.plus" : "doc")
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                if file.changes.count > 1 {
+                    Text("\(file.changes.count) changes").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .help(file.path)
+            .accessibilityElement(children: .combine)
         }
     }
 }

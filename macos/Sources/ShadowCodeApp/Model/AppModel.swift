@@ -37,7 +37,10 @@ public final class AppModel {
     public let coordinator: Coordinator
     public var workspaces: [Workspace] = []
     public var rooms: [Room] = []
+    /// Agents the user has now.
     public var agents: [AgentRecord] = []
+    /// Current and removed agents by ID, so history keeps each sender's name and picture.
+    public var agentDirectory: [String: AgentRecord] = [:]
     public var selection: SidebarItem? {
         didSet { if case .room(let id) = selection { Task { await loadRoom(id) } } }
     }
@@ -80,9 +83,15 @@ public final class AppModel {
         return workspaces.first { $0.id == room.workspaceID }
     }
 
-    public func agent(_ id: String) -> AgentRecord? { agents.first { $0.id == id } }
+    /// Any agent that ever appeared, removed ones included (check `isRemoved`).
+    public func agent(_ id: String) -> AgentRecord? { agentDirectory[id] }
 
-    public func roomAgents(_ room: Room) -> [AgentRecord] { room.agentIDs.compactMap(agent) }
+    public func roomAgents(_ room: Room) -> [AgentRecord] { room.agentIDs.compactMap(agent).filter { !$0.isRemoved } }
+
+    func reloadAgents() async throws {
+        agents = try await coordinator.agents()
+        agentDirectory = Dictionary(uniqueKeysWithValues: try await coordinator.agentDirectory().map { ($0.id, $0) })
+    }
 
     public var activeTaskInRoom: Bool { roomTasks.contains { $0.state.isActive || $0.state == .queued } }
 
@@ -122,7 +131,7 @@ public final class AppModel {
         do {
             workspaces = try await coordinator.workspaces()
             rooms = try await coordinator.rooms()
-            agents = try await coordinator.agents()
+            try await reloadAgents()
             installedModels = try await coordinator.installedModels()
             selectedModelID = try await coordinator.selectedModelID()
             allTasks = try await coordinator.tasks()
@@ -156,7 +165,7 @@ public final class AppModel {
         case .workspacesChanged: workspaces = (try? await coordinator.workspaces()) ?? workspaces
         case .roomsChanged: rooms = (try? await coordinator.rooms()) ?? rooms
         case .agentsChanged:
-            agents = (try? await coordinator.agents()) ?? agents
+            try? await reloadAgents()
             rooms = (try? await coordinator.rooms()) ?? rooms
         case .messagesChanged(let roomID), .tasksChanged(let roomID):
             allTasks = (try? await coordinator.tasks()) ?? allTasks

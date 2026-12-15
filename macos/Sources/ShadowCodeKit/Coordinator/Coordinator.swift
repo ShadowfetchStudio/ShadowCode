@@ -188,6 +188,8 @@ public actor Coordinator {
     // MARK: Agents
 
     public func agents() async throws -> [AgentRecord] { try await store.agents() }
+    /// Current and removed agents, for showing who wrote what in history.
+    public func agentDirectory() async throws -> [AgentRecord] { try await store.agentDirectory() }
 
     public nonisolated func adapter(_ kind: AgentKind) -> any AgentAdapter { adapters[kind] ?? UnsupportedAdapter(kind: kind) }
 
@@ -264,7 +266,7 @@ public actor Coordinator {
 
     public func removeAgent(_ id: String) async throws {
         for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
-        try await store.deleteAgent(id)
+        try await store.removeAgent(id)
         try? await gateway.revoke(agentID: id)
         emit(.agentsChanged)
         emit(.roomsChanged)

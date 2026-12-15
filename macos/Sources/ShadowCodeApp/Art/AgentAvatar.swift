@@ -11,23 +11,43 @@ import SwiftUI
 public struct AgentAvatar: View {
     let kind: AgentKind
     let size: CGFloat
+    var customRef: String?
+    var label: String
     @Environment(\.colorSchemeContrast) private var contrast
 
     public init(_ kind: AgentKind, size: CGFloat = 28) {
         self.kind = kind
         self.size = size
+        self.label = kind.displayName
+    }
+
+    /// An agent's own picture if the user chose one, else its runtime's art. Removed agents
+    /// keep theirs (the private copy is not deleted with the agent).
+    public init(_ agent: AgentRecord, size: CGFloat = 28) {
+        self.kind = agent.kind
+        self.size = size
+        self.customRef = agent.avatarRef
+        self.label = agent.name
     }
 
     @Environment(\.colorScheme) private var scheme
 
     public var body: some View {
-        if let official = OfficialAgentArt.image(kind, dark: scheme == .dark) {
-            OfficialAvatar(kind: kind, image: official, size: size)
-                .accessibilityElement()
-                .accessibilityLabel(kind.displayName)
-        } else {
-            conceptBadge
+        Group {
+            if let customRef, let image = CustomAvatars.image(customRef) {
+                Image(nsImage: image).resizable().interpolation(.high)
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: max(0.5, size / 96)))
+            } else if let official = OfficialAgentArt.image(kind, dark: scheme == .dark) {
+                OfficialAvatar(kind: kind, image: official, size: size)
+            } else {
+                conceptBadge
+            }
         }
+        .accessibilityElement()
+        .accessibilityLabel(label)
     }
 
     private var conceptBadge: some View {
@@ -41,8 +61,41 @@ public struct AgentAvatar: View {
         }
         .frame(width: size, height: size)
         .overlay(shape.strokeBorder(.white.opacity(contrast == .increased ? 0.6 : 0.18), lineWidth: max(0.5, size / 64)))
-        .accessibilityElement()
-        .accessibilityLabel(kind.displayName)
+    }
+}
+
+/// Custom agent pictures: private normalized copies in the data folder (see
+/// `Coordinator.setAvatar`). `root` is set once at launch.
+public enum CustomAvatars {
+    @MainActor public static var root: URL?
+    @MainActor private static var cache: [String: NSImage] = [:]
+
+    @MainActor public static func image(_ ref: String) -> NSImage? {
+        if let cached = cache[ref] { return cached }
+        guard let root, !ref.contains(".."), let image = NSImage(contentsOf: root.appendingPathComponent(ref)) else { return nil }
+        cache[ref] = image
+        return image
+    }
+}
+
+/// Who wrote a message, as history shows it. Removed agents keep the name and picture they
+/// had (their tombstone); an ID with no record at all (from before tombstones) falls back.
+public struct SenderLabel: Equatable {
+    public var name: String
+    public var agent: AgentRecord?
+    public var removed: Bool
+
+    public init(_ party: Party, directory: [String: AgentRecord]) {
+        switch party {
+        case .user: name = "You"; agent = nil; removed = false
+        case .agent(let id):
+            if let record = directory[id] {
+                name = record.name; agent = record; removed = record.isRemoved
+            } else {
+                name = "Removed agent"; agent = nil; removed = true
+            }
+        case .system, .room: name = "ShadowCode"; agent = nil; removed = false
+        }
     }
 }
 

@@ -145,3 +145,19 @@ import ShadowCodeKit
         }
     }
 }
+
+@Suite struct SenderLabelTests {
+    @Test func removedAgentsKeepTheirNameAndPicture() {
+        var hermes = AgentRecord(id: "h", kind: .hermes, name: "Hermes Research", executablePath: "/x", modelID: nil,
+                                 state: .disconnected, lastCheckAt: nil, lastCheckSummary: "", avatarRef: "Avatars/h.png")
+        hermes.removedAt = .now
+        let label = SenderLabel(.agent("h"), directory: ["h": hermes])
+        #expect(label.name == "Hermes Research")
+        #expect(label.agent?.avatarRef == "Avatars/h.png")
+        #expect(label.removed)
+        // Only an ID with no record at all (deleted before tombstones existed) falls back.
+        #expect(SenderLabel(.agent("gone"), directory: [:]).name == "Removed agent")
+        #expect(SenderLabel(.user, directory: [:]).name == "You")
+        #expect(SenderLabel(.system, directory: [:]).name == "ShadowCode")
+    }
+}

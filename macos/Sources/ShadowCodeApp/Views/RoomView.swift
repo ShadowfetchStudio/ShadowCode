@@ -113,19 +113,13 @@ struct MessageRow: View {
     let message: Message
     let liveBody: String?
 
-    var author: (name: String, kind: AgentKind?) {
-        switch message.sender {
-        case .user: ("You", nil)
-        case .agent(let id): (model.agent(id)?.name ?? "Removed agent", model.agent(id)?.kind)
-        case .system, .room: ("ShadowCode", nil)
-        }
-    }
+    var author: SenderLabel { SenderLabel(message.sender, directory: model.agentDirectory) }
 
     var body: some View {
         let body = liveBody ?? message.body
         HStack(alignment: .top, spacing: 12) {
             Group {
-                if let kind = author.kind { AgentAvatar(kind, size: 28) }
+                if let agent = author.agent { AgentAvatar(agent, size: 28) }
                 else if message.sender == .user {
                     Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
                 } else {
@@ -138,6 +132,12 @@ struct MessageRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(author.name).font(.headline)
+                    if author.removed {
+                        Text("Removed").font(.caption).foregroundStyle(.secondary)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .overlay(Capsule().strokeBorder(.separator))
+                            .help("This agent was removed. Its messages keep the name and picture it had.")
+                    }
                     Text(message.createdAt, style: .time).font(.caption).foregroundStyle(.secondary)
                     if !message.complete {
                         ProgressView().controlSize(.mini).accessibilityLabel("Writing")
