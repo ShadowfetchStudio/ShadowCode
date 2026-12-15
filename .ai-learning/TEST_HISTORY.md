@@ -62,3 +62,20 @@ Accessibility audit (`ax_driver audit`, room view): 16 interactive controls, 0 u
 - Second install keeps `ShadowCode.app.previous`; signature verified after the swap.
 - `--test` install, launched from the install folder (temp HOME): install refused with
   "Quit it first, or pass --force"; `--force` installed and kept `.previous`.
+
+## Grok Build live check (owner-approved once, 2026-12-15 08:10–08:15 EST)
+Scope agreed: one connection check and one minimal synthetic reply on the owner's own
+sign-in; no tools, no edits. Grok Build **1.0.112** (87734434fd21) at `~/.grok/bin/grok`.
+Ran `LiveGrokTests` with HOME = the owner's home (so the CLI could use its own sign-in),
+working folder and ShadowCode files in `scratch/shadowcode-build/live/`. ShadowCode read no
+credential; `~/.grok/auth.json` was only checked for existence (absent).
+- `initialize` (handshake): passed. ACP v1; capabilities loadSession, session
+  list/resume/close, prompt image + embedded context, MCP http/sse; one auth method
+  `grok.com` ("Sign in with Grok"). No agentInfo name/version.
+- `session/new`: **auth_required** (JSON-RPC -32000 "Authentication required"), twice.
+  The CLI isn't signed in on this Mac. ShadowCode did not call `authenticate` (it would
+  start Grok's browser sign-in, which the rules forbid).
+- Reply test: **not reached**. Grok Build stays **Available (needs sign-in)**, not Verified.
+- No `grok agent` process left afterwards. Log: `scratch/shadowcode-build/logs/live-grok-2026-12-15.log`.
+- Fix from it: ACP auth_required now reaches the user as "The agent isn't signed in …" with
+  a next step (was a generic process failure); fixture test `ACPAuthTests`.

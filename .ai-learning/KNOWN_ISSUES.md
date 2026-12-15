@@ -26,6 +26,11 @@
 10. The adapter boundary still assumes a local executable (`ConnectionConfig.executable`,
     `AgentRecord.executablePath`) and a closed `AgentKind` enum (DESIGN_DECISIONS D9).
 
+11. Grok Build (1.0.112) is not signed in on this Mac: the owner-approved live check
+    (2026-12-15) reached the ACP handshake but `session/new` answered auth_required. To
+    verify it, the owner runs `grok login` in Terminal; then re-run `LiveGrokTests`
+    (`SHADOWCODE_LIVE_GROK`, `SHADOWCODE_LIVE_GROK_HOME`).
+
 ## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.

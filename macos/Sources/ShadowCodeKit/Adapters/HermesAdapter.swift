@@ -224,7 +224,8 @@ public enum ConnectionCheck {
         }
         let passed = failure == nil && matched
         return HealthCheck(outcome: passed ? .passed : .failed,
-                           summary: passed ? "\(adapter.kind.displayName) answered through the local model." : (failure ?? "The reply wasn't what ShadowCode asked for."),
+                           summary: passed ? (adapter.capabilities.contains(.localModel) ? "\(adapter.kind.displayName) answered through the local model."
+                                                    : "\(adapter.kind.displayName) answered the check message.") : (failure ?? "The reply wasn't what ShadowCode asked for."),
                            steps: steps, reply: trimmed.isEmpty ? nil : String(trimmed.prefix(500)),
                            duration: ContinuousClock.now - started)
     }

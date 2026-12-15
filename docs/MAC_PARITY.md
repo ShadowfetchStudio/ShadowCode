@@ -15,7 +15,7 @@ not done (with the reason). Evidence paths are under
 | 4 | Rooms (multi-agent conversations per project) | new | directive core | sidebar, `RoomView` | done (one agent verified live) | UI runs, CoordinatorTests |
 | 5 | Add Agent wizard (choose, find, check, model, finish after a real reply) | new | directive §5 | `AddAgentWizard` | done | `shots/light-06..15`, `light-44..47` |
 | 6 | Hermes Agent over ACP | new | first real agent | `HermesAdapter`, `ACPSession` | done | live with Qwen3 4B and Muse Glimmer 30B |
-| 7 | Grok Build | improve | 2.x vendor CLI → ACP adapter | `GrokBuildAdapter` | partial: detection and adapter only | not run: no go-ahead to use the owner's account |
+| 7 | Grok Build | improve | 2.x vendor CLI → ACP adapter | `GrokBuildAdapter` | partial: detection, adapter, handshake | live check 2026-12-15 (owner-approved): Grok Build 1.0.112 handshake OK, `session/new` auth_required (CLI not signed in); reply not reached, so not Verified |
 | 8 | Muse Code | new | Meta's CLI | `UnsupportedAdapter` | not done | not installed; it uses its own session protocol, not ACP |
 | 9 | OpenClaw | new | planned M5 | `UnsupportedAdapter` | not done (detect only) | milestone M5 |
 | 10 | DotBot | new | | `UnsupportedAdapter` | not done | no connectable release identified (open question) |

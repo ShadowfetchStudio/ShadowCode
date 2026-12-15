@@ -109,6 +109,14 @@ public actor ACPSession: AgentSession {
         } else if let number = id.int, let continuation = pending.removeValue(forKey: number) {
             if !message["error"].isNull {
                 let text = message["error"]["message"].string ?? "The agent reported an error."
+                if message["error"]["code"].int == ACPErrorCode.authRequired {
+                    // ACP auth_required: the agent has no sign-in. ShadowCode never signs in for
+                    // the user (that would open the agent's own login flow); it says how to.
+                    continuation.resume(throwing: ShadowError.unavailable(
+                        reason: "The agent isn't signed in (it answered “\(Redactor.redact(text, knownSecrets: knownSecrets))”).",
+                        nextStep: "Sign in with the agent's own command in Terminal, then check the connection again."))
+                    return
+                }
                 continuation.resume(throwing: ShadowError.processFailed(Redactor.redact(text, knownSecrets: knownSecrets)))
             } else {
                 continuation.resume(returning: message["result"])
@@ -246,4 +254,10 @@ extension AsyncStream {
     static func makeThrowingStream() -> (AsyncThrowingStream<Element, Error>, AsyncThrowingStream<Element, Error>.Continuation) {
         AsyncThrowingStream<Element, Error>.makeStream()
     }
+}
+
+/// JSON-RPC error codes the Agent Client Protocol defines beyond the standard ones.
+public enum ACPErrorCode {
+    /// `auth_required`: the agent needs the user to sign in before it opens a session.
+    public static let authRequired = -32000
 }

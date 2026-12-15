@@ -9,6 +9,7 @@ Prompts containing a keyword select a behaviour:
   TOKENS         report usage of 999999 tokens (token budget test)
   DIE            exit with status 3 mid-turn
   otherwise      reply "Echo: <prompt>" in three chunks
+With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
 """
 import json, os, sys, threading, time
 
@@ -102,6 +103,8 @@ for raw in sys.stdin:
     method = msg.get("method")
     if method == "initialize":
         send({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocolVersion": 1, "agentInfo": {"name": "fake-agent", "version": "1.0"}, "agentCapabilities": {}}})
+    elif method == "session/new" and os.environ.get("FAKE_ACP_AUTH_REQUIRED") == "1":
+        send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": "Authentication required"}})
     elif method == "session/new":
         send({"jsonrpc": "2.0", "id": msg["id"], "result": {"sessionId": "fake-session-1"}})
     elif method == "session/prompt":

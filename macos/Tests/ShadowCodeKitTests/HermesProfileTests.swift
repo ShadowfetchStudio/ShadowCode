@@ -124,3 +124,22 @@ import Testing
         }
     }
 }
+
+@Suite struct ACPAuthTests {
+    /// Grok Build answers `session/new` with auth_required when its CLI isn't signed in (seen
+    /// live, 2026-12-15). ShadowCode must say so with a next step, not report a crash.
+    @Test func authRequiredBecomesASignInNextStep() async throws {
+        var environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory())
+        environment["FAKE_ACP_AUTH_REQUIRED"] = "1"
+        let folder = temporaryDirectory()
+        let spec = LaunchSpec(executable: Fixtures.fakeAgent, environment: environment, workingDirectory: folder, grace: 1)
+        do {
+            _ = try await ACPSession.start(spec: spec, workingDirectory: folder, stderrLog: nil, knownSecrets: [], timeout: .seconds(20))
+            Issue.record("A session started without a sign-in")
+        } catch let error as ShadowError {
+            guard case .unavailable(let reason, let next) = error else { Issue.record("Unexpected \(error)"); return }
+            #expect(reason.contains("isn't signed in"))
+            #expect(next?.contains("Sign in") == true)
+        }
+    }
+}

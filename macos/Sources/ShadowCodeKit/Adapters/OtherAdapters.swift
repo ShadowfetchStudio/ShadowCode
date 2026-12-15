@@ -8,10 +8,12 @@ public struct GrokBuildAdapter: AgentAdapter {
     public let kind = AgentKind.grok
     public let role = ConnectionRole.agent
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usesAccount]
-    /// Session features not researched yet (its live reply hasn't been run: no go-ahead to use
-    /// the owner's account), so none are claimed.
-    public let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification,
-                                        auth: .terminalLogin, locality: .remote)
+    /// From Grok Build 1.0.112's own `initialize` answer (observed 2026-12-15): ACP v1,
+    /// loadSession plus session list/resume/close, one auth method (`grok.com`, browser sign-in
+    /// started by `grok login`). Fork and model switching are not advertised. A live reply has
+    /// not passed yet: on this Mac the CLI isn't signed in (`auth_required`), see TEST_HISTORY.
+    public let profile = AdapterProfile(transport: .acpStdio, sessionFeatures: [.load, .list, .resume],
+                                        cancellation: .acpCancelNotification, auth: .terminalLogin, locality: .remote)
     public init() {}
 
     public func detect(home: URL) async -> Detection {
@@ -20,7 +22,7 @@ public struct GrokBuildAdapter: AgentAdapter {
             return Detection(state: .notInstalled, installSteps: ["Install Grok Build from xAI and sign in with `grok login` in Terminal, then choose Check Again."])
         }
         return Detection(state: .ready, executable: found,
-                         notes: ["Grok Build signs in with your own account. ShadowCode doesn't see or store that sign-in."])
+                         notes: ["Grok Build signs in with your own account (`grok login` in Terminal). ShadowCode doesn't see or store that sign-in."])
     }
 
     public func explanation() -> AdapterExplanation {
