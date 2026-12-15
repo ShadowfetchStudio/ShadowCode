@@ -68,7 +68,25 @@ public final class ManagedProcess: @unchecked Sendable {
     private let maxLine: Int
     private let stderrLog: FileHandle?
 
+    /// The watchdog's process id (stopping it stops the helper).
     public var pid: Int32 { process.processIdentifier }
+
+    /// The helper program's own process id (the watchdog's child), for memory figures.
+    public var programPID: Int32? {
+        var children = [pid_t](repeating: 0, count: 8)
+        let count = proc_listchildpids(pid, &children, Int32(children.count * MemoryLayout<pid_t>.size))
+        return count > 0 ? children[0] : (HelperLocator.url("shadowcode-watchdog") == nil ? pid : nil)
+    }
+
+    /// Physical footprint of the helper program (includes Metal allocations in unified memory).
+    public var footprintBytes: Int64? {
+        guard let target = programPID else { return nil }
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(target, RUSAGE_INFO_V4, $0) }
+        }
+        return result == 0 ? Int64(info.ri_phys_footprint) : nil
+    }
     public var isRunning: Bool { lock.withLock { exitCode == nil } }
 
     public init(spec: LaunchSpec, maxLineBytes: Int = Limits.agentLineBytes, stderrLog: URL? = nil) throws {

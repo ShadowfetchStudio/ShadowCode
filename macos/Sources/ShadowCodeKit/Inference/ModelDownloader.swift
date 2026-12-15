@@ -7,6 +7,10 @@ public struct DownloadProgress: Sendable, Equatable {
     public var received: Int64
     public var total: Int64
     public var fraction: Double { total > 0 ? min(1, Double(received) / Double(total)) : 0 }
+
+    public init(modelID: String, phase: Phase, received: Int64, total: Int64) {
+        self.modelID = modelID; self.phase = phase; self.received = received; self.total = total
+    }
 }
 
 /// Downloads a catalog model after the user agreed to its size and license, into a

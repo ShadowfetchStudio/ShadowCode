@@ -52,9 +52,10 @@ public struct HermesAdapter: AgentAdapter {
     /// Writes the private profile. The token is not stored here (it is passed as an
     /// environment variable at launch); the file has no secrets.
     func prepareProfile(_ config: ConnectionConfig) throws -> [String: String] {
-        guard let base = config.gatewayBaseURL, let token = config.gatewayToken, let model = config.modelID else {
-            throw ShadowError.unavailable(reason: "Hermes needs a local model.", nextStep: "Download a model in Models, then try again.")
+        guard let base = config.gatewayBaseURL, let token = config.gatewayToken else {
+            throw ShadowError.unavailable(reason: "The local model gateway isn't running.", nextStep: "Quit and reopen ShadowCode.")
         }
+        let modelLine = config.modelID.map { "\n  default: \($0)" } ?? ""
         let manager = FileManager.default
         try manager.createDirectory(at: config.profileDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let toolsets = config.allowCommands ? "[file, todo, terminal, no_mcp]" : "[file, todo, no_mcp]"
@@ -62,8 +63,7 @@ public struct HermesAdapter: AgentAdapter {
         # Written by ShadowCode. Changes here are replaced the next time ShadowCode starts Hermes.
         model:
           provider: custom
-          base_url: \(base.absoluteString)
-          default: \(model)
+          base_url: \(base.absoluteString)\(modelLine)
           context_length: \(config.contextLength)
         platform_toolsets:
           acp: \(toolsets)
@@ -104,6 +104,30 @@ public struct HermesAdapter: AgentAdapter {
 /// phrase, verify it came back, stop. Nothing is simulated; a failure says which step.
 public enum ConnectionCheck {
     public static let phrase = "ShadowCode connection check OK"
+
+    /// Liveness and capability check without asking the model anything: start the agent,
+    /// complete the protocol handshake, stop it. Costs nothing on any provider.
+    public static func probe(adapter: some AgentAdapter, config: ConnectionConfig) async -> HealthCheck {
+        let started = ContinuousClock.now
+        let folder = config.profileDirectory.appendingPathComponent("check-workspace")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        do {
+            let session = try await adapter.openSession(config, workingDirectory: folder)
+            var detail = "Started and completed the Agent Client Protocol handshake."
+            if let acp = session as? ACPSession {
+                let name = await acp.agentName, version = await acp.agentVersion
+                if !name.isEmpty { detail = "\(name) \(version) answered the handshake." }
+            }
+            await session.close()
+            return HealthCheck(outcome: .passed, summary: "\(adapter.kind.displayName) is running and speaks the protocol ShadowCode uses.",
+                               steps: [.init(name: "Start and handshake", passed: true, detail: detail)], reply: nil,
+                               duration: ContinuousClock.now - started)
+        } catch {
+            return HealthCheck(outcome: .failed, summary: error.localizedDescription,
+                               steps: [.init(name: "Start and handshake", passed: false, detail: error.localizedDescription)],
+                               reply: nil, duration: ContinuousClock.now - started)
+        }
+    }
 
     public static func run(adapter: some AgentAdapter, config: ConnectionConfig) async -> HealthCheck {
         let started = ContinuousClock.now

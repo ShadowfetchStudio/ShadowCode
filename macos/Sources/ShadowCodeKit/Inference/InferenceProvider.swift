@@ -59,7 +59,7 @@ public actor LlamaServerProvider: InferenceProvider {
     private let log = Log("inference")
     private let binary: URL?
     private let logDirectory: URL
-    private let memoryBudget: Int64
+    public private(set) var memoryBudget: Int64
     public var idleUnloadAfter: Duration
     private let backoffUnit: Duration
 
@@ -85,6 +85,7 @@ public actor LlamaServerProvider: InferenceProvider {
     private func removeWatcher(_ id: UUID) { watchers[id] = nil }
 
     public func setIdleUnload(_ duration: Duration) { idleUnloadAfter = duration }
+    public func setMemoryBudget(_ bytes: Int64) { memoryBudget = max(0, bytes) }
 
     public func ensureRunning(model: InstalledModel, file: URL) async throws -> UpstreamEndpoint {
         idleTask?.cancel()
@@ -221,15 +222,8 @@ public actor LlamaServerProvider: InferenceProvider {
         status = .stopped
     }
 
-    /// Resident memory of the runtime, for the usage display.
-    public func footprintBytes() -> Int64? {
-        guard let pid = process?.pid else { return nil }
-        var info = rusage_info_v4()
-        let result = withUnsafeMutablePointer(to: &info) {
-            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
-        }
-        return result == 0 ? Int64(info.ri_phys_footprint) : nil
-    }
+    /// Physical memory of the runtime (weights, KV cache and Metal buffers), for the usage display.
+    public func footprintBytes() -> Int64? { process?.footprintBytes }
 
     static func freeLoopbackPort() throws -> UInt16 {
         let fd = socket(AF_INET, SOCK_STREAM, 0)

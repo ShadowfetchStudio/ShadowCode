@@ -60,6 +60,7 @@ public actor Coordinator {
         if !report.interrupted.isEmpty || !report.held.isEmpty {
             try await store.log("recovery", "Restart recovery: \(report.interrupted.count) interrupted task(s) marked failed, \(report.held.count) unsent task(s) paused, \(report.expiredApprovals.count) approval(s) expired.")
         }
+        await applyModelSettings()
         await gateway.loadTokens(agentIDs: try await store.agents().map(\.id))
         try await gateway.start()
         let updates = await provider.statusUpdates()
@@ -177,7 +178,9 @@ public actor Coordinator {
 
     public func agents() async throws -> [AgentRecord] { try await store.agents() }
 
-    public func adapter(_ kind: AgentKind) -> any AgentAdapter { adapters[kind] ?? UnsupportedAdapter(kind: kind) }
+    public nonisolated func adapter(_ kind: AgentKind) -> any AgentAdapter { adapters[kind] ?? UnsupportedAdapter(kind: kind) }
+
+    public nonisolated func adapterExplanation(_ kind: AgentKind) -> AdapterExplanation { adapter(kind).explanation() }
 
     public func detect(_ kind: AgentKind) async -> Detection { await adapter(kind).detect(home: home) }
 
@@ -190,7 +193,25 @@ public actor Coordinator {
                                 allowCommands: allowCommands)
     }
 
-    /// Step 3 of the wizard. A real round trip; the agent is saved only by `connect`
+    /// Wizard step 3: is it there and does it speak the protocol? No model is used.
+    public func probeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run.", steps: [], reply: nil, duration: .zero)
+        }
+        do {
+            let models = try await store.installedModels()
+            let selected = try await store.setting("local_model_id")
+            let configuration = try await config(agentID: agentID, kind: kind, executable: executable,
+                                                 modelID: models.first { $0.id == selected }?.id ?? models.first?.id)
+            let result = await ConnectionCheck.probe(adapter: adapter(kind), config: configuration)
+            await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed")", agentID: agentID)
+            return result
+        } catch {
+            return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: [], reply: nil, duration: .zero)
+        }
+    }
+
+    /// Wizard step 5: a real test reply. A real round trip; the agent is saved only by `connect`
     /// with a check that passed.
     public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
@@ -673,6 +694,32 @@ public actor Coordinator {
     }
 
     public func unloadModel() async { await provider.stop() }
+
+    /// Applies the Local Models settings (memory limit in GB, minutes before unloading).
+    public func applyModelSettings() async {
+        if let gb = (try? await store.setting("models.memory_budget_gb")).flatMap({ $0 }).flatMap(Double.init) {
+            await provider.setMemoryBudget(Int64(gb * 1_073_741_824))
+        }
+        if let minutes = (try? await store.setting("models.idle_minutes")).flatMap({ $0 }).flatMap(Int.init) {
+            await provider.setIdleUnload(.seconds(max(1, minutes) * 60))
+        }
+    }
+
+    public func memoryBudget() async -> Int64 { await provider.memoryBudget }
+
+    /// Issues a new gateway key for an agent; the old one stops working at once.
+    public func reissueGatewayKey(agentID: String) async throws {
+        try await gateway.revoke(agentID: agentID)
+        _ = try await gateway.token(for: agentID)
+        await closeSessionsForAgent(agentID)
+        await activity("security", "Issued a new gateway key", agentID: agentID)
+    }
+
+    private func closeSessionsForAgent(_ agentID: String) async {
+        for key in sessions.keys where key.hasSuffix(":\(agentID)") { await closeSession(key: key) }
+    }
+
+    public nonisolated var keychainAccounts: String { "gateway-token.<agent id>" }
 
     // MARK: Settings
 
