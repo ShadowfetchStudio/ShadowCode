@@ -403,3 +403,13 @@ Live (isolated data; models named per run):
 - Full suite: 199 tests in 47 suites + 38 in 13 passed (`swift-test-restart-fix.log`).
   Under `--sanitize=thread`: the same counts passed, 0 TSan warnings
   (`tsan-restart-fix.log`).
+
+### Cancellation during a restart (follow-up to 8ec4b84)
+- New `aRequestCancelledDuringARestartLeavesAtOnce` (fake server `slow-start`: 3 s to come
+  up). Before: the slot was still held 2 s after the client left (restart loading). After,
+  three runs: freed in 0.02 s while the provider still showed "Restarting".
+- Gateway, scheduler and stress suites 3x: 31 tests passed. Storm: 56.6 s, 148 served, 45
+  cancelled, 0 wrong or other, open/active/waiting 0 (`stress-storm-cancel.log`).
+- Full suite 200 + 38 passed; under `--sanitize=thread` the same, 0 warnings
+  (`swift-test-cancel.log`, `tsan-cancel.log`). The coordinator's ASan run of 8ec4b84:
+  199 + 38 passed, 0 errors.

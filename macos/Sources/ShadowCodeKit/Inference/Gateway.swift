@@ -484,6 +484,14 @@ public actor InferenceGateway {
         }
         if body["max_tokens"] == nil && body["max_completion_tokens"] == nil { body["max_tokens"] = .number(Double(cap)) }
         let entry = ModelSlotEntry(agentID: agentID, modelID: requested.isEmpty ? nil : requested)
+        // Nothing is written while a request waits in line, for the model (a load or a
+        // restart) or for the model's answer, so a client that leaves then is noticed by
+        // watching for it to close. Once the answer starts, a failed write notices instead.
+        let leaving = Task { [weak self] in
+            await http.waitForPeerClose()
+            if !Task.isCancelled { await self?.disconnected(connection) }
+        }
+        defer { leaving.cancel() }
         do {
             try await admit(entry, connection: connection)
         } catch {
@@ -546,6 +554,7 @@ public actor InferenceGateway {
             forward.httpBody = try? JSONValue.object(body).encoded()
             do {
                 let (bytes, response) = try await URLSession.shared.bytes(for: forward)
+                leaving.cancel()
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 502
                 let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "application/json"
                 if stream && status == 200 {

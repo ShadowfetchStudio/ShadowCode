@@ -70,7 +70,7 @@ public actor LlamaServerProvider: InferenceProvider {
     private var watchers: [UUID: AsyncStream<ProviderStatus>.Continuation] = [:]
     private var failures: [Date] = []
     /// Requests waiting for a crash restart in progress; resumed when it ends either way.
-    private var restartWaiters: [CheckedContinuation<Void, Never>] = []
+    private var restartWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     /// From a crash until its restart has loaded (or given up), backoff and load included.
     private var restartInProgress = false
     public private(set) var lastLoadDuration: Duration?
@@ -113,7 +113,7 @@ public actor LlamaServerProvider: InferenceProvider {
         var waited = false
         while restartPending(for: model) {
             waited = true
-            await withCheckedContinuation { restartWaiters.append($0) }
+            try await waitForRestart()
         }
         if let endpoint, current?.model.id == model.id, process?.isRunning == true, case .ready = status { return endpoint }
         if waited, current?.model.id == model.id {
@@ -141,17 +141,33 @@ public actor LlamaServerProvider: InferenceProvider {
     }
 
     private func endRestartWait() {
-        let waiting = restartWaiters
+        let waiting = restartWaiters.values
         restartWaiters.removeAll()
         for waiter in waiting { waiter.resume() }
     }
+
+    /// Waits for the restart to end; a cancelled request (the agent left) stops waiting at once,
+    /// so it doesn't hold the model slot until the restart is over.
+    private func waitForRestart() async throws {
+        let id = UUID()
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+                if Task.isCancelled { waiter.resume() } else { restartWaiters[id] = waiter }
+            }
+        } onCancel: {
+            Task { await self.stopWaiting(id) }
+        }
+        try Task.checkCancellation()
+    }
+
+    private func stopWaiting(_ id: UUID) { restartWaiters.removeValue(forKey: id)?.resume() }
 
     public func upstreamFailed(_ stale: UpstreamEndpoint, model: InstalledModel, file: URL) async throws -> UpstreamEndpoint? {
         if endpoint == stale, let child = process {
             // Give the runtime's exit a moment to be noticed: a refused connection can come
             // just before the process reports that it has gone.
             let deadline = ContinuousClock.now + .seconds(2)
-            while child.isRunning && ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+            while child.isRunning && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
             if child.isRunning, process === child { return nil }
         }
         return try await ensureRunning(model: model, file: file)

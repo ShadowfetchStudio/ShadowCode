@@ -170,3 +170,11 @@
     They now wait in line for the restart; the request the runtime died on, or a restart
     that gives up, gets 503 with Retry-After. Regression test:
     `StressGatewayTests.modelCrashMidTrafficRecovers`.
+44. Fixed (follow-up to 8ec4b84, from the coordinator's review): an agent that left while its
+    request waited for a restart kept the model slot until the restart ended. The wait
+    ignored cancellation, and a client leaving wasn't noticed anyway while nothing was being
+    written (in line, during a load or restart, or while a non-streamed answer was
+    generated). The restart wait is now cancellable, and the gateway watches for the client
+    closing until the model's answer starts. Regression test:
+    `StressGatewayTests.aRequestCancelledDuringARestartLeavesAtOnce` (before: slot still held
+    at 2 s with the restart loading; after: freed in 0.02 s).

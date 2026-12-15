@@ -17,6 +17,9 @@ if marker:
     # A file "crash-on-start" beside the model: exit at once, like a runtime that can't load.
     if os.path.exists(os.path.join(os.path.dirname(marker), "crash-on-start")):
         os._exit(3)
+    # A file "slow-start" beside it: take 3 s to come up, like a real model loading.
+    if os.path.exists(os.path.join(os.path.dirname(marker), "slow-start")):
+        time.sleep(3)
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"

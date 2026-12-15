@@ -134,6 +134,37 @@ import Testing
         #expect(starts == 2, "one restart, not one per waiting request")
     }
 
+    /// An agent that leaves while its request waits for a restart frees the model slot at once,
+    /// not when the restart ends.
+    @Test(.timeLimit(.minutes(3))) func aRequestCancelledDuringARestartLeavesAtOnce() async throws {
+        let base = GatewayTests()
+        let harness = try await base.makeHarness(maxWaiting: 12)
+        defer { Task { await harness.gateway.stop() } }
+        let ok: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "warm up"]]]
+        _ = try await URLSession.shared.data(for: base.request(harness, path: "chat/completions", body: ok))
+        try Data().write(to: harness.marker.deletingLastPathComponent().appendingPathComponent("slow-start"))
+        // The request the model dies on waits for the restart (3 s here) holding the slot.
+        let crash: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "CRASH"]]]
+        let waiting = Task { try await URLSession.shared.data(for: base.request(harness, path: "chat/completions", body: crash)) }
+        #expect(try await eventually(.seconds(2)) {
+            switch await harness.provider.status { case .restarting, .loading: true; default: false }
+        }, "the model should be restarting")
+        #expect(await harness.gateway.stats.active == 1, "the request should hold the slot")
+        waiting.cancel()
+        let left = Date()
+        #expect(try await eventually(.seconds(2)) {
+            let stats = await harness.gateway.stats
+            return stats.active == 0 && stats.waiting == 0
+        }, "the slot should be free before the restart ends")
+        let freedAfter = Date().timeIntervalSince(left)
+        let status = await harness.provider.status
+        print("STRESS cancel-during-restart: slot freed after \(String(format: "%.2f", freedAfter)) s; provider \(status.label)")
+        if case .ready = status { Issue.record("the restart had already ended, so this proved nothing") }
+        // The restart still completes and serves the next request.
+        let (_, response) = try await URLSession.shared.data(for: base.request(harness, path: "chat/completions", body: ok))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+    }
+
     /// When the restart gives up (the model keeps crashing), waiting requests get a bounded
     /// 503 with Retry-After.
     @Test(.timeLimit(.minutes(3))) func aRestartThatGivesUpAnswers503WithRetryAfter() async throws {
