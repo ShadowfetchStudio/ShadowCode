@@ -77,10 +77,15 @@ the database or UI.
   cross-profile lock to `~/.local/state/hermes`), models.dev catalog pointed at a closed
   loopback port, update and plugin checks off, telemetry off, its auto-started gateway
   given a 30 s idle exit and stopped by ShadowCode (pid, kind, home and argv verified).
-- Muse = Meta's Muse Code CLI (`muse`), not installed here and not ACP: shown as
-  unsupported in this release. Grok = Grok Build (`~/.grok/bin/grok`, ACP): adapter
+- Muse = Meta's Muse Code CLI (`muse`), not installed here. Correction (coordinator,
+  2026-12-15): Muse Code IS in the official ACP registry (muse-code 1.4.28; its ACP
+  `initialize` answered in the 2026-12-14 compatibility report), so it belongs to ShadowACP
+  (the registry-based ACP adapter), not a custom protocol. Shown as not connectable in this
+  release with that reason. Grok = Grok Build (`~/.grok/bin/grok`, ACP): adapter
   exists; no live reply run (no go-ahead to use the owner's account). OpenClaw: detect
-  only (M5). Dot: no connectable release identified.
+  only (M5). Dot = DotBot, github.com/stevederico/dotbot (MIT); spec in
+  output/shadowcode-plans/DOTBOT_SPEC.md (stdio host, never `dotbot serve`, local provider
+  only), scheduled with ShadowACP.
 
 ## D9. Transport-agnostic adapter boundary (coordinator note, 2026-12-15)
 - `AdapterProfile` is data on each adapter: transport (native process, ACP stdio, MCP,
@@ -140,3 +145,48 @@ the database or UI.
   `~/Library/Application Support/ShadowCode/` beside 2.x's `config/ data/ state/`
   folders; names don't collide (`shadowcode.sqlite`, `Models/`, `Agents/`, `Logs/`).
   The `.test` build uses `ShadowCode.test/`. 2.x data is not read or migrated by 3.0.
+
+## D16. History is never rewritten (1.5a)
+- Removed agents are tombstones (`agents.removed_at`), not deleted rows: history keeps the
+  sender's name and picture; `agents()` hides them, `agentDirectory()` includes them.
+- Editing a prompt or regenerating a reply creates a `branches` row forking after the
+  previous message; the new message/reply carries `branch_id` and `revision_of`. The room's
+  `active_branch_id` selects the transcript; "‹ n of m ›" switches branches. Nothing stored
+  is changed. Sessions are closed on a switch and new ones get the branch's history replayed
+  (12,000 characters) so the agent sees the conversation the user sees.
+- "Changed files" is one row per standardized path, latest change first, with every
+  approved change kept underneath (`ChangedFiles.summarize`).
+
+## D17. Room deletion is undoable for 30 seconds (1.5a)
+- `deleteRoom` soft-deletes (`deleted_at`), cancels waiting/paused tasks and closes
+  sessions; it is refused while an agent is acting. Purge happens after 30 s or at the next
+  launch. The confirmation names what goes (messages, tasks, approval records, waiting
+  tasks) and what doesn't (project files, models, agents). Archive is refused while work
+  runs or waits, so nothing continues out of sight.
+
+## D18. Approvals expire into a denial (1.5a)
+- Each card has `expires_at` (Settings › Permissions, default 15 min). On expiry the
+  request is recorded as expired and the agent is told "reject once"; nothing is ever
+  approved automatically. Read-only autonomy denies every request at once and records it.
+- Cards sit inline at the end of the conversation (the inspector is hidden by default per
+  the kit); only the first waiting card takes ⌘⌫/⌘R/⌘Y.
+
+## D19. Composer is an NSTextView bridge (1.5a)
+- SwiftUI `TextEditor` can't tell Return from Shift-Return and breaks input-method
+  composition when Return is intercepted. The bridge sends on Return only when no marked
+  text exists, inserts a line on Shift-Return, and routes ↑↓/Tab/Escape to the mention list.
+  Automatic spelling correction, text completion and substitutions are off (they changed
+  "calc.py" to "calculate.py" in a live run); misspellings are still underlined.
+- Mentions are structured (agent IDs picked from the list) and dropped at send if the
+  "@Name" text was deleted. Drafts are stored per room, 600 ms after typing stops.
+
+## D20. Measured, not estimated, model numbers (1.5a)
+- "Measure Speed" runs a fixed ~400-token prompt and 128 generated tokens at temperature 0
+  without prompt cache through the same admit/release queue agents use, and stores
+  llama-server's own timings (fallback: wall clock), load time, footprint, hardware and
+  settings. Unload is refused while a request is using the model.
+
+## D21. Muse Code and DotBot go through ShadowACP (coordinator correction, 2026-12-15)
+- Muse Code is in the official ACP registry (muse-code 1.4.28); DotBot is
+  github.com/stevederico/dotbot (MIT, DOTBOT_SPEC.md). Both are scheduled with the
+  registry-based ACP adapter work; the app says so instead of "not ACP"/"unidentified".

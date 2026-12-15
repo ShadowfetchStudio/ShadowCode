@@ -16,9 +16,9 @@ not done (with the reason). Evidence paths are under
 | 5 | Add Agent wizard (choose, find, check, model, finish after a real reply) | new | directive §5 | `AddAgentWizard` | done | `shots/light-06..15`, `light-44..47` |
 | 6 | Hermes Agent over ACP | new | first real agent | `HermesAdapter`, `ACPSession` | done | live with Qwen3 4B and Muse Glimmer 30B |
 | 7 | Grok Build | improve | 2.x vendor CLI → ACP adapter | `GrokBuildAdapter` | partial: detection, adapter, handshake | live check 2026-12-15 (owner-approved): Grok Build 1.0.112 handshake OK, `session/new` auth_required (CLI not signed in); reply not reached, so not Verified |
-| 8 | Muse Code | new | Meta's CLI | `UnsupportedAdapter` | not done | not installed; it uses its own session protocol, not ACP |
+| 8 | Muse Code | new | Meta's CLI; in the official ACP registry (muse-code 1.4.28, `initialize` OK on 2026-12-14) | `UnsupportedAdapter` (profile: ACP stdio) | not done | scheduled with ShadowACP (registry-based ACP adapter); not installed here |
 | 9 | OpenClaw | new | planned M5 | `UnsupportedAdapter` | not done (detect only) | milestone M5 |
-| 10 | DotBot | new | | `UnsupportedAdapter` | not done | no connectable release identified (open question) |
+| 10 | DotBot | new | github.com/stevederico/dotbot (MIT); spec in output/shadowcode-plans/DOTBOT_SPEC.md | `UnsupportedAdapter` | not done | scheduled with ShadowACP: stdio host, local provider only, never `dotbot serve` (binds all interfaces, no auth) |
 | 11 | Codex, Claude Code, Cursor, Antigravity vendor CLIs | drop (for now) | 2.x single-agent picker; the directive's agent set is Muse/Hermes/Dot/Grok/OpenClaw; a registry-based ACP adapter is on the roadmap | — | not done | roadmap (universal ACP) |
 | 12 | One model picker across subscriptions/local/API keys | improve | per-agent model choice in the wizard; shared local gateway | wizard Model step, Models page | partial: local models only | no cloud providers in M1 |
 | 13 | Local models (managed llama.cpp) | improve | Metal build, unified-memory budget, Vulkan dropped on Mac | `InferenceProvider`, Models page | done | benchmarks, UI runs |
@@ -51,6 +51,27 @@ not done (with the reason). Evidence paths are under
 | 40 | `shadowcode` CLI/TUI | drop (for now) | 2.x CLI stays with the Rust engine; the Mac app has no CLI yet | — | not done | — |
 | 41 | Help | keep | local Help.html | Help menu | done | bundle contents |
 | 42 | Signed app, hardened runtime, install script | improve | Apple Development signature; atomic install with `.previous` | `scripts/build-app.sh`, `scripts/install.sh` | done | codesign verify; install tests in scratch |
+
+## UI milestone 1.5a (2026-12-15)
+Evidence: `shots/matrix/` (light and dark at 760×560, 1200×760, 1440×900),
+`logs/matrix-1.5a.log` (accessibility audits), `shots/s15-*` (live flows), unit tests.
+
+| # | Feature | Decision | Where | Status | How verified |
+|---|---|---|---|---|---|
+| 43 | Navigation per the UI plan (New Conversation, Search, Inbox badge, Activity; Rooms pinned then recent; collapsible Workspace; Settings and status line) | new | `SidebarView`, `SidebarFooter` | done | matrix shots; status line shows waiting approvals, working agents and model state |
+| 44 | Kit layout tokens (760×560 min, sidebar 196/232/320, inspector 248/292/380 hidden by default and remembered, overlay below 1040 pt, transcript 760, insets 24/16, composer 84–180) | new | `Layout`, `RootView` | done | matrix shots at 760×560 |
+| 45 | ⌘K universal search (rooms, agents, memory, messages, commands; arrows and Return) | improve | `CommandPalette`, `Coordinator.search` | done | `s15-palette-light`, `s15-palette-jump`; ConversationTests |
+| 46 | Room lifecycle: create/edit sheet with templates and limits, rename, participants, pin and reorder, duplicate setup, archive/restore, export Markdown/JSON, save as template, delete with scope and 30 s undo | new | `RoomEditorSheet`, sidebar context menu, Room menu | done | RoomLifecycleTests (9); `s15-newroom-*`, pinned room in `s15-mention` |
+| 47 | Composer: Return sends, Shift-Return newline, IME-safe, dictation, structured @mentions with keyboard autocomplete, per-room drafts | improve | `ComposerTextView`, `ComposerView` | done | `s15-mention`, `s15-composer-multiline`; drafts row checked in SQLite; MentionQueryTests |
+| 48 | Edit and regenerate as branches with a version switcher; pinned messages; find bar | new | `RoomView`, `Coordinator.editMessage/regenerate/showRevision` | done | live Hermes regenerate → "2 of 2" → "1 of 2" (`s15-regen-approval`, `s15-revision-1`); ConversationTests |
+| 49 | Routing ("Sent to") and collapsible tool-call log from stored engine data | new | `RoutingLine`, `ToolLog` | done | live run (3–4 tool calls shown) |
+| 50 | Approval card: Deny / Review / Approve Once, expiry countdown, automatic denial on expiry, read-only autonomy | improve | `ApprovalCard`, `ApprovalReviewSheet` | done | live deny from Review and with ⌘⌫ (`s15-approval-light`, `s15-review-sheet`); ProfileAndModelTests |
+| 51 | Agent profiles (picture, name, role, accent, instructions, model, autonomy, commands, rooms); several agents of one kind | new | `AgentProfileSheet` | done (picture via unit test only) | live role and model change saved; ProfileAndModelTests |
+| 52 | Add Agent in 7 steps (choose, discover, configure, model, permissions, verify, finish) | improve | `AddAgentWizard` | done | matrix `wizard-*`; real reply step unchanged from M1 |
+| 53 | Model load/unload and measured benchmark | new | `BenchmarkRow`, `Gateway.benchmark` | done | Qwen3 4B on this Mac: 40.8 tok/s generation, 1,147 tok/s prompt, 15.0 s load (`s15-models-benchmark`) |
+| 54 | Privacy & Storage: measured disk use by category, linked models apart, sanitized diagnostics with full preview | new | `PrivacySettings`, `StorageReport`, `DiagnosticsExport` | done | StorageTests; matrix `settings-Privacy&Storage-*` |
+| 55 | Inbox (full), Activity center, Memory explorer, menu bar, quick chat, notifications | — | — | not done | 1.5b scope; 1.5a Inbox lists waiting approvals |
+| 56 | ShadowBridge sidebar item | — | — | not done | hidden until T3 is connected (no T3 link in this app yet) |
 
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"

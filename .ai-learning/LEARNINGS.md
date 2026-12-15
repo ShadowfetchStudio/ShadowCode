@@ -41,3 +41,16 @@
   condition is false.
 - macOS 14+ `NSImage` renders SVG files natively (`_NSSVGImageRep`), so official SVG
   marks can ship as-is without rasterising.
+- NSTextView's automatic spelling correction is on by default and silently rewrote
+  "calc.py" as "calculate.py" in a live prompt; turn correction/completion off for any
+  field that carries code, paths or names.
+- SwiftUI `.textSelection(.enabled)` text takes the right-click (system text menu) before a
+  `.contextMenu` on its container; put row actions in a visible menu too.
+- SwiftUI `Picker`/`Toggle` in a grouped `Form` can reach AX without a title; give each an
+  explicit `.accessibilityLabel` and check with `ax_driver audit`.
+- `AXPress` on a SwiftUI `DisclosureGroup` triangle inside a grouped Form didn't expand it;
+  a Toggle that reveals the rows is simpler and accessible.
+- Context and pop-up menus hang off the application AX element, not the window; search
+  from the app element to find their items.
+- `Text(timerInterval:countsDown:)` gives a live countdown without re-rendering the view
+  every second (no timer, no idle CPU).

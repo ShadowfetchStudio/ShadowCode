@@ -55,12 +55,15 @@ public struct UnsupportedAdapter: AgentAdapter {
     public let role = ConnectionRole.agent
     public let capabilities: AdapterCapabilities = []
     public init(kind: AgentKind) { self.kind = kind }
-    /// Muse Code: its own session protocol (not ACP), signs in with the user's Meta account.
-    /// OpenClaw: its own Gateway (planned for M5). Dot: no connectable release identified.
+    /// Muse Code: listed in the official ACP registry (muse-code 1.4.28; its ACP `initialize`
+    /// answered in the 2026-12-14 compatibility check), so it will connect through the planned
+    /// registry-based ACP adapter (ShadowACP); not in this release. OpenClaw: its own Gateway
+    /// (M5). DotBot (github.com/stevederico/dotbot, MIT): adapter specified in
+    /// output/shadowcode-plans/DOTBOT_SPEC.md, scheduled with ShadowACP.
     public var profile: AdapterProfile {
         switch kind {
-        case .muse: AdapterProfile(transport: .nativeProcess, cancellation: .processSignal, auth: .terminalLogin, locality: .remote,
-                                   notConnectableReason: "Muse Code uses its own session protocol, which this release doesn't speak.")
+        case .muse: AdapterProfile(transport: .acpStdio, cancellation: .processSignal, auth: .terminalLogin, locality: .remote,
+                                   notConnectableReason: "Muse Code speaks the Agent Client Protocol; ShadowCode's general ACP connection (ShadowACP) that will connect it isn't in this release yet.")
         default: .unresearched
         }
     }
@@ -69,11 +72,11 @@ public struct UnsupportedAdapter: AgentAdapter {
         switch kind {
         case .muse:
             let found = ExecutableSearch.find("muse", home: home, extra: [home.appendingPathComponent(".muse/bin").path])
-            let reason = "Muse Code offers `muse exec --json` and the `muse serve` session protocol, not the Agent Client Protocol ShadowCode speaks. A Muse Code connection is planned once its protocol can be checked against an installed copy."
+            let reason = "Muse Code is listed in the official Agent Client Protocol registry. ShadowCode will connect to it through its general ACP connection (ShadowACP), which is planned for a coming release."
             return Detection(state: found == nil ? .notInstalled : .unsupported(reason), executable: found,
                              installSteps: found == nil ? ["Meta documents this install command for Muse Code (run it yourself in Terminal if you want it): curl -fsSL https://dev.meta.ai/install.sh | bash",
                                                            "Then sign in with `muse login` and come back."] : [],
-                             notes: (found == nil ? ["Even once it's installed, this version of ShadowCode can't connect to Muse Code yet: Muse Code uses its own session protocol, not the Agent Client Protocol ShadowCode speaks."] : [])
+                             notes: (found == nil ? ["Even once it's installed, this version of ShadowCode can't connect to Muse Code yet. It speaks the Agent Client Protocol, and the connection that uses it (ShadowACP) comes in a later release."] : [])
                                 + (FileManager.default.fileExists(atPath: "/Applications/Muse.app")
                                    ? ["The Muse app in your Applications folder is Meta's desktop app. It doesn't offer a way for other apps to connect."] : []))
         case .openclaw:
@@ -82,7 +85,7 @@ public struct UnsupportedAdapter: AgentAdapter {
                              executable: found,
                              installSteps: found == nil ? ["Install OpenClaw (it needs Node.js 24), start its Gateway, then choose Check Again."] : [])
         case .dot:
-            return Detection(state: .unsupported("Not available yet. ShadowCode couldn't identify a DotBot release that other apps can connect to."))
+            return Detection(state: .unsupported("Not available yet. DotBot (Steve Derico's open-source agent, MIT) gets its own connection in a later release, running on this Mac's local model."))
         case .hermes, .grok:
             return Detection(state: .notInstalled)
         }

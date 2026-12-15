@@ -1,11 +1,9 @@
 # Known issues
 
 ## ShadowCode 3.0 for Mac (M1)
-1. Owner's home: an early live Hermes test (before the isolation fix, d7fc5bc) made
-   Hermes create `~/.local/state/hermes/gateway-locks/{host-gateway.json,host-gateway.lock}`
-   in the owner's real home (folder born 06:47, last written 07:11 on 2026-12-15). Not
-   deleted: it needs the owner's go-ahead. Since the fix, Hermes's locks go to the
-   profile's `xdg/state`.
+1. Resolved: the stray `~/.local/state/hermes/gateway-locks` files from an early live
+   Hermes test were deleted by the coordinator with the owner's approval (2026-12-15).
+   Since the isolation fix, Hermes's locks go to the profile's `xdg/state`.
 2. Seen once, not reproduced: after a fresh build's first launch (2.3 s to window), the
    detail column stayed blank with the room selected. A relaunch and the same sequence
    (launch, then Finder open of a model) were fine. Watch for it.
@@ -16,7 +14,7 @@
    about 8 tok/s; a Hermes turn with tools takes 1.5-2.5 minutes.
 5. No Models & Accounts settings tab and no cloud API keys (Keychain wrapper exists and is
    tested; no cloud provider is wired in M1).
-6. Composer sends with ⌘↩ (Return inserts a newline); the UI kit asks for Return to send.
+6. Resolved in 1.5a: Return sends, Shift-Return inserts a line (NSTextView composer).
 7. Hermes doesn't stop instantly on Stop when it is mid tool call; ShadowCode stops the
    process after 10 s if the turn hasn't ended.
 8. The 2.x Tauri macOS build and its install script are deprecated on macOS but still in
@@ -30,6 +28,20 @@
     (2026-12-15) reached the ACP handshake but `session/new` answered auth_required. To
     verify it, the owner runs `grok login` in Terminal; then re-run `LiveGrokTests`
     (`SHADOWCODE_LIVE_GROK`, `SHADOWCODE_LIVE_GROK_HOME`).
+
+12. Muse Code (in the official ACP registry, muse-code 1.4.28) and DotBot
+    (stevederico/dotbot, MIT) are not connectable yet: both are scheduled with ShadowACP
+    (DESIGN_DECISIONS D21). Muse Code isn't installed on this Mac.
+13. Selectable message text shows the system text menu on right-click, so a message's own
+    actions (Pin, Edit, Regenerate, Remember) are in the "…" button on each message (and on
+    right-click outside the text).
+14. The choose-picture panel (`NSOpenPanel`) runs out of process: UI automation can't
+    drive or dismiss it, and under a temporary HOME it still shows the real user's folders.
+    Agent pictures are verified by unit tests (`ProfileAndModelTests`), not the UI run.
+15. Inbox (1.5a) lists waiting approvals only; mentions, failures, filters and
+    notifications are 1.5b. ShadowBridge is hidden (no T3 connection in this app yet).
+16. Diff line backgrounds cover the text width, not the full card width, in the inline
+    approval card (cosmetic).
 
 ## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
