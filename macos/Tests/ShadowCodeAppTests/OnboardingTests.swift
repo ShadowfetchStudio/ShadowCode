@@ -63,7 +63,7 @@ import ShadowCodeKit
         #expect(onboarding.installed["grok"] != nil)
         #expect(onboarding.installed["openclaw"] == nil, "a supported agent counts as installed only when its adapter finds it")
         // Coming-soon and unsupported entries can't be chosen.
-        onboarding.toggle(AgentDirectory.entry("opencode")!)
+        onboarding.toggle(AgentDirectory.entry("pi")!)
         onboarding.toggle(AgentDirectory.entry("autogpt")!)
         #expect(onboarding.selection == ["hermes"])
         onboarding.toggle(AgentDirectory.entry("grok")!)

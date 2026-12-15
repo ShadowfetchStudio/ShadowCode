@@ -17,6 +17,12 @@
   key (kept in your Keychain), and ShadowCode sends it tasks. Only your message is sent;
   results come back to a folder on your Mac and appear in the room. Connected only after
   a real round trip.
+- **OpenCode** connects: it works only with the local model on your Mac, asks before every
+  file change (and before commands, if you allow them), can't browse the web, and never
+  uses your own OpenCode settings or a project's `opencode.json`.
+- **Install** for OpenCode: ShadowCode downloads its official release only when you click,
+  shows the size and source first, checks the published checksum, and keeps it in its own
+  folder. Already downloaded it? Use My Archive… runs the same checks.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.
 - Fixed: Quit did nothing while a sheet was open.
 

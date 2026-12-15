@@ -27,7 +27,13 @@ final class FakeT3: @unchecked Sendable {
         base = URL(string: "http://127.0.0.1:\(port)")!
     }
 
-    deinit { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+    // waitpid, not waitUntilExit: a deinit on a cooperative thread has no run loop to see the
+    // exit, and the hung thread stalled the whole suite.
+    deinit {
+        if process.isRunning { process.terminate() }
+        var status: Int32 = 0
+        _ = waitpid(process.processIdentifier, &status, 0)
+    }
 
     @discardableResult
     func control(_ path: String, _ body: JSONValue = [:]) async throws -> JSONValue {

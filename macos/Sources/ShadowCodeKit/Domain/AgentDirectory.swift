@@ -81,7 +81,7 @@ public enum AgentDirectory {
         DirectoryEntry(id: "opencode", name: "OpenCode", group: .openSource, rank: 3, stars: 233_307, publisher: "Anomaly",
                        summary: "An open-source coding agent for the terminal that works with local models.",
                        repository: URL(string: "https://github.com/anomalyco/opencode"), homepage: URL(string: "https://opencode.ai"),
-                       licence: "MIT", route: "`opencode acp` (Agent Client Protocol)", support: .comingSoon,
+                       licence: "MIT", route: "`opencode acp` (Agent Client Protocol)", support: .supported(.opencode),
                        commands: ["opencode"], installFolders: [".opencode/bin"]),
         DirectoryEntry(id: "autogpt", name: "AutoGPT", group: .openSource, rank: 4, stars: 188_525, publisher: "Significant Gravitas",
                        summary: "A platform for building and running agent workflows.",
@@ -122,7 +122,7 @@ public enum AgentDirectory {
         entries.filter { $0.group == .openSource }.sorted { ($0.rank ?? .max) < ($1.rank ?? .max) }
     }
     public static func entry(_ id: String) -> DirectoryEntry? { entries.first { $0.id == id } }
-    public static func entry(for kind: AgentKind) -> DirectoryEntry? { entries.first { $0.support.kind == kind } }
+    public static func entry(for kind: AgentKind) -> DirectoryEntry? { entries.first { $0.support.kind == kind || $0.id == kind.rawValue } }
 
     /// Entries that are preselected in onboarding when they're installed (owner: Hermes and OpenClaw).
     public static let preselected: Set<String> = ["hermes", "openclaw"]

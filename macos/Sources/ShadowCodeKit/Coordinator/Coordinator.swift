@@ -915,6 +915,28 @@ public actor Coordinator {
         }
     }
 
+    /// Installs an agent's pinned official release into ShadowCode's own Runtimes folder,
+    /// downloaded after the person clicked Install, or from their own copy of the archive.
+    public func installRuntime(_ release: RuntimeRelease, fromArchive archive: URL? = nil,
+                               progress: @escaping @Sendable (RuntimeInstall.Step) -> Void) async throws -> URL {
+        let origin = archive?.path ?? release.url.absoluteString
+        await activity("agent", "Installing \(release.name) \(release.version) from \(origin)")
+        do {
+            let program = if let archive {
+                try await RuntimeInstall.install(release, fromArchive: archive, runtimes: paths.runtimes, progress: progress)
+            } else {
+                try await RuntimeInstall.install(release, runtimes: paths.runtimes, downloader: downloader, progress: progress)
+            }
+            await activity("agent", "\(release.name) \(release.version) installed at \(program.path); the archive matched its published checksum.")
+            return program
+        } catch {
+            await activity("agent", "\(release.name) install stopped: \(error.localizedDescription)")
+            throw error
+        }
+    }
+
+    public func cancelRuntimeInstall(_ kind: AgentKind) { downloader.cancel("runtime-\(kind.rawValue)") }
+
     public func stopAll() async {
         for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
             try? await stop(taskID: task.id)

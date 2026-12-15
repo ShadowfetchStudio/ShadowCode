@@ -31,41 +31,52 @@ public final class ModelDownloader: NSObject, URLSessionDownloadDelegate, @unche
 
     public func download(_ model: CatalogModel, into directory: URL,
                          progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> URL {
-        let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        if let free = values?.volumeAvailableCapacityForImportantUsage, free < model.sizeBytes + (2 << 30) {
-            throw ShadowError.unavailable(reason: "There isn't enough free space for \(model.name) (\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) plus room to spare).",
+        try await download(id: model.id, name: model.name, from: model.downloadURL, fileName: model.fileName,
+                           sizeBytes: model.sizeBytes, sha256: model.sha256, into: directory, progress: progress)
+    }
+
+    /// Downloads one pinned file: refuses anything but HTTPS (loopback HTTP is allowed for
+    /// tests), then checks the exact size and SHA-256 before moving it into `directory`.
+    public func download(id: String, name: String, from url: URL, fileName: String, sizeBytes: Int64, sha256: String,
+                         into directory: URL, progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> URL {
+        guard url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost", "::1"].contains(url.host ?? "")) else {
+            throw ShadowError.processFailed("ShadowCode only downloads over HTTPS. Nothing was downloaded.")
+        }
+        let values = try? directory.deletingLastPathComponent().resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        if let free = values?.volumeAvailableCapacityForImportantUsage, free < sizeBytes + (2 << 30) {
+            throw ShadowError.unavailable(reason: "There isn't enough free space for \(name) (\(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)) plus room to spare).",
                                           nextStep: "Free up some space, then try again.")
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let temporary: URL = try await withCheckedThrowingContinuation { continuation in
-            let task = session.downloadTask(with: model.downloadURL)
+            let task = session.downloadTask(with: url)
             lock.withLock {
-                tasks[model.id] = task
+                tasks[id] = task
                 onProgress[task.taskIdentifier] = { received, total in
-                    progress(DownloadProgress(modelID: model.id, phase: .downloading, received: received,
-                                              total: total > 0 ? total : model.sizeBytes))
+                    progress(DownloadProgress(modelID: id, phase: .downloading, received: received,
+                                              total: total > 0 ? total : sizeBytes))
                 }
                 completions[task.taskIdentifier] = { result in continuation.resume(with: result) }
-                staging[task.taskIdentifier] = directory.appendingPathComponent(".\(model.fileName).partial")
+                staging[task.taskIdentifier] = directory.appendingPathComponent(".\(fileName).partial")
             }
             task.resume()
         }
-        lock.withLock { tasks[model.id] = nil }
-        progress(DownloadProgress(modelID: model.id, phase: .verifying, received: model.sizeBytes, total: model.sizeBytes))
+        lock.withLock { tasks[id] = nil }
+        progress(DownloadProgress(modelID: id, phase: .verifying, received: sizeBytes, total: sizeBytes))
         let size = (try FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.int64Value ?? -1
-        guard size == model.sizeBytes else {
+        guard size == sizeBytes else {
             try? FileManager.default.removeItem(at: temporary)
-            throw ShadowError.processFailed("The download was \(size) bytes, not the expected \(model.sizeBytes). Nothing was installed.")
+            throw ShadowError.processFailed("The download was \(size) bytes, not the expected \(sizeBytes). Nothing was installed.")
         }
-        let hash = try FileHash.sha256(temporary)
-        guard hash == model.sha256 else {
+        let hash = try await Task.detached(priority: .userInitiated) { try FileHash.sha256(temporary) }.value
+        guard hash == sha256 else {
             try? FileManager.default.removeItem(at: temporary)
             throw ShadowError.processFailed("The downloaded file didn't match its published checksum. Nothing was installed.")
         }
-        let destination = directory.appendingPathComponent(model.fileName)
+        let destination = directory.appendingPathComponent(fileName)
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: temporary, to: destination)
-        progress(DownloadProgress(modelID: model.id, phase: .installed, received: size, total: size))
+        progress(DownloadProgress(modelID: id, phase: .installed, received: size, total: size))
         return destination
     }
 

@@ -1,0 +1,176 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+/// Serves a folder on loopback (the download half of Install, without the network).
+final class StaticFiles: @unchecked Sendable {
+    let process = Process()
+    let base: URL
+
+    init(root: URL) throws {
+        let portFile = temporaryDirectory("staticfiles").appendingPathComponent("port")
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        process.arguments = ["-I", Fixtures.directory.appendingPathComponent("static_files.py").path,
+                             "--root", root.path, "--port-file", portFile.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let deadline = Date.now.addingTimeInterval(10)
+        var port: String?
+        while Date.now < deadline {
+            if let text = try? String(contentsOf: portFile, encoding: .utf8), !text.isEmpty { port = text; break }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        guard let port else { process.terminate(); throw ShadowError.timeout("the file server didn't start") }
+        base = URL(string: "http://127.0.0.1:\(port)")!
+    }
+
+    deinit {
+        if process.isRunning { process.terminate() }
+        var status: Int32 = 0
+        _ = waitpid(process.processIdentifier, &status, 0)
+    }
+}
+
+/// A tiny release: a zip holding a script that answers `--version`.
+struct FakeRelease {
+    let folder: URL
+    let archive: URL
+    let release: RuntimeRelease
+
+    init(version: String = "9.8.7", reports: String? = nil, url: URL? = nil) throws {
+        folder = temporaryDirectory("fake-release")
+        let content = folder.appendingPathComponent("content")
+        try FileManager.default.createDirectory(at: content, withIntermediateDirectories: true)
+        let program = content.appendingPathComponent("opencode")
+        try Data("#!/bin/sh\necho \"opencode v\(reports ?? version)\"\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        archive = folder.appendingPathComponent("opencode-darwin-arm64.zip")
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+        zip.arguments = ["-c", "-k", content.path, archive.path]
+        try zip.run()
+        var status: Int32 = 0
+        _ = waitpid(zip.processIdentifier, &status, 0)  // not waitUntilExit (no run loop here)
+        let size = try #require((try FileManager.default.attributesOfItem(atPath: archive.path)[.size] as? NSNumber)?.int64Value)
+        release = RuntimeRelease(kind: .opencode, name: "OpenCode", version: version,
+                                 url: url ?? URL(string: "http://127.0.0.1:9/opencode-darwin-arm64.zip")!,
+                                 fileName: "opencode-darwin-arm64.zip", sizeBytes: size, sha256: try FileHash.sha256(archive),
+                                 packaging: .zip, member: "opencode", source: "test")
+    }
+}
+
+struct RuntimeInstallTests {
+    func leftovers(_ runtimes: URL) -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: runtimes.path)) ?? []).filter { $0.contains(".partial") || $0.contains(".old") }
+    }
+
+    @Test func pinnedReleasesAreOfficialHTTPSAssetsWithChecksums() throws {
+        let opencode = try #require(RuntimeInstall.release(for: .opencode))
+        #expect(opencode.url.scheme == "https")
+        #expect(opencode.url.host == "github.com")
+        #expect(opencode.url.path.hasPrefix("/anomalyco/opencode/releases/download/v2.5.1/"))
+        for release in RuntimeInstall.pinned.values {
+            #expect(release.sha256.count == 64 && release.sha256.allSatisfy(\.isHexDigit), "\(release.name)")
+            #expect(release.sizeBytes > 0)
+        }
+    }
+
+    @Test func installsAMatchingArchiveIntoItsOwnFolder() async throws {
+        let fake = try FakeRelease()
+        let runtimes = temporaryDirectory("runtimes")
+        let program = try await RuntimeInstall.install(fake.release, fromArchive: fake.archive, runtimes: runtimes) { _ in }
+        #expect(program == runtimes.appendingPathComponent("opencode/bin/opencode"))
+        #expect(FileManager.default.isExecutableFile(atPath: program.path))
+        let manifest = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: runtimes.appendingPathComponent("opencode/install.json")))
+        #expect(manifest["sha256"].string == fake.release.sha256)
+        #expect(leftovers(runtimes).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: fake.archive.path), "the person's archive is only read")
+        // The adapter finds it there.
+        let found = await OpenCodeAdapter(runtimes: runtimes).detect(home: temporaryDirectory("home"))
+        #expect(found.executable == program)
+    }
+
+    @Test func refusesAnArchiveThatDoesntMatchItsChecksum() async throws {
+        let fake = try FakeRelease()
+        let runtimes = temporaryDirectory("runtimes")
+        var wrong = fake.release
+        wrong.sha256 = String(repeating: "0", count: 64)
+        await #expect(throws: ShadowError.self) {
+            _ = try await RuntimeInstall.install(wrong, fromArchive: fake.archive, runtimes: runtimes) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: runtimes.appendingPathComponent("opencode").path))
+        #expect(leftovers(runtimes).isEmpty)
+    }
+
+    @Test func keepsTheOldInstallWhenTheNewOneDoesntRun() async throws {
+        let runtimes = temporaryDirectory("runtimes")
+        let good = try FakeRelease()
+        let program = try await RuntimeInstall.install(good.release, fromArchive: good.archive, runtimes: runtimes) { _ in }
+        let before = try Data(contentsOf: program)
+        let lying = try FakeRelease(version: "9.9.9", reports: "1.0.0")
+        await #expect(throws: ShadowError.self) {
+            _ = try await RuntimeInstall.install(lying.release, fromArchive: lying.archive, runtimes: runtimes) { _ in }
+        }
+        #expect(try Data(contentsOf: program) == before)
+        #expect(leftovers(runtimes).isEmpty)
+    }
+
+    @Test func downloadsVerifiesAndInstalls() async throws {
+        let staged = try FakeRelease()
+        let server = try StaticFiles(root: staged.folder)
+        var release = staged.release
+        release.url = server.base.appendingPathComponent("opencode-darwin-arm64.zip")
+        let runtimes = temporaryDirectory("runtimes")
+        let steps = StepLog()
+        let program = try await RuntimeInstall.install(release, runtimes: runtimes, downloader: ModelDownloader()) { steps.append($0) }
+        #expect(FileManager.default.isExecutableFile(atPath: program.path))
+        let seen = steps.values
+        #expect(seen.contains(.verifying) && seen.contains(.unpacking) && seen.contains(.checking))
+        #expect(((try? FileManager.default.contentsOfDirectory(atPath: runtimes.appendingPathComponent(".downloads").path)) ?? []).isEmpty,
+                "the downloaded archive is removed after install")
+
+        // A download that isn't the pinned size installs nothing.
+        var wrongSize = release
+        wrongSize.sizeBytes += 1
+        let other = temporaryDirectory("runtimes")
+        await #expect(throws: ShadowError.self) {
+            _ = try await RuntimeInstall.install(wrongSize, runtimes: other, downloader: ModelDownloader()) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: other.appendingPathComponent("opencode").path))
+        _ = server
+    }
+
+    @Test func refusesPlainHTTPToAnotherHost() async throws {
+        let fake = try FakeRelease(url: URL(string: "http://example.com/opencode-darwin-arm64.zip")!)
+        let runtimes = temporaryDirectory("runtimes")
+        await #expect(throws: ShadowError.self) {
+            _ = try await RuntimeInstall.install(fake.release, runtimes: runtimes, downloader: ModelDownloader()) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: runtimes.appendingPathComponent("opencode").path))
+    }
+
+    /// Opt-in: SHADOWCODE_LIVE_OPENCODE_ZIP names a downloaded copy of the pinned OpenCode
+    /// release. Checks the real archive installs and runs (no network).
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_OPENCODE_ZIP"] != nil))
+    func installsTheRealOpenCodeRelease() async throws {
+        let zip = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_OPENCODE_ZIP"]))
+        let release = try #require(RuntimeInstall.release(for: .opencode))
+        let runtimes = ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_DATA"].map {
+            URL(fileURLWithPath: $0).appendingPathComponent("runtime-install-\(UUID().uuidString.prefix(6))")
+        } ?? temporaryDirectory("runtimes")
+        let started = ContinuousClock.now
+        let program = try await RuntimeInstall.install(release, fromArchive: zip, runtimes: runtimes) { _ in }
+        print("LIVE-RI opencode installed=\(program.path) duration=\(ContinuousClock.now - started)")
+        let found = await OpenCodeAdapter(runtimes: runtimes).detect(home: temporaryDirectory("home"))
+        #expect(found.state == .ready && found.executable == program)
+        try? FileManager.default.removeItem(at: runtimes)
+    }
+}
+
+final class StepLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var steps: [RuntimeInstall.Step] = []
+    func append(_ step: RuntimeInstall.Step) { lock.withLock { steps.append(step) } }
+    var values: [RuntimeInstall.Step] { lock.withLock { steps } }
+}

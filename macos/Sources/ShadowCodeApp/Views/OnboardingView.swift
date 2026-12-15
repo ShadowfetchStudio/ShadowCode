@@ -353,7 +353,13 @@ private struct ConnectRow: View {
             Button("Set Up Grok Bot…") { onboarding.setUpGrokBot(entry) }.buttonStyle(.borderedProminent)
         case .needsModel:
             Button("Open Models") { app.selection = .models; Task { await onboarding.finish() } }
-        case .failed, .notInstalled:
+        case .notInstalled:
+            if let kind = entry.support.kind, let release = RuntimeInstall.release(for: kind) {
+                RuntimeInstallPanel(release: release, compact: true) { onboarding.retry(entry) }
+            } else {
+                Button("Check Again") { Task { await onboarding.locate(); onboarding.retry(entry) } }
+            }
+        case .failed:
             Button("Check Again") { Task { await onboarding.locate(); onboarding.retry(entry) } }
         default:
             EmptyView()

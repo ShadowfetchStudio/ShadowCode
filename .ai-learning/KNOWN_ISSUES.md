@@ -142,3 +142,14 @@
 37. A Grok Bot task interrupted by quitting ShadowCode isn't resumed on the next launch;
     its result still lands in the drop folder but isn't added to the room. Drop folders
     are not cleaned up automatically yet.
+38. OpenCode's in-app Install hasn't downloaded from GitHub live: the download path ran
+    against a loopback server (RuntimeInstallTests), and the real 2.5.1 zip was installed
+    through "Use My Archive…" (UI matrix, light and dark). The first real Install click is
+    the first network run of that path.
+39. An OpenCode the person installed themselves (on PATH or `~/.opencode/bin`) is used
+    whatever its version. Its config keys (`providers`, `policies`, `permissions`) and env
+    flags were verified on 2.5.1 only. Even if another release ignored the provider policy,
+    OpenCode runs with a minimal environment and private data folders, so it has no cloud
+    credentials to use. Newer releases need a new pin in `RuntimeInstall.pinned`.
+40. The Add Agent wizard's "Allow running commands" toggle is still Hermes-only; OpenCode
+    follows Settings › Permissions (commands ask when allowed, denied otherwise).

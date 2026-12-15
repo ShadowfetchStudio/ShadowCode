@@ -8,9 +8,17 @@
 - Done: the Grok Bot adapter (stage 2, D33): webhook out, drop folder back, setup sheet,
   LinkPolicy; contract tests against `Tests/Fixtures/fake_grokbot.py`. The live round trip
   waits for the owner (KNOWN_ISSUES 36).
-- Next: adapters in rank order (OpenCode, Pi, Open Interpreter, goose, nanobot; downloads
-  approved; OpenHands needs approval), each Supported only after a live Qwen3 4B test
-  (reply, approved edit, denied edit, cancel); then resume Actions.
+- Done: OpenCode (stage 3, D34): `OpenCodeAdapter` (`opencode acp`, private profile, only
+  the gateway, project config ignored) Supported after LiveOpenCodeTests passed twice on
+  Qwen3 4B; Install from the pinned official release (`RuntimeInstall`,
+  `RuntimeInstallPanel`) or "Use My Archive…". Evidence `shots/matrix-opencode/`.
+- Next: Pi, Open Interpreter, goose, nanobot in that order (downloads approved and verified
+  in `scratch/shadowcode-build/agents/downloads/`; OpenHands needs approval), each
+  Supported only after a live Qwen3 4B test (reply, approved edit, denied edit, cancel)
+  and with its release pinned in `RuntimeInstall.pinned`; then resume Actions.
+- Live tests: `SHADOWCODE_LIVE_OPENCODE=<binary> SHADOWCODE_LIVE_LLAMA=<llama-server>
+  SHADOWCODE_LIVE_MODEL=<gguf> SHADOWCODE_LIVE_DATA=<scratch> swift test --filter
+  LiveOpenCodeTests`; `SHADOWCODE_LIVE_OPENCODE_ZIP=<zip>` for the real-archive install.
 
 # Session handoff (2026-12-15, end of milestone 2: ShadowBridge stage 1)
 

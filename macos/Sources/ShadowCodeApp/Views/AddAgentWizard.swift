@@ -466,9 +466,10 @@ struct DetectionPanel: View {
                 ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
                 HStack {
                     Button("Check Again", action: recheck)
-                    if kind == .hermes || kind == .grok { Button("Locate \(kind.displayName)…") { locate() } }
+                    if kind == .hermes || kind == .grok || kind == .opencode { Button("Locate \(kind.displayName)…") { locate() } }
                 }
                 if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
+                if let release = RuntimeInstall.release(for: kind) { RuntimeInstallPanel(release: release, done: recheck) }
             }
         }
     }
@@ -487,7 +488,7 @@ struct DetectionPanel: View {
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = true
         panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)."
-                                          : "Choose the \(kind == .hermes ? "hermes" : "grok") program."
+                                          : "Choose the \(kind == .hermes ? "hermes" : kind == .opencode ? "opencode" : "grok") program."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         executable = url
     }

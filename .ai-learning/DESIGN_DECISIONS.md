@@ -497,3 +497,40 @@ that all open source options use their own logo and icons in the app." Spec:
 - **Identity.** An original slate badge (a result arriving in a tray); no xAI marks.
 - **Never:** cookies or session reuse, Accessibility driving of Grok Bot, reading
   `~/.grokbot`, automatic deep links, or an agent entering the key.
+
+## D34. OpenCode over ACP, and Install from a pinned official release (M3 stage 3)
+- **Route.** `opencode acp` (ACP v1 over stdio), verified against OpenCode 2.5.1's own docs
+  (`cli/acp.mdx`, `permissions.mdx`, `config.mdx`, `providers.mdx`) and its source
+  (`packages/cli/src/server-process.ts` for the environment flags). Session load, list,
+  resume and fork are advertised; `session/cancel` ends the turn as cancelled and rejects
+  pending permissions.
+- **Private profile, never the person's OpenCode.** Each agent gets
+  `<profile>/opencode.json` (0600) passed with `OPENCODE_CONFIG`, plus its own XDG config,
+  data, state and cache folders inside the profile, so `~/.config/opencode` and OpenCode's
+  saved logins are never read or written. `OPENCODE_DISABLE_PROJECT_CONFIG=1` because a
+  project's `opencode.json` overrides the global one and could turn approvals off (the live
+  test plants a permissive one and checks edits still ask). Models fetch, free models,
+  auto-update and Claude Code import are off.
+- **Local model only.** One custom provider, `shadowcode`, using OpenCode's bundled
+  OpenAI-compatible package pointed at the gateway (`baseURL`), with the gateway token in
+  the environment (`SHADOWCODE_GATEWAY_KEY`), never in the file. `policies` deny every
+  provider and allow only `shadowcode`. Live: no non-loopback connection from OpenCode.
+- **Permissions (last match wins):** `*` ask; read, glob, grep, question allow; edit ask;
+  shell ask when commands are allowed in Settings › Permissions, otherwise deny; web
+  fetch, web search and image generation deny; outside the project ask. ShadowCode's own
+  approval card shows the diff; Read only autonomy rejects with OpenCode's `reject_once`.
+- **Install.** A tile can offer Install only for a release pinned in
+  `RuntimeInstall.pinned`: the publisher's own GitHub asset with its exact size and
+  SHA-256 (cross-checked with the release's SHA256SUMS and GitHub's digest). Nothing is
+  fetched until the click; the panel names the version, size and source first. The
+  download is HTTPS only (loopback HTTP for tests), lands in `Runtimes/.downloads`, must
+  match size and checksum, then unpacks (`ditto`/`tar`) into a staging folder. The program
+  must be a regular file inside the archive and answer `--version` with the pinned
+  version under a temporary HOME. Only then does it replace `Runtimes/<agent>`. A failure
+  leaves the previous install untouched and no partial folders. "Use My Archive…" runs
+  the same checks on a copy the person already has (only read). Detection looks in
+  `Runtimes/<agent>/bin` first.
+- **Supported** after the live Qwen3 4B run passed twice: reply, approved edit (diff on the
+  card, file unchanged until approval), denied edit (byte-identical), Stop (cancelled in
+  under 0.03 s, then still answers), no survivors after quit.
+- **Avatar.** OpenCode's own logo (brand kit square), the same one the directory shows.

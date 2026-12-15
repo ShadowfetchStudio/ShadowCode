@@ -9,6 +9,7 @@ public func newID() -> String { UUID().uuidString.lowercased().replacingOccurren
 public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
     case muse, hermes, dot, grok, openclaw
     case grokBot = "grokbot"
+    case opencode
     public var id: String { rawValue }
 
     public var displayName: String {
@@ -19,6 +20,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .grok: "Grok Build"
         case .openclaw: "OpenClaw"
         case .grokBot: "Grok Bot"
+        case .opencode: "OpenCode"
         }
     }
 
@@ -30,6 +32,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .grok: "xAI"
         case .openclaw: "OpenClaw project"
         case .grokBot: "xAI (your Grok app)"
+        case .opencode: "Anomaly (open source, MIT)"
         }
     }
 
@@ -41,6 +44,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .grok: "xAI's Grok Build coding agent (built on Cursor's agent SDK), run through its `grok` command-line tool."
         case .openclaw: "An open-source personal agent that runs its own gateway and can use local models."
         case .grokBot: "Your Grok app. ShadowCode starts a routine you create in it, and its result comes back to a folder on this Mac."
+        case .opencode: "An open-source coding agent. In ShadowCode it thinks with the local model on this Mac."
         }
     }
 }

@@ -87,7 +87,7 @@ public struct UnsupportedAdapter: AgentAdapter {
                              installSteps: found == nil ? ["Install OpenClaw (it needs Node.js 24), start its Gateway, then choose Check Again."] : [])
         case .dot:
             return Detection(state: .unsupported("DotBot arrives with ShadowACP, ShadowCode's general agent connection, in a coming release. It will think with this Mac's local model."))
-        case .hermes, .grok, .grokBot:
+        case .hermes, .grok, .grokBot, .opencode:
             return Detection(state: .notInstalled)
         }
     }
@@ -114,6 +114,7 @@ public enum AdapterRegistry {
         case .grok: GrokBuildAdapter()
         case .openclaw: OpenClawAdapter(runtimes: runtimes)
         case .grokBot: GrokBotAdapter()
+        case .opencode: OpenCodeAdapter(runtimes: runtimes)
         case .muse, .dot: UnsupportedAdapter(kind: kind)
         }
     }

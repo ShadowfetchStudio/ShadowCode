@@ -133,6 +133,9 @@
 - `Process.waitUntilExit()` inside a test fixture's `deinit` can hang forever when the
   deinit runs on a cooperative thread (no run loop to deliver the exit). Use
   `waitpid(process.processIdentifier, …)`.
+- The same mistake in `FakeT3.deinit` (BridgeTests) hung a full `swift test` run for
+  minutes on 2026-12-15 (found with `sample <pid>`: the stack ended in
+  `-[NSConcreteTask waitUntilExit]`). Every fixture deinit now uses `waitpid`.
 - A polling loop with a fixed 5-second wait overshoots short deadlines; wait
   `min(step, deadline - now)`.
 - UI-run keychain: a keychain made by `security create-keychain` locks after 300 s by

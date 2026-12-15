@@ -234,6 +234,37 @@ public final class AppModel {
         }
     }
 
+    /// Agent installs from official releases, while they run and after they fail.
+    public var runtimeInstalls: [AgentKind: RuntimeInstallState] = [:]
+
+    /// Installs `kind`'s pinned official release (downloaded now, or from the person's own copy
+    /// of the archive), then re-detects. Runs only from an Install or Use My Archive click.
+    public func installRuntime(_ kind: AgentKind, fromArchive archive: URL? = nil, then done: @escaping @MainActor (Detection) -> Void) {
+        guard let release = RuntimeInstall.release(for: kind), runtimeInstalls[kind]?.isRunning != true else { return }
+        runtimeInstalls[kind] = RuntimeInstallState(release: release, archive: archive, step: nil, failure: nil)
+        let report: @Sendable (RuntimeInstall.Step) -> Void = { [weak self] step in
+            Task { @MainActor in
+                guard let self, self.runtimeInstalls[kind]?.failure == nil, self.runtimeInstalls[kind] != nil else { return }
+                self.runtimeInstalls[kind]?.step = step
+            }
+        }
+        Task { [coordinator] in
+            do {
+                _ = try await coordinator.installRuntime(release, fromArchive: archive, progress: report)
+                self.runtimeInstalls[kind] = nil
+                done(await coordinator.detect(kind))
+            } catch ShadowError.cancelled {
+                self.runtimeInstalls[kind] = nil
+            } catch {
+                self.runtimeInstalls[kind]?.failure = UserFacingError(error)
+            }
+        }
+    }
+
+    public func cancelRuntimeInstall(_ kind: AgentKind) {
+        Task { await coordinator.cancelRuntimeInstall(kind) }
+    }
+
     public var activeTaskInRoom: Bool { roomTasks.contains { $0.state.isActive || $0.state == .queued } }
 
     // MARK: Startup
@@ -798,6 +829,15 @@ public enum ModelSlotState: Equatable, Sendable {
         if (11...13).contains(n % 100) { return "th" }
         switch n % 10 { case 1: return "st"; case 2: return "nd"; case 3: return "rd"; default: return "th" }
     }
+}
+
+public struct RuntimeInstallState: Equatable {
+    public var release: RuntimeRelease
+    /// The person's own copy of the archive; nil when downloading.
+    public var archive: URL?
+    public var step: RuntimeInstall.Step?
+    public var failure: UserFacingError?
+    public var isRunning: Bool { failure == nil }
 }
 
 public struct OpenClawSetupState: Equatable {

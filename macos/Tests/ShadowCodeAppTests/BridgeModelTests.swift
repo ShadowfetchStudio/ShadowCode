@@ -26,7 +26,11 @@ private final class FakeT3Server: @unchecked Sendable {
         base = URL(string: "http://127.0.0.1:\(port)")!
     }
 
-    deinit { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+    deinit {  // waitpid: waitUntilExit can hang on a cooperative thread (no run loop)
+        if process.isRunning { process.terminate() }
+        var status: Int32 = 0
+        _ = waitpid(process.processIdentifier, &status, 0)
+    }
 }
 
 @MainActor @Suite(.serialized) struct BridgeModelTests {

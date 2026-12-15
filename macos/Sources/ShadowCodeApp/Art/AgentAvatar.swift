@@ -42,6 +42,9 @@ public struct AgentAvatar: View {
                         .strokeBorder(Color(nsColor: .separatorColor), lineWidth: max(0.5, size / 96)))
             } else if let official = OfficialAgentArt.image(kind, dark: scheme == .dark) {
                 OfficialAvatar(kind: kind, image: official, size: size)
+            } else if let entry = AgentDirectory.entry(for: kind), DirectoryArt.specs[entry.id] != nil {
+                // Open-source agents from the directory: their own official logo.
+                DirectoryLogo(entry, size: size)
             } else {
                 conceptBadge
             }
@@ -108,6 +111,7 @@ public enum AgentPalette {
         .grok: (0x5C9BFF, 0x2F68DE, 0x1D4BB0),     // blue
         .openclaw: (0xFF8A73, 0xE5533F, 0xB43A28), // coral
         .grokBot: (0x8A93AE, 0x58617D, 0x3B4259),  // slate
+        .opencode: (0x6E6E73, 0x3A3A3C, 0x1C1C1E), // graphite (accent only; the avatar is OpenCode's logo)
     ]
 
     public static func color(_ kind: AgentKind) -> Color { Color(hex: colors[kind]!.bottom) }
@@ -144,6 +148,7 @@ public struct AgentGlyph: Shape {
         case .grok: compact ? 10 : 7
         case .openclaw: compact ? 11 : 8
         case .grokBot: compact ? 11 : 8
+        case .opencode: 0
         }
     }
 
@@ -214,6 +219,8 @@ public struct AgentGlyph: Shape {
             path.move(to: p(50, top)); path.addLine(to: p(50, 58))
             path.move(to: p(37, 46)); path.addLine(to: p(50, 59)); path.addLine(to: p(63, 46))
             path.move(to: p(22, 58)); path.addLine(to: p(22, 76)); path.addLine(to: p(78, 76)); path.addLine(to: p(78, 58))
+        case .opencode:
+            break  // Shown with its official logo (DirectoryArt), never a drawn glyph.
         }
         return path
     }

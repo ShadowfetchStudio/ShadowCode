@@ -301,3 +301,30 @@ Live (isolated data; models named per run):
   press action). Run 2 failed because the scratch test keychain had auto-locked (see
   LEARNINGS); recreated under a new name with no timeout.
 - Live Grok Bot round trip: not run (needs the owner's routine).
+
+### OpenCode adapter and Install (stage 3)
+- Live, Qwen3 4B Instruct 2507 (Q4_K_M) through the gateway, OpenCode 2.5.1 from the
+  official zip (`LiveOpenCodeTests`): run 1 failed only because the test looked for an
+  option ID containing "allow" (OpenCode's IDs are `once`/`always`/`reject`; the test now
+  chooses by kind). Runs 2 and 3 passed (20.6 s, 21.5 s): check 5.8 s; reply "2 + 3 equals
+  5." in 3.6 s; no non-loopback connection from OpenCode; approval card with the diff
+  after 3.2-3.4 s, file unchanged until approved, then fixed; denied edit byte-identical
+  (SHA-256 before = after); Stop cancelled in 0.024-0.026 s, then "still here"; no
+  `opencode acp` left after quit. The planted permissive project `opencode.json` was
+  ignored (edits still asked). Logs `live-opencode-1..3.log`.
+- `RuntimeInstallTests` (6 + 1 opt-in): pinned release is an HTTPS GitHub asset; matching
+  archive installs into `Runtimes/opencode/bin` and is found by detection; wrong checksum
+  installs nothing; a new archive that doesn't report its version leaves the old install
+  byte-identical; download from a loopback server verifies and installs and removes the
+  archive; wrong size installs nothing; plain HTTP to another host refused. Opt-in with
+  the real 2.5.1 zip: installed and detected in 2.1 s. `OpenCodeProfileTests` (3).
+- UI (`ui/matrix-opencode.sh`), light and dark: OpenCode chosen through AX, Connect shows
+  "Install (118.3 MB)" and "Use My Archive…" (AX audit 11 controls, 0 unnamed); Use My
+  Archive (test build names the official zip) installed it and OpenCode connected for real
+  8 s after the press (reply 5.0 s), Hermes alongside (22.3 s / 16.6 s); install.json has
+  the pinned SHA-256; no partial or old folders. Shots `shots/matrix-opencode/`.
+- `swift test`: the first full run hung in `FakeT3.deinit` (BridgeTests), which called
+  `waitUntilExit()` on a cooperative thread; fixed with `waitpid` there and in
+  BridgeModelTests. Then twice: ShadowCodeKitTests 180 tests in 42 suites passed (13.7 s);
+  ShadowCodeAppTests 38 tests in 13 suites passed (1.2 s). Logs
+  `swift-test-opencode-3.log`, `-4.log`. Secrets check: no secrets in 1510 tracked files.
