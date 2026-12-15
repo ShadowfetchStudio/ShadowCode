@@ -11,7 +11,11 @@ Prompts containing a keyword select a behaviour:
   RESTATE        stream a reply, then restate it in full under the same messageId with a
                  note appended (what Hermes Agent 1.0.1 sent live on 2026-12-15), then a
                  second message after a tool call
+  GROKEDIT <name> like Grok Build 1.0.112: a SearchReplace permission request with only
+                 rawInput (no diff content); replaces "Hello" with "Changed" if allowed; if
+                 denied, ends the turn as "cancelled" with usage in _meta (as Grok does)
   otherwise      reply "Echo: <prompt>" in three chunks
+With FAKE_ACP_RECORD=<file>, the session/new params are written there (MCP server tests).
 With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
 With --strict it prints no non-JSON noise line (used as a provider in an isolated T3 Code server).
 """
@@ -56,6 +60,31 @@ def run_prompt(rid, sid, full_text):
     # Keywords are read from the user's new message only, not from replayed room history.
     marker = "The user's new message:\n"
     text = full_text.split(marker, 1)[1] if marker in full_text else full_text
+    if "GROKEDIT" in text:
+        name = text.split("GROKEDIT", 1)[1].strip().split()[0]
+        path = os.path.join(cwd, name)
+        next_id[0] += 1
+        pid_ = next_id[0]
+        send({"jsonrpc": "2.0", "id": pid_, "method": "session/request_permission", "params": {
+            "sessionId": sid,
+            "options": [{"optionId": "allow-edits-session", "name": "Yes, allow edits for this session", "kind": "allow_always"},
+                        {"optionId": "allow-once", "name": "Yes", "kind": "allow_once"},
+                        {"optionId": "reject-once", "name": "No, and tell Grok what to do differently", "kind": "reject_once"}],
+            "toolCall": {"toolCallId": "g1", "kind": "edit", "title": "Edit `%s`" % path,
+                         "rawInput": {"variant": "SearchReplace", "file_path": path, "old_string": "Hello", "new_string": "Changed", "replace_all": False}}}})
+        with answer_ready:
+            while pid_ not in answers and not cancelled.is_set():
+                answer_ready.wait(0.1)
+        outcome = answers.get(pid_, {"outcome": {"outcome": "cancelled"}}).get("outcome", {})
+        if outcome.get("outcome") == "selected" and outcome.get("optionId") == "allow-once":
+            with open(path) as f: body = f.read()
+            with open(path, "w") as f: f.write(body.replace("Hello", "Changed", 1))
+            chunk(sid, "changed")
+            send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn", "_meta": {"inputTokens": 50, "outputTokens": 5}}})
+        else:
+            chunk(sid, "I'll replace it.")
+            send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "cancelled", "_meta": {"inputTokens": 50, "outputTokens": 5, "cancellationCategory": "PermissionRejected"}}})
+        return
     if "EDIT" in text or "OUTSIDE" in text:
         if "OUTSIDE" in text:
             path = "/tmp/outside-%d.txt" % os.getpid()
@@ -123,6 +152,8 @@ for raw in sys.stdin:
     elif method == "session/new" and os.environ.get("FAKE_ACP_AUTH_REQUIRED") == "1":
         send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": "Authentication required"}})
     elif method == "session/new":
+        if os.environ.get("FAKE_ACP_RECORD"):
+            with open(os.environ["FAKE_ACP_RECORD"], "w") as f: json.dump(msg.get("params", {}), f)
         send({"jsonrpc": "2.0", "id": msg["id"], "result": {"sessionId": "fake-session-1"}})
     elif method == "session/prompt":
         cancelled.clear()

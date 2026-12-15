@@ -48,6 +48,53 @@ import Testing
         await session.close()
     }
 
+    /// Grok Build sends edit requests with only `rawInput` and ends a turn as "cancelled" when
+    /// an edit is denied (live, 2026-12-15). The card still shows the change, and the ending
+    /// reads as "denied", not "stopped by you".
+    @Test func grokStyleEditShowsItsDiffAndADenialIsNotAStop() async throws {
+        let folder = temporaryDirectory()
+        let file = folder.appendingPathComponent("note.txt")
+        try "Hello world\n".write(to: file, atomically: true, encoding: .utf8)
+        let session = try await open(folder)
+        var ask: PermissionAsk?
+        var reason = "", input = 0
+        for try await event in await session.prompt("GROKEDIT note.txt") {
+            if case .permission(let request) = event {
+                ask = request
+                await session.answer(permission: request.requestID, optionID: "reject-once")
+            }
+            if case .finished(let stop, let tokens, _) = event { reason = stop; input = tokens }
+        }
+        let diff = try #require(ask?.diffs.first)
+        #expect(URL(fileURLWithPath: diff.path).resolvingSymlinksInPath() == file.resolvingSymlinksInPath() && diff.insideWorkspace)
+        #expect(diff.oldText == "Hello world\n" && diff.newText == "Changed world\n")
+        #expect(reason == "denied")
+        #expect(input == 50)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Hello world\n")
+        // Allowed: the same request changes the file.
+        for try await event in await session.prompt("GROKEDIT note.txt") {
+            if case .permission(let request) = event { await session.answer(permission: request.requestID, optionID: "allow-once") }
+            if case .finished(let stop, _, _) = event { reason = stop }
+        }
+        #expect(reason == "end_turn")
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Changed world\n")
+        await session.close()
+    }
+
+    @Test func rawInputPreviewCoversWritesReplaceAllAndMismatches() throws {
+        let folder = temporaryDirectory()
+        let guardRoot = PathGuard(root: folder)
+        try "a b a\n".write(to: folder.appendingPathComponent("x.txt"), atomically: true, encoding: .utf8)
+        let write = RawInputPreview.diffs(["variant": "Write", "file_path": "new.txt", "content": "hi\n"], workspace: guardRoot)
+        #expect(write.diffs.first?.oldText == nil && write.diffs.first?.newText == "hi\n")
+        let all = RawInputPreview.diffs(["file_path": .string(folder.appendingPathComponent("x.txt").path), "old_string": "a", "new_string": "c", "replace_all": true], workspace: guardRoot)
+        #expect(all.diffs.first?.newText == "c b c\n")
+        let missing = RawInputPreview.diffs(["file_path": "x.txt", "old_string": "zzz", "new_string": "y"], workspace: guardRoot)
+        #expect(missing.diffs.first?.oldText == "zzz" && !missing.notes.isEmpty)
+        let outside = RawInputPreview.diffs(["file_path": "/etc/hosts", "content": "x"], workspace: guardRoot)
+        #expect(outside.diffs.first?.insideWorkspace == false)
+    }
+
     @Test func cancelStopsAHangingTurn() async throws {
         let session = try await open(temporaryDirectory())
         let started = ContinuousClock.now

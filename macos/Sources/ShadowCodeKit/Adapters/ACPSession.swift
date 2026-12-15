@@ -176,6 +176,13 @@ public actor ACPSession: AgentSession {
             }
         }
         if let command = toolCall["rawInput"]["command"].string { details.insert("$ " + command, at: 0) }
+        if diffs.isEmpty, ["edit", "delete", "move"].contains(toolCall["kind"].string ?? "") {
+            let preview = RawInputPreview.diffs(toolCall["rawInput"], workspace: workspace)
+            diffs = preview.diffs
+            details += preview.notes
+        }
+        if let url = toolCall["rawInput"]["url"].string, toolCall["kind"].string == "fetch" { details.insert(url, at: 0) }
+        if let query = toolCall["rawInput"]["query"].string { details.insert("Search: \(query)", at: 0) }
         let kind: ApprovalKind = switch toolCall["kind"].string {
         case "edit", "delete", "move": .edit
         case "execute": .execute
@@ -229,6 +236,10 @@ public actor ACPSession: AgentSession {
 
     private var promptSent = false
     private var cancelWhenSent = false
+    /// The person denied a request during this turn and didn't press Stop: an agent that then
+    /// ends the turn as "cancelled" (Grok Build does) stopped because of the denial.
+    private var deniedThisTurn = false
+    private var userCancelled = false
 
     public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncStream<AgentEvent>.makeThrowingStream()
@@ -239,6 +250,8 @@ public actor ACPSession: AgentSession {
         turn = continuation
         promptSent = false
         cancelWhenSent = false
+        deniedThisTurn = false
+        userCancelled = false
         Task {
             do {
                 let result = try await request("session/prompt", ["sessionId": .string(sessionID),
@@ -249,9 +262,12 @@ public actor ACPSession: AgentSession {
                     // agent first and been ignored; send it now, right after the prompt.
                     if cancelWhenSent { sendCancel(sessionID) }
                 })
-                continuation.yield(.finished(stopReason: result["stopReason"].string ?? "end_turn",
-                                             inputTokens: result["usage"]["inputTokens"].int ?? 0,
-                                             outputTokens: result["usage"]["outputTokens"].int ?? 0))
+                var stopReason = result["stopReason"].string ?? "end_turn"
+                if stopReason == "cancelled" && deniedThisTurn && !userCancelled { stopReason = "denied" }
+                // ACP puts usage in `usage`; Grok Build reports it in `_meta`.
+                continuation.yield(.finished(stopReason: stopReason,
+                                             inputTokens: result["usage"]["inputTokens"].int ?? result["_meta"]["inputTokens"].int ?? 0,
+                                             outputTokens: result["usage"]["outputTokens"].int ?? result["_meta"]["outputTokens"].int ?? 0))
                 continuation.finish()
             } catch {
                 continuation.finish(throwing: error)
@@ -271,12 +287,14 @@ public actor ACPSession: AgentSession {
 
     public func answer(permission requestID: String, optionID: String?) async {
         guard let id = permissionRequests.removeValue(forKey: requestID) else { return }
+        if optionID == nil || optionID.map({ $0.contains("reject") || $0.contains("deny") }) == true { deniedThisTurn = true }
         let outcome: JSONValue = optionID.map { ["outcome": "selected", "optionId": .string($0)] } ?? ["outcome": "cancelled"]
         try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
     }
 
     public func cancel() async {
         guard let sessionID else { return }
+        userCancelled = true
         for id in permissionRequests.values {
             try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": ["outcome": "cancelled"]]])
         }

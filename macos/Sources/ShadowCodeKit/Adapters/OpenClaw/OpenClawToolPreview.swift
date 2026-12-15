@@ -135,3 +135,36 @@ public enum OpenClawToolPreview {
         return (diffs, notes)
     }
 }
+
+/// Diffs for an ACP permission request whose `toolCall.content` carries none, built from the
+/// tool's `rawInput`. Grok Build 1.0.112 sends `{variant: "Write", file_path, content}` and
+/// `{variant: "SearchReplace", file_path, old_string, new_string, replace_all}` with no diff
+/// content (seen live 2026-12-15); without this the card would show no change at all.
+public enum RawInputPreview {
+    public static func diffs(_ raw: JSONValue, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String]) {
+        guard let path = OpenClawToolPreview.path(raw) else { return ([], []) }
+        let absolute = OpenClawToolPreview.absolute(path, workspace)
+        let inside = workspace.contains(path)
+        let original = OpenClawToolPreview.current(path, workspace)
+        if let content = raw["content"].string ?? raw["contents"].string, raw["old_string"].isNull {
+            return ([FileDiff(path: absolute, oldText: original, newText: content, insideWorkspace: inside)], [])
+        }
+        let edits: [(String, String)] = (raw["edits"].array ?? [raw]).compactMap { edit in
+            guard let old = edit["old_string"].string ?? edit["oldText"].string ?? edit["old_str"].string else { return nil }
+            return (old, edit["new_string"].string ?? edit["newText"].string ?? edit["new_str"].string ?? "")
+        }
+        guard !edits.isEmpty else { return ([], []) }
+        if let original {
+            let applied: String? = raw["replace_all"].bool == true
+                ? edits.reduce(original) { text, edit in edit.0.isEmpty ? text : text.replacingOccurrences(of: edit.0, with: edit.1) }
+                : OpenClawToolPreview.apply(edits, to: original)
+            if let applied, applied != original {
+                return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [])
+            }
+        }
+        return ([FileDiff(path: absolute, oldText: edits.map(\.0).joined(separator: "\n…\n"), newText: edits.map(\.1).joined(separator: "\n…\n"),
+                          insideWorkspace: inside)],
+                [original == nil ? "The file can't be read for a full preview; this shows the requested replacement."
+                                 : "The text to replace wasn't found exactly as written; this shows the requested replacement."])
+    }
+}

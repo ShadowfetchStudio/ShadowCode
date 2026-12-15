@@ -1086,6 +1086,9 @@ public actor Coordinator {
                         break // already ended by the time limit
                     } else if let reason = budgetReason {
                         try await store.transition(initial.id, to: .failed, reason: reason, failureReason: reason)
+                    } else if stopReason == "denied" {
+                        try await store.transition(initial.id, to: .succeeded, reason: "\(agent.name) stopped after you denied a request.",
+                                                   resultSummary: String((reply.isEmpty ? "Stopped after you denied a request." : reply).prefix(280)))
                     } else if stopReason == "cancelled" {
                         try await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
                     } else {
