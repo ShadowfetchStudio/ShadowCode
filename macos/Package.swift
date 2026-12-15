@@ -42,6 +42,13 @@ let package = Package(
             path: "Sources/ShadowCodeWatchdog",
             swiftSettings: strict
         ),
+        // Development tool (not shipped): renders the icon set and agent badge masters.
+        .executableTarget(
+            name: "ShadowCodeArtwork",
+            dependencies: ["ShadowCodeApp", "ShadowCodeKit"],
+            path: "Sources/ShadowCodeArtwork",
+            swiftSettings: strict
+        ),
         .testTarget(
             name: "ShadowCodeKitTests",
             dependencies: ["ShadowCodeKit", "ShadowCodeWatchdog"],

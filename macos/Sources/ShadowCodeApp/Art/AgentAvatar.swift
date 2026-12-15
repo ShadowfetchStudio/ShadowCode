@@ -1,0 +1,152 @@
+import ShadowCodeKit
+import SwiftUI
+
+/// Original agent badges (not official logos): a rounded tile in the agent's colour with a
+/// white vector glyph. Geometry is defined on a 100 x 100 grid; below 24 pt a simplified
+/// glyph with heavier strokes is drawn so the mark stays crisp in lists and the Dock menu.
+/// The same geometry is exported as SVG masters by `scripts/export-artwork.swift`.
+public struct AgentAvatar: View {
+    let kind: AgentKind
+    let size: CGFloat
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    public init(_ kind: AgentKind, size: CGFloat = 28) {
+        self.kind = kind
+        self.size = size
+    }
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+        ZStack {
+            shape.fill(AgentPalette.gradient(kind, increasedContrast: contrast == .increased))
+            AgentGlyph(kind: kind, compact: size < 24)
+                .stroke(.white, style: StrokeStyle(lineWidth: AgentGlyph.lineWidth(kind, compact: size < 24) * size / 100,
+                                                   lineCap: .round, lineJoin: .round))
+            AgentGlyph(kind: kind, compact: size < 24, filledParts: true).fill(.white)
+        }
+        .frame(width: size, height: size)
+        .overlay(shape.strokeBorder(.white.opacity(contrast == .increased ? 0.6 : 0.18), lineWidth: max(0.5, size / 64)))
+        .accessibilityElement()
+        .accessibilityLabel(kind.displayName)
+    }
+}
+
+public enum AgentPalette {
+    /// sRGB hex values; the darker set is used with Increase Contrast.
+    public static let colors: [AgentKind: (top: UInt32, bottom: UInt32, contrast: UInt32)] = [
+        .muse: (0xA77BF0, 0x7A45D1, 0x5B2CA8),     // amethyst
+        .hermes: (0xF5B04A, 0xE07E1F, 0xA85A0B),   // amber
+        .dot: (0x35C8BE, 0x13968F, 0x0B6E69),      // teal
+        .grok: (0x5C9BFF, 0x2F68DE, 0x1D4BB0),     // blue
+        .openclaw: (0xFF8A73, 0xE5533F, 0xB43A28), // coral
+    ]
+
+    public static func color(_ kind: AgentKind) -> Color { Color(hex: colors[kind]!.bottom) }
+
+    static func gradient(_ kind: AgentKind, increasedContrast: Bool) -> AnyShapeStyle {
+        let entry = colors[kind]!
+        if increasedContrast { return AnyShapeStyle(Color(hex: entry.contrast)) }
+        return AnyShapeStyle(LinearGradient(colors: [Color(hex: entry.top), Color(hex: entry.bottom)], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                  blue: Double(hex & 0xFF) / 255, opacity: 1)
+    }
+}
+
+/// The glyphs. `filledParts` draws only the solid pieces (dots, the spark); otherwise only strokes.
+public struct AgentGlyph: Shape {
+    let kind: AgentKind
+    let compact: Bool
+    var filledParts = false
+
+    public init(kind: AgentKind, compact: Bool, filledParts: Bool = false) {
+        self.kind = kind; self.compact = compact; self.filledParts = filledParts
+    }
+
+    public static func lineWidth(_ kind: AgentKind, compact: Bool) -> CGFloat {
+        switch kind {
+        case .muse: 0
+        case .hermes: compact ? 11 : 8
+        case .dot: compact ? 12 : 9
+        case .grok: compact ? 10 : 7
+        case .openclaw: compact ? 11 : 8
+        }
+    }
+
+    public func path(in rect: CGRect) -> Path {
+        let s = rect.width / 100
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
+        var path = Path()
+        switch kind {
+        case .muse:
+            // Four-point creative spark with a small companion spark.
+            guard filledParts else { return path }
+            func spark(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, _ waist: CGFloat) {
+                path.move(to: p(cx, cy - r))
+                path.addQuadCurve(to: p(cx + r, cy), control: p(cx + waist, cy - waist))
+                path.addQuadCurve(to: p(cx, cy + r), control: p(cx + waist, cy + waist))
+                path.addQuadCurve(to: p(cx - r, cy), control: p(cx - waist, cy + waist))
+                path.addQuadCurve(to: p(cx, cy - r), control: p(cx - waist, cy - waist))
+                path.closeSubpath()
+            }
+            spark(46, 54, compact ? 30 : 28, compact ? 7 : 5)
+            if !compact { spark(73, 27, 11, 2.5) }
+        case .hermes:
+            // Flowing wing: three swept feathers from a common root.
+            guard !filledParts else { return path }
+            let feathers: [(CGFloat, CGFloat, CGFloat, CGFloat)] = compact
+                ? [(22, 68, 78, 26), (30, 76, 80, 48)]
+                : [(20, 66, 80, 22), (26, 74, 82, 40), (34, 80, 80, 58)]
+            for (x0, y0, x1, y1) in feathers {
+                path.move(to: p(x0, y0))
+                path.addQuadCurve(to: p(x1, y1), control: p((x0 + x1) / 2 - 4, y1 + 4))
+            }
+        case .dot:
+            // Signal ring with a centre dot.
+            if filledParts {
+                let r: CGFloat = compact ? 10 : 9
+                path.addEllipse(in: CGRect(origin: p(50 - r, 50 - r), size: CGSize(width: 2 * r * s, height: 2 * r * s)))
+            } else {
+                let r: CGFloat = compact ? 28 : 29
+                path.addEllipse(in: CGRect(origin: p(50 - r, 50 - r), size: CGSize(width: 2 * r * s, height: 2 * r * s)))
+            }
+        case .grok:
+            // A planet with one tilted orbital stroke and a satellite.
+            if filledParts {
+                let planet: CGFloat = compact ? 11 : 15
+                path.addEllipse(in: CGRect(origin: p(50 - planet, 50 - planet), size: CGSize(width: 2 * planet * s, height: 2 * planet * s)))
+                if !compact {
+                    let moon: CGFloat = 6
+                    path.addEllipse(in: CGRect(origin: p(84 - moon, 30 - moon), size: CGSize(width: 2 * moon * s, height: 2 * moon * s)))
+                }
+            } else {
+                let orbit = CGRect(origin: p(50 - 40, 50 - 11), size: CGSize(width: 80 * s, height: 22 * s))
+                let center = p(50, 50)
+                let tilt = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: -.pi / 6).translatedBy(x: -center.x, y: -center.y)
+                path.addEllipse(in: orbit, transform: tilt)
+            }
+        case .openclaw:
+            // Three claw strokes, curved like a swipe.
+            guard !filledParts else { return path }
+            let offsets: [CGFloat] = compact ? [-15, 0, 15] : [-17, 0, 17]
+            for dx in offsets {
+                path.move(to: p(38 + dx, 22))
+                path.addQuadCurve(to: p(58 + dx, 80), control: p(64 + dx, 40))
+            }
+        }
+        return path
+    }
+}
+
+#Preview("Avatars") {
+    VStack(spacing: 12) {
+        ForEach([64.0, 28, 16], id: \.self) { size in
+            HStack(spacing: 12) { ForEach(AgentKind.allCases) { AgentAvatar($0, size: size) } }
+        }
+    }
+    .padding()
+}

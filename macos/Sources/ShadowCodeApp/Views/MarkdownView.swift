@@ -1,0 +1,175 @@
+import SwiftUI
+
+/// Native rendering of agent Markdown: paragraphs and inline styles through
+/// `AttributedString(markdown:)`, headings, lists, quotes, and fenced code blocks with
+/// light syntax colouring. Text is selectable and wraps naturally.
+struct MarkdownView: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
+                switch block {
+                case .heading(let level, let content):
+                    Text(inline(content)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+                case .paragraph(let content):
+                    Text(inline(content))
+                case .bullet(let content):
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•").foregroundStyle(.secondary)
+                        Text(inline(content))
+                    }
+                case .numbered(let number, let content):
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
+                        Text(inline(content))
+                    }
+                case .quote(let content):
+                    Text(inline(content))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 10)
+                        .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
+                case .code(let language, let code):
+                    CodeBlockView(language: language, code: code)
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    func inline(_ source: String) -> AttributedString {
+        (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+            ?? AttributedString(source)
+    }
+}
+
+enum MarkdownBlock: Equatable {
+    case heading(Int, String)
+    case paragraph(String)
+    case bullet(String)
+    case numbered(Int, String)
+    case quote(String)
+    case code(String, String)
+
+    static func parse(_ text: String) -> [MarkdownBlock] {
+        var blocks: [MarkdownBlock] = []
+        var paragraph: [String] = []
+        var code: [String]?
+        var language = ""
+        func flush() {
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph.removeAll() }
+        }
+        for line in text.components(separatedBy: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") {
+                if let lines = code {
+                    blocks.append(.code(language, lines.joined(separator: "\n")))
+                    code = nil
+                } else {
+                    flush()
+                    language = String(trimmed.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                    code = []
+                }
+                continue
+            }
+            if code != nil { code?.append(line); continue }
+            if trimmed.isEmpty { flush(); continue }
+            if let hashes = trimmed.firstIndex(where: { $0 != "#" }), trimmed.hasPrefix("#"),
+               trimmed[hashes] == " ", trimmed.distance(from: trimmed.startIndex, to: hashes) <= 6 {
+                flush()
+                blocks.append(.heading(trimmed.distance(from: trimmed.startIndex, to: hashes), String(trimmed[hashes...]).trimmingCharacters(in: .whitespaces)))
+            } else if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") || trimmed.hasPrefix("+ ") {
+                flush()
+                blocks.append(.bullet(String(trimmed.dropFirst(2))))
+            } else if let dot = trimmed.firstIndex(of: "."), let number = Int(trimmed[..<dot]),
+                      trimmed[trimmed.index(after: dot)...].hasPrefix(" ") {
+                flush()
+                blocks.append(.numbered(number, String(trimmed[trimmed.index(dot, offsetBy: 2)...])))
+            } else if trimmed.hasPrefix("> ") {
+                flush()
+                blocks.append(.quote(String(trimmed.dropFirst(2))))
+            } else {
+                paragraph.append(line)
+            }
+        }
+        if let lines = code { blocks.append(.code(language, lines.joined(separator: "\n"))) }
+        flush()
+        return blocks
+    }
+}
+
+struct CodeBlockView: View {
+    let language: String
+    let code: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(language.isEmpty ? "Code" : language).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.small)
+                    .help("Copy code")
+            }
+            .padding(.horizontal, 10).padding(.top, 6)
+            ScrollView(.horizontal) {
+                Text(SyntaxHighlighter.highlight(code, language: language))
+                    .font(.system(.callout, design: .monospaced))
+                    .padding(10)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+}
+
+/// Small, dependency-free colouring: comments, strings, numbers and common keywords.
+enum SyntaxHighlighter {
+    static let keywords: Set<String> = [
+        "func", "let", "var", "if", "else", "for", "while", "return", "import", "struct", "class", "enum", "case", "switch",
+        "guard", "try", "await", "async", "throw", "throws", "public", "private", "static", "def", "fn", "pub", "use", "mut",
+        "impl", "match", "const", "function", "export", "from", "in", "of", "new", "true", "false", "nil", "null", "None",
+        "self", "Self", "type", "interface", "extends", "package", "go", "defer", "with", "as", "elif", "lambda", "yield",
+    ]
+
+    static func highlight(_ code: String, language: String) -> AttributedString {
+        var result = AttributedString()
+        let hashComments = ["python", "py", "sh", "bash", "zsh", "ruby", "rb", "yaml", "yml", "toml"].contains(language.lowercased())
+        for (index, line) in code.components(separatedBy: "\n").enumerated() {
+            if index > 0 { result += AttributedString("\n") }
+            var rest = Substring(line)
+            while !rest.isEmpty {
+                if rest.hasPrefix("//") || (hashComments && rest.hasPrefix("#")) {
+                    var piece = AttributedString(rest); piece.foregroundColor = .secondary; result += piece; break
+                }
+                let first = rest.first!
+                if first == "\"" || first == "'" {
+                    var end = rest.index(after: rest.startIndex)
+                    while end < rest.endIndex, rest[end] != first { end = rest.index(after: end) }
+                    if end < rest.endIndex { end = rest.index(after: end) }
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .orange; result += piece
+                    rest = rest[end...]
+                } else if first.isLetter || first == "_" {
+                    let end = rest.firstIndex { !($0.isLetter || $0.isNumber || $0 == "_") } ?? rest.endIndex
+                    let word = String(rest[..<end])
+                    var piece = AttributedString(word)
+                    if keywords.contains(word) { piece.foregroundColor = .purple }
+                    result += piece
+                    rest = rest[end...]
+                } else if first.isNumber {
+                    let end = rest.firstIndex { !($0.isNumber || $0 == ".") } ?? rest.endIndex
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .blue; result += piece
+                    rest = rest[end...]
+                } else {
+                    result += AttributedString(String(first))
+                    rest = rest.dropFirst()
+                }
+            }
+        }
+        return result
+    }
+}

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ShadowCode Help</title>
+<meta name="viewport" content="width=device-width">
+<style>
+:root { color-scheme: light dark; font: 15px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; }
+body { max-width: 720px; margin: 40px auto; padding: 0 24px; }
+h1 { font-size: 28px; } h2 { font-size: 19px; margin-top: 28px; }
+kbd { font: 13px ui-monospace, monospace; padding: 1px 5px; border: 1px solid #8884; border-radius: 4px; }
+</style></head><body>
+<h1>ShadowCode</h1>
+<p>Different agents. One workspace. ShadowCode lets independent agents work together in rooms on this Mac, with durable tasks, approvals you control, a shared local model and workspace memory you can inspect.</p>
+<h2>Getting started</h2>
+<ol>
+<li><b>Get a local model.</b> Open <b>Models</b> and download the suggested model. ShadowCode shows its size and license first and checks the file before using it.</li>
+<li><b>Add an agent.</b> Choose <b>Add Agent…</b> (<kbd>⇧⌘A</kbd>). ShadowCode looks for the agent, explains what connecting means, checks the connection, lets you choose a model, and adds the agent only after a real test reply.</li>
+<li><b>Open a project folder</b> (<kbd>⌘O</kbd>). A room is created for it with your agents.</li>
+<li><b>Send a message</b> with <kbd>⌘↩</kbd>. Type <kbd>@</kbd> to address one agent.</li>
+</ol>
+<h2>Approvals</h2>
+<p>Agents ask before changing files. The request appears in the inspector with the exact change. <b>Approve</b> (<kbd>⌘Y</kbd>) allows that one action; <b>Deny</b> (<kbd>⌘⌫</kbd>) refuses it. Changes outside the project folder can only be denied.</p>
+<h2>Stopping, pausing and limits</h2>
+<p><kbd>⌘.</kbd> stops the work in the current room. <b>Pause Room</b> (<kbd>⇧⌘P</kbd>) holds new messages until you resume. Every task has limits for turns, tokens and time (Settings › Agents); a task that reaches one stops with the reason.</p>
+<p>If ShadowCode quits while an agent is working, that task is marked as interrupted and is not repeated automatically, because the agent may already have acted. Use <b>Retry</b> when you want it run again.</p>
+<h2>Memory</h2>
+<p>Right-click an agent's reply and choose <b>Remember This</b>, or add a note in <b>Memory</b>. Every record shows its source, kind, confidence and date. Agents see only records you mark as reviewed.</p>
+<h2>Keyboard</h2>
+<p><kbd>⌘N</kbd> New Room · <kbd>⌘O</kbd> Open Project · <kbd>⌘K</kbd> Command Palette · <kbd>⌘L</kbd> Message field · <kbd>⌘.</kbd> Stop · <kbd>⌥⌘0</kbd> Inspector · <kbd>⌥⌘1</kbd>–<kbd>5</kbd> Agents, Models, Tasks, Memory, Activity · <kbd>⌘,</kbd> Settings</p>
+<h2>Privacy</h2>
+<p>With a local model, nothing you write leaves this Mac. Agents that use a cloud provider (such as Grok Build) send messages to that provider only when you send them, and ShadowCode tells you before testing one. Agent keys live in your login Keychain.</p>
+</body></html>
