@@ -14,6 +14,35 @@ public struct HermesAdapter: AgentAdapter {
 
     public init() {}
 
+    /// Hermes refreshes a model catalog from models.dev at start. With a local model it isn't
+    /// needed (the context length is set here), so the profile points it at a closed local port
+    /// and Hermes makes no request for it.
+    static let offlineModelsDevURL = "http://127.0.0.1:9/models-dev-disabled.json"
+
+    /// Hermes 1.0 starts a background "gateway" process for ACP sessions in its own session
+    /// group, which outlives the session (it ends itself after `unmanaged_idle_exit_seconds`).
+    /// ShadowCode stops it when it no longer needs Hermes, after checking that the recorded
+    /// process really is this profile's Hermes gateway.
+    public func cleanUp(profileDirectory: URL) async {
+        let pidFile = profileDirectory.appendingPathComponent("gateway.pid")
+        guard let data = try? Data(contentsOf: pidFile),
+              let record = try? JSONValue.decode(data, limit: 64 * 1024),
+              record["kind"].string == "hermes-gateway",
+              let pidNumber = record["pid"].int, pidNumber > 1, pidNumber <= Int(Int32.max),
+              let home = record["hermes_home"].string,
+              URL(fileURLWithPath: home).standardizedFileURL.path == profileDirectory.standardizedFileURL.path
+        else { return }
+        let pid = pid_t(pidNumber)
+        guard ProcessArguments.of(pid).contains(where: { $0.hasSuffix("hermes_cli/main.py") || $0 == "hermes_cli.main" }),
+              ProcessArguments.of(pid).contains("gateway") else { return }
+        kill(pid, SIGTERM)
+        for _ in 0..<50 {
+            if kill(pid, 0) != 0 { return }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        kill(pid, SIGKILL)
+    }
+
     public func detect(home: URL) async -> Detection {
         let candidates = [
             ExecutableSearch.find("hermes", home: home),
@@ -43,7 +72,7 @@ public struct HermesAdapter: AgentAdapter {
                 "Share a plan and its progress.",
             ],
             whatItCannotDo: [
-                "Run commands, browse the web or use other tools, unless you allow commands in Settings › Agents.",
+                "Run commands, browse the web or use other tools, unless you allow commands in Settings › Permissions.",
                 "Reach any cloud model. If the local model can't run, the task fails instead.",
             ],
             costNote: "Free. Hermes runs on this Mac and uses the local model.")
@@ -72,13 +101,34 @@ public struct HermesAdapter: AgentAdapter {
           timeout: 3600
         security:
           allow_private_urls: false
+        gateway:
+          unmanaged_idle_exit_seconds: 30
+        plugins:
+          auto_update_check_hours: 0
+        updates:
+          check: false
+        models_dev:
+          url: \(Self.offlineModelsDevURL)
+        telemetry:
+          shared_metrics:
+            enabled: false
+            send: false
         """
         let file = config.profileDirectory.appendingPathComponent("config.yaml")
         try Data(yaml.utf8).write(to: file, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        var environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory(),
+        var environment = LaunchSpec.baseEnvironment(home: config.home.path,
                                                      extraPath: [config.executable.deletingLastPathComponent().path])
         environment["HERMES_HOME"] = config.profileDirectory.path
+        // Hermes also keeps per-user state under the XDG folders (for example a cross-profile
+        // gateway lock in ~/.local/state/hermes). Point them into the profile so ShadowCode's
+        // Hermes never shares state with a Hermes the user runs themselves.
+        for (key, folder) in [("XDG_STATE_HOME", "xdg/state"), ("XDG_CACHE_HOME", "xdg/cache"),
+                              ("XDG_CONFIG_HOME", "xdg/config"), ("XDG_DATA_HOME", "xdg/data")] {
+            let url = config.profileDirectory.appendingPathComponent(folder, isDirectory: true)
+            try manager.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            environment[key] = url.path
+        }
         environment["OPENAI_BASE_URL"] = base.absoluteString
         environment["OPENAI_API_KEY"] = token
         environment["PYTHONDONTWRITEBYTECODE"] = "1"

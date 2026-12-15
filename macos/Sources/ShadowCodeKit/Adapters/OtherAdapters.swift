@@ -29,7 +29,7 @@ public struct GrokBuildAdapter: AgentAdapter {
     }
 
     public func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
-        let environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory(), extraPath: [config.executable.deletingLastPathComponent().path])
+        let environment = LaunchSpec.baseEnvironment(home: config.home.path, extraPath: [config.executable.deletingLastPathComponent().path])
         let spec = LaunchSpec(executable: config.executable, arguments: ["agent", "stdio"], environment: environment,
                               workingDirectory: workingDirectory)
         try FileManager.default.createDirectory(at: config.profileDirectory, withIntermediateDirectories: true)
@@ -58,7 +58,9 @@ public struct UnsupportedAdapter: AgentAdapter {
             return Detection(state: found == nil ? .notInstalled : .unsupported(reason), executable: found,
                              installSteps: found == nil ? ["Meta documents this install command for Muse Code (run it yourself in Terminal if you want it): curl -fsSL https://dev.meta.ai/install.sh | bash",
                                                            "Then sign in with `muse login` and come back."] : [],
-                             notes: ["The Muse app in your Applications folder is Meta's desktop app. It doesn't offer a way for other apps to connect."])
+                             notes: (found == nil ? ["Even once it's installed, this version of ShadowCode can't connect to Muse Code yet: Muse Code uses its own session protocol, not the Agent Client Protocol ShadowCode speaks."] : [])
+                                + (FileManager.default.fileExists(atPath: "/Applications/Muse.app")
+                                   ? ["The Muse app in your Applications folder is Meta's desktop app. It doesn't offer a way for other apps to connect."] : []))
         case .openclaw:
             let found = ExecutableSearch.find("openclaw", home: home, extra: [home.appendingPathComponent(".openclaw/bin").path])
             return Detection(state: found == nil ? .notInstalled : .unsupported("OpenClaw connects through its own Gateway, which ShadowCode doesn't start or manage yet. Hermes is the agent connected in this release."),

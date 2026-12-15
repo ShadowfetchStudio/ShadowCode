@@ -209,3 +209,27 @@ public final class ManagedProcess: @unchecked Sendable {
         deadline.cancel()
     }
 }
+
+
+/// Reads another process's argument list (same user only) with sysctl KERN_PROCARGS2.
+public enum ProcessArguments {
+    public static func of(_ pid: pid_t) -> [String] {
+        var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+        var size = 0
+        guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+        var buffer = [UInt8](repeating: 0, count: size)
+        guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0 else { return [] }
+        let argc = buffer.withUnsafeBytes { $0.load(as: Int32.self) }
+        var index = MemoryLayout<Int32>.size
+        while index < size, buffer[index] != 0 { index += 1 }   // executable path
+        while index < size, buffer[index] == 0 { index += 1 }   // padding
+        var arguments: [String] = []
+        while index < size, arguments.count < argc {
+            let start = index
+            while index < size, buffer[index] != 0 { index += 1 }
+            arguments.append(String(decoding: buffer[start..<index], as: UTF8.self))
+            index += 1
+        }
+        return arguments
+    }
+}

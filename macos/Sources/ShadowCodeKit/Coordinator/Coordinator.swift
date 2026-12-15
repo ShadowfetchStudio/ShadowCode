@@ -76,6 +76,9 @@ public actor Coordinator {
         for task in runs.values { task.cancel() }
         for session in sessions.values { await session.close() }
         sessions.removeAll()
+        for agent in (try? await store.agents()) ?? [] {
+            await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
+        }
         await gateway.stop()
     }
 
@@ -148,7 +151,15 @@ public actor Coordinator {
         emit(.roomsChanged)
     }
 
+    public func roomContents(_ id: String) async throws -> RoomContents { try await store.roomContents(id) }
+
+    /// Deletes a room's conversation, tasks and approvals (never project files). Refused while
+    /// an agent is working in it, so nothing is cut off mid-change.
     public func deleteRoom(_ id: String) async throws {
+        let contents = try await store.roomContents(id)
+        guard contents.activeTasks == 0 else {
+            throw ShadowError.conflict("An agent is still working in this room. Stop its work first, then delete the room.")
+        }
         await closeSessions(roomID: id)
         try await store.deleteRoom(id)
         emit(.roomsChanged)
@@ -190,7 +201,7 @@ public actor Coordinator {
         let allowCommands = (try await store.setting("agents.allow_commands")) == "1"
         return ConnectionConfig(agentID: agentID, executable: executable, modelID: modelID, profileDirectory: paths.agentProfile(agentID),
                                 gatewayBaseURL: await gateway.baseURL, gatewayToken: token, contextLength: context,
-                                allowCommands: allowCommands)
+                                allowCommands: allowCommands, home: home)
     }
 
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
@@ -204,9 +215,10 @@ public actor Coordinator {
             let configuration = try await config(agentID: agentID, kind: kind, executable: executable,
                                                  modelID: models.first { $0.id == selected }?.id ?? models.first?.id)
             let result = await ConnectionCheck.probe(adapter: adapter(kind), config: configuration)
-            await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed")", agentID: agentID)
+            await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed: \(result.summary)")", agentID: agentID)
             return result
         } catch {
+            await activity("agent", "\(kind.displayName) handshake couldn't start: \(error.localizedDescription)", agentID: agentID)
             return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: [], reply: nil, duration: .zero)
         }
     }
@@ -229,6 +241,7 @@ public actor Coordinator {
             await activity("agent", "\(kind.displayName) check \(result.outcome == .passed ? "passed" : "failed"): \(result.summary)", agentID: agentID)
             return result
         } catch {
+            await activity("agent", "\(kind.displayName) check couldn't start: \(error.localizedDescription)", agentID: agentID)
             return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: [], reply: nil, duration: .zero)
         }
     }
@@ -392,7 +405,14 @@ public actor Coordinator {
 
     private func closeSession(key: String) async {
         sessionIdle[key]?.cancel()
-        if let session = sessions.removeValue(forKey: key) { await session.close() }
+        guard let session = sessions.removeValue(forKey: key) else { return }
+        await session.close()
+        // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything
+        // it left running in the background.
+        guard let agentID = key.split(separator: ":").last.map(String.init),
+              !sessions.keys.contains(where: { $0.hasSuffix(":\(agentID)") }),
+              let agent = ((try? await store.agents()) ?? []).first(where: { $0.id == agentID }) else { return }
+        await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agentID))
     }
 
     private func closeSessions(roomID: String) async {
@@ -663,7 +683,8 @@ public actor Coordinator {
     /// Uses a model file already on this Mac (for example from an earlier download), if
     /// it matches the catalog entry byte for byte. The file is copied (cloned on APFS).
     public func importModel(_ model: CatalogModel, from file: URL) async throws {
-        let hash = try FileHash.sha256(file)
+        // Hash off the actor so other work isn't held up for the seconds a multi-GB file takes.
+        let hash = try await Task.detached(priority: .utility) { try FileHash.sha256(file) }.value
         guard hash == model.sha256 else {
             throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one).")
         }

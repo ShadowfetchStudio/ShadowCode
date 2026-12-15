@@ -87,14 +87,17 @@ public struct ConnectionConfig: Sendable {
     public var gatewayBaseURL: URL?
     public var gatewayToken: String?
     public var contextLength: Int
-    /// Extra tool groups the user allowed in Settings › Agents.
+    /// Extra tool groups the user allowed in Settings › Permissions.
     public var allowCommands: Bool
+    /// The HOME the agent runs with (the user's home; an isolated folder in tests).
+    public var home: URL
 
     public init(agentID: String, executable: URL, modelID: String?, profileDirectory: URL, gatewayBaseURL: URL?,
-                gatewayToken: String?, contextLength: Int, allowCommands: Bool = false) {
+                gatewayToken: String?, contextLength: Int, allowCommands: Bool = false,
+                home: URL = URL(fileURLWithPath: NSHomeDirectory())) {
         self.agentID = agentID; self.executable = executable; self.modelID = modelID; self.profileDirectory = profileDirectory
         self.gatewayBaseURL = gatewayBaseURL; self.gatewayToken = gatewayToken; self.contextLength = contextLength
-        self.allowCommands = allowCommands
+        self.allowCommands = allowCommands; self.home = home
     }
 }
 
@@ -146,6 +149,13 @@ public protocol AgentAdapter: Sendable {
     /// A real round trip: start the agent, ask for a short reply, check it, stop it.
     func check(_ config: ConnectionConfig) async -> HealthCheck
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession
+    /// Called after the last session of a connection closes (and at quit), to stop anything
+    /// the agent started in the background on its own.
+    func cleanUp(profileDirectory: URL) async
+}
+
+extension AgentAdapter {
+    public func cleanUp(profileDirectory: URL) async {}
 }
 
 /// Environment connections add project and thread access on top of `AgentAdapter`.

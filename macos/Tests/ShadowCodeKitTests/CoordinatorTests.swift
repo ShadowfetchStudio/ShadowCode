@@ -178,6 +178,27 @@ import Testing
         await setup.coordinator.shutdown()
     }
 
+    @Test func roomWithWorkingAgentCannotBeDeletedAndDeletionKeepsProjectFiles() async throws {
+        let setup = try await make()
+        let projectFile = setup.folder.appendingPathComponent("keep.txt")
+        try Data("project".utf8).write(to: projectFile)
+        let task = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .running })
+        let busy = try await setup.coordinator.roomContents(setup.room.id)
+        #expect(busy.activeTasks == 1 && busy.tasks == 1 && busy.messages >= 1)
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.deleteRoom(setup.room.id) }
+        #expect(try await setup.coordinator.rooms().contains { $0.id == setup.room.id })
+        try await setup.coordinator.stop(taskID: task.id)
+        #expect(try await eventually { try await state(setup, task.id) == .cancelled })
+        #expect(try await setup.coordinator.roomContents(setup.room.id).activeTasks == 0)
+        try await setup.coordinator.deleteRoom(setup.room.id)
+        #expect(try await !setup.coordinator.rooms().contains { $0.id == setup.room.id })
+        #expect(try await setup.coordinator.tasks(roomID: setup.room.id).isEmpty)
+        #expect(try await setup.coordinator.messages(roomID: setup.room.id).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: projectFile.path))
+        await setup.coordinator.shutdown()
+    }
+
     @Test func turnBudgetStopsARunawayTask() async throws {
         let setup = try await make()
         let task = try #require(try await setup.coordinator.send("LOOP", roomID: setup.room.id,

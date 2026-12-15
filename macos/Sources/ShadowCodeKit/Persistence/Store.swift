@@ -190,6 +190,19 @@ public actor Store {
         }
     }
 
+    /// What deleting a room removes, for the confirmation.
+    public func roomContents(_ id: String) throws -> RoomContents {
+        let messages = try db.query("SELECT COUNT(*) AS n FROM messages WHERE room_id = ?", [id]).first?.int("n") ?? 0
+        let tasks = try db.query("SELECT state, COUNT(*) AS n FROM tasks WHERE room_id = ? GROUP BY state", [id])
+        var total = 0, active = 0
+        for row in tasks {
+            let count = row.int("n") ?? 0
+            total += count
+            if let state = TaskState(rawValue: row.string("state") ?? ""), state == .running || state == .awaitingApproval { active += count }
+        }
+        return RoomContents(messages: messages, tasks: total, activeTasks: active)
+    }
+
     public func deleteRoom(_ id: String) throws {
         try db.run("DELETE FROM rooms WHERE id = ?", [id])
     }
@@ -515,5 +528,17 @@ public struct InstalledModel: Sendable, Codable, Identifiable, Equatable {
                 sourceURL: String, contextLength: Int, installedAt: Date = .now) {
         self.id = id; self.name = name; self.fileName = fileName; self.sizeBytes = sizeBytes; self.sha256 = sha256
         self.license = license; self.sourceURL = sourceURL; self.contextLength = contextLength; self.installedAt = installedAt
+    }
+}
+
+
+public struct RoomContents: Sendable, Equatable {
+    public var messages: Int
+    public var tasks: Int
+    /// Tasks running or waiting for approval: an agent may be acting right now.
+    public var activeTasks: Int
+
+    public init(messages: Int, tasks: Int, activeTasks: Int) {
+        self.messages = messages; self.tasks = tasks; self.activeTasks = activeTasks
     }
 }
