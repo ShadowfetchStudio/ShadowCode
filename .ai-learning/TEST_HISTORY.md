@@ -79,3 +79,35 @@ credential; `~/.grok/auth.json` was only checked for existence (absent).
 - No `grok agent` process left afterwards. Log: `scratch/shadowcode-build/logs/live-grok-2026-12-15.log`.
 - Fix from it: ACP auth_required now reaches the user as "The agent isn't signed in …" with
   a next step (was a generic process failure); fixture test `ACPAuthTests`.
+
+## UI milestone 1.5a (2026-12-15)
+Swift: **88 kit tests in 18 suites + 15 app tests in 6 suites passed** (12.99 s + 0.50 s)
+after the verification fixes. New suites/tests this milestone: History (tombstones,
+changed files), RoomLifecycle, Conversation (branches, pins, search), ProfileAndModel
+(profile validation, read-only autonomy, approval expiry, avatar normalisation, benchmark
+timings), Storage (report, diagnostics redaction), MentionQuery, RoomDeletionText.
+Rust: not re-run; nothing under `native/`, `src-tauri/`, `ui/` changed since the baseline.
+
+Live (Release `.test`, isolated HOME/data/Keychain, real Hermes + Qwen3 4B):
+- ⌘K search "calc" → message results; ↓ and Return jumped to the message.
+- ⌘N sheet → "Review room" created; Room › Pin Room put it first.
+- @ list, Return inserted "@Hermes"; Shift-Return newline; draft kept across rooms (SQLite).
+- Edit request → inline approval card with a 14:59 countdown and the diff; ⌘R Review sheet;
+  Deny there → recorded denied, calc.py unchanged.
+- Regenerate (message "…" menu) → new task with `revision_of`, "2 of 2"; ⌘⌫ denied the new
+  request; "Previous version" showed "1 of 2" with the first reply (`shots/s15-revision-1`).
+- Profile: role and model changed and saved. Measure Speed on Qwen3 4B (numbers in
+  PERFORMANCE_BASELINE). Load Now / Unload.
+- Bug found live and fixed: autocorrect rewrote "calc.py" to "calculate.py" in a sent prompt.
+- Screen matrix (`shots/matrix/`, 74 images): room, Inbox, Activity, Agents, Models,
+  Projects, Memory, ⌘K palette, new-room sheet, profile sheet, Add Agent wizard, in light
+  and dark at 760×560, 1200×760, 1440×900; Settings tabs light and dark. Found and fixed:
+  sheets taller than a 560-pt window (buttons off screen).
+- Accessibility audit (`ax_driver audit`): every screen above 0 unnamed controls after the
+  fixes (first pass: Settings Permissions 2 and Agents 4 unnamed; re-run 0 on all 6 tabs).
+- Keyboard-only: ⌘N, ⌘K + arrows + Return/Escape, ⌘F + Return/Shift-Return/Escape, ⇧⌘I,
+  ⌘0, Return/Shift-Return, mention list ↑↓/Return/Tab/Escape, ⌘R/⌘⌫/⌘Y on the first card,
+  ⇧⌘A wizard, ⌘, Settings, ⌘W.
+- Not driven in the UI: choosing a picture (the open panel runs out of process and shows
+  the real user's folders; covered by unit tests), room export save panel (same reason;
+  export text covered by tests), dictation (needs the user's microphone).

@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+### ShadowCode for Mac: UI milestone 1.5a
+- **Navigation.** New Conversation (⌘N), Search (⌘K, rooms, agents, memory, messages and
+  commands), Inbox with a badge only when something waits, Activity; pinned rooms then
+  recent, with a full context menu; a collapsible Workspace section; a status line with
+  real state. Window minimum 760×560; the inspector is hidden by default (⇧⌘I), remembered,
+  and floats over the room in narrow windows.
+- **Rooms.** Create and edit sheet with templates, purpose, instructions, participants and
+  per-room limits; rename, pin and reorder, duplicate setup, archive and restore, export as
+  Markdown or JSON, save as template; delete names what goes and can be undone for 30 s.
+- **Chat.** Return sends and Shift-Return adds a line (safe with input methods); @mentions
+  are picked from a list with the keyboard; drafts are kept per room; dictation; pinned
+  messages; ⌘F find; presentation mode. Editing a message or regenerating a reply makes a
+  new version you can switch between; nothing earlier is rewritten. Each reply shows who it
+  was sent to and its tool calls.
+- **Approvals.** Deny (⌘⌫), Review (⌘R), Approve Once (⌘Y) with a countdown; unanswered
+  requests are denied after 15 minutes (Settings › Permissions). Read-only agents are
+  never asked: their change requests are denied and recorded.
+- **Agent profiles.** Picture (a private 512-pixel copy without metadata), role, accent,
+  instructions, model, autonomy, commands and rooms; more than one agent of the same kind.
+  Add Agent has seven steps. Removed agents keep their name and picture in history.
+- **Models.** Load Now and Unload; Measure Speed records llama-server's own prompt and
+  generation speed, load time and memory with the hardware and settings used.
+- **Privacy & Storage.** Disk use by category (linked models listed apart) and a
+  diagnostics export with a full preview of what was removed.
+- **Fixes.** Changed files list each path once (latest change first); autocorrect no
+  longer rewrites file names in prompts; a message's actions are reachable next to it;
+  sheets fit small windows; every control in the audited screens has a VoiceOver name.
+- Muse Code (in the official ACP registry) and DotBot are now described as coming with
+  ShadowCode's general ACP connection, instead of "not ACP" and "not identified".
+
 ## 3.0.0: ShadowCode for Mac (native, Apple silicon), milestone M1
 
 A new native Mac app in `macos/`, built from the rebuild directive (`docs/rebuild/`). The

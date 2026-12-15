@@ -1,4 +1,17 @@
-# Session handoff (2026-12-15, end of M1)
+# Session handoff (2026-12-15, end of UI milestone 1.5a)
+
+1.5a done (local commits after bee4589 up to the docs commit): navigation, rooms lifecycle,
+native composer, branches, approvals with expiry, agent profiles, 7-step wizard, measured
+model speed, Privacy & Storage. Verification: screen matrix light/dark at three sizes,
+AX audits 0 unnamed, 1,000-message transcript measured (PERFORMANCE_BASELINE). Muse Code
+and DotBot corrected to "via ShadowACP" (D21).
+
+Next: 1.5b (activity center, full Inbox, memory explorer, menu bar extra, quick chat,
+notifications), then M2 ShadowBridge / ShadowACP. Grok needs the owner's `grok login`.
+
+---
+
+# Previous handoff (end of M1)
 
 Done (M1, local commits only):
 - Native app `macos/` (SwiftUI/AppKit, Swift 6 strict): rooms, Add Agent wizard with real

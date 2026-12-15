@@ -16,6 +16,24 @@ prefill, three 256-token streamed generations).
 | Bundle size | 32 MB (app 3.0.0 incl. llama-server with embedded Metal shaders) | `du -sh` |
 | Release zip | 13.2 MB | `ditto -c -k` |
 
+## After UI milestone 1.5a (same Mac, Release `.test` build, 2026-12-15)
+| Measure | M1 | 1.5a | How |
+|---|---|---|---|
+| Launch, exec to first window | 0.39-0.55 s warm | 0.40, 0.41, 0.43 s warm | `perf/perf.sh` (3 launches) |
+| Idle CPU, room open, model unloaded | 0.0-0.3 % | 0.0, 0.0, 0.1 % | `top -l 4 -s 5 -pid` |
+| Idle memory (app) | 56 MB | 59-63 MB | `footprint -p` |
+| Open a 1,000-message room (to the last message in AX) | — | 0.17 s; 63-67 MB | synthetic room (`perf/make_transcript.py`: Markdown, code blocks, lists) |
+| Scroll the whole 1,000-message transcript, bottom to top in ~7 s (360 scroll-bar steps) | — | 69-82 % of one core while moving, 0 % within 2 s of stopping | `ax_driver scrollbar`, `top` 2 s samples |
+| Memory after scrolling the whole transcript both ways | — | 91 MB (84 MB at the top) | `footprint -p` |
+| Idle after scrolling and find | — | 0.0-0.1 % CPU | `top` |
+| Find "Reply 4" in 1,000 messages | — | 1 of 55 matches (correct count) | find bar |
+| Processes left after Quit | none | none | `pgrep` |
+
+Notes: wheel events posted to a background app's pid were not delivered (the transcript
+didn't move), so scrolling was driven by the scroll bar's AX value; frame times were not
+measured. Qwen3 4B "Measure Speed" in the app: 40.8 tok/s generation, 1,147 tok/s prompt
+(394-token prompt, 128 tokens), 15.0 s load, 7.80 GB footprint incl. weights.
+
 ## Inference backend choice (Qwen3 4B Instruct 2507)
 | Backend | Decode tok/s | Prefill tok/s | Server footprint | Extra runtime |
 |---|---|---|---|---|
