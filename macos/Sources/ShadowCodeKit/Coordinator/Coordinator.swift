@@ -483,6 +483,11 @@ public actor Coordinator {
         guard let message = try await store.message(messageID) else { return [] }
         return try await store.revisions(of: message.revisionRoot)
     }
+    /// Messages that have more than one version (edits, regenerations), by their first
+    /// version's ID, oldest first. Used for the "‹ 2 of 3 ›" switcher.
+    public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
+        Dictionary(grouping: try await store.allMessages(roomID: roomID), by: \.revisionRoot).filter { $0.value.count > 1 }
+    }
     public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await store.tasks(roomID: roomID) }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
@@ -661,6 +666,7 @@ public actor Coordinator {
         public var memories: [MemoryRecord] = []
         public var messages: [Message] = []
         public var isEmpty: Bool { rooms.isEmpty && agents.isEmpty && memories.isEmpty && messages.isEmpty }
+        public init() {}
     }
 
     /// Searches room names and purposes, agents, workspace memory and message text on this Mac.
@@ -1202,7 +1208,7 @@ public actor Coordinator {
                                     generatedTokensPerSecond: sample.generatedTokensPerSecond, totalSeconds: sample.totalSeconds,
                                     memoryBytes: await provider.footprintBytes(), timingSource: sample.timingSource,
                                     hardware: HardwareInfo.summary,
-                                    settings: "context \(model.contextLength), Metal, flash attention on, KV cache q8_0, 1 slot, temperature 0, 128 tokens")
+                                    settings: "\(model.contextLength / 1024)K context, Metal, flash attention on, KV cache q8_0, 1 slot, temperature 0, 128 tokens")
         try await store.save(result)
         await activity("model", String(format: "Benchmarked %@: %.1f tokens/s generated, %.0f tokens/s prompt", model.name,
                                        result.generatedTokensPerSecond, result.promptTokensPerSecond))

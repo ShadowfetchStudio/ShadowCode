@@ -66,7 +66,7 @@ func find(_ predicate: (AXUIElement) -> Bool) -> AXUIElement? {
 }
 func enabled(_ e: AXUIElement) -> Bool { (attr(e, kAXEnabledAttribute) as? Bool) ?? true }
 let pressable: Set<String> = [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole,
-                              kAXRowRole, kAXCellRole, kAXStaticTextRole, "AXLink", kAXGroupRole, kAXMenuItemRole]
+                              kAXRowRole, kAXCellRole, kAXStaticTextRole, "AXLink", kAXGroupRole, kAXMenuItemRole, kAXDisclosureTriangleRole]
 
 switch args[2] {
 case "tree":

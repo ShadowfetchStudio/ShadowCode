@@ -1,34 +1,66 @@
 import ShadowCodeKit
 import SwiftUI
 
-/// Three panes: rooms, projects and agents on the left; the room in the centre; the
-/// collapsible inspector (plan, approvals, tasks, artifacts, permissions) on the right.
+/// Kit layout tokens (docs/ui-kit, spec 02). One place, so screens agree.
+enum Layout {
+    static let minWindow = CGSize(width: 760, height: 560)
+    static let idealWindow = CGSize(width: 1160, height: 780)
+    static let sidebar = (min: 196.0, ideal: 232.0, max: 320.0)
+    static let inspector = (min: 248.0, ideal: 292.0, max: 380.0)
+    static let transcriptMaxWidth = 760.0
+    static func transcriptInset(compact: Bool) -> CGFloat { compact ? 16 : 24 }
+    static let composerHeight = (min: 84.0, max: 180.0)
+    /// Below this window width the inspector floats over the content instead of taking a
+    /// column (it collapses first, before the sidebar).
+    static let inspectorColumnMinWindow = 1040.0
+}
+
+/// Sidebar (navigation), one content area, and an optional inspector.
 public struct RootView: View {
     @Environment(AppModel.self) private var model
-    @State private var columns = NavigationSplitViewVisibility.all
+    @State private var windowWidth = Layout.idealWindow.width
 
     public init() {}
 
+    var compact: Bool { windowWidth < Layout.inspectorColumnMinWindow }
+
     public var body: some View {
         @Bindable var model = model
-        // Read here, not only inside the binding, so Observation re-renders the body when the
-        // selection changes from code (Finder open, menu commands), not just from clicks.
-        let inspectorShown = model.showInspector && model.currentRoom != nil
-        NavigationSplitView(columnVisibility: $columns) {
+        // Read here so Observation re-renders when these change from menus.
+        let roomShown = model.currentRoom != nil
+        let inspectorColumn = model.showInspector && roomShown && !compact && !model.presentationMode
+        NavigationSplitView(columnVisibility: Binding(
+            get: { model.sidebarHidden || model.presentationMode ? .detailOnly : .all },
+            set: { model.sidebarHidden = $0 == .detailOnly })) {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
+                .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
         } detail: {
             DetailView()
+                .overlay(alignment: .trailing) {
+                    // Narrow window: the inspector floats over the content and closes with Escape.
+                    if model.showInspector && roomShown && compact && !model.presentationMode {
+                        InspectorView()
+                            .frame(width: Layout.inspector.ideal)
+                            .frame(maxHeight: .infinity)
+                            .background(.regularMaterial)
+                            .overlay(alignment: .leading) { Divider() }
+                            .shadow(color: .black.opacity(0.15), radius: 12, x: -2)
+                            .transition(.move(edge: .trailing))
+                            .onExitCommand { model.showInspector = false }
+                    }
+                }
+                .overlay(alignment: .bottom) { UndoDeleteBanner() }
         }
-        // The inspector belongs to rooms; other pages use the full width.
-        .inspector(isPresented: Binding(get: { inspectorShown },
+        .inspector(isPresented: Binding(get: { inspectorColumn },
                                         // Hiding it because another page is shown must not close it for rooms.
-                                        set: { if model.currentRoom != nil { model.showInspector = $0 } })) {
+                                        set: { if roomShown && !compact { model.showInspector = $0 } })) {
             InspectorView()
-                .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
+                .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .sheet(isPresented: $model.showAddAgent) { AddAgentWizard() }
-        .sheet(isPresented: $model.showNewRoom) { NewRoomSheet() }
+        .sheet(item: $model.roomEditor) { request in RoomEditorSheet(request: request) }
+        .sheet(item: $model.editingAgent) { agent in AgentProfileSheet(agent: agent) }
         .sheet(isPresented: $model.showCommandPalette) { CommandPalette() }
         .alert(item: $model.error) { error in
             Alert(title: Text(error.message), message: error.nextStep.map(Text.init), dismissButton: .default(Text("OK")))
@@ -47,7 +79,33 @@ public struct RootView: View {
                 ProgressView("Opening your workspace…").controlSize(.large)
             }
         }
-        .frame(minWidth: 860, minHeight: 520)
+        .frame(minWidth: Layout.minWindow.width, minHeight: Layout.minWindow.height)
+    }
+}
+
+/// "Room deleted. Undo" for the 30 seconds the engine keeps it.
+struct UndoDeleteBanner: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let deletion = model.pendingDeletion {
+            HStack(spacing: 12) {
+                Label("Deleted “\(deletion.room.title)”", systemImage: "trash")
+                Text(timerInterval: Date.now...deletion.deadline, countsDown: true)
+                    .monospacedDigit().foregroundStyle(.secondary)
+                    .accessibilityLabel("Time left to undo")
+                // No ⌘Z: it would take text undo away from the composer for 30 seconds.
+                Button("Undo") { model.undoDelete() }
+                Button { model.pendingDeletion = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Dismiss")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.separator))
+            .padding(.bottom, 96)
+            .accessibilityElement(children: .contain)
+        }
     }
 }
 
@@ -63,11 +121,12 @@ struct DetailView: View {
                 ContentUnavailableView("Room not found", systemImage: "bubble.left.and.bubble.right",
                                        description: Text("It may have been deleted."))
             }
+        case .inbox: InboxView()
+        case .activity: ActivityView()
         case .agents: AgentsView()
         case .models: ModelsView()
-        case .tasks: TasksView()
+        case .projects: ProjectsView()
         case .memory: MemoryView()
-        case .activity: ActivityView()
         case nil:
             WelcomeView()
         }
@@ -91,7 +150,7 @@ struct WelcomeView: View {
             } else if model.workspaces.isEmpty {
                 Button("Open a Project Folder…") { model.chooseProjectFolder() }.buttonStyle(.borderedProminent)
             } else {
-                Button("New Room…") { model.showNewRoom = true }.buttonStyle(.borderedProminent)
+                Button("New Conversation…") { model.roomEditor = .create(workspaceID: nil) }.buttonStyle(.borderedProminent)
             }
         }
     }
@@ -102,6 +161,6 @@ struct WelcomeView: View {
         }
         if model.agents.isEmpty { return "Step 2 of 3: connect an agent such as Hermes." }
         if model.workspaces.isEmpty { return "Step 3 of 3: open the project folder your agents will work in." }
-        return "Choose a room in the sidebar, or start a new one."
+        return "Choose a room in the sidebar, or start a new conversation."
     }
 }

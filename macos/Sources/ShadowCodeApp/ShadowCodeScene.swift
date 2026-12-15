@@ -58,20 +58,34 @@ public struct ShadowCodeCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Room…") { model.showNewRoom = true }.keyboardShortcut("n", modifiers: .command)
+            Button("New Conversation…") { model.roomEditor = .create(workspaceID: model.currentWorkspace?.id) }
+                .keyboardShortcut("n", modifiers: .command)
             Button("Open Project Folder…") { model.chooseProjectFolder() }.keyboardShortcut("o", modifiers: .command)
             Divider()
             Button("Add Agent…") { model.showAddAgent = true }.keyboardShortcut("a", modifiers: [.command, .shift])
         }
-        CommandGroup(after: .sidebar) {
+        CommandGroup(after: .textEditing) {
+            Button("Find in Conversation…") { model.showFind = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(model.currentRoom == nil)
+            Button("Search Everything…") { model.showCommandPalette = true }.keyboardShortcut("k", modifiers: .command)
+        }
+        CommandGroup(replacing: .sidebar) {
+            Button(model.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { model.sidebarHidden.toggle() }
+                .keyboardShortcut("0", modifiers: .command)
             Button(model.showInspector ? "Hide Inspector" : "Show Inspector") { model.showInspector.toggle() }
-                .keyboardShortcut("0", modifiers: [.command, .option])
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+            Button(model.presentationMode ? "Exit Presentation Mode" : "Presentation Mode") { model.presentationMode.toggle() }
+                .keyboardShortcut("p", modifiers: [.command, .option])
             Divider()
-            Button("Agents") { model.selection = .agents }.keyboardShortcut("1", modifiers: [.command, .option])
-            Button("Models") { model.selection = .models }.keyboardShortcut("2", modifiers: [.command, .option])
-            Button("Tasks") { model.selection = .tasks }.keyboardShortcut("3", modifiers: [.command, .option])
-            Button("Memory") { model.selection = .memory }.keyboardShortcut("4", modifiers: [.command, .option])
-            Button("Activity") { model.selection = .activity }.keyboardShortcut("5", modifiers: [.command, .option])
+            Button("Inbox") { model.selection = .inbox }.keyboardShortcut("1", modifiers: [.command, .option])
+            Button("Activity") { model.selection = .activity }.keyboardShortcut("2", modifiers: [.command, .option])
+            Button("Agents") { model.selection = .agents }.keyboardShortcut("3", modifiers: [.command, .option])
+            Button("Models") { model.selection = .models }.keyboardShortcut("4", modifiers: [.command, .option])
+            Button("Memory") { model.selection = .memory }.keyboardShortcut("5", modifiers: [.command, .option])
+            Button("Projects") { model.selection = .projects }.keyboardShortcut("6", modifiers: [.command, .option])
+                .disabled(model.workspaces.isEmpty)
+            Divider()
         }
         CommandMenu("Room") {
             Button("Focus Message Field") { model.composerFocusToken += 1 }.keyboardShortcut("l", modifiers: .command)
@@ -82,7 +96,24 @@ public struct ShadowCodeCommands: Commands {
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(model.currentRoom == nil)
             Divider()
-            Button("Command Palette…") { model.showCommandPalette = true }.keyboardShortcut("k", modifiers: .command)
+            Button("Edit Room…") { if let room = model.currentRoom { model.roomEditor = .edit(room) } }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
+                .disabled(model.currentRoom == nil)
+            Button(model.currentRoom?.isPinned == true ? "Unpin Room" : "Pin Room") {
+                if let room = model.currentRoom { model.setPinned(!room.isPinned, room: room) }
+            }
+            .disabled(model.currentRoom == nil)
+            Button("Duplicate Setup") { if let room = model.currentRoom { model.duplicate(room) } }
+                .disabled(model.currentRoom == nil)
+            Button(model.currentRoom?.isArchived == true ? "Restore Room" : "Archive Room") {
+                if let room = model.currentRoom { model.setArchived(!room.isArchived, room: room) }
+            }
+            .disabled(model.currentRoom == nil)
+            Menu("Export") {
+                Button("Markdown…") { if let room = model.currentRoom { model.export(room, format: .markdown) } }
+                Button("JSON…") { if let room = model.currentRoom { model.export(room, format: .json) } }
+            }
+            .disabled(model.currentRoom == nil)
         }
         CommandGroup(replacing: .help) {
             Button("ShadowCode Help") {

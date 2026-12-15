@@ -1,61 +1,75 @@
 import ShadowCodeKit
 import SwiftUI
 
+/// Navigation: actions and inbox at the top, rooms in the middle, the workspace pages in a
+/// collapsible section, Settings and one status line at the bottom (UI_FEATURES_PLAN §1).
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("sidebar.workspaceExpanded") private var workspaceExpanded = true
     @State private var renaming: Room?
     @State private var newTitle = ""
+    @State private var templating: Room?
+    @State private var templateName = ""
     @State private var deleting: (room: Room, contents: RoomContents)?
+
+    var visibleRooms: [Room] {
+        Room.sidebarOrder(model.rooms.filter { model.showArchived || !$0.isArchived })
+    }
 
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selection) {
-            Section("Workspace") {
-                Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
-                // Rows are only selectable when .tag is the outermost modifier and has the
-                // non-optional selection type (a .badge after it, or an Optional tag, leaves
-                // rows unselectable; found in the UI run and reproduced in a minimal app).
-                Label("Models", systemImage: "cpu")
-                    .badge(modelBadge)
-                    .tag(SidebarItem.models)
-                Label("Tasks", systemImage: "checklist")
-                    .badge(model.allTasks.filter { !$0.state.isTerminal }.count)
-                    .tag(SidebarItem.tasks)
-                Label("Memory", systemImage: "brain").tag(SidebarItem.memory)
-                Label("Activity", systemImage: "clock.arrow.circlepath").tag(SidebarItem.activity)
-            }
-            ForEach(model.workspaces) { workspace in
-                Section {
-                    ForEach(model.rooms.filter { $0.workspaceID == workspace.id }) { room in
-                        RoomRow(room: room)
-                            .contextMenu {
-                                Button("Rename…") { renaming = room; newTitle = room.title }
-                                Button(room.paused ? "Resume Room" : "Pause Room") {
-                                    model.selection = .room(room.id); model.togglePause()
-                                }
-                                Divider()
-                                Button("Delete Room…", role: .destructive) { askToDelete(room) }
-                            }
-                            .tag(SidebarItem.room(room.id))
-                    }
-                } header: {
-                    Label(workspace.name, systemImage: "folder")
-                        .help(workspace.rootPath)
+            Section {
+                Button { model.roomEditor = .create(workspaceID: model.currentWorkspace?.id) } label: {
+                    Label("New Conversation", systemImage: "square.and.pencil")
                 }
+                .buttonStyle(.plain)
+                .help("New Conversation (⌘N)")
+                Button { model.showCommandPalette = true } label: {
+                    Label("Search", systemImage: "magnifyingglass")
+                }
+                .buttonStyle(.plain)
+                .help("Search rooms, agents and memory (⌘K)")
+                // Rows are only selectable when .tag is the outermost modifier (a .badge after it
+                // leaves rows unselectable; found in the 1.0 UI run).
+                Label("Inbox", systemImage: "tray")
+                    .badge(model.pendingApprovals.count)
+                    .tag(SidebarItem.inbox)
+                Label("Activity", systemImage: "clock.arrow.circlepath")
+                    .tag(SidebarItem.activity)
+            }
+            Section("Rooms") {
+                if visibleRooms.isEmpty {
+                    Text(model.workspaces.isEmpty ? "Open a project to start." : "No rooms yet.")
+                        .foregroundStyle(.secondary).font(.callout)
+                }
+                ForEach(visibleRooms) { room in
+                    RoomRow(room: room)
+                        .contextMenu { roomMenu(room) }
+                        .tag(SidebarItem.room(room.id))
+                }
+                if model.rooms.contains(where: \.isArchived) {
+                    Toggle(isOn: $model.showArchived) {
+                        Text("Show Archived (\(model.rooms.filter(\.isArchived).count))")
+                    }
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            Section("Workspace", isExpanded: $workspaceExpanded) {
+                Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
+                Label("Models", systemImage: "cpu")
+                    .badge(model.installedModels.isEmpty ? Text("Set up") : nil)
+                    .tag(SidebarItem.models)
+                if !model.workspaces.isEmpty {
+                    Label("Projects", systemImage: "folder").tag(SidebarItem.projects)
+                }
+                Label("Memory", systemImage: "brain").tag(SidebarItem.memory)
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button { model.showNewRoom = true } label: { Label("New Room", systemImage: "plus") }
-                    .buttonStyle(.borderless)
-                    .help("New Room (⌘N)")
-                Spacer()
-                ModelStatusBadge()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-        }
+        .safeAreaInset(edge: .bottom) { SidebarFooter() }
         .confirmationDialog(deleting.map { "Delete “\($0.room.title)”?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { target in
@@ -74,6 +88,44 @@ struct SidebarView: View {
             Button("Rename") { if let room = renaming { model.renameRoom(room, to: newTitle) }; renaming = nil }
             Button("Cancel", role: .cancel) { renaming = nil }
         }
+        .alert("Save as Template", isPresented: Binding(get: { templating != nil }, set: { if !$0 { templating = nil } })) {
+            TextField("Template name", text: $templateName)
+            Button("Save") { if let room = templating { model.saveTemplate(name: templateName, from: room) }; templating = nil }
+            Button("Cancel", role: .cancel) { templating = nil }
+        } message: {
+            Text("Keeps the room's purpose, instructions and limits, not its messages or agents.")
+        }
+    }
+
+    @ViewBuilder func roomMenu(_ room: Room) -> some View {
+        Button("Rename…") { renaming = room; newTitle = room.title }
+        Button("Edit Room…") { model.roomEditor = .edit(room) }
+        Menu("Participants") {
+            ForEach(model.agents) { agent in
+                Toggle(agent.name, isOn: Binding(get: { room.agentIDs.contains(agent.id) }, set: { on in
+                    model.setRoomAgents(room, agentIDs: on ? room.agentIDs + [agent.id] : room.agentIDs.filter { $0 != agent.id })
+                }))
+            }
+            if model.agents.isEmpty { Text("No agents connected") }
+        }
+        Divider()
+        Button(room.isPinned ? "Unpin" : "Pin") { model.setPinned(!room.isPinned, room: room) }
+        if room.isPinned {
+            let pinned = Room.sidebarOrder(model.rooms.filter(\.isPinned))
+            Button("Move Up") { model.movePinned(room, by: -1) }.disabled(pinned.first?.id == room.id)
+            Button("Move Down") { model.movePinned(room, by: 1) }.disabled(pinned.last?.id == room.id)
+        }
+        Button("Duplicate Setup") { model.duplicate(room) }
+        Button(room.paused ? "Resume Room" : "Pause Room") { model.selection = .room(room.id); model.togglePause() }
+        Button(room.isArchived ? "Restore" : "Archive") { model.setArchived(!room.isArchived, room: room) }
+        Divider()
+        Menu("Export") {
+            Button("Markdown…") { model.export(room, format: .markdown) }
+            Button("JSON…") { model.export(room, format: .json) }
+        }
+        Button("Save as Template…") { templating = room; templateName = room.title }
+        Divider()
+        Button("Delete…", role: .destructive) { askToDelete(room) }
     }
 
     func askToDelete(_ room: Room) {
@@ -82,9 +134,33 @@ struct SidebarView: View {
             deleting = (room, contents)
         }
     }
+}
 
-    var modelBadge: Text? {
-        model.installedModels.isEmpty ? Text("Set up") : nil
+/// Settings, then one quiet line of real state (approvals waiting, agents working, model).
+struct SidebarFooter: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let status = model.statusLine
+        VStack(alignment: .leading, spacing: 6) {
+            SettingsLink { Label("Settings", systemImage: "gearshape") }
+                .buttonStyle(.borderless)
+                .help("Settings (⌘,)")
+            Button {
+                model.selection = model.pendingApprovals.isEmpty ? .models : .inbox
+            } label: {
+                Label(status.text, systemImage: status.symbol)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help(model.modelStatus.label)
+            .accessibilityLabel("Status: \(status.text)")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 }
 
@@ -94,7 +170,7 @@ struct RoomRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: room.paused ? "pause.circle" : "bubble.left.and.bubble.right")
+            Image(systemName: room.isArchived ? "archivebox" : room.paused ? "pause.circle" : room.isPinned ? "pin" : "bubble.left.and.bubble.right")
                 .foregroundStyle(.secondary)
             Text(room.title).lineLimit(1)
             Spacer(minLength: 4)
@@ -105,16 +181,17 @@ struct RoomRow: View {
                     .accessibilityLabel("\(waiting) approval \(waiting == 1 ? "request" : "requests") waiting")
             }
             HStack(spacing: -4) {
-                ForEach(model.roomAgents(room).prefix(3)) { AgentAvatar($0.kind, size: 16) }
+                ForEach(model.roomAgents(room).prefix(3)) { AgentAvatar($0, size: 16) }
             }
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityValue(room.paused ? "Paused" : "")
+        .accessibilityValue([room.isPinned ? "Pinned" : nil, room.paused ? "Paused" : nil, room.isArchived ? "Archived" : nil]
+            .compactMap { $0 }.joined(separator: ", "))
     }
 }
 
-/// Local model state, always visible, never colour alone.
+/// Local model state, never colour alone.
 struct ModelStatusBadge: View {
     @Environment(AppModel.self) private var model
 
@@ -131,64 +208,6 @@ struct ModelStatusBadge: View {
             .font(.caption)
             .foregroundStyle(tint)
             .help(model.modelStatus.label)
-            .onTapGesture { model.selection = .models }
-            .accessibilityAddTraits(.isButton)
-    }
-}
-
-struct NewRoomSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var workspaceID = ""
-    @State private var chosen: Set<String> = []
-
-    var body: some View {
-        Form {
-            Section {
-                TextField("Name", text: $title, prompt: Text("For example, Release checklist"))
-                if model.workspaces.isEmpty {
-                    LabeledContent("Project") {
-                        Button("Open a Project Folder…") { dismiss(); model.chooseProjectFolder() }
-                    }
-                } else {
-                    Picker("Project", selection: $workspaceID) {
-                        ForEach(model.workspaces) { Text($0.name).tag($0.id) }
-                    }
-                }
-            }
-            Section("Agents in this room") {
-                if model.agents.isEmpty {
-                    Text("No agents are connected yet. You can add one now and invite it later.")
-                        .foregroundStyle(.secondary)
-                    Button("Add an Agent…") { dismiss(); model.showAddAgent = true }
-                }
-                ForEach(model.agents) { agent in
-                    Toggle(isOn: Binding(get: { chosen.contains(agent.id) }, set: { on in
-                        if on { chosen.insert(agent.id) } else { chosen.remove(agent.id) }
-                    })) {
-                        Label { Text(agent.name) } icon: { AgentAvatar(agent.kind, size: 18) }
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .frame(width: 420)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Create Room") {
-                    model.createRoom(title: title, workspaceID: workspaceID, agentIDs: Array(chosen))
-                    dismiss()
-                }
-                .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || workspaceID.isEmpty)
-            }
-        }
-        .navigationTitle("New Room")
-        .onAppear {
-            workspaceID = model.currentWorkspace?.id ?? model.workspaces.first?.id ?? ""
-            chosen = Set(model.agents.map(\.id))
-        }
     }
 }
 
@@ -200,6 +219,11 @@ public enum RoomDeletionText {
             return "\(count == 1 ? "An agent is" : "\(count) agents are") working in this room right now. Stop the work first; then you can delete the room."
         }
         func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
-        return "This permanently deletes the room's \(plural(contents.messages, "message")) and \(plural(contents.tasks, "task")), with their approvals. Files in the project folder are not touched. This can't be undone."
+        var parts = [plural(contents.messages, "message"), plural(contents.tasks, "task")]
+        if contents.approvals > 0 { parts.append(plural(contents.approvals, "approval record")) }
+        var text = "This deletes the room's " + ListFormatter.localizedString(byJoining: parts) + "."
+        if contents.queuedTasks > 0 { text += " \(plural(contents.queuedTasks, "waiting task")) won't start." }
+        text += " Files in the project folder, models and agents are not touched. You can undo for 30 seconds; after that it can't be undone."
+        return text
     }
 }
