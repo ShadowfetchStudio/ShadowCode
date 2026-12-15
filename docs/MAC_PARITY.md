@@ -103,6 +103,22 @@ Rows 63–69: new 5, improve 2; done 7.
 | 68 | Interrupted / Stopped / Incomplete labels on replies | improve | `ReplyInterruption`, `MessageRow` | done | ReplyInterruptionTests; live `live-16/a9-room` (Interrupted), `c4-room-stopped-label` (Stopped) |
 | 69 | Inbox filters (kind, room) | improve | `InboxView` | done | `matrix-16/inbox-*` (filter bar visible at 760×560; empty-filter state) |
 
+## Milestone 2: ShadowBridge stage 1, read-only (2026-12-15)
+Evidence: `shots/matrix-m2/` (light and dark at 760×560, 1200×760, 1440×900, connect flow),
+`logs/live-t3-bridge-1..3.log`, `logs/swift-test-m2-1..3.log`, `logs/perf-m2.log`.
+All against an isolated throwaway T3 Code 0.1.16 server, never the owner's.
+Rows 70-76: new 7; done 6, design only 1.
+
+| # | Feature | Decision | Where | Status | How verified |
+|---|---|---|---|---|---|
+| 70 | Connect T3 Code: official MCP + OAuth (PKCE, loopback redirect, state/iss), Read only enforced (broader grant handed back), connection test | new | `T3OAuth`, `ShadowBridge`, `ConnectT3Sheet` | done | BridgeSignInTests (4); BridgeModelTests guided flow; live 3/3 (`orchestration:read`, write refused by T3 Code); `matrix-m2/connect-step*` |
+| 71 | Token only in the Keychain; Disconnect revokes in T3 Code and forgets all bridge data | new | `ShadowBridge`, `Store+Bridge` | done | token absent from the database bytes (test); live: revoked token fails in T3 Code |
+| 72 | Projects shared by the person (none preselected); nothing else listed, streamed, stored or read | new | connect step 3, Settings › ShadowBridge | done | `onlySharedProjectsAreRead`, out-of-scope events not kept, `threadDetail` refuses other projects |
+| 73 | Discovery of projects and threads, thread detail and status, persistent external thread IDs | new | `T3Types`, migration 7 | done | recorded fixtures decode; IDs survive restart and show offline (test); live rounds |
+| 74 | Event subscription: three SSE streams with cursors, reconnect with capped jittered backoff, expiry on revoke, polling fallback | new | `MCPClient`, `ShadowBridge` | done | dropped stream resumes from cursor; revoked → expired without a retry storm; legacy server polled; live latency 3.5-5.7 ms received (first 164 ms) |
+| 75 | Mission Control: link status, threads by shared project and phase (word + symbol), filter, needs-input list, model assignments, recent events, thread view with runs, items and completion evidence; sidebar item only while connected | new | `MissionControlView`, `BridgeModel` | done | BridgeModelTests; `matrix-m2/mission-*`, `thread-*` (sheet at 760 wide); AX 0 unnamed |
+| 76 | Supervised delegation through T3 Code (launch, message, cancel, results, worktrees) | new | `Delegation.swift` (types only) | design only (stage 2, needs the owner's go-ahead) | DelegationDesignTests (state machine, evidence needs an independent review, policy refusals) |
+
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"
   rows count under keep and improve.

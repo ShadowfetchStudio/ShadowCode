@@ -1,4 +1,41 @@
-# Session handoff (2026-12-15, end of milestone 1.6)
+# Session handoff (2026-12-15, end of milestone 2: ShadowBridge stage 1)
+
+M2 done at its agreed scope (local commits f911343..): read-only ShadowBridge to T3 Code
+over its official MCP and OAuth (D30). Connect T3 Code sheet (address, T3 Code's own
+sign-in page, real connection test, projects chosen by the person), token only in the
+Keychain, event streams with cursors and backoff, polling where T3 has no event, external
+thread IDs kept, Mission Control (sidebar item only while connected), Settings ›
+ShadowBridge with Reconnect/Disconnect. Stage 2 (delegation) is types only and needs the
+owner's go-ahead. Never connected to the owner's T3 Code; all live runs used an isolated
+throwaway server (`scratch/shadowcode-build/t3iso/`, `run.sh`, `t3cli.sh`, port 47913).
+
+Roadmap (owner, 2026-12-15; supersedes the ShadowACP-next and Connector-next notes):
+- M3 "Real work" (ROADMAP row 3): (a) Grok Build fully verified as "Grok" (tools, web
+  search/fetch, edit approvals, cancel); (b) an Actions toolbox for Grok, Hermes and
+  OpenClaw, each consequential action behind an approval card: make a PDF/document (native,
+  shown in the room with a viewer), web research for the local agents, post to social
+  through the owner's Buffer account (official Buffer MCP, owner signs in, card shows the
+  exact text and account); (c) end to end "@Grok research X and make me a PDF", then
+  "@OpenClaw post a summary". Real posting needs the owner's go-ahead per run.
+- Grok Bot.app (Anysphere 1.11.3) has no inbound API; UI automation is rejected. "Grok"
+  means Grok Build. ChatGPT Dots and Meta Muse have no inbound API either.
+- M3.6: DotBot, Nanobot, Goose. The ShadowCode Connector (MCP server for personal bots,
+  CONNECTOR_SPEC.md) and ShadowACP coding agents are optional, later. Files/image studio
+  3.5. Facts: `output/shadowcode-plans/AGENT_COMPATIBILITY.md`, ROADMAP.md.
+- Don't start M3 until the coordinator has verified M2.
+
+Open: KNOWN_ISSUES 28-32 (T3: no thread-start event, no failure reason, 30-day sign-in,
+OAuth clients accumulate, latency assumes one clock).
+
+UI runs: `ui/matrix-m2.sh` (data `ui/data-m2`, connected to the isolated server;
+`SHADOWCODE_NO_BROWSER=1` writes the sign-in URL to the app log instead of opening a
+browser); approval for a scripted connect: `scratchpad/t3probe/approve_url.py`-style POST
+to `/oauth/mcp/decision` with a pairing code from `t3cli.sh auth pairing create`.
+Perf: `perf/perf-m2.sh`. Live: `LiveT3BridgeTests` (env in the file header).
+
+---
+
+# Previous handoff (2026-12-15, end of milestone 1.6)
 
 1.6 done (local commits a4eb808..): shared-model scheduler (fair line per agent, context
 budgets, memory pressure, safe model switch, cancellation frees the slot), OpenClaw

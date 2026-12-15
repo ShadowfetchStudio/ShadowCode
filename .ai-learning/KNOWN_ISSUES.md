@@ -112,3 +112,17 @@
 27. OpenClaw takes several seconds to stop at quit (its Gateway shuts down its own
     workers); ShadowCode waits, then kills what is left. Quit with OpenClaw running took
     between 6 and 14 s in the UI run (not measured more closely), with no processes left.
+28. ShadowBridge (T3 Code 0.1.16): T3 Code publishes no event when a thread starts, so a new
+    thread appears on the next list refresh (20 s with Mission Control shown, 120 s
+    otherwise), while run finished / needs input / answered arrive within milliseconds.
+29. T3 Code doesn't report why a run failed through MCP (`t3_thread_read` has the status
+    and items, no error text); Mission Control shows "Run failed at …" and nothing more.
+30. T3 Code sign-ins last 30 days and have no refresh token; when one ends, Mission Control
+    and Settings say so and offer Reconnect (the shared projects are kept for the same
+    address).
+31. Each sign-in registers a new OAuth client in T3 Code (dynamic registration). Disconnect
+    revokes the token; the client registration itself stays in T3 Code (it has no
+    endpoint to delete it).
+32. Event latency is measured from T3 Code's `occurredAt` to ShadowCode; it assumes both
+    clocks agree, true on one Mac, not across machines.
+

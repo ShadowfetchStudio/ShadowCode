@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### ShadowCode for Mac: milestone 2 (ShadowBridge, read-only)
+- **Connect T3 Code.** A guided sheet (File › Connect T3 Code…): paste T3 Code's MCP URL,
+  approve Read only on T3 Code's own sign-in page in your browser, see a real connection
+  test (server and protocol, read tools, projects, live events), then choose the projects
+  to share. Only T3 Code's official MCP endpoint and OAuth are used. If T3 Code grants more
+  than Read only, ShadowCode hands that sign-in back and asks again. The token is kept
+  only in the Keychain.
+- **Mission Control** (in the sidebar only while connected): threads in the shared
+  projects grouped by project, most urgent first, with status as a word and a symbol, the
+  model each one runs on, what waits for a person, model assignments, recent T3 Code
+  events within milliseconds, and a thread view with runs, latest messages and the
+  completion evidence T3 Code reported. Narrow windows open the thread as a sheet.
+- **Reliable link.** Event streams resume from their cursors after a drop; reconnects back
+  off up to a minute and say when the next try is; a revoked or expired sign-in stops and
+  offers Reconnect; servers without live events are checked on a timer. T3 Code's thread
+  IDs are kept and shown while offline. Disconnect ends the sign-in in T3 Code and deletes
+  ShadowCode's copy of the data.
+- Delegating work to T3 Code (stage 2) is designed but not enabled.
+
 ### ShadowCode for Mac: milestone 1.6
 - **OpenClaw.** OpenClaw 2026.12.8 joins rooms as a local agent, driven through its own
   Agent Client Protocol bridge. ShadowCode finds an installed OpenClaw, or sets one up

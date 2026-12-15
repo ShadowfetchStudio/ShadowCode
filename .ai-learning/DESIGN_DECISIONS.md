@@ -329,3 +329,53 @@ How another app can drive OpenClaw 2026.12.8 (read in its source and docs, check
   unpacked with /usr/bin/tar into a staging folder, run once (`--version` of Node and the
   package version), then moved into place. No network download is offered in 1.6.
 - Connected only after a real reply (the same connection check as Hermes).
+
+## D30. ShadowBridge stage 1: read-only T3 Code over its official MCP (M2)
+What T3 Code 0.1.16 offers another app (read in its source at tag v0.1.16 and
+docs/user/outside-agents.md, checked against an isolated throwaway server):
+- One external interface: the MCP endpoint `<origin>/mcp` with OAuth 2.1 (dynamic client
+  registration, PKCE S256 only, `iss` on the redirect, resource indicator, revocation; no
+  refresh tokens; access tokens last 30 days). The person approves on T3 Code's own
+  `/connect-agent` page, with a pairing code or a signed-in browser, and picks an access
+  level: Read only (`orchestration:read`), Supervised, Auto-accept edits, Auto, Full access.
+- MCP 2026-07-28 with the Events extension (`events/list`, `events/poll`, `events/stream`
+  over SSE with cursors and 30 s heartbeats). Events: run settled (with outcome), needs
+  input (approval or question), input resolved, plus guest/PR/workflow events. No event
+  when a thread starts.
+Chosen:
+- **Read only and nothing else.** ShadowCode asks for Read only, checks the granted scope,
+  and if T3 Code granted more it revokes that token and the check fails ("choose Read only").
+  The client also keeps its own allow-list of eight read tools (`T3ToolPolicy.readOnly`)
+  and refuses anything else before sending it; T3 Code refuses writes too
+  (`capability_denied`, verified live). Belt and braces: tools/list shows all 67 tools to a
+  read-only client, so the list can't be trusted as the boundary.
+- **Sign-in through the browser with a loopback redirect** (`http://127.0.0.1:<random>/callback`,
+  NWListener, local connections only, one callback, state compared in constant time, `iss`
+  must match). T3 Code accepts loopback redirects on any port. No embedded web view: the
+  person approves in T3 Code's own page in their browser, where their T3 session lives.
+- **Same-host rule.** The authorization server, its endpoints and the MCP URL must share the
+  host; `http` only on loopback. A pasted URL can't send the token elsewhere.
+- **Project scope chosen by the person, none preselected.** Only shared projects are listed,
+  streamed (event filter `projectIds`), stored or read; `threadDetail` refuses a thread
+  that isn't in a shared project. Project names and folders of all projects are shown only
+  in the chooser.
+- **Token only in the Keychain** (account `t3bridge.token`); the database holds the
+  connection description (address, client ID, scope, expiry, server version, project
+  scope) under `bridge.connection`, cursors under `bridge.cursor.<event>`, and the read
+  model in three tables (migration 7). Disconnect revokes in T3 Code, deletes the Keychain
+  item and clears all bridge rows and settings.
+- **Following:** one SSE stream per event type (three), resumed from its cursor after a drop;
+  one supervisor with capped jittered backoff (1, 2, 4 … 60 s, ±20 %); 401 or "Access
+  revoked" ends in `expired` with no retries. Because there is no thread-started event, the
+  thread list is also polled: every 20 s while Mission Control is on screen, every 120 s
+  otherwise. A server without the Events extension is polled only (shown as such).
+- **External IDs are T3 Code's own** (`mcp:…`, `mcp:launch:<hash of clientRequestId>`), kept
+  in `bridge_threads` with first-seen time so they survive restarts and show while offline.
+- **Stage 2 types now, not wired:** `DelegationRequest` (idempotency = T3's
+  `clientRequestId`), permission ceiling (Supervised by default), budgets, `DelegationState`
+  transitions, `CompletionEvidence` (build, tests, and a review by a different provider)
+  and `DelegationPolicy` refusals (recursion, modes above the ceiling, per-room limit, a
+  second writer without a worktree). Delegation needs the owner's go-ahead.
+- **Not done on purpose:** reading T3 Code's database or `~/.t3/userdata`, private
+  WebSocket/RPC APIs, UI automation, or any change to T3 Code. The MCP URL is pasted by the
+  person (T3 Code › Settings › Sharing & access); `t3 status --json` doesn't expose it.

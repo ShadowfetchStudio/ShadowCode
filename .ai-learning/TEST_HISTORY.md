@@ -230,3 +230,25 @@ Live (isolated data; models named per run):
 - Live re-run after the fix with Qwen3 4B (`logs/live-openclaw-qwen-5.log`): both
   LiveOpenClawTests passed (approve/deny 92 s; shared room 23.3 s, one llama-server, Hermes
   waited behind OpenClaw); gateway served 6, cancelled 0; no survivors.
+
+## Milestone 2: ShadowBridge stage 1 (2026-12-15)
+- New: `BridgeTests.swift` (20 tests, 4 suites: read model and fixtures recorded from T3
+  Code 0.1.16, sign-in and least privilege, monitoring, stage-2 design) against
+  `Fixtures/fake_t3_mcp.py`; `BridgeModelTests.swift` (4 app tests: guided connection to
+  Mission Control, bad address, status/evidence text, filters/grouping/model assignments);
+  `LiveT3BridgeTests.swift` (opt-in, isolated T3 Code server).
+- Bridge suites alone, 8 consecutive runs: 20 tests in 4 suites passed each (2.75-3.12 s).
+- Full suite three times after the last change (`logs/swift-test-m2-1..3.log`): each
+  "153 tests in 36 suites passed" (13.9-14.0 s; opt-in live suites skipped: Hermes, Grok,
+  OpenClaw, T3) and "34 tests in 12 suites passed" (0.69-0.73 s). Before M2: 132 + 30.
+- Live against the isolated throwaway T3 Code 0.1.16 server (127.0.0.1:47913, own data
+  folder and auth, no provider CLIs; fake ACP agent): `LiveT3BridgeTests` passed 3/3
+  (`logs/live-t3-bridge-1..3.log`): official OAuth with Read only, granted scope
+  `orchestration:read`, token only in the secret store, one project shared, live link,
+  `t3_thread_launch` refused by T3 Code (`capability_denied`), three threads started with
+  T3 Code's CLI each reached the bridge by `thread.run_settled`, disconnect revoked the
+  token in T3 Code (the old token then fails). No model was involved (fake agent only).
+- UI: `ui/matrix-m2.sh` light and dark at 760×560, 1200×760, 1440×900 against the isolated
+  server (`shots/matrix-m2/`), the connect flow driven through the app's sheet with the
+  approval made through T3 Code's decision endpoint; AX audits 0 unnamed controls on every
+  audited screen (Mission Control 7, thread 9, connect sheet 11, Settings › ShadowBridge 17).

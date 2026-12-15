@@ -164,6 +164,18 @@ Activity, Models and the menu bar show who is generating and who waits. Each age
 profile has a context budget; a request that doesn't fit is refused with a note in the
 room.
 
+**ShadowBridge (T3 Code).** File › Connect T3 Code… links ShadowCode to T3 Code through
+T3 Code's official MCP endpoint and sign-in. Paste the MCP URL from T3 Code › Settings ›
+Sharing & access, approve **Read only** on T3 Code's page in your browser, and choose which
+projects to share (none are preselected). **Mission Control** then appears in the sidebar:
+the threads of the shared projects with their status and model, what waits for you, recent
+events (a run finished, an agent needs input, an answer arrived) as they happen, and each
+thread's runs, latest messages and the completion evidence T3 Code reported. ShadowBridge
+is read-only: it never starts, messages or stops threads or answers approvals; do that in
+T3 Code. The sign-in lasts 30 days and is kept only in your Keychain; Settings ›
+ShadowBridge shows it, and Disconnect ends it in T3 Code and deletes ShadowCode's copy of
+the data. Nothing in T3 Code is read or changed outside that interface.
+
 ### macOS: 2.x (Tauri, deprecated on macOS)
 
 The Tauri build below is deprecated on macOS in favour of 3.0; it is kept for Linux and

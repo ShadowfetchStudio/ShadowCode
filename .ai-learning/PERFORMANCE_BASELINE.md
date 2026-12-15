@@ -158,3 +158,24 @@ are slower than the 1.5b figures above.
 | Models page (polling) | 0.1 %, 80 MB | 0.1-0.2 %, 83 / 82 MB |
 | Inbox | 0.0 % | 0.0 / 1.1, 1.1, 0.0 % (settling after the page change) |
 | Helpers left after Quit | none | none (OpenClaw included) |
+
+## Milestone 2: ShadowBridge connected (same Mac, `.test` Release build, 2026-12-15)
+`perf/perf-m2.sh` (`logs/perf-m2.log`): the same build launched three times with a data
+folder that has no bridge (`ui/data-m2-off`) and three times connected to the isolated T3
+Code server with three shared projects and 15 threads (`ui/data-m2`).
+
+| Measure | No bridge | Bridge connected |
+|---|---|---|
+| Launch to window, 3 runs | 0.44, 0.42, 0.41 s | 0.43, 0.43, 0.43 s |
+| Idle CPU on Inbox (6 x 5 s samples) | 0.0 % each | 1.7 % (first sample, connecting), then 0.0 % x5 |
+| Idle footprint on Inbox | 51 MB | 50 MB |
+| Mission Control on screen (20 s refresh), 8 x 5 s | — | 0.1-0.5 % (0.5 % on the samples with a refresh) |
+| Footprint with Mission Control shown | — | 62 MB |
+| TCP connections to T3 Code | — | 4 (three event streams + one request connection) |
+
+Event latency (`LiveT3BridgeTests`, logs `live-t3-bridge-1..3.log`): T3 Code's `occurredAt`
+to the event arriving in ShadowCode, and to Mission Control's data being updated (thread
+re-read and stored). 9 `thread.run_settled` events over 3 runs:
+received 3.5-5.7 ms (median 5.0 ms) except the first event of the first run, 163.8 ms;
+applied 9.8-15.4 ms (median 11.6 ms), first event 192.0 ms. Launch of a thread with T3
+Code's CLI to Mission Control updated: 0.29-2.54 s (mostly the fake agent's run).

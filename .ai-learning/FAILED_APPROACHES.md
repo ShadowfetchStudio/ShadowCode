@@ -30,3 +30,9 @@
   `bind: loopback` and asserting every listener is loopback instead.
 - Relying on OpenClaw's ACP permission relay for file edits: it only relays exec; edits
   landed without a question. Replaced by ShadowCode's guard plugin.
+- T3 Code MCP: `notifications/initialized` sent as a request (-32601) and `events/list`
+  under protocol 2025-06-18 ("Method not found"). The Events extension is 2026-07-28 only.
+- Reading the MCP URL from `t3 status --json`: it isn't there. The person pastes it from
+  T3 Code › Settings › Sharing & access.
+- Mission Control: Esc through `.onExitCommand` to leave a thread (no focus, no effect).
+  Replaced by an "Overview" button with the Esc shortcut.

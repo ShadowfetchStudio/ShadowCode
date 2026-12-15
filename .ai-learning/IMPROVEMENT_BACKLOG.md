@@ -1,5 +1,17 @@
 # Improvement backlog (ordered)
 
+0. Roadmap after M2 (owner, 2026-12-15; replaces the ShadowACP-next and Connector-next
+   notes): M3 "Real work" = Grok Build fully verified as "Grok"; an Actions toolbox for
+   Grok/Hermes/OpenClaw (PDF/document made natively and shown in the room, web research for
+   local agents, social posts through the owner's Buffer account via the official Buffer
+   MCP), each consequential action behind an approval card; end to end "@Grok research X
+   and make me a PDF" then "@OpenClaw post a summary" (real posts need the owner's go-ahead
+   per run). Then 3.5 files/image studio, 3.6 DotBot/Nanobot/Goose; Connector (MCP server
+   for personal bots) and ShadowACP coding agents optional, later. ShadowBridge stage 2
+   (supervised delegation through T3 Code) waits for the owner's OK.
+15. ShadowBridge: when T3 Code adds a thread-started event or a failure reason, use them
+    (KNOWN_ISSUES 28-29); offer "Open in T3 Code" deep links if T3 documents a URL scheme.
+
 1. UI 1.5b: activity center, full Inbox (mentions, failures, filters), memory explorer,
    menu bar extra, quick chat, notifications. Then 2.5: artifacts and attachments.
 2. Adapter boundary for ShadowACP: open agent identifiers and stored display metadata

@@ -93,3 +93,24 @@
   bytes (`[DONE]` or the body); a client can only react to bytes it has received, so a later
   disconnect can't be mistaken for a cancellation. Marking it after the write (or after the
   upstream stream ends) leaves a window the full suite under load does hit.
+- T3 Code (0.1.16) runs headless and isolated: its Electron binary with
+  `ELECTRON_RUN_AS_NODE=1` runs `app.asar/apps/server/dist/bin.mjs serve --host 127.0.0.1
+  --port N --base-dir DIR --no-browser`; with HOME and T3CODE_HOME in scratch and a PATH
+  without provider CLIs it uses no subscriptions. Its own CLI (`auth pairing create`,
+  `project add`, `thread start --provider … --json`) works against the same `--base-dir`.
+- A provider for tests: an `acpRegistry` provider instance in the throwaway server's
+  settings.json pointing at `fake_acp_agent.py --strict` (T3's ACP client rejects any
+  non-JSON line on stdout).
+- T3's MCP Events extension needs protocol 2026-07-28 (stateless: `server/discover`,
+  `_meta` per request, MCP-Protocol-Version/Mcp-Method/Mcp-Name headers); under 2025-06-18
+  `events/*` is "Method not found".
+- `t3_thread_launch` takes `modelSelection {instanceId, model}` and a required `title`; the
+  thread ID is derived from `clientRequestId` (`mcp:launch:<sha256>`), which makes launch
+  idempotent for stage 2.
+- The person's approval on T3's sign-in page is `POST /oauth/mcp/decision` with
+  `{authorization, decision:{_tag:"pairing-code", access, code}}`; tests use exactly that.
+- In Swift Testing, `#expect([a, b] == [1, 2])` with Int arrays can be ambiguous against
+  Foundation's `IndexSet ==`; give the array a type first.
+- `.onExitCommand` needs focus inside the view; with a List that isn't focused, Esc does
+  nothing. A visible button with `.keyboardShortcut(.cancelAction)` works and is
+  discoverable.
