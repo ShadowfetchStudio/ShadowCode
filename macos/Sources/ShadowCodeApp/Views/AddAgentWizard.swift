@@ -91,7 +91,7 @@ struct AddAgentWizard: View {
             }
             .padding(16)
         }
-        .frame(width: 620, height: 600)
+        .frame(width: 620, height: model.sheetHeight(600))
         .task {
             for kind in AgentKind.allCases { detections[kind] = await model.coordinator.detect(kind) }
         }

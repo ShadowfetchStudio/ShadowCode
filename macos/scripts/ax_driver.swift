@@ -92,8 +92,12 @@ case "audit":
         walk(w) { e, _ in
             let r = role(e)
             let subrole = string(e, kAXSubroleAttribute)
+            let parent = attr(e, kAXParentAttribute).map { $0 as! AXUIElement }
+            // Window buttons, scroll bar parts and the arrows of a named stepper are read
+            // through their parent.
             let chrome = ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains(subrole)
-                || (attr(e, kAXParentAttribute).map { role($0 as! AXUIElement) } ?? "") == kAXScrollBarRole
+                || parent.map(role) == kAXScrollBarRole
+                || (parent.map(role) == kAXIncrementorRole && !(parent.map(name) ?? "").isEmpty)
             if interactive.contains(r) && !chrome {
                 total += 1
                 if name(e).isEmpty && string(e, kAXPlaceholderValueAttribute).isEmpty && string(e, kAXHelpAttribute).isEmpty {
@@ -158,6 +162,65 @@ case "select-row":
     }
     print(done ? "selected \(args[3])" : "no row \(args[3])")
     exit(done ? 0 : 1)
+case "context":
+    // Opens the context menu of the first element whose name or value contains <text>, then
+    // chooses <item>: context <text> <item>.
+    guard args.count >= 5, let target = find({ name($0).localizedCaseInsensitiveContains(args[3]) || string($0, kAXValueAttribute).localizedCaseInsensitiveContains(args[3]) })
+    else { print("not found: \(args[3])"); exit(1) }
+    var element: AXUIElement? = target
+    var shown = false
+    while let current = element, !shown {
+        shown = AXUIElementPerformAction(current, kAXShowMenuAction as CFString) == .success
+        element = shown ? nil : attr(current, kAXParentAttribute).map { $0 as! AXUIElement }
+    }
+    Thread.sleep(forTimeInterval: 0.4)
+    // Context menus hang off the app element, not a window.
+    var item: AXUIElement?
+    walk(app) { e, _ in
+        if item == nil, role(e) == kAXMenuItemRole, name(e).hasPrefix(args[4]), string(e, kAXSubroleAttribute) != "AXMenuBarItem" { item = e }
+        return item == nil && role(e) != kAXMenuBarRole
+    }
+    guard let item else { print("shown=\(shown); no item \(args[4])"); exit(1) }
+    AXUIElementPerformAction(item, kAXPressAction as CFString)
+    print("chose \(name(item))")
+case "scroll":
+    // scroll <x> <y> <lines> <count> [interval-ms]: wheel events at a point relative to the
+    // main window (negative lines scroll up).
+    guard args.count >= 7, let x = Double(args[3]), let y = Double(args[4]), let lines = Int32(args[5]), let count = Int(args[6]),
+          let window = windows().first(where: { string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole }) else { exit(2) }
+    var origin = CGPoint.zero
+    if let p = attr(window, kAXPositionAttribute) { AXValueGetValue(p as! AXValue, .cgPoint, &origin) }
+    let interval = args.count > 7 ? (Double(args[7]) ?? 16) / 1000 : 0.016
+    let started = Date()
+    for _ in 0..<count {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0)
+        event?.location = CGPoint(x: origin.x + x, y: origin.y + y)
+        event?.postToPid(pid)
+        Thread.sleep(forTimeInterval: interval)
+    }
+    print(String(format: "scrolled %d x %d lines in %.2f s", count, lines, Date().timeIntervalSince(started)))
+case "pick":
+    // Chooses an item from a pop-up button: pick <pop-up name> <item>.
+    // AX_LAST=1 picks the last matching button (for example the newest message's menu).
+    guard args.count >= 5 else { exit(2) }
+    var matches: [AXUIElement] = []
+    for root in roots() {
+        walk(root) { e, _ in
+            if [kAXPopUpButtonRole, kAXMenuButtonRole].contains(role(e)), name(e) == args[3] { matches.append(e) }
+            return true
+        }
+    }
+    guard let popup = ProcessInfo.processInfo.environment["AX_LAST"] != nil ? matches.last : matches.first else { print("no pop-up \(args[3])"); exit(1) }
+    AXUIElementPerformAction(popup, kAXPressAction as CFString)
+    Thread.sleep(forTimeInterval: 0.4)
+    var item: AXUIElement?
+    walk(app) { e, _ in
+        if item == nil, role(e) == kAXMenuItemRole, name(e).hasPrefix(args[4]) { item = e }
+        return item == nil && role(e) != kAXMenuBarRole
+    }
+    guard let item else { print("no item \(args[4])"); AXUIElementPerformAction(popup, kAXCancelAction as CFString); exit(1) }
+    AXUIElementPerformAction(item, kAXPressAction as CFString)
+    print("picked \(name(item))")
 case "wait":
     guard args.count >= 4 else { exit(2) }
     let want = args[3]

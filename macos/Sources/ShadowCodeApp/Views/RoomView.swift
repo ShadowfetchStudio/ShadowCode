@@ -294,6 +294,17 @@ struct MessageRow: View {
             }
             Spacer(minLength: 0)
             RevisionSwitcher(message: message)
+            // Selectable text shows the system text menu on right-click, so the message's own
+            // actions also live in this visible menu (and are reachable with VoiceOver).
+            if message.complete {
+                Menu { menu(liveBody ?? message.body) } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .foregroundStyle(.secondary)
+                    .help("Message actions")
+                    .accessibilityLabel("Message actions")
+            }
         }
     }
 

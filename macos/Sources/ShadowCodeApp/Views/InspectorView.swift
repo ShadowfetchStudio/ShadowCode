@@ -190,7 +190,7 @@ struct ApprovalReviewSheet: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 640, idealWidth: 760, minHeight: 480, idealHeight: 640)
+        .frame(width: 700, height: model.sheetHeight(640))
     }
 }
 

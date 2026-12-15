@@ -57,7 +57,10 @@ public struct RootView: View {
             InspectorView()
                 .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+            windowWidth = size.width
+            model.windowHeight = size.height
+        }
         .sheet(isPresented: $model.showAddAgent) { AddAgentWizard() }
         .sheet(item: $model.roomEditor) { request in RoomEditorSheet(request: request) }
         .sheet(item: $model.editingAgent) { agent in AgentProfileSheet(agent: agent) }

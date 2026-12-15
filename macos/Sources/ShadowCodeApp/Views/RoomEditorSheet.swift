@@ -119,7 +119,7 @@ struct RoomEditorSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 480, height: 600)
+        .frame(width: 480, height: model.sheetHeight(600))
         .navigationTitle(editing == nil ? "New Conversation" : "Edit Room")
         .task { await load() }
     }

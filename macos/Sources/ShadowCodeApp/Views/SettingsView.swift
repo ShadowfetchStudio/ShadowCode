@@ -57,6 +57,7 @@ struct GeneralSettings: View {
             Picker("Appearance", selection: $appearance) {
                 ForEach(AppearanceChoice.allCases) { Text($0.label).tag($0.rawValue) }
             }
+            .accessibilityLabel("Appearance")
             .onChange(of: appearance) { AppearanceChoice(rawValue: appearance)?.apply() }
             LabeledContent("Data folder") {
                 HStack {
@@ -85,6 +86,7 @@ struct LocalModelSettings: View {
                        in: 2...max(4, physicalGB - 4), step: 0.5) {
                     Text("Memory limit")
                 } minimumValueLabel: { Text("2 GB") } maximumValueLabel: { Text("\(Int(max(4, physicalGB - 4))) GB") }
+                .accessibilityLabel("Memory limit")
                 Text("Local models may use up to \(budget.value) GB. A model that needs more isn't loaded; ShadowCode never switches to a cloud model instead.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -92,6 +94,7 @@ struct LocalModelSettings: View {
                 Picker("Unload after", selection: $idle.value) {
                     ForEach(["5", "15", "30", "60", "240"], id: \.self) { Text("\($0) minutes without requests").tag($0) }
                 }
+                .accessibilityLabel("Unload after")
                 Text("Unloading returns the model's memory to macOS. It loads again, in a few seconds, when an agent needs it.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -114,12 +117,15 @@ struct AgentSettings: View {
         Form {
             Section("Limits for each task") {
                 Stepper("At most \(turns.value) turns", value: intBinding(turns), in: 1...200)
+                    .accessibilityLabel("Turns per task")
                 Picker("At most", selection: $tokens.value) {
                     ForEach(["100000", "200000", "400000", "1000000"], id: \.self) { Text("\(Int($0)!.formatted()) tokens").tag($0) }
                 }
+                .accessibilityLabel("Tokens per task")
                 Picker("Time limit", selection: $minutes.value) {
                     ForEach(["300", "900", "1800", "3600"], id: \.self) { Text("\(Int($0)! / 60) minutes").tag($0) }
                 }
+                .accessibilityLabel("Time limit per task")
                 Text("A task that reaches a limit is stopped and marked failed with the reason. A turn is one prompt or one tool use.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -159,6 +165,7 @@ struct PermissionSettings: View {
                 Picker("Unanswered requests are denied after", selection: $expiry.value) {
                     ForEach(["5", "15", "30", "60", "240"], id: \.self) { Text("\($0) minutes").tag($0) }
                 }
+                .accessibilityLabel("Deny unanswered requests after")
                 Text("The agent is told no and continues without the change. Nothing is ever approved automatically.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -170,6 +177,7 @@ struct PermissionSettings: View {
             }
             Section("Hermes") {
                 Toggle("Allow running commands", isOn: Binding(get: { allowCommands.value == "1" }, set: { allowCommands.value = $0 ? "1" : "0" }))
+                    .accessibilityLabel("Allow running commands")
                 Text("Hermes asks before commands it considers dangerous but runs other commands without asking, inside your user account. macOS doesn't sandbox it further in this release. Leave this off unless you need it. Each agent's profile can override this. Applies the next time Hermes starts.")
                     .font(.caption).foregroundStyle(.secondary)
             }

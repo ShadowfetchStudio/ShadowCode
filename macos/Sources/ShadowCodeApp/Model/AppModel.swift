@@ -87,6 +87,11 @@ public final class AppModel {
         didSet { UserDefaults.standard.set(showInspector, forKey: "inspector.visible") }
     }
     public var sidebarHidden = false
+    /// The main window's height, so sheets never extend past it (kit minimum 560).
+    public var windowHeight: CGFloat = 780
+
+    /// A sheet's height: its ideal, or what fits in the window with a margin.
+    public func sheetHeight(_ ideal: CGFloat) -> CGFloat { min(ideal, max(380, windowHeight - 48)) }
     /// Sidebars and inspector hidden; the conversation fills the window.
     public var presentationMode = false
     public var showAddAgent = false

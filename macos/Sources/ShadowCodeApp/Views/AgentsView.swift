@@ -244,7 +244,7 @@ struct AgentProfileSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 520, height: 680)
+        .frame(width: 520, height: model.sheetHeight(680))
         .onAppear {
             roomIDs = Set(model.rooms.filter { $0.agentIDs.contains(agent.id) }.map(\.id))
             commands = agent.allowCommands.map { $0 ? .allow : .deny } ?? .inherit

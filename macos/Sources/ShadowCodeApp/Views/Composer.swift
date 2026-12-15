@@ -42,7 +42,14 @@ struct ComposerTextView: NSViewRepresentable {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
+        // Underline misspellings, but never change what was typed: file names, code and
+        // agent names must arrive exactly ("calc.py" was being corrected to "calculate.py").
         textView.isContinuousSpellCheckingEnabled = true
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isAutomaticTextCompletionEnabled = false
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.isAutomaticDataDetectionEnabled = false
+        textView.enabledTextCheckingTypes = NSTextCheckingResult.CheckingType.spelling.rawValue
         textView.textContainerInset = NSSize(width: 0, height: 3)
         textView.textContainer?.lineFragmentPadding = 2
         textView.setAccessibilityLabel("Message")
