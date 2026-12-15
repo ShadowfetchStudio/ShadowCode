@@ -221,6 +221,76 @@ public actor InferenceGateway {
         })]
     }
 
+    // MARK: Load and benchmark (user actions from Models)
+
+    /// Loads a model now (waits its turn behind agent requests). Refused while busy.
+    public func load(_ model: InstalledModel) async throws {
+        try await admit()
+        defer { release() }
+        _ = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+        await provider.noteActivity()
+    }
+
+    /// The fixed benchmark prompt: ordinary prose (about 400 tokens), asked to continue for
+    /// `maxTokens`. Temperature 0 and no prompt cache, so runs are comparable.
+    public static let benchmarkPrompt: String = {
+        let paragraph = "ShadowCode runs several coding agents in one workspace on a Mac. Each agent keeps its own tools and memory, while a single local model serves them one request at a time through a private gateway. The user approves every change to a file, and every approval is recorded with the agent, the task and the time. "
+        return String(repeating: paragraph, count: 6) + "\n\nContinue this description in plain prose."
+    }()
+
+    public struct BenchmarkSample: Sendable, Equatable {
+        public var loadSeconds: Double?
+        public var promptTokens: Int
+        public var promptTokensPerSecond: Double
+        public var generatedTokens: Int
+        public var generatedTokensPerSecond: Double
+        public var totalSeconds: Double
+        public var timingSource: String
+    }
+
+    /// Runs the benchmark prompt once through the same queue agents use and measures it.
+    /// Timings come from llama-server's own report when present, else from the wall clock.
+    public func benchmark(_ model: InstalledModel, maxTokens: Int = 128) async throws -> BenchmarkSample {
+        try await admit()
+        defer { release() }
+        let clock = ContinuousClock()
+        var loadSeconds: Double?
+        if case .ready(let loaded, _) = await provider.status, loaded == model.id {} else {
+            let started = clock.now
+            _ = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+            loadSeconds = (clock.now - started).seconds
+        }
+        let upstream = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+        var request = URLRequest(url: upstream.baseURL.appendingPathComponent("v1/chat/completions"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 600
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(upstream.apiKey)", forHTTPHeaderField: "Authorization")
+        let body: JSONValue = ["model": .string(upstream.modelAlias), "stream": false, "temperature": 0, "cache_prompt": false,
+                               "max_tokens": .number(Double(maxTokens)),
+                               "messages": [["role": "user", "content": .string(Self.benchmarkPrompt)]]]
+        request.httpBody = try body.encoded()
+        let started = clock.now
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let total = (clock.now - started).seconds
+        await provider.noteActivity()
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw ShadowError.processFailed("The model runtime answered \((response as? HTTPURLResponse)?.statusCode ?? 0) to the benchmark.")
+        }
+        let reply = try JSONValue.decode(data)
+        let timings = reply["timings"]
+        if let promptRate = timings["prompt_per_second"].number, let genRate = timings["predicted_per_second"].number {
+            return BenchmarkSample(loadSeconds: loadSeconds, promptTokens: timings["prompt_n"].int ?? 0, promptTokensPerSecond: promptRate,
+                                   generatedTokens: timings["predicted_n"].int ?? 0, generatedTokensPerSecond: genRate,
+                                   totalSeconds: total, timingSource: "llama-server")
+        }
+        let promptTokens = reply["usage"]["prompt_tokens"].int ?? 0
+        let generated = reply["usage"]["completion_tokens"].int ?? 0
+        return BenchmarkSample(loadSeconds: loadSeconds, promptTokens: promptTokens, promptTokensPerSecond: 0,
+                               generatedTokens: generated, generatedTokensPerSecond: total > 0 ? Double(generated) / total : 0,
+                               totalSeconds: total, timingSource: "wall clock")
+    }
+
     private func chatCompletions(_ request: HTTPRequest, agentID: String, http: HTTPConnection) async {
         guard case .object(var body) = (try? JSONValue.decode(request.body, limit: Limits.gatewayBodyBytes)) ?? .null else {
             await http.sendJSON(status: 400, Self.error(GatewayError.badRequest("The request body must be a JSON object.")))
@@ -355,4 +425,8 @@ final class OnceFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var taken = false
     func take() -> Bool { lock.withLock { defer { taken = true }; return !taken } }
+}
+
+extension Duration {
+    var seconds: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
 }

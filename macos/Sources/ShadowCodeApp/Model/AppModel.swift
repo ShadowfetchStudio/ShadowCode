@@ -346,7 +346,7 @@ public final class AppModel {
 
     public func deleteModel(_ model: InstalledModel) { perform { try await self.coordinator.deleteModel(model.id) } }
     public func selectModel(_ id: String) { perform { try await self.coordinator.selectModel(id) } }
-    public func unloadModel() { Task { await coordinator.unloadModel() } }
+    public func unloadModel() { perform { try await self.coordinator.unloadModel() } }
 
     public func removeAgent(_ agent: AgentRecord) { perform { try await self.coordinator.removeAgent(agent.id) } }
 

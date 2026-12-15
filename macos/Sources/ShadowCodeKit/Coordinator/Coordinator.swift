@@ -333,7 +333,10 @@ public actor Coordinator {
     private func config(agentID: String, kind: AgentKind, executable: URL, modelID: String?) async throws -> ConnectionConfig {
         let token = adapter(kind).capabilities.contains(.localModel) ? try await gateway.token(for: agentID) : nil
         let context = try await store.installedModels().first { $0.id == modelID }?.contextLength ?? 65_536
-        let allowCommands = (try await store.setting("agents.allow_commands")) == "1"
+        // The agent's own setting wins; otherwise Settings › Permissions. Read-only agents never run commands.
+        let record = try await store.agents().first { $0.id == agentID }
+        let standing = (try await store.setting("agents.allow_commands")) == "1"
+        let allowCommands = record?.autonomy == .readOnly ? false : (record?.allowCommands ?? standing)
         return ConnectionConfig(agentID: agentID, executable: executable, modelID: modelID, profileDirectory: paths.agentProfile(agentID),
                                 gatewayBaseURL: await gateway.baseURL, gatewayToken: token, contextLength: context,
                                 allowCommands: allowCommands, home: home)
@@ -403,6 +406,69 @@ public actor Coordinator {
         try? await gateway.revoke(agentID: id)
         emit(.agentsChanged)
         emit(.roomsChanged)
+    }
+
+    /// Saves an agent's profile: name, role, instructions, accent, autonomy, command
+    /// permission and model. Changes reach the agent from its next session; its running work
+    /// and history are not changed.
+    @discardableResult
+    public func updateAgent(_ agent: AgentRecord) async throws -> AgentRecord {
+        guard var stored = try await store.agents().first(where: { $0.id == agent.id }) else {
+            throw ShadowError.notFound("That agent was removed.")
+        }
+        stored.name = try Limits.name(agent.name, field: "Agent name")
+        let role = agent.role.trimmingCharacters(in: .whitespacesAndNewlines)
+        stored.role = role.isEmpty ? "" : try Limits.name(role, field: "Role")
+        stored.instructions = try Limits.text(agent.instructions, field: "Instructions")
+        stored.accent = agent.accent.flatMap { AgentAccent(rawValue: $0) }?.rawValue
+        stored.autonomy = agent.autonomy
+        stored.allowCommands = agent.allowCommands
+        let modelChanged = stored.modelID != agent.modelID
+        if modelChanged {
+            if let modelID = agent.modelID, try await !store.installedModels().contains(where: { $0.id == modelID }) {
+                throw ShadowError.invalidInput("That model isn't installed.")
+            }
+            stored.modelID = agent.modelID
+        }
+        try await store.save(stored)
+        // Instructions, permissions and model are given when a session starts.
+        if try await !store.tasks().contains(where: { $0.ownerAgentID == agent.id && $0.state.isActive }) {
+            await closeSessionsForAgent(agent.id)
+        }
+        await activity("agent", "Updated \(stored.name)'s profile", agentID: agent.id)
+        emit(.agentsChanged)
+        return stored
+    }
+
+    /// Makes a private copy of a picture for the agent: decoded natively (PNG, JPEG, HEIC…),
+    /// cropped to `crop` (unit square in the source image, top-left origin), scaled to 512 px,
+    /// written as PNG without the original's metadata. The source file is not changed.
+    @discardableResult
+    public func setAvatar(agentID: String, from source: URL, crop: CGRect? = nil) async throws -> AgentRecord {
+        guard var agent = try await store.agents().first(where: { $0.id == agentID }) else { throw ShadowError.notFound("That agent was removed.") }
+        let directory = paths.root.appendingPathComponent("Avatars", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let name = "\(agentID)-\(newID().prefix(8)).png"
+        try AvatarImage.normalize(source, crop: crop, to: directory.appendingPathComponent(name))
+        let previous = agent.avatarRef
+        agent.avatarRef = "Avatars/\(name)"
+        try await store.save(agent)
+        if let previous { removeAvatarFile(previous) }
+        emit(.agentsChanged)
+        return agent
+    }
+
+    public func resetAvatar(agentID: String) async throws {
+        guard var agent = try await store.agents().first(where: { $0.id == agentID }), let previous = agent.avatarRef else { return }
+        agent.avatarRef = nil
+        try await store.save(agent)
+        removeAvatarFile(previous)
+        emit(.agentsChanged)
+    }
+
+    private func removeAvatarFile(_ ref: String) {
+        guard ref.hasPrefix("Avatars/"), !ref.contains("..") else { return }
+        try? FileManager.default.removeItem(at: paths.root.appendingPathComponent(ref))
     }
 
     // MARK: Messages and tasks
@@ -736,6 +802,8 @@ public actor Coordinator {
             .filter { $0.reviewState == .reviewed && ($0.expiresAt ?? .distantFuture) > .now }
             .prefix(20)
         var text = "You are \(agent.name), working in the ShadowCode room \"\(room.title)\" for the project at \(workspace.rootPath). Other agents may share this room. Keep replies concise."
+        if !agent.role.isEmpty { text += "\n\nYour role here: \(agent.role)" }
+        if !agent.instructions.isEmpty { text += "\n\nThe user's instructions for you: \(agent.instructions)" }
         if !room.objective.isEmpty { text += "\n\nThe room's purpose: \(room.objective)" }
         if !room.instructions.isEmpty { text += "\n\nThe user's instructions for this room: \(room.instructions)" }
         if !memories.isEmpty {
@@ -917,11 +985,37 @@ public actor Coordinator {
 
     // MARK: Approvals
 
+    /// How long an approval card waits before it is denied automatically (Settings, default 15 min).
+    /// Tests only: a short expiry instead of the setting.
+    var approvalExpiryOverride: Duration?
+    func setApprovalExpiryOverride(_ value: Duration?) { approvalExpiryOverride = value }
+
+    public func approvalExpiry() async -> Duration {
+        if let approvalExpiryOverride { return approvalExpiryOverride }
+        let minutes = (try? await store.setting("approvals.expiry_minutes")).flatMap { $0 }.flatMap(Int.init) ?? 15
+        return .seconds(max(1, min(minutes, 24 * 60)) * 60)
+    }
+
     private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
+        let expiry = await approvalExpiry()
         let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
                                        title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
-                                       state: .pending, createdAt: .now)
+                                       state: .pending, createdAt: .now, expiresAt: Date.now.addingTimeInterval(expiry.seconds))
         do { try await store.openApproval(approval) } catch { return nil }
+        // A read-only agent's requests are denied at once and recorded, never shown as a card.
+        let current = try? await store.agents().first { $0.id == agent.id }
+        if current?.autonomy == .readOnly, let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows }) {
+            _ = try? await store.decide(approvalID: approval.id, optionID: deny.id, approved: false)
+            await activity("approval", "Denied automatically (\(agent.name) is read only): \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
+            emit(.approvalsChanged)
+            emit(.tasksChanged(roomID: task.roomID))
+            return deny.id
+        }
+        let approvalID = approval.id
+        Task { [weak self] in
+            try? await Task.sleep(for: expiry)
+            await self?.expire(approvalID)
+        }
         await activity("approval", "\(agent.name) asks: \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
@@ -929,6 +1023,16 @@ public actor Coordinator {
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
+    }
+
+    /// The request's time ran out: it is recorded as expired and the agent is told no.
+    private func expire(_ approvalID: String) async {
+        guard let approval = try? await store.expireApproval(approvalID) else { return }
+        let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
+        await activity("approval", "Expired and denied: \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
+        approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny?.id)
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: approval.roomID))
     }
 
     /// Records the user's answer first, then tells the agent.
@@ -1069,7 +1173,41 @@ public actor Coordinator {
         emit(.modelsChanged)
     }
 
-    public func unloadModel() async { await provider.stop() }
+    /// Unloads the model now. Refused while an agent request is using it.
+    public func unloadModel() async throws {
+        guard await gateway.stats.active == 0 else {
+            throw ShadowError.unavailable(reason: "An agent is using the model right now.", nextStep: "Wait for it to finish or stop its work, then unload.")
+        }
+        await provider.stop()
+    }
+
+    /// Loads a model now so the next request doesn't wait for it.
+    public func loadModel(_ id: String) async throws {
+        guard let model = try await store.installedModels().first(where: { $0.id == id }) else { throw ShadowError.notFound("That model isn't installed.") }
+        try await gateway.load(model)
+        await activity("model", "Loaded \(model.name)")
+    }
+
+    /// Measures the model with a fixed prompt through the same queue agents use, and keeps
+    /// the result with the hardware and settings it ran on.
+    @discardableResult
+    public func benchmark(_ id: String) async throws -> ModelBenchmark {
+        guard let model = try await store.installedModels().first(where: { $0.id == id }) else { throw ShadowError.notFound("That model isn't installed.") }
+        let sample = try await gateway.benchmark(model)
+        let result = ModelBenchmark(id: 0, modelID: id, at: .now, loadSeconds: sample.loadSeconds, promptTokens: sample.promptTokens,
+                                    promptTokensPerSecond: sample.promptTokensPerSecond, generatedTokens: sample.generatedTokens,
+                                    generatedTokensPerSecond: sample.generatedTokensPerSecond, totalSeconds: sample.totalSeconds,
+                                    memoryBytes: await provider.footprintBytes(), timingSource: sample.timingSource,
+                                    hardware: HardwareInfo.summary,
+                                    settings: "context \(model.contextLength), Metal, flash attention on, KV cache q8_0, 1 slot, temperature 0, 128 tokens")
+        try await store.save(result)
+        await activity("model", String(format: "Benchmarked %@: %.1f tokens/s generated, %.0f tokens/s prompt", model.name,
+                                       result.generatedTokensPerSecond, result.promptTokensPerSecond))
+        emit(.modelsChanged)
+        return result
+    }
+
+    public func benchmarks(modelID: String? = nil) async throws -> [ModelBenchmark] { try await store.benchmarks(modelID: modelID) }
 
     /// Applies the Local Models settings (memory limit in GB, minutes before unloading).
     public func applyModelSettings() async {

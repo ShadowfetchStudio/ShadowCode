@@ -60,8 +60,17 @@ public struct AgentRecord: Sendable, Codable, Identifiable, Equatable {
     /// Set when the user removed the agent. The record stays as a tombstone so the room
     /// history it wrote keeps its name and picture; it is never listed as an agent again.
     public var removedAt: Date?
-    /// A private, normalized copy of a custom picture, relative to the agent's folder.
+    /// A private, normalized copy of a custom picture, relative to the data folder.
     public var avatarRef: String?
+    /// What this agent is for in the user's words (shown under its name, given to the agent).
+    public var role: String = ""
+    /// Standing instructions and personality; affect future requests only.
+    public var instructions: String = ""
+    /// Accent from the accessible palette (`AgentAccent`), identity only, never status.
+    public var accent: String?
+    public var autonomy: Autonomy = .supervised
+    /// Per-agent command permission; nil follows Settings › Permissions.
+    public var allowCommands: Bool?
 
     public init(id: String = newID(), kind: AgentKind, name: String, executablePath: String, modelID: String?,
                 state: AgentConnectionState, lastCheckAt: Date?, lastCheckSummary: String, createdAt: Date = .now,
@@ -72,6 +81,34 @@ public struct AgentRecord: Sendable, Codable, Identifiable, Equatable {
     }
 
     public var isRemoved: Bool { removedAt != nil }
+}
+
+/// How much an agent may do without asking. Neither level approves anything by itself:
+/// "always allow" grants are not offered.
+public enum Autonomy: String, Sendable, Codable, CaseIterable {
+    /// Asks before every change, command or network use; the user decides each one.
+    case supervised
+    /// Every request to change something is denied automatically and recorded.
+    case readOnly = "read_only"
+
+    public var label: String {
+        switch self {
+        case .supervised: "Supervised"
+        case .readOnly: "Read only"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .supervised: "Asks you before it changes a file, runs a command or uses the network. You decide each request."
+        case .readOnly: "Can read and answer. Every request to change something is denied automatically and listed in Activity."
+        }
+    }
+}
+
+/// Accent colors an agent may use (identity, never status). Names map to system colors in the app.
+public enum AgentAccent: String, Sendable, CaseIterable {
+    case blue, purple, pink, red, orange, yellow, green, teal, graphite
 }
 
 // MARK: - Workspaces and rooms
@@ -455,6 +492,8 @@ public struct ApprovalRequest: Sendable, Codable, Identifiable, Equatable {
     public var createdAt: Date
     public var decidedAt: Date?
     public var decision: String?
+    /// After this the request is denied automatically (the agent is told no).
+    public var expiresAt: Date?
 }
 
 // MARK: - Memory
@@ -534,4 +573,27 @@ public struct PlanStep: Sendable, Codable, Equatable, Identifiable {
     public var id: Int
     public var text: String
     public var status: String
+}
+
+// MARK: - Model benchmarks
+
+/// One measured run of a fixed prompt through the local model, with what it ran on.
+public struct ModelBenchmark: Sendable, Codable, Identifiable, Equatable {
+    public var id: Int64
+    public var modelID: String
+    public var at: Date
+    /// Seconds to load the model for this run; nil when it was already loaded.
+    public var loadSeconds: Double?
+    public var promptTokens: Int
+    public var promptTokensPerSecond: Double
+    public var generatedTokens: Int
+    public var generatedTokensPerSecond: Double
+    /// Wall clock from request to complete reply.
+    public var totalSeconds: Double
+    /// Process memory of the runtime plus the model file, measured after the run.
+    public var memoryBytes: Int64?
+    /// Where the timings came from: "llama-server" (its own timings) or "wall clock".
+    public var timingSource: String
+    public var hardware: String
+    public var settings: String
 }

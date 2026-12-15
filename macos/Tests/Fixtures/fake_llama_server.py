@@ -37,7 +37,9 @@ class H(BaseHTTPRequestHandler):
         if not body.get("stream"):
             return self.reply(200, {"id": "x", "object": "chat.completion", "model": alias,
                                     "choices": [{"index": 0, "message": {"role": "assistant", "content": "fake reply max_tokens=%s" % body.get("max_tokens")}, "finish_reason": "stop"}],
-                                    "usage": {"prompt_tokens": 3, "completion_tokens": 3, "total_tokens": 6}})
+                                    "usage": {"prompt_tokens": 3, "completion_tokens": 3, "total_tokens": 6},
+                                    "timings": {"prompt_n": 412, "prompt_ms": 2000.0, "prompt_per_second": 206.0,
+                                                "predicted_n": 64, "predicted_ms": 4000.0, "predicted_per_second": 16.0}})
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         n = 200 if "SLOW" in text else 5
         try:

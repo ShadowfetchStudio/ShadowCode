@@ -106,6 +106,20 @@ public actor Store {
             started_at REAL NOT NULL, updated_at REAL NOT NULL, UNIQUE(task_id, call_id));
         CREATE INDEX tool_calls_room ON tool_calls(room_id);
         """,
+        // 5: agent profiles, approval expiry, model benchmarks
+        """
+        ALTER TABLE agents ADD COLUMN role TEXT NOT NULL DEFAULT '';
+        ALTER TABLE agents ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+        ALTER TABLE agents ADD COLUMN accent TEXT;
+        ALTER TABLE agents ADD COLUMN autonomy TEXT NOT NULL DEFAULT 'supervised';
+        ALTER TABLE agents ADD COLUMN allow_commands INTEGER;
+        ALTER TABLE approvals ADD COLUMN expires_at REAL;
+        CREATE TABLE model_benchmarks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, model_id TEXT NOT NULL, at REAL NOT NULL, load_seconds REAL,
+            prompt_tokens INTEGER NOT NULL, prompt_tps REAL NOT NULL, generated_tokens INTEGER NOT NULL, generated_tps REAL NOT NULL,
+            total_seconds REAL NOT NULL, memory_bytes INTEGER, timing_source TEXT NOT NULL, hardware TEXT NOT NULL,
+            settings TEXT NOT NULL);
+        """,
     ]
 
     public init(url: URL) throws {
@@ -181,12 +195,18 @@ public actor Store {
 
     private static func agent(_ row: SQLRow) -> AgentRecord? {
         guard let kind = AgentKind(rawValue: row.string("kind") ?? "") else { return nil }
-        return AgentRecord(id: row.string("id") ?? "", kind: kind, name: row.string("name") ?? "",
+        var record = AgentRecord(id: row.string("id") ?? "", kind: kind, name: row.string("name") ?? "",
                            executablePath: row.string("executable_path") ?? "", modelID: row.string("model_id"),
                            state: AgentConnectionState(rawValue: row.string("state") ?? "") ?? .disconnected,
                            lastCheckAt: row.date("last_check_at"), lastCheckSummary: row.string("last_check_summary") ?? "",
                            createdAt: row.date("created_at") ?? .now, removedAt: row.date("removed_at"),
                            avatarRef: row.string("avatar_ref"))
+        record.role = row.string("role") ?? ""
+        record.instructions = row.string("instructions") ?? ""
+        record.accent = row.string("accent")
+        record.autonomy = Autonomy(rawValue: row.string("autonomy") ?? "") ?? .supervised
+        record.allowCommands = row.int("allow_commands").map { $0 == 1 }
+        return record
     }
 
     /// Agents the user has (not removed ones).
@@ -202,13 +222,16 @@ public actor Store {
     public func save(_ agent: AgentRecord) throws {
         try db.run("""
             INSERT INTO agents(id, kind, name, executable_path, model_id, state, last_check_at, last_check_summary, created_at,
-              avatar_ref)
-            VALUES(?,?,?,?,?,?,?,?,?,?)
+              avatar_ref, role, instructions, accent, autonomy, allow_commands)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET name = excluded.name, executable_path = excluded.executable_path,
               model_id = excluded.model_id, state = excluded.state, last_check_at = excluded.last_check_at,
-              last_check_summary = excluded.last_check_summary, avatar_ref = excluded.avatar_ref
+              last_check_summary = excluded.last_check_summary, avatar_ref = excluded.avatar_ref, role = excluded.role,
+              instructions = excluded.instructions, accent = excluded.accent, autonomy = excluded.autonomy,
+              allow_commands = excluded.allow_commands
             """, [agent.id, agent.kind.rawValue, agent.name, agent.executablePath, agent.modelID, agent.state.rawValue,
-                  agent.lastCheckAt, agent.lastCheckSummary, agent.createdAt, agent.avatarRef])
+                  agent.lastCheckAt, agent.lastCheckSummary, agent.createdAt, agent.avatarRef, agent.role, agent.instructions,
+                  agent.accent, agent.autonomy.rawValue, agent.allowCommands])
     }
 
     /// Removes an agent from every room and marks it removed. Its record stays as a
@@ -662,18 +685,18 @@ public actor Store {
                                detail: row.string("detail") ?? "", diffs: decode([FileDiff].self, row.string("diffs"), default: []),
                                options: decode([ApprovalOption].self, row.string("options"), default: []), state: state,
                                createdAt: row.date("created_at") ?? .now, decidedAt: row.date("decided_at"),
-                               decision: row.string("decision"))
+                               decision: row.string("decision"), expiresAt: row.date("expires_at"))
     }
 
     /// Stores the request and moves its task to awaiting approval together.
     public func openApproval(_ approval: ApprovalRequest) throws {
         try db.transaction {
             try db.run("""
-                INSERT INTO approvals(id, task_id, agent_id, room_id, kind, title, detail, diffs, options, state, created_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO approvals(id, task_id, agent_id, room_id, kind, title, detail, diffs, options, state, created_at, expires_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """, [approval.id, approval.taskID, approval.agentID, approval.roomID, approval.kind.rawValue, approval.title,
                       approval.detail, Self.json(approval.diffs), Self.json(approval.options), approval.state.rawValue,
-                      approval.createdAt])
+                      approval.createdAt, approval.expiresAt])
             _ = try transitionInTransaction(approval.taskID, to: .awaitingApproval, reason: "Asked to: \(approval.title)")
         }
     }
@@ -686,13 +709,29 @@ public actor Store {
             guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(Self.approval) else {
                 throw ShadowError.notFound("That approval request no longer exists.")
             }
-            guard approval.state == .pending else { throw ShadowError.conflict("This request was already answered.") }
+            guard approval.state == .pending else {
+                throw ShadowError.conflict(approval.state == .expired ? "This request expired and was denied." : "This request was already answered.")
+            }
             approval.state = approved ? .approved : .denied
             approval.decidedAt = .now
             approval.decision = optionID
             try db.run("UPDATE approvals SET state = ?, decided_at = ?, decision = ? WHERE id = ?",
                        [approval.state.rawValue, approval.decidedAt, optionID, approvalID])
             _ = try transitionInTransaction(approval.taskID, to: .running, reason: approved ? "Approved: \(approval.title)" : "Denied: \(approval.title)")
+            return approval
+        }
+    }
+
+    /// Expires one pending request (its time ran out); the caller tells the agent "no".
+    /// Returns false if it was answered first.
+    public func expireApproval(_ id: String) throws -> ApprovalRequest? {
+        try db.transaction {
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(Self.approval),
+                  approval.state == .pending else { return nil }
+            approval.state = .expired
+            approval.decidedAt = .now
+            try db.run("UPDATE approvals SET state = 'expired', decided_at = ? WHERE id = ?", [approval.decidedAt, id])
+            _ = try transitionInTransaction(approval.taskID, to: .running, reason: "Approval expired, so it was denied: \(approval.title)")
             return approval
         }
     }
@@ -787,6 +826,28 @@ public actor Store {
               size_bytes = excluded.size_bytes, sha256 = excluded.sha256, installed_at = excluded.installed_at
             """, [model.id, model.name, model.fileName, model.sizeBytes, model.sha256, model.license, model.sourceURL,
                   model.contextLength, model.installedAt])
+    }
+
+    public func save(_ benchmark: ModelBenchmark) throws {
+        try db.run("""
+            INSERT INTO model_benchmarks(model_id, at, load_seconds, prompt_tokens, prompt_tps, generated_tokens, generated_tps,
+              total_seconds, memory_bytes, timing_source, hardware, settings) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            """, [benchmark.modelID, benchmark.at, benchmark.loadSeconds, benchmark.promptTokens, benchmark.promptTokensPerSecond,
+                  benchmark.generatedTokens, benchmark.generatedTokensPerSecond, benchmark.totalSeconds, benchmark.memoryBytes,
+                  benchmark.timingSource, benchmark.hardware, benchmark.settings])
+    }
+
+    public func benchmarks(modelID: String? = nil) throws -> [ModelBenchmark] {
+        let rows = try modelID.map { try db.query("SELECT * FROM model_benchmarks WHERE model_id = ? ORDER BY at DESC", [$0]) }
+            ?? db.query("SELECT * FROM model_benchmarks ORDER BY at DESC")
+        return rows.map { row in
+            ModelBenchmark(id: Int64(row.int("id") ?? 0), modelID: row.string("model_id") ?? "", at: row.date("at") ?? .now,
+                           loadSeconds: row.double("load_seconds"), promptTokens: row.int("prompt_tokens") ?? 0,
+                           promptTokensPerSecond: row.double("prompt_tps") ?? 0, generatedTokens: row.int("generated_tokens") ?? 0,
+                           generatedTokensPerSecond: row.double("generated_tps") ?? 0, totalSeconds: row.double("total_seconds") ?? 0,
+                           memoryBytes: row.int("memory_bytes").map(Int64.init), timingSource: row.string("timing_source") ?? "",
+                           hardware: row.string("hardware") ?? "", settings: row.string("settings") ?? "")
+        }
     }
 
     public func deleteModel(_ id: String) throws {
