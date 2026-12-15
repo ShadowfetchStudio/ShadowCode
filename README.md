@@ -135,12 +135,16 @@ copy in atomically. Signing uses your Apple Development identity
 the first open of a copy built elsewhere: open it once, then go to **System Settings ›
 Privacy & Security** and choose **Open Anyway** next to ShadowCode. A short setup then
 lists agents: your subscriptions (Grok, Grok Bot) first, then open-source agents ranked by
-GitHub stars, each with its own logo and an honest status (Hermes, OpenClaw and Grok
+GitHub stars, each with its own logo and an honest status (Hermes, OpenClaw, Grok and Grok Bot
 connect today; the others say Coming soon or why they aren't supported). It finds the ones
 already on your Mac without running them, offers one recommended local model if an agent
 needs it (size and license shown before anything downloads), marks each agent Connected
 only after it really answers, and opens a first room with a starter prompt that waits for
-you to press Send. Skip works on every step; **Agents › Set Up Agents** brings it back. You can also open a project folder or a
+you to press Send. Skip works on every step; **Agents › Set Up Agents** brings it back.
+
+**Grok Bot** connects through a routine you create in Grok Bot: paste its webhook address
+and key (kept in your Keychain); only your message is sent, and results come back to
+`~/ShadowCode Drop/Grok Bot/`. You can also open a project folder or a
 known `.gguf` model file with ShadowCode from the Finder.
 
 Your data is in `~/Library/Application Support/ShadowCode/`; agent keys for the local

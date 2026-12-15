@@ -5,10 +5,12 @@
 - Done: onboarding plus the agent directory (stage 1, D32): `AgentDirectory`,
   `OnboardingModel`/`OnboardingView`, `DirectoryLogo`, official logos pinned in
   THIRD_PARTY_NOTICES, the Quit-with-sheet fix. Evidence `shots/matrix-onb/`.
-- Next: the Grok Bot adapter (GROKBOT_SPEC.md; work in progress kept outside the tree
-  until stage 1 is committed), then adapters in rank order (OpenCode, Pi, Open
-  Interpreter, goose, nanobot; downloads approved; OpenHands needs approval), then resume
-  Actions.
+- Done: the Grok Bot adapter (stage 2, D33): webhook out, drop folder back, setup sheet,
+  LinkPolicy; contract tests against `Tests/Fixtures/fake_grokbot.py`. The live round trip
+  waits for the owner (KNOWN_ISSUES 36).
+- Next: adapters in rank order (OpenCode, Pi, Open Interpreter, goose, nanobot; downloads
+  approved; OpenHands needs approval), each Supported only after a live Qwen3 4B test
+  (reply, approved edit, denied edit, cancel); then resume Actions.
 
 # Session handoff (2026-12-15, end of milestone 2: ShadowBridge stage 1)
 

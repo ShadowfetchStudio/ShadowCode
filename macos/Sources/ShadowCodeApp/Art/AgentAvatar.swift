@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Agent avatars. Hermes and OpenClaw use their projects' official icons (MIT, approved by the
 /// owner; see Resources/AgentArt/ATTRIBUTION.md), drawn unmodified from the SVG masters.
-/// Muse, Dot and Grok use original concept badges (not official logos): a rounded tile in the
+/// Muse, Dot, Grok and Grok Bot use original concept badges (not official logos): a rounded tile in the
 /// agent's colour with a white vector glyph. Geometry is defined on a 100 x 100 grid; below 24 pt a simplified
 /// glyph with heavier strokes is drawn so the mark stays crisp in lists and the Dock menu.
 /// The same geometry is exported as SVG masters by `scripts/export-artwork.swift`.
@@ -107,6 +107,7 @@ public enum AgentPalette {
         .dot: (0x35C8BE, 0x13968F, 0x0B6E69),      // teal
         .grok: (0x5C9BFF, 0x2F68DE, 0x1D4BB0),     // blue
         .openclaw: (0xFF8A73, 0xE5533F, 0xB43A28), // coral
+        .grokBot: (0x8A93AE, 0x58617D, 0x3B4259),  // slate
     ]
 
     public static func color(_ kind: AgentKind) -> Color { Color(hex: colors[kind]!.bottom) }
@@ -142,6 +143,7 @@ public struct AgentGlyph: Shape {
         case .dot: compact ? 12 : 9
         case .grok: compact ? 10 : 7
         case .openclaw: compact ? 11 : 8
+        case .grokBot: compact ? 11 : 8
         }
     }
 
@@ -205,6 +207,13 @@ public struct AgentGlyph: Shape {
                 path.move(to: p(38 + dx, 22))
                 path.addQuadCurve(to: p(58 + dx, 80), control: p(64 + dx, 40))
             }
+        case .grokBot:
+            // A result arriving in a tray: tasks go out, results come back to this Mac.
+            guard !filledParts else { return path }
+            let top: CGFloat = compact ? 20 : 22
+            path.move(to: p(50, top)); path.addLine(to: p(50, 58))
+            path.move(to: p(37, 46)); path.addLine(to: p(50, 59)); path.addLine(to: p(63, 46))
+            path.move(to: p(22, 58)); path.addLine(to: p(22, 76)); path.addLine(to: p(78, 76)); path.addLine(to: p(78, 58))
         }
         return path
     }

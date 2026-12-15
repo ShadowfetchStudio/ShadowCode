@@ -23,4 +23,5 @@ unmodified. Renderings: OpenCode uses its brand kit's square logos (dark logo on
 light mode, the reverse in dark mode); Pi its logo on the system fill its macOS icon.json names;
 OpenHands its app icon as is; Open Interpreter, goose and nanobot their marks on a plain backing
 (goose's black mark needs a white one in dark mode). AutoGPT (logo only under the Polyform
-Shield platform licence), Grok and Grok Bot (no xAI licence) get neutral tiles.
+Shield platform licence) gets a neutral tile; Grok and Grok Bot (no xAI licence) get
+ShadowCode's own original badges.

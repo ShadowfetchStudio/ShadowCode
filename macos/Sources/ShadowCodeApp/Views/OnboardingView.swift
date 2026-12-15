@@ -9,8 +9,11 @@ struct OnboardingView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
+            // The welcome screen has no title; it gets no empty header strip either.
+            if onboarding.step != .welcome {
+                header
+                Divider()
+            }
             Group {
                 switch onboarding.step {
                 case .welcome: WelcomeStep()
@@ -26,6 +29,9 @@ struct OnboardingView: View {
         }
         .frame(width: 760, height: app.sheetHeight(680))
         .task { await onboarding.locate() }
+        .sheet(isPresented: Binding(get: { onboarding.grokBotSetup != nil }, set: { if !$0 { onboarding.grokBotSetup = nil } })) {
+            if let setup = onboarding.grokBotSetup { GrokBotSetupView(setup: setup) }
+        }
     }
 
     var visibleSteps: [OnboardingModel.Step] {
@@ -96,25 +102,26 @@ private struct WelcomeStep: View {
 
 private struct ChooseAgentsStep: View {
     let onboarding: OnboardingModel
-    let columns = [GridItem(.adaptive(minimum: 156, maximum: 220), spacing: 12)]
+    // Three compact columns: the whole lineup fits without scrolling at 1200 × 760.
+    let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 section("Your subscriptions", note: "Agents you already pay for. They use your own sign-in.", AgentDirectory.subscriptions)
                 section("Open source", note: "Ranked by GitHub stars (\(AgentDirectory.starsCheckedOn)). They think with a model on this Mac.",
                         AgentDirectory.openSource)
                 if !onboarding.located { ProgressView("Looking for agents on this Mac…").controlSize(.small) }
             }
-            .padding(24)
+            .padding(.horizontal, 24).padding(.vertical, 18)
         }
     }
 
     func section(_ title: String, note: String, _ entries: [DirectoryEntry]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.headline)
             Text(note).font(.callout).foregroundStyle(.secondary)
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(entries) { entry in AgentTile(entry: entry, onboarding: onboarding) }
             }
         }
@@ -132,29 +139,27 @@ struct AgentTile: View {
 
     var body: some View {
         Button { withAnimation(reduceMotion ? nil : .snappy) { onboarding.toggle(entry) } } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top) {
-                    DirectoryLogo(entry, size: 40)
-                    Spacer()
-                    if selectable {
-                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(selected ? Color.accentColor : .secondary)
-                            .accessibilityHidden(true)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 10) {
+                DirectoryLogo(entry, size: 40)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name).font(.headline).lineLimit(1)
                     if let rank = entry.rank, let stars = entry.starsLabel {
                         Text("#\(rank) · \(stars) stars").font(.caption).foregroundStyle(.secondary)
                     } else {
                         Text(entry.publisher).font(.caption).foregroundStyle(.secondary)
                     }
+                    Badge(text: badge.text, tint: badge.tint)
                 }
-                Badge(text: badge.text, tint: badge.tint)
+                Spacer(minLength: 0)
+                if selectable {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(selected ? Color.accentColor : .secondary)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: selected ? 2 : 1))
@@ -163,7 +168,8 @@ struct AgentTile: View {
         // Not disabled: logos stay at full strength; choosing a coming-soon agent does nothing.
         .buttonStyle(.plain)
         .help(help)
-        .accessibilityElement(children: .ignore)
+        // No `.accessibilityElement(children: .ignore)` here: on a Button it drops the press
+        // action, so VoiceOver couldn't choose an agent (found by the AX driver).
         .accessibilityLabel(accessibilityText)
         .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
         .accessibilityHint(selectable ? "Chooses this agent" : help)
@@ -189,7 +195,7 @@ struct AgentTile: View {
     var accessibilityText: String {
         var parts = [entry.name]
         if let rank = entry.rank, let stars = entry.starsLabel { parts.append("rank \(rank), \(stars) GitHub stars") }
-        if !entry.commands.isEmpty { parts.append(installed ? "installed" : "not installed") }
+        if entry.support.kind != nil { parts.append(installed ? "installed" : "not installed") }
         parts.append(selectable ? (selected ? "selected" : "not selected") : entry.support.label)
         return parts.joined(separator: ", ")
     }
@@ -331,6 +337,7 @@ private struct ConnectRow: View {
             }
         case .needsModel: Text("Needs a local model first. Download one in the previous step or in Models.").foregroundStyle(.orange)
         case .needsSignIn(let text): Text("Sign in to Grok to continue. \(text)").foregroundStyle(.orange).lineLimit(3)
+        case .needsSetup: Text("Set up a routine in Grok Bot: three short steps, then a test.").foregroundStyle(.secondary)
         case .failed(let text): Text(text).foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
         }
     }
@@ -342,6 +349,8 @@ private struct ConnectRow: View {
                 Button("Sign in to Grok") { onboarding.signIn(entry) }.buttonStyle(.borderedProminent)
                 Button("Check Again") { onboarding.retry(entry) }
             }
+        case .needsSetup:
+            Button("Set Up Grok Bot…") { onboarding.setUpGrokBot(entry) }.buttonStyle(.borderedProminent)
         case .needsModel:
             Button("Open Models") { app.selection = .models; Task { await onboarding.finish() } }
         case .failed, .notInstalled:

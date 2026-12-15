@@ -122,7 +122,7 @@ Rows 70-76: new 7; done 6, design only 1.
 ## Milestone 3: real work and onboarding (2026-12-15, in progress)
 Evidence: `logs/live-grok-tools-*.log`, `shots/matrix-onb/` (light and dark; choose step at
 760×560, 1200×760, 1440×900; connect and first room at 1200×760), `logs/swift-test-onb-*.log`.
-Rows 77-81: new 4, improve 1.
+Rows 77-83: new 6, improve 1.
 
 | # | Feature | Decision | Where | Status | How verified |
 |---|---|---|---|---|---|
@@ -131,6 +131,8 @@ Rows 77-81: new 4, improve 1.
 | 79 | Official logos for every open-source agent, unmodified, pinned with SHA-256, licences and brand terms | new | `DirectoryLogo`, `Resources/AgentArt`, THIRD_PARTY_NOTICES | done | files hashed against the pinned commits; `matrix-onb/choose-*` light/dark |
 | 80 | Detection of installed agents without running them | new | `AgentLocator`, adapters' `detect` | done | AgentDirectoryTests (temp HOME, runtimes searched first); onboarding test |
 | 81 | First-launch setup: welcome, choose, local model (only if needed), connect after a real reply, first room with a starter prompt; Skip everywhere; reopen from Agents | new | `OnboardingModel`, `OnboardingView` | done (Grok sign-in not run live by design) | OnboardingTests (3, fake ACP agent); live: Hermes + Qwen3 4B connected through onboarding, room created with the draft and no message sent (`matrix-onb/connect-light`, `first-room-*`) |
+| 82 | Grok Bot: routine webhook out (key in Keychain), drop folder back (task ID + nonce, filtered attachments), only the person's message sent, honest Stop/timeout, rate limits, guided setup | new | `GrokBotAdapter`, `GrokBotSession`, `GrokBotSetupView` | done against a fake; live round trip needs the owner | GrokBotTests (9, fake webhook + simulated drop folder), OnboardingTests (setup round trip, abandoned setup forgets the key); `matrix-grokbot/grokbot-setup-*` |
+| 83 | Links in agent messages limited to web, mail and ShadowCode's own viewable files | new | `LinkPolicy`, `MarkdownView` | done | GrokBotTests `linksInAgentText…` |
 
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"

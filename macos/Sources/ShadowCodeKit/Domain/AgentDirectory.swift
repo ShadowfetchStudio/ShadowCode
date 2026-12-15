@@ -66,7 +66,7 @@ public enum AgentDirectory {
         DirectoryEntry(id: "grokbot", name: "Grok Bot", group: .subscription, rank: nil, stars: nil, publisher: "xAI",
                        summary: "Your Grok app. ShadowCode starts its routines through Grok's official webhook and receives results in a watched folder.",
                        repository: nil, homepage: URL(string: "https://x.ai"), licence: "Proprietary (your subscription)",
-                       route: "Routine webhook in, local execution and a watched drop folder back", support: .comingSoon,
+                       route: "Routine webhook in, local execution and a watched drop folder back", support: .supported(.grokBot),
                        commands: [], installFolders: []),
         DirectoryEntry(id: "openclaw", name: "OpenClaw", group: .openSource, rank: 1, stars: 396_245, publisher: "OpenClaw Foundation",
                        summary: "A personal agent with its own gateway. Runs on this Mac with the local model.",

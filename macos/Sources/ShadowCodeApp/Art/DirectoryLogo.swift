@@ -6,8 +6,8 @@ import SwiftUI
 /// their project's own official logo, unmodified (sources, licences and brand terms in
 /// THIRD_PARTY_NOTICES.md); only the tile around a logo that has none of its own comes from
 /// the project's app icon definition or is a plain neutral backing. Entries without a usable
-/// official logo (AutoGPT, Grok Bot) show a neutral tile with their initials; Grok keeps its
-/// original ShadowCode badge (no xAI marks are licensed).
+/// official logo (AutoGPT) show a neutral tile with their initials; Grok and Grok Bot keep
+/// their original ShadowCode badges (no xAI marks are licensed).
 public struct DirectoryLogo: View {
     let entry: DirectoryEntry
     let size: CGFloat
@@ -17,7 +17,7 @@ public struct DirectoryLogo: View {
 
     public var body: some View {
         Group {
-            if let kind = entry.support.kind, AgentKind.allCases.contains(kind), entry.id == "grok" || OfficialAgentArt.hasOfficialArt(kind) {
+            if let kind = entry.support.kind, AgentKind.allCases.contains(kind), entry.group == .subscription || OfficialAgentArt.hasOfficialArt(kind) {
                 AgentAvatar(kind, size: size)
             } else if let art = DirectoryArt.specs[entry.id], let image = DirectoryArt.image(art.file(dark: scheme == .dark)) {
                 logo(image, art)

@@ -18,10 +18,13 @@ import Testing
         #expect(Set(AgentDirectory.entries.map(\.id)).count == AgentDirectory.entries.count)
     }
 
-    @Test func onlyAdaptersThatPassedALiveTestAreSupported() {
+    /// Open-source agents are Supported only after their live Qwen3 4B test. Grok Bot is
+    /// connectable because its own connection check is the live round trip (Connected only
+    /// when the result file comes back), which needs the owner's routine.
+    @Test func onlyAgentsWithAVerifiedRouteAreSupported() {
         let supported = AgentDirectory.entries.filter { $0.support.kind != nil }.map(\.id)
-        #expect(supported == ["grok", "openclaw", "hermes"])
-        #expect(AgentDirectory.entry("grokbot")?.support == .comingSoon)
+        #expect(supported == ["grok", "grokbot", "openclaw", "hermes"])
+        #expect(AgentDirectory.entry("opencode")?.support == .comingSoon)
         if case .notSupported(let reason) = AgentDirectory.entry("autogpt")?.support { #expect(reason.contains("Docker")) } else { Issue.record("AutoGPT") }
         #expect(AgentDirectory.entry(for: .hermes)?.id == "hermes")
         #expect(AgentDirectory.entry("openclaw")?.starsLabel == "396k")

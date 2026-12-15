@@ -68,6 +68,9 @@ public struct RootView: View {
         }
         .sheet(isPresented: $model.showAddAgent) { AddAgentWizard() }
         .sheet(isPresented: $model.showOnboarding) { if let onboarding = model.onboarding { OnboardingView(onboarding: onboarding) } }
+        .sheet(isPresented: Binding(get: { model.grokBotSetup != nil }, set: { if !$0 { model.grokBotSetup = nil } })) {
+            if let setup = model.grokBotSetup { GrokBotSetupView(setup: setup) }
+        }
         .sheet(item: $model.roomEditor) { request in RoomEditorSheet(request: request) }
         .sheet(item: $model.editingAgent) { agent in AgentProfileSheet(agent: agent) }
         .sheet(isPresented: $model.showCommandPalette) { CommandPalette() }

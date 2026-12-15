@@ -125,6 +125,15 @@ struct AddAgentWizard: View {
     }
 
     func select(_ option: AgentKind) {
+        // Grok Bot has its own guided setup (a routine in Grok Bot, then a round trip).
+        if option == .grokBot {
+            model.showAddAgent = false
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(350))
+                model.setUpGrokBot()
+            }
+            return
+        }
         kind = option
         detection = detections[option]
         executable = detection?.executable

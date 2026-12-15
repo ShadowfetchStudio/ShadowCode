@@ -13,6 +13,11 @@
   without running them.
 - **Grok** (Grok Build) verified for real work: edits show their diff before you approve,
   a denial ends the turn as "stopped after you denied a request", usage is read.
+- **Grok Bot** (your Grok app): set up a routine in Grok Bot, paste its webhook address and
+  key (kept in your Keychain), and ShadowCode sends it tasks. Only your message is sent;
+  results come back to a folder on your Mac and appear in the room. Connected only after
+  a real round trip.
+- Links in agent messages open only web pages, mail and ShadowCode's own saved files.
 - Fixed: Quit did nothing while a sheet was open.
 
 ### ShadowCode for Mac: milestone 2 (ShadowBridge, read-only)

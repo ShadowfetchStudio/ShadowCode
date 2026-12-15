@@ -36,8 +36,8 @@ Brand terms checked on 2026-12-15:
   repositories or sites (checked); the marks are used unmodified for identification only.
 - AutoGPT: its only logo files sit in `autogpt_platform/`, licensed Polyform Shield (not open
   source), so ShadowCode shows a neutral tile with its initials instead.
-- Grok and Grok Bot: no xAI marks are licensed; Grok keeps ShadowCode's original badge and
-  Grok Bot a neutral tile.
+- Grok and Grok Bot: no xAI marks are licensed; both use ShadowCode's own original badges
+  (Grok: a planet with an orbit; Grok Bot: a result arriving in a tray), drawn in code.
 
 Pinned sources (downloaded 2026-12-15 with the owner's approval; SHA-256 of each file):
 

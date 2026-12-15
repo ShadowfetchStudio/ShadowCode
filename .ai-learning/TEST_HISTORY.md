@@ -281,3 +281,23 @@ Live (isolated data; models named per run):
   `onboarding.completed=1`. AX audit 0 unnamed on every audited screen (the project
   picker was unnamed in run 1; fixed). Agents directory light/dark at 1200×760 and
   760×560. Quit with the onboarding sheet open exits (no process left).
+
+### Grok Bot adapter (stage 2)
+- `swift test` twice after the change: ShadowCodeKitTests 169 tests in 39 suites passed
+  (13.7-13.8 s); ShadowCodeAppTests 38 tests in 13 suites passed (1.2 s). New: GrokBotTests
+  (9: webhook validation; check passes only on a returned result; only the person's message
+  and room name sent, no cookies; untrusted results filtered (wrong type, fake PDF, wrong
+  nonce, result.md as a link); Stop says Grok Bot may still finish; 401/404/429 and the
+  200/300 an hour limiter; coordinator setup → round trip → room message without the
+  project path, key absent from the database, removal forgets the key; link policy;
+  detection by app presence only), OnboardingTests +1 (setup sheet round trip; abandoned
+  setup forgets the key). Logs `swift-test-grokbot-1.log`, `swift-test-grokbot-2.log`.
+- First fixture run hung: `waitUntilExit()` in the fixture's deinit (fixed with `waitpid`).
+- UI matrix (`ui/matrix-grokbot.sh`, run 3), light and dark: welcome (no header strip) and
+  choose (all 11 tiles visible without scrolling at 1200×760 and 1440×900) at three sizes;
+  Grok Bot chosen through AX; Hermes connected for real alongside (23.3 s light); Grok Bot
+  setup sheet at 1200×760 and 760×560; Cancel leaves no Grok Bot settings. AX audit 0
+  unnamed. Found and fixed: AX press on a tile did nothing (`children: .ignore` dropped the
+  press action). Run 2 failed because the scratch test keychain had auto-locked (see
+  LEARNINGS); recreated under a new name with no timeout.
+- Live Grok Bot round trip: not run (needs the owner's routine).

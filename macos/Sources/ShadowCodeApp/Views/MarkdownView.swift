@@ -1,3 +1,5 @@
+import AppKit
+import ShadowCodeKit
 import SwiftUI
 
 /// Native rendering of agent Markdown: paragraphs and inline styles through
@@ -36,6 +38,16 @@ struct MarkdownView: View {
         }
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
+        // Agent text is untrusted: links open only as `LinkPolicy` allows.
+        .environment(\.openURL, OpenURLAction { url in
+            switch LinkPolicy.decide(url, dataRoot: CustomAvatars.root) {
+            case .open: return .systemAction
+            case .refuse(let reason):
+                NSSound.beep()
+                Log("links").info("link_refused", reason)
+                return .discarded
+            }
+        })
     }
 
     func inline(_ source: String) -> AttributedString {

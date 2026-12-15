@@ -135,3 +135,10 @@
     by an agent). Covered by a test with a stand-in.
 35. GitHub star counts in the directory are a snapshot from 2026-12-15 shipped with the
     app; they are not refreshed online (no network calls on launch).
+36. Grok Bot's live round trip hasn't run: it needs the owner to create the routine, paste
+    its URL and key, and allow local execution in Grok Bot. Contract tests cover the
+    webhook and drop folder against a fake. Unverified until then: whether Grok Bot can
+    write binary files (PDF) into the folder, and whether the JSON body reaches it intact.
+37. A Grok Bot task interrupted by quitting ShadowCode isn't resumed on the next launch;
+    its result still lands in the drop folder but isn't added to the room. Drop folders
+    are not cleaned up automatically yet.

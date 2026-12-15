@@ -211,13 +211,21 @@ public struct ConnectionConfig: Sendable {
     public var allowCommands: Bool
     /// The HOME the agent runs with (the user's home; an isolated folder in tests).
     public var home: URL
+    /// A secret the connection needs that the agent doesn't keep itself (Grok Bot's webhook
+    /// key, read from the Keychain for each session). Never logged.
+    public var credential: String?
+    /// A remote address the connection uses instead of a local program (Grok Bot's routine
+    /// webhook). Nil for agents that are programs on this Mac.
+    public var endpoint: URL?
+    /// The room the session serves, set when the coordinator opens a room session.
+    public var roomTitle: String?
 
     public init(agentID: String, executable: URL, modelID: String?, profileDirectory: URL, gatewayBaseURL: URL?,
                 gatewayToken: String?, contextLength: Int, allowCommands: Bool = false,
-                home: URL = URL(fileURLWithPath: NSHomeDirectory())) {
+                home: URL = URL(fileURLWithPath: NSHomeDirectory()), credential: String? = nil, endpoint: URL? = nil) {
         self.agentID = agentID; self.executable = executable; self.modelID = modelID; self.profileDirectory = profileDirectory
         self.gatewayBaseURL = gatewayBaseURL; self.gatewayToken = gatewayToken; self.contextLength = contextLength
-        self.allowCommands = allowCommands; self.home = home
+        self.allowCommands = allowCommands; self.home = home; self.credential = credential; self.endpoint = endpoint
     }
 }
 

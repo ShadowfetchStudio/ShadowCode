@@ -65,7 +65,6 @@ import ShadowCodeKit
         // Coming-soon and unsupported entries can't be chosen.
         onboarding.toggle(AgentDirectory.entry("opencode")!)
         onboarding.toggle(AgentDirectory.entry("autogpt")!)
-        onboarding.toggle(AgentDirectory.entry("grokbot")!)
         #expect(onboarding.selection == ["hermes"])
         onboarding.toggle(AgentDirectory.entry("grok")!)
         #expect(onboarding.chosen.map(\.id) == ["grok", "hermes"], "subscriptions first")
@@ -124,4 +123,66 @@ import ShadowCodeKit
         #expect(model.agents.isEmpty, "nothing is connected without a real reply")
         await model.shutdown()
     }
+
+    /// Grok Bot stand-in: the webhook answers 200 and, like the real Bot after a run, writes
+    /// result.md and result.json into the request's deliver_to folder.
+    nonisolated static func simulatedGrokBot(key: String) -> GrokBotWebhook.Transport {
+        { request in
+            let response = { (status: Int) in HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: [:])! }
+            guard request.value(forHTTPHeaderField: "Authorization") == "Bearer \(key)" else { return (Data(), response(401)) }
+            let body = try JSONValue.decode(request.httpBody ?? Data())
+            let folder = URL(fileURLWithPath: body["deliver_to"].string ?? "/nonexistent")
+            let objective = body["objective"].string ?? ""
+            let phrase = objective.components(separatedBy: ": ").last ?? objective
+            let marker: JSONValue = ["task_id": body["task_id"], "nonce": body["nonce"]]
+            Task.detached {
+                try? await Task.sleep(for: .milliseconds(100))
+                try? Data(phrase.utf8).write(to: folder.appendingPathComponent("result.md"))
+                try? marker.encoded().write(to: folder.appendingPathComponent("result.json"))
+            }
+            return (Data(), response(200))
+        }
+    }
+
+    @Test func grokBotConnectsAfterItsRoutineRoundTripAndForgetsAnAbandonedSetup() async throws {
+        let app = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("gb-\(UUID().uuidString.prefix(8))/Grok Bot.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let adapter = GrokBotAdapter(checkTimeout: .seconds(10), limiter: GrokBotRateLimiter(),
+                                     transport: Self.simulatedGrokBot(key: "fake-routine-key"), app: app)
+        let (model, _) = try await makeModel([.grokBot: adapter])
+        let onboarding = try #require(model.onboarding)
+        await onboarding.locate()
+        let entry = try #require(AgentDirectory.entry("grokbot"))
+        #expect(onboarding.installed["grokbot"] != nil)
+        onboarding.toggle(entry)
+        await onboarding.connect(entry)
+        #expect(onboarding.states["grokbot"] == .needsSetup)
+
+        // A wrong key: one plain sentence, not connected.
+        onboarding.setUpGrokBot(entry)
+        var setup = try #require(onboarding.grokBotSetup)
+        setup.webhook = "https://example.invalid/routines/trigger"
+        setup.key = "wrong-routine-key"
+        #expect(setup.canTest)
+        setup.startTest()
+        #expect(await eventually { if case .failed = setup.state { true } else { false } })
+        if case .failed(let text) = setup.state { #expect(text.contains("refused the webhook key")) }
+        await setup.discardIfUnconnected()
+        #expect(!(await model.coordinator.hasKey(GrokBotAdapter.keyAccount(setup.agentID))), "an abandoned setup forgets the key")
+
+        // The right key: Connected after the round trip; the key stays only in the secret store.
+        onboarding.setUpGrokBot(entry)
+        setup = try #require(onboarding.grokBotSetup)
+        setup.webhook = "https://example.invalid/routines/trigger"
+        setup.key = "fake-routine-key"
+        setup.startTest()
+        #expect(await eventually { if case .connected = setup.state { true } else { false } })
+        #expect(setup.key.isEmpty)
+        #expect(onboarding.states["grokbot"]?.isConnected == true)
+        #expect(model.agents.contains { $0.kind == .grokBot && $0.state == .connected })
+        #expect(await model.coordinator.hasKey(GrokBotAdapter.keyAccount(setup.agentID)))
+        #expect(try await model.coordinator.setting(GrokBotAdapter.webhookSetting(setup.agentID)) == "https://example.invalid/routines/trigger")
+        await model.shutdown()
+    }
 }
+

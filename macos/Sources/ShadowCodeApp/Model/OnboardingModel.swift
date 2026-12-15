@@ -32,6 +32,8 @@ public final class OnboardingModel {
         case notInstalled([String])
         case needsModel
         case needsSignIn(String)
+        /// Grok Bot: its routine has to be set up in Grok Bot first.
+        case needsSetup
         case failed(String)
 
         public var isConnected: Bool { if case .connected = self { true } else { false } }
@@ -48,6 +50,8 @@ public final class OnboardingModel {
     /// Where each entry was found on this Mac (no program is run to find it).
     public private(set) var installed: [String: URL] = [:]
     public var selection: Set<String> = []
+    /// The Grok Bot setup sheet, while it is open.
+    public var grokBotSetup: GrokBotSetupModel?
     public private(set) var states: [String: SetupState] = [:]
     public private(set) var located = false
     public var roomWorkspaceID: String?
@@ -187,6 +191,11 @@ public final class OnboardingModel {
         }
         states[entry.id] = .checking("Looking for \(entry.name)…")
         let detection = await app.coordinator.detect(kind)
+        // Grok Bot connects through a routine the person creates in Grok Bot (its own sheet).
+        if kind == .grokBot, detection.state == .ready {
+            states[entry.id] = .needsSetup
+            return
+        }
         guard detection.state == .ready, let executable = detection.executable else {
             switch detection.state {
             case .unsupported(let reason): states[entry.id] = .failed(reason)
@@ -221,6 +230,13 @@ public final class OnboardingModel {
             states[entry.id] = .connected(agentID: record.id, detail: "It replied in \(seconds.formatted(.number.precision(.fractionLength(1)))) s.")
         } catch {
             states[entry.id] = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Opens the Grok Bot setup; a successful round trip marks it connected here.
+    public func setUpGrokBot(_ entry: DirectoryEntry) {
+        grokBotSetup = GrokBotSetupModel(app: app) { [weak self] agentID in
+            self?.states[entry.id] = .connected(agentID: agentID, detail: "Its routine's result came back to this Mac.")
         }
     }
 

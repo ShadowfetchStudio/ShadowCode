@@ -464,3 +464,36 @@ that all open source options use their own logo and icons in the app." Spec:
   main-actor Task deadlocked (AppKit's `_shouldTerminate` spins a nested run loop waiting
   for `.terminateLater`, while the shutdown needs the main queue). The app now owns the
   Quit command: `AppModel.quit()` closes any sheet, then terminates from a run-loop timer.
+
+## D33. Grok Bot through its official routes only (M3, GROKBOT_SPEC)
+- **Out: the routine webhook.** The person asks Grok Bot for a routine with a webhook
+  trigger and pastes its URL and key into ShadowCode (Agents › Grok Bot, Add Agent, or
+  onboarding). The key goes only to the Keychain (`grokbot-key.<agent>`), is never shown or
+  logged, and is redacted from errors; the URL is a setting. HTTPS only (plain HTTP only to
+  loopback, for the contract tests); no cookies, no cache, an ephemeral session.
+- **Only the person's words leave the Mac.** For agents reached over the internet through a
+  webhook (`transport == .rest`), the coordinator sends the message alone: no project
+  path, workspace memory or room history. The body is `{shadowcode_task, task_id, nonce,
+  room, objective, deliver_to, how_to_deliver}`.
+- **Back: a drop folder.** `~/ShadowCode Drop/Grok Bot/<task id>/`, created 0700, watched
+  with a kqueue vnode source (FSEvents isn't needed for one directory) plus a 5-second
+  re-check. A result is accepted only when `result.json` (regular file, ≤ 64 KB) echoes
+  the task ID and the one-time nonce (constant-time compare). Then `result.md` (≤ 1 MB,
+  UTF-8, not a link) and up to 20 attachments (pdf, md, txt, png, jpg, csv; ≤ 25 MB each;
+  content must match the type; names sanitized) are copied into the agent's own profile
+  folder, and the room shows the Markdown with links to those copies. Everything else is
+  listed as ignored and logged.
+- **Links in agent text** now open only through `LinkPolicy`: web and mail links, and files
+  inside ShadowCode's data folder with a viewable type. A link can't launch an app, run a
+  script, reach another folder or fire a URL scheme (including `grokbot://`).
+- **Honest limits.** 200 means "a run started". There's no official cancel or progress:
+  the room shows "Sent to Grok Bot · waiting for its result"; Stop says Grok Bot may still
+  finish the run in its own app; after 30 minutes the task fails with "No result came
+  back". ShadowCode enforces Grok's documented limits (200 runs an hour per routine, 300
+  in total) before sending, and explains 401/403/404/429 in one sentence each.
+- **Connected only after the round trip.** The check sends a tiny task whose result must
+  come back with the right ID, nonce and check phrase. That needs the owner's routine and
+  Grok Bot's local execution, so the live run waits for the owner.
+- **Identity.** An original slate badge (a result arriving in a tray); no xAI marks.
+- **Never:** cookies or session reuse, Accessibility driving of Grok Bot, reading
+  `~/.grokbot`, automatic deep links, or an agent entering the key.

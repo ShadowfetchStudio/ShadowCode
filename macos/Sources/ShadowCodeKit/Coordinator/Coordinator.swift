@@ -390,9 +390,36 @@ public actor Coordinator {
         let record = try await store.agents().first { $0.id == agentID }
         let standing = (try await store.setting("agents.allow_commands")) == "1"
         let allowCommands = record?.autonomy == .readOnly ? false : (record?.allowCommands ?? standing)
+        // Grok Bot: its routine's webhook (settings) and key (Keychain), read per session.
+        var credential: String?
+        var endpoint: URL?
+        if kind == .grokBot {
+            credential = try secrets.read(GrokBotAdapter.keyAccount(agentID))
+            endpoint = try await store.setting(GrokBotAdapter.webhookSetting(agentID)).flatMap(URL.init(string:))
+        }
         return ConnectionConfig(agentID: agentID, executable: executable, modelID: modelID, profileDirectory: paths.agentProfile(agentID),
                                 gatewayBaseURL: await gateway.baseURL, gatewayToken: token, contextLength: context,
-                                allowCommands: allowCommands, home: home)
+                                allowCommands: allowCommands, home: home, credential: credential, endpoint: endpoint)
+    }
+
+    /// Grok Bot setup step 2: the routine's webhook URL and key, as the person pasted them.
+    /// The key goes only to the Keychain; it is never logged or shown again. Call before
+    /// `checkConnection(kind: .grokBot, ...)` with the same agent ID.
+    public func saveGrokBotRoutine(agentID: String, webhook: String, key: String) async throws {
+        let url = try GrokBotWebhook.validate(webhook)
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 4_096, !trimmed.contains(where: \.isNewline) else {
+            throw ShadowError.invalidInput("Paste the key Grok Bot showed with the webhook.")
+        }
+        try secrets.write(trimmed, for: GrokBotAdapter.keyAccount(agentID))
+        try await store.setSetting(GrokBotAdapter.webhookSetting(agentID), url.absoluteString)
+    }
+
+    /// Forgets a Grok Bot setup that was never connected (the person cancelled).
+    public func discardGrokBotRoutine(agentID: String) async {
+        guard ((try? await store.agents()) ?? []).first(where: { $0.id == agentID }) == nil else { return }
+        try? secrets.delete(GrokBotAdapter.keyAccount(agentID))
+        try? await store.setSetting(GrokBotAdapter.webhookSetting(agentID), nil)
     }
 
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
@@ -417,7 +444,8 @@ public actor Coordinator {
     /// Wizard step 5: a real test reply. A real round trip; the agent is saved only by `connect`
     /// with a check that passed.
     public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+        // Grok Bot is an app reached through its webhook, not a program ShadowCode runs.
+        guard adapter(kind).profile.transport == .rest || FileManager.default.isExecutableFile(atPath: executable.path) else {
             return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run.", steps: [], reply: nil, duration: .zero)
         }
         if adapter(kind).capabilities.contains(.localModel) {
@@ -455,7 +483,12 @@ public actor Coordinator {
 
     public func removeAgent(_ id: String) async throws {
         for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
+        let wasGrokBot = try await store.agents().first { $0.id == id }?.kind == .grokBot
         try await store.removeAgent(id)
+        if wasGrokBot {
+            try? secrets.delete(GrokBotAdapter.keyAccount(id))
+            try? await store.setSetting(GrokBotAdapter.webhookSetting(id), nil)
+        }
         await gateway.cancel(agentID: id)
         await gateway.setContextBudget(nil, for: id)
         try? await store.setSetting(Self.contextBudgetKey(id), nil)
@@ -905,7 +938,8 @@ public actor Coordinator {
         sessionIdle[key]?.cancel()
         if let existing = sessions[key], await existing.isAlive { return (existing, false) }
         sessions[key] = nil
-        let configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
+        var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
+        configuration.roomTitle = room.title
         let session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
         sessions[key] = session
         emit(.sessionsChanged)
@@ -1028,7 +1062,10 @@ public actor Coordinator {
                 guard !Task.isCancelled else { return }
                 await self?.budgetExceeded(initial.id, session: session)
             }
-            let prompt = (isNew ? await preamble(agent: agent, room: room, workspace: workspace)
+            // Agents reached over the internet through a webhook (Grok Bot) get only the
+            // person's message: no project path, memory or room history leaves this Mac.
+            let messageOnly = adapter(agent.kind).profile.transport == .rest
+            let prompt = (isNew && !messageOnly ? await preamble(agent: agent, room: room, workspace: workspace)
                           + (await history(before: initial, agentID: agent.id)) : "") + initial.objective
             turns = 1
             let events = await session.prompt(prompt)

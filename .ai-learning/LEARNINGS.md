@@ -125,3 +125,20 @@
   hurting a third-party logo, keep the tile enabled and state it in words.
 - To wait for a real connection in UI scripts, poll the database row the app writes after
   the check passes, not the accessibility tree (static text isn't in `audit`).
+
+## 2026-12-15, M3 Grok Bot
+- `.accessibilityElement(children: .ignore)` on a SwiftUI `Button` removes its AXPress
+  action: VoiceOver and the AX driver "press" it and nothing happens. Use
+  `.accessibilityLabel` on the button directly.
+- `Process.waitUntilExit()` inside a test fixture's `deinit` can hang forever when the
+  deinit runs on a cooperative thread (no run loop to deliver the exit). Use
+  `waitpid(process.processIdentifier, …)`.
+- A polling loop with a fixed 5-second wait overshoots short deadlines; wait
+  `min(step, deadline - now)`.
+- UI-run keychain: a keychain made by `security create-keychain` locks after 300 s by
+  default; a locked one makes the test app's gateway-token write fail ("User canceled the
+  operation") and can dismiss sheets. Use `set-keychain-settings` with no timeout and
+  unlock in the launch script. securityd caches keychains by path: a file replaced at the
+  same path keeps answering with the old one, so give a new keychain a new name.
+  `create-keychain` also appends to the real user's search list; reset it right after
+  (`security list-keychains -d user -s ~/Library/Keychains/login.keychain-db`).

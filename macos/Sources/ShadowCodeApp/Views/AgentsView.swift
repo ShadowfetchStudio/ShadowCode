@@ -363,11 +363,11 @@ struct DirectoryCard: View {
         // Unsupported entries aren't disabled buttons: disabling would dim their official
         // logos (brand terms forbid altering them). Their state is said in words instead.
         if entry.support.kind != nil {
-            Button { model.showAddAgent = true } label: { card }
+            Button { if entry.support.kind == .grokBot { model.setUpGrokBot() } else { model.showAddAgent = true } } label: { card }
                 .buttonStyle(.plain)
                 .help(entry.summary)
                 .accessibilityLabel("\(entry.name), \(status.0)")
-                .accessibilityHint("Opens Add Agent")
+                .accessibilityHint(entry.support.kind == .grokBot ? "Opens Grok Bot setup" : "Opens Add Agent")
         } else {
             card
                 .help({ if case .notSupported(let reason) = entry.support { return reason }; return entry.summary }())

@@ -105,6 +105,10 @@ public final class AppModel {
     public var presentationMode = false
     public var showAddAgent = false
     /// First-launch setup (and Settings › Agents › Set Up Agents…).
+    /// The Grok Bot setup sheet (Agents, Add Agent), while it is open.
+    public var grokBotSetup: GrokBotSetupModel?
+    public func setUpGrokBot() { grokBotSetup = GrokBotSetupModel(app: self) }
+
     public var showOnboarding = false {
         didSet { if showOnboarding && onboarding == nil { onboarding = OnboardingModel(app: self) } else if !showOnboarding { onboarding = nil } }
     }
@@ -275,7 +279,8 @@ public final class AppModel {
     /// task that sends that reply needs the main queue to be free.
     public func quit() {
         let sheetOpen = showAddAgent || showOnboarding || roomEditor != nil || editingAgent != nil || showCommandPalette || bridge.showConnect
-        showAddAgent = false; showOnboarding = false; roomEditor = nil; editingAgent = nil; showCommandPalette = false
+            || grokBotSetup != nil
+        showAddAgent = false; showOnboarding = false; grokBotSetup = nil; roomEditor = nil; editingAgent = nil; showCommandPalette = false
         if bridge.showConnect { bridge.closeConnect() }
         Timer.scheduledTimer(withTimeInterval: sheetOpen ? 0.35 : 0, repeats: false) { _ in
             MainActor.assumeIsolated { NSApp.terminate(nil) }
