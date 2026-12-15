@@ -89,5 +89,7 @@
   processes with `pgrep -x`.
 - Compare install paths after `resolvingSymlinksInPath()` on both sides: a symlinked data
   folder otherwise reads as "OpenClaw isn't where it was".
-- Count a gateway request as finished before closing its connection; otherwise a client
-  hanging up after a streamed reply is counted (and cancelled) as a cancellation.
+- Mark a gateway reply delivered on the actor, with no suspension, *before* writing its last
+  bytes (`[DONE]` or the body); a client can only react to bytes it has received, so a later
+  disconnect can't be mistaken for a cancellation. Marking it after the write (or after the
+  upstream stream ends) leaves a window the full suite under load does hit.

@@ -210,3 +210,23 @@ Live (isolated data; models named per run):
   fa155026522155d64aacdd39fca1c8584996f435; `codesign --verify --deep --strict` passes
   (team MJ53Q33F9P, hardened runtime). Not launched (real bundle id). check-secrets: no
   secrets in 1,459 tracked files.
+
+### 1.6 follow-up: gateway served/cancelled race (coordinator's independent run)
+- Found: `aClientClosingAfterItsReplyIsNotACancellation` failed once in the coordinator's
+  full-suite run (passed alone 8/8). Cause: `served` was counted only after the last write,
+  and a client that hung up on `data: [DONE]` could be seen as disconnected while the
+  gateway still waited for the upstream stream to end, so the disconnect handler cancelled
+  the connection's work and counted a cancellation.
+- Fix (951e1d1): `markDelivered` before the final bytes are written; delivered connections
+  are never cancelled by a disconnect, an agent's Stop or Stop All.
+- Test made deterministic: fake server "LINGER" (stream stays open after [DONE] with a
+  comment line); waits for `openConnections == 0` instead of sleeping. Old gateway: failed
+  5/5. New: 10/10 alone; full suite 5/5 under a parallel release build (load average
+  14-22 on 12 cores): each run "132 tests in 31 suites passed" (13.9-14.4 s) and "30 tests
+  in 11 suites passed" (`logs/swift-test-16-race-1..5.log`).
+- Release rebuilt: `dist/ShadowCode-3.0.0-1.6.zip`, SHA-256
+  6c6f30d3fef0b205768bce72b4d297e1587e2f7ea48a0eca2b9785cab2e899be, CDHash
+  bea530ce1d5534d0ca5fc29361779f0a41d7e292 (supersedes f19dac2f… / fa155026…).
+- Live re-run after the fix with Qwen3 4B (`logs/live-openclaw-qwen-5.log`): both
+  LiveOpenClawTests passed (approve/deny 92 s; shared room 23.3 s, one llama-server, Hermes
+  waited behind OpenClaw); gateway served 6, cancelled 0; no survivors.
