@@ -36,6 +36,9 @@ no secrets in git, no push/publish/deploy/delete outside `scratch/` without the 
   focused commits ending with the session's co-author line; only the coordinating session
   pushes, after verifying a milestone. No tags or releases without the owner.
 - Test values must not look like real tokens (`node scripts/check-secrets.mjs` runs in CI).
+- GitHub Actions: only `Checks` (ci.yml) runs. The 2.x Linux/Windows/macOS-Tauri build and
+  release workflows were disabled on 2026-12-15 at the owner's request (files kept;
+  re-enable with `gh workflow enable <file>`).
 - Verify before claiming: never report a test as passed unless you ran it; no placeholder
   UI or fake functionality.
 - Official Hermes/OpenClaw art: unmodified, licenses kept (`macos/THIRD_PARTY_NOTICES.md`).
