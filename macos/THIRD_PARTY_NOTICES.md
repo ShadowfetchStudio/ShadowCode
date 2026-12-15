@@ -18,12 +18,15 @@ The Mac app bundles the following third-party material. Each license text ships 
 | nanobot mark (`images/nanobot_mark.svg`) | nanobot in the agent directory | MIT | Copyright (c) 2025-present Xubin Ren and the nanobot contributors | `Nanobot-LICENSE.txt` |
 
 Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly),
-Pi (MIT, Earendil), Open Interpreter (Apache-2.0, Open Interpreter) or goose (Apache-2.0,
-Agentic AI Foundation), ShadowCode downloads that project's own release asset from GitHub
+Pi (MIT, Earendil), Open Interpreter (Apache-2.0, Open Interpreter), goose (Apache-2.0,
+Agentic AI Foundation) or nanobot (MIT, HKUDS), ShadowCode downloads that project's own release asset from GitHub
 (github.com/anomalyco/opencode, github.com/earendil-works/pi,
-github.com/openinterpreter/openinterpreter, github.com/aaif-goose/goose), checks its pinned SHA-256,
+github.com/openinterpreter/openinterpreter, github.com/aaif-goose/goose, github.com/HKUDS/nanobot), checks its pinned SHA-256,
 and keeps it in ShadowCode's data folder (`Runtimes/<agent>`), unmodified, under the
-project's licence.
+project's licence. nanobot's release is a Python wheel: ShadowCode installs it into its own
+virtual environment with nanobot's Python dependencies from PyPI (pypi.org), each pinned by
+version and SHA-256 in `NanobotLock.swift` and kept under its own licence (their licence
+files are inside the installed packages).
 
 The Hermes and OpenClaw marks are used unmodified and only to identify those agents. Their
 use does not imply endorsement by Nous Research or the OpenClaw Foundation. Provenance and

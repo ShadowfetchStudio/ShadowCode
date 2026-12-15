@@ -474,3 +474,26 @@ Live (isolated data; models named per run):
   another agent's TSan run on the machine, then 14.2 s; `swift-test-d38-1.log`, `-2.log`;
   the working tree also held the uncommitted nanobot work).
 
+### nanobot adapter (stage 3, D39)
+- Probe (scratch, stdlib ACP client): plain `nanobot acp` ran every tool without asking.
+  With the gate, straight to llama-server: reply, outside read refused, "Edit calc.py" card
+  with the whole file approved and applied, "Run ls -la" card; memory kept out of the
+  project. Gate start with a missing function: exit 3, nanobot not started.
+- `LiveNanobotTests` (Qwen3 4B Instruct 2507 Q4_K_M, llama-server b13331 Metal, through the
+  gateway): runs 1-4 failed at the edit step (run 1 the model ended without a tool call;
+  2-4 garbled `apply_patch` arguments, refused by the gate with no card). Cause: the
+  gateway's sorted keys (D38). After 6c17a05, 5 of 5 passed: 26.4, 23.7, 22.8 s, then on the
+  final gate 26.2 and 35.6 s. Each: check passed; reply "5" (1.1-2.2 s); no non-loopback
+  socket; approved edit card with the whole file, file equal to the card's new text;
+  denied edit, SHA-256 unchanged; outside read refused, no card; command card
+  `$ touch ran.txt` with its folder, rejected, no file; Stop cancelled in 0.02 s, then
+  "still here"; gate log "installed", 0 blocked; no process left. Logs `live-nb-5..9.log`.
+- `LiveNanobotInstallTests` (opt-in, online): the official wheel installed with the 108
+  locked packages from PyPI into a scratch venv in 43.5 s; `nanobot-ai 0.5.1` on 3.15;
+  detected; the gate attached to it (`live-nb-install-1.log`).
+- `NanobotTests` (11, system Python 3.9, no nanobot) passed.
+- Full suite twice: 235 tests in 53 suites + 38 in 13 passed (14.3 s, 14.0 s;
+  `swift-test-nb-1.log`, `-2.log`). Under `--sanitize=thread`, the nanobot, gateway,
+  JSONObjectEdit, scheduler, directory and bridge-monitoring suites: 54 tests in 11 suites
+  passed, 0 TSan warnings (`tsan-nb.log`).
+

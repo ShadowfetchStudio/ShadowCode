@@ -22,10 +22,16 @@
   app-server protocol, private `CODEX_HOME`, read-only sandbox, HTTPS closed) Supported
   after LiveOpenInterpreterTests passed twice. Live: `SHADOWCODE_LIVE_OPENINTERPRETER=<codex
   binary>`; `SHADOWCODE_LIVE_OPENINTERPRETER_TARBALL=<tar.gz>`.
-- Next: nanobot (downloads approved and verified
-  in `scratch/shadowcode-build/agents/downloads/`; OpenHands needs approval), each
-  Supported only after a live Qwen3 4B test (reply, approved edit, denied edit, cancel)
-  and with its release pinned in `RuntimeInstall.pinned`; then resume Actions.
+- Done: gateway forwards the agent's request bytes (6c17a05, D38): key-sorted re-encoding
+  had alphabetised every tool schema. Earlier agents' live results predate it.
+- Done: nanobot (D39): `NanobotAdapter` runs nanobot's ACP server through `NanobotGate`
+  (asks before writes and commands, refuses other tools, fails closed), wheel plus
+  `NanobotLock` (Python 3.15, hash-locked). Supported after LiveNanobotTests passed 5 times.
+  Live: `SHADOWCODE_LIVE_NANOBOT=<venv python>`; install:
+  `SHADOWCODE_LIVE_NANOBOT_WHEEL=<whl> SHADOWCODE_LIVE_NANOBOT_RUNTIMES=<scratch>`.
+- Next: OpenHands needs the coordinator's approval (route and size first); AutoGPT only
+  with a clean local route; then resume Actions. Open: KNOWN_ISSUES 47 (Stop during a
+  model load).
 - Live tests: `SHADOWCODE_LIVE_OPENCODE=<binary> SHADOWCODE_LIVE_LLAMA=<llama-server>
   SHADOWCODE_LIVE_MODEL=<gguf> SHADOWCODE_LIVE_DATA=<scratch> swift test --filter
   LiveOpenCodeTests`; `SHADOWCODE_LIVE_OPENCODE_ZIP=<zip>` for the real-archive install.

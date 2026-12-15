@@ -115,6 +115,7 @@ public enum AgentPalette {
         .pi: (0x8E8E93, 0x48484A, 0x2C2C2E), // grey (accent only; the avatar is Pi's logo)
         .goose: (0x8E8E93, 0x48484A, 0x2C2C2E), // grey (accent only; the avatar is goose's icon)
         .openinterpreter: (0x8E8E93, 0x48484A, 0x2C2C2E), // grey (accent only; the avatar is Open Interpreter's icon)
+        .nanobot: (0x5E5CE6, 0x3634A3, 0x24226B), // indigo (accent only; the avatar is nanobot's mark)
     ]
 
     public static func color(_ kind: AgentKind) -> Color { Color(hex: colors[kind]!.bottom) }
@@ -151,7 +152,7 @@ public struct AgentGlyph: Shape {
         case .grok: compact ? 10 : 7
         case .openclaw: compact ? 11 : 8
         case .grokBot: compact ? 11 : 8
-        case .opencode, .pi, .goose, .openinterpreter: 0
+        case .opencode, .pi, .goose, .openinterpreter, .nanobot: 0
         }
     }
 
@@ -222,7 +223,7 @@ public struct AgentGlyph: Shape {
             path.move(to: p(50, top)); path.addLine(to: p(50, 58))
             path.move(to: p(37, 46)); path.addLine(to: p(50, 59)); path.addLine(to: p(63, 46))
             path.move(to: p(22, 58)); path.addLine(to: p(22, 76)); path.addLine(to: p(78, 76)); path.addLine(to: p(78, 58))
-        case .opencode, .pi, .goose, .openinterpreter:
+        case .opencode, .pi, .goose, .openinterpreter, .nanobot:
             break  // Shown with its official logo (DirectoryArt), never a drawn glyph.
         }
         return path

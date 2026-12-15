@@ -31,9 +31,15 @@
   project shows the exact command line (or is declined if you don't allow commands). It
   uses only the local model, runs its commands in a read-only sandbox with no network, and
   never uses your own Open Interpreter or Codex settings.
-- **Install** for OpenCode, Pi, Open Interpreter and goose: ShadowCode downloads its official release only when you click,
+- **nanobot** connects, with an approval step nanobot doesn't have on its own: every file
+  change shows the whole file before and after and waits for you, commands show the exact
+  command line (if you allow commands), and its other tools are off. It uses only the local
+  model, keeps its settings and memory apart from any nanobot you use, and can't reach the
+  internet.
+- **Install** for OpenCode, Pi, Open Interpreter, goose and nanobot: ShadowCode downloads its official release only when you click,
   shows the size and source first, checks the published checksum, and keeps it in its own
-  folder. Already downloaded it? Use My Archive… runs the same checks.
+  folder (nanobot also needs Python 3.15; its packages are each checked against a pinned
+  checksum). Already downloaded it? Use My Archive… runs the same checks.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.
 - Fixed: Quit did nothing while a sheet was open.
 - Fixed: requests to the local model had their tool descriptions reordered on the way,

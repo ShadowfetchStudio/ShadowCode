@@ -98,7 +98,18 @@
     disconnect), because its Stop sometimes landed before the fake model was healthy. The
     test now waits for the model to be ready (10 of 10 passed); the product behaviour is
     unchanged. Fix later: let a load finish when others wait for the same model.
-## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
+48. nanobot (D39): the gate depends on nanobot 0.5.1's internals (`_execute_tool_call_inner`,
+    `NanobotAgent._turn`, `V1Agent.on_connect`, `MemoryStore`). It checks each one before
+    nanobot starts and refuses to start if any changed, so a nanobot the person installed
+    themselves in another version may not connect ("ShadowCode's approval gate couldn't
+    load"); ShadowCode's own install is pinned. nanobot still writes `.nanobot/workspace-id`
+    into the project (its memory is kept in the profile). The in-app install needs Python
+    3.15 from Homebrew or python.org (the lock is for CPython 3.15 on Apple silicon) and
+    fetches 108 locked packages from PyPI (43 s live). Token counts stay 0 (nanobot's ACP
+    reports none). The network guard is an audit hook in nanobot's own process: it covers
+    Python sockets, not programs nanobot would start (exec asks first, and commands are off
+    unless allowed).
+ (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.
    They are x86-64 flags for whisper.cpp; on arm64 macOS they are not

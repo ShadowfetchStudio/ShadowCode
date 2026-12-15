@@ -671,3 +671,40 @@ that all open source options use their own logo and icons in the app." Spec:
   is rewritten. `/apply-template` (prompt counting) still gets a re-encoded copy; only the
   count is used.
 
+## D39. nanobot through an approval gate ShadowCode adds (M3 stage 3)
+- **Decision.** The coordinator approved building it ("same pattern as Pi", D35). nanobot
+  0.5.1 (MIT, HKUDS) has an ACP server (`nanobot acp`), but it never sends
+  `session/request_permission`: every tool runs at once. ShadowCode therefore never starts
+  `nanobot acp` directly. It runs `shadowcode_nanobot_gate.py` (written into the profile,
+  0600) with nanobot's Python (`-I`), which wraps nanobot's single tool-execution function
+  (`agent/tools/execution._execute_tool_call_inner`, the only path every tool call takes,
+  MCP's `call_tool` included) and then starts nanobot's own ACP server (v1, client MCP off).
+- **Fails closed.** Allow-list: `read_file`, `list_dir`, `find_files`, `grep`, and only when
+  every path argument resolves inside the project. `write_file` and `apply_patch` ask with
+  the whole file before and after (the patch applied as nanobot's ApplyPatchTool does: add
+  or replace, CRLF kept); paths outside the project, non-text files and patches that can't
+  apply are refused with nanobot's own error wording. After approval the change is described
+  again and refused if the file changed meanwhile. `exec` asks with the exact command line
+  and folder, or is refused while commands are off. Every other tool, including tools a later
+  nanobot adds and MCP tools, is refused. Options are Allow once and Reject; anything else
+  is a refusal. The gate checks each nanobot function it wraps (name, coroutine, parameters,
+  that `execute_tool_calls` really calls it) and nanobot doesn't start if any check fails
+  (exit 3, the reason on stderr).
+- **Private and local.** `HOME=<profile>/home`; config at `<profile>/nanobot/config.json`
+  with one provider, `custom`, at the gateway, the token as `${SHADOWCODE_GATEWAY_KEY}` (environment only);
+  web, CLI apps, image generation, dream, transcription and Langfuse off,
+  `restrictToWorkspace`, no MCP servers; nanobot's memory store moved into the profile.
+  Network: HTTPS/HTTP proxies at the closed port as for goose (D36), and an audit hook in the
+  process refuses and logs any connection or name lookup that isn't loopback, and any
+  connection to the closed port. The live test checks the log (none) and the open sockets
+  (none outside loopback).
+- **Install.** Pinned: the official wheel `nanobot_ai-0.5.1-py3-none-macosx_13_0_arm64.whl`
+  (42,588,952 bytes, SHA-256 b76cfd88…eee0) from github.com/HKUDS/nanobot releases, into a
+  venv made by Python 3.15 (Homebrew or python.org; never downloaded). pip runs isolated
+  with `--require-hashes --no-deps --only-binary=:all:` on `NanobotLock`: 108 packages pinned
+  by version and SHA-256, made from a clean install's `pip freeze` and the hashes of every
+  downloaded file. Python 3.15 works (every dependency has a cp315 wheel), so no other
+  Python is pinned. The logo is the official mark already in THIRD_PARTY_NOTICES.
+- **Supported** after `LiveNanobotTests` passed 5 times on Qwen3 4B Instruct 2507 (after the
+  gateway fix, D38; before it, 4 runs failed at the edit step).
+

@@ -13,6 +13,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
     case pi
     case goose
     case openinterpreter
+    case nanobot
     public var id: String { rawValue }
 
     public var displayName: String {
@@ -27,6 +28,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .pi: "Pi"
         case .goose: "goose"
         case .openinterpreter: "Open Interpreter"
+        case .nanobot: "nanobot"
         }
     }
 
@@ -42,6 +44,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .pi: "Earendil (open source, MIT)"
         case .goose: "Agentic AI Foundation (open source, Apache-2.0)"
         case .openinterpreter: "Open Interpreter (open source, Apache-2.0)"
+        case .nanobot: "HKUDS (open source, MIT)"
         }
     }
 
@@ -57,6 +60,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .pi: "A minimal, extensible coding agent. In ShadowCode it thinks with the local model on this Mac."
         case .goose: "An open-source agent for code and everyday tasks. In ShadowCode it thinks with the local model on this Mac."
         case .openinterpreter: "An open-source coding agent built for low-cost and local models. In ShadowCode it thinks with the local model on this Mac."
+        case .nanobot: "A lightweight open-source personal agent. In ShadowCode it thinks with the local model on this Mac and asks before every change."
         }
     }
 }

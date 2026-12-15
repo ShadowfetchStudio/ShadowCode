@@ -3,7 +3,13 @@ import Foundation
 /// One official release of an agent ShadowCode can install into its own data folder: the
 /// publisher's own download, with the size and SHA-256 the publisher lists for it.
 public struct RuntimeRelease: Sendable, Equatable {
-    public enum Packaging: Sendable, Equatable { case zip, tarball }
+    public enum Packaging: Sendable, Equatable {
+        case zip, tarball
+        /// A Python wheel installed into its own venv (`venv/`) by that Python minor version,
+        /// with every dependency pinned by version and SHA-256 (`requirements`, pip
+        /// `--require-hashes` format, without the wheel itself).
+        case pythonWheel(python: String, requirements: String)
+    }
 
     public var kind: AgentKind
     public var name: String
@@ -14,7 +20,8 @@ public struct RuntimeRelease: Sendable, Equatable {
     public var sizeBytes: Int64
     public var sha256: String
     public var packaging: Packaging
-    /// The program inside the archive, relative to its root.
+    /// The program inside the archive, relative to its root; for a Python wheel, the
+    /// distribution name whose installed version is checked.
     public var member: String
     /// A folder of the archive to keep whole (the program loads files next to it), or nil to
     /// keep only the program.
@@ -33,7 +40,10 @@ public struct RuntimeRelease: Sendable, Equatable {
     public var program: String { (member as NSString).lastPathComponent }
     /// Where the program sits under `Runtimes/<kind>` once installed: `bin/<program>`, or its
     /// place inside the kept folder.
-    public var installedProgram: String { keepFolder == nil ? "bin/\(program)" : member }
+    public var installedProgram: String {
+        if case .pythonWheel = packaging { return "venv/bin/python" }
+        return keepFolder == nil ? "bin/\(program)" : member
+    }
 }
 
 /// Installs an agent's official release into `<data>/Runtimes/<kind>/bin`, only after the
@@ -71,6 +81,13 @@ public enum RuntimeInstall {
             sha256: "1c5dcc6fc5cf5296f8629ddc3b40daa1b5c39aab5e09f5df5e6116930ad83327",
             packaging: .tarball, member: "codex-aarch64-apple-darwin",
             source: "Open Interpreter's rust-v0.0.71 GitHub release (github.com/openinterpreter/openinterpreter); the checksum matches GitHub's digest."),
+        .nanobot: RuntimeRelease(
+            kind: .nanobot, name: "nanobot", version: "0.5.1",
+            url: URL(string: "https://github.com/HKUDS/nanobot/releases/download/v0.5.1/nanobot_ai-0.5.1-py3-none-macosx_13_0_arm64.whl")!,
+            fileName: "nanobot_ai-0.5.1-py3-none-macosx_13_0_arm64.whl", sizeBytes: 42_588_952,
+            sha256: "b76cfd88f9a3119a12cd25d8f45bf09092afe3a7d42ecf452a70dc278e82eee0",
+            packaging: .pythonWheel(python: "3.15", requirements: NanobotLock.requirements), member: "nanobot-ai",
+            source: "nanobot's v0.5.1 GitHub release (github.com/HKUDS/nanobot), the macOS arm64 wheel; the checksum matches GitHub's digest. Its 108 Python packages are pinned by version and SHA-256."),
     ]
 
     public static func release(for kind: AgentKind) -> RuntimeRelease? { pinned[kind] }
@@ -98,6 +115,14 @@ public enum RuntimeInstall {
             }
         }
         defer { try? FileManager.default.removeItem(at: archive) }
+        return try await place(archive, release, runtimes: runtimes, progress: progress)
+    }
+
+    static func place(_ archive: URL, _ release: RuntimeRelease, runtimes: URL,
+                      progress: @escaping @Sendable (Step) -> Void) async throws -> URL {
+        if case .pythonWheel(let python, let requirements) = release.packaging {
+            return try await installWheel(archive, release, python: python, requirements: requirements, runtimes: runtimes, progress: progress)
+        }
         return try await unpack(archive, release, runtimes: runtimes, progress: progress)
     }
 
@@ -116,7 +141,7 @@ public enum RuntimeInstall {
             throw ShadowError.unavailable(reason: "That file doesn't match \(release.name) \(release.version)'s published checksum, so ShadowCode won't use it.",
                                           nextStep: "Don't use this file; download the official release again.")
         }
-        return try await unpack(archive, release, runtimes: runtimes, progress: progress)
+        return try await place(archive, release, runtimes: runtimes, progress: progress)
     }
 
     static func unpack(_ archive: URL, _ release: RuntimeRelease, runtimes: URL,
@@ -180,6 +205,104 @@ public enum RuntimeInstall {
             try? manager.removeItem(at: staging)
             throw error
         }
+    }
+
+    /// Python installs ShadowCode looks in for a given minor version (`3.15`): Homebrew, the
+    /// python.org framework, then the person's PATH. Never one it would have to download.
+    static func findPython(_ minor: String, path: String? = ProcessInfo.processInfo.environment["PATH"],
+                           extra: [String] = []) async -> URL? {
+        var candidates = extra.map { URL(fileURLWithPath: $0) }
+        candidates += ["/opt/homebrew/bin", "/usr/local/bin", "/Library/Frameworks/Python.framework/Versions/\(minor)/bin"]
+            .map { URL(fileURLWithPath: $0).appendingPathComponent("python\(minor)") }
+        candidates += (path ?? "").split(separator: ":").map { URL(fileURLWithPath: String($0)).appendingPathComponent("python\(minor)") }
+        var seen = Set<String>()
+        for candidate in candidates where seen.insert(candidate.path).inserted && FileManager.default.isExecutableFile(atPath: candidate.path) {
+            let version = await ExecutableSearch.output(candidate, ["-I", "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+                                                        environment: ["PATH": "/usr/bin:/bin"], timeout: .seconds(10))
+            if version?.trimmingCharacters(in: .whitespacesAndNewlines) == minor { return candidate }
+        }
+        return nil
+    }
+
+    /// The wheel goes into `<kind>/venv`, built by the pinned Python minor version; pip
+    /// installs only the locked files (`--require-hashes --no-deps --only-binary=:all:`) from
+    /// PyPI, ignoring any pip configuration of the person's. Checked by importing the package's
+    /// version before it replaces an old install.
+    static func installWheel(_ wheel: URL, _ release: RuntimeRelease, python minor: String, requirements: String, runtimes: URL,
+                             pythonOverride: URL? = nil, progress: @escaping @Sendable (Step) -> Void) async throws -> URL {
+        var found = pythonOverride
+        if found == nil { found = await findPython(minor) }
+        guard let python = found else {
+            throw ShadowError.unavailable(reason: "\(release.name) needs Python \(minor), which isn't on this Mac.",
+                                          nextStep: "Install Python \(minor) (python.org or Homebrew), then choose Install again.")
+        }
+        let manager = FileManager.default
+        try manager.createDirectory(at: runtimes, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let staging = runtimes.appendingPathComponent("\(release.kind.rawValue).partial-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        let work = staging.appendingPathComponent("work", isDirectory: true)
+        try manager.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        do {
+            progress(.unpacking)
+            let copied = work.appendingPathComponent(release.fileName)
+            try manager.copyItem(at: wheel, to: copied)
+            let lock = requirements.trimmingCharacters(in: .whitespacesAndNewlines)
+                + "\n\(copied.path) --hash=sha256:\(release.sha256)\n"
+            let lockFile = work.appendingPathComponent("requirements.lock")
+            try Data(lock.utf8).write(to: lockFile)
+            let venv = staging.appendingPathComponent("venv", isDirectory: true)
+            let environment = ["PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8", "HOME": work.path,
+                               "PIP_CONFIG_FILE": "/dev/null", "PIP_DISABLE_PIP_VERSION_CHECK": "1", "PIP_NO_INPUT": "1",
+                               "PIP_CACHE_DIR": work.appendingPathComponent("cache").path]
+            try await run((python.path, ["-I", "-m", "venv", venv.path]), environment: environment, what: "Creating \(release.name)'s Python environment")
+            let venvPython = venv.appendingPathComponent("bin/python")
+            try await run((venvPython.path, ["-I", "-m", "pip", "install", "--isolated", "--require-hashes", "--no-deps", "--only-binary=:all:",
+                                             "--index-url", "https://pypi.org/simple", "-r", lockFile.path]),
+                          environment: environment, what: "Installing \(release.name) and its locked packages", timeout: .seconds(1_200))
+            try? manager.removeItem(at: work)
+
+            progress(.checking)
+            let version = await ExecutableSearch.output(venvPython, ["-I", "-c", "import importlib.metadata as m; print(m.version('\(release.member)'))"],
+                                                        environment: ["PATH": "/usr/bin:/bin", "HOME": staging.path], timeout: .seconds(30))
+            guard version?.trimmingCharacters(in: .whitespacesAndNewlines) == release.version else {
+                throw ShadowError.processFailed("The installed \(release.name) didn't report version \(release.version). Nothing was installed.")
+            }
+            let manifest: JSONValue = ["name": .string(release.name), "version": .string(release.version), "url": .string(release.url.absoluteString),
+                                       "sha256": .string(release.sha256), "python": .string(minor),
+                                       "installedAt": .string(ISO8601DateFormatter().string(from: .now))]
+            try manifest.encoded().write(to: staging.appendingPathComponent("install.json"))
+            let destination = root(release.kind, runtimes: runtimes)
+            if manager.fileExists(atPath: destination.path) {
+                let old = runtimes.appendingPathComponent("\(release.kind.rawValue).old-\(UUID().uuidString.prefix(8))")
+                try manager.moveItem(at: destination, to: old)
+                try? manager.removeItem(at: old)
+            }
+            try manager.moveItem(at: staging, to: destination)
+            return destination.appendingPathComponent(release.installedProgram)
+        } catch {
+            try? manager.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    static func run(_ command: (String, [String]), environment: [String: String], what: String, timeout: Duration) async throws {
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: command.0), arguments: command.1,
+                                                        environment: environment, grace: 2))
+        child.closeInput()
+        let drain = Task { for await _ in child.lines {} }
+        let timer = Task {
+            try await Task.sleep(for: timeout)
+            await child.stop()
+        }
+        let code = await child.waitForExit()
+        timer.cancel()
+        await drain.value
+        guard code == 0 else {
+            throw ShadowError.processFailed("\(what) failed (exit \(code)). \(child.recentErrors.suffix(600))")
+        }
+    }
+
+    static func run(_ command: (String, [String]), environment: [String: String], what: String) async throws {
+        try await run(command, environment: environment, what: what, timeout: .seconds(120))
     }
 
     static func run(_ command: (String, [String]), what: String) async throws {

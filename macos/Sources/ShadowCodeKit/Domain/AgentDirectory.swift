@@ -115,7 +115,9 @@ public enum AgentDirectory {
         DirectoryEntry(id: "nanobot", name: "nanobot", group: .openSource, rank: 9, stars: 50_778, publisher: "HKUDS",
                        summary: "A lightweight personal agent that works with OpenAI-compatible local models.",
                        repository: URL(string: "https://github.com/HKUDS/nanobot"), homepage: URL(string: "https://nanobot.wiki"),
-                       licence: "MIT", route: "nanobot's agent API (being checked)", support: .comingSoon,
+                       licence: "MIT", route: "nanobot's ACP server, through ShadowCode's approval gate",
+                       // nanobot's own ACP never asks before a tool runs (0.5.1); the gate adds the asks (D39).
+                       support: .supported(.nanobot),
                        commands: ["nanobot"], installFolders: []),
     ]
 
