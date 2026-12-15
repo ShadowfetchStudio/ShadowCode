@@ -69,7 +69,7 @@ public enum HardwareInfo {
         let chip = sysctlString("machdep.cpu.brand_string") ?? "Apple silicon"
         let model = sysctlString("hw.model") ?? "Mac"
         let memory = ByteCountFormatter.string(fromByteCount: memoryBytes, countStyle: .memory)
-        let os = ProcessInfo.processInfo.operatingSystemVersionString
-        return "\(chip), \(memory), \(model), macOS \(os)"
+        let v = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(chip), \(memory), \(model), macOS \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
     }
 }

@@ -1,5 +1,6 @@
 import ShadowCodeKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct AgentsView: View {
     @Environment(AppModel.self) private var model
@@ -10,12 +11,14 @@ struct AgentsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 if !model.agents.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Connected").font(.title3.weight(.semibold))
+                        Text("Your agents").font(.title3.weight(.semibold))
                         ForEach(model.agents) { agent in ConnectedAgentRow(agent: agent) }
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Available agents").font(.title3.weight(.semibold))
+                    Text("You can add more than one agent of the same kind, each with its own name, role and instructions.")
+                        .font(.callout).foregroundStyle(.secondary)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
                         ForEach(AgentKind.allCases) { kind in
                             AgentGalleryCard(kind: kind, detection: detections[kind]) {
@@ -44,31 +47,257 @@ struct AgentsView: View {
 struct ConnectedAgentRow: View {
     @Environment(AppModel.self) private var model
     let agent: AgentRecord
-    @State private var confirmRemove = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            AgentAvatar(agent.kind, size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(agent.name).font(.headline)
-                Text(agent.lastCheckSummary).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                if let date = agent.lastCheckAt {
-                    Text("Checked \(date.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.tertiary)
+        Button { model.editingAgent = agent } label: {
+            HStack(spacing: 12) {
+                AgentAvatar(agent, size: 40)
+                    .overlay(alignment: .bottomTrailing) {
+                        if let accent = agent.accent { AccentDot(name: accent, size: 10) }
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(agent.name).font(.headline)
+                        Text(agent.kind.displayName).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !agent.role.isEmpty { Text(agent.role).font(.callout) }
+                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Label(agent.state == .connected ? "Connected" : "Needs attention",
+                          systemImage: agent.state == .connected ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(agent.state == .connected ? .green : .orange)
+                    Text(agent.autonomy.label).foregroundStyle(.secondary)
+                    if model.liveAgentIDs.contains(agent.id) { Text("Running").foregroundStyle(.secondary) }
+                }
+                .font(.caption)
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+            }
+            .padding(12)
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the agent's profile")
+    }
+}
+
+struct AccentDot: View {
+    let name: String
+    var size: CGFloat = 12
+
+    var body: some View {
+        Circle().fill(AgentAccentColor.color(name)).frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+            .accessibilityHidden(true)
+    }
+}
+
+enum AgentAccentColor {
+    static func color(_ name: String) -> Color {
+        switch AgentAccent(rawValue: name) {
+        case .blue: .blue
+        case .purple: .purple
+        case .pink: .pink
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .teal: .teal
+        case .graphite, nil: .gray
+        }
+    }
+}
+
+/// One agent's profile: identity (picture, name, role, accent), how it works (instructions,
+/// model, autonomy, commands) and where (rooms). Saved together; reaches the agent from its
+/// next session. Messages show the agent's current name and picture; a removed agent keeps
+/// the last ones it had.
+struct AgentProfileSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State var agent: AgentRecord
+    @State private var roomIDs: Set<String> = []
+    @State private var commands = CommandChoice.inherit
+    @State private var failure: UserFacingError?
+    @State private var confirmRemove = false
+    @State private var saving = false
+
+    enum CommandChoice: String, CaseIterable, Identifiable {
+        case inherit, allow, deny
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .inherit: "Follow Settings › Permissions"
+            case .allow: "Allow running commands"
+            case .deny: "Don't allow commands"
+            }
+        }
+    }
+
+    var usesLocalModel: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.localModel) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    HStack(spacing: 16) {
+                        AgentAvatar(agent, size: 64)
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Button("Choose Picture…") { choosePicture() }
+                                if agent.avatarRef != nil { Button("Use Default") { resetPicture() } }
+                            }
+                            Text("ShadowCode keeps a private 512-pixel copy without the original's metadata. Your file isn't changed.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard let url = urls.first else { return false }
+                        setPicture(url)
+                        return true
+                    }
+                    TextField("Name", text: $agent.name).accessibilityLabel("Name")
+                    TextField("Role", text: $agent.role, prompt: Text("For example, Reviewer")).accessibilityLabel("Role")
+                    LabeledContent("Accent") {
+                        HStack(spacing: 6) {
+                            Button { agent.accent = nil } label: {
+                                Image(systemName: agent.accent == nil ? "circle.slash.fill" : "circle.slash")
+                            }
+                            .buttonStyle(.borderless).accessibilityLabel("No accent")
+                            ForEach(AgentAccent.allCases, id: \.self) { accent in
+                                Button { agent.accent = accent.rawValue } label: {
+                                    Circle().fill(AgentAccentColor.color(accent.rawValue)).frame(width: 16, height: 16)
+                                        .overlay(Circle().strokeBorder(.primary, lineWidth: agent.accent == accent.rawValue ? 2 : 0))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(accent.rawValue.capitalized)
+                                .accessibilityAddTraits(agent.accent == accent.rawValue ? .isSelected : [])
+                            }
+                        }
+                    }
+                }
+                Section {
+                    TextField("Instructions", text: $agent.instructions, prompt: Text("How this agent should work and sound"), axis: .vertical)
+                        .lineLimit(3...10)
+                        .accessibilityLabel("Instructions")
+                } header: { Text("Instructions") } footer: {
+                    Text("Given to the agent when its next session starts, after the room's own instructions.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if usesLocalModel {
+                    Section("Model") {
+                        Picker("Local model", selection: $agent.modelID) {
+                            ForEach(model.installedModels) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                        .accessibilityLabel("Local model")
+                        if model.installedModels.isEmpty { Text("No local model installed.").foregroundStyle(.secondary) }
+                    }
+                }
+                Section("Permissions") {
+                    Picker("Autonomy", selection: $agent.autonomy) {
+                        ForEach(Autonomy.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .accessibilityLabel("Autonomy")
+                    Text(agent.autonomy.explanation).font(.caption).foregroundStyle(.secondary)
+                    if agent.autonomy == .supervised {
+                        Picker("Commands", selection: $commands) {
+                            ForEach(CommandChoice.allCases) { Text($0.label).tag($0) }
+                        }
+                        .accessibilityLabel("Commands")
+                        Text("Changes to files always need your approval. With commands allowed, Hermes still asks before commands it considers dangerous.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Rooms") {
+                    ForEach(model.rooms.filter { !$0.isArchived }) { room in
+                        Toggle(room.title, isOn: Binding(get: { roomIDs.contains(room.id) }, set: { on in
+                            if on { roomIDs.insert(room.id) } else { roomIDs.remove(room.id) }
+                        }))
+                        .accessibilityLabel(room.title)
+                    }
+                    if model.rooms.isEmpty { Text("No rooms yet.").foregroundStyle(.secondary) }
+                }
+                Section("Connection") {
+                    LabeledContent("Runtime", value: agent.kind.displayName)
+                    LabeledContent("Program") { Text(agent.executablePath).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+                    if let date = agent.lastCheckAt {
+                        LabeledContent("Last check", value: date.formatted(date: .abbreviated, time: .shortened))
+                    }
+                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                    Button("Remove Agent…", role: .destructive) { confirmRemove = true }
                 }
             }
-            Spacer()
-            Label(agent.state == .connected ? "Connected" : "Needs attention",
-                  systemImage: agent.state == .connected ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(agent.state == .connected ? .green : .orange)
-                .font(.callout)
-            Button("Remove…", role: .destructive) { confirmRemove = true }
+            .formStyle(.grouped)
+            if let failure {
+                Label(failure.message + (failure.nextStep.map { " " + $0 } ?? ""), systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(.orange).padding(.horizontal, 20)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(agent.name.trimmingCharacters(in: .whitespaces).isEmpty || saving)
+            }
+            .padding(16)
         }
-        .padding(12)
-        .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(width: 520, height: 680)
+        .onAppear {
+            roomIDs = Set(model.rooms.filter { $0.agentIDs.contains(agent.id) }.map(\.id))
+            commands = agent.allowCommands.map { $0 ? .allow : .deny } ?? .inherit
+        }
         .confirmationDialog("Remove \(agent.name)?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { model.removeAgent(agent) }
+            Button("Remove", role: .destructive) { model.removeAgent(agent); dismiss() }
         } message: {
-            Text("It leaves every room and its gateway key is revoked. Messages it wrote stay.")
+            Text("It leaves every room and its gateway key is revoked. Messages it wrote stay, with its name and picture.")
+        }
+    }
+
+    func choosePicture() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.message = "Choose a picture. ShadowCode keeps its own square copy."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setPicture(url)
+    }
+
+    func setPicture(_ url: URL) {
+        Task {
+            do { agent.avatarRef = try await model.coordinator.setAvatar(agentID: agent.id, from: url).avatarRef }
+            catch { failure = UserFacingError(error) }
+        }
+    }
+
+    func resetPicture() {
+        Task {
+            do { try await model.coordinator.resetAvatar(agentID: agent.id); agent.avatarRef = nil }
+            catch { failure = UserFacingError(error) }
+        }
+    }
+
+    func save() {
+        saving = true
+        failure = nil
+        var profile = agent
+        profile.allowCommands = switch commands { case .inherit: nil; case .allow: true; case .deny: false }
+        let chosen = roomIDs
+        Task {
+            defer { saving = false }
+            do {
+                try await model.coordinator.updateAgent(profile)
+                for room in model.rooms {
+                    let member = room.agentIDs.contains(profile.id)
+                    guard member != chosen.contains(room.id), var current = try await model.coordinator.room(room.id) else { continue }
+                    current.agentIDs = member ? current.agentIDs.filter { $0 != profile.id } : current.agentIDs + [profile.id]
+                    try await model.coordinator.updateRoom(current)
+                }
+                dismiss()
+            } catch {
+                failure = UserFacingError(error)
+            }
         }
     }
 }

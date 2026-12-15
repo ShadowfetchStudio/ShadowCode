@@ -10,11 +10,11 @@ public struct SettingsView: View {
             Tab("Local Models", systemImage: "cpu") { LocalModelSettings() }
             Tab("Agents", systemImage: "person.2") { AgentSettings() }
             Tab("Permissions", systemImage: "lock.shield") { PermissionSettings() }
-            Tab("Privacy", systemImage: "hand.raised") { PrivacySettings() }
+            Tab("Privacy & Storage", systemImage: "hand.raised") { PrivacySettings() }
             Tab("Advanced", systemImage: "wrench.and.screwdriver") { AdvancedSettings() }
         }
         .scenePadding()
-        .frame(width: 560, height: 520)
+        .frame(width: 600, height: 560)
     }
 }
 
@@ -151,9 +151,17 @@ struct AgentSettings: View {
 struct PermissionSettings: View {
     @Environment(AppModel.self) private var model
     @State private var allowCommands = StoredSetting("agents.allow_commands", default: "0")
+    @State private var expiry = StoredSetting("approvals.expiry_minutes", default: "15")
 
     var body: some View {
         Form {
+            Section("Approvals") {
+                Picker("Unanswered requests are denied after", selection: $expiry.value) {
+                    ForEach(["5", "15", "30", "60", "240"], id: \.self) { Text("\($0) minutes").tag($0) }
+                }
+                Text("The agent is told no and continues without the change. Nothing is ever approved automatically.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Always on") {
                 Label("Agents ask before changing any file, and you see the change first.", systemImage: "doc.badge.ellipsis")
                 Label("Changes outside the room's project folder are refused.", systemImage: "folder.badge.minus")
@@ -162,18 +170,21 @@ struct PermissionSettings: View {
             }
             Section("Hermes") {
                 Toggle("Allow running commands", isOn: Binding(get: { allowCommands.value == "1" }, set: { allowCommands.value = $0 ? "1" : "0" }))
-                Text("Hermes asks before commands it considers dangerous but runs other commands without asking, inside your user account. macOS doesn't sandbox it further in this release. Leave this off unless you need it. Applies the next time Hermes starts.")
+                Text("Hermes asks before commands it considers dangerous but runs other commands without asking, inside your user account. macOS doesn't sandbox it further in this release. Leave this off unless you need it. Each agent's profile can override this. Applies the next time Hermes starts.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .task { await allowCommands.load(model.coordinator) }
+        .task { await allowCommands.load(model.coordinator); await expiry.load(model.coordinator) }
         .onChange(of: allowCommands.value) { Task { await allowCommands.save(model.coordinator) } }
+        .onChange(of: expiry.value) { Task { await expiry.save(model.coordinator) } }
     }
 }
 
 struct PrivacySettings: View {
     @Environment(AppModel.self) private var model
+    @State private var report: StorageReport?
+    @State private var diagnostics: String?
 
     var body: some View {
         Form {
@@ -182,14 +193,95 @@ struct PrivacySettings: View {
                 Label("Messages to agents that use their own cloud provider (for example Grok Build), and only when you send them.", systemImage: "cloud")
                 Label("Nothing else. Hermes with a local model runs entirely on this Mac.", systemImage: "lock")
             }
-            Section("Stored on this Mac") {
-                Label("Rooms, tasks, approvals, memory and activity in ShadowCode's data folder, readable only by you.", systemImage: "internaldrive")
-                Label("Agent gateway keys in your login Keychain, never in files or logs.", systemImage: "key")
+            Section {
+                if let report {
+                    ForEach(report.items) { item in
+                        LabeledContent {
+                            Text(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file)).monospacedDigit()
+                        } label: {
+                            Text(item.name)
+                            Text(item.detail)
+                        }
+                    }
+                    LabeledContent("Total", value: ByteCountFormatter.string(fromByteCount: report.total, countStyle: .file))
+                        .fontWeight(.semibold)
+                    if report.linkedModelBytes > 0 {
+                        LabeledContent {
+                            Text(ByteCountFormatter.string(fromByteCount: report.linkedModelBytes, countStyle: .file)).monospacedDigit()
+                        } label: {
+                            Text("Models used where they are")
+                            Text("Your own files, linked rather than copied. Not counted above and never deleted by ShadowCode.")
+                        }
+                    }
+                    Text("Measured \(report.measuredAt.formatted(date: .omitted, time: .shortened)) in \(report.root)")
+                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                } else {
+                    ProgressView("Measuring…").controlSize(.small)
+                }
+                HStack {
+                    Button("Measure Again") { Task { report = await model.coordinator.storageReport() } }
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.coordinator.paths.root]) }
+                }
+            } header: { Text("Storage on this Mac") }
+            Section("Protection") {
+                Label("Agent gateway keys and API keys are kept in your login Keychain, never in files or logs.", systemImage: "key")
                 Label("Activity and logs have keys and tokens removed before they're written.", systemImage: "eye.slash")
-                Button("Show Logs Folder") { NSWorkspace.shared.activateFileViewerSelecting([model.coordinator.paths.logs]) }
+                Label("The data folder is readable only by you.", systemImage: "internaldrive")
             }
+            Section {
+                Button("Export Diagnostics…") {
+                    Task {
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.0"
+                        do { diagnostics = try await model.coordinator.diagnostics(appVersion: version) }
+                        catch { model.error = UserFacingError(error) }
+                    }
+                }
+                Text("You see the whole file before saving it. Keys and tokens are removed and your home folder is shown as ~. Nothing is sent anywhere.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } header: { Text("Diagnostics") }
         }
         .formStyle(.grouped)
+        .task { report = await model.coordinator.storageReport() }
+        .sheet(isPresented: Binding(get: { diagnostics != nil }, set: { if !$0 { diagnostics = nil } })) {
+            DiagnosticsPreview(text: diagnostics ?? "")
+        }
+    }
+}
+
+/// The sanitized diagnostics file, shown in full before it is saved.
+struct DiagnosticsPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Diagnostics preview").font(.title3.weight(.semibold))
+            Text("This is exactly what will be saved. Redacted values show as \(Redactor.placeholder).")
+                .font(.callout).foregroundStyle(.secondary)
+            ScrollView {
+                Text(text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(8)
+            .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+            HStack {
+                Text("\(text.components(separatedBy: Redactor.placeholder).count - 1) values removed").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save…") { save() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 640, height: 520)
+    }
+
+    func save() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "ShadowCode diagnostics \(Date.now.formatted(.iso8601.year().month().day())).txt"
+        panel.allowedContentTypes = [.plainText]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? Data(text.utf8).write(to: url, options: .atomic)
+        dismiss()
     }
 }
 

@@ -48,7 +48,10 @@ struct GatewayStatusPanel: View {
                         Text("Using \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory))").monospacedDigit().foregroundStyle(.secondary)
                     }
                     Button("Unload Now") { model.unloadModel() }
-                        .help("Give the model's memory back to macOS. It loads again when an agent needs it.")
+                        .help("Give the model's memory back to macOS. It loads again when an agent needs it. Not possible while an agent is using it.")
+                } else if case .stopped = model.modelStatus, let id = model.selectedModelID ?? model.installedModels.first?.id {
+                    Button("Load Now") { model.loadModel(id) }
+                        .help("Load the model now so the next request doesn't wait for it.")
                 }
             }
             if case .failed(let reason) = model.modelStatus {
@@ -89,6 +92,7 @@ struct CatalogRow: View {
             }
             .font(.callout)
             progress
+            if let installed { BenchmarkRow(model: installed) }
             HStack {
                 if let installed {
                     Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -191,5 +195,55 @@ struct DownloadConsentSheet: View {
         }
         .padding(24)
         .frame(width: 480)
+    }
+}
+
+/// Measured speed for an installed model: run the fixed benchmark through the same queue
+/// agents use, and show the latest result with what it ran on.
+struct BenchmarkRow: View {
+    @Environment(AppModel.self) private var app
+    let model: InstalledModel
+    @State private var running = false
+
+    var latest: ModelBenchmark? { app.benchmarks.first { $0.modelID == model.id } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let latest {
+                    Label {
+                        Text(String(format: "%.1f tokens/s writing", latest.generatedTokensPerSecond))
+                        + Text(latest.promptTokensPerSecond > 0 ? String(format: " · %.0f tokens/s reading", latest.promptTokensPerSecond) : "")
+                        + Text(latest.loadSeconds.map { String(format: " · loaded in %.1f s", $0) } ?? "")
+                    } icon: { Image(systemName: "speedometer") }
+                    .monospacedDigit()
+                } else {
+                    Label("Not measured on this Mac yet", systemImage: "speedometer").foregroundStyle(.secondary)
+                }
+                Spacer()
+                if running {
+                    ProgressView().controlSize(.small)
+                    Text("Measuring…").foregroundStyle(.secondary)
+                } else {
+                    Button(latest == nil ? "Measure Speed" : "Measure Again") { run() }
+                        .help("Runs a fixed 400-token prompt and 128 generated tokens, at temperature 0, through the agents' queue (waits for running requests).")
+                }
+            }
+            if let latest {
+                Text("Measured \(latest.at.formatted(date: .abbreviated, time: .shortened)) on \(latest.hardware). \(latest.settings). Timings from \(latest.timingSource).")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        }
+        .font(.callout)
+    }
+
+    func run() {
+        running = true
+        Task {
+            defer { running = false }
+            do { _ = try await app.coordinator.benchmark(model.id) }
+            catch { app.error = UserFacingError(error) }
+            app.benchmarks = (try? await app.coordinator.benchmarks()) ?? app.benchmarks
+        }
     }
 }

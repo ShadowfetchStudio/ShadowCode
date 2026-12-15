@@ -1,16 +1,19 @@
 import ShadowCodeKit
 import SwiftUI
 
-/// Add Agent, one small step at a time (blueprint p4): choose → find → check connection →
-/// choose a model → finish. The agent is saved only after a real reply came back.
+/// Add Agent in seven small steps (kit spec 04): choose → discover → configure → model →
+/// permissions → verify → finish. Nothing is saved until a real test reply came back.
 struct AddAgentWizard: View {
-    enum Step: Int, CaseIterable { case choose, find, check, model, finish
+    enum Step: Int, CaseIterable {
+        case choose, discover, configure, model, permissions, verify, finish
         var title: String {
             switch self {
             case .choose: "Choose"
-            case .find: "Find"
-            case .check: "Check"
+            case .discover: "Discover"
+            case .configure: "Configure"
             case .model: "Model"
+            case .permissions: "Permissions"
+            case .verify: "Verify"
             case .finish: "Finish"
             }
         }
@@ -29,19 +32,17 @@ struct AddAgentWizard: View {
     @State private var working = false
     @State private var modelID: String?
     @State private var name = ""
-    @State private var roomIDs: Set<String> = []
+    @State private var role = ""
+    @State private var instructions = ""
+    @State private var accent: String?
+    @State private var autonomy = Autonomy.supervised
     @State private var allowCommands = false
+    @State private var roomIDs: Set<String> = []
     @State private var confirmCost = false
     @State private var agentID = newID()
+    @State private var failure: UserFacingError?
 
-    var adapterCapabilities: AdapterCapabilities {
-        guard let kind else { return [] }
-        return switch kind {
-        case .hermes: HermesAdapter().capabilities
-        case .grok: GrokBuildAdapter().capabilities
-        default: []
-        }
-    }
+    var capabilities: AdapterCapabilities { kind.map { model.coordinator.adapter($0).capabilities } ?? [] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,16 +54,18 @@ struct AddAgentWizard: View {
                     Group {
                         switch step {
                         case .choose: chooseStep
-                        case .find: findStep
-                        case .check: checkStep
+                        case .discover: discoverStep
+                        case .configure: configureStep
                         case .model: modelStep
+                        case .permissions: permissionsStep
+                        case .verify: verifyStep
                         case .finish: finishStep
                         }
                     }
                     .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                // Bring a new check result into view; it can land below the fold on the last step.
+                // Bring a new check result into view.
                 .onChange(of: reply?.outcome) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo("result", anchor: .bottom) } }
                 .onChange(of: working) { if working { proxy.scrollTo("result", anchor: .bottom) } }
             }
@@ -75,10 +78,10 @@ struct AddAgentWizard: View {
                         .disabled(working)
                 }
                 if step == .finish {
-                    Button("Finish") { finish() }
+                    Button("Add Agent") { finish() }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
-                        .disabled(reply?.outcome != .passed || name.trimmingCharacters(in: .whitespaces).isEmpty || working)
+                        .disabled(reply?.outcome != .passed || working)
                 } else if step != .choose {
                     Button("Continue") { step = Step(rawValue: step.rawValue + 1)! }
                         .buttonStyle(.borderedProminent)
@@ -88,7 +91,7 @@ struct AddAgentWizard: View {
             }
             .padding(16)
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 620, height: 600)
         .task {
             for kind in AgentKind.allCases { detections[kind] = await model.coordinator.detect(kind) }
         }
@@ -97,9 +100,11 @@ struct AddAgentWizard: View {
     var canContinue: Bool {
         switch step {
         case .choose: kind != nil
-        case .find: detection?.state == .ready && executable != nil
-        case .check: probe?.outcome == .passed
-        case .model: !adapterCapabilities.contains(.localModel) || modelID != nil
+        case .discover: detection?.state == .ready && executable != nil && probe?.outcome == .passed
+        case .configure: !name.trimmingCharacters(in: .whitespaces).isEmpty
+        case .model: !capabilities.contains(.localModel) || modelID != nil
+        case .permissions: true
+        case .verify: reply?.outcome == .passed
         case .finish: false
         }
     }
@@ -108,8 +113,8 @@ struct AddAgentWizard: View {
 
     var chooseStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Which agent do you want to connect?").font(.title2.weight(.semibold))
-            Text("Each agent keeps its own tools and identity. ShadowCode connects to it the way it officially supports.")
+            Text("Which agent do you want to add?").font(.title2.weight(.semibold))
+            Text("Each agent keeps its own tools and identity. ShadowCode connects to it the way it officially supports. You can add the same kind more than once with different roles.")
                 .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                 ForEach(AgentKind.allCases) { option in
@@ -123,13 +128,19 @@ struct AddAgentWizard: View {
         kind = option
         detection = detections[option]
         executable = detection?.executable
-        name = option == .hermes ? "Hermes" : option.displayName
+        // A second agent of the same kind gets a distinct name.
+        let base = option == .hermes ? "Hermes" : option.displayName
+        let taken = Set(model.agents.map(\.name))
+        var candidate = base
+        var n = 2
+        while taken.contains(candidate) { candidate = "\(base) \(n)"; n += 1 }
+        name = candidate
         probe = nil
         reply = nil
-        step = .find
+        step = .discover
     }
 
-    @ViewBuilder var findStep: some View {
+    @ViewBuilder var discoverStep: some View {
         if let kind {
             let explanation = model.coordinator.adapterExplanation(kind)
             VStack(alignment: .leading, spacing: 16) {
@@ -145,8 +156,8 @@ struct AddAgentWizard: View {
                     BulletList(title: "What ShadowCode will do", items: explanation.whatShadowCodeDoes)
                     BulletList(title: "What \(kind.displayName) can do here", items: explanation.whatItCanDo)
                     BulletList(title: "What it can't do", items: explanation.whatItCannotDo)
-                    Label(explanation.costNote, systemImage: adapterCapabilities.contains(.usesAccount) ? "creditcard" : "leaf")
-                        .foregroundStyle(adapterCapabilities.contains(.usesAccount) ? .orange : .secondary)
+                    Label(explanation.costNote, systemImage: capabilities.contains(.usesAccount) ? "creditcard" : "leaf")
+                        .foregroundStyle(capabilities.contains(.usesAccount) ? .orange : .secondary)
                 }
                 Divider()
                 DetectionPanel(kind: kind, detection: detection, executable: $executable) {
@@ -155,36 +166,58 @@ struct AddAgentWizard: View {
                         executable = detection?.executable ?? executable
                     }
                 }
+                if detection?.state == .ready {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Check the connection").font(.headline)
+                        Text("ShadowCode starts \(kind.displayName), completes the protocol handshake and stops it again. No model is used and nothing is sent anywhere.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button {
+                            guard let executable else { return }
+                            working = true
+                            Task {
+                                probe = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                                working = false
+                            }
+                        } label: {
+                            Label(probe == nil ? "Check Connection" : "Check Again", systemImage: "bolt.horizontal.circle")
+                        }
+                        .disabled(working || executable == nil)
+                        if working { ProgressView("Starting \(kind.displayName)…").controlSize(.small) }
+                        if let probe { CheckResultView(check: probe) }
+                    }
+                }
             }
         }
     }
 
-    @ViewBuilder var checkStep: some View {
+    var configureStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Check the connection").font(.title2.weight(.semibold))
-            Text("ShadowCode starts \(kind?.displayName ?? "the agent"), completes the protocol handshake and stops it again. No model is used and nothing is sent anywhere.")
+            Text("Who is this agent?").font(.title2.weight(.semibold))
+            Text("Its name and role appear in rooms and @mentions. Instructions are given to it when it starts; you can change all of this later in its profile.")
                 .foregroundStyle(.secondary)
-            Button {
-                guard let kind, let executable else { return }
-                working = true
-                Task {
-                    probe = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
-                    working = false
+            Form {
+                TextField("Name", text: $name)
+                TextField("Role", text: $role, prompt: Text("For example, Reviewer or Test writer"))
+                TextField("Instructions", text: $instructions, prompt: Text("How it should work and sound (optional)"), axis: .vertical)
+                    .lineLimit(3...8)
+                Picker("Accent", selection: $accent) {
+                    Text("None").tag(String?.none)
+                    ForEach(AgentAccent.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(Optional($0.rawValue)) }
                 }
-            } label: {
-                Label(probe == nil ? "Check Connection" : "Check Again", systemImage: "bolt.horizontal.circle")
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(working)
-            if working { ProgressView("Starting \(kind?.displayName ?? "agent")…").controlSize(.small) }
-            if let probe { CheckResultView(check: probe) }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
+            if model.agents.contains(where: { $0.name.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame }) {
+                Label("Another agent already has this name; @mentions would be ambiguous.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange).font(.callout)
+            }
         }
     }
 
     @ViewBuilder var modelStep: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Choose a model").font(.title2.weight(.semibold))
-            if adapterCapabilities.contains(.localModel) {
+            if capabilities.contains(.localModel) {
                 Text("\(kind?.displayName ?? "The agent") thinks with a model on this Mac through ShadowCode's private gateway. Agents need at least 64K tokens of context.")
                     .foregroundStyle(.secondary)
                 if model.installedModels.isEmpty {
@@ -214,53 +247,91 @@ struct AddAgentWizard: View {
         }
     }
 
-    @ViewBuilder var finishStep: some View {
+    var permissionsStep: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Finish").font(.title2.weight(.semibold))
-            Form {
-                TextField("Name in rooms", text: $name)
-                    .accessibilityLabel("Name in rooms")
-                Section("Rooms it can work in") {
-                    if model.rooms.isEmpty { Text("No rooms yet. You can add it to a room later.").foregroundStyle(.secondary) }
-                    ForEach(model.rooms) { room in
-                        Toggle(isOn: Binding(get: { roomIDs.contains(room.id) }, set: { on in
-                            if on { roomIDs.insert(room.id) } else { roomIDs.remove(room.id) }
-                        })) {
-                            Text(room.title)
-                            Text(model.workspaces.first { $0.id == room.workspaceID }?.rootPath ?? "").font(.caption)
-                        }
+            Text("What may it do?").font(.title2.weight(.semibold))
+            Text("ShadowCode never approves anything on your behalf. Changes outside the room's project folder are always refused.")
+                .foregroundStyle(.secondary)
+            Picker("Autonomy", selection: $autonomy) {
+                ForEach(Autonomy.allCases, id: \.self) { level in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(level.label)
+                        Text(level.explanation).font(.caption).foregroundStyle(.secondary)
                     }
-                }
-                if kind == .hermes {
-                    Section("Permissions") {
-                        Toggle("Allow running commands", isOn: $allowCommands)
-                        Text("Off: Hermes reads and searches the project and asks before every file change. On: it can also run commands; Hermes asks before commands it considers dangerous, but runs others without asking.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    .tag(level)
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(minHeight: 200)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Last step: a real test reply").font(.headline)
-                Text(adapterCapabilities.contains(.usesAccount)
-                     ? "ShadowCode asks \(kind?.displayName ?? "the agent") for one short sentence. This uses your account and may count toward your plan or be billed."
-                     : "ShadowCode asks \(kind?.displayName ?? "the agent") for one short sentence using the local model. It's free and stays on this Mac.")
-                    .foregroundStyle(.secondary)
-                Button {
-                    if adapterCapabilities.contains(.usesAccount) { confirmCost = true } else { runReplyCheck() }
-                } label: { Label(reply == nil ? "Send Test Reply" : "Send Again", systemImage: "text.bubble") }
-                .disabled(working)
-                if working { ProgressView("Waiting for \(kind?.displayName ?? "the agent")… the first reply loads the model and can take a minute.").controlSize(.small) }
-                if let reply { CheckResultView(check: reply) }
-                Color.clear.frame(height: 1).id("result")
+            .pickerStyle(.radioGroup)
+            if autonomy == .supervised && kind == .hermes {
+                Toggle("Allow running commands", isOn: $allowCommands)
+                Text("Off: it reads and searches the project and asks before every file change. On: it can also run commands; Hermes asks before commands it considers dangerous but runs others without asking, inside your user account.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+
+    var verifyStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("A real test reply").font(.title2.weight(.semibold))
+            Text(capabilities.contains(.usesAccount)
+                 ? "ShadowCode asks \(kind?.displayName ?? "the agent") for one short sentence. This uses your account and may count toward your plan or be billed."
+                 : "ShadowCode asks \(kind?.displayName ?? "the agent") for one short sentence using the local model. It's free and stays on this Mac.")
+                .foregroundStyle(.secondary)
+            Button {
+                if capabilities.contains(.usesAccount) { confirmCost = true } else { runReplyCheck() }
+            } label: { Label(reply == nil ? "Send Test Reply" : "Send Again", systemImage: "text.bubble") }
+            .buttonStyle(.borderedProminent)
+            .disabled(working)
+            if working { ProgressView("Waiting for \(kind?.displayName ?? "the agent")… the first reply loads the model and can take a minute.").controlSize(.small) }
+            if let reply { CheckResultView(check: reply) }
+            Color.clear.frame(height: 1).id("result")
         }
         .confirmationDialog("Send a test message with your \(kind?.displayName ?? "") account?", isPresented: $confirmCost) {
             Button("Send Test Reply") { runReplyCheck() }
         } message: {
             Text("This message goes to the provider's cloud and may be billed or count toward your plan.")
+        }
+    }
+
+    var finishStep: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                if let kind { AgentAvatar(kind, size: 44) }
+                VStack(alignment: .leading) {
+                    Text(name).font(.title2.weight(.semibold))
+                    Text([role, kind?.displayName ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(.secondary)
+                }
+            }
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                GridRow { Text("Autonomy").foregroundStyle(.secondary); Text(autonomy.label) }
+                if kind == .hermes && autonomy == .supervised {
+                    GridRow { Text("Commands").foregroundStyle(.secondary); Text(allowCommands ? "Allowed" : "Not allowed") }
+                }
+                if let modelID, let installed = model.installedModels.first(where: { $0.id == modelID }) {
+                    GridRow { Text("Model").foregroundStyle(.secondary); Text(installed.name) }
+                }
+                if let reply { GridRow { Text("Test reply").foregroundStyle(.secondary); Text(reply.summary).lineLimit(2) } }
+            }
+            .font(.callout)
+            Form {
+                Section("Rooms it can work in") {
+                    if model.rooms.isEmpty { Text("No rooms yet. You can add it to a room later.").foregroundStyle(.secondary) }
+                    ForEach(model.rooms.filter { !$0.isArchived }) { room in
+                        Toggle(isOn: Binding(get: { roomIDs.contains(room.id) }, set: { on in
+                            if on { roomIDs.insert(room.id) } else { roomIDs.remove(room.id) }
+                        })) {
+                            Text(room.title)
+                            Text(model.workspaces.first { $0.id == room.workspaceID }?.name ?? "").font(.caption)
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .frame(minHeight: 160)
+            if let failure {
+                Label(failure.message + (failure.nextStep.map { " " + $0 } ?? ""), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).font(.callout)
+            }
         }
         .onAppear { roomIDs = roomIDs.isEmpty ? Set(model.currentRoom.map { [$0.id] } ?? []) : roomIDs }
     }
@@ -269,7 +340,6 @@ struct AddAgentWizard: View {
         guard let kind, let executable else { return }
         working = true
         Task {
-            try? await model.coordinator.setSetting("agents.allow_commands", allowCommands ? "1" : "0")
             reply = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
             working = false
         }
@@ -279,16 +349,28 @@ struct AddAgentWizard: View {
         guard let kind, let executable, let reply else { return }
         let rooms = model.rooms.filter { roomIDs.contains($0.id) }
         let id = agentID
-        model.perform {
-            _ = try await model.coordinator.connect(kind: kind, name: name, executable: executable, modelID: modelID, agentID: id, check: reply)
-            for room in rooms {
-                var updated = room
-                if !updated.agentIDs.contains(id) { updated.agentIDs.append(id) }
-                try await model.coordinator.updateRoom(updated)
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                var record = try await model.coordinator.connect(kind: kind, name: name, executable: executable, modelID: modelID, agentID: id, check: reply)
+                record.role = role
+                record.instructions = instructions
+                record.accent = accent
+                record.autonomy = autonomy
+                record.allowCommands = kind == .hermes && autonomy == .supervised ? allowCommands : nil
+                try await model.coordinator.updateAgent(record)
+                for room in rooms {
+                    guard var current = try await model.coordinator.room(room.id), !current.agentIDs.contains(id) else { continue }
+                    current.agentIDs.append(id)
+                    try await model.coordinator.updateRoom(current)
+                }
+                await model.reloadAll()
+                dismiss()
+            } catch {
+                failure = UserFacingError(error)
             }
-            await model.reloadAll()
         }
-        dismiss()
     }
 }
 
@@ -296,18 +378,19 @@ struct StepIndicator: View {
     let current: AddAgentWizard.Step
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(AddAgentWizard.Step.allCases, id: \.self) { step in
-                HStack(spacing: 4) {
+                HStack(spacing: 3) {
                     Image(systemName: step.rawValue < current.rawValue ? "checkmark.circle.fill" : step == current ? "\(step.rawValue + 1).circle.fill" : "\(step.rawValue + 1).circle")
-                    Text(step.title).font(.callout.weight(step == current ? .semibold : .regular))
+                    if step == current { Text(step.title).font(.callout.weight(.semibold)) }
                 }
                 .foregroundStyle(step.rawValue <= current.rawValue ? .primary : .secondary)
-                if step != .finish { Rectangle().fill(.quaternary).frame(width: 18, height: 1) }
+                .help(step.title)
+                if step != .finish { Rectangle().fill(.quaternary).frame(width: 14, height: 1) }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Step \(current.rawValue + 1) of 5: \(current.title)")
+        .accessibilityLabel("Step \(current.rawValue + 1) of \(AddAgentWizard.Step.allCases.count): \(current.title)")
     }
 }
 
