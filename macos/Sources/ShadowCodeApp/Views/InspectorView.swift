@@ -176,6 +176,8 @@ struct DiffView: View {
                     }
                 }
             }
+            // Short diffs would otherwise be centred in the two-way scroll view.
+            .defaultScrollAnchor(.topLeading)
             .frame(maxHeight: 220)
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
         }

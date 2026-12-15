@@ -133,13 +133,19 @@ struct MemoryEditor: View {
 
     var body: some View {
         Form {
-            TextField("Title", text: $record.title)
-            TextField("What to remember", text: $record.body, axis: .vertical).lineLimit(4...10)
+            Section(record.title.isEmpty && record.body.isEmpty ? "New Memory" : "Edit Memory") {
+                TextField("Title", text: $record.title).accessibilityLabel("Title")
+                TextField("What to remember", text: $record.body, axis: .vertical).lineLimit(4...10)
+                    .accessibilityLabel("What to remember")
+            }
             Picker("Kind", selection: $record.kind) { ForEach(MemoryKind.allCases, id: \.self) { Text($0.label).tag($0) } }
+                .accessibilityLabel("Kind")
             Picker("Confidence", selection: $record.confidence) { ForEach(Confidence.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
+                .accessibilityLabel("Confidence")
             Picker("Review", selection: $record.reviewState) { ForEach(ReviewState.allCases, id: \.self) { Text($0.label).tag($0) } }
+                .accessibilityLabel("Review")
             LabeledContent("Source", value: record.source)
-            Toggle("Expires", isOn: $expires)
+            Toggle("Expires", isOn: $expires).accessibilityLabel("Expires")
             if expires {
                 DatePicker("On", selection: Binding(get: { record.expiresAt ?? .now.addingTimeInterval(30 * 86_400) },
                                                     set: { record.expiresAt = $0 }), displayedComponents: .date)
@@ -177,8 +183,8 @@ struct ActivityView: View {
                                        description: Text("Connections, tasks, approvals and downloads are recorded here, with secrets removed."))
             } else {
                 Table(events) {
-                    TableColumn("Time") { Text($0.at.formatted(date: .abbreviated, time: .standard)).monospacedDigit() }.width(min: 150, ideal: 170)
-                    TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 70, ideal: 90)
+                    TableColumn("Time") { Text($0.at.formatted(date: .abbreviated, time: .standard)).monospacedDigit() }.width(min: 150, ideal: 180, max: 220)
+                    TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 70, ideal: 90, max: 120)
                     TableColumn("What happened") { Text($0.text).lineLimit(3).textSelection(.enabled) }
                 }
             }

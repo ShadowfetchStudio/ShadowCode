@@ -11,17 +11,18 @@ struct SidebarView: View {
         @Bindable var model = model
         List(selection: $model.selection) {
             Section("Workspace") {
-                Label("Agents", systemImage: "person.2").tag(SidebarItem?.some(.agents))
-                // .tag must be the outermost modifier: a .badge after it hides the tag and the
-                // row can't be selected (found in the UI run).
+                Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
+                // Rows are only selectable when .tag is the outermost modifier and has the
+                // non-optional selection type (a .badge after it, or an Optional tag, leaves
+                // rows unselectable; found in the UI run and reproduced in a minimal app).
                 Label("Models", systemImage: "cpu")
                     .badge(modelBadge)
-                    .tag(SidebarItem?.some(.models))
+                    .tag(SidebarItem.models)
                 Label("Tasks", systemImage: "checklist")
                     .badge(model.allTasks.filter { !$0.state.isTerminal }.count)
-                    .tag(SidebarItem?.some(.tasks))
-                Label("Memory", systemImage: "brain").tag(SidebarItem?.some(.memory))
-                Label("Activity", systemImage: "clock.arrow.circlepath").tag(SidebarItem?.some(.activity))
+                    .tag(SidebarItem.tasks)
+                Label("Memory", systemImage: "brain").tag(SidebarItem.memory)
+                Label("Activity", systemImage: "clock.arrow.circlepath").tag(SidebarItem.activity)
             }
             ForEach(model.workspaces) { workspace in
                 Section {
@@ -35,7 +36,7 @@ struct SidebarView: View {
                                 Divider()
                                 Button("Delete Room…", role: .destructive) { askToDelete(room) }
                             }
-                            .tag(SidebarItem?.some(.room(room.id)))
+                            .tag(SidebarItem.room(room.id))
                     }
                 } header: {
                     Label(workspace.name, systemImage: "folder")

@@ -14,7 +14,7 @@ public struct SettingsView: View {
             Tab("Advanced", systemImage: "wrench.and.screwdriver") { AdvancedSettings() }
         }
         .scenePadding()
-        .frame(width: 560)
+        .frame(width: 560, height: 520)
     }
 }
 

@@ -19,7 +19,8 @@ public struct RootView: View {
         }
         // The inspector belongs to rooms; other pages use the full width.
         .inspector(isPresented: Binding(get: { model.showInspector && model.currentRoom != nil },
-                                        set: { model.showInspector = $0 })) {
+                                        // Hiding it because another page is shown must not close it for rooms.
+                                        set: { if model.currentRoom != nil { model.showInspector = $0 } })) {
             InspectorView()
                 .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
         }
