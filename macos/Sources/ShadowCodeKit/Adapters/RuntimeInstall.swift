@@ -16,17 +16,24 @@ public struct RuntimeRelease: Sendable, Equatable {
     public var packaging: Packaging
     /// The program inside the archive, relative to its root.
     public var member: String
+    /// A folder of the archive to keep whole (the program loads files next to it), or nil to
+    /// keep only the program.
+    public var keepFolder: String?
     /// Where the numbers come from, in words the person can check.
     public var source: String
 
     public init(kind: AgentKind, name: String, version: String, url: URL, fileName: String, sizeBytes: Int64, sha256: String,
-                packaging: Packaging, member: String, source: String) {
+                packaging: Packaging, member: String, keepFolder: String? = nil, source: String) {
         self.kind = kind; self.name = name; self.version = version; self.url = url; self.fileName = fileName
-        self.sizeBytes = sizeBytes; self.sha256 = sha256; self.packaging = packaging; self.member = member; self.source = source
+        self.sizeBytes = sizeBytes; self.sha256 = sha256; self.packaging = packaging; self.member = member
+        self.keepFolder = keepFolder; self.source = source
     }
 
-    /// The program's file name once installed (`Runtimes/<kind>/bin/<program>`).
+    /// The program's file name.
     public var program: String { (member as NSString).lastPathComponent }
+    /// Where the program sits under `Runtimes/<kind>` once installed: `bin/<program>`, or its
+    /// place inside the kept folder.
+    public var installedProgram: String { keepFolder == nil ? "bin/\(program)" : member }
 }
 
 /// Installs an agent's official release into `<data>/Runtimes/<kind>/bin`, only after the
@@ -43,6 +50,13 @@ public enum RuntimeInstall {
             sha256: "f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca",
             packaging: .zip, member: "opencode",
             source: "OpenCode's v2.5.1 GitHub release (github.com/anomalyco/opencode); the checksum matches the release's SHA256SUMS and GitHub's digest."),
+        .pi: RuntimeRelease(
+            kind: .pi, name: "Pi", version: "1.10.0",
+            url: URL(string: "https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-darwin-arm64.tar.gz")!,
+            fileName: "pi-darwin-arm64.tar.gz", sizeBytes: 48_220_918,
+            sha256: "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
+            packaging: .tarball, member: "pi/pi", keepFolder: "pi",
+            source: "Pi's v1.10.0 GitHub release (github.com/earendil-works/pi); the checksum matches the release's SHA256SUMS and GitHub's digest."),
     ]
 
     public static func release(for kind: AgentKind) -> RuntimeRelease? { pinned[kind] }
@@ -111,10 +125,18 @@ public enum RuntimeInstall {
                   member.standardizedFileURL.path.hasPrefix(unpacked.standardizedFileURL.path + "/") else {
                 throw ShadowError.processFailed("\(release.fileName) didn't contain \(release.member) as expected. Nothing was installed.")
             }
-            let bin = staging.appendingPathComponent("bin", isDirectory: true)
-            try manager.createDirectory(at: bin, withIntermediateDirectories: true)
-            let program = bin.appendingPathComponent(release.program)
-            try manager.moveItem(at: member, to: program)
+            let program = staging.appendingPathComponent(release.installedProgram)
+            if let folder = release.keepFolder {
+                let kept = unpacked.appendingPathComponent(folder, isDirectory: true)
+                guard kept.standardizedFileURL.path.hasPrefix(unpacked.standardizedFileURL.path + "/"),
+                      (try? kept.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink != true else {
+                    throw ShadowError.processFailed("\(release.fileName) didn't unpack as expected. Nothing was installed.")
+                }
+                try manager.moveItem(at: kept, to: staging.appendingPathComponent(folder, isDirectory: true))
+            } else {
+                try manager.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try manager.moveItem(at: member, to: program)
+            }
             try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
             try? manager.removeItem(at: unpacked)
 
@@ -139,7 +161,7 @@ public enum RuntimeInstall {
                 try? manager.removeItem(at: old)
             }
             try manager.moveItem(at: staging, to: destination)
-            return destination.appendingPathComponent("bin").appendingPathComponent(release.program)
+            return destination.appendingPathComponent(release.installedProgram)
         } catch {
             try? manager.removeItem(at: staging)
             throw error

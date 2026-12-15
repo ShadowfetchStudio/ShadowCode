@@ -150,6 +150,49 @@ struct RuntimeInstallTests {
         #expect(!FileManager.default.fileExists(atPath: runtimes.appendingPathComponent("opencode").path))
     }
 
+    @Test func keepsTheWholeFolderForProgramsThatNeedTheirFiles() async throws {
+        // Like Pi's release: a tarball with one folder holding the program and its files.
+        let folder = temporaryDirectory("fake-pi-release")
+        let content = folder.appendingPathComponent("content/pi")
+        try FileManager.default.createDirectory(at: content.appendingPathComponent("assets"), withIntermediateDirectories: true)
+        try Data("asset".utf8).write(to: content.appendingPathComponent("assets/data.txt"))
+        let program = content.appendingPathComponent("pi")
+        try Data("#!/bin/sh\n[ -f \"$(dirname \"$0\")/assets/data.txt\" ] && echo 4.5.6\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        let archive = folder.appendingPathComponent("pi-darwin-arm64.tar.gz")
+        let tar = Process()
+        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+        tar.arguments = ["-czf", archive.path, "-C", folder.appendingPathComponent("content").path, "pi"]
+        try tar.run()
+        var status: Int32 = 0
+        _ = waitpid(tar.processIdentifier, &status, 0)
+        let size = try #require((try FileManager.default.attributesOfItem(atPath: archive.path)[.size] as? NSNumber)?.int64Value)
+        let release = RuntimeRelease(kind: .pi, name: "Pi", version: "4.5.6", url: URL(string: "http://127.0.0.1:9/pi.tar.gz")!,
+                                     fileName: "pi-darwin-arm64.tar.gz", sizeBytes: size, sha256: try FileHash.sha256(archive),
+                                     packaging: .tarball, member: "pi/pi", keepFolder: "pi", source: "test")
+        let runtimes = temporaryDirectory("runtimes")
+        let installed = try await RuntimeInstall.install(release, fromArchive: archive, runtimes: runtimes) { _ in }
+        #expect(installed == runtimes.appendingPathComponent("pi/pi/pi"))
+        #expect(FileManager.default.fileExists(atPath: runtimes.appendingPathComponent("pi/pi/assets/data.txt").path))
+        #expect(leftovers(runtimes).isEmpty)
+    }
+
+    /// Opt-in: SHADOWCODE_LIVE_PI_TARBALL names a downloaded copy of the pinned Pi release.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_PI_TARBALL"] != nil))
+    func installsTheRealPiRelease() async throws {
+        let tarball = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_PI_TARBALL"]))
+        let release = try #require(RuntimeInstall.release(for: .pi))
+        let runtimes = ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_DATA"].map {
+            URL(fileURLWithPath: $0).appendingPathComponent("runtime-install-\(UUID().uuidString.prefix(6))")
+        } ?? temporaryDirectory("runtimes")
+        let started = ContinuousClock.now
+        let program = try await RuntimeInstall.install(release, fromArchive: tarball, runtimes: runtimes) { _ in }
+        print("LIVE-RI pi installed=\(program.path) duration=\(ContinuousClock.now - started)")
+        let found = await PiAdapter(runtimes: runtimes).detect(home: temporaryDirectory("home"))
+        #expect(found.state == .ready && found.executable == program && found.version == "1.10.0")
+        try? FileManager.default.removeItem(at: runtimes)
+    }
+
     /// Opt-in: SHADOWCODE_LIVE_OPENCODE_ZIP names a downloaded copy of the pinned OpenCode
     /// release. Checks the real archive installs and runs (no network).
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_OPENCODE_ZIP"] != nil))

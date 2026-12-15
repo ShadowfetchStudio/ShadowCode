@@ -12,7 +12,10 @@
   the gateway, project config ignored) Supported after LiveOpenCodeTests passed twice on
   Qwen3 4B; Install from the pinned official release (`RuntimeInstall`,
   `RuntimeInstallPanel`) or "Use My Archive…". Evidence `shots/matrix-opencode/`.
-- Next: Pi, Open Interpreter, goose, nanobot in that order (downloads approved and verified
+- Done: Pi (D35): `PiAdapter` + `PiRPCSession` (RPC mode, ShadowCode's gate extension),
+  Supported after LivePiTests passed twice; Install keeps Pi's release folder. Evidence
+  `shots/matrix-pi/`. Live: `SHADOWCODE_LIVE_PI=<pi>`; `SHADOWCODE_LIVE_PI_TARBALL=<tar.gz>`.
+- Next: Open Interpreter, goose, nanobot in that order (downloads approved and verified
   in `scratch/shadowcode-build/agents/downloads/`; OpenHands needs approval), each
   Supported only after a live Qwen3 4B test (reply, approved edit, denied edit, cancel)
   and with its release pinned in `RuntimeInstall.pinned`; then resume Actions.

@@ -328,3 +328,27 @@ Live (isolated data; models named per run):
   BridgeModelTests. Then twice: ShadowCodeKitTests 180 tests in 42 suites passed (13.7 s);
   ShadowCodeAppTests 38 tests in 13 suites passed (1.2 s). Logs
   `swift-test-opencode-3.log`, `-4.log`. Secrets check: no secrets in 1510 tracked files.
+
+### Pi adapter (stage 3)
+- Manual RPC probe first (scratch, llama-server direct): reply 2.8 s; the edit stopped at
+  the gate with `shadowcode-approval:<toolCallId>`; after "Allow once" the file was fixed.
+  Outside read: `read ../outside.txt` asked; after Reject Pi got only the refusal (no
+  contents). (Asked for `/etc/hosts`, Qwen3 4B declined to try.)
+- Live, Qwen3 4B Instruct 2507 through the gateway, Pi 1.10.0 (`LivePiTests`): passed on
+  both runs (16.8 s, 15.3 s). Check 4.3 s; reply 1.7 s; no non-loopback connection; card
+  "Edit calc.py" with the diff after 2.1 s, file unchanged until approved, then fixed;
+  denied edit byte-identical; Stop cancelled in 0.021-0.023 s, then "still here"; the
+  planted `.pi/extensions/planted.js` never ran; no `pi --mode rpc` left after quit.
+  Logs `live-pi-1.log`, `live-pi-2.log`.
+- `PiTests` (7, `Tests/Fixtures/fake_pi_rpc.py`): approved edit with diff and usage;
+  rejected and withdrawn edits leave the file; unrelated dialogs cancelled; unannounced
+  call refused; Stop aborts within 5 s and the session answers again; model failure
+  reported; private profile (one provider, token not on disk, no `_API_KEY` vars, gate and
+  flags; bash only with permission); detection ignores a non-Pi `pi`.
+  `RuntimeInstallTests` +2 (kept-folder tarball; opt-in real Pi tarball installed and
+  detected as 1.10.0 in 1.5 s).
+- UI (`ui/matrix-pi.sh`), light and dark: Pi chosen through AX; Use My Archive installed
+  the real tarball and Pi connected 5 s after the press (reply 2.9 s), Hermes alongside;
+  AX audit 11 controls, 0 unnamed; no leftovers. Shots `shots/matrix-pi/`.
+- `swift test` twice: ShadowCodeKitTests 190 tests in 44 suites passed (13.7-13.9 s);
+  ShadowCodeAppTests 38 tests in 13 suites passed (1.2 s). Logs `swift-test-pi-1/2.log`.

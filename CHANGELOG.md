@@ -20,7 +20,10 @@
 - **OpenCode** connects: it works only with the local model on your Mac, asks before every
   file change (and before commands, if you allow them), can't browse the web, and never
   uses your own OpenCode settings or a project's `opencode.json`.
-- **Install** for OpenCode: ShadowCode downloads its official release only when you click,
+- **Pi** connects, with an approval step Pi doesn't have on its own: every file change,
+  command and read outside the project waits for you. It uses only the local model and
+  never loads your Pi settings or a project's `.pi` extensions.
+- **Install** for OpenCode and Pi: ShadowCode downloads its official release only when you click,
   shows the size and source first, checks the published checksum, and keeps it in its own
   folder. Already downloaded it? Use My Archive… runs the same checks.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.

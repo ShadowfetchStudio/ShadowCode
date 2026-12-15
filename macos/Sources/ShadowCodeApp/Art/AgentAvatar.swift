@@ -112,6 +112,7 @@ public enum AgentPalette {
         .openclaw: (0xFF8A73, 0xE5533F, 0xB43A28), // coral
         .grokBot: (0x8A93AE, 0x58617D, 0x3B4259),  // slate
         .opencode: (0x6E6E73, 0x3A3A3C, 0x1C1C1E), // graphite (accent only; the avatar is OpenCode's logo)
+        .pi: (0x8E8E93, 0x48484A, 0x2C2C2E), // grey (accent only; the avatar is Pi's logo)
     ]
 
     public static func color(_ kind: AgentKind) -> Color { Color(hex: colors[kind]!.bottom) }
@@ -148,7 +149,7 @@ public struct AgentGlyph: Shape {
         case .grok: compact ? 10 : 7
         case .openclaw: compact ? 11 : 8
         case .grokBot: compact ? 11 : 8
-        case .opencode: 0
+        case .opencode, .pi: 0
         }
     }
 
@@ -219,7 +220,7 @@ public struct AgentGlyph: Shape {
             path.move(to: p(50, top)); path.addLine(to: p(50, 58))
             path.move(to: p(37, 46)); path.addLine(to: p(50, 59)); path.addLine(to: p(63, 46))
             path.move(to: p(22, 58)); path.addLine(to: p(22, 76)); path.addLine(to: p(78, 76)); path.addLine(to: p(78, 58))
-        case .opencode:
+        case .opencode, .pi:
             break  // Shown with its official logo (DirectoryArt), never a drawn glyph.
         }
         return path

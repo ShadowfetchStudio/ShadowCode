@@ -92,7 +92,7 @@ public enum AgentDirectory {
         DirectoryEntry(id: "pi", name: "Pi", group: .openSource, rank: 5, stars: 127_263, publisher: "Earendil",
                        summary: "A minimal, extensible coding agent you can drive from other apps.",
                        repository: URL(string: "https://github.com/earendil-works/pi"), homepage: URL(string: "https://pi.dev"),
-                       licence: "MIT", route: "Pi's RPC mode (JSON lines over stdio)", support: .comingSoon,
+                       licence: "MIT", route: "Pi's RPC mode (JSON lines over stdio)", support: .supported(.pi),
                        commands: ["pi"], installFolders: [".pi/bin"]),
         DirectoryEntry(id: "openhands", name: "OpenHands", group: .openSource, rank: 6, stars: 95_602, publisher: "OpenHands",
                        summary: "An open platform for software agents that write code, run commands and browse.",

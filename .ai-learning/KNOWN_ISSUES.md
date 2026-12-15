@@ -153,3 +153,9 @@
     credentials to use. Newer releases need a new pin in `RuntimeInstall.pinned`.
 40. The Add Agent wizard's "Allow running commands" toggle is still Hermes-only; OpenCode
     follows Settings › Permissions (commands ask when allowed, denied otherwise).
+41. Pi's approvals depend on ShadowCode's gate extension running at Pi's `tool_call` hook
+    (verified on 1.10.0, live). A Pi the person installed themselves is used whatever its
+    version; if a future Pi changed the hook or the RPC dialog records, the gate's
+    `ctx.ui.select` could stop arriving. Pi's own docs say only an OS sandbox is a real
+    boundary, so the gate is approval UX rather than a sandbox (same as the other agents).
+    The in-app download of Pi's release hasn't run live (as in 38).

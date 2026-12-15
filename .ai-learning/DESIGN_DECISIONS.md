@@ -534,3 +534,38 @@ that all open source options use their own logo and icons in the app." Spec:
   card, file unchanged until approval), denied edit (byte-identical), Stop (cancelled in
   under 0.03 s, then still answers), no survivors after quit.
 - **Avatar.** OpenCode's own logo (brand kit square), the same one the directory shows.
+
+## D35. Pi over its RPC mode, with ShadowCode's own approval gate (M3 stage 3)
+- **Route.** `pi --mode rpc` (JSONL records on stdio, LF framing; Pi 1.10.0 docs `rpc.md`,
+  `rpc-commands.md`, `json.md`, `rpc-extension-ui.md`). `PiRPCSession` waits for
+  `get_state`, sends `prompt`, streams `message_update` text and thinking, shows
+  `tool_execution_start/end`, ends the turn at `agent_settled` (`aborted` → cancelled),
+  sums assistant `usage`, and stops with `abort`. Pi isn't ACP, so this is a second
+  session type beside `ACPSession`.
+- **Approvals Pi doesn't have.** Pi's security page says it doesn't ask before tool calls.
+  ShadowCode loads only its own extension (`--no-extensions -e shadowcode-gate.js`,
+  written into the profile): at Pi's `tool_call` hook every edit, write and command, and
+  every read, grep, find or ls outside the project, waits on
+  `ctx.ui.select("shadowcode-approval:<toolCallId>", ["Allow once", "Reject"])`. In RPC mode
+  that becomes an `extension_ui_request`. ShadowCode builds the card from the same call's
+  `tool_execution_start` arguments (sent before the hook), with a diff from
+  `RawInputPreview`. Only the exact answer "Allow once" runs the call; anything else,
+  including a withdrawn or cancelled dialog, blocks it. A request for a call ShadowCode
+  never saw is refused, and any other extension dialog is answered `cancelled`.
+- **Private and local.** `--agent-dir <profile>/agent` holds Pi's settings, logins, models
+  and sessions (`~/.pi/agent` is never read). `models.json` has one provider, `shadowcode`
+  (openai-completions at the gateway; `apiKey: "$SHADOWCODE_GATEWAY_KEY"` read from the
+  environment). Pi runs with a minimal environment, so it has no cloud keys, and
+  `PI_OFFLINE=1`. `--no-approve` plus `defaultProjectTrust: never` mean a project's `.pi`
+  settings, extensions, MCP and skills never load (the live test plants one that would
+  write a marker). Also `--no-mcp`, `--no-skills`, `--no-prompt-templates`, `--no-themes`
+  and `--no-session`. Tools: read, grep, find, ls, edit and write, plus bash only when
+  commands are allowed, and then it still asks.
+- **Detection.** `pi` is a common name, so a program counts only if Pi's own `package.json`
+  (`@earendil-works/pi-coding-agent`) sits beside it or in the package it links into.
+- **Install.** Pi's release is a folder (the program loads its assets, native prebuilds and
+  WASM from beside itself), so `RuntimeRelease.keepFolder` keeps `pi/` whole under
+  `Runtimes/pi`. Pinned: v1.10.0 `pi-darwin-arm64.tar.gz`, 48,220,918 bytes, SHA-256
+  f62b267c…1f8f.
+- **Supported** after `LivePiTests` passed twice on Qwen3 4B; the outside-the-project read
+  gate was also checked live (asked, refused, no contents returned).

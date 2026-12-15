@@ -17,10 +17,11 @@ The Mac app bundles the following third-party material. Each license text ships 
 | goose desktop icon (`ui/desktop/src/images/icon.svg`) | goose in the agent directory | Apache-2.0 | Copyright 2024 Block, Inc. | `Goose-LICENSE.txt` |
 | nanobot mark (`images/nanobot_mark.svg`) | nanobot in the agent directory | MIT | Copyright (c) 2025-present Xubin Ren and the nanobot contributors | `Nanobot-LICENSE.txt` |
 
-Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly),
-ShadowCode downloads OpenCode's own release asset from github.com/anomalyco/opencode, checks
-its pinned SHA-256, and keeps it in ShadowCode's data folder (`Runtimes/opencode`), unmodified,
-under OpenCode's licence.
+Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly)
+or Pi (MIT, Earendil), ShadowCode downloads that project's own release asset from GitHub
+(github.com/anomalyco/opencode, github.com/earendil-works/pi), checks its pinned SHA-256,
+and keeps it in ShadowCode's data folder (`Runtimes/<agent>`), unmodified, under the
+project's licence.
 
 The Hermes and OpenClaw marks are used unmodified and only to identify those agents. Their
 use does not imply endorsement by Nous Research or the OpenClaw Foundation. Provenance and

@@ -135,6 +135,7 @@ Rows 77-83: new 6, improve 1.
 | 83 | Links in agent messages limited to web, mail and ShadowCode's own viewable files | new | `LinkPolicy`, `MarkdownView` | done | GrokBotTests `linksInAgentText…` |
 | 84 | OpenCode: `opencode acp` with a private profile (own config and XDG folders, project config ignored), only the local gateway (provider policy), edits ask, commands ask only when allowed, web off | new | `OpenCodeAdapter` | done | OpenCodeProfileTests (3); LiveOpenCodeTests on Qwen3 4B passed twice (reply, approved and denied edits, Stop, no survivors, loopback only) |
 | 85 | Install an agent from its pinned official release (size and SHA-256 checked, own folder, old install kept on failure), or from the person's own copy of the archive | new | `RuntimeInstall`, `RuntimeInstallPanel` | done (OpenCode) | RuntimeInstallTests (6 + 1 opt-in with the real OpenCode zip); `matrix-opencode/connect-*` |
+| 86 | Pi: RPC mode with ShadowCode's approval gate extension (edits, writes, commands, outside reads), private agent folder, only the local gateway, project `.pi` never loaded | new | `PiAdapter`, `PiRPCSession` | done | PiTests (7, fake RPC Pi); LivePiTests on Qwen3 4B passed twice; gate refusal of an outside read checked live; `matrix-pi/connect-*` |
 
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"

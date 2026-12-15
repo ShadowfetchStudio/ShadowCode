@@ -135,9 +135,9 @@ copy in atomically. Signing uses your Apple Development identity
 the first open of a copy built elsewhere: open it once, then go to **System Settings ›
 Privacy & Security** and choose **Open Anyway** next to ShadowCode. A short setup then
 lists agents: your subscriptions (Grok, Grok Bot) first, then open-source agents ranked by
-GitHub stars, each with its own logo and an honest status (Hermes, OpenClaw, OpenCode, Grok
-and Grok Bot connect today; the others say Coming soon or why they aren't supported). If
-OpenCode isn't installed, Install downloads its official release after you click, checks
+GitHub stars, each with its own logo and an honest status (Hermes, OpenClaw, OpenCode, Pi,
+Grok and Grok Bot connect today; the others say Coming soon or why they aren't supported). If
+OpenCode or Pi isn't installed, Install downloads its official release after you click, checks
 its published checksum and keeps it in ShadowCode's own folder. It finds the ones
 already on your Mac without running them, offers one recommended local model if an agent
 needs it (size and license shown before anything downloads), marks each agent Connected
