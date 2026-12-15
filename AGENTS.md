@@ -29,9 +29,13 @@ no secrets in git, no push/publish/deploy/delete outside `scratch/` without the 
 - Never read or write `~/.hermes`, `~/.t3/userdata`, or the owner's "Hermes Agents" folders.
 - Model files in `/Volumes/NVME1TB/AI-Workspace/models/` are read-only: reference them,
   never move, rewrite or copy them into a test HOME.
-- Other machines (popos, omarchy, imac, windows): read-only.
-- No remote, push, tag or release. Commit locally in focused commits ending with the
-  co-author line the session gives you.
+- Other machines (popos, omarchy, imac, windows): ShadowCode was erased from them on
+  2026-12-15; every recovered commit is bundled in `output/backups/shadowcode-recovered/`.
+  Don't reinstall or copy anything there.
+- The remote is github.com/ShadowfetchStudio/ShadowCode (public). Agents commit locally in
+  focused commits ending with the session's co-author line; only the coordinating session
+  pushes, after verifying a milestone. No tags or releases without the owner.
+- Test values must not look like real tokens (`node scripts/check-secrets.mjs` runs in CI).
 - Verify before claiming: never report a test as passed unless you ran it; no placeholder
   UI or fake functionality.
 - Official Hermes/OpenClaw art: unmodified, licenses kept (`macos/THIRD_PARTY_NOTICES.md`).

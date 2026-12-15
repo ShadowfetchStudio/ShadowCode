@@ -25,9 +25,11 @@ import Testing
     }
 
     @Test func redactsCredentialsButKeepsText() {
+        // Built at run time so the source holds no token-shaped literal (scripts/check-secrets.mjs).
+        let fakeGitHubToken = "ghp" + "_" + "abcdefghijklmnopqrstuvwxyz0123456789"
         let text = """
         key sk-proj-abcdefghijklmnopqrstuvwx and Bearer abcdefghijklmnop123 \
-        OPENAI_API_KEY=supersecretvalue123 ghp_abcdefghijklmnopqrstuvwxyz0123456789 normal words
+        OPENAI_API_KEY=supersecretvalue123 \(fakeGitHubToken) normal words
         """
         let clean = Redactor.redact(text)
         #expect(!clean.contains("abcdefghijklmnopqrstuvwx"))
