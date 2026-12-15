@@ -1,0 +1,65 @@
+{
+ "hasMore": false,
+ "items": [
+  {
+   "createdBy": "agent",
+   "creationSource": "mcp",
+   "itemId": "turn-item:message:mcp%3A1bec6d71-b74a-4966-abd9-1b824a076480",
+   "messageId": "mcp:1bec6d71-b74a-4966-abd9-1b824a076480",
+   "position": 0,
+   "runId": "run:thread:mcp%3A1bec6d71-b74a-4966-abd9-1b824a076480:ordinal:1",
+   "sourceThreadId": "mcp:1bec6d71-b74a-4966-abd9-1b824a076480",
+   "status": "completed",
+   "text": "Hello from the isolated test",
+   "textTruncated": false,
+   "title": null,
+   "type": "user_message",
+   "updatedAt": "2026-12-15T17:33:43.769Z",
+   "visibility": "local"
+  }
+ ],
+ "nextPosition": 0,
+ "recentRuns": [
+  {
+   "completedAt": "2026-12-15T17:33:46.476Z",
+   "model": "default",
+   "ordinal": 1,
+   "providerInstanceId": "fakeacp",
+   "requestedAt": "2026-12-15T17:33:43.769Z",
+   "runId": "run:thread:mcp%3A1bec6d71-b74a-4966-abd9-1b824a076480:ordinal:1",
+   "startedAt": null,
+   "status": "failed"
+  }
+ ],
+ "thread": {
+  "activeRunId": null,
+  "archived": false,
+  "branch": "main",
+  "createdAt": "2026-12-15T17:33:43.760Z",
+  "createdBy": "agent",
+  "creationSource": "mcp",
+  "interactionMode": "default",
+  "itemCount": 3,
+  "latestRunId": "run:thread:mcp%3A1bec6d71-b74a-4966-abd9-1b824a076480:ordinal:1",
+  "link": "https://app.t3.codes/threads/4e141ef0-4a4e-45fc-914c-70287847a64c/mcp%3A1bec6d71-b74a-4966-abd9-1b824a076480",
+  "linkedPullRequest": null,
+  "model": "default",
+  "parentThreadId": null,
+  "pendingRequestCount": 0,
+  "projectId": "2f3543c6-1416-4d14-8901-41edd0972c87",
+  "providerInstanceId": "fakeacp",
+  "relationshipToParent": null,
+  "runCount": 1,
+  "runtimeMode": "full-access",
+  "settled": false,
+  "settledAt": null,
+  "snoozed": false,
+  "snoozedUntil": null,
+  "status": "failed",
+  "threadId": "mcp:1bec6d71-b74a-4966-abd9-1b824a076480",
+  "title": "Echo test",
+  "titleRegeneration": null,
+  "updatedAt": "2026-12-15T17:33:46.476Z",
+  "worktreePath": null
+ }
+}

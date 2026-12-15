@@ -1,0 +1,1187 @@
+{
+ "_meta": {
+  "io.modelcontextprotocol/serverInfo": {
+   "name": "T3 Code",
+   "version": "0.1.16"
+  }
+ },
+ "cacheScope": "private",
+ "resultType": "complete",
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Get orchestration capabilities"
+   },
+   "description": "List providers, models, options, and runtime modes for `delegate_task`. Short list. `search` finds others. Any catalog model works.",
+   "inputSchema": {
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "search": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "orchestrator_capabilities"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Stop a workflow"
+   },
+   "description": "Stop a running Claude workflow in a thread. `subagentId`: coordinator from `t3_thread_read` 'activity'. Stops only the workflow, not the thread.",
+   "name": "t3_workflow_stop"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Schedule a task"
+   },
+   "description": "Create scheduled work that runs with no turn active, from `prompt` and object `schedule`. `scheduledTaskId` updates only given fields; `enabled=false` pauses. Report next run time or `webhookUrl`; only creation returns it, with T3 Connect a",
+   "name": "schedule_task"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "List scheduled tasks"
+   },
+   "description": "List scheduled tasks. Omit `projectId` for this thread's project. Pass a `scheduledTaskId` to `schedule_task` or `delete_scheduled_task`. In a scheduled run, do not call this to find your task. Do the prompt.",
+   "name": "list_scheduled_tasks"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Delete a scheduled task"
+   },
+   "description": "Delete one scheduled task by `scheduledTaskId`. It stops at once. To pause instead, use `schedule_task` with `enabled=false`.",
+   "name": "delete_scheduled_task"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "List T3 threads"
+   },
+   "description": "List threads newest first, in one project or with `allProjects`. Page with `cursor`.",
+   "inputSchema": {
+    "properties": {
+     "allProjects": {
+      "type": "boolean"
+     },
+     "cursor": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "includeSubagents": {
+      "type": "boolean"
+     },
+     "limit": {
+      "minimum": 1,
+      "type": "integer"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "settled": {
+      "type": "boolean"
+     },
+     "snoozed": {
+      "type": "boolean"
+     },
+     "statuses": {
+      "items": {
+       "enum": [
+        "idle",
+        "preparing",
+        "queued",
+        "starting",
+        "running",
+        "waiting",
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled",
+        "rolled_back"
+       ],
+       "type": "string"
+      },
+      "maxItems": 10,
+      "type": "array"
+     },
+     "titleContains": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "t3_thread_list"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Read a T3 thread"
+   },
+   "description": "Read any thread by id. View `messages` (default) or `activity` (all items). Newest first; older: `beforePosition=earlierPosition`; from the start: `afterPosition=-1`, then `nextPosition`. Cut-off text: `itemId`, `textOffset=nextTextOffset`.",
+   "inputSchema": {
+    "properties": {
+     "afterPosition": {
+      "minimum": -1,
+      "type": "integer"
+     },
+     "beforePosition": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "itemId": {
+      "type": "string"
+     },
+     "limit": {
+      "description": "Max 100.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "maxCharsPerItem": {
+      "description": "Max 20000.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "runLimit": {
+      "description": "Max 50.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "textOffset": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "view": {
+      "enum": [
+       "messages",
+       "activity"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "type": "object"
+   },
+   "name": "t3_thread_read"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Update T3 thread metadata"
+   },
+   "description": "Rename a thread (`action:'rename'` with `title`) or regenerate its title. Omit `threadId` for this thread. Workspace and branch cannot change here.",
+   "name": "t3_thread_update"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Send to a T3 thread"
+   },
+   "description": "Message a thread whose modes are within yours; if `readOnly`, message its parent. `mode:'auto'` starts an idle thread, steers a running turn, or queues. `queue`: new turn. `steer`: read between tool calls. `restart`: interrupt, restart. A s",
+   "name": "t3_thread_send"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Wait for a T3 thread"
+   },
+   "description": "Wait for a thread's run. No `runId`: latest. Idle: at once. On timeout, with `next` end your turn; without, call again.",
+   "inputSchema": {
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "runId": {
+      "type": "string"
+     },
+     "threadId": {
+      "type": "string"
+     },
+     "timeoutMs": {
+      "description": "Default 30000, max 45000.",
+      "type": "number"
+     },
+     "untilDelegatedWorkSettled": {
+      "description": "Also wait for its delegated and background tasks and their completions to settle. `resultRun` then names the run with its final answer.",
+      "type": "boolean"
+     },
+     "untilOutput": {
+      "description": "Also wait for the `output` the run was asked for, which a later turn may submit.",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "threadId"
+    ],
+    "type": "object"
+   },
+   "name": "t3_thread_wait"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Interrupt a T3 thread"
+   },
+   "description": "Interrupt a top-level thread's running turn. No `runId`: newest running turn. No effect when idle. For a delegate, use `task_cancel`.",
+   "name": "t3_thread_interrupt"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Force stop a T3 thread"
+   },
+   "description": "Force stop a thread's specified run after it ignores Stop. Can kill the thread's agent process. Use only when the user asks to force stop. For a delegate, use `task_cancel`.",
+   "name": "t3_thread_force_stop"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "List linked environments"
+   },
+   "description": "List linked environments (the user's other machines) and whether each answers now. Pass one's `environmentId` to a tool to act there; `delegate_task` takes `target.environmentId`. Expired: link it again with `t3_environment_link`.",
+   "name": "t3_environment_links"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Link another environment"
+   },
+   "description": "Ask the user to link another machine, in a card. For a machine the user names that is not linked. Pass `hint` from their words, `environmentId` when one names it (already linked: returns `linked`), `url` only when the user gave an address. ",
+   "name": "t3_environment_link"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Forget a linked environment"
+   },
+   "description": "Forget a linked environment. Its session on that machine ends too when the machine answers.",
+   "name": "t3_environment_unlink"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Ask to move this thread to a linked environment"
+   },
+   "description": "Move THIS thread with its code and edits. Call this even if the destination is unlinked or unknown: the move card handles linking. Stop at a safe point when the user is leaving. `environmentId` suggests a machine. Call this instead of askin",
+   "name": "t3_thread_handoff"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Run one scheduled task now. Needs a full-access or default caller. Returns its thread, or null if not started. Success means started, not finished.",
+   "name": "run_scheduled_task_now"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Search active threads by title, branch, PR, project, then message text. Skips subagent threads. `projectId`: one project, else yours, else all outside a thread. Not exhaustive.",
+   "inputSchema": {
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "limit": {
+      "maximum": 50,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "query": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "name": "t3_thread_search"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Read a thread's provider, model, and modes, or set its provider, model, and options with `modelSelection`. Omit `threadId` for this thread. Permission modes stay. Values from `orchestrator_capabilities`.",
+   "name": "t3_thread_configure"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Move context between threads. Omit `threadId` for this thread. fork: copy it from `sourcePoint` (default latest stable run) into a new thread with the same setup; no turn runs yet. merge_back: merge it from `sourcePoint` into a related `tar",
+   "name": "t3_thread_transfer"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Organize a thread"
+   },
+   "description": "Pin, snooze, settle, archive, or mark a thread unread. Omit `threadId` for this thread. `snooze` needs `snoozedUntil`. Settling this thread applies at turn end. A failed turn or queued message leaves it active.",
+   "name": "t3_thread_organize"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Pending user questions in a thread. Omit `threadId` for this thread. list: their ids; approvals are not listed. read: one by `requestId`. respond: answer one with `answers`; this cannot approve a permission request.",
+   "name": "t3_pending_request"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Manage a thread's queued messages. Omit `threadId` for this thread. list: send order, paged by `cursor` and `limit`. read: up to 16,000 chars of one. edit: replace its `text`; attachments stay. cancel. reorder: before `beforeRunId` (null: e",
+   "name": "t3_queue"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Workflow runs"
+   },
+   "description": "Durable workflow runs on this server. start: `workflow`, `input`, `idempotencyKey` (same key, same run). list: runs, newest first, by `status`, `tag` and `subject` (the web address or thread id a run is about); page with `limit` and `before",
+   "name": "t3_workflow"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Get an upload URL. POST the file's exact bytes to `uploadUrl` (else this server's `relativeUrl`), then send via `t3_thread_send_attachments` with the returned `attachmentId`.",
+   "name": "t3_attachment_prepare_upload"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Discard a pending upload (not a sent attachment).",
+   "name": "t3_attachment_discard"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Send uploaded attachments as a new message to a thread. No retry key. Target modes cannot exceed yours. Success does not mean the provider read them or finished.",
+   "name": "t3_thread_send_attachments"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Create a top-level thread in its workspace before starting. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `c",
+   "inputSchema": {
+    "properties": {
+     "attachments": {
+      "items": {
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "mimeType": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "sizeBytes": {
+         "anyOf": [
+          {
+           "maximum": 10485760,
+           "minimum": 0,
+           "type": "integer"
+          },
+          {
+           "maximum": 52428800,
+           "minimum": 1,
+           "type": "integer"
+          }
+         ]
+        },
+        "source": {
+         "properties": {
+          "_tag": {
+           "enum": [
+            "pasted-text"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "_tag"
+         ],
+         "type": "object"
+        },
+        "type": {
+         "enum": [
+          "image",
+          "file"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "type",
+        "id",
+        "name",
+        "mimeType",
+        "sizeBytes"
+       ],
+       "type": "object"
+      },
+      "maxItems": 8,
+      "type": "array"
+     },
+     "clientRequestId": {
+      "type": "string"
+     },
+     "delegatedFrom": {
+      "properties": {
+       "environmentId": {
+        "type": "string"
+       },
+       "threadId": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "environmentId",
+       "threadId",
+       "title"
+      ],
+      "type": "object"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "generateTitle": {
+      "type": "boolean"
+     },
+     "interactionMode": {
+      "enum": [
+       "default",
+       "plan"
+      ],
+      "type": "string"
+     },
+     "message": {
+      "description": "First prompt. Omit it and `attachments` for idle.",
+      "maxLength": 120000,
+      "type": "string"
+     },
+     "modelSelection": {
+      "properties": {
+       "instanceId": {
+        "type": "string"
+       },
+       "model": {
+        "type": "string"
+       },
+       "options": {
+        "type": "object"
+       }
+      },
+      "required": [
+       "instanceId",
+       "model"
+      ],
+      "type": "object"
+     },
+     "notifyOnCompletion": {
+      "description": "Wake you once when its first run ends, only to act on its result. Best effort.",
+      "type": "boolean"
+     },
+     "outputSchema": {
+      "description": "As in `t3_thread_send`. Needs `message`.",
+      "type": "object"
+     },
+     "projectId": {
+      "type": "string"
+     },
+     "runtimeMode": {
+      "enum": [
+       "approval-required",
+       "auto-accept-edits",
+       "auto",
+       "full-access"
+      ],
+      "type": "string"
+     },
+     "scratch": {
+      "description": "No project: a new Scratch folder. Not with `projectId` or `workspaceStrategy`.",
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     },
+     "workflowRun": {
+      "properties": {
+       "environmentId": {
+        "type": "string"
+       },
+       "runId": {
+        "type": "string"
+       },
+       "step": {
+        "type": "string"
+       },
+       "workflow": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "environmentId",
+       "runId",
+       "workflow",
+       "step"
+      ],
+      "type": "object"
+     },
+     "workspaceStrategy": {
+      "description": "'worktree': new checkout from `baseRef`. Honor a requested base. Otherwise, independent work uses the default branch as `remote/branch` (e.g. `origin/main`) with `startFromOrigin: true`; with no remote, use the local default branch. Required unpublished commits and dependent or stacked work use their local base with `startFromOrigin: false`. 'existing_worktree': bind `worktreePath`, a project worktree. 'root': project checkout, the default, not your worktree. Uncommitted edits are not copied.",
+      "properties": {
+       "baseRef": {
+        "type": "string"
+       },
+       "branch": {
+        "type": "string"
+       },
+       "repositories": {
+        "description": "Tracked Git folders to give a worktree. Default: all, or none above 8.",
+        "items": {
+         "properties": {
+          "path": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "path"
+         ],
+         "type": "object"
+        },
+        "maxItems": 128,
+        "type": "array"
+       },
+       "startFromOrigin": {
+        "type": "boolean"
+       },
+       "type": {
+        "enum": [
+         "root",
+         "existing_worktree",
+         "worktree"
+        ],
+        "type": "string"
+       },
+       "worktreePath": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "type": "object"
+   },
+   "name": "t3_thread_launch"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "List projects. Pages can shift.",
+   "inputSchema": {
+    "properties": {
+     "cursor": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "limit": {
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "name": "t3_project_list"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Read one project: workspace and saved scripts.",
+   "inputSchema": {
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     },
+     "projectId": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "projectId"
+    ],
+    "type": "object"
+   },
+   "name": "t3_project_read"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Register a project folder. `createWorkspaceRootIfMissing` creates it; a registered folder is rejected. No `workspaceRoot`: makes a git repo from `title` with README, icon, first commit (`commitError` on failure; project still exists). Clone",
+   "name": "t3_project_create"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Update one project's settings. Omitted fields are unchanged.",
+   "name": "t3_project_update"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Delete one project. Nonempty needs `force: true`. Folder on disk stays.",
+   "name": "t3_project_delete"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Clone a repository (`destinationPath` new or empty). Register after with `t3_project_create`, with the same `environmentId`.",
+   "name": "t3_project_clone"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Read this server's identity, preferences and current machine load. To pick the least loaded machine, read each linked environment and compare `machine`. Providers and models: `orchestrator_capabilities`.",
+   "inputSchema": {
+    "properties": {
+     "environmentId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "t3_environment_read"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Update environment-wide preferences. Live full-access or default caller thread only. Omitted fields are unchanged; `customInstructions: ''` clears it.",
+   "name": "t3_environment_preferences_update"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "List the MCP servers this environment gives agents, or with `projectId` that project's own entries. A secret shows as `{ stored }`.",
+   "name": "t3_mcp_servers_read"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Add, replace or remove (`server: null`) an MCP server this environment gives agents. Live full-access or default caller only. `command` (+ `args`, `env`) or `url` (+ `headers`, `oauth` for a client the user registered with a server that nee",
+   "name": "t3_mcp_server_update"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "Read T3 Code's own themes and the guide to restyle it: color roles and CSS selectors. Call before `t3_theme_set`.",
+   "name": "t3_theme_read"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false
+   },
+   "description": "Restyle T3 Code itself, only when the user asks. With `theme`, publish it as `themeId` (same id updates it) and switch this server's web app and this machine's desktop app to it, not remote desktop apps. Without `theme`, switch to a built-i",
+   "name": "t3_theme_set"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": true
+   },
+   "description": "List branch refs and checkout paths for a thread's workspace. Omit `threadId` for this thread. Detached worktrees with no branch are left out.",
+   "inputSchema": {
+    "properties": {
+     "cursor": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "environmentId": {
+      "type": "string"
+     },
+     "includeMatchingRemoteRefs": {
+      "type": "boolean"
+     },
+     "limit": {
+      "maximum": 200,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "query": {
+      "type": "string"
+     },
+     "refKind": {
+      "enum": [
+       "all",
+       "local",
+       "remote"
+      ],
+      "type": "string"
+     },
+     "threadId": {
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "name": "t3_worktree_list"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Link pull request to thread"
+   },
+   "description": "Link a PR to this thread. T3 shows its status. For several PRs, use `link_pull_requests`.",
+   "name": "link_pull_request"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Link pull requests to thread"
+   },
+   "description": "Link several PRs to a thread. Use it instead of one `link_pull_request` per PR. URLs that are not PRs come back in `invalidUrls`.",
+   "name": "link_pull_requests"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Unlink pull request from thread"
+   },
+   "description": "Remove a PR link from this thread. Succeeds with `wasLinked=false` when it was not linked.",
+   "name": "unlink_pull_request"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Unlink pull requests by state"
+   },
+   "description": "Unlink a thread's PRs whose last known state is in `states`. Use it instead of one `unlink_pull_request` per PR. PRs with no known state stay linked.",
+   "name": "unlink_pull_requests"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List thread pull requests"
+   },
+   "description": "List a thread's PRs, with last known state and stack order (bottom to top). Not an end-of-work check.",
+   "name": "list_thread_pull_requests"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Watch pull request"
+   },
+   "description": "Watch an open PR for this thread, linking it if needed. T3 wakes you on failed checks, passed required checks, new comments or reviews, conflicts, and once on merge or close unless you did it via CLI. Handle old comments first; only new one",
+   "name": "watch_pull_request"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Stop watching pull request"
+   },
+   "description": "Stop watching a PR for this thread. It stays linked.",
+   "name": "unwatch_pull_request"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Write pull request guides"
+   },
+   "description": "Write review guides for up to 20 PRs (the tour in the PR Guide tab). Returns once runs start. Each run takes minutes in a temporary checkout. A run for the same head is joined. Read with `read_pull_request_guide`. Fails while guides are off",
+   "name": "write_pull_request_guides"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Read pull request guide"
+   },
+   "description": "Read a PR's stored review guide and run state. `guide` is null when none exists. Never starts a run.",
+   "name": "read_pull_request_guide"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Read pull request"
+   },
+   "description": "Read a PR's state and check counts. `include` adds detail.",
+   "name": "pull_request_read"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "List pull requests"
+   },
+   "description": "List PRs in this thread's repository, recently updated first.",
+   "name": "pull_request_list"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Create pull request"
+   },
+   "description": "Push this thread's branch, or `head` when you work in another worktree, then open its PR and link it, or return its open PR.",
+   "name": "pull_request_create"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Update pull request"
+   },
+   "description": "Edit a PR's title, body, labels, or reviewers, close or reopen it, or set ready (false: back to draft).",
+   "name": "pull_request_update"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Respond on pull request"
+   },
+   "description": "Reply to, resolve, or reopen a review thread. Without reviewThreadId, comment on the PR.",
+   "name": "pull_request_respond"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Review pull request"
+   },
+   "description": "Submit a review: approve, request changes, or comment, with optional line comments. Approving needs expectedHeadSha (headSha in pull_request_read). Refuses if the head moved from it.",
+   "name": "pull_request_review"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Merge pull request"
+   },
+   "description": "Merge a PR. Refuses if the head moved from expectedHeadSha (headSha in pull_request_read).",
+   "name": "pull_request_merge"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Read CI logs"
+   },
+   "description": "Read the tail of a PR's failing check logs, or one named check's.",
+   "name": "ci_logs"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Re-run CI"
+   },
+   "description": "Re-run a PR's failing checks, or one named check.",
+   "name": "ci_rerun"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "List issues"
+   },
+   "description": "List issues in a project's tracker, newest updated first. Pass the returned nextCursors as cursors for the next page.",
+   "name": "list_issues"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Read issue"
+   },
+   "description": "Read an issue: body, state, labels, assignees, recent comments and linked pull requests. Pass its url, or its key.",
+   "name": "read_issue"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Create issue"
+   },
+   "description": "File an issue in a project's tracker.",
+   "name": "create_issue"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Comment on issue"
+   },
+   "description": "Post a comment on an issue. On a Jira Service Management issue it is an internal note the customer never sees unless audience is public. Never resend a refused internal note as public.",
+   "name": "comment_on_issue"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Set issue state"
+   },
+   "description": "Move an issue to one of its states. read_issue lists them under states.",
+   "name": "set_issue_state"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Link issue to thread"
+   },
+   "description": "Link an issue to a thread so T3 Code shows it beside the thread. Link every issue you work on or file.",
+   "name": "link_issue"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Unlink issue from thread"
+   },
+   "description": "Remove an issue link from a thread. The issue itself is not changed.",
+   "name": "unlink_issue"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List thread issues"
+   },
+   "description": "List the issues linked to a thread.",
+   "name": "list_thread_issues"
+  }
+ ],
+ "ttlMs": 0
+}

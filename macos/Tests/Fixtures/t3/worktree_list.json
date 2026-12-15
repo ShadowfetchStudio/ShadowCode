@@ -1,0 +1,16 @@
+{
+ "hasPrimaryRemote": false,
+ "isAtRepositoryRoot": true,
+ "isRepo": true,
+ "nextCursor": null,
+ "refs": [
+  {
+   "current": true,
+   "isDefault": false,
+   "isRemote": false,
+   "name": "main",
+   "worktreePath": "/private/tmp/t3-fixture/projects/gamma"
+  }
+ ],
+ "totalCount": 1
+}

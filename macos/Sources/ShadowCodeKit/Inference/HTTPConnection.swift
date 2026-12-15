@@ -6,6 +6,8 @@ struct HTTPRequest: Sendable {
     var path: String
     var headers: [String: String]
     var body: Data
+    /// The raw query string, without the "?" (the OAuth loopback callback reads it).
+    var query: String = ""
 }
 
 /// One HTTP/1.1 request and response per connection (`Connection: close`). Deliberately
@@ -130,8 +132,10 @@ final class HTTPConnection: @unchecked Sendable {
         guard length <= bodyLimit else { throw GatewayError.tooLarge }
         var body = Data(buffer[headerEnd.upperBound...])
         while body.count < length { body.append(try await receive(max: min(1 << 20, length - body.count))) }
-        let path = String(requestLine[1]).split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
-        return HTTPRequest(method: String(requestLine[0]), path: path, headers: headers, body: Data(body.prefix(length)))
+        let target = String(requestLine[1]).split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let path = target.first.map(String.init) ?? "/"
+        let query = target.count > 1 ? String(target[1]) : ""
+        return HTTPRequest(method: String(requestLine[0]), path: path, headers: headers, body: Data(body.prefix(length)), query: query)
     }
 
     private func write(_ data: Data) async throws {

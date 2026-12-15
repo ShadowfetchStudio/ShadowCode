@@ -27,8 +27,10 @@ public enum CoordinatorEvent: Sendable, Equatable {
 /// gateway and the adapters. The UI calls it and listens to `events()`.
 public actor Coordinator {
     public nonisolated let paths: AppPaths
-    public let store: Store
+    public nonisolated let store: Store
     public let gateway: InferenceGateway
+    /// T3 Code through its official MCP endpoint (read-only in this stage).
+    public nonisolated let bridge: ShadowBridge
     private let provider: LlamaServerProvider
     private let secrets: SecretStore
     private let downloader = ModelDownloader()
@@ -57,6 +59,7 @@ public actor Coordinator {
         store = try Store(url: paths.database)
         provider = LlamaServerProvider(binary: llamaServer, logDirectory: paths.logs)
         gateway = InferenceGateway(provider: provider, store: store, secrets: secrets, modelsDirectory: paths.models)
+        bridge = ShadowBridge(store: store, secrets: secrets)
         self.adapters = adapters ?? Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, AdapterRegistry.adapter(for: $0, runtimes: paths.runtimes)) })
     }
 
@@ -98,6 +101,7 @@ public actor Coordinator {
             await OpenClawGuardBroker.shared.decide(agentID: agentID, body: body)
         }
         emit(.recovered(report))
+        await bridge.start()
         return report
     }
 
@@ -108,6 +112,7 @@ public actor Coordinator {
     /// it is never re-sent), unsent work as paused, so the next launch shows exactly what
     /// happened.
     public func shutdown() async {
+        await bridge.stop()
         for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
             switch task.state {
             case .queued where task.dispatchedAt == nil:

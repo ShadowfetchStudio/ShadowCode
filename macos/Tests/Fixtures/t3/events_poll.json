@@ -1,0 +1,55 @@
+{
+ "_meta": {
+  "io.modelcontextprotocol/serverInfo": {
+   "name": "T3 Code",
+   "version": "0.1.16"
+  }
+ },
+ "cursor": "mxoz93v2.3",
+ "events": [
+  {
+   "data": {
+    "actor": {
+     "id": "fakeacp",
+     "type": "agent"
+    },
+    "id": "thread.run_settled:run:thread:mcp%3A08389e2c-8950-4638-8fac-fd9ab33371be:ordinal:1",
+    "isSubagentChild": false,
+    "occurredAt": "2026-12-15T17:34:09.524Z",
+    "outcome": "completed",
+    "parentThreadId": null,
+    "projectId": "2f3543c6-1416-4d14-8901-41edd0972c87",
+    "runId": "run:thread:mcp%3A08389e2c-8950-4638-8fac-fd9ab33371be:ordinal:1",
+    "threadId": "mcp:08389e2c-8950-4638-8fac-fd9ab33371be",
+    "type": "thread.run_settled"
+   },
+   "eventId": "evt_kg4FKbmIc-VG19CwqSdU9W",
+   "name": "thread.run_settled",
+   "timestamp": "2026-12-15T17:34:09.524Z"
+  },
+  {
+   "data": {
+    "actor": {
+     "id": "fakeacp",
+     "type": "agent"
+    },
+    "id": "thread.run_settled:run:thread:mcp%3A328740d9-11bc-4dba-97b9-5a8321634df3:ordinal:1",
+    "isSubagentChild": false,
+    "occurredAt": "2026-12-15T17:34:27.747Z",
+    "outcome": "completed",
+    "parentThreadId": null,
+    "projectId": "47c687d9-8d0d-43f7-8235-95540e3b65fc",
+    "runId": "run:thread:mcp%3A328740d9-11bc-4dba-97b9-5a8321634df3:ordinal:1",
+    "threadId": "mcp:328740d9-11bc-4dba-97b9-5a8321634df3",
+    "type": "thread.run_settled"
+   },
+   "eventId": "evt_crRW0wq1xa_uiJEc7_x_UU",
+   "name": "thread.run_settled",
+   "timestamp": "2026-12-15T17:34:27.747Z"
+  }
+ ],
+ "hasMore": false,
+ "nextPollMs": 30000,
+ "resultType": "complete",
+ "truncated": false
+}

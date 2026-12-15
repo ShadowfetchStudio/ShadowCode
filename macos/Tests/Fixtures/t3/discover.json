@@ -1,0 +1,26 @@
+{
+ "_meta": {
+  "io.modelcontextprotocol/serverInfo": {
+   "name": "T3 Code",
+   "version": "0.1.16"
+  }
+ },
+ "cacheScope": "private",
+ "capabilities": {
+  "completions": {},
+  "events": {},
+  "extensions": {
+   "io.modelcontextprotocol/events": {}
+  },
+  "logging": {},
+  "tools": {
+   "listChanged": true
+  }
+ },
+ "resultType": "complete",
+ "supportedVersions": [
+  "2025-06-18",
+  "2026-07-28"
+ ],
+ "ttlMs": 0
+}

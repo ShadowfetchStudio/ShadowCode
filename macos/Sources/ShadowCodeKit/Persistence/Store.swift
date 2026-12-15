@@ -4,7 +4,7 @@ import Foundation
 /// so statements never race, and every state change that has a side effect is stored
 /// (in a transaction) before the side effect happens.
 public actor Store {
-    private let db: SQLiteConnection
+    let db: SQLiteConnection
     public nonisolated let url: URL
 
     /// Additive migrations. Never edit a shipped step; append a new one.
@@ -135,6 +135,20 @@ public actor Store {
             change TEXT NOT NULL, PRIMARY KEY (memory_id, version));
         INSERT INTO memory_versions(memory_id, version, title, body, kind, review_state, saved_at, change)
             SELECT id, 1, title, body, kind, review_state, updated_at, 'Saved before version history' FROM memory_records;
+        """,
+        // 7: ShadowBridge read model (T3 Code projects, threads by their T3 IDs, milestones)
+        """
+        CREATE TABLE bridge_projects (
+            id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace_root TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0,
+            last_seen_at REAL NOT NULL);
+        CREATE TABLE bridge_threads (
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL, phase TEXT NOT NULL,
+            first_seen_at REAL NOT NULL, last_seen_at REAL NOT NULL, updated_at REAL);
+        CREATE INDEX bridge_threads_project ON bridge_threads(project_id);
+        CREATE TABLE bridge_events (
+            milestone_id TEXT PRIMARY KEY, event_id TEXT NOT NULL, type TEXT NOT NULL, project_id TEXT, thread_id TEXT,
+            occurred_at REAL NOT NULL, received_at REAL NOT NULL, data TEXT NOT NULL);
+        CREATE INDEX bridge_events_thread ON bridge_events(thread_id, occurred_at);
         """,
     ]
 

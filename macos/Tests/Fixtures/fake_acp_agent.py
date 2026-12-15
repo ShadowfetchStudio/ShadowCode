@@ -13,6 +13,7 @@ Prompts containing a keyword select a behaviour:
                  second message after a tool call
   otherwise      reply "Echo: <prompt>" in three chunks
 With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
+With --strict it prints no non-JSON noise line (used as a provider in an isolated T3 Code server).
 """
 import json, os, sys, threading, time
 
@@ -108,7 +109,9 @@ def run_prompt(rid, sid, full_text):
         update(sid, {"sessionUpdate": "usage_update", "used": 120, "size": 65536})
     send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": stop, "usage": {"inputTokens": 100, "outputTokens": 20, "totalTokens": 120}}})
 
-print("this line is not JSON and must be ignored", flush=True)
+# With --strict (T3 Code's ACP client rejects non-JSON lines) the noise line is left out.
+if "--strict" not in sys.argv:
+    print("this line is not JSON and must be ignored", flush=True)
 for raw in sys.stdin:
     try:
         msg = json.loads(raw)

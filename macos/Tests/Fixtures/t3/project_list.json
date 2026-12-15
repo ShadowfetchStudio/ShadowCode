@@ -1,0 +1,59 @@
+{
+ "nextCursor": null,
+ "projects": [
+  {
+   "archivedAt": null,
+   "autoPull": false,
+   "createdAt": "2026-12-15T17:33:35.247Z",
+   "defaultModelSelection": null,
+   "defaultThreadEnvMode": null,
+   "deletedAt": null,
+   "faviconPath": null,
+   "id": "2f3543c6-1416-4d14-8901-41edd0972c87",
+   "pinnedAt": null,
+   "projectIcon": null,
+   "repositoryIdentity": null,
+   "scripts": [],
+   "title": "Test alpha",
+   "trackedFolders": [],
+   "updatedAt": "2026-12-15T17:33:35.247Z",
+   "workspaceRoot": "/private/tmp/t3-fixture/projects/alpha"
+  },
+  {
+   "archivedAt": null,
+   "autoPull": false,
+   "createdAt": "2026-12-15T17:33:35.503Z",
+   "defaultModelSelection": null,
+   "defaultThreadEnvMode": null,
+   "deletedAt": null,
+   "faviconPath": null,
+   "id": "47c687d9-8d0d-43f7-8235-95540e3b65fc",
+   "pinnedAt": null,
+   "projectIcon": null,
+   "repositoryIdentity": null,
+   "scripts": [],
+   "title": "Test beta",
+   "trackedFolders": [],
+   "updatedAt": "2026-12-15T17:33:35.503Z",
+   "workspaceRoot": "/private/tmp/t3-fixture/projects/beta"
+  },
+  {
+   "archivedAt": null,
+   "autoPull": false,
+   "createdAt": "2026-12-15T17:33:35.723Z",
+   "defaultModelSelection": null,
+   "defaultThreadEnvMode": null,
+   "deletedAt": null,
+   "faviconPath": null,
+   "id": "a38df260-3517-4c68-85dc-27c6f7c26e3b",
+   "pinnedAt": null,
+   "projectIcon": null,
+   "repositoryIdentity": null,
+   "scripts": [],
+   "title": "Test gamma",
+   "trackedFolders": [],
+   "updatedAt": "2026-12-15T17:33:35.723Z",
+   "workspaceRoot": "/private/tmp/t3-fixture/projects/gamma"
+  }
+ ]
+}

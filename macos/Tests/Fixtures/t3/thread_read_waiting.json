@@ -1,0 +1,65 @@
+{
+ "hasMore": false,
+ "items": [
+  {
+   "createdBy": "agent",
+   "creationSource": "mcp",
+   "itemId": "turn-item:message:mcp%3Alaunch%3Aba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a",
+   "messageId": "mcp:launch:ba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a",
+   "position": 0,
+   "runId": "run:thread:mcp%3Alaunch%3Aba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a:ordinal:1",
+   "sourceThreadId": "mcp:launch:ba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a",
+   "status": "completed",
+   "text": "Please EDIT notes.md",
+   "textTruncated": false,
+   "title": null,
+   "type": "user_message",
+   "updatedAt": "2026-12-15T17:36:20.267Z",
+   "visibility": "local"
+  }
+ ],
+ "nextPosition": 0,
+ "recentRuns": [
+  {
+   "completedAt": null,
+   "model": "default",
+   "ordinal": 1,
+   "providerInstanceId": "fakeacp",
+   "requestedAt": "2026-12-15T17:36:20.267Z",
+   "runId": "run:thread:mcp%3Alaunch%3Aba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a:ordinal:1",
+   "startedAt": "2026-12-15T17:36:22.172Z",
+   "status": "running"
+  }
+ ],
+ "thread": {
+  "activeRunId": "run:thread:mcp%3Alaunch%3Aba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a:ordinal:1",
+  "archived": false,
+  "branch": "main",
+  "createdAt": "2026-12-15T17:36:20.267Z",
+  "createdBy": "agent",
+  "creationSource": "mcp",
+  "interactionMode": "default",
+  "itemCount": 4,
+  "latestRunId": "run:thread:mcp%3Alaunch%3Aba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a:ordinal:1",
+  "link": "https://app.t3.codes/threads/4e141ef0-4a4e-45fc-914c-70287847a64c/mcp%3Alaunch%3Aba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a",
+  "linkedPullRequest": null,
+  "model": "default",
+  "parentThreadId": null,
+  "pendingRequestCount": 1,
+  "projectId": "a38df260-3517-4c68-85dc-27c6f7c26e3b",
+  "providerInstanceId": "fakeacp",
+  "relationshipToParent": null,
+  "runCount": 1,
+  "runtimeMode": "approval-required",
+  "settled": false,
+  "settledAt": null,
+  "snoozed": false,
+  "snoozedUntil": null,
+  "status": "running",
+  "threadId": "mcp:launch:ba9957f595c4baa6686a047f1f0c7cf23c4623ab983ef8268065654fc60cb67a",
+  "title": "Needs approval",
+  "titleRegeneration": null,
+  "updatedAt": "2026-12-15T17:36:22.311Z",
+  "worktreePath": null
+ }
+}
