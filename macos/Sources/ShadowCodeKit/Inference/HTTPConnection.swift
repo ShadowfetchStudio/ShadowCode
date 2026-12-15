@@ -46,6 +46,39 @@ final class HTTPConnection: @unchecked Sendable {
         connection.cancel()
     }
 
+    /// Ends the response gracefully: sends FIN, waits (briefly) for the client to read the
+    /// reply and close its side, then releases the connection. Cancelling straight after the
+    /// last send could reset the socket before the client read the reply (seen as
+    /// ECONNRESET / NSURLErrorNetworkConnectionLost in the gateway tests).
+    func finish(timeout: Duration = .seconds(2)) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
+                            completion: .contentProcessed { _ in continuation.resume() })
+        }
+        let connection = connection
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                // Drain until the peer closes (complete) or errors.
+                while !Task.isCancelled {
+                    let done = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, complete, error in
+                            continuation.resume(returning: complete || error != nil || (data?.isEmpty ?? true))
+                        }
+                    }
+                    if done { return }
+                }
+            }
+            group.addTask {
+                // A client that never closes: cancel, which also ends the pending receive.
+                try? await Task.sleep(for: timeout)
+                if !Task.isCancelled { connection.cancel() }
+            }
+            await group.next()
+            group.cancelAll()
+        }
+        close()
+    }
+
     private func receive(max: Int) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             connection.receive(minimumIncompleteLength: 1, maximumLength: max) { data, _, complete, error in

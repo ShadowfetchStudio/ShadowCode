@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import ShadowCodeKit
 
@@ -200,5 +201,37 @@ import Testing
         let provider = LlamaServerProvider(binary: Fixtures.fakeLlama, logDirectory: folder, memoryBudget: 1 << 30)
         let model = InstalledModel(id: ModelCatalog.qwen3_4b.id, name: "Qwen", fileName: "q.gguf", sizeBytes: 1, sha256: "", license: "", sourceURL: "", contextLength: 65_536)
         await #expect(throws: ShadowError.self) { try await provider.ensureRunning(model: model, file: folder.appendingPathComponent("q.gguf")) }
+    }
+}
+
+@Suite struct GatewayCloseTests {
+    /// A client that keeps the socket open after the reply must not hold the gateway's
+    /// connection task forever: it is released after the close timeout.
+    @Test func aClientThatNeverClosesIsReleased() async throws {
+        let listener = try NWListener(using: .tcp, on: .any)
+        let queue = DispatchQueue(label: "close-test")
+        let served = AsyncStream<Void>.makeStream()
+        listener.newConnectionHandler = { connection in
+            let http = HTTPConnection(connection: connection, queue: queue)
+            Task {
+                await http.send(status: 200, contentType: "text/plain", body: Data("ok".utf8))
+                await http.finish(timeout: .milliseconds(300))
+                served.continuation.yield()
+            }
+        }
+        let ready = AsyncStream<UInt16>.makeStream()
+        listener.stateUpdateHandler = { if case .ready = $0 { ready.continuation.yield(listener.port?.rawValue ?? 0) } }
+        listener.start(queue: queue)
+        var portIterator = ready.stream.makeAsyncIterator()
+        let port = try #require(await portIterator.next())
+        // Raw socket that reads nothing and never closes.
+        let client = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        client.start(queue: queue)
+        let started = ContinuousClock.now
+        var iterator = served.stream.makeAsyncIterator()
+        _ = await iterator.next()
+        #expect(ContinuousClock.now - started < .seconds(3))
+        client.cancel()
+        listener.cancel()
     }
 }

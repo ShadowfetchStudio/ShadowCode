@@ -179,7 +179,7 @@ public actor InferenceGateway {
         let http = HTTPConnection(connection: connection, queue: queue)
         running[id] = Task { [weak self] in
             await self?.serve(http)
-            http.close()
+            await http.finish()
             await self?.finished(id)
         }
         http.onDisconnect = { [weak self] in Task { await self?.disconnected(id) } }
