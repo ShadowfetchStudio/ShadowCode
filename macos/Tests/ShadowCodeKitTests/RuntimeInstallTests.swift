@@ -177,6 +177,18 @@ struct RuntimeInstallTests {
         #expect(leftovers(runtimes).isEmpty)
     }
 
+    /// Opt-in: SHADOWCODE_LIVE_GOOSE_TARBALL names a downloaded copy of the pinned goose release.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_GOOSE_TARBALL"] != nil))
+    func installsTheRealGooseRelease() async throws {
+        let tarball = URL(fileURLWithPath: try #require(ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_GOOSE_TARBALL"]))
+        let release = try #require(RuntimeInstall.release(for: .goose))
+        let runtimes = temporaryDirectory("runtimes")
+        let program = try await RuntimeInstall.install(release, fromArchive: tarball, runtimes: runtimes) { _ in }
+        print("LIVE-RI goose installed=\(program.path)")
+        let found = await GooseAdapter(runtimes: runtimes).detect(home: temporaryDirectory("home"))
+        #expect(found.state == .ready && found.executable == program)
+    }
+
     /// Opt-in: SHADOWCODE_LIVE_PI_TARBALL names a downloaded copy of the pinned Pi release.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_PI_TARBALL"] != nil))
     func installsTheRealPiRelease() async throws {

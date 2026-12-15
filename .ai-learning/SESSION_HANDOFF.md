@@ -15,7 +15,12 @@
 - Done: Pi (D35): `PiAdapter` + `PiRPCSession` (RPC mode, ShadowCode's gate extension),
   Supported after LivePiTests passed twice; Install keeps Pi's release folder. Evidence
   `shots/matrix-pi/`. Live: `SHADOWCODE_LIVE_PI=<pi>`; `SHADOWCODE_LIVE_PI_TARBALL=<tar.gz>`.
-- Next: Open Interpreter, goose, nanobot in that order (downloads approved and verified
+- Done: goose (D36): `GooseAdapter` (`goose-acp`, Manual Approval mode, private
+  `GOOSE_PATH_ROOT`, no Keychain, HTTPS closed) Supported after LiveGooseTests passed four
+  times. Live: `SHADOWCODE_LIVE_GOOSE=<goose-acp>`; `SHADOWCODE_LIVE_GOOSE_TARBALL=<tar.gz>`.
+- Open Interpreter: Not supported (D36: its ACP asks name no file, diff or command); the
+  app-server route waits for the coordinator.
+- Next: nanobot (downloads approved and verified
   in `scratch/shadowcode-build/agents/downloads/`; OpenHands needs approval), each
   Supported only after a live Qwen3 4B test (reply, approved edit, denied edit, cancel)
   and with its release pinned in `RuntimeInstall.pinned`; then resume Actions.

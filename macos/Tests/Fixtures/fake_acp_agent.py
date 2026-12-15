@@ -14,6 +14,9 @@ Prompts containing a keyword select a behaviour:
   GROKEDIT <name> like Grok Build 1.0.112: a SearchReplace permission request with only
                  rawInput (no diff content); replaces "Hello" with "Changed" if allowed; if
                  denied, ends the turn as "cancelled" with usage in _meta (as Grok does)
+  GOOSEEDIT <name> like goose 1.63.0 in approve mode: a permission request whose tool kind is
+                 "other" and whose rawInput is path + before/after (no diff content); then
+                 GOOSESHELL's request: kind "other", rawInput {command}; both rejected or not, ends
   otherwise      reply "Echo: <prompt>" in three chunks
 With FAKE_ACP_RECORD=<file>, the session/new params are written there (MCP server tests).
 With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
@@ -84,6 +87,23 @@ def run_prompt(rid, sid, full_text):
         else:
             chunk(sid, "I'll replace it.")
             send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "cancelled", "_meta": {"inputTokens": 50, "outputTokens": 5, "cancellationCategory": "PermissionRejected"}}})
+        return
+    if "GOOSEEDIT" in text:
+        name = text.split("GOOSEEDIT", 1)[1].strip().split()[0]
+        for call_id, raw in (("e1", {"path": os.path.join(cwd, name), "before": "Hello", "after": "Changed"}),
+                             ("s1", {"command": "ls -la"})):
+            next_id[0] += 1
+            pid_ = next_id[0]
+            send({"jsonrpc": "2.0", "id": pid_, "method": "session/request_permission", "params": {
+                "sessionId": sid,
+                "options": [{"optionId": "allow_once", "name": "Allow Once", "kind": "allow_once"},
+                            {"optionId": "reject_once", "name": "Reject Once", "kind": "reject_once"}],
+                "toolCall": {"toolCallId": call_id, "title": "developer__" + ("edit" if call_id == "e1" else "shell"),
+                             "kind": "other", "rawInput": raw}}})
+            with answer_ready:
+                while pid_ not in answers and not cancelled.is_set():
+                    answer_ready.wait(0.1)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
     if "EDIT" in text or "OUTSIDE" in text:
         if "OUTSIDE" in text:

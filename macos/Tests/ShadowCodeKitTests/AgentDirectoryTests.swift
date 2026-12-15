@@ -23,9 +23,10 @@ import Testing
     /// when the result file comes back), which needs the owner's routine.
     @Test func onlyAgentsWithAVerifiedRouteAreSupported() {
         let supported = AgentDirectory.entries.filter { $0.support.kind != nil }.map(\.id)
-        #expect(supported == ["grok", "grokbot", "openclaw", "hermes", "opencode", "pi"])
-        #expect(AgentDirectory.entry("goose")?.support == .comingSoon)
+        #expect(supported == ["grok", "grokbot", "openclaw", "hermes", "opencode", "pi", "goose"])
+        #expect(AgentDirectory.entry("nanobot")?.support == .comingSoon)
         if case .notSupported(let reason) = AgentDirectory.entry("autogpt")?.support { #expect(reason.contains("Docker")) } else { Issue.record("AutoGPT") }
+        if case .notSupported(let reason) = AgentDirectory.entry("openinterpreter")?.support { #expect(reason.contains("which file")) } else { Issue.record("Open Interpreter") }
         #expect(AgentDirectory.entry(for: .hermes)?.id == "hermes")
         #expect(AgentDirectory.entry("openclaw")?.starsLabel == "396k")
     }

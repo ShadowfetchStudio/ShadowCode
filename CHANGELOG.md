@@ -23,7 +23,10 @@
 - **Pi** connects, with an approval step Pi doesn't have on its own: every file change,
   command and read outside the project waits for you. It uses only the local model and
   never loads your Pi settings or a project's `.pi` extensions.
-- **Install** for OpenCode and Pi: ShadowCode downloads its official release only when you click,
+- **goose** connects in Manual Approval mode: it asks before every tool, and each file change
+  shows its diff. It uses only the local model, keeps its settings apart from any goose you
+  use, never touches your Keychain and makes no internet requests.
+- **Install** for OpenCode, Pi and goose: ShadowCode downloads its official release only when you click,
   shows the size and source first, checks the published checksum, and keeps it in its own
   folder. Already downloaded it? Use My Archive… runs the same checks.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.

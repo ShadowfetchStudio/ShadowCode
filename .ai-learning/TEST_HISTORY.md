@@ -352,3 +352,24 @@ Live (isolated data; models named per run):
   AX audit 11 controls, 0 unnamed; no leftovers. Shots `shots/matrix-pi/`.
 - `swift test` twice: ShadowCodeKitTests 190 tests in 44 suites passed (13.7-13.9 s);
   ShadowCodeAppTests 38 tests in 13 suites passed (1.2 s). Logs `swift-test-pi-1/2.log`.
+
+### goose adapter and Open Interpreter decision (stage 3)
+- Open Interpreter rust-v0.0.71 source read (no live run): ACP permission requests carry
+  only title and reason, so Not supported (D36). AgentDirectoryTests checks the reason.
+- Live, Qwen3 4B Instruct 2507 through the gateway, goose 1.63.0 `goose-acp`
+  (`LiveGooseTests`), four passes (17.9 s, 13.0 s, 14.2 s, 14.5 s). Check 4.3-4.7 s; reply
+  0.81-0.89 s; no established non-loopback connection; card "edit · calc.py" with the diff
+  after 1.37-1.42 s (options allow/reject once/always); approved edit applied; denied edit
+  byte-identical; Stop cancelled in 0.021-0.026 s, then "still here"; nothing in
+  `~/.config/goose`; no survivors. Runs 1-2 found goose's models.dev catalog (7 MB) in its
+  data folder: goose fetches it at every start-up. After closing HTTPS (D36), runs 3-4
+  showed `models_dev_catalog_fetched=false`. Logs `live-goose-1..4.log`.
+- `GooseTests` (4): environment (approve mode, private root, no keyring, gateway as OpenAI
+  host and path, only one `_API_KEY`, HTTPS closed with loopback excepted); goose
+  `before`/`after` and `content` inputs become diffs; detection finds `goose-acp`.
+  `CoordinatorTests` goose-style asks (kind "other": edit gets its diff, shell is a
+  command, file unchanged after Reject). `RuntimeInstallTests` opt-in real goose tarball:
+  installed and detected in 0.68 s.
+- `swift test` twice: ShadowCodeKitTests 196 tests in 46 suites passed (60.1 s cold, then
+  14.2 s); ShadowCodeAppTests 38 tests in 13 suites passed (1.3 s). Logs
+  `swift-test-goose-1/2.log`.

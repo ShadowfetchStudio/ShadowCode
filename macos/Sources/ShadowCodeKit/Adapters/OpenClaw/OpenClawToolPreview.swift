@@ -150,8 +150,9 @@ public enum RawInputPreview {
             return ([FileDiff(path: absolute, oldText: original, newText: content, insideWorkspace: inside)], [])
         }
         let edits: [(String, String)] = (raw["edits"].array ?? [raw]).compactMap { edit in
-            guard let old = edit["old_string"].string ?? edit["oldText"].string ?? edit["old_str"].string else { return nil }
-            return (old, edit["new_string"].string ?? edit["newText"].string ?? edit["new_str"].string ?? "")
+            // goose's developer edit uses `before`/`after`.
+            guard let old = edit["old_string"].string ?? edit["oldText"].string ?? edit["old_str"].string ?? edit["before"].string else { return nil }
+            return (old, edit["new_string"].string ?? edit["newText"].string ?? edit["new_str"].string ?? edit["after"].string ?? "")
         }
         guard !edits.isEmpty else { return ([], []) }
         if let original {

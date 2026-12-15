@@ -176,19 +176,28 @@ public actor ACPSession: AgentSession {
             }
         }
         if let command = toolCall["rawInput"]["command"].string { details.insert("$ " + command, at: 0) }
-        if diffs.isEmpty, ["edit", "delete", "move"].contains(toolCall["kind"].string ?? "") {
+        // Agents that send kind "other" for everything (goose) still get a diff when the
+        // input is a file edit or write.
+        let unspecified = (toolCall["kind"].string ?? "other") == "other"
+        if diffs.isEmpty, ["edit", "delete", "move"].contains(toolCall["kind"].string ?? "") || unspecified {
             let preview = RawInputPreview.diffs(toolCall["rawInput"], workspace: workspace)
             diffs = preview.diffs
             details += preview.notes
         }
         if let url = toolCall["rawInput"]["url"].string, toolCall["kind"].string == "fetch" { details.insert(url, at: 0) }
         if let query = toolCall["rawInput"]["query"].string { details.insert("Search: \(query)", at: 0) }
-        let kind: ApprovalKind = switch toolCall["kind"].string {
+        var kind: ApprovalKind = switch toolCall["kind"].string {
         case "edit", "delete", "move": .edit
         case "execute": .execute
         case "read", "search": .read
         case "fetch": .fetch
         default: .other
+        }
+        if kind == .other, unspecified {
+            if !diffs.isEmpty { kind = .edit } else if toolCall["rawInput"]["command"].string != nil { kind = .execute }
+        }
+        if let path = toolCall["rawInput"]["path"].string, unspecified, !workspace.contains(path) {
+            details.insert("Outside the project folder: \(path)", at: 0)
         }
         let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
         let ask = PermissionAsk(requestID: key, kind: kind, title: String((toolCall["title"].string ?? "Use a tool").prefix(200)),

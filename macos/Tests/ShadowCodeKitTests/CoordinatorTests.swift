@@ -81,6 +81,29 @@ import Testing
         await session.close()
     }
 
+    @Test func gooseStyleAsksWithKindOtherStillShowTheDiffAndTheCommand() async throws {
+        let folder = temporaryDirectory()
+        try "Hello world\n".write(to: folder.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8)
+        let session = try await open(folder)
+        var asks: [PermissionAsk] = []
+        for try await event in await session.prompt("GOOSEEDIT note.txt") {
+            if case .permission(let request) = event {
+                asks.append(request)
+                await session.answer(permission: request.requestID, optionID: "reject_once")
+            }
+        }
+        #expect(asks.count == 2)
+        let edit = try #require(asks.first)
+        #expect(edit.kind == .edit, "an unspecified kind with a diff is an edit")
+        #expect(edit.diffs.first?.oldText == "Hello world\n" && edit.diffs.first?.newText == "Changed world\n")
+        #expect(edit.diffs.first?.insideWorkspace == true)
+        let shell = try #require(asks.last)
+        #expect(shell.kind == .execute, "an unspecified kind with a command is a command")
+        #expect(shell.diffs.isEmpty)
+        #expect(try String(contentsOf: folder.appendingPathComponent("note.txt"), encoding: .utf8) == "Hello world\n")
+        await session.close()
+    }
+
     @Test func rawInputPreviewCoversWritesReplaceAllAndMismatches() throws {
         let folder = temporaryDirectory()
         let guardRoot = PathGuard(root: folder)

@@ -102,12 +102,15 @@ public enum AgentDirectory {
         DirectoryEntry(id: "openinterpreter", name: "Open Interpreter", group: .openSource, rank: 7, stars: 69_077, publisher: "Open Interpreter",
                        summary: "Lets a model run code on your computer to get things done, with local models.",
                        repository: URL(string: "https://github.com/openinterpreter/openinterpreter"), homepage: URL(string: "https://www.openinterpreter.com"),
-                       licence: "Apache-2.0", route: "`interpreter acp` (Agent Client Protocol)", support: .comingSoon,
+                       licence: "Apache-2.0", route: "`interpreter acp` (Agent Client Protocol, experimental)",
+                       // Checked at rust-v0.0.71 (codex-rs/acp-server/src/lib.rs): its permission requests
+                       // carry only a title and reason, never the file, diff or command text.
+                       support: .notSupported("Its ACP mode asks before changing files without saying which file or what would change, so ShadowCode couldn't show you what you'd approve."),
                        commands: ["interpreter"], installFolders: [".openinterpreter/bin"]),
         DirectoryEntry(id: "goose", name: "goose", group: .openSource, rank: 8, stars: 57_713, publisher: "Agentic AI Foundation",
                        summary: "An extensible agent that can load local models itself.",
                        repository: URL(string: "https://github.com/aaif-goose/goose"), homepage: URL(string: "https://goose-docs.ai"),
-                       licence: "Apache-2.0", route: "`goose acp` (Agent Client Protocol)", support: .comingSoon,
+                       licence: "Apache-2.0", route: "`goose acp` (Agent Client Protocol)", support: .supported(.goose),
                        commands: ["goose"], installFolders: []),
         DirectoryEntry(id: "nanobot", name: "nanobot", group: .openSource, rank: 9, stars: 50_778, publisher: "HKUDS",
                        summary: "A lightweight personal agent that works with OpenAI-compatible local models.",

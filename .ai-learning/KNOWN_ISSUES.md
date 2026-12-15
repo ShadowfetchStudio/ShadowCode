@@ -159,3 +159,9 @@
     `ctx.ui.select` could stop arriving. Pi's own docs say only an OS sandbox is a real
     boundary, so the gate is approval UX rather than a sandbox (same as the other agents).
     The in-app download of Pi's release hasn't run live (as in 38).
+42. goose's "Always allow" is stored in its private profile (`GOOSE_PATH_ROOT`), so it
+    applies to that ShadowCode agent only, but later asks for the same tool then stop
+    reaching ShadowCode. A goose the person installed themselves is used whatever its
+    version: a future goose could change its ask fields (the card would then show no diff)
+    or add HTTPS calls that ignore the proxy setting. The in-app download of goose's release
+    hasn't run live (as in 38).

@@ -11,6 +11,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
     case grokBot = "grokbot"
     case opencode
     case pi
+    case goose
     public var id: String { rawValue }
 
     public var displayName: String {
@@ -23,6 +24,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .grokBot: "Grok Bot"
         case .opencode: "OpenCode"
         case .pi: "Pi"
+        case .goose: "goose"
         }
     }
 
@@ -36,6 +38,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .grokBot: "xAI (your Grok app)"
         case .opencode: "Anomaly (open source, MIT)"
         case .pi: "Earendil (open source, MIT)"
+        case .goose: "Agentic AI Foundation (open source, Apache-2.0)"
         }
     }
 
@@ -49,6 +52,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         case .grokBot: "Your Grok app. ShadowCode starts a routine you create in it, and its result comes back to a folder on this Mac."
         case .opencode: "An open-source coding agent. In ShadowCode it thinks with the local model on this Mac."
         case .pi: "A minimal, extensible coding agent. In ShadowCode it thinks with the local model on this Mac."
+        case .goose: "An open-source agent for code and everyday tasks. In ShadowCode it thinks with the local model on this Mac."
         }
     }
 }

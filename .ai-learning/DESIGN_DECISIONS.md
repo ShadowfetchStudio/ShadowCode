@@ -569,3 +569,36 @@ that all open source options use their own logo and icons in the app." Spec:
   f62b267c…1f8f.
 - **Supported** after `LivePiTests` passed twice on Qwen3 4B; the outside-the-project read
   gate was also checked live (asked, refused, no contents returned).
+
+## D36. goose over its ACP server, in Manual Approval mode; Open Interpreter not supported (M3 stage 3)
+- **Route.** `goose-acp --with-builtin developer`, goose's dedicated ACP server (v1.63.0
+  `crates/goose/src/acp/server.rs`, `tool_calls/conversion.rs`; docs
+  `environment-variables.md`, `providers.md`, `goose-permissions.md`). It runs on
+  `ACPSession` like Hermes, OpenClaw, Grok and OpenCode.
+- **Approvals.** goose defaults to Autonomous (no asks), so ShadowCode sets
+  `GOOSE_MODE=approve`: every tool call asks. goose's asks carry the tool kind "other" and
+  only `rawInput` (write: `path` + `content`; edit: `path` + `before`/`after`; shell:
+  `command`). `ACPSession` now builds the diff from `rawInput` even when the kind is
+  unspecified, calls the ask an edit if it has a diff and a command if it has `command`, and
+  adds "Outside the project folder: <path>" when it points outside. `RawInputPreview`
+  understands `before`/`after`.
+- **Private and local.** `GOOSE_PATH_ROOT=<profile>/goose` (config, data and state; never
+  `~/.config/goose`), `GOOSE_DISABLE_KEYRING=1` (never the Keychain), the OpenAI provider
+  pointed at the gateway (`OPENAI_HOST`, `OPENAI_BASE_PATH`, token as `OPENAI_API_KEY` in
+  the environment only), telemetry and AI session naming off, minimal environment.
+- **No HTTPS.** goose downloads the models.dev catalog (about 7 MB) at every start-up with no
+  setting to stop it (`crates/goose/src/model_catalog.rs`). The first live run caught it in
+  goose's data folder. ShadowCode sets `HTTPS_PROXY=http://127.0.0.1:9` (nothing listens)
+  with `NO_PROXY` for loopback: goose uses its bundled catalog, the plain-HTTP loopback
+  gateway is unaffected, and no HTTPS request can leave. The live test checks that no
+  catalog was written.
+- **Install.** Pinned: v1.63.0 `goose-acp-aarch64-apple-darwin.tar.gz` (member
+  `goose-acp`), 9,167,276 bytes, SHA-256 08586c0d…8783, from github.com/aaif-goose/goose.
+  The goose desktop app alone doesn't count; detection looks for `goose-acp`.
+- **Supported** after `LiveGooseTests` passed on Qwen3 4B four times (twice before the
+  HTTPS change, twice after).
+- **Open Interpreter: Not supported.** Checked at rust-v0.0.71 (`codex-rs/acp-server/src/lib.rs`):
+  its ACP permission requests carry only a title and a reason. There is no path, diff or
+  command, and a file change is titled "File change". ShadowCode couldn't show what the person
+  would approve. Those details exist only in its Codex app-server protocol, which would be a
+  third session type; that route waits for the coordinator's decision.

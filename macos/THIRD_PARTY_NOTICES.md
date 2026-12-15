@@ -18,8 +18,9 @@ The Mac app bundles the following third-party material. Each license text ships 
 | nanobot mark (`images/nanobot_mark.svg`) | nanobot in the agent directory | MIT | Copyright (c) 2025-present Xubin Ren and the nanobot contributors | `Nanobot-LICENSE.txt` |
 
 Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly)
-or Pi (MIT, Earendil), ShadowCode downloads that project's own release asset from GitHub
-(github.com/anomalyco/opencode, github.com/earendil-works/pi), checks its pinned SHA-256,
+Pi (MIT, Earendil) or goose (Apache-2.0, Agentic AI Foundation), ShadowCode downloads that
+project's own release asset from GitHub (github.com/anomalyco/opencode,
+github.com/earendil-works/pi, github.com/aaif-goose/goose), checks its pinned SHA-256,
 and keeps it in ShadowCode's data folder (`Runtimes/<agent>`), unmodified, under the
 project's licence.
 

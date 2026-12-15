@@ -57,6 +57,13 @@ public enum RuntimeInstall {
             sha256: "f62b267c3f5a47b5cf2c560f883b599f530be1729e5a33b4df4769e9b32b1f8f",
             packaging: .tarball, member: "pi/pi", keepFolder: "pi",
             source: "Pi's v1.10.0 GitHub release (github.com/earendil-works/pi); the checksum matches the release's SHA256SUMS and GitHub's digest."),
+        .goose: RuntimeRelease(
+            kind: .goose, name: "goose", version: "1.63.0",
+            url: URL(string: "https://github.com/aaif-goose/goose/releases/download/v1.63.0/goose-acp-aarch64-apple-darwin.tar.gz")!,
+            fileName: "goose-acp-aarch64-apple-darwin.tar.gz", sizeBytes: 9_167_276,
+            sha256: "08586c0d50e03a02f62bd18dee885fe7cb06b21ba4d94887fccc6891986d8783",
+            packaging: .tarball, member: "goose-acp",
+            source: "goose's v1.63.0 GitHub release (github.com/aaif-goose/goose), the goose-acp server; the checksum matches GitHub's digest."),
     ]
 
     public static func release(for kind: AgentKind) -> RuntimeRelease? { pinned[kind] }
