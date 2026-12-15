@@ -252,3 +252,12 @@ Live (isolated data; models named per run):
   server (`shots/matrix-m2/`), the connect flow driven through the app's sheet with the
   approval made through T3 Code's decision endpoint; AX audits 0 unnamed controls on every
   audited screen (Mission Control 7, thread 9, connect sheet 11, Settings › ShadowBridge 17).
+- UI disconnect (`shots/matrix-m2/settings-disconnect-confirm-light.png`,
+  `after-disconnect-light-1200x760.png`): Settings › ShadowBridge › Disconnect… › Disconnect
+  removed the sidebar item; afterwards `security find-generic-password` finds no
+  `t3bridge.token` for the `.test` service, and `bridge_threads` and `bridge.%` settings
+  are empty in the data folder.
+- Release built from 65f1080: `dist/ShadowCode-3.0.0-m2.zip` (15,008,697 bytes), SHA-256
+  bde40917687a53a5378528e47c3fb697cf4b02ecc08e02b0ed9f5ff930d7c8ea, CDHash
+  973a3f87f1e36277c0c3f2da2bb74da1774b5dd4, team MJ53Q33F9P; `codesign --verify --deep
+  --strict` passes.
