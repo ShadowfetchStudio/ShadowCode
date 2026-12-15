@@ -2,6 +2,40 @@
 
 ## Unreleased
 
+## 3.0.0: ShadowCode for Mac (native, Apple silicon), milestone M1
+
+A new native Mac app in `macos/`, built from the rebuild directive (`docs/rebuild/`). The
+2.x Tauri app and Rust engine are unchanged and remain for Linux and Windows; the Tauri
+build is deprecated on macOS.
+
+- **Native app.** SwiftUI and AppKit, arm64, macOS 15 or later, strict Swift 6. Three
+  panes (rooms and pages, the room, an inspector for approvals, plan, tasks and changed
+  files), full menus and shortcuts, Settings (General, Local Models, Agents, Permissions,
+  Privacy, Advanced), light and dark appearance, VoiceOver labels, command palette.
+- **Rooms.** A room belongs to a project folder and holds one or more agents. Messages
+  become durable tasks with an owner, budget (turns, tokens, time) and status; tasks are
+  recorded before anything happens, and after an unclean quit they are marked interrupted,
+  never re-sent. Pause, Stop and Delete Room (with a confirmation naming what is removed;
+  project files are never touched; refused while an agent is working).
+- **Hermes Agent.** Connected through the Agent Client Protocol with a private profile:
+  its own HOME settings, no update or catalog downloads, file tools only unless you allow
+  commands, and every file change shown as a diff for your approval. Its background
+  gateway is stopped when ShadowCode is done with it.
+- **Add Agent.** Choose, find, check, model, finish; Finish is enabled only after a real
+  reply through the local model.
+- **Local models.** llama.cpp b13331 built for Metal, behind one private gateway on
+  127.0.0.1 with a key per agent, a bounded queue and no cloud fallback. Memory limit from
+  unified memory, idle unload, downloads with size and license consent and SHA-256 checks,
+  model files opened from the Finder are verified and used in place.
+- **Memory and Activity.** Remembered decisions with their source, confidence and review
+  state; a searchable activity log.
+- **Artwork.** A Shadow-family app icon; Hermes and OpenClaw use their official icons
+  (MIT, `macos/THIRD_PARTY_NOTICES.md`); Muse, Dot and Grok use original concept art.
+- **Install.** `macos/scripts/install.sh`: Release build, signature check, atomic swap,
+  `.previous` kept, refuses while running unless `--force`, `INSTALL_DIR` override.
+- Not in this release (see `docs/MAC_PARITY.md`): Grok Build live use, Muse Code, OpenClaw,
+  DotBot, cloud providers and API keys, review/rewind, worktrees, git actions.
+
 - About → Website now opens https://shadowcode.org (was shadowfetchlinux.org/shadowcode); the AppStream homepage URL matches.
 
 ## 2.3.1: Delegation prerequisites

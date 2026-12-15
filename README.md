@@ -108,9 +108,44 @@ for published versions. The 2.3.1 x86_64 packages and checksums are:
   `RELEASE-AUTH.sig` (download these beside the package; the installer checks
   the publisher's signature before running anything)
 
-### macOS
+### macOS: ShadowCode 3.0 (native, Apple silicon)
 
-From 2.2.0, releases also carry `ShadowCode_VERSION_aarch64.dmg` (Apple
+ShadowCode 3.0 for Mac is a new native app (SwiftUI and AppKit, Apple silicon, macOS 15
+or later) in [`macos/`](macos/). It is a multi-agent harness: rooms where agents such as
+Hermes work on your project, a shared local model on your Mac (llama.cpp with Metal), and
+your approval before any file changes. *Different agents. One workspace.* It does not use
+the Tauri app or the Rust engine below; those remain for Linux and Windows. What 3.0 does
+and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
+
+**Build and install** (Xcode 16 or later with Swift 6, CMake for llama.cpp):
+
+```bash
+cd macos
+swift test                      # unit and integration tests
+scripts/build-app.sh            # Release build, signed, in $SHADOWCODE_BUILD_ROOT/dist
+scripts/install.sh              # build, verify, install into /Applications (keeps .previous)
+INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
+```
+
+`install.sh` refuses while ShadowCode is running (`--force` overrides) and swaps the new
+copy in atomically. Signing uses your Apple Development identity
+(`scripts/signing-identity.sh`).
+
+**First launch.** The app is signed for development and not notarized, so macOS blocks
+the first open of a copy built elsewhere: open it once, then go to **System Settings ›
+Privacy & Security** and choose **Open Anyway** next to ShadowCode. The welcome steps then
+offer a local model (size and license shown before anything downloads), find agents
+installed on your Mac (Hermes; Grok Build, Muse Code, OpenClaw and DotBot are listed with
+their current status), and open a project folder. You can also open a project folder or a
+known `.gguf` model file with ShadowCode from the Finder.
+
+Your data is in `~/Library/Application Support/ShadowCode/`; agent keys for the local
+gateway are in your login Keychain. Send a message with ⌘↩; ⌘K opens the command palette.
+
+### macOS: 2.x (Tauri, deprecated on macOS)
+
+The Tauri build below is deprecated on macOS in favour of 3.0; it is kept for Linux and
+Windows. From 2.2.0, releases also carry `ShadowCode_VERSION_aarch64.dmg` (Apple
 silicon) and `ShadowCode_VERSION_x64.dmg` (Intel), for macOS 12 or later,
 with their SHA-256 checksums in `ShadowCode_VERSION_macos.sha256`. The app
 includes llama.cpp with Metal for local models.
