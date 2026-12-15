@@ -33,7 +33,9 @@ import UniformTypeIdentifiers
         }
     }
     if let master = AppIconArt.render(size: 1024) { try writePNG(master, to: output.appendingPathComponent("ShadowCode-1024.png")) }
+    // Hermes and OpenClaw use their official icons (Resources/AgentArt); only concept art is exported.
     for kind in AgentKind.allCases {
+        if OfficialAgentArt.hasOfficialArt(kind) { continue }
         try AgentArtExport.svg(kind, compact: false).write(to: agents.appendingPathComponent("\(kind.rawValue).svg"), atomically: true, encoding: .utf8)
         try AgentArtExport.svg(kind, compact: true).write(to: agents.appendingPathComponent("\(kind.rawValue)-small.svg"), atomically: true, encoding: .utf8)
         for size in [16, 32, 64, 128, 256, 512] {

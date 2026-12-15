@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import ShadowCodeApp
 import ShadowCodeKit
@@ -114,6 +116,32 @@ import ShadowCodeKit
             #expect(svg.hasPrefix("<svg"))
             #expect(svg.contains("not an official logo"))
             #expect(svg.contains("<path d=\"M"))
+        }
+    }
+}
+
+@MainActor @Suite struct OfficialAgentArtTests {
+    @Test func hermesAndOpenClawUseTheirOfficialIconsAndTheRestKeepConceptArt() throws {
+        for kind in [AgentKind.hermes, .openclaw] {
+            let light = try #require(OfficialAgentArt.image(kind, dark: false))
+            let dark = try #require(OfficialAgentArt.image(kind, dark: true))
+            #expect(light.size.width > 0 && dark.size.width > 0)
+            // Vector masters, not bitmaps: they stay sharp at 24, 32, 40 and 72 pt.
+            #expect(light.representations.contains { !($0 is NSBitmapImageRep) })
+        }
+        for kind in [AgentKind.muse, .dot, .grok] {
+            #expect(OfficialAgentArt.image(kind, dark: false) == nil)
+        }
+    }
+
+    @Test func avatarsRenderAtTheKitSizes() throws {
+        for kind in AgentKind.allCases {
+            for size in [24.0, 32, 40, 72] {
+                let renderer = ImageRenderer(content: AgentAvatar(kind, size: size))
+                renderer.scale = 2
+                let image = try #require(renderer.cgImage)
+                #expect(image.width == Int(size * 2))
+            }
         }
     }
 }

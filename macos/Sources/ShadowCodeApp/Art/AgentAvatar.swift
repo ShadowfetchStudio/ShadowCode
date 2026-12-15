@@ -1,8 +1,11 @@
+import AppKit
 import ShadowCodeKit
 import SwiftUI
 
-/// Original agent badges (not official logos): a rounded tile in the agent's colour with a
-/// white vector glyph. Geometry is defined on a 100 x 100 grid; below 24 pt a simplified
+/// Agent avatars. Hermes and OpenClaw use their projects' official icons (MIT, approved by the
+/// owner; see Resources/AgentArt/ATTRIBUTION.md), drawn unmodified from the SVG masters.
+/// Muse, Dot and Grok use original concept badges (not official logos): a rounded tile in the
+/// agent's colour with a white vector glyph. Geometry is defined on a 100 x 100 grid; below 24 pt a simplified
 /// glyph with heavier strokes is drawn so the mark stays crisp in lists and the Dock menu.
 /// The same geometry is exported as SVG masters by `scripts/export-artwork.swift`.
 public struct AgentAvatar: View {
@@ -15,9 +18,21 @@ public struct AgentAvatar: View {
         self.size = size
     }
 
+    @Environment(\.colorScheme) private var scheme
+
     public var body: some View {
+        if let official = OfficialAgentArt.image(kind, dark: scheme == .dark) {
+            OfficialAvatar(kind: kind, image: official, size: size)
+                .accessibilityElement()
+                .accessibilityLabel(kind.displayName)
+        } else {
+            conceptBadge
+        }
+    }
+
+    private var conceptBadge: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-        ZStack {
+        return ZStack {
             shape.fill(AgentPalette.gradient(kind, increasedContrast: contrast == .increased))
             AgentGlyph(kind: kind, compact: size < 24)
                 .stroke(.white, style: StrokeStyle(lineWidth: AgentGlyph.lineWidth(kind, compact: size < 24) * size / 100,
@@ -149,4 +164,67 @@ public struct AgentGlyph: Shape {
         }
     }
     .padding()
+}
+
+/// The official icons bundled for Hermes and OpenClaw. Loaded once from the app's resources
+/// (Contents/Resources/AgentArt); in development builds from the package's Resources folder.
+/// NSImage renders the SVG masters as vectors, so they stay sharp at every size.
+public enum OfficialAgentArt {
+    static let files: [AgentKind: (light: String, dark: String)] = [
+        .hermes: ("hermes-icon-master.svg", "hermes-icon-master-dark.svg"),
+        .openclaw: ("openclaw-molty.svg", "openclaw-molty.svg"),
+    ]
+
+    /// OpenClaw's macOS icon (icon.json): Molty at 86 % on a solid off-white tile.
+    static let openClawTile = Color(.sRGB, red: 0.96471, green: 0.96078, blue: 0.95294, opacity: 1)
+    static let openClawScale: CGFloat = 0.86
+
+    static let directory: URL? = {
+        let candidates = [
+            Bundle.main.resourceURL?.appendingPathComponent("AgentArt"),
+            // Development: swift run / swift test / the artwork tool, from this source file.
+            URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+                .appendingPathComponent("../../../Resources/AgentArt").standardizedFileURL,
+        ]
+        return candidates.compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.path) }
+    }()
+
+    @MainActor private static var cache: [String: NSImage] = [:]
+
+    public static func hasOfficialArt(_ kind: AgentKind) -> Bool { files[kind] != nil }
+
+    @MainActor public static func image(_ kind: AgentKind, dark: Bool) -> NSImage? {
+        guard let names = files[kind], let directory else { return nil }
+        let name = dark ? names.dark : names.light
+        if let cached = cache[name] { return cached }
+        guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)) else { return nil }
+        cache[name] = image
+        return image
+    }
+}
+
+struct OfficialAvatar: View {
+    let kind: AgentKind
+    let image: NSImage
+    let size: CGFloat
+
+    var body: some View {
+        switch kind {
+        case .openclaw:
+            // The mark is a bare SVG; its tile and scale come from OpenClaw's own icon.json.
+            let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+            ZStack {
+                shape.fill(OfficialAgentArt.openClawTile)
+                Image(nsImage: image).resizable().interpolation(.high)
+                    .frame(width: size * OfficialAgentArt.openClawScale, height: size * OfficialAgentArt.openClawScale)
+            }
+            .frame(width: size, height: size)
+            // A hairline keeps the light tile's edge visible on light backgrounds.
+            .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: max(0.5, size / 96)))
+        default:
+            // Hermes' masters carry their own rounded tile.
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size, height: size)
+        }
+    }
 }
