@@ -665,6 +665,10 @@ public actor Coordinator {
     /// user agree (`consented`), and the agreement is recorded in the activity log.
     public func download(_ model: CatalogModel, consented: Bool) async throws {
         guard consented else { throw ShadowError.denied("Downloads start only after you agree to the size and license.") }
+        guard model.downloadable else {
+            throw ShadowError.unavailable(reason: "ShadowCode doesn't download \(model.name).",
+                                          nextStep: "Open the model file you already have with ShadowCode to import it.")
+        }
         await activity("model", "Download agreed: \(model.name), \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)), \(model.license), from \(model.pageURL.host() ?? "")")
         do {
             _ = try await downloader.download(model, into: paths.models) { [weak self] progress in
@@ -688,10 +692,14 @@ public actor Coordinator {
         guard hash == model.sha256 else {
             throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one).")
         }
+        // Imported files are used where they are (a link in the models folder), never copied:
+        // local models are many gigabytes. Deleting the model later removes only the link.
         let destination = paths.models.appendingPathComponent(model.fileName)
-        if file.standardizedFileURL != destination.standardizedFileURL {
+        let source = file.resolvingSymlinksInPath().standardizedFileURL
+        if source != destination.resolvingSymlinksInPath().standardizedFileURL {
+            try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.copyItem(at: file, to: destination)
+            try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: source)
         }
         try await register(model)
         await activity("model", "Imported \(model.name) from a file on this Mac")
@@ -703,6 +711,13 @@ public actor Coordinator {
                                             contextLength: model.contextLength))
         if try await store.setting("local_model_id") == nil { try await store.setSetting("local_model_id", model.id) }
         emit(.modelsChanged)
+    }
+
+    /// The file an imported model is used from, when it stays where the user keeps it.
+    public nonisolated func importedModelSource(_ fileName: String) -> URL? {
+        let link = paths.models.appendingPathComponent(fileName)
+        guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: link.path) else { return nil }
+        return URL(fileURLWithPath: target)
     }
 
     public func deleteModel(_ id: String) async throws {

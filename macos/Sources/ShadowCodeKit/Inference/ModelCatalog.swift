@@ -18,7 +18,12 @@ public struct CatalogModel: Sendable, Identifiable, Equatable {
     /// Context ShadowCode runs it with. Agents such as Hermes need at least 64K.
     public var contextLength: Int
     /// Bytes of KV cache per token of context at q8_0 (layers x KV heads x head size x 2 x ~1.06).
+    /// For sliding-window models only the full-attention layers count; the windowed layers'
+    /// fixed cache is small and sits inside the runtime overhead.
     public var kvBytesPerToken: Int64
+    /// False for models ShadowCode knows and verifies but doesn't offer to download:
+    /// they can only be imported from a file the user already has.
+    public var downloadable: Bool = true
 
     /// Weights + KV cache for the full context + runtime overhead.
     public var estimatedMemoryBytes: Int64 {
@@ -45,7 +50,28 @@ public enum ModelCatalog {
         kvBytesPerToken: 36 * 8 * 128 * 2 * 106 / 100
     )
 
-    public static let all: [CatalogModel] = [qwen3_4b]
+    /// Import-only: chosen by the owner for testing larger local models. Its general.name
+    /// metadata differs from the file name, so it is identified by size and SHA-256 only.
+    /// Dense 28B, 52 layers, 2 KV heads x 128; 13 full-attention layers, the other 39 use a
+    /// 2,048-token sliding window, so 64K of context costs about 0.5 GB of q8_0 KV cache.
+    public static let museGlimmer30B = CatalogModel(
+        id: "muse-glimmer-30b-heretic-iq3m",
+        name: "Muse Glimmer 30B Heretic (IQ3_M)",
+        publisher: "0bserverx (community GGUF)",
+        summary: "A large dense model for Macs with 24 GB or more. Imported from a file you already have; ShadowCode doesn't download it.",
+        fileName: "Muse-Glimmer-30B-Heretic-IQ3_M.gguf",
+        sizeBytes: 12_818_272_608,
+        sha256: "5ace6dcf002ad8d61e0e258506f45bd2357c307611acfe0671c5b9db1c224c76",
+        license: "Apache License 2.0",
+        licenseURL: URL(string: "https://huggingface.co/0bserverx/Muse-Glimmer-30B-Heretic-Uncensored-GGUF/blob/eaf39674f48ffd90734bcb795f1b1beb19712e4e/LICENSE")!,
+        downloadURL: URL(string: "https://huggingface.co/0bserverx/Muse-Glimmer-30B-Heretic-Uncensored-GGUF/resolve/eaf39674f48ffd90734bcb795f1b1beb19712e4e/Muse-Glimmer-30B-Heretic-IQ3_M.gguf")!,
+        pageURL: URL(string: "https://huggingface.co/0bserverx/Muse-Glimmer-30B-Heretic-Uncensored-GGUF")!,
+        contextLength: 65_536,
+        kvBytesPerToken: 13 * 2 * 128 * 2 * 106 / 100,
+        downloadable: false
+    )
+
+    public static let all: [CatalogModel] = [qwen3_4b, museGlimmer30B]
 
     public static func entry(_ id: String) -> CatalogModel? { all.first { $0.id == id } }
 }

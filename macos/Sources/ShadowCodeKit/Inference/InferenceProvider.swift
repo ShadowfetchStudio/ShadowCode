@@ -223,7 +223,15 @@ public actor LlamaServerProvider: InferenceProvider {
     }
 
     /// Physical memory of the runtime (weights, KV cache and Metal buffers), for the usage display.
-    public func footprintBytes() -> Int64? { process?.footprintBytes }
+    /// Memory the loaded model uses: the server's physical footprint (KV cache, compute buffers)
+    /// plus its weights. llama.cpp maps the weights from the model file for Metal, and mapped
+    /// file pages are not part of the footprint, so they are added from the file size.
+    /// Measured on an M6: Qwen3 4B at 64K 4.92 GB footprint + 2.50 GB weights (estimate 7.68);
+    /// Muse Glimmer 30B IQ3_M at 64K 0.95 GB footprint + 12.82 GB weights (estimate 12.95).
+    public func footprintBytes() -> Int64? {
+        guard let footprint = process?.footprintBytes else { return nil }
+        return footprint + (current?.model.sizeBytes ?? 0)
+    }
 
     static func freeLoopbackPort() throws -> UInt16 {
         let fd = socket(AF_INET, SOCK_STREAM, 0)

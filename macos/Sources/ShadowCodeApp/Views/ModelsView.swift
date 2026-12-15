@@ -15,7 +15,8 @@ struct ModelsView: View {
                     Text("Models for this Mac").font(.title3.weight(.semibold))
                     Text("This Mac has \(ByteCountFormatter.string(fromByteCount: MemoryBudget.physicalBytes, countStyle: .memory)) of unified memory. Local models may use up to \(ByteCountFormatter.string(fromByteCount: MemoryBudget.defaultBudget(), countStyle: .memory)), so macOS and your apps keep the rest.")
                         .foregroundStyle(.secondary)
-                    ForEach(ModelCatalog.all) { entry in
+                    // Import-only models appear once imported (Finder, drag and drop).
+                    ForEach(ModelCatalog.all.filter { entry in entry.downloadable || model.installedModels.contains { $0.id == entry.id } }) { entry in
                         CatalogRow(entry: entry, installed: model.installedModels.first { $0.id == entry.id }) { consent = entry }
                     }
                 }
@@ -115,7 +116,11 @@ struct CatalogRow: View {
         .confirmationDialog("Delete \(entry.name)?", isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) { if let installed { model.deleteModel(installed) } }
         } message: {
-            Text("The \(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) file is removed from this Mac. Agents that use it stop working until a model is installed again.")
+            if let source = model.coordinator.importedModelSource(entry.fileName) {
+                Text("ShadowCode stops using the file at \(source.path). The file itself stays where it is. Agents that use this model stop working until a model is installed again.")
+            } else {
+                Text("The \(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) file is removed from this Mac. Agents that use it stop working until a model is installed again.")
+            }
         }
     }
 

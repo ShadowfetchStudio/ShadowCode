@@ -178,6 +178,32 @@ import Testing
         await setup.coordinator.shutdown()
     }
 
+    @Test func importedModelIsLinkedNotCopiedAndDeletingKeepsTheFile() async throws {
+        let setup = try await make()
+        let source = temporaryDirectory().appendingPathComponent("owner-model.gguf")
+        try Data("GGUF test weights".utf8).write(to: source)
+        var entry = ModelCatalog.qwen3_4b
+        entry.id = "test-import"
+        entry.fileName = "test-import.gguf"
+        entry.sha256 = try FileHash.sha256(source)
+        entry.downloadable = false
+        try await setup.coordinator.importModel(entry, from: source)
+        let link = setup.coordinator.paths.models.appendingPathComponent(entry.fileName)
+        #expect(setup.coordinator.importedModelSource(entry.fileName)?.standardizedFileURL == source.resolvingSymlinksInPath().standardizedFileURL)
+        #expect(try Data(contentsOf: link) == Data("GGUF test weights".utf8))
+        #expect(try await setup.coordinator.installedModels().contains { $0.id == entry.id })
+        // Import-only models can't be downloaded, even with consent.
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.download(entry, consented: true) }
+        // A file with another checksum is refused.
+        var wrong = entry
+        wrong.sha256 = String(repeating: "0", count: 64)
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.importModel(wrong, from: source) }
+        try await setup.coordinator.deleteModel(entry.id)
+        #expect(!FileManager.default.fileExists(atPath: link.path))
+        #expect(FileManager.default.fileExists(atPath: source.path))
+        await setup.coordinator.shutdown()
+    }
+
     @Test func roomWithWorkingAgentCannotBeDeletedAndDeletionKeepsProjectFiles() async throws {
         let setup = try await make()
         let projectFile = setup.folder.appendingPathComponent("keep.txt")
