@@ -87,7 +87,7 @@ public enum AgentDirectory {
                        summary: "A platform for building and running agent workflows.",
                        repository: URL(string: "https://github.com/Significant-Gravitas/AutoGPT"), homepage: URL(string: "https://agpt.co"),
                        licence: "MIT (classic) and Polyform Shield (platform)", route: "A Docker-hosted web platform with its own server",
-                       support: .notSupported("AutoGPT runs as a Docker-hosted web platform, not as an agent ShadowCode can start and talk to on this Mac."),
+                       support: .notSupported("AutoGPT runs as a Docker-hosted web platform, not as an agent ShadowCode can start and talk to on this Mac. Its older Classic agent is no longer supported by its authors."),
                        commands: [], installFolders: []),
         DirectoryEntry(id: "pi", name: "Pi", group: .openSource, rank: 5, stars: 127_263, publisher: "Earendil",
                        summary: "A minimal, extensible coding agent you can drive from other apps.",

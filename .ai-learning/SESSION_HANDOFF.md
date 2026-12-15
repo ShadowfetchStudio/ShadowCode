@@ -29,8 +29,10 @@
   `NanobotLock` (Python 3.15, hash-locked). Supported after LiveNanobotTests passed 5 times (7 with the follow-up).
   Live: `SHADOWCODE_LIVE_NANOBOT=<venv python>`; install:
   `SHADOWCODE_LIVE_NANOBOT_WHEEL=<whl> SHADOWCODE_LIVE_NANOBOT_RUNTIMES=<scratch>`.
-- Next: OpenHands needs the coordinator's approval (route and size first); AutoGPT only
-  with a clean local route; then resume Actions. Open: KNOWN_ISSUES 47 (Stop during a
+- Checked: AutoGPT has no clean local route (Platform = Docker stack; Classic unsupported
+  by its authors); stays Not supported. OpenHands researched (route `openhands acp`,
+  binary 86.7 MB; its permission request carries no details), waiting for approval.
+- Next: resume Actions. Open: KNOWN_ISSUES 47 (Stop during a
   model load).
 - Live tests: `SHADOWCODE_LIVE_OPENCODE=<binary> SHADOWCODE_LIVE_LLAMA=<llama-server>
   SHADOWCODE_LIVE_MODEL=<gguf> SHADOWCODE_LIVE_DATA=<scratch> swift test --filter
