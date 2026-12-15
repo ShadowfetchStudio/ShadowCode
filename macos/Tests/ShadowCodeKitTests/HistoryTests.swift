@@ -77,3 +77,36 @@ import Testing
         #expect(file.changes.last?.created == true)
     }
 }
+
+@Suite struct StorageTests {
+    @Test func storageIsMeasuredAndLinkedModelsAreCountedSeparately() throws {
+        let root = temporaryDirectory()
+        let paths = AppPaths(root: root.appendingPathComponent("data"))
+        try paths.prepare()
+        try Data(count: 100_000).write(to: paths.models.appendingPathComponent("own.gguf"))
+        let outside = root.appendingPathComponent("owner.gguf")
+        try Data(count: 50_000).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: paths.models.appendingPathComponent("linked.gguf"), withDestinationURL: outside)
+        try Data("log line\n".utf8).write(to: paths.logs.appendingPathComponent("app.log"))
+        let report = StorageReport.measure(paths)
+        let models = try #require(report.items.first { $0.name == "Downloaded models" })
+        #expect(models.bytes >= 100_000 && models.bytes < 150_000) // the linked file isn't counted here
+        #expect(report.linkedModelBytes == 50_000)
+        #expect(report.items.first { $0.name == "Logs" }!.bytes > 0)
+    }
+
+    @Test func diagnosticsRemoveCredentialsAndTheHomeFolder() throws {
+        let root = temporaryDirectory()
+        let paths = AppPaths(root: root)
+        try paths.prepare()
+        try Data("calling with Authorization: Bearer abcdefghijklmnop0123456789 from /Users/someone/project\n".utf8)
+            .write(to: paths.logs.appendingPathComponent("hermes.log"))
+        let event = ActivityEvent(id: 1, workspaceID: nil, roomID: nil, taskID: nil, agentID: nil, kind: "agent",
+                                  text: "key sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX in /Users/someone/x", at: .now)
+        let text = DiagnosticsExport.text(paths: paths, activity: [event], schema: 5, appVersion: "3.0.0", home: "/Users/someone")
+        #expect(!text.contains("abcdefghijklmnop0123456789"))
+        #expect(!text.contains("sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX"))
+        #expect(!text.contains("/Users/someone"))
+        #expect(text.contains("~/project") && text.contains("Database schema: 5"))
+    }
+}

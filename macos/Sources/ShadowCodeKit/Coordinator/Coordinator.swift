@@ -11,6 +11,7 @@ public enum CoordinatorEvent: Sendable, Equatable {
     case approvalsChanged
     case plan(roomID: String, agentID: String, steps: [PlanStep])
     case toolCalls(roomID: String)
+    case sessionsChanged
     case memoryChanged(workspaceID: String)
     case modelsChanged
     case modelStatus(ProviderStatus)
@@ -767,6 +768,7 @@ public actor Coordinator {
         let configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
         let session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
         sessions[key] = session
+        emit(.sessionsChanged)
         return (session, true)
     }
 
@@ -774,6 +776,7 @@ public actor Coordinator {
         sessionIdle[key]?.cancel()
         guard let session = sessions.removeValue(forKey: key) else { return }
         await session.close()
+        emit(.sessionsChanged)
         // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything
         // it left running in the background.
         guard let agentID = key.split(separator: ":").last.map(String.init),
@@ -1234,6 +1237,31 @@ public actor Coordinator {
     }
 
     public nonisolated var keychainAccounts: String { "gateway-token.<agent id>" }
+
+    // MARK: Storage and diagnostics
+
+    public func storageReport() async -> StorageReport {
+        let paths = paths
+        return await Task.detached(priority: .utility) { StorageReport.measure(paths) }.value
+    }
+
+    public func diagnostics(appVersion: String) async throws -> String {
+        let activity = try await store.activity(limit: 500)
+        let schema = try await store.schemaVersion()
+        let paths = paths, home = home.path
+        return await Task.detached(priority: .utility) {
+            DiagnosticsExport.text(paths: paths, activity: activity, schema: schema, appVersion: appVersion, home: home)
+        }.value
+    }
+
+    /// Agents with a session open right now (started and not yet closed).
+    public func liveAgentIDs() async -> Set<String> {
+        var live = Set<String>()
+        for (key, session) in sessions where await session.isAlive {
+            if let agent = key.split(separator: ":").last { live.insert(String(agent)) }
+        }
+        return live
+    }
 
     // MARK: Settings
 

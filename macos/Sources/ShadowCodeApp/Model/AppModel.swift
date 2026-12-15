@@ -52,6 +52,8 @@ public final class AppModel {
     public var pendingApprovals: [ApprovalRequest] = []
     public var plans: [String: [PlanStep]] = [:]
     public var toolCalls: [ToolCallRecord] = []
+    /// Agents with a session open right now (real process state, for the status line).
+    public var liveAgentIDs: Set<String> = []
     public var memories: [MemoryRecord] = []
     public var installedModels: [InstalledModel] = []
     public var selectedModelID: String?
@@ -177,6 +179,8 @@ public final class AppModel {
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }
             if pendingApprovals.contains(where: { $0.roomID == currentRoom?.id }) { showInspector = true }
+        case .sessionsChanged:
+            liveAgentIDs = await coordinator.liveAgentIDs()
         case .toolCalls(let roomID):
             if currentRoom?.id == roomID { toolCalls = (try? await coordinator.toolCalls(roomID: roomID)) ?? toolCalls }
         case .plan(let roomID, let agentID, let steps):
