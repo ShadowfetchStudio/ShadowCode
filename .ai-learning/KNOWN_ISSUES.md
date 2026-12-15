@@ -24,10 +24,10 @@
 10. The adapter boundary still assumes a local executable (`ConnectionConfig.executable`,
     `AgentRecord.executablePath`) and a closed `AgentKind` enum (DESIGN_DECISIONS D9).
 
-11. Grok Build (1.0.112) is not signed in on this Mac: the owner-approved live check
-    (2026-12-15) reached the ACP handshake but `session/new` answered auth_required. To
-    verify it, the owner runs `grok login` in Terminal; then re-run `LiveGrokTests`
-    (`SHADOWCODE_LIVE_GROK`, `SHADOWCODE_LIVE_GROK_HOME`).
+11. RESOLVED 2026-12-15 09:36 EST: Grok Build (1.0.112) was not signed in at the first
+    live check (auth_required). After the owner's `grok login`, the re-run of `LiveGrokTests`
+    passed (handshake plus one synthetic reply). Only a synthetic reply was tested: tools,
+    approvals and edits through Grok Build have not been exercised live.
 
 12. Muse Code (in the official ACP registry, muse-code 1.4.28) and DotBot
     (stevederico/dotbot, MIT) are not connectable yet: both are scheduled with ShadowACP

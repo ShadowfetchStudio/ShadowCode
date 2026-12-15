@@ -80,6 +80,19 @@ credential; `~/.grok/auth.json` was only checked for existence (absent).
 - Fix from it: ACP auth_required now reaches the user as "The agent isn't signed in …" with
   a next step (was a generic process failure); fixture test `ACPAuthTests`.
 
+### Re-run after the owner's `grok login` (owner-approved, 2026-12-15 09:36 EST)
+Same scope and rules: Grok Build **1.0.112** (87734434fd21) [stable], `LiveGrokTests` with
+HOME = the owner's home only for the probe, working folder and ShadowCode files in
+`scratch/shadowcode-build/live/`; no tools, no edits; ShadowCode read no credential and did
+not call `authenticate`.
+- Connection check (`initialize`): **passed**, 1.6 s.
+- One synthetic reply (`session/new` + `session/prompt`): **passed**, 2.9 s; reply
+  "ShadowCode connection check OK"; steps Start / Get a reply / Check the reply all passed.
+- `✔ Test run with 1 test in 1 suite passed after 4.521 seconds.` No `grok` process left.
+  Log (no credentials in it): `scratch/shadowcode-build/logs/live-grok-2026-12-15-rerun.log`.
+- Grok Build is now live-verified for connection and a reply. Not exercised: tools,
+  approvals, edits, cancellation.
+
 ## UI milestone 1.5a (2026-12-15)
 Swift: **88 kit tests in 18 suites + 15 app tests in 6 suites passed** (12.99 s + 0.50 s)
 after the verification fixes. New suites/tests this milestone: History (tombstones,

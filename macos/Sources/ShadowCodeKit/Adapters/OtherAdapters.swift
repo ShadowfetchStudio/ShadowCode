@@ -10,8 +10,9 @@ public struct GrokBuildAdapter: AgentAdapter {
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usesAccount]
     /// From Grok Build 1.0.112's own `initialize` answer (observed 2026-12-15): ACP v1,
     /// loadSession plus session list/resume/close, one auth method (`grok.com`, browser sign-in
-    /// started by `grok login`). Fork and model switching are not advertised. A live reply has
-    /// not passed yet: on this Mac the CLI isn't signed in (`auth_required`), see TEST_HISTORY.
+    /// started by `grok login`). Fork and model switching are not advertised. Live-verified
+    /// 2026-12-15 09:36 EST after the owner's `grok login`: handshake and one synthetic reply
+    /// passed (see TEST_HISTORY).
     public let profile = AdapterProfile(transport: .acpStdio, sessionFeatures: [.load, .list, .resume],
                                         cancellation: .acpCancelNotification, auth: .terminalLogin, locality: .remote)
     public init() {}

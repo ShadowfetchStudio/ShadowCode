@@ -15,7 +15,7 @@ not done (with the reason). Evidence paths are under
 | 4 | Rooms (multi-agent conversations per project) | new | directive core | sidebar, `RoomView` | done (one agent verified live) | UI runs, CoordinatorTests |
 | 5 | Add Agent wizard (choose, find, check, model, finish after a real reply) | new | directive §5 | `AddAgentWizard` | done | `shots/light-06..15`, `light-44..47` |
 | 6 | Hermes Agent over ACP | new | first real agent | `HermesAdapter`, `ACPSession` | done | live with Qwen3 4B and Muse Glimmer 30B |
-| 7 | Grok Build | improve | 2.x vendor CLI → ACP adapter | `GrokBuildAdapter` | partial: detection, adapter, handshake | live check 2026-12-15 (owner-approved): Grok Build 1.0.112 handshake OK, `session/new` auth_required (CLI not signed in); reply not reached, so not Verified |
+| 7 | Grok Build | improve | 2.x vendor CLI → ACP adapter | `GrokBuildAdapter` | done: detection, adapter, handshake, live reply | live check 2026-12-15 09:36 EST (owner-approved, after the owner's `grok login`): Grok Build 1.0.112 handshake passed (1.6 s) and one synthetic reply passed (2.9 s, "ShadowCode connection check OK"); no tools, no edits. The earlier 08:10 run was auth_required |
 | 8 | Muse Code | new | Meta's CLI; in the official ACP registry (muse-code 1.4.28, `initialize` OK on 2026-12-14) | `UnsupportedAdapter` (profile: ACP stdio) | not done | scheduled with ShadowACP (registry-based ACP adapter); not installed here |
 | 9 | OpenClaw | new | planned M5 | `UnsupportedAdapter` | not done (detect only) | milestone M5 |
 | 10 | DotBot | new | github.com/stevederico/dotbot (MIT); spec in output/shadowcode-plans/DOTBOT_SPEC.md | `UnsupportedAdapter` | not done | scheduled with ShadowACP: stdio host, local provider only, never `dotbot serve` (binds all interfaces, no auth) |
@@ -76,7 +76,7 @@ Evidence: `shots/matrix/` (light and dark at 760×560, 1200×760, 1440×900),
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"
   rows count under keep and improve.
-- Status: done 21, partial 3 (Grok Build, model picker, command sandbox), not done 13,
+- Status: done 22, partial 2 (model picker, command sandbox), not done 13,
   dropped 5 (native agent loop, terminal drawer, remote/voice/automations, update checks,
   Linux/Windows packaging). Vendor CLIs (row 11) and the CLI/TUI (row 40) are counted as
   not done because they may return through the roadmap.
