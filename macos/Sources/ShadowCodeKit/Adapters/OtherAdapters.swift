@@ -8,6 +8,10 @@ public struct GrokBuildAdapter: AgentAdapter {
     public let kind = AgentKind.grok
     public let role = ConnectionRole.agent
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usesAccount]
+    /// Session features not researched yet (its live reply hasn't been run: no go-ahead to use
+    /// the owner's account), so none are claimed.
+    public let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification,
+                                        auth: .terminalLogin, locality: .remote)
     public init() {}
 
     public func detect(home: URL) async -> Detection {
@@ -49,6 +53,15 @@ public struct UnsupportedAdapter: AgentAdapter {
     public let role = ConnectionRole.agent
     public let capabilities: AdapterCapabilities = []
     public init(kind: AgentKind) { self.kind = kind }
+    /// Muse Code: its own session protocol (not ACP), signs in with the user's Meta account.
+    /// OpenClaw: its own Gateway (planned for M5). Dot: no connectable release identified.
+    public var profile: AdapterProfile {
+        switch kind {
+        case .muse: AdapterProfile(transport: .nativeProcess, cancellation: .processSignal, auth: .terminalLogin, locality: .remote,
+                                   notConnectableReason: "Muse Code uses its own session protocol, which this release doesn't speak.")
+        default: .unresearched
+        }
+    }
 
     public func detect(home: URL) async -> Detection {
         switch kind {

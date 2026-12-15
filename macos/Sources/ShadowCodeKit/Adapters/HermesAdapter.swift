@@ -11,6 +11,11 @@ public struct HermesAdapter: AgentAdapter {
     public let kind = AgentKind.hermes
     public let role = ConnectionRole.agent
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage, .localModel]
+    /// From hermes-agent 1.0.1 `acp_adapter/gateway_server.py`: it advertises loadSession and
+    /// session fork/list/resume, and implements set_session_model. ShadowCode uses none of them
+    /// yet (one session per room and agent, restarted on demand).
+    public let profile = AdapterProfile(transport: .acpStdio, sessionFeatures: [.load, .list, .resume, .fork, .setModel],
+                                        cancellation: .acpCancelNotification, auth: .none, locality: .both)
 
     public init() {}
 

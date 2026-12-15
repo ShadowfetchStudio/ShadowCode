@@ -22,6 +22,7 @@ struct FakeACPAdapter: AgentAdapter {
     let kind = AgentKind.hermes
     let role = ConnectionRole.agent
     let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage]
+    let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
 
     func detect(home: URL) async -> Detection { Detection(state: .ready, executable: Fixtures.fakeAgent) }
     func explanation() -> AdapterExplanation {

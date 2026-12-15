@@ -87,3 +87,40 @@ import Testing
         #expect(unrelated.isRunning)
     }
 }
+
+@Suite struct AdapterProfileTests {
+    func record(_ state: AgentConnectionState, checked: Date?) -> AgentRecord {
+        AgentRecord(kind: .hermes, name: "Hermes", executablePath: "/x", modelID: nil, state: state,
+                    lastCheckAt: checked, lastCheckSummary: "Hermes didn't answer.")
+    }
+
+    @Test func profilesAreDataAndNoStopMethodIsAssumed() {
+        for kind in AgentKind.allCases {
+            let profile = AdapterRegistry.adapter(for: kind).profile
+            // Cancellation is a notification plus process supervision, never a stop request.
+            #expect([.acpCancelNotification, .processSignal, .httpRequest, .none].contains(profile.cancellation))
+        }
+        #expect(HermesAdapter().profile.transport == .acpStdio)
+        #expect(HermesAdapter().profile.sessionFeatures.contains(.setModel))
+        #expect(AdapterRegistry.adapter(for: .dot).profile.transport == .unknown)
+    }
+
+    @Test func supportLevelsFollowTheDirective() {
+        let ready = Detection(state: .ready)
+        let hermes = HermesAdapter().profile
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(SupportLevel.of(detection: ready, record: nil, profile: hermes) == .available)
+        #expect(SupportLevel.of(detection: Detection(state: .notInstalled), record: nil, profile: hermes) == .available)
+        #expect(SupportLevel.of(detection: ready, record: record(.connected, checked: date), profile: hermes) == .verified(date))
+        // Never "verified" without a dated passing check.
+        #expect(SupportLevel.of(detection: ready, record: record(.connected, checked: nil), profile: hermes) == .configured)
+        #expect(SupportLevel.of(detection: ready, record: record(.needsAttention, checked: date), profile: hermes)
+                == .degraded("Hermes didn't answer."))
+        let dot = AdapterRegistry.adapter(for: .dot)
+        #expect(SupportLevel.of(detection: Detection(state: .notInstalled), record: nil, profile: dot.profile) == .researchRequired)
+        let muse = AdapterRegistry.adapter(for: .muse).profile
+        if case .unsupported = SupportLevel.of(detection: Detection(state: .notInstalled), record: nil, profile: muse) {} else {
+            Issue.record("Muse Code must be unsupported in this release")
+        }
+    }
+}

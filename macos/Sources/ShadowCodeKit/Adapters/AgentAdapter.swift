@@ -25,6 +25,126 @@ public struct AdapterCapabilities: OptionSet, Sendable, Hashable {
     public static let acceptsDelegation = AdapterCapabilities(rawValue: 1 << 8)
 }
 
+/// How a connection is reached and what it advertises, as data, so a new kind of connection
+/// (a registry ACP agent, an MCP or REST assistant, a structured CLI, a bridge) plugs in by
+/// declaring its profile; the coordinator never switches on transport or vendor.
+public struct AdapterProfile: Sendable, Equatable {
+    public enum Transport: String, Sendable, Codable, CaseIterable {
+        /// A program ShadowCode starts and supervises, speaking its own protocol.
+        case nativeProcess = "native_process"
+        /// Agent Client Protocol (JSON-RPC 2.0) over the program's stdin/stdout.
+        case acpStdio = "acp_stdio"
+        /// Model Context Protocol server (stdio or HTTP).
+        case mcp
+        /// An HTTP API (local or remote).
+        case rest
+        /// A command-line tool with structured (JSON lines) output, one process per turn.
+        case structuredCLI = "structured_cli"
+        /// An external workspace host reached through a bridge (for example ShadowBridge).
+        case bridge
+        /// Not researched yet.
+        case unknown
+    }
+
+    /// Session operations the agent advertises (ACP agentCapabilities / sessionCapabilities).
+    public struct SessionFeatures: OptionSet, Sendable, Hashable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+        public static let load = SessionFeatures(rawValue: 1 << 0)
+        public static let list = SessionFeatures(rawValue: 1 << 1)
+        public static let resume = SessionFeatures(rawValue: 1 << 2)
+        public static let fork = SessionFeatures(rawValue: 1 << 3)
+        public static let setModel = SessionFeatures(rawValue: 1 << 4)
+    }
+
+    /// How a running turn is stopped. No stop method is assumed: ACP agents get the
+    /// `session/cancel` notification, and process supervision ends the turn if they don't.
+    public enum Cancellation: String, Sendable, Codable {
+        case acpCancelNotification = "acp_cancel_notification"
+        case processSignal = "process_signal"
+        case httpRequest = "http_request"
+        case none
+    }
+
+    public enum Auth: String, Sendable, Codable {
+        /// The agent manages its own credentials (ShadowCode never sees them).
+        case agentManaged = "agent_managed"
+        /// The user signs in once in Terminal with the agent's own command.
+        case terminalLogin = "terminal_login"
+        /// A key in an environment variable, kept in the Keychain by ShadowCode.
+        case environmentVariable = "environment_variable"
+        case oauth
+        case none
+    }
+
+    public enum Locality: String, Sendable, Codable {
+        /// Thinks only with models on this Mac.
+        case local
+        /// Thinks with a remote service (may cost money).
+        case remote
+        case both
+    }
+
+    public var transport: Transport
+    public var sessionFeatures: SessionFeatures
+    public var cancellation: Cancellation
+    public var auth: Auth
+    public var locality: Locality
+    /// Why this release can't open sessions with it although its transport is known; nil
+    /// when it can.
+    public var notConnectableReason: String?
+
+    public init(transport: Transport, sessionFeatures: SessionFeatures = [], cancellation: Cancellation,
+                auth: Auth, locality: Locality, notConnectableReason: String? = nil) {
+        self.transport = transport; self.sessionFeatures = sessionFeatures; self.cancellation = cancellation
+        self.auth = auth; self.locality = locality; self.notConnectableReason = notConnectableReason
+    }
+
+    public static let unresearched = AdapterProfile(transport: .unknown, cancellation: .none, auth: .none, locality: .remote)
+}
+
+/// The directive's support levels, shown beside an agent. `verified` is set only by a real
+/// end-to-end reply check and carries its date; the live state (connected, needs attention)
+/// is separate.
+public enum SupportLevel: Sendable, Equatable {
+    /// ShadowCode doesn't know yet how to connect to this agent.
+    case researchRequired
+    /// Supported by this release and not set up yet (found, or installable with shown steps).
+    case available
+    /// Set up, but no successful end-to-end check on record.
+    case configured
+    /// A real reply came back through ShadowCode on this date.
+    case verified(Date)
+    /// Was verified; its latest check failed.
+    case degraded(String)
+    /// Known not to be connectable (the reason is user-facing).
+    case unsupported(String)
+
+    /// Derives the level from what ShadowCode knows: the adapter's detection and the stored
+    /// connection (if any). Never returns `verified` without a passing check date.
+    public static func of(detection: Detection, record: AgentRecord?, profile: AdapterProfile) -> SupportLevel {
+        if let record {
+            switch record.state {
+            case .connected:
+                if let date = record.lastCheckAt { return .verified(date) }
+                return .configured
+            case .needsAttention, .disconnected:
+                return record.lastCheckAt == nil ? .configured : .degraded(record.lastCheckSummary)
+            }
+        }
+        if let reason = profile.notConnectableReason { return .unsupported(reason) }
+        if profile.transport == .unknown {
+            if case .unsupported(let reason) = detection.state { return .unsupported(reason) }
+            return .researchRequired
+        }
+        switch detection.state {
+        // Supported by this release: found, or installable with the shown steps.
+        case .ready, .notInstalled: return .available
+        case .unsupported(let reason): return .unsupported(reason)
+        }
+    }
+}
+
 /// An agent thinks and acts; an environment hosts projects and threads that agents can
 /// watch and hand approved work to (for example a coding workspace reached over MCP).
 /// Both are connections with the same lifecycle: detect, explain, check, connect.
@@ -143,6 +263,8 @@ public protocol AgentAdapter: Sendable {
     var kind: AgentKind { get }
     var role: ConnectionRole { get }
     var capabilities: AdapterCapabilities { get }
+    /// Transport, advertised session operations, cancellation style, auth and locality.
+    var profile: AdapterProfile { get }
     /// Looks for the agent without running it (file checks only).
     func detect(home: URL) async -> Detection
     func explanation() -> AdapterExplanation
