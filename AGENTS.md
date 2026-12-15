@@ -42,3 +42,7 @@ no secrets in git, no push/publish/deploy/delete outside `scratch/` without the 
 - Verify before claiming: never report a test as passed unless you ran it; no placeholder
   UI or fake functionality.
 - Official Hermes/OpenClaw art: unmodified, licenses kept (`macos/THIRD_PARTY_NOTICES.md`).
+
+## ShadowCode Product Excellence Score
+
+For product reviews and substantial workflow changes, use the [100-point scorecard](.ai-learning/PRODUCT_EXCELLENCE.md). Preserve prior reviews. Record a baseline and repeat the five jobs for first-time and returning users. Cite evidence for each judgment. Keep untested areas pending and never rescale a partial score. Feature count earns zero. Serious security or data-loss issues block release at any score.
