@@ -57,7 +57,10 @@ public final class BridgeModel {
     /// Opens T3 Code's sign-in page. Tests replace it so no real browser opens.
     public var openURL: (URL) -> Void = { url in
         // Screenshot runs set this so no browser opens; the page address is shown instead.
-        guard ProcessInfo.processInfo.environment["SHADOWCODE_NO_BROWSER"] == nil else { return }
+        guard ProcessInfo.processInfo.environment["SHADOWCODE_NO_BROWSER"] == nil else {
+            FileHandle.standardError.write(Data("ShadowBridge: browser disabled; sign-in page \(url.absoluteString)\n".utf8))
+            return
+        }
         NSWorkspace.shared.open(url)
     }
 
@@ -86,10 +89,15 @@ public final class BridgeModel {
     /// Threads in the shared projects that pass the filter, grouped by project.
     public var groups: [(project: T3Project, threads: [T3Thread])] {
         let visible = snapshot.threads.filter { filter.includes($0.phase) }
-        return snapshot.scopedProjects.compactMap { project in
+        let groups = snapshot.scopedProjects.compactMap { project -> (project: T3Project, threads: [T3Thread])? in
             let threads = visible.filter { $0.projectID == project.id }
             return threads.isEmpty && filter != .all ? nil : (project, threads)
         }
+        // The project with the most urgent thread first (needs input, then working, then failed).
+        let urgency = { (threads: [T3Thread]) in threads.map(\.phase.rank).min() ?? Int.max }
+        return groups.enumerated()
+            .sorted { (urgency($0.element.threads), $0.offset) < (urgency($1.element.threads), $1.offset) }
+            .map(\.element)
     }
 
     public func count(_ filter: MissionFilter) -> Int { snapshot.threads.filter { filter.includes($0.phase) }.count }
@@ -266,6 +274,7 @@ public enum BridgeText {
     /// The thread's completion evidence as T3 Code reported it, never more.
     public static func evidence(_ thread: T3Thread, runs: [T3Run], events: [T3Milestone]) -> [String] {
         var lines: [String] = []
+        if [.needsInput, .working, .idle].contains(thread.phase) { lines.append("Not finished yet.") }
         if let settled = events.first(where: { $0.type == "thread.run_settled" }) {
             lines.append("Run \(settled.outcome ?? "ended") at \(settled.occurredAt.formatted(date: .omitted, time: .standard)) (T3 Code event)")
         } else if let run = runs.first, let done = run.completedAt {

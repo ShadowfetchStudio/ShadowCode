@@ -119,6 +119,8 @@ private final class FakeT3Server: @unchecked Sendable {
 
         var thread = T3Thread(id: "t", projectID: "p", title: "Fix", status: .completed, providerInstanceID: "codex", model: "gpt-5.5")
         #expect(BridgeText.evidence(thread, runs: [], events: []).isEmpty)
+        let running = T3Thread(id: "r", projectID: "p", title: "Busy", status: .running, providerInstanceID: "codex", model: "gpt-5.5")
+        #expect(BridgeText.evidence(running, runs: [], events: []) == ["Not finished yet."])
         thread.pullRequests = [T3PullRequest(url: "https://github.com/o/r/pull/1", state: "open", watching: false)]
         thread.branch = "fix-1"
         let settled = T3Milestone(id: "m", eventID: "e", type: "thread.run_settled", occurredAt: now, projectID: "p", threadID: "t", outcome: "completed")
@@ -148,6 +150,12 @@ private final class FakeT3Server: @unchecked Sendable {
         ]
         bridge.apply(snapshot)
         #expect(bridge.groups.map(\.project.title) == ["Alpha", "Beta"])
+        // A project whose thread needs a person comes first.
+        var urgent = snapshot
+        urgent.threads[0].projectID = "b"
+        bridge.apply(urgent)
+        #expect(bridge.groups.map(\.project.title) == ["Beta", "Alpha"])
+        bridge.apply(snapshot)
         let counts: [Int] = [bridge.count(.needsInput), bridge.count(.working), bridge.count(.failed), bridge.count(.done)]
         #expect(counts == [1, 1, 1, 1])
         bridge.filter = .failed

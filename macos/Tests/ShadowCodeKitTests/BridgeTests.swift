@@ -92,7 +92,7 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         #expect(detail.thread.waitingForInput)
         #expect(detail.thread.branch == "main")
         #expect(detail.runs.first?.status == .running)
-        #expect(detail.items.first?.kindLabel == "Message")
+        #expect(detail.items.first?.kindLabel == "Request")
 
         let events = try fixtureJSON("events_poll")["events"].array!.compactMap { T3Milestone(event: $0) }
         #expect(events.count >= 2)

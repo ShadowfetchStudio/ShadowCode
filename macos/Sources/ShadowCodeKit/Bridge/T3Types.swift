@@ -239,8 +239,8 @@ public struct T3ThreadItem: Sendable, Equatable, Identifiable, Codable {
     /// A readable name for the item's kind.
     public var kindLabel: String {
         switch type {
-        case "user_message": "Message"
-        case "assistant_message": "Reply"
+        case "user_message": "Request"
+        case "assistant_message": "Agent reply"
         case "command_execution": "Command"
         case "file_change": "File changes"
         case "approval_request": "Approval request"

@@ -15,12 +15,13 @@ struct MissionControlView: View {
     var body: some View {
         @Bindable var bridge = bridge
         VStack(spacing: 0) {
-            StatusBar()
+            StatusBar(showsOverviewButton: sideBySide && bridge.selectedThreadID != nil)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Mission Control")
         .navigationSubtitle(bridge.snapshot.connection.map { "T3 Code · \($0.host)" } ?? "")
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .onExitCommand { if bridge.selectedThreadID != nil { bridge.select(nil) } }
         .onAppear { bridge.setFocused(true) }
         .onDisappear { bridge.setFocused(false) }
         .sheet(isPresented: Binding(get: { !sideBySide && bridge.selectedThreadID != nil },
@@ -75,6 +76,8 @@ struct MissionControlView: View {
 /// One line of real link state, the filter, and Refresh.
 private struct StatusBar: View {
     @Environment(AppModel.self) private var model
+    /// Side by side, a chosen thread replaces the overview; this brings it back (Esc).
+    let showsOverviewButton: Bool
 
     var body: some View {
         @Bindable var bridge = model.bridge
@@ -91,6 +94,12 @@ private struct StatusBar: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Connection: \(BridgeText.status(snapshot))")
             Spacer(minLength: 8)
+            if showsOverviewButton {
+                Button { bridge.select(nil) } label: { Label("Overview", systemImage: "square.grid.2x2") }
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back to the overview (Esc)")
+                    .accessibilityLabel("Back to the overview")
+            }
             Picker("Show", selection: $bridge.filter) {
                 ForEach(MissionFilter.allCases) { filter in
                     Text(filter == .all ? filter.rawValue : "\(filter.rawValue) \(bridge.count(filter))").tag(filter)
@@ -400,6 +409,8 @@ struct ThreadDetailView: View {
             }
             Spacer()
             Menu {
+                Button("Back to Overview") { model.bridge.select(nil) }
+                Divider()
                 Button("Copy Thread ID") { model.bridge.copyThreadID(thread.id) }
                 if thread.link != nil { Button("Open Thread Link") { model.bridge.openThreadLink(thread) } }
             } label: {
@@ -464,7 +475,7 @@ struct ConnectT3Sheet: View {
             }
             Divider()
             HStack {
-                Button("Cancel") { bridge.closeConnect() }.keyboardShortcut(.cancelAction)
+                Button(bridge.snapshot.connection == nil ? "Cancel" : "Not Now") { bridge.closeConnect() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 primaryButton
             }
