@@ -7,6 +7,9 @@ Turns are scripted by keyword in the prompt:
   "twohunks" -> a fileChange whose diff has two hunks.
   "stale"    -> a fileChange whose diff doesn't match the file.
   "unknown"  -> an approval request for a change that was never announced.
+  "grantroot" -> the calc.py edit, but its approval request also asks for write access
+                under the project's parent folder (grantRoot).
+  "readonly" -> a read-only command that runs inside the sandbox without asking.
   "command"  -> a command approval request (`rm -rf build`).
   "grants"   -> a permissions request and a user-input request.
   "slow"     -> streams text until turn/interrupt arrives, then ends "interrupted".
@@ -62,11 +65,11 @@ def finish(turn, status="completed", error=None):
     notify("turn/completed", {"threadId": thread_id, "turn": {"id": turn, "items": [], "status": status, "error": error}})
 
 
-def file_change(turn, item, changes, write):
+def file_change(turn, item, changes, write, grant_root=None):
     notify("item/started", {"threadId": thread_id, "turnId": turn,
                             "item": {"type": "fileChange", "id": item, "changes": changes, "status": "inProgress"}})
     answer = ask("item/fileChange/requestApproval", {"threadId": thread_id, "turnId": turn, "itemId": item,
-                                                     "reason": None, "grantRoot": None})
+                                                     "reason": None, "grantRoot": grant_root})
     decision = answer.get("result", {}).get("decision")
     if decision == "accept" and write:
         write()
@@ -79,7 +82,23 @@ def file_change(turn, item, changes, write):
 def run(turn, text):
     interrupted.clear()
     calc = os.path.join(os.getcwd(), "calc.py")
-    if "twohunks" in text:
+    if "grantroot" in text:
+        diff = "@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b\n"
+
+        def write():
+            with open(calc, "w") as handle:
+                handle.write("granted\n")
+        decision = file_change(turn, "fc-g", [{"path": "calc.py", "kind": {"type": "update", "move_path": None}, "diff": diff}],
+                               write, grant_root=os.path.dirname(os.getcwd()))
+        message(turn, "decision=%s" % decision)
+    elif "readonly" in text:
+        item = {"type": "commandExecution", "id": "cmd-r", "command": "/bin/zsh -lc 'cat calc.py'", "cwd": os.getcwd(),
+                "status": "inProgress"}
+        notify("item/started", {"threadId": thread_id, "turnId": turn, "item": item})
+        notify("item/completed", {"threadId": thread_id, "turnId": turn, "item": dict(item, status="completed",
+                                  aggregatedOutput="def add(a, b):\n", exitCode=0)})
+        message(turn, "read it")
+    elif "twohunks" in text:
         diff = "@@ -1,1 +1,1 @@\n-a = 1\n+a = 10\n@@ -3,1 +3,1 @@\n-c = 3\n+c = 30\n"
         decision = file_change(turn, "fc-2", [{"path": calc, "kind": {"type": "update", "move_path": None}, "diff": diff}], None)
         message(turn, "decision=%s" % decision)

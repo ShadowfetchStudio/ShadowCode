@@ -404,6 +404,15 @@ Live (isolated data; models named per run):
   Thread Sanitizer on OpenInterpreterTests, PiTests and AgentDirectoryTests: 25 passed,
   0 warnings (`tsan-oi.log`).
 
+### Open Interpreter follow-up (coordinator review of 3170bf1)
+- A fileChange approval with a non-empty `grantRoot` is now declined without a card and
+  logged "Declined: asked for blanket write access to <root>" (before: a card, then
+  "accept"). `OpenInterpreterTests` +3: the decline (file byte-identical, the log entry), a
+  sandboxed read-only command listed as a tool call with its output, and both reaching the
+  coordinator's Activity log ("OI: Run cat calc.py", "OI: Declined: …"), no cards.
+- `swift test` twice: 217 tests in 49 suites and 38 in 13 passed (14.0 s, 1.2 s). Logs
+  `swift-test-oi-grant-1/2.log`.
+
 ### Stress check of 24228b8 (2026-12-15, coordinator; detached worktree in scratch)
 - Thread Sanitizer, full suite: 180 + 38 passed, 0 warnings.
 - Address Sanitizer, full suite plus the stress tests: 182 + 38 passed, 0 errors.

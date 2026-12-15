@@ -76,6 +76,35 @@ struct OpenInterpreterTests {
         await agent.close()
     }
 
+    /// A change whose approval also asks for write access under a folder for the rest of the
+    /// session is declined without a card, and the decline shows in the tool log (Activity).
+    @Test func aRequestForBlanketWriteAccessIsDeclinedAndLogged() async throws {
+        let project = temporaryDirectory("oi-project")
+        let calc = project.appendingPathComponent("calc.py")
+        let original = Data("def add(a, b):\n    return a - b\n".utf8)
+        try original.write(to: calc)
+        let agent = try await session(project)
+        let events = try await run(agent, "grantroot", answer: "allow_once")
+        #expect(asks(events).isEmpty)
+        #expect(reply(events) == "decision=decline")
+        #expect(try Data(contentsOf: calc) == original)
+        let parent = project.deletingLastPathComponent().path
+        #expect(events.contains {
+            if case .toolCall(_, let title, "edit", "failed") = $0 { title == "Declined: asked for blanket write access to \(parent)" } else { false }
+        })
+        await agent.close()
+    }
+
+    /// Read-only commands run inside the sandbox without a card, but still show what ran.
+    @Test func aReadOnlyCommandThatRunsWithoutACardIsStillListed() async throws {
+        let agent = try await session(temporaryDirectory("oi-project"))
+        let events = try await run(agent, "readonly")
+        #expect(asks(events).isEmpty)
+        #expect(events.contains { if case .toolCall("cmd-r", "Run cat calc.py", "execute", "in_progress") = $0 { true } else { false } })
+        #expect(events.contains { if case .toolUpdate("cmd-r", "completed", "def add(a, b):\n") = $0 { true } else { false } })
+        await agent.close()
+    }
+
     @Test func commandsAreDeclinedUnlessAllowedAndThenShowTheExactCommand() async throws {
         let project = temporaryDirectory("oi-project")
         let locked = try await session(project)
@@ -198,5 +227,57 @@ struct OpenInterpreterTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
         let found = await OpenInterpreterAdapter(runtimes: runtimes).detect(home: home)
         #expect(found.state == .ready && found.executable == program && found.version == "0.0.71")
+    }
+
+    /// Through the coordinator: the read-only command and the declined blanket-access request
+    /// both appear in the Activity log.
+    @Test func activityShowsSandboxedCommandsAndBlanketAccessDeclines() async throws {
+        let root = temporaryDirectory()
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let original = Data("def add(a, b):\n    return a - b\n".utf8)
+        try original.write(to: project.appendingPathComponent("calc.py"))
+        let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
+                                          home: root, llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeAppServerAdapter()])
+        try await coordinator.bootstrap()
+        let workspace = try await coordinator.addWorkspace(name: "Project", folder: project)
+        let agentID = newID()
+        let check = await coordinator.adapter(.hermes).check(ConnectionConfig(agentID: agentID, executable: FakeAppServerAdapter.script, modelID: nil,
+                                                                             profileDirectory: root.appendingPathComponent("p"),
+                                                                             gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0))
+        let agent = try await coordinator.connect(kind: .hermes, name: "OI", executable: FakeAppServerAdapter.script, modelID: nil,
+                                                  agentID: agentID, check: check)
+        let room = try await coordinator.createRoom(workspaceID: workspace.id, title: "Room", agentIDs: [agent.id])
+        for text in ["readonly", "grantroot"] {
+            let task = try #require(try await coordinator.send(text, roomID: room.id).first)
+            #expect(try await eventually { try await coordinator.tasks(roomID: room.id).first { $0.id == task.id }?.state == .succeeded })
+        }
+        let log = try await coordinator.activityLog()
+        #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Run cat calc.py" })
+        #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Declined: asked for blanket write access to \(root.path)" })
+        #expect(try await coordinator.approvals().isEmpty, "no card for either")
+        #expect(try Data(contentsOf: project.appendingPathComponent("calc.py")) == original)
+        await coordinator.shutdown()
+    }
+}
+
+/// Test-only adapter that runs `fake_app_server.py` through `AppServerSession`.
+struct FakeAppServerAdapter: AgentAdapter {
+    static let script = Fixtures.directory.appendingPathComponent("fake_app_server.py")
+    let kind = AgentKind.hermes
+    let role = ConnectionRole.agent
+    let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation]
+    let profile = AdapterProfile(transport: .nativeProcess, cancellation: .processSignal, auth: .none, locality: .local)
+
+    func detect(home: URL) async -> Detection { Detection(state: .ready, executable: Self.script) }
+    func explanation() -> AdapterExplanation {
+        AdapterExplanation(whatItIs: "fixture", whatShadowCodeDoes: [], whatItCanDo: [], whatItCannotDo: [], costNote: "")
+    }
+    func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
+    func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+        let spec = LaunchSpec(executable: URL(fileURLWithPath: "/usr/bin/python3"), arguments: ["-I", Self.script.path],
+                              environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()), workingDirectory: workingDirectory, grace: 1)
+        return try await AppServerSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil, knownSecrets: [],
+                                                allowCommands: false, timeout: .seconds(20))
     }
 }

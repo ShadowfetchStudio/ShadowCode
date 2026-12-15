@@ -617,7 +617,10 @@ that all open source options use their own logo and icons in the app." Spec:
   item. ShadowCode keeps each item's changes and builds the card from them: for an update
   the hunks are applied to the file as it is now, so the card shows the whole file before
   and after (if the hunks don't match, the changed lines with a note saying so); adds,
-  deletes, moves, a `grantRoot` and paths outside the project are spelled out. Commands show
+  deletes, moves and paths outside the project are spelled out. A request that also carries
+  `grantRoot` (write access under a folder for the rest of the session) is declined without
+  a card and logged as "Declined: asked for blanket write access to <root>": nothing verifies
+  that "accept" would stay limited to the one change (coordinator review of 3170bf1). Commands show
   the exact command line and folder. A request whose change was never described, or a
   command with no text, is declined without a card; commands are declined without asking
   unless Settings › Permissions allows them. Extra permission requests get nothing, input
@@ -635,7 +638,8 @@ that all open source options use their own logo and icons in the app." Spec:
   the live test checks for established non-loopback connections (none).
 - **Sandbox.** Permission profile `shadowcode`: commands may read the system minimum and the
   project, write nothing, use no network. A read outside the project was refused live.
-  Read-only commands inside the sandbox run without asking (as `on-request` intends); any
+  Read-only commands inside the sandbox run without asking (as `on-request` intends), but
+  each is listed in the room's tool calls and in Activity ("<agent>: Run <command>"); any
   write goes through apply_patch and its card.
 - **Making a 4B model edit.** Three settings were needed, each found in the probe: the
   native harness (`harness = ""`; the qwen-code and local harnesses advertise `{input}` tools

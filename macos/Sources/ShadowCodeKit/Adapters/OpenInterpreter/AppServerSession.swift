@@ -234,9 +234,19 @@ public actor AppServerSession: AgentSession {
                 respond(rpcID, ["decision": "decline"])
                 return
             }
+            // A request that also asks for write access under a folder for the rest of the
+            // session is declined without a card: nothing verifies that "accept" would then
+            // stay limited to this one change. The decline is logged (tool calls reach Activity).
+            if let root = params["grantRoot"].string, !root.trimmingCharacters(in: .whitespaces).isEmpty {
+                respond(rpcID, ["decision": "decline"])
+                let shown = Redactor.redact(String(root.prefix(300)), knownSecrets: knownSecrets)
+                turn.yield(.toolCall(id: "\(itemID)-grant", title: "Declined: asked for blanket write access to \(shown)",
+                                     kind: ApprovalKind.edit.rawValue, status: "failed"))
+                return
+            }
             let requestID = "oi-\(rpcID.int ?? 0)-\(itemID)"
             open[requestID] = (rpcID, method)
-            turn.yield(.permission(fileAsk(requestID: requestID, changes: change, reason: params["reason"].string, grantRoot: params["grantRoot"].string)))
+            turn.yield(.permission(fileAsk(requestID: requestID, changes: change, reason: params["reason"].string)))
         case "item/commandExecution/requestApproval":
             guard let turn, let command = params["command"].string, !command.isEmpty, allowCommands else {
                 respond(rpcID, ["decision": "decline"])
@@ -260,7 +270,7 @@ public actor AppServerSession: AgentSession {
         }
     }
 
-    func fileAsk(requestID: String, changes: JSONValue, reason: String?, grantRoot: String?) -> PermissionAsk {
+    func fileAsk(requestID: String, changes: JSONValue, reason: String?) -> PermissionAsk {
         var diffs: [FileDiff] = []
         var details: [String] = []
         for change in changes.array ?? [] {
@@ -289,7 +299,6 @@ public actor AppServerSession: AgentSession {
             }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
-        if let grantRoot { details.append("It also asks to change anything under \(grantRoot) for the rest of the conversation; ShadowCode allows only this change.") }
         let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
         return PermissionAsk(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), detail: String(detail.prefix(20_000)),
                              diffs: diffs, options: Self.options)

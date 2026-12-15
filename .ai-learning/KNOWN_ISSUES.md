@@ -184,7 +184,9 @@
     The live test gives it the exact patch. A larger local model should do better (not yet
     measured). Token counts stay 0: over Chat Completions it doesn't request usage
     (`stream_options` absent) and reported none. Read-only commands inside its sandbox run
-    without a card (the sandbox allows reading the project only, no writes, no network).
+    without a card (the sandbox allows reading the project only, no writes, no network);
+    each still appears in the room's tool calls and Activity. Requests that ask for blanket
+    write access (`grantRoot`) are declined until "accept" is shown to stay once-only.
     An Open Interpreter the person installed themselves is used whatever its version; a
     future release could change the app-server messages. The in-app download hasn't run
     live (as in 38).
