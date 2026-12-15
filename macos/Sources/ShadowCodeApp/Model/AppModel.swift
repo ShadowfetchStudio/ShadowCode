@@ -12,6 +12,8 @@ public enum SidebarItem: Hashable, Sendable {
     case models
     case projects
     case memory
+    /// ShadowBridge's Mission Control (listed only while T3 Code is connected).
+    case missionControl
 }
 
 /// The create/edit room sheet: a new room (optionally in a given project) or an edit.
@@ -140,8 +142,13 @@ public final class AppModel {
     public var startupFailure: String?
     private var listener: Task<Void, Never>?
 
+    /// ShadowBridge (T3 Code): connection, Mission Control's data and the connect sheet.
+    public let bridge: BridgeModel
+
     public init(coordinator: Coordinator) {
         self.coordinator = coordinator
+        bridge = BridgeModel(bridge: coordinator.bridge, store: coordinator.store)
+        bridge.onConnected = { [weak self] in self?.selection = .missionControl }
     }
 
     public var currentRoom: Room? {
@@ -233,6 +240,7 @@ public final class AppModel {
         listener = Task { [weak self] in
             for await event in events { await self?.handle(event) }
         }
+        await bridge.start()
         do {
             recovery = try await coordinator.bootstrap()
             await reloadAll()

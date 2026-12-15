@@ -70,6 +70,10 @@ public struct RootView: View {
         .sheet(item: $model.roomEditor) { request in RoomEditorSheet(request: request) }
         .sheet(item: $model.editingAgent) { agent in AgentProfileSheet(agent: agent) }
         .sheet(isPresented: $model.showCommandPalette) { CommandPalette() }
+        .sheet(isPresented: Binding(get: { model.bridge.showConnect }, set: { if !$0 { model.bridge.closeConnect() } })) { ConnectT3Sheet() }
+        .onChange(of: model.bridge.isConnected) { _, connected in
+            if !connected && model.selection == .missionControl { model.selection = nil }
+        }
         .alert(item: $model.error) { error in
             Alert(title: Text(error.message), message: error.nextStep.map(Text.init), dismissButton: .default(Text("OK")))
         }
@@ -139,6 +143,8 @@ struct DetailView: View {
         case .models: ModelsView()
         case .projects: ProjectsView()
         case .memory: MemoryView()
+        case .missionControl:
+            if model.bridge.isConnected { MissionControlView() } else { WelcomeView() }
         case nil:
             WelcomeView()
         }

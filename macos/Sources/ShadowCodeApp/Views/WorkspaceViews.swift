@@ -73,6 +73,9 @@ struct CommandPalette: View {
             Entry(id: "agents", section: "Commands", title: "Show Agents", symbol: "person.2") { model.selection = .agents },
             Entry(id: "models", section: "Commands", title: "Show Models", symbol: "cpu") { model.selection = .models },
             Entry(id: "memory", section: "Commands", title: "Show Memory", symbol: "brain") { model.selection = .memory },
+            model.bridge.isConnected
+                ? Entry(id: "mission", section: "Commands", title: "Show Mission Control (T3 Code)", symbol: "point.3.connected.trianglepath.dotted") { model.selection = .missionControl }
+                : Entry(id: "connect-t3", section: "Commands", title: "Connect T3 Code…", symbol: "point.3.connected.trianglepath.dotted") { model.bridge.openConnect() },
             Entry(id: "stop", section: "Commands", title: "Stop All Work in This Room", symbol: "stop.circle") { model.stopCurrentRoom() },
         ]
         return query.isEmpty ? list : list.filter { $0.title.localizedCaseInsensitiveContains(query) }

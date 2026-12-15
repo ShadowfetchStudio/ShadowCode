@@ -66,6 +66,12 @@ struct SidebarView: View {
                     Label("Projects", systemImage: "folder").tag(SidebarItem.projects)
                 }
                 Label("Memory", systemImage: "brain").tag(SidebarItem.memory)
+                // Listed only once T3 Code is connected (UI_FEATURES_PLAN); no badge (kit rule).
+                if model.bridge.isConnected {
+                    Label("ShadowBridge", systemImage: "point.3.connected.trianglepath.dotted")
+                        .help("Mission Control: T3 Code's work in the projects you shared")
+                        .tag(SidebarItem.missionControl)
+                }
             }
         }
         .listStyle(.sidebar)

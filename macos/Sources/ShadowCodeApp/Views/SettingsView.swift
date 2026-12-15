@@ -10,6 +10,7 @@ public struct SettingsView: View {
             Tab("Local Models", systemImage: "cpu") { LocalModelSettings() }
             Tab("Agents", systemImage: "person.2") { AgentSettings() }
             Tab("Permissions", systemImage: "lock.shield") { PermissionSettings() }
+            Tab("ShadowBridge", systemImage: "point.3.connected.trianglepath.dotted") { BridgeSettings() }
             Tab("Privacy & Storage", systemImage: "hand.raised") { PrivacySettings() }
             Tab("Advanced", systemImage: "wrench.and.screwdriver") { AdvancedSettings() }
         }

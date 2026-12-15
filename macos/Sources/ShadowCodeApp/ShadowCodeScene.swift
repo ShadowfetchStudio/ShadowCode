@@ -74,6 +74,7 @@ public struct ShadowCodeCommands: Commands {
             Button("Open Project Folder…") { model.chooseProjectFolder() }.keyboardShortcut("o", modifiers: .command)
             Divider()
             Button("Add Agent…") { model.showAddAgent = true }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Button(model.bridge.isConnected ? "T3 Code Connection…" : "Connect T3 Code…") { model.bridge.openConnect() }
         }
         CommandGroup(after: .textEditing) {
             Button("Find in Conversation…") { model.showFind = true }
@@ -96,6 +97,8 @@ public struct ShadowCodeCommands: Commands {
             Button("Memory") { model.selection = .memory }.keyboardShortcut("5", modifiers: [.command, .option])
             Button("Projects") { model.selection = .projects }.keyboardShortcut("6", modifiers: [.command, .option])
                 .disabled(model.workspaces.isEmpty)
+            Button("Mission Control") { model.selection = .missionControl }.keyboardShortcut("7", modifiers: [.command, .option])
+                .disabled(!model.bridge.isConnected)
             Divider()
         }
         CommandMenu("Room") {
