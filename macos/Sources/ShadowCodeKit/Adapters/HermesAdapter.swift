@@ -1,0 +1,152 @@
+import Foundation
+
+/// Hermes Agent (Nous Research) through `hermes acp`.
+///
+/// ShadowCode runs Hermes with a private profile (`HERMES_HOME` inside ShadowCode's data
+/// folder), never the user's own `~/.hermes`. That profile points Hermes at the shared
+/// local gateway with its own token (passed in the environment, not written to disk),
+/// gives it file and planning tools only (no shell, web, browser or code execution unless
+/// the user allows commands), and keeps Hermes asking before every file change.
+public struct HermesAdapter: AgentAdapter {
+    public let kind = AgentKind.hermes
+    public let role = ConnectionRole.agent
+    public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage, .localModel]
+
+    public init() {}
+
+    public func detect(home: URL) async -> Detection {
+        let candidates = [
+            ExecutableSearch.find("hermes", home: home),
+            URL(fileURLWithPath: home.appendingPathComponent(".hermes/hermes-agent/.hermes/bin/hermes").path),
+        ].compactMap { $0 }
+        let install = [
+            "Install Hermes Agent from Nous Research (hermes-agent.nousresearch.com), then come back and choose Check Again.",
+            "If Hermes is installed somewhere else, choose Locate Hermes… and pick the `hermes` program.",
+        ]
+        guard let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
+            return Detection(state: .notInstalled, installSteps: install)
+        }
+        return Detection(state: .ready, executable: found, notes: ["ShadowCode will use a separate Hermes profile, so your own Hermes settings, memories and keys are never read or changed."])
+    }
+
+    public func explanation() -> AdapterExplanation {
+        AdapterExplanation(
+            whatItIs: "Hermes is an open-source agent from Nous Research. It plans, uses tools and works through a task step by step.",
+            whatShadowCodeDoes: [
+                "Starts Hermes when a room needs it and stops it when you quit.",
+                "Gives it its own profile inside ShadowCode, separate from any Hermes you use yourself.",
+                "Lets it think with the local model on this Mac through ShadowCode's private gateway.",
+            ],
+            whatItCanDo: [
+                "Read and search files in the room's project folder.",
+                "Propose file changes. Each change shows you the diff and waits for your approval.",
+                "Share a plan and its progress.",
+            ],
+            whatItCannotDo: [
+                "Run commands, browse the web or use other tools, unless you allow commands in Settings › Agents.",
+                "Reach any cloud model. If the local model can't run, the task fails instead.",
+            ],
+            costNote: "Free. Hermes runs on this Mac and uses the local model.")
+    }
+
+    /// Writes the private profile. The token is not stored here (it is passed as an
+    /// environment variable at launch); the file has no secrets.
+    func prepareProfile(_ config: ConnectionConfig) throws -> [String: String] {
+        guard let base = config.gatewayBaseURL, let token = config.gatewayToken, let model = config.modelID else {
+            throw ShadowError.unavailable(reason: "Hermes needs a local model.", nextStep: "Download a model in Models, then try again.")
+        }
+        let manager = FileManager.default
+        try manager.createDirectory(at: config.profileDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let toolsets = config.allowCommands ? "[file, todo, terminal, no_mcp]" : "[file, todo, no_mcp]"
+        let yaml = """
+        # Written by ShadowCode. Changes here are replaced the next time ShadowCode starts Hermes.
+        model:
+          provider: custom
+          base_url: \(base.absoluteString)
+          default: \(model)
+          context_length: \(config.contextLength)
+        platform_toolsets:
+          acp: \(toolsets)
+        approvals:
+          mode: manual
+          timeout: 3600
+        security:
+          allow_private_urls: false
+        """
+        let file = config.profileDirectory.appendingPathComponent("config.yaml")
+        try Data(yaml.utf8).write(to: file, options: .atomic)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        var environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory(),
+                                                     extraPath: [config.executable.deletingLastPathComponent().path])
+        environment["HERMES_HOME"] = config.profileDirectory.path
+        environment["OPENAI_BASE_URL"] = base.absoluteString
+        environment["OPENAI_API_KEY"] = token
+        environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        environment["NO_COLOR"] = "1"
+        return environment
+    }
+
+    public func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+        let environment = try prepareProfile(config)
+        let spec = LaunchSpec(executable: config.executable, arguments: ["acp"], environment: environment,
+                              workingDirectory: workingDirectory, grace: 5)
+        let log = config.profileDirectory.appendingPathComponent("shadowcode-acp.log")
+        return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: log,
+                                          knownSecrets: [config.gatewayToken ?? ""])
+    }
+
+    public func check(_ config: ConnectionConfig) async -> HealthCheck {
+        await ConnectionCheck.run(adapter: self, config: config)
+    }
+}
+
+/// The real round trip every adapter's check uses: start, handshake, ask for a fixed
+/// phrase, verify it came back, stop. Nothing is simulated; a failure says which step.
+public enum ConnectionCheck {
+    public static let phrase = "ShadowCode connection check OK"
+
+    public static func run(adapter: some AgentAdapter, config: ConnectionConfig) async -> HealthCheck {
+        let started = ContinuousClock.now
+        var steps: [HealthCheck.Step] = []
+        let folder = config.profileDirectory.appendingPathComponent("check-workspace")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let session: any AgentSession
+        do {
+            session = try await adapter.openSession(config, workingDirectory: folder)
+            steps.append(.init(name: "Start \(adapter.kind.displayName)", passed: true, detail: "Started and opened a session."))
+        } catch {
+            steps.append(.init(name: "Start \(adapter.kind.displayName)", passed: false, detail: error.localizedDescription))
+            return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: steps, reply: nil,
+                               duration: ContinuousClock.now - started)
+        }
+        var reply = ""
+        var failure: String?
+        do {
+            let events = await session.prompt("Reply with exactly this sentence and nothing else, without using any tools: \(phrase)")
+            for try await event in events {
+                switch event {
+                case .text(let text): reply += text
+                case .permission(let ask): await session.answer(permission: ask.requestID, optionID: nil)
+                default: break
+                }
+                if reply.count > 4_000 { break }
+            }
+        } catch {
+            failure = error.localizedDescription
+        }
+        await session.close()
+        let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matched = trimmed.localizedCaseInsensitiveContains(phrase)
+        if let failure {
+            steps.append(.init(name: "Get a reply", passed: false, detail: failure))
+        } else {
+            steps.append(.init(name: "Get a reply", passed: !trimmed.isEmpty, detail: trimmed.isEmpty ? "The agent replied with nothing." : "Received \(trimmed.count) characters."))
+            steps.append(.init(name: "Check the reply", passed: matched, detail: matched ? "The reply contains the check phrase." : "The reply didn't contain the check phrase."))
+        }
+        let passed = failure == nil && matched
+        return HealthCheck(outcome: passed ? .passed : .failed,
+                           summary: passed ? "\(adapter.kind.displayName) answered through the local model." : (failure ?? "The reply wasn't what ShadowCode asked for."),
+                           steps: steps, reply: trimmed.isEmpty ? nil : String(trimmed.prefix(500)),
+                           duration: ContinuousClock.now - started)
+    }
+}

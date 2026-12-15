@@ -1,0 +1,193 @@
+import Darwin
+import Foundation
+
+/// How to start a helper program. Arguments are an array (never a shell string) and the
+/// environment is built from scratch: the helper sees only what is listed here.
+public struct LaunchSpec: Sendable {
+    public var executable: URL
+    public var arguments: [String]
+    public var environment: [String: String]
+    public var workingDirectory: URL?
+    /// Seconds between SIGTERM and SIGKILL when stopping.
+    public var grace: Int
+
+    public init(executable: URL, arguments: [String] = [], environment: [String: String] = [:],
+                workingDirectory: URL? = nil, grace: Int = 5) {
+        self.executable = executable; self.arguments = arguments; self.environment = environment
+        self.workingDirectory = workingDirectory; self.grace = grace
+    }
+
+    /// A minimal environment: a fixed PATH, the given HOME, temp folder and locale.
+    public static func baseEnvironment(home: String, extraPath: [String] = []) -> [String: String] {
+        let path = (extraPath + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
+        var environment = ["PATH": path, "HOME": home, "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8",
+                           "TMPDIR": NSTemporaryDirectory()]
+        if let user = ProcessInfo.processInfo.environment["USER"] { environment["USER"] = user }
+        return environment
+    }
+}
+
+/// Finds the helper programs shipped inside the app (or next to the test binary).
+public enum HelperLocator {
+    public static func url(_ name: String) -> URL? {
+        let manager = FileManager.default
+        var candidates: [URL] = []
+        if let override = ProcessInfo.processInfo.environment["SHADOWCODE_HELPERS"] {
+            candidates.append(URL(fileURLWithPath: override).appendingPathComponent(name))
+        }
+        let bundle = Bundle.main.bundleURL
+        candidates.append(bundle.appendingPathComponent("Contents/Helpers/\(name)"))
+        candidates.append(bundle.appendingPathComponent("Contents/MacOS/\(name)"))
+        if let executable = Bundle.main.executableURL {
+            candidates.append(executable.deletingLastPathComponent().appendingPathComponent(name))
+        }
+        // Under `swift test` this library is linked into an .xctest bundle in the build products folder.
+        let library = Bundle(for: ModelDownloader.self).bundleURL
+        if library.pathExtension == "xctest" {
+            candidates.append(library.deletingLastPathComponent().appendingPathComponent(name))
+        }
+        return candidates.first { manager.isExecutableFile(atPath: $0.path) }
+    }
+}
+
+/// A running helper under `shadowcode-watchdog`: it cannot outlive ShadowCode, and
+/// stopping it stops everything it started. Output arrives as lines on `lines`.
+public final class ManagedProcess: @unchecked Sendable {
+    public let spec: LaunchSpec
+    public let lines: AsyncStream<Data>
+    private let continuation: AsyncStream<Data>.Continuation
+    private let process = Process()
+    private let input = Pipe()
+    private let output = Pipe()
+    private let errors = Pipe()
+    private let lock = NSLock()
+    private var buffer = Data()
+    private var stderrTail = Data()
+    private var exitWaiters: [CheckedContinuation<Int32, Never>] = []
+    private var exitCode: Int32?
+    private let maxLine: Int
+    private let stderrLog: FileHandle?
+
+    public var pid: Int32 { process.processIdentifier }
+    public var isRunning: Bool { lock.withLock { exitCode == nil } }
+
+    public init(spec: LaunchSpec, maxLineBytes: Int = Limits.agentLineBytes, stderrLog: URL? = nil) throws {
+        self.spec = spec
+        maxLine = maxLineBytes
+        (lines, continuation) = AsyncStream.makeStream(of: Data.self, bufferingPolicy: .unbounded)
+        if let stderrLog {
+            FileManager.default.createFile(atPath: stderrLog.path, contents: nil, attributes: [.posixPermissions: 0o600])
+            self.stderrLog = try? FileHandle(forWritingTo: stderrLog)
+            _ = try? self.stderrLog?.seekToEnd()
+        } else {
+            self.stderrLog = nil
+        }
+        guard FileManager.default.isExecutableFile(atPath: spec.executable.path) else {
+            throw ShadowError.unavailable(reason: "\(spec.executable.lastPathComponent) isn't installed at \(spec.executable.path).",
+                                          nextStep: "Check the path in Settings, or install it again.")
+        }
+        if let watchdog = HelperLocator.url("shadowcode-watchdog") {
+            process.executableURL = watchdog
+            process.arguments = ["--parent", String(getpid()), "--grace", String(spec.grace), "--", spec.executable.path] + spec.arguments
+        } else {
+            // Only reachable in development builds; the app bundle always ships the watchdog.
+            process.executableURL = spec.executable
+            process.arguments = spec.arguments
+        }
+        process.environment = spec.environment
+        process.currentDirectoryURL = spec.workingDirectory
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        process.terminationHandler = { [weak self] finished in self?.finish(finished.terminationStatus) }
+        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil; self?.flush() } else { self?.consume(data) }
+        }
+        errors.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil } else { self?.consumeError(data) }
+        }
+        do { try process.run() } catch {
+            throw ShadowError.processFailed("Couldn't start \(spec.executable.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
+    private func consume(_ data: Data) {
+        var ready: [Data] = []
+        lock.withLock {
+            buffer.append(data)
+            while let newline = buffer.firstIndex(of: 0x0A) {
+                let line = buffer[buffer.startIndex..<newline]
+                buffer.removeSubrange(buffer.startIndex...newline)
+                if !line.isEmpty { ready.append(Data(line)) }
+            }
+            if buffer.count > maxLine { buffer.removeAll() } // a runaway line is dropped, not buffered forever
+        }
+        for line in ready { continuation.yield(line) }
+    }
+
+    private func flush() {
+        let rest = lock.withLock { () -> Data in defer { buffer.removeAll() }; return buffer }
+        if !rest.isEmpty { continuation.yield(rest) }
+        continuation.finish()
+    }
+
+    private func consumeError(_ data: Data) {
+        stderrLog?.write(Data(Redactor.redact(String(decoding: data, as: UTF8.self)).utf8))
+        lock.withLock {
+            stderrTail.append(data)
+            if stderrTail.count > 16_384 { stderrTail.removeFirst(stderrTail.count - 16_384) }
+        }
+    }
+
+    private func finish(_ status: Int32) {
+        let waiters = lock.withLock { () -> [CheckedContinuation<Int32, Never>] in
+            exitCode = status
+            defer { exitWaiters.removeAll() }
+            return exitWaiters
+        }
+        for waiter in waiters { waiter.resume(returning: status) }
+        try? stderrLog?.close()
+    }
+
+    /// The last part of the helper's error output, redacted, for an error message.
+    public var recentErrors: String {
+        let text = lock.withLock { String(decoding: stderrTail, as: UTF8.self) }
+        return Redactor.redact(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    public func write(_ data: Data) throws {
+        guard isRunning else { throw ShadowError.processFailed("\(spec.executable.lastPathComponent) has stopped.") }
+        do { try input.fileHandleForWriting.write(contentsOf: data) } catch {
+            throw ShadowError.processFailed("\(spec.executable.lastPathComponent) stopped accepting input.")
+        }
+    }
+
+    public func closeInput() { try? input.fileHandleForWriting.close() }
+
+    /// Waits for the helper to exit and returns its status.
+    public func waitForExit() async -> Int32 {
+        await withCheckedContinuation { waiter in
+            let done = lock.withLock { () -> Int32? in
+                if let exitCode { return exitCode }
+                exitWaiters.append(waiter)
+                return nil
+            }
+            if let done { waiter.resume(returning: done) }
+        }
+    }
+
+    /// SIGTERM to the watchdog, which stops the helper's whole process group (SIGKILL
+    /// after the grace period). Returns once the watchdog has exited.
+    public func stop() async {
+        guard isRunning else { return }
+        kill(process.processIdentifier, SIGTERM)
+        let deadline = Task {
+            try? await Task.sleep(for: .seconds(spec.grace + 3))
+            if self.isRunning { kill(self.process.processIdentifier, SIGKILL) }
+        }
+        _ = await waitForExit()
+        deadline.cancel()
+    }
+}

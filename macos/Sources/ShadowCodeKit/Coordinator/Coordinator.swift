@@ -1,0 +1,687 @@
+import Foundation
+
+/// Changes the UI should reflect. The UI re-reads what it shows through the coordinator.
+public enum CoordinatorEvent: Sendable, Equatable {
+    case workspacesChanged
+    case roomsChanged
+    case agentsChanged
+    case messagesChanged(roomID: String)
+    case streaming(roomID: String, messageID: String, body: String)
+    case tasksChanged(roomID: String)
+    case approvalsChanged
+    case plan(roomID: String, agentID: String, steps: [PlanStep])
+    case memoryChanged(workspaceID: String)
+    case modelsChanged
+    case modelStatus(ProviderStatus)
+    case download(DownloadProgress)
+    case activity
+    case recovered(Store.RecoveryReport)
+}
+
+/// The workspace coordinator (blueprint layer 2). It owns rooms, tasks, approvals,
+/// budgets and agent sessions, and is the only thing that talks to the store, the
+/// gateway and the adapters. The UI calls it and listens to `events()`.
+public actor Coordinator {
+    public nonisolated let paths: AppPaths
+    public let store: Store
+    public let gateway: InferenceGateway
+    private let provider: LlamaServerProvider
+    private let secrets: SecretStore
+    private let downloader = ModelDownloader()
+    private let adapters: [AgentKind: any AgentAdapter]
+    private var subscribers: [UUID: AsyncStream<CoordinatorEvent>.Continuation] = [:]
+    private var sessions: [String: any AgentSession] = [:]
+    private var sessionIdle: [String: Task<Void, Never>] = [:]
+    private var runs: [String: Task<Void, Never>] = [:]
+    private var approvalWaiters: [String: CheckedContinuation<String?, Never>] = [:]
+    private var activeSessionForTask: [String: any AgentSession] = [:]
+    private let log = Log("coordinator")
+    public nonisolated let home: URL
+
+    public init(paths: AppPaths, secrets: SecretStore, home: URL = URL(fileURLWithPath: NSHomeDirectory()),
+                llamaServer: URL? = HelperLocator.url("llama-server"),
+                adapters: [AgentKind: any AgentAdapter]? = nil) throws {
+        try paths.prepare()
+        self.paths = paths
+        self.home = home
+        self.secrets = secrets
+        store = try Store(url: paths.database)
+        provider = LlamaServerProvider(binary: llamaServer, logDirectory: paths.logs)
+        gateway = InferenceGateway(provider: provider, store: store, secrets: secrets, modelsDirectory: paths.models)
+        self.adapters = adapters ?? Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, AdapterRegistry.adapter(for: $0)) })
+    }
+
+    // MARK: Lifecycle
+
+    /// Recovers interrupted work, then starts the gateway. Call once at launch.
+    @discardableResult
+    public func bootstrap() async throws -> Store.RecoveryReport {
+        let report = try await store.recoverAfterRestart()
+        if !report.interrupted.isEmpty || !report.held.isEmpty {
+            try await store.log("recovery", "Restart recovery: \(report.interrupted.count) interrupted task(s) marked failed, \(report.held.count) unsent task(s) paused, \(report.expiredApprovals.count) approval(s) expired.")
+        }
+        await gateway.loadTokens(agentIDs: try await store.agents().map(\.id))
+        try await gateway.start()
+        let updates = await provider.statusUpdates()
+        Task { [weak self] in
+            for await status in updates { await self?.emit(.modelStatus(status)) }
+        }
+        emit(.recovered(report))
+        return report
+    }
+
+    /// Stops every agent and the model runtime. Call on quit; returns when they are gone.
+    public func shutdown() async {
+        for task in runs.values { task.cancel() }
+        for session in sessions.values { await session.close() }
+        sessions.removeAll()
+        await gateway.stop()
+    }
+
+    public func events() -> AsyncStream<CoordinatorEvent> {
+        let (stream, continuation) = AsyncStream.makeStream(of: CoordinatorEvent.self, bufferingPolicy: .bufferingNewest(256))
+        let id = UUID()
+        subscribers[id] = continuation
+        continuation.onTermination = { _ in Task { await self.unsubscribe(id) } }
+        return stream
+    }
+
+    private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
+
+    private func emit(_ event: CoordinatorEvent) {
+        for continuation in subscribers.values { continuation.yield(event) }
+    }
+
+    private func activity(_ kind: String, _ text: String, workspaceID: String? = nil, roomID: String? = nil,
+                          taskID: String? = nil, agentID: String? = nil) async {
+        _ = try? await store.log(kind, text, workspaceID: workspaceID, roomID: roomID, taskID: taskID, agentID: agentID)
+        emit(.activity)
+    }
+
+    // MARK: Workspaces and rooms
+
+    public func workspaces() async throws -> [Workspace] { try await store.workspaces() }
+
+    @discardableResult
+    public func addWorkspace(name: String, folder: URL) async throws -> Workspace {
+        let clean = try Limits.name(name, field: "Workspace name")
+        var isDirectory: ObjCBool = false
+        guard folder.isFileURL, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            throw ShadowError.invalidInput("Choose an existing folder.")
+        }
+        let workspace = Workspace(name: clean, rootPath: folder.standardizedFileURL.path)
+        try await store.insert(workspace)
+        await activity("workspace", "Added workspace \(clean)", workspaceID: workspace.id)
+        emit(.workspacesChanged)
+        return workspace
+    }
+
+    public func removeWorkspace(_ id: String) async throws {
+        for room in try await store.rooms(workspaceID: id) { await closeSessions(roomID: room.id) }
+        try await store.deleteWorkspace(id)
+        emit(.workspacesChanged)
+        emit(.roomsChanged)
+    }
+
+    public func rooms(workspaceID: String? = nil) async throws -> [Room] { try await store.rooms(workspaceID: workspaceID) }
+
+    @discardableResult
+    public func createRoom(workspaceID: String, title: String, agentIDs: [String]) async throws -> Room {
+        let clean = try Limits.name(title, field: "Room name")
+        let known = Set(try await store.agents().map(\.id))
+        let room = Room(workspaceID: workspaceID, title: clean, agentIDs: agentIDs.filter(known.contains))
+        try await store.save(room)
+        await activity("room", "Created room \(clean)", workspaceID: workspaceID, roomID: room.id)
+        emit(.roomsChanged)
+        return room
+    }
+
+    public func updateRoom(_ room: Room) async throws {
+        var room = room
+        room.title = try Limits.name(room.title, field: "Room name")
+        let previous = try await store.rooms().first { $0.id == room.id }
+        try await store.save(room)
+        if let previous, Set(previous.agentIDs) != Set(room.agentIDs) {
+            for removed in Set(previous.agentIDs).subtracting(room.agentIDs) { await closeSession(key: Self.key(room.id, removed)) }
+        }
+        emit(.roomsChanged)
+    }
+
+    public func deleteRoom(_ id: String) async throws {
+        await closeSessions(roomID: id)
+        try await store.deleteRoom(id)
+        emit(.roomsChanged)
+    }
+
+    /// Pausing a room holds queued work; nothing new starts until it is resumed.
+    /// Work already running continues until it finishes or is stopped.
+    public func setPaused(_ paused: Bool, roomID: String) async throws {
+        guard var room = try await store.rooms().first(where: { $0.id == roomID }) else { return }
+        room.paused = paused
+        try await store.save(room)
+        if paused {
+            for task in try await store.tasks(roomID: roomID) where task.state == .queued {
+                try await store.transition(task.id, to: .paused, reason: "The room was paused.")
+            }
+        } else {
+            for task in try await store.tasks(roomID: roomID).reversed() where task.state == .paused {
+                try await resume(taskID: task.id)
+            }
+        }
+        await activity("room", paused ? "Paused room \(room.title)" : "Resumed room \(room.title)", workspaceID: room.workspaceID, roomID: roomID)
+        emit(.roomsChanged)
+        emit(.tasksChanged(roomID: roomID))
+    }
+
+    // MARK: Agents
+
+    public func agents() async throws -> [AgentRecord] { try await store.agents() }
+
+    public func adapter(_ kind: AgentKind) -> any AgentAdapter { adapters[kind] ?? UnsupportedAdapter(kind: kind) }
+
+    public func detect(_ kind: AgentKind) async -> Detection { await adapter(kind).detect(home: home) }
+
+    private func config(agentID: String, kind: AgentKind, executable: URL, modelID: String?) async throws -> ConnectionConfig {
+        let token = adapter(kind).capabilities.contains(.localModel) ? try await gateway.token(for: agentID) : nil
+        let context = try await store.installedModels().first { $0.id == modelID }?.contextLength ?? 65_536
+        let allowCommands = (try await store.setting("agents.allow_commands")) == "1"
+        return ConnectionConfig(agentID: agentID, executable: executable, modelID: modelID, profileDirectory: paths.agentProfile(agentID),
+                                gatewayBaseURL: await gateway.baseURL, gatewayToken: token, contextLength: context,
+                                allowCommands: allowCommands)
+    }
+
+    /// Step 3 of the wizard. A real round trip; the agent is saved only by `connect`
+    /// with a check that passed.
+    public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run.", steps: [], reply: nil, duration: .zero)
+        }
+        if adapter(kind).capabilities.contains(.localModel) {
+            guard let modelID, ((try? await store.installedModels()) ?? []).contains(where: { $0.id == modelID }) else {
+                return HealthCheck(outcome: .failed, summary: "Choose a local model first. Download one in Models.", steps: [], reply: nil, duration: .zero)
+            }
+        }
+        do {
+            let configuration = try await config(agentID: agentID, kind: kind, executable: executable, modelID: modelID)
+            await activity("agent", "Checking the \(kind.displayName) connection", agentID: agentID)
+            let result = await adapter(kind).check(configuration)
+            await activity("agent", "\(kind.displayName) check \(result.outcome == .passed ? "passed" : "failed"): \(result.summary)", agentID: agentID)
+            return result
+        } catch {
+            return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: [], reply: nil, duration: .zero)
+        }
+    }
+
+    /// Step 4. Refuses unless `check` passed for this exact agent, program and model.
+    @discardableResult
+    public func connect(kind: AgentKind, name: String, executable: URL, modelID: String?, agentID: String,
+                        check: HealthCheck) async throws -> AgentRecord {
+        guard check.outcome == .passed else {
+            throw ShadowError.invalidInput("An agent is added only after its connection check passes.")
+        }
+        let record = AgentRecord(id: agentID, kind: kind, name: try Limits.name(name, field: "Agent name"),
+                                 executablePath: executable.path, modelID: modelID, state: .connected, lastCheckAt: .now,
+                                 lastCheckSummary: check.summary)
+        try await store.save(record)
+        await activity("agent", "Connected \(record.name) (\(kind.displayName))", agentID: agentID)
+        emit(.agentsChanged)
+        return record
+    }
+
+    public func removeAgent(_ id: String) async throws {
+        for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
+        try await store.deleteAgent(id)
+        try? await gateway.revoke(agentID: id)
+        emit(.agentsChanged)
+        emit(.roomsChanged)
+    }
+
+    // MARK: Messages and tasks
+
+    public func messages(roomID: String) async throws -> [Message] { try await store.messages(roomID: roomID) }
+    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await store.tasks(roomID: roomID) }
+    public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
+    public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
+        try await store.approvals(roomID: roomID, pendingOnly: pendingOnly)
+    }
+    public func activityLog() async throws -> [ActivityEvent] { try await store.activity() }
+
+    /// Posts the user's message and gives each addressed agent a task. `@Name` mentions
+    /// address those agents; with no mention, every agent in the room is addressed.
+    @discardableResult
+    public func send(_ text: String, roomID: String, budget: Budget? = nil) async throws -> [TaskRecord] {
+        let body = try Limits.message(text)
+        guard let room = try await store.rooms().first(where: { $0.id == roomID }) else { throw ShadowError.notFound("That room no longer exists.") }
+        let agents = try await store.agents().filter { room.agentIDs.contains($0.id) }
+        guard !agents.isEmpty else {
+            throw ShadowError.unavailable(reason: "This room has no agents yet.", nextStep: "Add an agent to the room, then send your message.")
+        }
+        let mentioned = agents.filter { body.localizedCaseInsensitiveContains("@\($0.name)") }
+        let targets = mentioned.isEmpty ? agents : mentioned
+        let correlation = newID()
+        let standing = try await budgetSetting()
+        var created: [TaskRecord] = []
+        for (index, agent) in targets.enumerated() {
+            let task = TaskRecord(workspaceID: room.workspaceID, roomID: roomID, ownerAgentID: agent.id, correlationID: correlation,
+                                  objective: body, constraints: "Work only inside the room's project folder. Ask before changing files.",
+                                  expectedOutput: "A reply in the room.", budget: budget ?? standing,
+                                  completionCondition: "The agent ends its turn.")
+            let message = index == 0 ? Message(workspaceID: room.workspaceID, roomID: roomID, sender: .user,
+                                               recipient: targets.count == 1 ? .agent(agent.id) : .room(roomID),
+                                               correlationID: correlation, body: body, taskID: task.id) : nil
+            try await store.createTask(task, message: message)
+            created.append(task)
+        }
+        emit(.messagesChanged(roomID: roomID))
+        for task in created {
+            if room.paused {
+                try await store.transition(task.id, to: .paused, reason: "The room is paused.")
+            } else {
+                start(task)
+            }
+        }
+        emit(.tasksChanged(roomID: roomID))
+        return created
+    }
+
+    private func budgetSetting() async throws -> Budget {
+        var budget = Budget.standard
+        if let turns = try await store.setting("budget.max_turns").flatMap(Int.init) { budget.maxTurns = turns }
+        if let tokens = try await store.setting("budget.max_tokens").flatMap(Int.init) { budget.maxTokens = tokens }
+        if let seconds = try await store.setting("budget.deadline_seconds").flatMap(Int.init) { budget.deadlineSeconds = seconds }
+        return budget
+    }
+
+    public func resume(taskID: String) async throws {
+        guard let task = try await store.task(taskID), task.state == .paused else { return }
+        let queued = try await store.transition(taskID, to: .queued, reason: "Resumed by you.")
+        start(queued)
+        emit(.tasksChanged(roomID: task.roomID))
+    }
+
+    /// Starts the same objective again as a new task (never automatic).
+    @discardableResult
+    public func retry(taskID: String) async throws -> TaskRecord {
+        guard let old = try await store.task(taskID), old.state.isTerminal else { throw ShadowError.conflict("Only finished tasks can be retried.") }
+        let task = TaskRecord(workspaceID: old.workspaceID, roomID: old.roomID, ownerAgentID: old.ownerAgentID, correlationID: old.correlationID,
+                              objective: old.objective, constraints: old.constraints, expectedOutput: old.expectedOutput,
+                              dependencies: [old.id], budget: old.budget, completionCondition: old.completionCondition)
+        try await store.createTask(task, message: nil)
+        start(task)
+        emit(.tasksChanged(roomID: task.roomID))
+        return task
+    }
+
+    /// Stops a task: the agent is told to cancel, pending approvals expire, and the task
+    /// is recorded as stopped.
+    public func stop(taskID: String) async throws {
+        guard let task = try await store.task(taskID) else { return }
+        switch task.state {
+        case .queued, .paused:
+            try await store.transition(taskID, to: .cancelled, reason: "Stopped by you.")
+        case .running, .awaitingApproval:
+            if let waiter = approvalWaiters.removeValue(forKey: taskID) { waiter.resume(returning: nil) }
+            // Ask the agent to stop; it ends the turn with "cancelled". If it doesn't within
+            // 10 seconds, the run is abandoned and the agent process is restarted next time.
+            await activeSessionForTask[taskID]?.cancel()
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                await self?.abandon(taskID)
+            }
+        default:
+            return
+        }
+        emit(.tasksChanged(roomID: task.roomID))
+    }
+
+    private func abandon(_ taskID: String) async {
+        guard let run = runs[taskID] else { return }
+        run.cancel()
+        if let task = try? await store.task(taskID) { await closeSession(key: Self.key(task.roomID, task.ownerAgentID)) }
+    }
+
+    public func stopAll() async {
+        for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
+            try? await stop(taskID: task.id)
+        }
+        await gateway.cancelAll()
+    }
+
+    private static func key(_ roomID: String, _ agentID: String) -> String { "\(roomID):\(agentID)" }
+
+    private func start(_ task: TaskRecord) {
+        runs[task.id] = Task { [weak self] in
+            await self?.run(task)
+            await self?.runFinished(task.id)
+        }
+    }
+
+    private func runFinished(_ id: String) { runs[id] = nil; activeSessionForTask[id] = nil }
+
+    private func session(for task: TaskRecord, agent: AgentRecord, room: Room, workspace: Workspace) async throws -> (any AgentSession, isNew: Bool) {
+        let key = Self.key(room.id, agent.id)
+        sessionIdle[key]?.cancel()
+        if let existing = sessions[key], await existing.isAlive { return (existing, false) }
+        sessions[key] = nil
+        let configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
+        let session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
+        sessions[key] = session
+        return (session, true)
+    }
+
+    private func closeSession(key: String) async {
+        sessionIdle[key]?.cancel()
+        if let session = sessions.removeValue(forKey: key) { await session.close() }
+    }
+
+    private func closeSessions(roomID: String) async {
+        for key in sessions.keys where key.hasPrefix("\(roomID):") { await closeSession(key: key) }
+    }
+
+    /// Agents that sit idle for 10 minutes are stopped to give their memory back; the
+    /// next message starts them again.
+    private func scheduleIdleClose(_ key: String) {
+        sessionIdle[key]?.cancel()
+        sessionIdle[key] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(600))
+            guard !Task.isCancelled else { return }
+            await self?.closeSession(key: key)
+        }
+    }
+
+    private func preamble(agent: AgentRecord, room: Room, workspace: Workspace) async -> String {
+        let memories = ((try? await store.memories(workspaceID: workspace.id)) ?? [])
+            .filter { $0.reviewState == .reviewed && ($0.expiresAt ?? .distantFuture) > .now }
+            .prefix(20)
+        var text = "You are \(agent.name), working in the ShadowCode room \"\(room.title)\" for the project at \(workspace.rootPath). Other agents may share this room. Keep replies concise."
+        if !memories.isEmpty {
+            text += "\n\nWorkspace memory the user has reviewed (with where each came from):\n"
+            text += memories.map { "- [\($0.kind.label)] \($0.title): \($0.body) (source: \($0.source))" }.joined(separator: "\n")
+        }
+        return text + "\n\n"
+    }
+
+    private func run(_ initial: TaskRecord) async {
+        let roomID = initial.roomID
+        var replyID: String?
+        var reply = ""
+        var lastSaved = ContinuousClock.now
+        var turns = 0
+        var tokens = 0
+        var deadlineTask: Task<Void, Never>?
+        var budgetReason: String?
+        do {
+            guard let room = try await store.rooms().first(where: { $0.id == roomID }),
+                  let workspace = try await store.workspaces().first(where: { $0.id == room.workspaceID }),
+                  let agent = try await store.agents().first(where: { $0.id == initial.ownerAgentID }) else {
+                _ = try? await store.transition(initial.id, to: .failed, reason: "The room, workspace or agent was removed.", failureReason: "The room, workspace or agent was removed.")
+                emit(.tasksChanged(roomID: roomID))
+                return
+            }
+            // Stored before anything is sent: after a crash this task is known to be in flight.
+            try await store.transition(initial.id, to: .running, reason: "Sent to \(agent.name).", dispatch: true)
+            emit(.tasksChanged(roomID: roomID))
+            await activity("task", "\(agent.name) started: \(initial.objective.prefix(120))", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
+            let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
+            activeSessionForTask[initial.id] = session
+            let message = Message(workspaceID: workspace.id, roomID: roomID, sender: .agent(agent.id), recipient: .user,
+                                  correlationID: initial.correlationID, body: "", taskID: initial.id, complete: false)
+            try await store.insert(message)
+            replyID = message.id
+            emit(.messagesChanged(roomID: roomID))
+            let budget = initial.budget
+            deadlineTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(budget.deadlineSeconds))
+                guard !Task.isCancelled else { return }
+                await self?.budgetExceeded(initial.id, session: session)
+            }
+            let prompt = (isNew ? await preamble(agent: agent, room: room, workspace: workspace) : "") + initial.objective
+            turns = 1
+            for try await event in await session.prompt(prompt) {
+                try Task.checkCancellation()
+                switch event {
+                case .text(let text):
+                    reply += text
+                    emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                    if ContinuousClock.now - lastSaved > .milliseconds(750) {
+                        try await store.updateMessage(id: message.id, body: reply, complete: false)
+                        lastSaved = .now
+                    }
+                case .thought:
+                    break
+                case .toolCall(_, let title, _, _):
+                    turns += 1
+                    try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
+                    await activity("tool", "\(agent.name): \(title)", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
+                    if turns > budget.maxTurns {
+                        budgetReason = "Stopped at the limit of \(budget.maxTurns) turns."
+                        await session.cancel()
+                    }
+                case .toolUpdate:
+                    break
+                case .plan(let steps):
+                    emit(.plan(roomID: roomID, agentID: agent.id, steps: steps))
+                case .usage(let used, _):
+                    tokens = max(tokens, used)
+                    try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
+                    if tokens > budget.maxTokens {
+                        budgetReason = "Stopped at the limit of \(budget.maxTokens.formatted()) tokens."
+                        await session.cancel()
+                    }
+                case .permission(let ask):
+                    let option = await requestApproval(ask, task: initial, agent: agent)
+                    await session.answer(permission: ask.requestID, optionID: option)
+                case .finished(let stopReason, let input, let output):
+                    tokens = max(tokens, input + output)
+                    try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
+                    try await store.updateMessage(id: message.id, body: reply, complete: true)
+                    deadlineTask?.cancel()
+                    if try await store.task(initial.id)?.state.isTerminal == true {
+                        break // already ended by the time limit
+                    } else if let reason = budgetReason {
+                        try await store.transition(initial.id, to: .failed, reason: reason, failureReason: reason)
+                    } else if stopReason == "cancelled" {
+                        try await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
+                    } else {
+                        try await store.transition(initial.id, to: .succeeded, reason: "Finished (\(stopReason)).",
+                                                   resultSummary: String(reply.prefix(280)))
+                    }
+                }
+            }
+            deadlineTask?.cancel()
+            if let current = try await store.task(initial.id), current.state == .running {
+                try await store.updateMessage(id: message.id, body: reply, complete: true)
+                if Task.isCancelled {
+                    try await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
+                } else {
+                    try await store.transition(initial.id, to: .succeeded, reason: "Finished.", resultSummary: String(reply.prefix(280)))
+                }
+            }
+            scheduleIdleClose(Self.key(roomID, agent.id))
+            await activity("task", "\(agent.name) finished", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
+        } catch {
+            deadlineTask?.cancel()
+            let cancelled = error is CancellationError || (error as? ShadowError) == .cancelled
+            if let replyID { try? await store.updateMessage(id: replyID, body: reply, complete: true) }
+            try? await store.expireApprovals(taskID: initial.id)
+            if let current = try? await store.task(initial.id), !current.state.isTerminal {
+                if cancelled && budgetReason == nil {
+                    _ = try? await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
+                } else {
+                    let reason = budgetReason ?? Redactor.redact(error.localizedDescription)
+                    _ = try? await store.transition(initial.id, to: .failed, reason: reason, failureReason: reason)
+                    let notice = Message(workspaceID: initial.workspaceID, roomID: roomID, sender: .system, recipient: .user,
+                                         correlationID: initial.correlationID, contentType: .error, body: reason, taskID: initial.id)
+                    try? await store.insert(notice)
+                }
+            }
+            if !cancelled { await closeSession(key: Self.key(roomID, initial.ownerAgentID)) }
+            await activity("task", "Task ended: \(error.localizedDescription)", roomID: roomID, taskID: initial.id, agentID: initial.ownerAgentID)
+        }
+        emit(.messagesChanged(roomID: roomID))
+        emit(.tasksChanged(roomID: roomID))
+        emit(.approvalsChanged)
+    }
+
+    private func budgetExceeded(_ taskID: String, session: any AgentSession) async {
+        guard let task = try? await store.task(taskID), task.state.isActive else { return }
+        let reason = "Stopped at the time limit of \(task.budget.deadlineSeconds / 60) minutes."
+        if let waiter = approvalWaiters.removeValue(forKey: taskID) { waiter.resume(returning: nil) }
+        try? await store.expireApprovals(taskID: taskID)
+        if task.state == .awaitingApproval { _ = try? await store.transition(taskID, to: .running, reason: "Approval expired at the time limit.") }
+        _ = try? await store.transition(taskID, to: .failed, reason: reason, failureReason: reason)
+        await session.cancel()
+        emit(.tasksChanged(roomID: task.roomID))
+    }
+
+    // MARK: Approvals
+
+    private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
+        let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
+                                       title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
+                                       state: .pending, createdAt: .now)
+        do { try await store.openApproval(approval) } catch { return nil }
+        await activity("approval", "\(agent.name) asks: \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: task.roomID))
+        let option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: task.roomID))
+        return option
+    }
+
+    /// Records the user's answer first, then tells the agent.
+    public func decide(approvalID: String, optionID: String) async throws {
+        guard let pending = try await store.approvals(pendingOnly: true).first(where: { $0.id == approvalID }) else {
+            throw ShadowError.conflict("This request was already answered or has expired.")
+        }
+        guard let option = pending.options.first(where: { $0.id == optionID }) else { throw ShadowError.invalidInput("Unknown choice.") }
+        // A request to change a file outside the project folder can only be denied.
+        if option.allows, pending.diffs.contains(where: { !$0.insideWorkspace }) {
+            throw ShadowError.denied("This change is outside the project folder, so ShadowCode won't approve it.")
+        }
+        // "Always" choices would bypass future cards; this release approves one action at a time.
+        let effective = option.kind == "allow_always" || option.kind == "allow_session"
+            ? pending.options.first(where: { $0.kind == "allow_once" })?.id ?? optionID : optionID
+        try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
+        await activity("approval", "\(option.allows ? "Approved" : "Denied"): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
+        approvalWaiters.removeValue(forKey: pending.taskID)?.resume(returning: effective)
+        emit(.approvalsChanged)
+    }
+
+    // MARK: Memory
+
+    public func memories(workspaceID: String) async throws -> [MemoryRecord] { try await store.memories(workspaceID: workspaceID) }
+
+    public func saveMemory(_ record: MemoryRecord) async throws {
+        var record = record
+        record.title = try Limits.name(record.title, field: "Title")
+        let body = record.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty, body.count <= Limits.memoryCharacters else {
+            throw ShadowError.invalidInput("Memory text must be 1 to \(Limits.memoryCharacters.formatted()) characters.")
+        }
+        record.body = Redactor.redact(body)
+        record.updatedAt = .now
+        try await store.save(record)
+        emit(.memoryChanged(workspaceID: record.workspaceID))
+    }
+
+    public func deleteMemory(_ record: MemoryRecord) async throws {
+        try await store.deleteMemory(record.id)
+        emit(.memoryChanged(workspaceID: record.workspaceID))
+    }
+
+    /// Saves an agent reply as an unreviewed observation, with where it came from.
+    @discardableResult
+    public func remember(messageID: String, roomID: String) async throws -> MemoryRecord {
+        guard let message = try await store.messages(roomID: roomID).first(where: { $0.id == messageID }),
+              let room = try await store.rooms().first(where: { $0.id == roomID }) else { throw ShadowError.notFound("That message is gone.") }
+        var author = "You"
+        if case .agent(let id) = message.sender { author = try await store.agents().first { $0.id == id }?.name ?? "An agent" }
+        let date = message.createdAt.formatted(date: .abbreviated, time: .shortened)
+        let firstLine = message.body.split(separator: "\n").first.map(String.init) ?? "Note"
+        let record = MemoryRecord(workspaceID: room.workspaceID, agentID: nil, kind: .observation,
+                                  title: String(firstLine.prefix(70)), body: String(message.body.prefix(Limits.memoryCharacters)),
+                                  source: "\(author) in “\(room.title)”, \(date)", confidence: .medium, reviewState: .needsReview)
+        try await saveMemory(record)
+        return record
+    }
+
+    // MARK: Local models
+
+    public func installedModels() async throws -> [InstalledModel] { try await store.installedModels() }
+    public func selectedModelID() async throws -> String? { try await store.setting("local_model_id") }
+    public func modelStatus() async -> ProviderStatus { await provider.status }
+    public func modelFootprint() async -> Int64? { await provider.footprintBytes() }
+    public func gatewayStats() async -> InferenceGateway.Stats { await gateway.stats }
+
+    public func selectModel(_ id: String) async throws {
+        try await store.setSetting("local_model_id", id)
+        emit(.modelsChanged)
+    }
+
+    /// Downloads a catalog model. Callers must have shown size and license and had the
+    /// user agree (`consented`), and the agreement is recorded in the activity log.
+    public func download(_ model: CatalogModel, consented: Bool) async throws {
+        guard consented else { throw ShadowError.denied("Downloads start only after you agree to the size and license.") }
+        await activity("model", "Download agreed: \(model.name), \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)), \(model.license), from \(model.pageURL.host() ?? "")")
+        do {
+            _ = try await downloader.download(model, into: paths.models) { [weak self] progress in
+                Task { await self?.emit(.download(progress)) }
+            }
+        } catch {
+            let phase: DownloadProgress.Phase = (error as? ShadowError) == .cancelled ? .cancelled : .failed(error.localizedDescription)
+            emit(.download(DownloadProgress(modelID: model.id, phase: phase, received: 0, total: model.sizeBytes)))
+            throw error
+        }
+        try await register(model)
+    }
+
+    public func cancelDownload(_ modelID: String) { downloader.cancel(modelID) }
+
+    /// Uses a model file already on this Mac (for example from an earlier download), if
+    /// it matches the catalog entry byte for byte. The file is copied (cloned on APFS).
+    public func importModel(_ model: CatalogModel, from file: URL) async throws {
+        let hash = try FileHash.sha256(file)
+        guard hash == model.sha256 else {
+            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one).")
+        }
+        let destination = paths.models.appendingPathComponent(model.fileName)
+        if file.standardizedFileURL != destination.standardizedFileURL {
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.copyItem(at: file, to: destination)
+        }
+        try await register(model)
+        await activity("model", "Imported \(model.name) from a file on this Mac")
+    }
+
+    private func register(_ model: CatalogModel) async throws {
+        try await store.save(InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
+                                            sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
+                                            contextLength: model.contextLength))
+        if try await store.setting("local_model_id") == nil { try await store.setSetting("local_model_id", model.id) }
+        emit(.modelsChanged)
+    }
+
+    public func deleteModel(_ id: String) async throws {
+        guard let model = try await store.installedModels().first(where: { $0.id == id }) else { return }
+        await provider.stop()
+        try? FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
+        try await store.deleteModel(id)
+        if try await store.setting("local_model_id") == id { try await store.setSetting("local_model_id", nil) }
+        emit(.modelsChanged)
+    }
+
+    public func unloadModel() async { await provider.stop() }
+
+    // MARK: Settings
+
+    public func setting(_ key: String) async throws -> String? { try await store.setting(key) }
+    public func setSetting(_ key: String, _ value: String?) async throws { try await store.setSetting(key, value) }
+
+    // MARK: Keys (Keychain only)
+
+    public func saveKey(_ value: String, account: String) throws { try secrets.write(value, for: account) }
+    public func hasKey(_ account: String) -> Bool { ((try? secrets.read(account)) ?? nil) != nil }
+    public func deleteKey(_ account: String) throws { try secrets.delete(account) }
+}

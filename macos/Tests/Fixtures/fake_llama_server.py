@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Test fixture: answers like llama-server (health, OpenAI chat completions) without a model.
+Content "SLOW" streams for ~10 s; "CRASH" exits with status 3. Writes lines to <model path>.marker
+(the server gets no inherited environment) when a streaming client disconnects early."""
+import json, os, sys, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+args = sys.argv[1:]
+port = int(args[args.index("--port") + 1])
+alias = args[args.index("--alias") + 1] if "--alias" in args else "fake"
+key = os.environ.get("LLAMA_API_KEY", "")
+marker = args[args.index("--model") + 1] + ".marker" if "--model" in args else None
+if marker:
+    with open(marker, "a") as f:
+        f.write("started\n")
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.0"
+    def log_message(self, *a): pass
+    def reply(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    def do_GET(self):
+        if self.path == "/health":
+            return self.reply(200, {"status": "ok"})
+        self.reply(404, {"error": "nf"})
+    def do_POST(self):
+        if self.headers.get("Authorization") != "Bearer " + key:
+            return self.reply(401, {"error": {"message": "bad key"}})
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        text = body["messages"][-1]["content"]
+        if "CRASH" in text:
+            os._exit(3)
+        if body.get("model") != alias:
+            return self.reply(400, {"error": {"message": "wrong model " + str(body.get("model"))}})
+        if not body.get("stream"):
+            return self.reply(200, {"id": "x", "object": "chat.completion", "model": alias,
+                                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "fake reply max_tokens=%s" % body.get("max_tokens")}, "finish_reason": "stop"}],
+                                    "usage": {"prompt_tokens": 3, "completion_tokens": 3, "total_tokens": 6}})
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+        n = 200 if "SLOW" in text else 5
+        try:
+            for i in range(n):
+                ev = {"choices": [{"index": 0, "delta": {"content": "tok%d " % i}}]}
+                self.wfile.write(("data: " + json.dumps(ev) + "\n\n").encode()); self.wfile.flush()
+                time.sleep(0.05)
+            self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            if marker:
+                with open(marker, "a") as f:
+                    f.write("client-disconnected\n")
+
+ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()

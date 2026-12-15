@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+@Suite struct StoreTests {
+    func makeStore() throws -> (Store, Workspace, Room, AgentRecord, URL) {
+        let folder = temporaryDirectory()
+        let url = folder.appendingPathComponent("db.sqlite")
+        let store = try Store(url: url)
+        return (store, Workspace(name: "W", rootPath: folder.path), Room(workspaceID: "", title: "R"),
+                AgentRecord(kind: .hermes, name: "Hermes", executablePath: "/bin/true", modelID: nil, state: .connected,
+                            lastCheckAt: nil, lastCheckSummary: ""), url)
+    }
+
+    func seed(_ store: Store, _ workspace: Workspace, _ room: inout Room, _ agent: AgentRecord) async throws {
+        try await store.insert(workspace)
+        try await store.save(agent)
+        room.workspaceID = workspace.id
+        room.agentIDs = [agent.id]
+        try await store.save(room)
+    }
+
+    @Test func migratesOnceAndRefusesNewerSchemas() async throws {
+        let (store, _, _, _, url) = try makeStore()
+        #expect(try await store.schemaVersion() == Store.migrations.count)
+        _ = try Store(url: url) // reopening does not re-run migrations
+        let connection = try SQLiteConnection(path: url.path)
+        try connection.execute("PRAGMA user_version = 99")
+        #expect(throws: ShadowError.self) { _ = try Store(url: url) }
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    }
+
+    @Test func taskCreationStoresMessageTaskAndTransitionTogether() async throws {
+        var (store, workspace, room, agent, _) = try makeStore()
+        try await seed(store, workspace, &room, agent)
+        let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "c1", objective: "Do it")
+        let message = Message(workspaceID: workspace.id, roomID: room.id, sender: .user, recipient: .agent(agent.id), correlationID: "c1", body: "Do it", taskID: task.id)
+        try await store.createTask(task, message: message)
+        #expect(try await store.messages(roomID: room.id).map(\.body) == ["Do it"])
+        #expect(try await store.transitions(taskID: task.id).map(\.to) == [.queued])
+        // A failing transaction leaves nothing behind: same IDs again violate the primary key.
+        await #expect(throws: ShadowError.self) { try await store.createTask(task, message: Message(workspaceID: workspace.id, roomID: room.id, sender: .user, recipient: .user, correlationID: "c2", body: "second")) }
+        #expect(try await store.messages(roomID: room.id).count == 1)
+    }
+
+    @Test func illegalTransitionsAreRefused() async throws {
+        var (store, workspace, room, agent, _) = try makeStore()
+        try await seed(store, workspace, &room, agent)
+        let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "c", objective: "x")
+        try await store.createTask(task, message: nil)
+        try await store.transition(task.id, to: .running, reason: "go", dispatch: true)
+        try await store.transition(task.id, to: .succeeded, reason: "done", resultSummary: "ok")
+        await #expect(throws: ShadowError.self) { try await store.transition(task.id, to: .running, reason: "again") }
+        let stored = try #require(try await store.task(task.id))
+        #expect(stored.state == .succeeded)
+        #expect(stored.dispatchedAt != nil)
+        #expect(stored.finishedAt != nil)
+        #expect(try await store.transitions(taskID: task.id).map(\.to) == [.queued, .running, .succeeded])
+    }
+
+    @Test func restartRecoveryNeverResendsDispatchedWork() async throws {
+        var (store, workspace, room, agent, url) = try makeStore()
+        try await seed(store, workspace, &room, agent)
+        func make(_ objective: String) -> TaskRecord {
+            TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id, correlationID: objective, objective: objective)
+        }
+        let unsent = make("unsent"), running = make("running"), waiting = make("waiting"), done = make("done")
+        for task in [unsent, running, waiting, done] { try await store.createTask(task, message: nil) }
+        try await store.transition(running.id, to: .running, reason: "sent", dispatch: true)
+        try await store.transition(waiting.id, to: .running, reason: "sent", dispatch: true)
+        try await store.openApproval(ApprovalRequest(id: "a1", taskID: waiting.id, agentID: agent.id, roomID: room.id, kind: .edit,
+                                                     title: "write", detail: "", diffs: [], options: [], state: .pending, createdAt: .now))
+        try await store.transition(done.id, to: .running, reason: "sent", dispatch: true)
+        try await store.transition(done.id, to: .succeeded, reason: "ok")
+        try await store.insert(Message(workspaceID: workspace.id, roomID: room.id, sender: .agent(agent.id), recipient: .user,
+                                       correlationID: "running", body: "partial", complete: false))
+
+        // Simulate a crash: open the same file in a new store and recover.
+        let reopened = try Store(url: url)
+        let report = try await reopened.recoverAfterRestart()
+        #expect(Set(report.interrupted) == [running.id, waiting.id])
+        #expect(report.held == [unsent.id])
+        #expect(report.expiredApprovals == ["a1"])
+        #expect(try await reopened.task(running.id)?.state == .failed)
+        #expect(try await reopened.task(running.id)?.failureReason?.contains("not retried") == true)
+        #expect(try await reopened.task(waiting.id)?.state == .failed)
+        #expect(try await reopened.task(unsent.id)?.state == .paused)
+        #expect(try await reopened.task(done.id)?.state == .succeeded)
+        #expect(try await reopened.approvals(pendingOnly: true).isEmpty)
+        #expect(try await reopened.messages(roomID: room.id).allSatisfy(\.complete))
+        // A second recovery changes nothing.
+        #expect(try await reopened.recoverAfterRestart() == Store.RecoveryReport())
+    }
+
+    @Test func approvalsAreDecidedOnceAndMoveTheTask() async throws {
+        var (store, workspace, room, agent, _) = try makeStore()
+        try await seed(store, workspace, &room, agent)
+        let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "c", objective: "x")
+        try await store.createTask(task, message: nil)
+        try await store.transition(task.id, to: .running, reason: "go", dispatch: true)
+        let approval = ApprovalRequest(id: "a", taskID: task.id, agentID: agent.id, roomID: room.id, kind: .edit, title: "write",
+                                       detail: "", diffs: [FileDiff(path: "a.txt", oldText: nil, newText: "x", insideWorkspace: true)],
+                                       options: [ApprovalOption(id: "allow", kind: "allow_once", name: "Allow")], state: .pending, createdAt: .now)
+        try await store.openApproval(approval)
+        #expect(try await store.task(task.id)?.state == .awaitingApproval)
+        let decided = try await store.decide(approvalID: "a", optionID: "allow", approved: true)
+        #expect(decided.state == .approved)
+        #expect(try await store.task(task.id)?.state == .running)
+        await #expect(throws: ShadowError.self) { try await store.decide(approvalID: "a", optionID: "allow", approved: true) }
+        #expect(try await store.approvals(roomID: room.id).first?.diffs.first?.path == "a.txt")
+    }
+
+    @Test func memoryRecordsKeepProvenanceAndCanBeEditedAndDeleted() async throws {
+        var (store, workspace, room, agent, _) = try makeStore()
+        try await seed(store, workspace, &room, agent)
+        var record = MemoryRecord(workspaceID: workspace.id, kind: .observation, title: "Build", body: "Uses SwiftPM",
+                                  source: "Hermes in R", confidence: .low)
+        try await store.save(record)
+        record.kind = .userApproved
+        record.reviewState = .reviewed
+        record.body = "Uses SwiftPM 6"
+        try await store.save(record)
+        let stored = try #require(try await store.memories(workspaceID: workspace.id).first)
+        #expect(stored.kind == .userApproved && stored.reviewState == .reviewed && stored.body == "Uses SwiftPM 6")
+        #expect(stored.source == "Hermes in R")
+        try await store.deleteMemory(record.id)
+        #expect(try await store.memories(workspaceID: workspace.id).isEmpty)
+    }
+
+    @Test func activityIsRedactedBeforeItIsStored() async throws {
+        let (store, _, _, _, _) = try makeStore()
+        try await store.log("test", "used key sk-ant-abcdefghijklmnopqrstuvwxyz")
+        #expect(try await store.activity().first?.text == "used key [redacted]")
+    }
+
+    @Test func deletingARoomCascades() async throws {
+        var (store, workspace, room, agent, _) = try makeStore()
+        try await seed(store, workspace, &room, agent)
+        try await store.createTask(TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "c", objective: "x"),
+                                   message: Message(workspaceID: workspace.id, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: "x"))
+        try await store.deleteRoom(room.id)
+        #expect(try await store.tasks().isEmpty)
+        #expect(try await store.messages(roomID: room.id).isEmpty)
+    }
+}

@@ -1,0 +1,204 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+@Suite(.serialized) struct ProcessTests {
+    @Test func watchdogIsFoundForTests() {
+        #expect(HelperLocator.url("shadowcode-watchdog") != nil)
+    }
+
+    @Test func stopEndsTheWholeProcessTreeEvenWhenTERMIsIgnored() async throws {
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                        arguments: ["-c", "trap '' TERM; sleep 300 & sleep 301; wait"],
+                                                        environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()), grace: 1))
+        try await Task.sleep(for: .milliseconds(300))
+        let watchdog = child.pid
+        let program = childPIDs(of: watchdog)
+        #expect(program.count == 1)
+        let grandchildren = program.flatMap(childPIDs(of:))
+        #expect(grandchildren.count == 2)
+        await child.stop()
+        #expect(!child.isRunning)
+        try await Task.sleep(for: .milliseconds(300))
+        for pid in program + grandchildren { #expect(!processExists(pid), "pid \(pid) outlived stop()") }
+    }
+
+    @Test func linesArriveInOrderAndExitStatusIsReported() async throws {
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                        arguments: ["-c", "echo one; echo two; printf three; exit 4"],
+                                                        environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory())))
+        var lines: [String] = []
+        for await line in child.lines { lines.append(String(decoding: line, as: UTF8.self)) }
+        #expect(lines == ["one", "two", "three"])
+        #expect(await child.waitForExit() == 4)
+    }
+
+    @Test func environmentIsOnlyWhatWasGiven() async throws {
+        setenv("SHADOWCODE_TEST_LEAK", "leaked", 1)
+        let output = await ExecutableSearch.output(URL(fileURLWithPath: "/usr/bin/env"), [], environment: ["PATH": "/usr/bin", "ONLY": "this"])
+        #expect(output?.contains("ONLY=this") == true)
+        #expect(output?.contains("SHADOWCODE_TEST_LEAK") == false)
+    }
+
+    @Test func missingProgramGivesANextStep() {
+        #expect(throws: ShadowError.self) {
+            _ = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/nonexistent/hermes")))
+        }
+    }
+}
+
+@Suite(.serialized) struct GatewayTests {
+    struct Harness {
+        let gateway: InferenceGateway
+        let provider: LlamaServerProvider
+        let store: Store
+        let base: URL
+        let token: String
+        let marker: URL
+    }
+
+    func makeHarness(maxWaiting: Int = 4) async throws -> Harness {
+        let folder = temporaryDirectory()
+        let store = try Store(url: folder.appendingPathComponent("db.sqlite"))
+        try await store.save(InstalledModel(id: "fake-model", name: "Fake", fileName: "fake.gguf", sizeBytes: 1, sha256: "x",
+                                            license: "test", sourceURL: "test", contextLength: 4096))
+        try Data("x".utf8).write(to: folder.appendingPathComponent("fake.gguf"))
+        let marker = folder.appendingPathComponent("fake.gguf.marker")
+        let provider = LlamaServerProvider(binary: Fixtures.fakeLlama, logDirectory: folder, backoffUnit: .milliseconds(50))
+        var configuration = InferenceGateway.Configuration()
+        configuration.maxWaiting = maxWaiting
+        configuration.maxTokensCap = 512
+        let gateway = InferenceGateway(provider: provider, store: store, secrets: MemorySecretStore(), modelsDirectory: folder,
+                                       configuration: configuration)
+        let base = try await gateway.start()
+        let token = try await gateway.token(for: "agent-1")
+        return Harness(gateway: gateway, provider: provider, store: store, base: base, token: token, marker: marker)
+    }
+
+    func request(_ harness: Harness, path: String, body: JSONValue? = nil, token: String? = nil) -> URLRequest {
+        var request = URLRequest(url: harness.base.appendingPathComponent(path))
+        request.timeoutInterval = 30
+        if let body {
+            request.httpMethod = "POST"
+            request.httpBody = try? body.encoded()
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        request.setValue("Bearer \(token ?? harness.token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    @Test func listensOnLoopbackOnlyAndRequiresAToken() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        #expect(harness.base.host() == "127.0.0.1")
+        let (_, bad) = try await URLSession.shared.data(for: request(harness, path: "models", token: "sc-local-wrong"))
+        #expect((bad as? HTTPURLResponse)?.statusCode == 401)
+        let (data, good) = try await URLSession.shared.data(for: request(harness, path: "models"))
+        #expect((good as? HTTPURLResponse)?.statusCode == 200)
+        #expect(try JSONValue.decode(data)["data"][0]["id"].string == "fake-model")
+        #expect(await harness.gateway.stats.rejectedAuth == 1)
+        try await harness.gateway.revoke(agentID: "agent-1")
+        let (_, revoked) = try await URLSession.shared.data(for: request(harness, path: "models"))
+        #expect((revoked as? HTTPURLResponse)?.statusCode == 401)
+    }
+
+    @Test func completesThroughTheSupervisedBackendAndCapsMaxTokens() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let body: JSONValue = ["model": "fake-model", "max_tokens": 100_000, "messages": [["role": "user", "content": "hi"]]]
+        let (data, response) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: body))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(try JSONValue.decode(data)["choices"][0]["message"]["content"].string == "fake reply max_tokens=512")
+        if case .ready = await harness.provider.status {} else { Issue.record("provider not ready") }
+    }
+
+    @Test func streamsServerSentEvents() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let body: JSONValue = ["model": "fake-model", "stream": true, "messages": [["role": "user", "content": "hi"]]]
+        let (bytes, response) = try await URLSession.shared.bytes(for: request(harness, path: "chat/completions", body: body))
+        #expect((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") == "text/event-stream")
+        var tokens: [String] = []
+        var done = false
+        for try await line in bytes.lines where line.hasPrefix("data:") {
+            if line == "data: [DONE]" { done = true; break }
+            tokens.append(try JSONValue.decode(Data(line.dropFirst(5).utf8))["choices"][0]["delta"]["content"].string ?? "")
+        }
+        #expect(tokens == ["tok0 ", "tok1 ", "tok2 ", "tok3 ", "tok4 "])
+        #expect(done)
+    }
+
+    @Test func rejectsUnknownModelsPathsAndBadBodies() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let unknown: JSONValue = ["model": "gpt-4o", "messages": [["role": "user", "content": "hi"]]]
+        let (data, response) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: unknown))
+        #expect((response as? HTTPURLResponse)?.statusCode == 404)
+        #expect(try JSONValue.decode(data)["error"]["code"].string == "model_not_found")
+        let (_, path) = try await URLSession.shared.data(for: request(harness, path: "embeddings", body: ["input": "x"]))
+        #expect((path as? HTTPURLResponse)?.statusCode == 404)
+        let (_, empty) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: ["model": "fake-model", "messages": []]))
+        #expect((empty as? HTTPURLResponse)?.statusCode == 400)
+        var huge = request(harness, path: "chat/completions", body: ["x": "y"])
+        huge.httpBody = Data(repeating: 0x20, count: Limits.gatewayBodyBytes + 10)
+        let (_, tooLarge) = try await URLSession.shared.data(for: huge)
+        #expect((tooLarge as? HTTPURLResponse)?.statusCode == 413)
+    }
+
+    @Test func boundedQueueReturns429WhenFull() async throws {
+        let harness = try await makeHarness(maxWaiting: 1)
+        defer { Task { await harness.gateway.stop() } }
+        let slow: JSONValue = ["model": "fake-model", "stream": true, "messages": [["role": "user", "content": "SLOW"]]]
+        let first = Task { try await URLSession.shared.bytes(for: request(harness, path: "chat/completions", body: slow)).1 }
+        #expect(try await eventually { await harness.gateway.stats.active == 1 })
+        let second = Task { try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: slow)) }
+        #expect(try await eventually { await harness.gateway.stats.waiting == 1 })
+        let (data, third) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: slow))
+        #expect((third as? HTTPURLResponse)?.statusCode == 429)
+        #expect((third as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") == "2")
+        #expect(try JSONValue.decode(data)["error"]["code"].string == "busy")
+        first.cancel(); second.cancel()
+        await harness.gateway.cancelAll()
+    }
+
+    @Test func clientDisconnectStopsGeneration() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let slow: JSONValue = ["model": "fake-model", "stream": true, "messages": [["role": "user", "content": "SLOW"]]]
+        let reader = Task {
+            let (bytes, _) = try await URLSession.shared.bytes(for: request(harness, path: "chat/completions", body: slow))
+            var count = 0
+            for try await _ in bytes.lines { count += 1; if count > 4 { break } }
+        }
+        _ = try? await reader.value
+        #expect(try await eventually(.seconds(8)) {
+            ((try? String(contentsOf: harness.marker, encoding: .utf8)) ?? "").contains("client-disconnected")
+        })
+        #expect(await harness.gateway.stats.cancelled >= 1)
+    }
+
+    @Test func crashedBackendIsRestartedWithBackoff() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let ok: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "hi"]]]
+        _ = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: ok))
+        guard case .ready(_, let firstPID) = await harness.provider.status else { Issue.record("not ready"); return }
+        let crash: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "CRASH"]]]
+        _ = try? await URLSession.shared.data(for: request(harness, path: "chat/completions", body: crash))
+        #expect(try await eventually(.seconds(10)) {
+            if case .ready(_, let pid) = await harness.provider.status { return pid != firstPID }
+            return false
+        })
+        let (_, response) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: ok))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        let starts = ((try? String(contentsOf: harness.marker, encoding: .utf8)) ?? "").components(separatedBy: "started").count - 1
+        #expect(starts == 2)
+    }
+
+    @Test func refusesModelsLargerThanTheMemoryBudget() async throws {
+        let folder = temporaryDirectory()
+        let provider = LlamaServerProvider(binary: Fixtures.fakeLlama, logDirectory: folder, memoryBudget: 1 << 30)
+        let model = InstalledModel(id: ModelCatalog.qwen3_4b.id, name: "Qwen", fileName: "q.gguf", sizeBytes: 1, sha256: "", license: "", sourceURL: "", contextLength: 65_536)
+        await #expect(throws: ShadowError.self) { try await provider.ensureRunning(model: model, file: folder.appendingPathComponent("q.gguf")) }
+    }
+}

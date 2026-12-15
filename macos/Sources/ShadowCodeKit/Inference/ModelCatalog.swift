@@ -1,0 +1,77 @@
+import Foundation
+
+/// A model ShadowCode offers to download. Everything shown before the download (size,
+/// license, source) comes from this pinned entry, and the file is checked against its
+/// SHA-256 before it is used.
+public struct CatalogModel: Sendable, Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var publisher: String
+    public var summary: String
+    public var fileName: String
+    public var sizeBytes: Int64
+    public var sha256: String
+    public var license: String
+    public var licenseURL: URL
+    public var downloadURL: URL
+    public var pageURL: URL
+    /// Context ShadowCode runs it with. Agents such as Hermes need at least 64K.
+    public var contextLength: Int
+    /// Bytes of KV cache per token of context at q8_0 (layers x KV heads x head size x 2 x ~1.06).
+    public var kvBytesPerToken: Int64
+
+    /// Weights + KV cache for the full context + runtime overhead.
+    public var estimatedMemoryBytes: Int64 {
+        sizeBytes + kvBytesPerToken * Int64(contextLength) + 600 * 1_048_576
+    }
+}
+
+public enum ModelCatalog {
+    /// Measured on an Apple M6 (24 GB): 949 tokens/s prompt, 34 tokens/s generation with
+    /// llama.cpp b13331 Metal (see .ai-learning/PERFORMANCE_BASELINE.md).
+    public static let qwen3_4b = CatalogModel(
+        id: "qwen3-4b-instruct-2507",
+        name: "Qwen3 4B Instruct (2507)",
+        publisher: "Qwen (Alibaba Cloud)",
+        summary: "A small, fast general model with tool calling. Good for trying agents on any Apple silicon Mac.",
+        fileName: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        sizeBytes: 2_497_281_120,
+        sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+        license: "Apache License 2.0",
+        licenseURL: URL(string: "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE")!,
+        downloadURL: URL(string: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf")!,
+        pageURL: URL(string: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF")!,
+        contextLength: 65_536,
+        kvBytesPerToken: 36 * 8 * 128 * 2 * 106 / 100
+    )
+
+    public static let all: [CatalogModel] = [qwen3_4b]
+
+    public static func entry(_ id: String) -> CatalogModel? { all.first { $0.id == id } }
+}
+
+/// Unified memory on this Mac and how much of it local models may use.
+public enum MemoryBudget {
+    public static var physicalBytes: Int64 { Int64(ProcessInfo.processInfo.physicalMemory) }
+
+    /// Default share of unified memory a local model may take: the rest stays for macOS,
+    /// apps and the agents themselves.
+    public static func defaultBudget(physical: Int64 = physicalBytes) -> Int64 {
+        let gib: Int64 = 1 << 30
+        // Keep at least 8 GB free, and never plan for more than 75%.
+        return max(0, min(physical * 3 / 4, physical - 8 * gib))
+    }
+
+    public enum Fit: Sendable, Equatable {
+        case fits
+        case tight
+        case tooLarge
+    }
+
+    public static func fit(_ model: CatalogModel, budget: Int64) -> Fit {
+        let need = model.estimatedMemoryBytes
+        if need > budget { return .tooLarge }
+        if need > budget * 8 / 10 { return .tight }
+        return .fits
+    }
+}

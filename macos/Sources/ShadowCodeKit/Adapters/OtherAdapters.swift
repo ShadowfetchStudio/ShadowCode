@@ -1,0 +1,96 @@
+import Foundation
+
+/// Grok Build (xAI), a coding agent built on Cursor's agent SDK, reached through
+/// `grok agent stdio` (ACP). It uses the user's own Grok account, so ShadowCode never
+/// starts it on its own: the connection check runs only when the user presses Check
+/// Connection after reading the cost note.
+public struct GrokBuildAdapter: AgentAdapter {
+    public let kind = AgentKind.grok
+    public let role = ConnectionRole.agent
+    public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usesAccount]
+    public init() {}
+
+    public func detect(home: URL) async -> Detection {
+        let found = ExecutableSearch.find("grok", home: home, extra: [home.appendingPathComponent(".grok/bin").path])
+        guard let found else {
+            return Detection(state: .notInstalled, installSteps: ["Install Grok Build from xAI and sign in with `grok login` in Terminal, then choose Check Again."])
+        }
+        return Detection(state: .ready, executable: found,
+                         notes: ["Grok Build signs in with your own account. ShadowCode doesn't see or store that sign-in."])
+    }
+
+    public func explanation() -> AdapterExplanation {
+        AdapterExplanation(
+            whatItIs: "Grok Build is xAI's coding agent. It runs on this Mac and thinks with Grok models in xAI's cloud.",
+            whatShadowCodeDoes: ["Starts `grok agent stdio` in the room's project folder.", "Shows its replies, plans and approval requests in the room."],
+            whatItCanDo: ["Read and change files and run commands, asking first where Grok Build asks."],
+            whatItCannotDo: ["Use the local model. Grok Build always uses xAI's cloud models."],
+            costNote: "Uses your Grok account. Each message, including the connection check, counts toward your plan's usage or is billed by xAI.")
+    }
+
+    public func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+        let environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory(), extraPath: [config.executable.deletingLastPathComponent().path])
+        let spec = LaunchSpec(executable: config.executable, arguments: ["agent", "stdio"], environment: environment,
+                              workingDirectory: workingDirectory)
+        try FileManager.default.createDirectory(at: config.profileDirectory, withIntermediateDirectories: true)
+        return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory,
+                                          stderrLog: config.profileDirectory.appendingPathComponent("shadowcode-acp.log"), knownSecrets: [])
+    }
+
+    public func check(_ config: ConnectionConfig) async -> HealthCheck {
+        await ConnectionCheck.run(adapter: self, config: config)
+    }
+}
+
+/// An agent ShadowCode can find but not yet connect to. It says so plainly; nothing about
+/// it is simulated.
+public struct UnsupportedAdapter: AgentAdapter {
+    public let kind: AgentKind
+    public let role = ConnectionRole.agent
+    public let capabilities: AdapterCapabilities = []
+    public init(kind: AgentKind) { self.kind = kind }
+
+    public func detect(home: URL) async -> Detection {
+        switch kind {
+        case .muse:
+            let found = ExecutableSearch.find("muse", home: home, extra: [home.appendingPathComponent(".muse/bin").path])
+            let reason = "Muse Code offers `muse exec --json` and the `muse serve` session protocol, not the Agent Client Protocol ShadowCode speaks. A Muse Code connection is planned once its protocol can be checked against an installed copy."
+            return Detection(state: found == nil ? .notInstalled : .unsupported(reason), executable: found,
+                             installSteps: found == nil ? ["Meta documents this install command for Muse Code (run it yourself in Terminal if you want it): curl -fsSL https://dev.meta.ai/install.sh | bash",
+                                                           "Then sign in with `muse login` and come back."] : [],
+                             notes: ["The Muse app in your Applications folder is Meta's desktop app. It doesn't offer a way for other apps to connect."])
+        case .openclaw:
+            let found = ExecutableSearch.find("openclaw", home: home, extra: [home.appendingPathComponent(".openclaw/bin").path])
+            return Detection(state: found == nil ? .notInstalled : .unsupported("OpenClaw connects through its own Gateway, which ShadowCode doesn't start or manage yet. Hermes is the agent connected in this release."),
+                             executable: found,
+                             installSteps: found == nil ? ["Install OpenClaw (it needs Node.js 24), start its Gateway, then choose Check Again."] : [])
+        case .dot:
+            return Detection(state: .unsupported("Not available yet. ShadowCode couldn't identify a DotBot release that other apps can connect to."))
+        case .hermes, .grok:
+            return Detection(state: .notInstalled)
+        }
+    }
+
+    public func explanation() -> AdapterExplanation {
+        AdapterExplanation(whatItIs: kind.summary, whatShadowCodeDoes: [], whatItCanDo: [], whatItCannotDo: [],
+                           costNote: "")
+    }
+
+    public func check(_ config: ConnectionConfig) async -> HealthCheck {
+        HealthCheck(outcome: .failed, summary: "ShadowCode can't connect to \(kind.displayName) yet.", steps: [], reply: nil, duration: .zero)
+    }
+
+    public func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+        throw ShadowError.unavailable(reason: "ShadowCode can't connect to \(kind.displayName) yet.", nextStep: nil)
+    }
+}
+
+public enum AdapterRegistry {
+    public static func adapter(for kind: AgentKind) -> any AgentAdapter {
+        switch kind {
+        case .hermes: HermesAdapter()
+        case .grok: GrokBuildAdapter()
+        case .muse, .openclaw, .dot: UnsupportedAdapter(kind: kind)
+        }
+    }
+}

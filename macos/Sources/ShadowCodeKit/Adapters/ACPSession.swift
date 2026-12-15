@@ -1,0 +1,249 @@
+import Foundation
+
+/// An Agent Client Protocol (JSON-RPC 2.0 over stdio) session with one agent process.
+///
+/// ShadowCode is the client. It offers no file-system or terminal capabilities to the
+/// agent, so the agent uses its own tools, and asks (`session/request_permission`) before
+/// consequential actions; ShadowCode turns each ask into an approval card. Every inbound
+/// message is size-limited and decoded defensively; unknown methods get a JSON-RPC error.
+public actor ACPSession: AgentSession {
+    private let process: ManagedProcess
+    private var nextID = 0
+    private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
+    private var permissionRequests: [String: JSONValue] = [:]
+    private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    private var sessionID: String?
+    private var reader: Task<Void, Never>?
+    private let workspace: PathGuard
+    private let log = Log("acp")
+    private let knownSecrets: [String]
+    public private(set) var agentName = ""
+    public private(set) var agentVersion = ""
+
+    public var isAlive: Bool { process.isRunning }
+
+    /// Starts the process and performs `initialize` and `session/new`.
+    public static func start(spec: LaunchSpec, workingDirectory: URL, stderrLog: URL?, knownSecrets: [String],
+                             timeout: Duration = .seconds(90)) async throws -> ACPSession {
+        let process = try ManagedProcess(spec: spec, stderrLog: stderrLog)
+        let session = ACPSession(process: process, workingDirectory: workingDirectory, knownSecrets: knownSecrets)
+        await session.startReading()
+        do {
+            try await session.handshake(timeout: timeout)
+        } catch {
+            await session.close()
+            throw error
+        }
+        return session
+    }
+
+    private init(process: ManagedProcess, workingDirectory: URL, knownSecrets: [String]) {
+        self.process = process
+        self.workspace = PathGuard(root: workingDirectory)
+        self.knownSecrets = knownSecrets
+    }
+
+    private func startReading() {
+        let lines = process.lines
+        reader = Task { [weak self] in
+            for await line in lines {
+                guard let self else { return }
+                await self.handle(line)
+            }
+            await self?.processEnded()
+        }
+    }
+
+    private func handshake(timeout: Duration) async throws {
+        let initialized = try await request("initialize", [
+            "protocolVersion": 1,
+            "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false],
+            "clientInfo": ["name": "ShadowCode", "version": "3.0.0"],
+        ], timeout: timeout)
+        agentName = initialized["agentInfo"]["name"].string ?? ""
+        agentVersion = initialized["agentInfo"]["version"].string ?? ""
+        let created = try await request("session/new", ["cwd": .string(workspace.root.path), "mcpServers": []], timeout: timeout)
+        guard let id = created["sessionId"].string, !id.isEmpty, id.count < 512 else {
+            throw ShadowError.processFailed("The agent didn't start a session.")
+        }
+        sessionID = id
+    }
+
+    // MARK: JSON-RPC
+
+    private func send(_ message: JSONValue) throws {
+        var data = try message.encoded()
+        data.append(0x0A)
+        try process.write(data)
+    }
+
+    private func request(_ method: String, _ params: JSONValue, timeout: Duration? = nil) async throws -> JSONValue {
+        nextID += 1
+        let id = nextID
+        try send(["jsonrpc": "2.0", "id": .number(Double(id)), "method": .string(method), "params": params])
+        let timer = timeout.map { limit in
+            Task { [weak self] in
+                try? await Task.sleep(for: limit)
+                await self?.fail(id, ShadowError.timeout("The agent didn't answer \(method) within \(limit)."))
+            }
+        }
+        defer { timer?.cancel() }
+        return try await withCheckedThrowingContinuation { pending[id] = $0 }
+    }
+
+    private func fail(_ id: Int, _ error: Error) {
+        pending.removeValue(forKey: id)?.resume(throwing: error)
+    }
+
+    private func handle(_ line: Data) {
+        guard let message = try? JSONValue.decode(line, limit: Limits.agentLineBytes), message.object != nil else {
+            log.info("acp_non_json_line", String(decoding: line.prefix(200), as: UTF8.self))
+            return
+        }
+        let method = message["method"].string
+        let id = message["id"]
+        if let method, !id.isNull {
+            handleRequest(method: method, id: id, params: message["params"])
+        } else if let method {
+            if method == "session/update" { handleUpdate(message["params"]["update"]) }
+        } else if let number = id.int, let continuation = pending.removeValue(forKey: number) {
+            if !message["error"].isNull {
+                let text = message["error"]["message"].string ?? "The agent reported an error."
+                continuation.resume(throwing: ShadowError.processFailed(Redactor.redact(text, knownSecrets: knownSecrets)))
+            } else {
+                continuation.resume(returning: message["result"])
+            }
+        }
+    }
+
+    private func handleRequest(method: String, id: JSONValue, params: JSONValue) {
+        guard method == "session/request_permission", let turn else {
+            try? send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": .string("ShadowCode doesn't offer \(method).")]])
+            return
+        }
+        let key = id.compactString
+        permissionRequests[key] = id
+        let toolCall = params["toolCall"]
+        let options: [ApprovalOption] = (params["options"].array ?? []).prefix(8).compactMap { option in
+            guard let optionID = option["optionId"].string, let kind = option["kind"].string else { return nil }
+            return ApprovalOption(id: optionID, kind: kind, name: option["name"].string ?? optionID)
+        }
+        var diffs: [FileDiff] = []
+        var details: [String] = []
+        for content in (toolCall["content"].array ?? []).prefix(20) {
+            if content["type"].string == "diff", let path = content["path"].string {
+                diffs.append(FileDiff(path: path, oldText: content["oldText"].string, newText: content["newText"].string ?? "",
+                                      insideWorkspace: workspace.contains(path)))
+            } else if let text = content["content"]["text"].string {
+                details.append(text)
+            }
+        }
+        if let command = toolCall["rawInput"]["command"].string { details.insert("$ " + command, at: 0) }
+        let kind: ApprovalKind = switch toolCall["kind"].string {
+        case "edit", "delete", "move": .edit
+        case "execute": .execute
+        case "read", "search": .read
+        case "fetch": .fetch
+        default: .other
+        }
+        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
+        let ask = PermissionAsk(requestID: key, kind: kind, title: String((toolCall["title"].string ?? "Use a tool").prefix(200)),
+                                detail: String(detail.prefix(20_000)), diffs: diffs, options: options)
+        turn.yield(.permission(ask))
+    }
+
+    private func handleUpdate(_ update: JSONValue) {
+        guard let turn else { return }
+        switch update["sessionUpdate"].string {
+        case "agent_message_chunk":
+            if let text = update["content"]["text"].string { turn.yield(.text(text)) }
+        case "agent_thought_chunk":
+            if let text = update["content"]["text"].string { turn.yield(.thought(text)) }
+        case "tool_call":
+            turn.yield(.toolCall(id: update["toolCallId"].string ?? "", title: String((update["title"].string ?? "Tool").prefix(200)),
+                                 kind: update["kind"].string ?? "other", status: update["status"].string ?? "pending"))
+        case "tool_call_update":
+            let text = (update["content"].array ?? []).compactMap { $0["content"]["text"].string }.joined(separator: "\n")
+            turn.yield(.toolUpdate(id: update["toolCallId"].string ?? "", status: update["status"].string ?? "",
+                                   text: text.isEmpty ? nil : Redactor.redact(String(text.prefix(4_000)), knownSecrets: knownSecrets)))
+        case "plan":
+            let steps = (update["entries"].array ?? []).prefix(50).enumerated().map { index, entry in
+                PlanStep(id: index, text: String((entry["content"].string ?? "").prefix(300)), status: entry["status"].string ?? "pending")
+            }
+            turn.yield(.plan(steps))
+        case "usage_update":
+            turn.yield(.usage(used: update["used"].int ?? 0, size: update["size"].int ?? 0))
+        default:
+            break
+        }
+    }
+
+    private func processEnded() {
+        let error = ShadowError.processFailed("The agent stopped unexpectedly. \(process.recentErrors.split(separator: "\n").suffix(2).joined(separator: " "))")
+        for continuation in pending.values { continuation.resume(throwing: error) }
+        pending.removeAll()
+        turn?.finish(throwing: error)
+        turn = nil
+    }
+
+    // MARK: AgentSession
+
+    public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
+        let (stream, continuation) = AsyncStream<AgentEvent>.makeThrowingStream()
+        guard turn == nil, let sessionID else {
+            continuation.finish(throwing: ShadowError.conflict("The agent is already working on something."))
+            return stream
+        }
+        turn = continuation
+        Task {
+            do {
+                let result = try await request("session/prompt", ["sessionId": .string(sessionID),
+                                                                  "prompt": [["type": "text", "text": .string(text)]]])
+                continuation.yield(.finished(stopReason: result["stopReason"].string ?? "end_turn",
+                                             inputTokens: result["usage"]["inputTokens"].int ?? 0,
+                                             outputTokens: result["usage"]["outputTokens"].int ?? 0))
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+            self.endTurn()
+        }
+        return stream
+    }
+
+    private func endTurn() {
+        turn = nil
+        for id in permissionRequests.values {
+            try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": ["outcome": "cancelled"]]])
+        }
+        permissionRequests.removeAll()
+    }
+
+    public func answer(permission requestID: String, optionID: String?) async {
+        guard let id = permissionRequests.removeValue(forKey: requestID) else { return }
+        let outcome: JSONValue = optionID.map { ["outcome": "selected", "optionId": .string($0)] } ?? ["outcome": "cancelled"]
+        try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
+    }
+
+    public func cancel() async {
+        guard let sessionID else { return }
+        for id in permissionRequests.values {
+            try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": ["outcome": "cancelled"]]])
+        }
+        permissionRequests.removeAll()
+        try? send(["jsonrpc": "2.0", "method": "session/cancel", "params": ["sessionId": .string(sessionID)]])
+    }
+
+    public func close() async {
+        reader?.cancel()
+        process.closeInput()
+        await process.stop()
+        processEnded()
+    }
+}
+
+extension AsyncStream {
+    static func makeThrowingStream() -> (AsyncThrowingStream<Element, Error>, AsyncThrowingStream<Element, Error>.Continuation) {
+        AsyncThrowingStream<Element, Error>.makeStream()
+    }
+}

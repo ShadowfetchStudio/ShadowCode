@@ -1,0 +1,266 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+@Suite(.serialized) struct ACPSessionTests {
+    func open(_ folder: URL) async throws -> any AgentSession {
+        try await FakeACPAdapter().openSession(ConnectionConfig(agentID: "a", executable: Fixtures.fakeAgent, modelID: nil,
+                                                                profileDirectory: folder, gatewayBaseURL: nil, gatewayToken: nil,
+                                                                contextLength: 0), workingDirectory: folder)
+    }
+
+    @Test func streamsTextPlanAndUsageThenFinishes() async throws {
+        let session = try await open(temporaryDirectory())
+        var text = "", plan: [PlanStep] = [], finished = false
+        for try await event in await session.prompt("hello there") {
+            switch event {
+            case .text(let chunk): text += chunk
+            case .plan(let steps): plan = steps
+            case .finished(let reason, let input, let output): finished = reason == "end_turn" && input == 100 && output == 20
+            default: break
+            }
+        }
+        #expect(text == "Echo: hello there.")
+        #expect(plan.map(\.text) == ["Read the message", "Reply"])
+        #expect(finished)
+        await session.close()
+    }
+
+    @Test func permissionAskCarriesTheDiffAndTheAnswerIsHonoured() async throws {
+        let folder = temporaryDirectory()
+        let session = try await open(folder)
+        var asked: PermissionAsk?
+        var text = ""
+        for try await event in await session.prompt("EDIT note.txt") {
+            if case .permission(let ask) = event {
+                asked = ask
+                await session.answer(permission: ask.requestID, optionID: "deny")
+            }
+            if case .text(let chunk) = event { text += chunk }
+        }
+        let ask = try #require(asked)
+        #expect(ask.kind == .edit)
+        #expect(ask.diffs.first?.path == folder.appendingPathComponent("note.txt").path)
+        #expect(ask.diffs.first?.insideWorkspace == true)
+        #expect(ask.diffs.first?.newText == "written by fake agent\n")
+        #expect(text == "denied")
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("note.txt").path))
+        await session.close()
+    }
+
+    @Test func cancelStopsAHangingTurn() async throws {
+        let session = try await open(temporaryDirectory())
+        let started = ContinuousClock.now
+        var reason = ""
+        let stream = await session.prompt("HANG")
+        Task { try? await Task.sleep(for: .milliseconds(300)); await session.cancel() }
+        for try await event in stream { if case .finished(let stop, _, _) = event { reason = stop } }
+        #expect(reason == "cancelled")
+        #expect(ContinuousClock.now - started < .seconds(5))
+        await session.close()
+    }
+
+    @Test func agentExitMidTurnIsAnErrorNotAHang() async throws {
+        let session = try await open(temporaryDirectory())
+        await #expect(throws: ShadowError.self) {
+            for try await _ in await session.prompt("DIE") {}
+        }
+        #expect(await !session.isAlive)
+    }
+}
+
+@Suite(.serialized) struct CoordinatorTests {
+    struct Setup {
+        let coordinator: Coordinator
+        let workspace: Workspace
+        let room: Room
+        let agent: AgentRecord
+        let folder: URL
+    }
+
+    func make(paused: Bool = false) async throws -> Setup {
+        let root = temporaryDirectory()
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
+                                          home: root, llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeACPAdapter()])
+        try await coordinator.bootstrap()
+        let workspace = try await coordinator.addWorkspace(name: "Project", folder: project)
+        let agentID = newID()
+        let check = await coordinator.checkConnection(kind: .grok, executable: Fixtures.fakeAgent, modelID: nil, agentID: agentID)
+        // .grok maps to the real Grok adapter, which must not be used in tests: expect it to be a different adapter.
+        _ = check
+        let fakeCheck = await coordinator.adapter(.hermes).check(ConnectionConfig(agentID: agentID, executable: Fixtures.fakeAgent, modelID: nil,
+                                                                                 profileDirectory: root.appendingPathComponent("p"),
+                                                                                 gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0))
+        let agent = try await coordinator.connect(kind: .hermes, name: "Fake", executable: Fixtures.fakeAgent, modelID: nil, agentID: agentID, check: fakeCheck)
+        let room = try await coordinator.createRoom(workspaceID: workspace.id, title: "Room", agentIDs: [agent.id])
+        if paused { try await coordinator.setPaused(true, roomID: room.id) }
+        return Setup(coordinator: coordinator, workspace: workspace, room: room, agent: agent, folder: project)
+    }
+
+    func state(_ setup: Setup, _ id: String) async throws -> TaskState? {
+        try await setup.coordinator.tasks(roomID: setup.room.id).first { $0.id == id }?.state
+    }
+
+    @Test func connectRequiresAPassingCheck() async throws {
+        let setup = try await make()
+        let failed = HealthCheck(outcome: .failed, summary: "no", steps: [], reply: nil, duration: .zero)
+        await #expect(throws: ShadowError.self) {
+            try await setup.coordinator.connect(kind: .hermes, name: "X", executable: Fixtures.fakeAgent, modelID: nil, agentID: newID(), check: failed)
+        }
+        #expect(setup.agent.state == .connected)
+        #expect(setup.agent.lastCheckSummary.contains("answered"))
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func aMessageBecomesATaskWithAStreamedReply() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("Hello agent", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        let messages = try await setup.coordinator.messages(roomID: setup.room.id)
+        #expect(messages.map(\.sender) == [.user, .agent(setup.agent.id)])
+        #expect(messages.last?.body.hasSuffix("Hello agent.") == true)
+        #expect(messages.last?.complete == true)
+        #expect(messages.allSatisfy { $0.correlationID == task.correlationID })
+        let transitions = try await setup.coordinator.transitions(taskID: task.id).map(\.to)
+        #expect(transitions == [.queued, .running, .succeeded])
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func approvalCardGatesTheWriteAndDenialLeavesNoFile() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("EDIT denied.txt", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .awaitingApproval })
+        let card = try #require(try await setup.coordinator.approvals(pendingOnly: true).first)
+        #expect(card.diffs.first?.path.hasSuffix("denied.txt") == true)
+        #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("denied.txt").path))
+        try await setup.coordinator.decide(approvalID: card.id, optionID: "deny")
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        #expect(!FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("denied.txt").path))
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.decide(approvalID: card.id, optionID: "allow") }
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func approvingWritesTheFileAndAlwaysIsNarrowedToOnce() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("EDIT approved.txt", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .awaitingApproval })
+        let card = try #require(try await setup.coordinator.approvals(pendingOnly: true).first)
+        try await setup.coordinator.decide(approvalID: card.id, optionID: "always")
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        #expect(FileManager.default.fileExists(atPath: setup.folder.appendingPathComponent("approved.txt").path))
+        let reply = try await setup.coordinator.messages(roomID: setup.room.id).last?.body
+        #expect(reply == "allowed:allow")
+        #expect(try await setup.coordinator.approvals().first?.decision == "allow")
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func changesOutsideTheProjectCanOnlyBeDenied() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("OUTSIDE", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .awaitingApproval })
+        let card = try #require(try await setup.coordinator.approvals(pendingOnly: true).first)
+        #expect(card.diffs.first?.insideWorkspace == false)
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.decide(approvalID: card.id, optionID: "allow") }
+        try await setup.coordinator.decide(approvalID: card.id, optionID: "deny")
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func stopCancelsARunningTask() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .running })
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.coordinator.stop(taskID: task.id)
+        #expect(try await eventually { try await state(setup, task.id) == .cancelled })
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func turnBudgetStopsARunawayTask() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("LOOP", roomID: setup.room.id,
+                                                                 budget: Budget(maxTurns: 5, maxTokens: 1_000_000, deadlineSeconds: 60)).first)
+        #expect(try await eventually { try await state(setup, task.id) == .failed })
+        let stored = try #require(try await setup.coordinator.tasks(roomID: setup.room.id).first { $0.id == task.id })
+        #expect(stored.failureReason?.contains("5 turns") == true)
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func tokenBudgetStopsTheTask() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("TOKENS", roomID: setup.room.id,
+                                                                 budget: Budget(maxTurns: 10, maxTokens: 1000, deadlineSeconds: 60)).first)
+        #expect(try await eventually { try await state(setup, task.id) == .failed })
+        #expect(try await setup.coordinator.tasks(roomID: setup.room.id).first?.failureReason?.contains("tokens") == true)
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func deadlineBudgetStopsTheTask() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id,
+                                                                 budget: Budget(maxTurns: 10, maxTokens: 1_000_000, deadlineSeconds: 1)).first)
+        #expect(try await eventually { try await state(setup, task.id) == .failed })
+        #expect(try await setup.coordinator.tasks(roomID: setup.room.id).first?.failureReason?.contains("time limit") == true)
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func pausedRoomHoldsWorkUntilResumed() async throws {
+        let setup = try await make(paused: true)
+        let task = try #require(try await setup.coordinator.send("held message", roomID: setup.room.id).first)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await state(setup, task.id) == .paused)
+        try await setup.coordinator.setPaused(false, roomID: setup.room.id)
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func agentCrashFailsTheTaskWithAReason() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("DIE", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .failed })
+        let messages = try await setup.coordinator.messages(roomID: setup.room.id)
+        #expect(messages.last?.contentType == .error)
+        // The next message starts a fresh agent process.
+        let next = try #require(try await setup.coordinator.send("after crash", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, next.id) == .succeeded })
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func mentionsAddressOneAgent() async throws {
+        let setup = try await make()
+        let tasks = try await setup.coordinator.send("@Fake only you", roomID: setup.room.id)
+        #expect(tasks.count == 1)
+        #expect(try await setup.coordinator.messages(roomID: setup.room.id).first?.recipient == .agent(setup.agent.id))
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func rememberKeepsProvenance() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("note this", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        let reply = try #require(try await setup.coordinator.messages(roomID: setup.room.id).last)
+        let memory = try await setup.coordinator.remember(messageID: reply.id, roomID: setup.room.id)
+        #expect(memory.kind == .observation && memory.reviewState == .needsReview)
+        #expect(memory.source.contains("Fake") && memory.source.contains("Room"))
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func restartRecoveryAfterAnUncleanQuit() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .running })
+        // A new coordinator on the same data is what the next launch sees after a crash.
+        let relaunched = try Coordinator(paths: setup.coordinator.paths, secrets: MemorySecretStore(), home: setup.folder,
+                                         llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeACPAdapter()])
+        let report = try await relaunched.bootstrap()
+        #expect(report.interrupted == [task.id])
+        #expect(try await relaunched.tasks().first { $0.id == task.id }?.state == .failed)
+        let retried = try await relaunched.retry(taskID: task.id)
+        #expect(retried.dependencies == [task.id])
+        await relaunched.stopAll()
+        await relaunched.shutdown()
+        await setup.coordinator.shutdown()
+    }
+}

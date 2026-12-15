@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Test fixture: a scripted ACP agent. Never shipped, never shown as a real agent.
+
+Prompts containing a keyword select a behaviour:
+  EDIT <name>    ask permission to write <name> inside cwd, write it only if allowed
+  OUTSIDE        ask permission to write /tmp/outside-<pid>.txt (outside the workspace)
+  LOOP           report 30 tool calls (turn budget test)
+  HANG           stream slowly until session/cancel, then stop with "cancelled"
+  TOKENS         report usage of 999999 tokens (token budget test)
+  DIE            exit with status 3 mid-turn
+  otherwise      reply "Echo: <prompt>" in three chunks
+"""
+import json, os, sys, threading, time
+
+out_lock = threading.Lock()
+cancelled = threading.Event()
+answers = {}
+answer_ready = threading.Condition()
+next_id = [1000]
+cwd = os.getcwd()
+
+def send(obj):
+    with out_lock:
+        sys.stdout.write(json.dumps(obj) + "\n")
+        sys.stdout.flush()
+
+def update(sid, upd):
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": upd}})
+
+def chunk(sid, text):
+    update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}})
+
+def ask(sid, path, text):
+    next_id[0] += 1
+    rid = next_id[0]
+    send({"jsonrpc": "2.0", "id": rid, "method": "session/request_permission", "params": {
+        "sessionId": sid,
+        "options": [{"kind": "allow_once", "name": "Allow once", "optionId": "allow"},
+                    {"kind": "allow_always", "name": "Always allow", "optionId": "always"},
+                    {"kind": "reject_once", "name": "Deny", "optionId": "deny"}],
+        "toolCall": {"toolCallId": "t1", "title": "write_file: " + os.path.basename(path), "kind": "edit",
+                     "content": [{"type": "diff", "path": path, "oldText": None, "newText": text}],
+                     "rawInput": {"tool": "write_file", "arguments": {"path": path}}}}})
+    with answer_ready:
+        while rid not in answers and not cancelled.is_set():
+            answer_ready.wait(0.1)
+    return answers.get(rid, {"outcome": {"outcome": "cancelled"}})
+
+def run_prompt(rid, sid, text):
+    stop = "end_turn"
+    if "EDIT" in text or "OUTSIDE" in text:
+        if "OUTSIDE" in text:
+            path = "/tmp/outside-%d.txt" % os.getpid()
+        else:
+            name = text.split("EDIT", 1)[1].strip().split()[0]
+            path = os.path.join(cwd, name)
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "t1", "title": "write_file", "kind": "edit", "status": "pending"})
+        result = ask(sid, path, "written by fake agent\n")
+        outcome = result.get("outcome", {})
+        if outcome.get("outcome") == "selected" and outcome.get("optionId") in ("allow", "always"):
+            with open(path, "w") as f:
+                f.write("written by fake agent\n")
+            chunk(sid, "allowed:" + outcome.get("optionId"))
+        else:
+            chunk(sid, "denied")
+    elif "LOOP" in text:
+        for i in range(30):
+            if cancelled.is_set():
+                stop = "cancelled"; break
+            update(sid, {"sessionUpdate": "tool_call", "toolCallId": "l%d" % i, "title": "step %d" % i, "kind": "read", "status": "completed"})
+            time.sleep(0.02)
+    elif "TOKENS" in text:
+        update(sid, {"sessionUpdate": "usage_update", "used": 999999, "size": 65536})
+        for i in range(100):
+            if cancelled.is_set():
+                stop = "cancelled"; break
+            time.sleep(0.02)
+    elif "HANG" in text:
+        for i in range(600):
+            if cancelled.is_set():
+                stop = "cancelled"; break
+            chunk(sid, ".")
+            time.sleep(0.05)
+    elif "DIE" in text:
+        chunk(sid, "about to exit")
+        time.sleep(0.1)
+        os._exit(3)
+    else:
+        update(sid, {"sessionUpdate": "plan", "entries": [{"content": "Read the message", "status": "completed"},
+                                                         {"content": "Reply", "status": "in_progress"}]})
+        for part in ["Echo: ", text[-200:], "."]:
+            chunk(sid, part)
+        update(sid, {"sessionUpdate": "usage_update", "used": 120, "size": 65536})
+    send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": stop, "usage": {"inputTokens": 100, "outputTokens": 20, "totalTokens": 120}}})
+
+print("this line is not JSON and must be ignored", flush=True)
+for raw in sys.stdin:
+    try:
+        msg = json.loads(raw)
+    except Exception:
+        continue
+    method = msg.get("method")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocolVersion": 1, "agentInfo": {"name": "fake-agent", "version": "1.0"}, "agentCapabilities": {}}})
+    elif method == "session/new":
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"sessionId": "fake-session-1"}})
+    elif method == "session/prompt":
+        cancelled.clear()
+        text = "".join(p.get("text", "") for p in msg["params"]["prompt"])
+        threading.Thread(target=run_prompt, args=(msg["id"], msg["params"]["sessionId"], text), daemon=True).start()
+    elif method == "session/cancel":
+        cancelled.set()
+        with answer_ready:
+            answer_ready.notify_all()
+    elif method is None and "id" in msg:
+        with answer_ready:
+            answers[msg["id"]] = msg.get("result", {})
+            answer_ready.notify_all()
+    elif "id" in msg:
+        send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32601, "message": "unknown"}})

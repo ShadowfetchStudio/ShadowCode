@@ -1,0 +1,519 @@
+import Foundation
+
+/// The one owner of ShadowCode's database. Every read and write goes through this actor,
+/// so statements never race, and every state change that has a side effect is stored
+/// (in a transaction) before the side effect happens.
+public actor Store {
+    private let db: SQLiteConnection
+    public nonisolated let url: URL
+
+    /// Additive migrations. Never edit a shipped step; append a new one.
+    static let migrations: [String] = [
+        // 1: first vertical slice
+        """
+        CREATE TABLE workspaces (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, root_path TEXT NOT NULL, created_at REAL NOT NULL);
+        CREATE TABLE agents (
+            id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, executable_path TEXT NOT NULL,
+            model_id TEXT, state TEXT NOT NULL, last_check_at REAL, last_check_summary TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL);
+        CREATE TABLE rooms (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            title TEXT NOT NULL, paused INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL);
+        CREATE TABLE room_agents (
+            room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+            position INTEGER NOT NULL, PRIMARY KEY (room_id, agent_id));
+        CREATE TABLE messages (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            sender TEXT NOT NULL, recipient TEXT NOT NULL, correlation_id TEXT NOT NULL, created_at REAL NOT NULL,
+            content_type TEXT NOT NULL, body TEXT NOT NULL, artifact_links TEXT NOT NULL DEFAULT '[]',
+            task_id TEXT, complete INTEGER NOT NULL DEFAULT 1);
+        CREATE INDEX messages_room ON messages(room_id, created_at);
+        CREATE TABLE tasks (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+            owner_agent_id TEXT NOT NULL, correlation_id TEXT NOT NULL, objective TEXT NOT NULL,
+            constraints TEXT NOT NULL, expected_output TEXT NOT NULL, dependencies TEXT NOT NULL,
+            budget TEXT NOT NULL, completion_condition TEXT NOT NULL, state TEXT NOT NULL,
+            created_at REAL NOT NULL, updated_at REAL NOT NULL, dispatched_at REAL, finished_at REAL,
+            turns_used INTEGER NOT NULL DEFAULT 0, tokens_used INTEGER NOT NULL DEFAULT 0,
+            result_summary TEXT, failure_reason TEXT);
+        CREATE INDEX tasks_room ON tasks(room_id, created_at);
+        CREATE INDEX tasks_state ON tasks(state);
+        CREATE TABLE task_transitions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            from_state TEXT, to_state TEXT NOT NULL, at REAL NOT NULL, reason TEXT NOT NULL);
+        CREATE TABLE approvals (
+            id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            agent_id TEXT NOT NULL, room_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
+            detail TEXT NOT NULL, diffs TEXT NOT NULL, options TEXT NOT NULL, state TEXT NOT NULL,
+            created_at REAL NOT NULL, decided_at REAL, decision TEXT);
+        CREATE TABLE memory_records (
+            id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+            scope TEXT NOT NULL, agent_id TEXT, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+            source TEXT NOT NULL, confidence TEXT NOT NULL, review_state TEXT NOT NULL,
+            created_at REAL NOT NULL, updated_at REAL NOT NULL, expires_at REAL);
+        CREATE TABLE activity (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, workspace_id TEXT, room_id TEXT, task_id TEXT, agent_id TEXT,
+            kind TEXT NOT NULL, text TEXT NOT NULL, at REAL NOT NULL);
+        CREATE TABLE local_models (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, file_name TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+            sha256 TEXT NOT NULL, license TEXT NOT NULL, source_url TEXT NOT NULL, context_length INTEGER NOT NULL,
+            installed_at REAL NOT NULL);
+        CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        """,
+    ]
+
+    public init(url: URL) throws {
+        self.url = url
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        db = try SQLiteConnection(path: url.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try Self.migrate(db)
+    }
+
+    static func migrate(_ db: SQLiteConnection) throws {
+        let current = try db.userVersion()
+        guard current <= migrations.count else {
+            throw ShadowError.storage("This database was made by a newer ShadowCode (schema \(current)). Update ShadowCode to open it.")
+        }
+        for (index, sql) in migrations.enumerated() where index + 1 > current {
+            try db.transaction {
+                try db.execute(sql)
+                try db.execute("PRAGMA user_version = \(index + 1)")
+            }
+        }
+    }
+
+    public func schemaVersion() throws -> Int { try db.userVersion() }
+
+    // MARK: JSON columns
+
+    private static func json<T: Encodable>(_ value: T) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, _ text: String?, default value: T) -> T {
+        guard let data = text?.data(using: .utf8) else { return value }
+        return (try? JSONDecoder().decode(type, from: data)) ?? value
+    }
+
+    // MARK: Settings
+
+    public func setting(_ key: String) throws -> String? {
+        try db.query("SELECT value FROM settings WHERE key = ?", [key]).first?.string("value")
+    }
+
+    public func setSetting(_ key: String, _ value: String?) throws {
+        if let value {
+            try db.run("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, value])
+        } else {
+            try db.run("DELETE FROM settings WHERE key = ?", [key])
+        }
+    }
+
+    // MARK: Workspaces
+
+    public func workspaces() throws -> [Workspace] {
+        try db.query("SELECT * FROM workspaces ORDER BY created_at").map {
+            Workspace(id: $0.string("id") ?? "", name: $0.string("name") ?? "", rootPath: $0.string("root_path") ?? "",
+                      createdAt: $0.date("created_at") ?? .now)
+        }
+    }
+
+    public func insert(_ workspace: Workspace) throws {
+        try db.run("INSERT INTO workspaces(id, name, root_path, created_at) VALUES(?,?,?,?)",
+                   [workspace.id, workspace.name, workspace.rootPath, workspace.createdAt])
+    }
+
+    public func deleteWorkspace(_ id: String) throws {
+        try db.run("DELETE FROM workspaces WHERE id = ?", [id])
+    }
+
+    // MARK: Agents
+
+    private static func agent(_ row: SQLRow) -> AgentRecord? {
+        guard let kind = AgentKind(rawValue: row.string("kind") ?? "") else { return nil }
+        return AgentRecord(id: row.string("id") ?? "", kind: kind, name: row.string("name") ?? "",
+                           executablePath: row.string("executable_path") ?? "", modelID: row.string("model_id"),
+                           state: AgentConnectionState(rawValue: row.string("state") ?? "") ?? .disconnected,
+                           lastCheckAt: row.date("last_check_at"), lastCheckSummary: row.string("last_check_summary") ?? "",
+                           createdAt: row.date("created_at") ?? .now)
+    }
+
+    public func agents() throws -> [AgentRecord] {
+        try db.query("SELECT * FROM agents ORDER BY created_at").compactMap(Self.agent)
+    }
+
+    public func save(_ agent: AgentRecord) throws {
+        try db.run("""
+            INSERT INTO agents(id, kind, name, executable_path, model_id, state, last_check_at, last_check_summary, created_at)
+            VALUES(?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET name = excluded.name, executable_path = excluded.executable_path,
+              model_id = excluded.model_id, state = excluded.state, last_check_at = excluded.last_check_at,
+              last_check_summary = excluded.last_check_summary
+            """, [agent.id, agent.kind.rawValue, agent.name, agent.executablePath, agent.modelID, agent.state.rawValue,
+                  agent.lastCheckAt, agent.lastCheckSummary, agent.createdAt])
+    }
+
+    public func deleteAgent(_ id: String) throws {
+        try db.run("DELETE FROM agents WHERE id = ?", [id])
+    }
+
+    // MARK: Rooms
+
+    public func rooms(workspaceID: String? = nil) throws -> [Room] {
+        let rows = try workspaceID.map { try db.query("SELECT * FROM rooms WHERE workspace_id = ? ORDER BY created_at", [$0]) }
+            ?? db.query("SELECT * FROM rooms ORDER BY created_at")
+        return try rows.map { row in
+            let id = row.string("id") ?? ""
+            let agents = try db.query("SELECT agent_id FROM room_agents WHERE room_id = ? ORDER BY position", [id])
+                .compactMap { $0.string("agent_id") }
+            return Room(id: id, workspaceID: row.string("workspace_id") ?? "", title: row.string("title") ?? "",
+                        agentIDs: agents, paused: row.bool("paused"), createdAt: row.date("created_at") ?? .now)
+        }
+    }
+
+    public func save(_ room: Room) throws {
+        try db.transaction {
+            try db.run("""
+                INSERT INTO rooms(id, workspace_id, title, paused, created_at) VALUES(?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET title = excluded.title, paused = excluded.paused
+                """, [room.id, room.workspaceID, room.title, room.paused, room.createdAt])
+            try db.run("DELETE FROM room_agents WHERE room_id = ?", [room.id])
+            for (position, agent) in room.agentIDs.enumerated() {
+                try db.run("INSERT INTO room_agents(room_id, agent_id, position) VALUES(?,?,?)", [room.id, agent, position])
+            }
+        }
+    }
+
+    public func deleteRoom(_ id: String) throws {
+        try db.run("DELETE FROM rooms WHERE id = ?", [id])
+    }
+
+    // MARK: Messages
+
+    private static func message(_ row: SQLRow) -> Message {
+        Message(id: row.string("id") ?? "", workspaceID: row.string("workspace_id") ?? "", roomID: row.string("room_id") ?? "",
+                sender: Party(encoded: row.string("sender") ?? "") ?? .system,
+                recipient: Party(encoded: row.string("recipient") ?? "") ?? .system,
+                correlationID: row.string("correlation_id") ?? "", createdAt: row.date("created_at") ?? .now,
+                contentType: ContentType(rawValue: row.string("content_type") ?? "") ?? .markdown,
+                body: row.string("body") ?? "", artifactLinks: decode([String].self, row.string("artifact_links"), default: []),
+                taskID: row.string("task_id"), complete: row.bool("complete"))
+    }
+
+    public func messages(roomID: String, limit: Int = 500) throws -> [Message] {
+        try db.query("SELECT * FROM (SELECT *, rowid AS seq FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at, seq",
+                      [roomID, limit]).map(Self.message)
+    }
+
+    public func insert(_ message: Message) throws {
+        try db.run("""
+            INSERT INTO messages(id, workspace_id, room_id, sender, recipient, correlation_id, created_at, content_type,
+              body, artifact_links, task_id, complete) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            """, [message.id, message.workspaceID, message.roomID, message.sender.encoded, message.recipient.encoded,
+                  message.correlationID, message.createdAt, message.contentType.rawValue, message.body,
+                  Self.json(message.artifactLinks), message.taskID, message.complete])
+    }
+
+    public func updateMessage(id: String, body: String, complete: Bool) throws {
+        try db.run("UPDATE messages SET body = ?, complete = ? WHERE id = ?", [body, complete, id])
+    }
+
+    // MARK: Tasks
+
+    private static func task(_ row: SQLRow) -> TaskRecord? {
+        guard let state = TaskState(rawValue: row.string("state") ?? "") else { return nil }
+        var task = TaskRecord(id: row.string("id") ?? "", workspaceID: row.string("workspace_id") ?? "",
+                              roomID: row.string("room_id") ?? "", ownerAgentID: row.string("owner_agent_id") ?? "",
+                              correlationID: row.string("correlation_id") ?? "", objective: row.string("objective") ?? "",
+                              constraints: row.string("constraints") ?? "", expectedOutput: row.string("expected_output") ?? "",
+                              dependencies: decode([String].self, row.string("dependencies"), default: []),
+                              budget: decode(Budget.self, row.string("budget"), default: .standard),
+                              completionCondition: row.string("completion_condition") ?? "", state: state,
+                              createdAt: row.date("created_at") ?? .now)
+        task.updatedAt = row.date("updated_at") ?? task.createdAt
+        task.dispatchedAt = row.date("dispatched_at")
+        task.finishedAt = row.date("finished_at")
+        task.turnsUsed = row.int("turns_used") ?? 0
+        task.tokensUsed = row.int("tokens_used") ?? 0
+        task.resultSummary = row.string("result_summary")
+        task.failureReason = row.string("failure_reason")
+        return task
+    }
+
+    public func task(_ id: String) throws -> TaskRecord? {
+        try db.query("SELECT * FROM tasks WHERE id = ?", [id]).first.flatMap(Self.task)
+    }
+
+    public func tasks(roomID: String? = nil, limit: Int = 200) throws -> [TaskRecord] {
+        let rows = try roomID.map { try db.query("SELECT * FROM tasks WHERE room_id = ? ORDER BY created_at DESC LIMIT ?", [$0, limit]) }
+            ?? db.query("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", [limit])
+        return rows.compactMap(Self.task)
+    }
+
+    public func transitions(taskID: String) throws -> [TaskTransition] {
+        try db.query("SELECT * FROM task_transitions WHERE task_id = ? ORDER BY id", [taskID]).compactMap { row in
+            guard let to = TaskState(rawValue: row.string("to_state") ?? "") else { return nil }
+            return TaskTransition(taskID: taskID, from: row.string("from_state").flatMap(TaskState.init(rawValue:)), to: to,
+                                  at: row.date("at") ?? .now, reason: row.string("reason") ?? "")
+        }
+    }
+
+    /// Stores a new task, its first transition and the user's message in one transaction.
+    public func createTask(_ task: TaskRecord, message: Message?) throws {
+        try db.transaction {
+            if let message { try insert(message) }
+            try db.run("""
+                INSERT INTO tasks(id, workspace_id, room_id, owner_agent_id, correlation_id, objective, constraints,
+                  expected_output, dependencies, budget, completion_condition, state, created_at, updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """, [task.id, task.workspaceID, task.roomID, task.ownerAgentID, task.correlationID, task.objective,
+                      task.constraints, task.expectedOutput, Self.json(task.dependencies), Self.json(task.budget),
+                      task.completionCondition, task.state.rawValue, task.createdAt, task.updatedAt])
+            try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
+                       [task.id, SQLValue.null, task.state.rawValue, task.createdAt, "Created"])
+        }
+    }
+
+    /// Moves a task to `next` if the state machine allows it, recording why. `dispatch`
+    /// marks the moment the prompt is about to be sent; it is stored in the same
+    /// transaction, so after a crash ShadowCode knows the agent may already have acted.
+    @discardableResult
+    public func transition(_ id: String, to next: TaskState, reason: String, dispatch: Bool = false,
+                           resultSummary: String? = nil, failureReason: String? = nil) throws -> TaskRecord {
+        try db.transaction {
+            try transitionInTransaction(id, to: next, reason: reason, dispatch: dispatch, resultSummary: resultSummary,
+                                        failureReason: failureReason)
+        }
+    }
+
+    private func transitionInTransaction(_ id: String, to next: TaskState, reason: String, dispatch: Bool = false,
+                                         resultSummary: String? = nil, failureReason: String? = nil) throws -> TaskRecord {
+        do {
+            guard var task = try self.task(id) else { throw ShadowError.notFound("That task no longer exists.") }
+            guard task.state.canMove(to: next) else {
+                throw ShadowError.conflict("A task can't go from \(task.state.label) to \(next.label).")
+            }
+            let now = Date.now
+            let from = task.state
+            task.state = next
+            task.updatedAt = now
+            if dispatch { task.dispatchedAt = now }
+            if next.isTerminal { task.finishedAt = now }
+            if let resultSummary { task.resultSummary = resultSummary }
+            if let failureReason { task.failureReason = failureReason }
+            try db.run("""
+                UPDATE tasks SET state = ?, updated_at = ?, dispatched_at = ?, finished_at = ?, result_summary = ?,
+                  failure_reason = ? WHERE id = ?
+                """, [next.rawValue, now, task.dispatchedAt, task.finishedAt, task.resultSummary, task.failureReason, id])
+            try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
+                       [id, from.rawValue, next.rawValue, now, reason])
+            return task
+        }
+    }
+
+    public func recordUsage(taskID: String, turns: Int, tokens: Int) throws {
+        try db.run("UPDATE tasks SET turns_used = ?, tokens_used = ?, updated_at = ? WHERE id = ?", [turns, tokens, Date.now, taskID])
+    }
+
+    public struct RecoveryReport: Sendable, Equatable {
+        public var interrupted: [String] = []
+        public var held: [String] = []
+        public var expiredApprovals: [String] = []
+    }
+
+    /// Run once at launch, before any agent starts. Work that was sent to an agent but
+    /// not finished is marked failed and never re-sent automatically (the agent may have
+    /// acted already); work that was never sent is paused for the user to resume.
+    public func recoverAfterRestart() throws -> RecoveryReport {
+        try db.transaction {
+            var report = RecoveryReport()
+            let now = Date.now
+            for row in try db.query("SELECT id, state, dispatched_at FROM tasks WHERE state IN ('queued','running','awaiting_approval')") {
+                guard let id = row.string("id"), let state = TaskState(rawValue: row.string("state") ?? "") else { continue }
+                if state == .queued && row.date("dispatched_at") == nil {
+                    try db.run("UPDATE tasks SET state = 'paused', updated_at = ? WHERE id = ?", [now, id])
+                    try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
+                               [id, state.rawValue, "paused", now, "ShadowCode restarted before this was sent. Resume it when you're ready."])
+                    report.held.append(id)
+                } else {
+                    let reason = "Interrupted when ShadowCode quit. It was not retried automatically, because the agent may already have acted."
+                    try db.run("UPDATE tasks SET state = 'failed', updated_at = ?, finished_at = ?, failure_reason = ? WHERE id = ?",
+                               [now, now, reason, id])
+                    try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
+                               [id, state.rawValue, "failed", now, reason])
+                    report.interrupted.append(id)
+                }
+            }
+            for row in try db.query("SELECT id FROM approvals WHERE state = 'pending'") {
+                if let id = row.string("id") { report.expiredApprovals.append(id) }
+            }
+            try db.run("UPDATE approvals SET state = 'expired', decided_at = ? WHERE state = 'pending'", [now])
+            try db.run("UPDATE messages SET complete = 1 WHERE complete = 0")
+            return report
+        }
+    }
+
+    // MARK: Approvals
+
+    private static func approval(_ row: SQLRow) -> ApprovalRequest? {
+        guard let kind = ApprovalKind(rawValue: row.string("kind") ?? ""),
+              let state = ApprovalState(rawValue: row.string("state") ?? "") else { return nil }
+        return ApprovalRequest(id: row.string("id") ?? "", taskID: row.string("task_id") ?? "", agentID: row.string("agent_id") ?? "",
+                               roomID: row.string("room_id") ?? "", kind: kind, title: row.string("title") ?? "",
+                               detail: row.string("detail") ?? "", diffs: decode([FileDiff].self, row.string("diffs"), default: []),
+                               options: decode([ApprovalOption].self, row.string("options"), default: []), state: state,
+                               createdAt: row.date("created_at") ?? .now, decidedAt: row.date("decided_at"),
+                               decision: row.string("decision"))
+    }
+
+    /// Stores the request and moves its task to awaiting approval together.
+    public func openApproval(_ approval: ApprovalRequest) throws {
+        try db.transaction {
+            try db.run("""
+                INSERT INTO approvals(id, task_id, agent_id, room_id, kind, title, detail, diffs, options, state, created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """, [approval.id, approval.taskID, approval.agentID, approval.roomID, approval.kind.rawValue, approval.title,
+                      approval.detail, Self.json(approval.diffs), Self.json(approval.options), approval.state.rawValue,
+                      approval.createdAt])
+            _ = try transitionInTransaction(approval.taskID, to: .awaitingApproval, reason: "Asked to: \(approval.title)")
+        }
+    }
+
+    /// Records the decision (before the agent hears it) and returns the task to running.
+    /// Refuses a second decision for the same request.
+    @discardableResult
+    public func decide(approvalID: String, optionID: String, approved: Bool) throws -> ApprovalRequest {
+        try db.transaction {
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(Self.approval) else {
+                throw ShadowError.notFound("That approval request no longer exists.")
+            }
+            guard approval.state == .pending else { throw ShadowError.conflict("This request was already answered.") }
+            approval.state = approved ? .approved : .denied
+            approval.decidedAt = .now
+            approval.decision = optionID
+            try db.run("UPDATE approvals SET state = ?, decided_at = ?, decision = ? WHERE id = ?",
+                       [approval.state.rawValue, approval.decidedAt, optionID, approvalID])
+            _ = try transitionInTransaction(approval.taskID, to: .running, reason: approved ? "Approved: \(approval.title)" : "Denied: \(approval.title)")
+            return approval
+        }
+    }
+
+    /// Ends a pending request without a decision (the task was stopped).
+    public func expireApprovals(taskID: String) throws {
+        try db.run("UPDATE approvals SET state = 'expired', decided_at = ? WHERE task_id = ? AND state = 'pending'", [Date.now, taskID])
+    }
+
+    public func approvals(roomID: String? = nil, pendingOnly: Bool = false) throws -> [ApprovalRequest] {
+        var sql = "SELECT * FROM approvals"
+        var values: [SQLBindable] = []
+        var clauses: [String] = []
+        if let roomID { clauses.append("room_id = ?"); values.append(roomID) }
+        if pendingOnly { clauses.append("state = 'pending'") }
+        if !clauses.isEmpty { sql += " WHERE " + clauses.joined(separator: " AND ") }
+        sql += " ORDER BY created_at DESC LIMIT 200"
+        return try db.query(sql, values).compactMap(Self.approval)
+    }
+
+    // MARK: Memory
+
+    private static func memory(_ row: SQLRow) -> MemoryRecord? {
+        guard let kind = MemoryKind(rawValue: row.string("kind") ?? "") else { return nil }
+        var record = MemoryRecord(id: row.string("id") ?? "", workspaceID: row.string("workspace_id") ?? "",
+                                  scope: MemoryScope(rawValue: row.string("scope") ?? "") ?? .workspace,
+                                  agentID: row.string("agent_id"), kind: kind, title: row.string("title") ?? "",
+                                  body: row.string("body") ?? "", source: row.string("source") ?? "",
+                                  confidence: Confidence(rawValue: row.string("confidence") ?? "") ?? .medium,
+                                  reviewState: ReviewState(rawValue: row.string("review_state") ?? "") ?? .needsReview,
+                                  createdAt: row.date("created_at") ?? .now, expiresAt: row.date("expires_at"))
+        record.updatedAt = row.date("updated_at") ?? record.createdAt
+        return record
+    }
+
+    public func memories(workspaceID: String) throws -> [MemoryRecord] {
+        try db.query("SELECT * FROM memory_records WHERE workspace_id = ? ORDER BY updated_at DESC", [workspaceID]).compactMap(Self.memory)
+    }
+
+    public func save(_ memory: MemoryRecord) throws {
+        try db.run("""
+            INSERT INTO memory_records(id, workspace_id, scope, agent_id, kind, title, body, source, confidence, review_state,
+              created_at, updated_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, title = excluded.title, body = excluded.body,
+              source = excluded.source, confidence = excluded.confidence, review_state = excluded.review_state,
+              updated_at = excluded.updated_at, expires_at = excluded.expires_at
+            """, [memory.id, memory.workspaceID, memory.scope.rawValue, memory.agentID, memory.kind.rawValue, memory.title,
+                  memory.body, memory.source, memory.confidence.rawValue, memory.reviewState.rawValue, memory.createdAt,
+                  memory.updatedAt, memory.expiresAt])
+    }
+
+    public func deleteMemory(_ id: String) throws {
+        try db.run("DELETE FROM memory_records WHERE id = ?", [id])
+    }
+
+    // MARK: Activity
+
+    @discardableResult
+    public func log(_ kind: String, _ text: String, workspaceID: String? = nil, roomID: String? = nil, taskID: String? = nil,
+                    agentID: String? = nil) throws -> ActivityEvent {
+        let clean = Redactor.redact(text)
+        let now = Date.now
+        try db.run("INSERT INTO activity(workspace_id, room_id, task_id, agent_id, kind, text, at) VALUES(?,?,?,?,?,?,?)",
+                   [workspaceID, roomID, taskID, agentID, kind, clean, now])
+        return ActivityEvent(id: db.lastInsertRowID, workspaceID: workspaceID, roomID: roomID, taskID: taskID, agentID: agentID,
+                             kind: kind, text: clean, at: now)
+    }
+
+    public func activity(limit: Int = 300) throws -> [ActivityEvent] {
+        try db.query("SELECT * FROM activity ORDER BY id DESC LIMIT ?", [limit]).map { row in
+            ActivityEvent(id: Int64(row.int("id") ?? 0), workspaceID: row.string("workspace_id"), roomID: row.string("room_id"),
+                          taskID: row.string("task_id"), agentID: row.string("agent_id"), kind: row.string("kind") ?? "",
+                          text: row.string("text") ?? "", at: row.date("at") ?? .now)
+        }
+    }
+
+    // MARK: Local models
+
+    public func installedModels() throws -> [InstalledModel] {
+        try db.query("SELECT * FROM local_models ORDER BY installed_at").map { row in
+            InstalledModel(id: row.string("id") ?? "", name: row.string("name") ?? "", fileName: row.string("file_name") ?? "",
+                           sizeBytes: Int64(row.int("size_bytes") ?? 0), sha256: row.string("sha256") ?? "",
+                           license: row.string("license") ?? "", sourceURL: row.string("source_url") ?? "",
+                           contextLength: row.int("context_length") ?? 0, installedAt: row.date("installed_at") ?? .now)
+        }
+    }
+
+    public func save(_ model: InstalledModel) throws {
+        try db.run("""
+            INSERT INTO local_models(id, name, file_name, size_bytes, sha256, license, source_url, context_length, installed_at)
+            VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET file_name = excluded.file_name,
+              size_bytes = excluded.size_bytes, sha256 = excluded.sha256, installed_at = excluded.installed_at
+            """, [model.id, model.name, model.fileName, model.sizeBytes, model.sha256, model.license, model.sourceURL,
+                  model.contextLength, model.installedAt])
+    }
+
+    public func deleteModel(_ id: String) throws {
+        try db.run("DELETE FROM local_models WHERE id = ?", [id])
+    }
+}
+
+public struct InstalledModel: Sendable, Codable, Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var fileName: String
+    public var sizeBytes: Int64
+    public var sha256: String
+    public var license: String
+    public var sourceURL: String
+    public var contextLength: Int
+    public var installedAt: Date
+    public init(id: String, name: String, fileName: String, sizeBytes: Int64, sha256: String, license: String,
+                sourceURL: String, contextLength: Int, installedAt: Date = .now) {
+        self.id = id; self.name = name; self.fileName = fileName; self.sizeBytes = sizeBytes; self.sha256 = sha256
+        self.license = license; self.sourceURL = sourceURL; self.contextLength = contextLength; self.installedAt = installedAt
+    }
+}

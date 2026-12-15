@@ -1,0 +1,252 @@
+import Darwin
+import Foundation
+
+/// What the gateway needs from a local inference backend. One implementation ships
+/// (llama.cpp's llama-server with Metal); MLX LM was measured and not chosen (see
+/// DESIGN_DECISIONS.md), and could be added behind this protocol without touching the
+/// gateway or the agents.
+public protocol InferenceProvider: Actor {
+    var status: ProviderStatus { get }
+    /// Loads the model if needed and returns the upstream endpoint and its private key.
+    func ensureRunning(model: InstalledModel, file: URL) async throws -> UpstreamEndpoint
+    /// Unloads the model and stops the backend.
+    func stop() async
+    /// Called when a request finishes, to restart the idle-unload timer.
+    func noteActivity()
+    func statusUpdates() -> AsyncStream<ProviderStatus>
+}
+
+public struct UpstreamEndpoint: Sendable, Equatable {
+    public var baseURL: URL
+    public var apiKey: String
+    public var modelAlias: String
+}
+
+public enum ProviderStatus: Sendable, Equatable {
+    case stopped
+    case loading(modelID: String)
+    case ready(modelID: String, pid: Int32)
+    case restarting(modelID: String, attempt: Int, inSeconds: Int)
+    case failed(reason: String)
+
+    public var label: String {
+        switch self {
+        case .stopped: "Not loaded"
+        case .loading: "Loading…"
+        case .ready: "Ready"
+        case .restarting(_, let attempt, let seconds): "Restarting (try \(attempt)) in \(seconds) s"
+        case .failed(let reason): reason
+        }
+    }
+}
+
+/// llama.cpp `llama-server`, built with Metal for arm64 and shipped in the app bundle.
+/// Started under the watchdog on a random loopback port with a random key (passed in the
+/// environment, not on the command line), health-checked, restarted with backoff if it
+/// crashes, and unloaded after a quiet period so the model's memory goes back to macOS.
+public actor LlamaServerProvider: InferenceProvider {
+    public private(set) var status: ProviderStatus = .stopped {
+        didSet { for continuation in watchers.values { continuation.yield(status) } }
+    }
+    private var process: ManagedProcess?
+    private var endpoint: UpstreamEndpoint?
+    private var current: (model: InstalledModel, file: URL)?
+    private var supervisor: Task<Void, Never>?
+    private var idleTask: Task<Void, Never>?
+    private var watchers: [UUID: AsyncStream<ProviderStatus>.Continuation] = [:]
+    private var failures: [Date] = []
+    public private(set) var lastLoadDuration: Duration?
+    private let log = Log("inference")
+    private let binary: URL?
+    private let logDirectory: URL
+    private let memoryBudget: Int64
+    public var idleUnloadAfter: Duration
+    private let backoffUnit: Duration
+
+    public init(binary: URL? = HelperLocator.url("llama-server"), logDirectory: URL,
+                memoryBudget: Int64 = MemoryBudget.defaultBudget(), idleUnloadAfter: Duration = .seconds(15 * 60),
+                backoffUnit: Duration = .seconds(1)) {
+        self.backoffUnit = backoffUnit
+        self.binary = binary
+        self.logDirectory = logDirectory
+        self.memoryBudget = memoryBudget
+        self.idleUnloadAfter = idleUnloadAfter
+    }
+
+    public func statusUpdates() -> AsyncStream<ProviderStatus> {
+        let (stream, continuation) = AsyncStream.makeStream(of: ProviderStatus.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        watchers[id] = continuation
+        continuation.yield(status)
+        continuation.onTermination = { _ in Task { await self.removeWatcher(id) } }
+        return stream
+    }
+
+    private func removeWatcher(_ id: UUID) { watchers[id] = nil }
+
+    public func setIdleUnload(_ duration: Duration) { idleUnloadAfter = duration }
+
+    public func ensureRunning(model: InstalledModel, file: URL) async throws -> UpstreamEndpoint {
+        idleTask?.cancel()
+        if let endpoint, current?.model.id == model.id, process?.isRunning == true, case .ready = status { return endpoint }
+        if current?.model.id != model.id { await stop() }
+        if let need = ModelCatalog.entry(model.id)?.estimatedMemoryBytes, need > memoryBudget {
+            throw ShadowError.unavailable(
+                reason: "\(model.name) needs about \(Self.gb(need)) of memory, more than the \(Self.gb(memoryBudget)) set aside for local models.",
+                nextStep: "Raise the memory limit in Settings › Local Models, or choose a smaller model.")
+        }
+        current = (model, file)
+        failures.removeAll()
+        return try await launch()
+    }
+
+    private static func gb(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
+    }
+
+    private func launch() async throws -> UpstreamEndpoint {
+        guard let (model, file) = current else { throw ShadowError.notFound("No model is selected.") }
+        guard let binary else {
+            throw ShadowError.unavailable(reason: "The local model runtime is missing from this copy of ShadowCode.",
+                                          nextStep: "Reinstall ShadowCode.")
+        }
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            throw ShadowError.unavailable(reason: "\(model.name) isn't on this Mac any more.",
+                                          nextStep: "Download it again in Models.")
+        }
+        status = .loading(modelID: model.id)
+        let port = try Self.freeLoopbackPort()
+        let key = Tokens.random()
+        var environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory())
+        environment["LLAMA_API_KEY"] = key
+        let threads = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
+        let spec = LaunchSpec(executable: binary, arguments: [
+            "--model", file.path, "--alias", model.id, "--host", "127.0.0.1", "--port", String(port),
+            "--n-gpu-layers", "999", "--ctx-size", String(model.contextLength), "--flash-attn", "on",
+            "--cache-type-k", "q8_0", "--cache-type-v", "q8_0", "--parallel", "1", "--threads", String(threads),
+            "--no-webui", "--jinja", "--metrics",
+        ], environment: environment, grace: 5)
+        try FileManager.default.createDirectory(at: logDirectory, withIntermediateDirectories: true)
+        let started = ContinuousClock.now
+        let child = try ManagedProcess(spec: spec, stderrLog: logDirectory.appendingPathComponent("llama-server.log"))
+        process = child
+        let upstream = UpstreamEndpoint(baseURL: URL(string: "http://127.0.0.1:\(port)")!, apiKey: key, modelAlias: model.id)
+        do {
+            try await waitUntilHealthy(upstream, child: child, timeout: .seconds(180))
+        } catch {
+            await child.stop()
+            process = nil
+            status = .failed(reason: "\(model.name) didn't start: \(error.localizedDescription)")
+            throw error
+        }
+        endpoint = upstream
+        status = .ready(modelID: model.id, pid: child.pid)
+        lastLoadDuration = ContinuousClock.now - started
+        log.metric("model_loaded", "\(lastLoadDuration ?? .zero)")
+        supervise(child)
+        scheduleIdleUnload()
+        return upstream
+    }
+
+    private func waitUntilHealthy(_ upstream: UpstreamEndpoint, child: ManagedProcess, timeout: Duration) async throws {
+        let deadline = ContinuousClock.now + timeout
+        var request = URLRequest(url: upstream.baseURL.appendingPathComponent("health"))
+        request.timeoutInterval = 2
+        while ContinuousClock.now < deadline {
+            guard child.isRunning else {
+                let detail = child.recentErrors.split(separator: "\n").suffix(3).joined(separator: " ")
+                throw ShadowError.processFailed("The model runtime exited. \(detail)")
+            }
+            if let (data, response) = try? await URLSession.shared.data(for: request),
+               (response as? HTTPURLResponse)?.statusCode == 200,
+               (try? JSONValue.decode(data))?["status"].string == "ok" {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        throw ShadowError.timeout("The model took longer than \(timeout) to load.")
+    }
+
+    /// Restarts after an unexpected exit: 1, 2, 4, 8, 16 s; gives up after 5 crashes in 10 minutes.
+    private func supervise(_ child: ManagedProcess) {
+        supervisor?.cancel()
+        supervisor = Task { [weak self] in
+            let code = await child.waitForExit()
+            await self?.childExited(child, code: code)
+        }
+    }
+
+    private func childExited(_ child: ManagedProcess, code: Int32) async {
+        guard process === child, let model = current?.model else { return } // a deliberate stop
+        process = nil
+        endpoint = nil
+        let now = Date.now
+        failures = failures.filter { now.timeIntervalSince($0) < 600 } + [now]
+        log.error("model_runtime_exited", "code \(code) \(child.recentErrors.suffix(300))")
+        guard failures.count <= 5 else {
+            status = .failed(reason: "The model runtime keeps stopping (exit \(code)). It won't be restarted automatically.")
+            return
+        }
+        let delay = 1 << (failures.count - 1)
+        status = .restarting(modelID: model.id, attempt: failures.count, inSeconds: delay)
+        try? await Task.sleep(for: backoffUnit * delay)
+        guard current?.model.id == model.id, process == nil else { return }
+        _ = try? await launch()
+    }
+
+    public func noteActivity() { scheduleIdleUnload() }
+
+    private func scheduleIdleUnload() {
+        idleTask?.cancel()
+        let after = idleUnloadAfter
+        idleTask = Task { [weak self] in
+            try? await Task.sleep(for: after)
+            guard !Task.isCancelled else { return }
+            await self?.unloadForIdle()
+        }
+    }
+
+    private func unloadForIdle() async {
+        log.info("model_idle_unload")
+        await stop()
+    }
+
+    public func stop() async {
+        idleTask?.cancel()
+        supervisor?.cancel()
+        let child = process
+        process = nil
+        endpoint = nil
+        await child?.stop()
+        status = .stopped
+    }
+
+    /// Resident memory of the runtime, for the usage display.
+    public func footprintBytes() -> Int64? {
+        guard let pid = process?.pid else { return nil }
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        return result == 0 ? Int64(info.ri_phys_footprint) : nil
+    }
+
+    static func freeLoopbackPort() throws -> UInt16 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw ShadowError.processFailed("Couldn't reserve a local port.") }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, length) }
+        }
+        guard bound == 0 else { throw ShadowError.processFailed("Couldn't reserve a local port.") }
+        _ = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        return UInt16(bigEndian: address.sin_port)
+    }
+}
