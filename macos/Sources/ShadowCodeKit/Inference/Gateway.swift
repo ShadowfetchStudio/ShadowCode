@@ -22,6 +22,8 @@ import Network
 public actor InferenceGateway {
     /// A model id agents may use for "the model selected in Models" (resolved when served).
     public static let selectedModelAlias = "shadowcode-selected"
+    /// The server-sent-events line that ends an OpenAI-style stream.
+    static let doneLine = Data("data: [DONE]".utf8)
 
     public struct Configuration: Sendable {
         public var port: UInt16 = 0
@@ -64,6 +66,8 @@ public actor InferenceGateway {
     /// Answers tool-approval requests from agent plugins (see `ToolApprovalRequest`).
     private var toolApprovalHandler: (@Sendable (String, JSONValue) async -> ToolApprovalDecision)?
     public private(set) var stats = Stats()
+    /// Connections whose reply is complete (see `markDelivered`).
+    private var delivered: Set<UUID> = []
     public private(set) var baseURL: URL?
     private let log = Log("gateway")
     private let dispatchQueue = DispatchQueue(label: "com.shadowfetch.shadowcode.gateway")
@@ -129,7 +133,7 @@ public actor InferenceGateway {
 
     /// Stops every request in flight (the user pressed Stop for everything).
     public func cancelAll() {
-        for task in running.values { task.cancel() }
+        for (id, task) in running where !delivered.contains(id) { task.cancel() }
         for (id, waiter) in waiters {
             queue.remove(id)
             waiter.resume(throwing: CancellationError())
@@ -142,7 +146,7 @@ public actor InferenceGateway {
     /// waiting. Used when the user stops the agent's work and the agent doesn't drop its
     /// request by itself.
     public func cancel(agentID: String) {
-        if let active = queue.active, active.agentID == agentID, let connection = slotTasks[active.id] {
+        if let active = queue.active, active.agentID == agentID, let connection = slotTasks[active.id], !delivered.contains(connection) {
             running[connection]?.cancel()
             stats.cancelled += 1
         }
@@ -323,17 +327,34 @@ public actor InferenceGateway {
         let http = HTTPConnection(connection: connection, queue: dispatchQueue)
         running[id] = Task { [weak self] in
             await self?.serve(http, connection: id)
-            // Served: a client closing the connection from here on isn't a cancellation.
             await self?.finished(id)
             await http.finish()
         }
         http.onDisconnect = { [weak self] in Task { await self?.disconnected(id) } }
     }
 
-    private func finished(_ id: UUID) { running[id] = nil }
+    private func finished(_ id: UUID) {
+        running[id] = nil
+        delivered.remove(id)
+    }
+
+    /// Marks a reply as complete. Called on the actor, with no suspension, *before* the last
+    /// bytes (`data: [DONE]` or the whole body) are written: a client can only see those bytes
+    /// after this ran, so a client that hangs up on them can never be taken for a
+    /// cancellation, and nothing cancels the connection's work from then on. Idempotent.
+    private func markDelivered(_ id: UUID) {
+        guard delivered.insert(id).inserted else { return }
+        stats.served += 1
+    }
+
+    /// Open connections (served or not yet). Tests wait for it to reach 0.
+    public var openConnections: Int { running.count }
 
     private func disconnected(_ id: UUID) {
-        if let task = running[id] { task.cancel(); stats.cancelled += 1 }
+        // A client leaving after its reply was delivered is normal, not a cancellation.
+        guard !delivered.contains(id), let task = running[id] else { return }
+        task.cancel()
+        stats.cancelled += 1
     }
 
     private func serve(_ http: HTTPConnection, connection: UUID) async {
@@ -528,20 +549,26 @@ public actor InferenceGateway {
                 for try await byte in bytes {
                     line.append(byte)
                     if byte == 0x0A {
+                        // The end-of-stream line completes the reply (see markDelivered).
+                        if line.starts(with: Self.doneLine) { markDelivered(connection) }
                         try await http.sendChunk(line)
                         line.removeAll(keepingCapacity: true)
                     }
                 }
+                markDelivered(connection)
                 if !line.isEmpty { try await http.sendChunk(line) }
                 try await http.endChunked()
             } else {
                 var data = Data()
                 for try await byte in bytes { data.append(byte) }
+                markDelivered(connection)
                 await http.send(status: status, contentType: type, body: data)
             }
-            stats.served += 1
         } catch {
-            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+            if delivered.contains(connection) {
+                // The whole reply was produced; the client left while the last bytes went out.
+                log.info("gateway_client_left_after_reply", "agent \(agentID)")
+            } else if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
                 log.info("gateway_cancelled", "agent \(agentID)")
             } else {
                 await http.sendJSON(status: 502, Self.error(GatewayError.unavailable(error.localizedDescription)))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test fixture: answers like llama-server (health, OpenAI chat completions) without a model.
-Content "SLOW" streams for ~10 s; /apply-template and /tokenize count one token per word; "CRASH" exits with status 3. Writes lines to <model path>.marker
+Content "SLOW" streams for ~10 s; "LINGER" keeps the stream open ~0.6 s after [DONE] (with a comment line in between); /apply-template and /tokenize count one token per word; "CRASH" exits with status 3. Writes lines to <model path>.marker
 (the server gets no inherited environment) when a streaming client disconnects early."""
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,6 +66,14 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(("data: " + json.dumps(ev) + "\n\n").encode()); self.wfile.flush()
                 time.sleep(0.05)
             self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
+            # "LINGER": keep the stream open a while after [DONE], as a real server may, so a
+            # client that hangs up on [DONE] does so before the upstream stream has ended.
+            # A keep-alive comment then follows, so the gateway writes to a client that has
+            # already hung up (as it would with a server that pads or ends its stream late).
+            if "LINGER" in text:
+                time.sleep(0.3)
+                self.wfile.write(b": linger\n\n"); self.wfile.flush()
+                time.sleep(0.3)
         except (BrokenPipeError, ConnectionResetError):
             if marker:
                 with open(marker, "a") as f:

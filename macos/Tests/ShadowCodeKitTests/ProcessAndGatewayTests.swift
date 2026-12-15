@@ -113,26 +113,35 @@ import Testing
         if case .ready = await harness.provider.status {} else { Issue.record("provider not ready") }
     }
 
-    /// A client that hangs up after its reply was served is not counted as a cancellation
-    /// (the 1.6 live run reported 10 "cancelled" for 5 served requests).
+    /// A client that hangs up the moment its reply is complete is not a cancellation, and
+    /// nothing is cancelled for it (the 1.6 live run reported 10 "cancelled" for 5 served).
+    /// "LINGER" makes the fake server keep its stream open 0.5 s after `[DONE]`, so each
+    /// client hangs up while the gateway is still waiting for the upstream stream to end:
+    /// the exact window of the old race, every time. No sleeps: the test waits for the
+    /// gateway to report every connection closed.
     @Test func aClientClosingAfterItsReplyIsNotACancellation() async throws {
         let harness = try await makeHarness()
         defer { Task { await harness.gateway.stop() } }
-        let session = URLSession(configuration: .ephemeral)
-        let body: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "hi"]]]
-        let streaming: JSONValue = ["model": "fake-model", "stream": true, "messages": [["role": "user", "content": "hi"]]]
+        let plain: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "hi"]]]
+        let streaming: JSONValue = ["model": "fake-model", "stream": true, "messages": [["role": "user", "content": "LINGER"]]]
         for _ in 0..<3 {
-            let (_, response) = try await session.data(for: request(harness, path: "chat/completions", body: body))
+            let session = URLSession(configuration: .ephemeral)
+            let (_, response) = try await session.data(for: request(harness, path: "chat/completions", body: plain))
             #expect((response as? HTTPURLResponse)?.statusCode == 200)
+            session.invalidateAndCancel()
         }
         for _ in 0..<3 {
+            let session = URLSession(configuration: .ephemeral)
             let (bytes, _) = try await session.bytes(for: request(harness, path: "chat/completions", body: streaming))
-            for try await line in bytes.lines where line == "data: [DONE]" { break }
+            var done = false
+            for try await line in bytes.lines where line == "data: [DONE]" { done = true; break }
+            #expect(done)
+            session.invalidateAndCancel()   // hang up at once, before the upstream stream ends
         }
-        session.invalidateAndCancel()
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(await harness.gateway.stats.served == 6)
-        #expect(await harness.gateway.stats.cancelled == 0)
+        #expect(try await eventually { await harness.gateway.openConnections == 0 })
+        let stats = await harness.gateway.stats
+        #expect(stats.served == 6)
+        #expect(stats.cancelled == 0)
     }
 
     @Test func streamsServerSentEvents() async throws {
