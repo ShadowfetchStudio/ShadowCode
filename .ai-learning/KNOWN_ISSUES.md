@@ -1,4 +1,32 @@
-# Known issues (found during the 2026-12-15 audit; nothing fixed yet)
+# Known issues
+
+## ShadowCode 3.0 for Mac (M1)
+1. Owner's home: an early live Hermes test (before the isolation fix, d7fc5bc) made
+   Hermes create `~/.local/state/hermes/gateway-locks/{host-gateway.json,host-gateway.lock}`
+   in the owner's real home (folder born 06:47, last written 07:11 on 2026-12-15). Not
+   deleted: it needs the owner's go-ahead. Since the fix, Hermes's locks go to the
+   profile's `xdg/state`.
+2. Seen once, not reproduced: after a fresh build's first launch (2.3 s to window), the
+   detail column stayed blank with the room selected. A relaunch and the same sequence
+   (launch, then Finder open of a model) were fine. Watch for it.
+3. Seen once during the first UI run (while the Keychain was failing): the Add Agent sheet
+   closed on the first Check. Not reproduced since.
+4. Muse Glimmer 30B at 64K on 24 GB: fits the 16 GB budget, but with other apps open swap
+   reached 7.4 of 8 GB. Hermes needs 64K, so context can't be lowered for it. Decode is
+   about 8 tok/s; a Hermes turn with tools takes 1.5-2.5 minutes.
+5. No Models & Accounts settings tab and no cloud API keys (Keychain wrapper exists and is
+   tested; no cloud provider is wired in M1).
+6. Composer sends with ⌘↩ (Return inserts a newline); the UI kit asks for Return to send.
+7. Hermes doesn't stop instantly on Stop when it is mid tool call; ShadowCode stops the
+   process after 10 s if the turn hasn't ended.
+8. The 2.x Tauri macOS build and its install script are deprecated on macOS but still in
+   the tree; README marks them.
+9. Gatekeeper rejects the app (Apple Development signature, not notarized): first launch
+   needs System Settings › Privacy & Security › Open Anyway.
+10. The adapter boundary still assumes a local executable (`ConnectionConfig.executable`,
+    `AgentRecord.executablePath`) and a closed `AgentKind` enum (DESIGN_DECISIONS D9).
+
+## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.
    They are x86-64 flags for whisper.cpp; on arm64 macOS they are not

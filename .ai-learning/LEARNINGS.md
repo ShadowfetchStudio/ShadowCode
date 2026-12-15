@@ -14,3 +14,30 @@
   wake-up and clients read by cursor. Keep this model.
 - A rustup install with 1.95.0 (minimal) already existed on this Mac before
   this session; stable was added rather than reinstalling rustup.
+
+## 2026-12-15, M1 (native Mac app)
+- SwiftUI `List(selection:)` rows are selectable only when `.tag(T)` is the outermost
+  modifier and matches the selection's non-optional type; a `.badge` or `.contextMenu`
+  after `.tag`, or an Optional tag, silently breaks selection (reproduced in a minimal app).
+- State read only inside a `Binding(get:)` closure is not tracked by Observation for the
+  view's body; read it in `body` first, or programmatic changes won't re-render.
+- A `Menu` in the toolbar is announced by its SF Symbol name unless it has an explicit
+  accessibility label.
+- Two-axis `ScrollView`s centre short content; use `.defaultScrollAnchor(.topLeading)`.
+- `NSOpenPanel` can't be driven by AX keystrokes from another process; supporting
+  `application(_:open:)` (Finder Open With, Dock drop) gives a real feature and a test path.
+- Under a temporary HOME the login Keychain refuses ("Unable to obtain authorization");
+  create a keychain in that HOME and make it the default for UI runs.
+- Hermes Agent 1.0 starts a detached gateway daemon, writes a cross-profile host lock under
+  `$XDG_STATE_HOME`, fetches models.dev and checks for plugin updates on start; all must be
+  configured per profile for an isolated, offline embedding.
+- Hermes advertises ACP loadSession and session fork/list/resume and implements
+  set_session_model (hermes-agent 1.0.1 `acp_adapter/gateway_server.py`).
+- llama.cpp maps weights from the file for Metal; `phys_footprint` excludes them. Report
+  footprint + weight file size, or a 12.8 GB model shows as 1 GB.
+- Sliding-window models (Muse Glimmer: 39 of 52 layers windowed at 2,048) make long
+  context cheap: 64K costs about 0.46 GB of q8_0 KV.
+- `[[ cond ]] && echo …` as a script's last line makes `set -e` scripts exit 1 when the
+  condition is false.
+- macOS 14+ `NSImage` renders SVG files natively (`_NSSVGImageRep`), so official SVG
+  marks can ship as-is without rasterising.

@@ -1,0 +1,63 @@
+# Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
+
+All figures measured on this Mac on 2026-12-15 unless marked otherwise. Tools: `top`,
+`footprint`, `vmmap`, llama-server's own timings, `scratch/shadowcode-build/bench/bench.py`
+(same OpenAI-compatible requests for each backend: load until /health is ok, a ~1,870-token
+prefill, three 256-token streamed generations).
+
+## Native app (ShadowCode Test 3.0.0, Release, signed)
+| Measure | Result | How |
+|---|---|---|
+| Launch, exec to first window | 0.39, 0.41, 0.55 s warm; 0.86-1.82 s earlier runs; 2.3 s and 6.6 s on the first launch after a fresh signature | `ctl.sh start`: process start to `CGWindowList` showing the window |
+| Idle CPU, room open, model unloaded | 0.0, 0.1, 0.3, 0.0 % | `top -l 4 -s 5 -pid` after 20 s idle |
+| Idle memory (app) | 56 MB physical footprint (peak 60 MB) | `footprint -p` |
+| Helper processes at idle | none (llama-server starts on the first agent request; Hermes per room session) | `pgrep` |
+| Processes left after Quit | none (every run) | `pgrep -fl "hermes_cli|llama-server|shadowcode-watchdog"` |
+| Bundle size | 32 MB (app 3.0.0 incl. llama-server with embedded Metal shaders) | `du -sh` |
+| Release zip | 13.2 MB | `ditto -c -k` |
+
+## Inference backend choice (Qwen3 4B Instruct 2507)
+| Backend | Decode tok/s | Prefill tok/s | Server footprint | Extra runtime |
+|---|---|---|---|---|
+| llama.cpp b13331 Metal, Q4_K_M | 33.5 | 948 | 2,158 MB | none (one binary) |
+| MLX LM, 4-bit | 35 | 1,155 | 3,534 MB | 466 MB Python runtime |
+Chosen: llama.cpp (DESIGN_DECISIONS D5).
+
+## Qwen3 4B in the app (64K context, flash attention, q8_0 KV cache)
+- Model "Using 4.92 GB" footprint (KV + compute) + 2.50 GB mapped weights; estimate 7.68 GB.
+- Hermes wizard reply check: 42.0 s (first request includes Hermes start and model load).
+- Room question ("What does calc.py do?"): about 22 s, 2 tool calls.
+- Edit request to approval card: 6 s after send.
+- Server timings during Hermes turns: prompt 540-1,278 tok/s, generation 35-47 tok/s.
+
+## Muse Glimmer 30B Heretic IQ3_M (owner's test model, 12,818,272,608 bytes)
+Architecture `muse-glimmer` (dense, 52 layers, 2 KV heads x 128, sliding window 2,048 on 39
+of 52 layers, 13 full-attention layers), so 64K context costs ~0.46 GB of q8_0 KV cache.
+Hermes requires at least 64,000 tokens of context (`agent/model_metadata.py`
+MINIMUM_CONTEXT_LENGTH), so 64K was used rather than 8-16K.
+
+Standalone (`bench.py`, ctx 65,536, `--flash-attn on`, q8_0 K/V, 6 threads):
+| Measure | Result |
+|---|---|
+| Server ready (cold, weights read from the NVMe) | 55.9 s (about 46 s loading weights) |
+| Prefill, 1,821-token prompt | 150 tok/s average (141-199 per run) |
+| Time to first token, short prompt | 1.22 s |
+| Decode, 256 tokens x 3 | 7.8 tok/s (8.5, 7.6, 7.8) |
+| Server physical footprint after runs | 1,111 MB (weights are file-mapped and not counted) |
+
+In the app through Hermes (same settings):
+| Measure | Result |
+|---|---|
+| Model load (in the app's log) | 46.2 s |
+| Wizard reply check (Hermes start + load + 4,024-token prompt + reply) | 96.9 s; prompt 182 tok/s, generation 8.2 tok/s |
+| Edit task: send to approval card | 136 s |
+| Edit task: approve to finished | 89 s; 9 turns, 6,794 tokens; file changed correctly |
+| Memory shown in Models | footprint 0.95-1.05 GB + 12.82 GB mapped weights (the panel now adds the weights) |
+| System pressure | swap used rose from 4.25 GB to 7.4 GB of 8 GB during the session, 14 % memory free (other apps were open). It fits the 16 GB budget but leaves little headroom on 24 GB. |
+
+## Tauri 2.x comparison: not run
+- No 2.x Tauri build exists on this Mac (`/Applications/ShadowCode.app` is not present), and
+  building and launching it under the real bundle id would use the owner's real
+  `~/Library` data and WebKit storage. Not done; numbers from the upstream Linux QA notes
+  (`KNOWN_ISSUES` 2.x #9: WebKitWebProcess idle 120-180 % CPU without a DRM render node) are
+  a different platform and are not comparable.

@@ -1,13 +1,21 @@
-# Session handoff (2026-12-15)
+# Session handoff (2026-12-15, end of M1)
 
-Done:
-- Toolchain: Rust stable 1.100.1 (default profile) added to the existing
-  rustup; CMake 4.5.1 via Homebrew. See `REPO_AUDIT.md` §5.
-- Reuse audit of the recovered 2.3.1 source: `REPO_AUDIT.md`.
-- Baseline engine tests on macOS arm64: `TEST_HISTORY.md`.
+Done (M1, local commits only):
+- Native app `macos/` (SwiftUI/AppKit, Swift 6 strict): rooms, Add Agent wizard with real
+  checks, Hermes over ACP with isolation, local gateway with llama.cpp Metal, durable tasks,
+  approvals with diffs (approve and deny verified live), budgets, pause/stop, memory with
+  provenance, activity, command palette, settings, official Hermes/OpenClaw avatars.
+- Live Hermes verified with Qwen3 4B and with the owner's Muse Glimmer 30B IQ3_M.
+- Release build signed (Apple Development, hardened runtime) and zipped; install.sh tested
+  in scratch only.
+- Docs: `.ai-learning/*`, `docs/MAC_PARITY.md`, README Mac section, CHANGELOG 3.0.0,
+  `AGENTS.md`/`CLAUDE.md`, `macos/THIRD_PARTY_NOTICES.md`.
 
-Paused on instruction (change of direction to the multi-agent harness
-blueprint): no SwiftUI interface, no parity table, no engine changes.
+Waiting on the owner: see the M1 report (leftover `~/.local/state/hermes` lock files,
+Grok go-ahead, DotBot identity, Muse Code protocol, Muse Glimmer in the public catalog,
+installing into /Applications).
 
-Next: wait for the full brief, then plan against it using the reuse verdicts
-in `REPO_AUDIT.md` §2.
+Next: the UI milestone (IMPROVEMENT_BACKLOG 1) before M2 ShadowBridge.
+
+How to resume UI runs: `scratch/shadowcode-build/ui/ctl.sh start [light|dark]`, `ax …`,
+`shot <name>`, `quit` (temp HOME `ui/home` with its own keychain, data `ui/data`).
