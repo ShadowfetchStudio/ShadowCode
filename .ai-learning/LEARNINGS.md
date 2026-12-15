@@ -61,3 +61,17 @@
   `messageId`; ShadowCode's `ReplyAssembler` replaces a same-message restatement.
 - `SHADOWCODE_ACP_TRACE=<folder>` makes ACPSession write the raw, redacted JSON-RPC stream
   (development only); it is the fastest way to see what an agent really sent.
+- Never put `@AppStorage` on the SwiftUI `App` struct: AppKit's own defaults writes during
+  layout (window frames, split views) re-evaluate every scene and can loop. Measure CPU right
+  after launch on every build; the loop showed only as 98% CPU and a stuck "Opening…".
+- A `Text` with `.fixedSize(horizontal: false, vertical: true)` next to a `Spacer` inside a
+  `safeAreaInset` was measured at a tiny width and grew hundreds of points tall, pushing the
+  whole window's content up. Give such text `maxWidth: .infinity` and a line limit.
+- `screencapture -l` of a window that is off the active Space or behind another app returns
+  stale content; move it on screen first (`ax_driver resize` places it at 60,60).
+- A status item's popover is a child of the app's `AXExtrasMenuBar`, not one of its windows;
+  `ax_driver` now includes it in tree/audit and `extras` presses the item.
+- llama-server's `/metrics` counters give honest tokens/s with no extra request; the
+  since-load ratio is a valid first figure before a polling interval exists.
+- After a crash (kill -9) the managed llama-server stops at once (watchdog); Hermes's own
+  `gateway run --idle-exit` child exits by itself about 30 s later.

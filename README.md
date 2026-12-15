@@ -140,7 +140,16 @@ their current status), and open a project folder. You can also open a project fo
 known `.gguf` model file with ShadowCode from the Finder.
 
 Your data is in `~/Library/Application Support/ShadowCode/`; agent keys for the local
-gateway are in your login Keychain. Send a message with ⌘↩; ⌘K opens the command palette.
+gateway are in your login Keychain. Return sends a message (Shift-Return adds a line);
+⌘K searches everything.
+
+**While agents work.** ShadowCode stays in the menu bar (Settings › General): it shows
+which agents are working, what waits for you, and measured memory and model speed. Closing
+the window leaves agents working; quit from the menu bar item or ShadowCode › Quit, which
+asks first if work is open. **Quick Chat** (⌃⌥⌘Space, changeable) opens a small window
+over any app to message a room. Notifications for finished tasks and waiting approvals
+are off until you turn them on in Settings › General (macOS asks then). Work interrupted
+by a quit or crash is listed in the Inbox and never re-sent on its own.
 
 ### macOS: 2.x (Tauri, deprecated on macOS)
 

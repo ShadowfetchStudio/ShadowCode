@@ -137,3 +137,28 @@ Live (Release `.test`, isolated HOME/data/Keychain, real Hermes + Qwen3 4B):
   test fails with the reconciliation disabled and passes with it.
 - Live after the fix: same request, Hermes again sent the restating chunk (trace
   `acp-*` second file), stored reply shown once (`shots/s16-restatement-fixed.png`).
+
+## UI milestone 1.5b (2026-12-15)
+Swift: **105 kit tests in 23 suites + 26 app tests in 9 suites passed** (13.94 s + 0.50 s)
+at the final commit; before 1.5b: 88 kit + 15 app. New: ReplyAssemblerTests (5) and
+`aRestatedReplyIsStoredOnce` (Hermes duplicate paragraph; proven to fail without the fix),
+ActivityCenterTests, SessionRecoveryTests, MemoryReviewTests, ResourceMonitorTests (kit);
+NotificationPlannerTests, ShortcutTests (including macOS refusing a taken hot key),
+CompanionModelTests (polling only while shown) (app). Rust: no Rust changes in 1.5b.
+- Live (isolated data, Hermes 1.0.1 + Qwen3 4B Metal): task Working → Waiting (approval in
+  Inbox with the diff) → Deny from the Inbox card → Done; calc.py md5 unchanged
+  (07ab02f5…); Remember → Awaiting review → Approve → history v1/v2 → Show Source Message;
+  Quick Chat reply streamed ("6 times 7 is 42"); resource monitor: model 7.56 GB,
+  33.7 tok/s since load, 57.8 tok/s now; quit with open work → confirmation → failed with
+  reason → Inbox → Dismiss; kill -9 mid-task → banner "1 task was interrupted and not
+  re-sent" → Inbox. The new 9:51 Hermes reply was stored once (duplicate fix holds live).
+- Matrix: `shots/matrix-15b/` 66 shots + 2 recovery shots (Activity ×5 tabs, Inbox, Memory,
+  Memory detail, Models, room activity popover at 760×560, 1200×760, 1440×900; menu bar
+  popover, Quick Chat, Settings › General; light and dark). AX audits: 0 unnamed controls
+  on every audited screen after fixing 2 Settings toggles (`logs/matrix-1.5b*.log`).
+- Keyboard: ⌥⌘1/2/5 open Inbox/Activity/Memory; Quick Chat opens with focus in the
+  message field, Return sends, Escape closes. The global hot key itself was not pressed by
+  automation (posting it system-wide would reach the owner's apps); registration is unit
+  tested.
+- Not exercised: notifications (permission prompt is the owner's), Memory export panel
+  (NSSavePanel is out of process; exporter unit tested).

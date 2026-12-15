@@ -1,4 +1,22 @@
-# Session handoff (2026-12-15, end of UI milestone 1.5a)
+# Session handoff (2026-12-15, end of UI milestone 1.5b)
+
+1.5b done (local commits 54c80cd..): Hermes duplicate-paragraph fix (ReplyAssembler),
+Grok Build live-verified after the owner's login (1bb4d16), activity center, full Inbox,
+memory explorer with review/versions/export, menu bar item with measured resources
+(NSStatusItem + popover), Quick Chat with a global shortcut, notifications (off until
+enabled), quit/crash recovery. Verification: matrix light/dark at three sizes, AX audits 0
+unnamed, live Hermes + Qwen3 4B flows, perf (PERFORMANCE_BASELINE).
+
+Next: owner tries notifications once (Settings › General) and the ⌃⌥⌘Space shortcut;
+then M2 ShadowBridge / ShadowACP (Muse Code, DotBot). Open items: KNOWN_ISSUES 17-21.
+
+UI runs: `ui/ctl.sh start|shot|pshot|ax|quit`, `ui/matrix-15b.sh`,
+`ui/matrix-15b-panels.sh`, `perf/perf-15b.sh`. Move the window on screen before
+capturing (`ax resize`), or captures can be stale.
+
+---
+
+# Previous handoff (end of UI milestone 1.5a)
 
 1.5a done (local commits after bee4589 up to the docs commit): navigation, rooms lifecycle,
 native composer, branches, approvals with expiry, agent profiles, 7-step wizard, measured

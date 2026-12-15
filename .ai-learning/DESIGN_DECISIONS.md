@@ -190,3 +190,49 @@ the database or UI.
 - Muse Code is in the official ACP registry (muse-code 1.4.28); DotBot is
   github.com/stevederico/dotbot (MIT, DOTBOT_SPEC.md). Both are scheduled with the
   registry-based ACP adapter work; the app says so instead of "not ACP"/"unidentified".
+
+## D22. Progress only from the agent's own plan (1.5b)
+- A task shows "Step n of m" and a determinate bar only when the agent sent an ACP `plan`
+  (stored per task, migration 6). Otherwise it shows its real state and elapsed time; no
+  invented percentages from turns or tokens.
+
+## D23. Pause means "not sent yet" (1.5b)
+- Only a queued (unsent) task can be paused; a running one can be stopped. A paused task
+  stays paused through a room stop and resumes on demand. A run that loses the race with
+  pause (or a terminal state) returns quietly instead of failing the task.
+
+## D24. Memory review is its own action (1.5b)
+- Proposed lessons ("Remember This…") stay Awaiting review until Approve; Reject keeps the
+  record but never shares it. Editing never changes the review state. Every save is a new
+  version with a reason ("Proposed from a message", "Edited", "Approved by you"); only
+  approved, unexpired records reach agents. Export: Markdown or JSON
+  (`shadowcode.memory.v1`) with state and provenance.
+
+## D25. Quit and crash recovery records, never re-sends (1.5b)
+- Quit with open work asks first. Quit (or the next launch after a crash, detected by the
+  `app.running` setting) marks sent work failed with the reason and pauses unsent work;
+  nothing is re-sent automatically because an agent may already have acted. The next
+  launch shows a recovery banner only after an unexpected exit; failures go to the Inbox.
+  The selected room is remembered.
+
+## D26. Measured resources, polled only while visible (1.5b)
+- Unified memory: total from `hw.memsize`, available from `kern.memorystatus_level`
+  (macOS's free-memory percentage), ShadowCode from `phys_footprint` (TASK_VM_INFO), agents
+  as the footprint of each agent session's process tree (`proc_listchildpids`, bounded),
+  the model from the llama-server's footprint; "macOS and other apps" is the remainder.
+  Generation speed is the delta of llama-server's `tokens_predicted_total` /
+  `tokens_predicted_seconds_total` (`/metrics`) between polls; before an interval is
+  measured, the server's own since-load average is shown and labelled so. Polling runs every
+  2 s only while the menu bar popover or the Models page shows it.
+
+## D27. Menu bar item, Quick Chat and notifications (1.5b)
+- Menu bar item: AppKit `NSStatusItem` + `NSPopover`, on by default (Settings › General);
+  while on, closing the window leaves agents working. SwiftUI `MenuBarExtra` was rejected:
+  its window can't be opened through Accessibility on macOS 27 (FAILED_APPROACHES).
+- Quick Chat: a non-activating floating `NSPanel` over any app, room picker, latest six
+  messages with live streaming, Escape closes. Global shortcut via Carbon
+  `RegisterEventHotKey` (no Accessibility permission), default ⌃⌥⌘Space, recordable or
+  off; a refused registration is shown, not hidden.
+- Notifications (task finished/failed, approval waiting) are off until turned on in
+  Settings, which is the only place macOS's permission prompt can come from; they post only
+  while ShadowCode isn't active. A pure planner decides what is news (tests).

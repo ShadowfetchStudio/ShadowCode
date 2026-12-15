@@ -70,8 +70,22 @@ Evidence: `shots/matrix/` (light and dark at 760×560, 1200×760, 1440×900),
 | 52 | Add Agent in 7 steps (choose, discover, configure, model, permissions, verify, finish) | improve | `AddAgentWizard` | done | matrix `wizard-*`; real reply step unchanged from M1 |
 | 53 | Model load/unload and measured benchmark | new | `BenchmarkRow`, `Gateway.benchmark` | done | Qwen3 4B on this Mac: 40.8 tok/s generation, 1,147 tok/s prompt, 15.0 s load (`s15-models-benchmark`) |
 | 54 | Privacy & Storage: measured disk use by category, linked models apart, sanitized diagnostics with full preview | new | `PrivacySettings`, `StorageReport`, `DiagnosticsExport` | done | StorageTests; matrix `settings-Privacy&Storage-*` |
-| 55 | Inbox (full), Activity center, Memory explorer, menu bar, quick chat, notifications | — | — | not done | 1.5b scope; 1.5a Inbox lists waiting approvals |
-| 56 | ShadowBridge sidebar item | — | — | not done | hidden until T3 is connected (no T3 link in this app yet) |
+
+## UI milestone 1.5b (2026-12-15)
+Evidence: `shots/matrix-15b/` (light and dark at 760×560, 1200×760, 1440×900),
+`logs/matrix-1.5b.log` (accessibility audits), `shots/b-*` (live Hermes + Qwen3 4B flows),
+unit tests. Rows 55–61: new 5, improve 2; done 6, partial 1 (notifications).
+
+| # | Feature | Decision | Where | Status | How verified |
+|---|---|---|---|---|---|
+| 55 | Activity center: Working / Waiting / Done / Failed / Log, pause (unsent only), cancel, stop, retry, dismiss; progress only from an agent's plan; popover across rooms in the room toolbar | new | `ActivityView`, `ActivityTaskRow`, `ActivityPopoverButton`; `Coordinator.pause/dismissAttention` | done | ActivityCenterTests; live Hermes run (Working → Waiting → Done) `b-activity-*`; matrix `activity-*`. Hermes sends no plan (KNOWN_ISSUES 18) |
+| 56 | Full Inbox: approval cards plus failures that need attention | improve | `InboxView` | done | live approval deny from the Inbox card (calc.py unchanged); quit/crash failures listed with Retry/Dismiss (`b-inbox-*`) |
+| 57 | Memory explorer: filter, search, provenance, versions, approve/reject only through review, edit, delete with confirmation, Markdown/JSON export | improve | `MemoryView`, `MemoryDetailSheet`, `MemoryExporter` | done (export panel not driven in UI runs) | MemoryReviewTests; live Remember → Awaiting review → Approve → history v1/v2 → Show Source Message (`b-memory-*`) |
+| 58 | Menu bar item with measured resource monitor (unified memory split, loaded model, tokens/s, queue) | new | `MenuBarController`, `CompanionView`, `ResourceMonitorView`; `Coordinator.resourceSnapshot` | done | ResourceMonitorTests, CompanionModelTests; live: 7.56 GB model, 33.7 tok/s since load (`b-companion-*`) |
+| 59 | Quick Chat floating panel with a changeable global shortcut | new | `QuickChatController`, `HotKeyCenter`, `ShortcutRecorder` | done | ShortcutTests; live "6 times 7 is 42" streamed in the panel (`b-quickchat-*`) |
+| 60 | Native notifications (task finished/failed, approval waiting) | new | `TaskNotifier`, `NotificationPlanner` | partial | NotificationPlannerTests; not shown live (permission prompt is the owner's, KNOWN_ISSUES 19) |
+| 61 | Session recovery: quit confirmation, recorded interruptions, crash banner, remembered room | new | `AppDelegate`, `RecoveryBanner`, `Coordinator.shutdown/bootstrap` | done | SessionRecoveryTests; live quit with open work and kill -9 runs (`b-recovery-*`, `b-quit-confirm`) |
+| 62 | ShadowBridge sidebar item | — | — | not done | hidden until T3 is connected (no T3 link in this app yet) |
 
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"

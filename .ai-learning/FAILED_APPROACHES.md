@@ -16,3 +16,10 @@
   under 10 GB free. Moved to the NVMe scratch folder (DESIGN_DECISIONS D13).
 - MLX as the inference backend: slightly faster, but 1.6x the memory and a 466 MB Python
   runtime (DESIGN_DECISIONS D5).
+- SwiftUI `MenuBarExtra(.window)`: `AXPress` on its status item (VoiceOver's action and UI
+  automation) never opened the window on macOS 27. Replaced by `NSStatusItem` + `NSPopover`
+  (`MenuBarController`), which opens on AXPress and exposes the popover to AX.
+- `@AppStorage` on the `App` struct (to bind `MenuBarExtra(isInserted:)`): every defaults
+  write re-evaluated all scenes, AppKit writes window/split-view frames to defaults during
+  layout, and the main thread spun at ~98% CPU before the workspace even opened. Settings
+  that scenes read now live on `AppModel`.

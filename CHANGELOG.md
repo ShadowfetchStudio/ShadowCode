@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### ShadowCode for Mac: UI milestone 1.5b
+- **Activity.** Every agent's work in every room: Working, Waiting, Done, Failed and the
+  log. Pause a message that hasn't been sent, cancel, stop, retry or dismiss. A step
+  count and bar appear only when the agent reports its own plan. The room toolbar shows
+  the same across rooms.
+- **Inbox.** Approval cards (with the diff) plus tasks that couldn't finish; the badge
+  counts both.
+- **Memory.** Filter, search, where each record came from (agent, room, message), version
+  history, Approve and Reject, edit, delete with confirmation, and export as Markdown or
+  JSON. Lessons proposed from a reply stay "Awaiting review" until you approve them; only
+  approved records reach agents.
+- **Menu bar.** Working agents, what's waiting, and measured resources: unified memory
+  split into the loaded model, ShadowCode and its agents, and the rest of macOS; the
+  model's real tokens per second; the request queue. Measured only while shown. With the
+  menu bar item on (default), closing the window leaves agents working.
+- **Quick Chat.** A floating window over any app (⌃⌥⌘Space, changeable or off in
+  Settings › General) to message a room and watch the reply.
+- **Notifications** when a task finishes or fails and when an agent waits for approval,
+  while you're in another app; off until you turn them on in Settings.
+- **Recovery.** Quitting with work in progress asks first. Interrupted work is recorded
+  and never re-sent automatically; after an unexpected exit a banner says what happened.
+  The last room reopens.
+- **Fixes.** Hermes replies no longer show a paragraph twice (Hermes can restate a whole
+  reply under the same message id; ShadowCode now replaces it). Diff line colours span
+  the whole card. The DotBot card says it arrives with ShadowACP. The agent profile no
+  longer shows "Instructions" twice.
+
 ### ShadowCode for Mac: UI milestone 1.5a
 - **Navigation.** New Conversation (⌘N), Search (⌘K, rooms, agents, memory, messages and
   commands), Inbox with a badge only when something waits, Activity; pinned rooms then

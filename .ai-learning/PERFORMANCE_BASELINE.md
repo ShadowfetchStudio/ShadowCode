@@ -34,6 +34,25 @@ didn't move), so scrolling was driven by the scroll bar's AX value; frame times 
 measured. Qwen3 4B "Measure Speed" in the app: 40.8 tok/s generation, 1,147 tok/s prompt
 (394-token prompt, 128 tokens), 15.0 s load, 7.80 GB footprint incl. weights.
 
+## After UI milestone 1.5b (same Mac, Release `.test` build, 2026-12-15)
+| Measure | 1.5a | 1.5b | How |
+|---|---|---|---|
+| Launch, exec to first window | 0.40-0.43 s | 0.43, 0.43, 0.41 s warm | `perf/perf-15b.sh` (3 launches) |
+| Idle CPU, room open, menu bar item on | 0.0-0.1 % | 0.0, 0.0, 0.0 % | `top -l 4 -s 5 -pid` |
+| Idle memory (app) | 59-63 MB | 62 MB | `footprint -p` |
+| Menu bar popover open (2 s resource polling) | — | 0.1-0.2 %, 69 MB | same |
+| Popover closed again (polling stopped) | — | 0.0 % | same; also `CompanionModelTests` |
+| Quick Chat panel open | — | 0.0 %, 72 MB | same |
+| Models page (resource polling) / Inbox after it | — | 0.1-0.5 % / 0.0 %, 73-74 MB | same |
+| Processes left after Quit | none | none | `pgrep` |
+| Helpers after kill -9 of the app | — | llama-server gone at once (watchdog); Hermes `gateway run --idle-exit` exits by itself ~30 s later | `pgrep` |
+
+Regression caught before release: an App-level `@AppStorage` made the main thread spin at
+~98 % CPU right after launch (LEARNINGS, FAILED_APPROACHES); measured 0.0 % after the fix.
+Live resource monitor readings (Qwen3 4B, 64K context): model 7.56-7.74 GB, generation
+57.8 tok/s "now" during a short reply, 33.7 tok/s since-load average after the approval
+run; Measure Speed (1.5a) gave 40.8 tok/s on its fixed 128-token benchmark.
+
 ## Inference backend choice (Qwen3 4B Instruct 2507)
 | Backend | Decode tok/s | Prefill tok/s | Server footprint | Extra runtime |
 |---|---|---|---|---|

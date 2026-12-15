@@ -38,14 +38,28 @@
 14. The choose-picture panel (`NSOpenPanel`) runs out of process: UI automation can't
     drive or dismiss it, and under a temporary HOME it still shows the real user's folders.
     Agent pictures are verified by unit tests (`ProfileAndModelTests`), not the UI run.
-15. Inbox (1.5a) lists waiting approvals only; mentions, failures, filters and
-    notifications are 1.5b. ShadowBridge is hidden (no T3 connection in this app yet).
-16. Diff line backgrounds cover the text width, not the full card width, in the inline
-    approval card (cosmetic).
+15. Inbox (1.5b): approval cards plus failed tasks that need attention (with Retry,
+    Open Room, Dismiss). Not in it yet: @mentions of you and filters. ShadowBridge is
+    hidden (no T3 connection in this app yet).
+16. RESOLVED in 1.5b: diff line backgrounds now span the full card width (DiffView takes
+    the viewport width as its minimum).
 
 17. Replies stored before the ReplyAssembler fix (1.5b) still show Hermes's doubled
     paragraph; history is never rewritten. The upstream Hermes cause could be reported to
     Nous Research (only with the owner's go-ahead).
+
+18. Hermes Agent 1.0.1 sent no ACP `plan` updates in the 1.5b live runs, so Hermes tasks
+    show no step progress (by design progress appears only when an agent reports a plan;
+    the fixture agent's plan is covered by `ActivityCenterTests`).
+19. Notifications were not shown live: turning them on asks macOS for permission, which
+    UI runs must not trigger. Covered by `NotificationPlannerTests` (what is announced) and
+    code review of the posting path; the owner should try the toggle once.
+20. The global Quick Chat shortcut registers system-wide while a `.test` build runs; if the
+    installed ShadowCode is running too, the second app's registration fails and Settings
+    says so (by design, not a crash).
+21. A partly streamed reply cut off by a quit or crash keeps its partial text; the room
+    marks the user's message as not delivered (⊗) and the task as failed in the Inbox, but
+    the reply bubble itself has no "interrupted" label yet.
 
 ## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
