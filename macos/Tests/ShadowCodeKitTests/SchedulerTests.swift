@@ -152,6 +152,9 @@ import Testing
         defer { Task { await harness.gateway.stop() } }
         let hermes = Task { try await URLSession.shared.bytes(for: request(harness, agent: "hermes", body: Self.slow)).1 }
         #expect(try await eventually { await harness.gateway.queueSnapshot().isServing("hermes") })
+        // Hermes holds the slot from before the model has loaded; wait until it is generating
+        // (otherwise stopping it below cancels the load itself, which is also correct).
+        #expect(try await eventually { await harness.gateway.queueSnapshot().loadingModelID == nil && starts(harness, "fake-model") == 1 })
         // OpenClaw waits for "the selected model"; the user switches models meanwhile.
         let waiting = Task { try await URLSession.shared.data(for: request(harness, agent: "openclaw", body: Self.quick)) }
         #expect(try await eventually { await harness.gateway.queueSnapshot().waiting.count == 1 })
@@ -161,7 +164,8 @@ import Testing
         let (_, response) = try await waiting.value
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
         if case .ready(let loaded, _) = await harness.provider.status { #expect(loaded == "fake-model-2") } else { Issue.record("not ready") }
-        #expect(starts(harness, "fake-model") == 1 && starts(harness, "fake-model-2") == 1)
+        #expect(starts(harness, "fake-model") == 1 && starts(harness, "fake-model-2") == 1,
+                "loads: fake-model \(starts(harness, "fake-model")), fake-model-2 \(starts(harness, "fake-model-2"))")
         hermes.cancel()
     }
 

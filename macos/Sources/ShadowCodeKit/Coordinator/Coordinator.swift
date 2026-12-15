@@ -57,7 +57,7 @@ public actor Coordinator {
         store = try Store(url: paths.database)
         provider = LlamaServerProvider(binary: llamaServer, logDirectory: paths.logs)
         gateway = InferenceGateway(provider: provider, store: store, secrets: secrets, modelsDirectory: paths.models)
-        self.adapters = adapters ?? Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, AdapterRegistry.adapter(for: $0)) })
+        self.adapters = adapters ?? Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, AdapterRegistry.adapter(for: $0, runtimes: paths.runtimes)) })
     }
 
     // MARK: Lifecycle
@@ -93,6 +93,10 @@ public actor Coordinator {
         }
         let gateway = gateway
         pressureWatcher = MemoryPressureWatcher { level in Task { await gateway.setPressure(level) } }
+        // OpenClaw's guard plugin asks here before file changes (see OpenClawAdapter).
+        await gateway.setToolApprovalHandler { agentID, body in
+            await OpenClawGuardBroker.shared.decide(agentID: agentID, body: body)
+        }
         emit(.recovered(report))
         return report
     }
@@ -122,6 +126,7 @@ public actor Coordinator {
         for agent in (try? await store.agents()) ?? [] {
             await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
         }
+        await OpenClawRuntime.shared.stopAll()
         await gateway.stop()
         try? await store.setSetting(Self.runningKey, "0")
     }
@@ -372,7 +377,10 @@ public actor Coordinator {
 
     private func config(agentID: String, kind: AgentKind, executable: URL, modelID: String?) async throws -> ConnectionConfig {
         let token = adapter(kind).capabilities.contains(.localModel) ? try await gateway.token(for: agentID) : nil
-        let context = try await store.installedModels().first { $0.id == modelID }?.contextLength ?? 65_536
+        let selected = try await store.setting("local_model_id")
+        let modelContext = try await store.installedModels().first { $0.id == (modelID ?? selected) }?.contextLength ?? 65_536
+        // The agent's context budget, when set, is what it's told it has.
+        let context = ContextBudget.effective(agentBudget: try await contextBudget(agentID: agentID), modelContext: modelContext)
         // The agent's own setting wins; otherwise Settings › Permissions. Read-only agents never run commands.
         let record = try await store.agents().first { $0.id == agentID }
         let standing = (try await store.setting("agents.allow_commands")) == "1"
@@ -854,6 +862,19 @@ public actor Coordinator {
         try await store.setSetting(Self.contextBudgetKey(agentID), value.map(String.init))
         await gateway.setContextBudget(value, for: agentID)
         emit(.agentsChanged)
+    }
+
+    /// Sets OpenClaw up from the owner's offline archive (checksums verified, no network).
+    public func setUpOpenClaw(from folder: URL, progress: @escaping @Sendable (OpenClawInstall.SetupStep) -> Void) async throws -> OpenClawInstallation {
+        await activity("agent", "Setting up OpenClaw from the archive at \(folder.path)")
+        do {
+            let installed = try await OpenClawInstall.setUp(from: folder, runtimes: paths.runtimes, progress: progress)
+            await activity("agent", "OpenClaw \(installed.version ?? "") set up with Node.js \(installed.nodeVersion); every file matched its checksum.")
+            return installed
+        } catch {
+            await activity("agent", "OpenClaw setup stopped: \(error.localizedDescription)")
+            throw error
+        }
     }
 
     public func stopAll() async {

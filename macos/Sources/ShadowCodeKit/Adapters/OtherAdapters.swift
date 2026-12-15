@@ -107,11 +107,13 @@ public struct UnsupportedAdapter: AgentAdapter {
 }
 
 public enum AdapterRegistry {
-    public static func adapter(for kind: AgentKind) -> any AgentAdapter {
+    /// `runtimes` is where ShadowCode sets up agents it installs itself (OpenClaw).
+    public static func adapter(for kind: AgentKind, runtimes: URL? = nil) -> any AgentAdapter {
         switch kind {
         case .hermes: HermesAdapter()
         case .grok: GrokBuildAdapter()
-        case .muse, .openclaw, .dot: UnsupportedAdapter(kind: kind)
+        case .openclaw: OpenClawAdapter(runtimes: runtimes)
+        case .muse, .dot: UnsupportedAdapter(kind: kind)
         }
     }
 }

@@ -113,6 +113,28 @@ import Testing
         if case .ready = await harness.provider.status {} else { Issue.record("provider not ready") }
     }
 
+    /// A client that hangs up after its reply was served is not counted as a cancellation
+    /// (the 1.6 live run reported 10 "cancelled" for 5 served requests).
+    @Test func aClientClosingAfterItsReplyIsNotACancellation() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let session = URLSession(configuration: .ephemeral)
+        let body: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "hi"]]]
+        let streaming: JSONValue = ["model": "fake-model", "stream": true, "messages": [["role": "user", "content": "hi"]]]
+        for _ in 0..<3 {
+            let (_, response) = try await session.data(for: request(harness, path: "chat/completions", body: body))
+            #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        }
+        for _ in 0..<3 {
+            let (bytes, _) = try await session.bytes(for: request(harness, path: "chat/completions", body: streaming))
+            for try await line in bytes.lines where line == "data: [DONE]" { break }
+        }
+        session.invalidateAndCancel()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(await harness.gateway.stats.served == 6)
+        #expect(await harness.gateway.stats.cancelled == 0)
+    }
+
     @Test func streamsServerSentEvents() async throws {
         let harness = try await makeHarness()
         defer { Task { await harness.gateway.stop() } }

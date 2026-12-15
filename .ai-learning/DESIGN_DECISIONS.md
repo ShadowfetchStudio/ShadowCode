@@ -236,3 +236,96 @@ the database or UI.
 - Notifications (task finished/failed, approval waiting) are off until turned on in
   Settings, which is the only place macOS's permission prompt can come from; they post only
   while ShadowCode isn't active. A pure planner decides what is news (tests).
+
+## D28. One model slot, shared fairly (1.6)
+- Every local agent reaches the model through ShadowCode's gateway, which holds exactly
+  one slot over one llama-server (`--parallel 1`): one request generates, the rest wait.
+- The line is fair (`FairQueue`): each agent has its own first-in-first-out line and the
+  slot goes to the lines in turn, so one busy agent can't starve another. Bounds: 3 waiting
+  per agent, 12 in total; past them the agent gets HTTP 429 with Retry-After (backpressure;
+  agents retry) and the Activity log notes it.
+- The model is resolved when a request is served, not when it is queued; only the slot
+  holder touches the provider. Switching models while requests wait therefore loads the new
+  model only after the running request is done, and two models are never loaded together.
+- Context budget per agent (agent profile: whole context, 8K, 16K, 32K or 64K tokens;
+  setting `agent.<id>.context_budget`). The gateway counts the prompt the way the model
+  sees it (llama-server `/apply-template`, then `/tokenize`, a few ms), keeps an eighth of
+  the budget (64 to 1,024 tokens) for the reply, refuses a prompt that doesn't fit with
+  `context_length_exceeded` and a notice in the agent's room, and clamps `max_tokens` to
+  what is left. Agents are told the budget as their context length when they start.
+- Memory pressure: a `DispatchSource` memory-pressure source (normal/warning/critical).
+  Under warning or critical no model is loaded (503 `memory_pressure`, with a notice saying
+  why and what to do); a model already loaded keeps serving, because unloading it would
+  only make the next request load it again.
+- Stopping an agent's last task drops its waiting requests and stops its generating one,
+  even if the agent doesn't hang up by itself; a waiting request whose client disconnects
+  leaves the line at once.
+- The queue (holder, waiting entries in serve order, pressure) is published as an event:
+  Activity and the room's task strip say "Waiting for the local model (2nd in line,
+  behind Hermes)", and the menu bar monitor and Models list the line.
+- Not chosen: llama-server `--parallel N` with several slots. It splits the context
+  between slots (each agent would get 1/N of it) and multiplies KV-cache memory; on 24 GB
+  with a 13 GB model one slot with a fair line is the honest choice.
+
+## D29. OpenClaw adapter (1.6)
+How another app can drive OpenClaw 2026.12.8 (read in its source and docs, checked live):
+- Supported routes: the Gateway WebSocket protocol (docs/gateway/external-apps.md; the full
+  API, with a device-signature handshake) and `openclaw acp` (docs/cli/acp.md), an Agent
+  Client Protocol bridge onto the same Gateway. Embedding guidance:
+  docs/gateway/embedding.md (supervise `openclaw gateway run`, use RPC, not state files;
+  exit code 78 means a configuration error).
+- Chosen: the ACP bridge, because ShadowCode already speaks ACP. It gives initialize,
+  session/new, prompt, `session/cancel`, list/resume/close and a partial load; streaming
+  `agent_message_chunk`, thoughts, `tool_call`/`tool_call_update` (rawInput has the full
+  parameters), `usage_update`, `session_info_update`. Per-session MCP servers are refused,
+  so ShadowCode sends none. The bridge uses no client fs/terminal methods.
+- Authentication: the bridge authenticates to the Gateway with the Gateway token
+  (`OPENCLAW_GATEWAY_TOKEN` in the environment) and pairs as a local device; silent local
+  pairing needs that shared token, which only ShadowCode has (OpenClaw's default
+  `autoApproveLocal`). The model provider key is the agent's own ShadowCode gateway token,
+  substituted from the environment (`${SC_MODEL_KEY}`), never written to disk.
+- Permissions: the bridge relays only exec (shell command) approvals as
+  `session/request_permission` (src/acp/permission-relay.ts); plugin approvals and file
+  changes are not relayed. ShadowCode therefore loads its own OpenClaw plugin
+  (`shadowcode-guard`, written into the agent's private profile at each start) which uses
+  the documented `before_tool_call` hook: reading tools pass, write/edit/apply_patch wait
+  for ShadowCode's answer through a gateway route (`POST /shadowcode/v1/tool-approval`,
+  authenticated with the agent's own token), and every other tool is blocked. The hook's
+  timeout is raised to OpenClaw's maximum (10 minutes); an unanswered change is then
+  blocked. Any error reaching ShadowCode blocks the tool (fail closed). The question is
+  matched to the session by the Gateway session key `agent:main:acp-bridge:<ACP id>`;
+  unknown sessions and another agent's token are denied. ShadowCode builds the diff from
+  the tool's parameters (write: whole file; edit: replacements applied to the current file;
+  apply_patch: per-file hunks) and refuses changes outside the project, as for Hermes.
+- Model: `models.mode replace` with one provider (ShadowCode's gateway), no fallbacks, and
+  the plugin's `before_model_request` hook throws for any other provider, which fails the
+  request without sending it (fail closed).
+- Closed by configuration: Gateway `mode local`, `bind loopback`, token auth, Tailscale
+  off, Control UI off, SSH pairing off; mDNS/Bonjour off; no channels
+  (`OPENCLAW_SKIP_CHANNELS`, none configured); update check and auto-update off; telemetry
+  off (`telemetry.enabled false`, `DO_NOT_TRACK`); only the guard plugin may load
+  (`plugins.allow`), memory slot empty (the default memory plugin starts a background
+  "dreaming" job); tools: profile `minimal` plus read/write/edit/apply_patch, with web,
+  UI, messaging, nodes, automation, sessions, media, memory, cron and the Gateway tool
+  denied. Commands only when the user allows them: then `exec` with `tools.exec.mode ask`
+  (OpenClaw's own approvals, relayed over ACP; not exercised live in 1.6).
+- Loopback check: OpenClaw binds both 127.0.0.1 and [::1] for `bind loopback` (also with
+  `bind custom` + 127.0.0.1, checked during exploration). Both are loopback; the live test
+  asserts with lsof that every listener is one of them and that no established connection
+  leaves the machine.
+- Isolation: HOME, OPENCLAW_HOME, OPENCLAW_STATE_DIR and OPENCLAW_CONFIG_PATH point into
+  the agent's folder; `~/.openclaw` is never read. OpenClaw writes its bootstrap files
+  (AGENTS.md, SOUL.md…) into a private workspace in that folder, not the project.
+- Processes: one Gateway per OpenClaw agent, under the watchdog, on a random loopback port
+  with a random token that exists only in the environment; refcounted by the agent's
+  sessions, stopped 20 s after the last one closes, when the agent is removed, and at quit.
+  Stopping snapshots the process tree first and kills survivors that left the process
+  group (checked by identical arguments, so a reused pid isn't touched).
+- Install: detection finds ShadowCode's own copy (`<data>/Runtimes/openclaw`) or an
+  `openclaw` on the usual paths with a supported Node.js (`>=24.16 <25 || >=26.1`). With
+  none, the wizard offers "Set Up from Archive…": the owner's offline archive is checked
+  against pinned SHA-256 checksums (OpenClaw also against the archive's SHA256SUMS.txt;
+  Node.js against the publisher checksum recorded in the owner's archive manifest),
+  unpacked with /usr/bin/tar into a staging folder, run once (`--version` of Node and the
+  package version), then moved into place. No network download is offered in 1.6.
+- Connected only after a real reply (the same connection check as Hermes).

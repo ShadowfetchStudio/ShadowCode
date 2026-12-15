@@ -10,6 +10,8 @@ public struct AppPaths: Sendable {
     public var models: URL { root.appendingPathComponent("Models", isDirectory: true) }
     public var agents: URL { root.appendingPathComponent("Agents", isDirectory: true) }
     public var logs: URL { root.appendingPathComponent("Logs", isDirectory: true) }
+    /// Agent programs ShadowCode set up itself (OpenClaw and its Node.js).
+    public var runtimes: URL { root.appendingPathComponent("Runtimes", isDirectory: true) }
 
     public init(root: URL) { self.root = root }
 
@@ -34,6 +36,10 @@ public struct AppPaths: Sendable {
 
 public enum FileHash {
     /// SHA-256 of a file, read in 8 MB pieces.
+    public static func sha256(data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
     public static func sha256(_ url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }

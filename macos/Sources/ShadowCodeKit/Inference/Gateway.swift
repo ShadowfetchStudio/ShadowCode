@@ -20,6 +20,9 @@ import Network
 ///   is freed; a waiting request that is cancelled leaves the line.
 /// * No cloud fallback: when the local model can't run, the agent gets an error.
 public actor InferenceGateway {
+    /// A model id agents may use for "the model selected in Models" (resolved when served).
+    public static let selectedModelAlias = "shadowcode-selected"
+
     public struct Configuration: Sendable {
         public var port: UInt16 = 0
         /// Requests that may wait in total (all agents).
@@ -320,8 +323,9 @@ public actor InferenceGateway {
         let http = HTTPConnection(connection: connection, queue: dispatchQueue)
         running[id] = Task { [weak self] in
             await self?.serve(http, connection: id)
-            await http.finish()
+            // Served: a client closing the connection from here on isn't a cancellation.
             await self?.finished(id)
+            await http.finish()
         }
         http.onDisconnect = { [weak self] in Task { await self?.disconnected(id) } }
     }
@@ -445,7 +449,8 @@ public actor InferenceGateway {
             await http.sendJSON(status: 400, Self.error(GatewayError.badRequest("`messages` must be a non-empty array.")))
             return
         }
-        let requested = body["model"]?.string ?? ""
+        var requested = body["model"]?.string ?? ""
+        if requested == Self.selectedModelAlias { requested = "" }
         // An unknown model is refused before it takes a place in line.
         if !requested.isEmpty, !((try? await store.installedModels()) ?? []).contains(where: { $0.id == requested }) {
             await http.sendJSON(status: 404, Self.error(GatewayError.modelNotFound(requested)))

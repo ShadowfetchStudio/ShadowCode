@@ -24,6 +24,10 @@ public actor ACPSession: AgentSession {
     private let trace: FileHandle?
 
     public var isAlive: Bool { process.isRunning }
+    /// The agent process (for adapters that wrap a session).
+    public nonisolated var managedProcess: ManagedProcess { process }
+    /// The id from `session/new`.
+    public var acpSessionID: String? { sessionID }
     public var rootProcessID: Int32? { process.isRunning ? process.pid : nil }
 
     /// Starts the process and performs `initialize` and `session/new`.
