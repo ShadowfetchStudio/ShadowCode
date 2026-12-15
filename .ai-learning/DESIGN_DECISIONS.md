@@ -654,3 +654,20 @@ that all open source options use their own logo and icons in the app." Spec:
 - **Supported** after `LiveOpenInterpreterTests` passed twice on Qwen3 4B Instruct 2507.
   Qwen3 4B can't write the patch format unaided (it puts line numbers after `@@`), so the
   live test's edit prompts give it the patch (KNOWN_ISSUES 45).
+
+## D38. The gateway forwards the agent's request bytes, changing only what it must
+- **Decision.** `InferenceGateway.chatCompletions` still decodes the body to validate it,
+  check the model, cap `max_tokens`/`max_completion_tokens` and count the prompt, but what it
+  sends upstream is the agent's own bytes with only `model` and the caps replaced in place
+  (a missing cap is appended). `JSONObjectEdit.setting` scans the top level of the object
+  (strings and nesting skipped exactly) and refuses anything that isn't one object, in
+  which case the old re-encoding is the fallback.
+- **Why.** `JSONValue` keeps objects as dictionaries and encodes with sorted keys, so every
+  tool schema reached the model alphabetised. Order is meaning for a small model and for
+  llama.cpp's grammar: Qwen3 4B garbled nanobot's `apply_patch` every time through the
+  gateway and never directly (KNOWN_ISSUES 46). Numbers also no longer pass through
+  `Double`.
+- **Not done.** Responses were already streamed byte for byte; nothing else in the request
+  is rewritten. `/apply-template` (prompt counting) still gets a re-encoded copy; only the
+  count is used.
+

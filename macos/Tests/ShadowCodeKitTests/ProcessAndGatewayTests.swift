@@ -113,6 +113,22 @@ import Testing
         if case .ready = await harness.provider.status {} else { Issue.record("provider not ready") }
     }
 
+    /// The body reaches the model as the agent sent it, with only `model` and the token cap
+    /// changed: re-encoding sorted the keys of tool schemas and broke Qwen3's tool calls (D38).
+    @Test func forwardsTheAgentsBytesWithOnlyModelAndCapChanged() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let sent = #"{"messages":[{"role":"user","content":"ECHO_BODY"}],"tools":[{"type":"function","function":{"name":"apply_patch","parameters":{"type":"object","properties":{"path":{"type":"string"},"action":{"type":"string"},"old_text":{"type":"string"},"new_text":{"type":"string"}}}}}],"model" : "fake-model","max_tokens":100000,"temperature":0.2}"#
+        var request = request(harness, path: "chat/completions")
+        request.httpMethod = "POST"
+        request.httpBody = Data(sent.utf8)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        let forwarded = try #require(try JSONValue.decode(data)["choices"][0]["message"]["content"].string)
+        #expect(forwarded == sent.replacingOccurrences(of: #""max_tokens":100000"#, with: #""max_tokens":512"#))
+    }
+
     /// A client that hangs up the moment its reply is complete is not a cancellation, and
     /// nothing is cancelled for it (the 1.6 live run reported 10 "cancelled" for 5 served).
     /// "LINGER" makes the fake server keep its stream open 0.5 s after `[DONE]`, so each

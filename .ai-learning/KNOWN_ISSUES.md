@@ -75,6 +75,29 @@
     and tool schemas), so an 8K context budget is too small for it: each request is then
     refused with a note in the room. Use 16K or more for OpenClaw.
 
+46. Fixed (found building nanobot, D38): the gateway decoded every chat request into a
+    dictionary and re-encoded it with sorted keys before forwarding it to the model. Key
+    order in a tool's JSON schema is what the model (and llama.cpp's tool-call grammar)
+    sees, so tools reached it with their parameters alphabetised. Qwen3 4B then wrote
+    nanobot's `apply_patch` as `action, path, old_text` with a stray `”, ` and no
+    `new_text`, every time (live runs 2-4 failed at the edit step). The same requests sent
+    straight to llama-server, or through a loopback proxy that only forwarded, gave correct
+    calls; through a proxy that only sorted keys, garbled calls again. The gateway now
+    forwards the agent's own bytes and replaces only `model` and the token caps in place
+    (`JSONObjectEdit`). Every agent that uses the gateway was affected since M1; earlier
+    live results with tools (OpenCode, Pi, goose, Open Interpreter, OpenClaw, Hermes) were
+    measured with sorted schemas and may improve. Regression tests:
+    `GatewayTests.forwardsTheAgentsBytesWithOnlyModelAndCapChanged` (fails on the old
+    forwarding), `JSONObjectEditTests` (4).
+47. Open: Stop during a model load abandons the load. The load runs inside the request that
+    started it; `waitUntilHealthy` sleeps between health checks, the sleep throws when that
+    request is cancelled, and the provider stops the half-loaded runtime. An agent waiting in
+    line for the same model then starts it again (seconds with a real model). Found as a
+    flake: `SchedulerGatewayTests.overlappingAgentsAreQueuedOnOneLoadedModel` failed 3 of 8
+    runs at 731b9e7's gateway (two "started" in the fake server's marker, no client
+    disconnect), because its Stop sometimes landed before the fake model was healthy. The
+    test now waits for the model to be ready (10 of 10 passed); the product behaviour is
+    unchanged. Fix later: let a load finish when others wait for the same model.
 ## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.

@@ -45,7 +45,8 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Authorization") != "Bearer " + key:
             return self.reply(401, {"error": {"message": "bad key"}})
-        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        body = json.loads(raw)
         # Token counting for the gateway's context budget: one token per word.
         if self.path == "/apply-template":
             return self.reply(200, {"prompt": " ".join(str(m.get("content", "")) for m in body.get("messages", []))})
@@ -59,8 +60,11 @@ class H(BaseHTTPRequestHandler):
         if body.get("model") != alias:
             return self.reply(400, {"error": {"message": "wrong model " + str(body.get("model"))}})
         if not body.get("stream"):
+            # "ECHO_BODY": the reply is the request body exactly as it arrived, so a test can
+            # see what the gateway forwarded byte for byte (key order included).
+            content = raw.decode() if "ECHO_BODY" in text else "fake reply max_tokens=%s" % body.get("max_tokens")
             return self.reply(200, {"id": "x", "object": "chat.completion", "model": alias,
-                                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "fake reply max_tokens=%s" % body.get("max_tokens")}, "finish_reason": "stop"}],
+                                    "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
                                     "usage": {"prompt_tokens": 3, "completion_tokens": 3, "total_tokens": 6},
                                     "timings": {"prompt_n": 412, "prompt_ms": 2000.0, "prompt_per_second": 206.0,
                                                 "predicted_n": 64, "predicted_ms": 4000.0, "predicted_per_second": 16.0}})

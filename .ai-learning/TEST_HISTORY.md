@@ -452,3 +452,25 @@ Live (isolated data; models named per run):
 - Full suite 200 + 38 passed; under `--sanitize=thread` the same, 0 warnings
   (`swift-test-cancel.log`, `tsan-cancel.log`). The coordinator's ASan run of 8ec4b84:
   199 + 38 passed, 0 errors.
+
+### Gateway forwards request bytes (D38, KNOWN_ISSUES 46)
+- Diagnosis with the nanobot probe (Qwen3 4B Instruct 2507 Q4_K_M, llama-server b13331
+  with the gateway's flags): the reply-then-edit prompts straight to llama-server gave a
+  correct `apply_patch` and an "Edit calc.py" card; through a loopback proxy that re-encoded
+  bodies with `sort_keys=True`, garbled calls like live runs 2-4 (keys in schema order
+  `action, path, old_text`, `"old_text": "return a - b\n”, "`, no `new_text`) until the
+  probe's 20-tool-call limit ended the turn (`max_turn_requests`, 76 s).
+- New `GatewayTests.forwardsTheAgentsBytesWithOnlyModelAndCapChanged` (fake server
+  `ECHO_BODY` returns the body it received) failed on the old forwarding and passes now;
+  `JSONObjectEditTests` 4 passed. Gateway, process and stress suites: 30 tests passed.
+- Full suite after the change: one failure, `overlappingAgentsAreQueuedOnOneLoadedModel`
+  (model started twice). Not caused by it: with HEAD's gateway and fixture the scheduler
+  suite failed 3 of 8 runs the same way. Cause and test fix in KNOWN_ISSUES 47; 10 of 10
+  passed after.
+- A full-suite run also hung at `BridgeMonitoringTests.externalThreadIDsSurviveARestartAndShowWhileOffline`
+  (sampled: blocked in `Process.waitUntilExit()` on a cooperative thread, the same hang as
+  the Grok Bot fixture). It now uses `waitpid`, as the fixtures' deinits do.
+- Full suite twice after both fixes: 234 tests in 52 suites + 38 in 13 passed (60.7 s with
+  another agent's TSan run on the machine, then 14.2 s; `swift-test-d38-1.log`, `-2.log`;
+  the working tree also held the uncommitted nanobot work).
+

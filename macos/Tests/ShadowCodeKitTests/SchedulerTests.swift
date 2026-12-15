@@ -121,6 +121,9 @@ import Testing
         #expect(try await eventually { await harness.gateway.queueSnapshot().isServing("hermes") })
         let openclaw = Task { try await URLSession.shared.data(for: request(harness, agent: "openclaw", body: Self.quick)) }
         #expect(try await eventually { await harness.gateway.queueSnapshot().position(of: "openclaw") == 1 })
+        // Stop Hermes once the model is up: a Stop during the load abandons the load
+        // (KNOWN_ISSUES 47), and this test is about the line on a loaded model.
+        #expect(try await eventually { if case .ready = await harness.provider.status { true } else { false } })
         // Stopping Hermes frees the slot for OpenClaw.
         await harness.gateway.cancel(agentID: "hermes")
         let (data, response) = try await openclaw.value

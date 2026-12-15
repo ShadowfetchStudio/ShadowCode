@@ -542,6 +542,10 @@ public actor InferenceGateway {
             }
         }
         log.info("gateway_request", "agent \(agentID) model \(model.id) stream \(stream)")
+        // The agent's own bytes go to the model with only these members changed: re-encoding
+        // the whole body would sort every key, tool schemas included (D38).
+        let changed = ["model", "max_tokens", "max_completion_tokens"].compactMap { key in body[key].map { (key: key, value: $0) } }
+        let forwardBody = JSONObjectEdit.setting(changed, in: request.body) ?? (try? JSONValue.object(body).encoded())
         var current = upstream
         var reconnects = 0
         var responseStarted = false
@@ -551,7 +555,7 @@ public actor InferenceGateway {
             forward.timeoutInterval = 600
             forward.setValue("application/json", forHTTPHeaderField: "Content-Type")
             forward.setValue("Bearer \(current.apiKey)", forHTTPHeaderField: "Authorization")
-            forward.httpBody = try? JSONValue.object(body).encoded()
+            forward.httpBody = forwardBody
             do {
                 let (bytes, response) = try await URLSession.shared.bytes(for: forward)
                 leaving.cancel()

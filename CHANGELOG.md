@@ -36,6 +36,9 @@
   folder. Already downloaded it? Use My Archive… runs the same checks.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.
 - Fixed: Quit did nothing while a sheet was open.
+- Fixed: requests to the local model had their tool descriptions reordered on the way,
+  which made small models fill tool arguments badly. They now reach the model exactly as
+  the agent sent them.
 
 ### ShadowCode for Mac: milestone 2 (ShadowBridge, read-only)
 - **Connect T3 Code.** A guided sheet (File › Connect T3 Code…): paste T3 Code's MCP URL,

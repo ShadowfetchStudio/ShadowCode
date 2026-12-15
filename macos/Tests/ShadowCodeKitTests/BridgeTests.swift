@@ -311,7 +311,8 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         let firstSeen = try #require(try await store.bridgeThreadFirstSeen(waitingThread))
         await bridge.stop()
         fake.process.terminate()
-        fake.process.waitUntilExit()
+        var status: Int32 = 0
+        _ = waitpid(fake.process.processIdentifier, &status, 0)  // waitUntilExit hung here (no run loop)
         // A new launch, T3 Code not running: the last known threads are shown under the same IDs.
         let reopened = ShadowBridge(store: try Store(url: folder.appendingPathComponent("db.sqlite")), secrets: secrets)
         await reopened.configureForTests(poll: .seconds(30), backoff: .seconds(30))
