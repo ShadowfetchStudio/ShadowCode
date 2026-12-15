@@ -62,6 +62,7 @@ public actor Coordinator {
         }
         await applyModelSettings()
         await gateway.loadTokens(agentIDs: try await store.agents().map(\.id))
+        await purgeDeletedRooms(everything: true)
         try await gateway.start()
         let updates = await provider.statusUpdates()
         Task { [weak self] in
@@ -129,40 +130,169 @@ public actor Coordinator {
 
     public func rooms(workspaceID: String? = nil) async throws -> [Room] { try await store.rooms(workspaceID: workspaceID) }
 
+    /// Creates a room. Only known agents are added; nothing is sent until the user writes.
     @discardableResult
-    public func createRoom(workspaceID: String, title: String, agentIDs: [String]) async throws -> Room {
+    public func createRoom(workspaceID: String, title: String, agentIDs: [String], objective: String = "",
+                           instructions: String = "", budget: Budget? = nil) async throws -> Room {
         let clean = try Limits.name(title, field: "Room name")
+        guard try await store.workspaces().contains(where: { $0.id == workspaceID }) else {
+            throw ShadowError.invalidInput("Choose the project this room works in.")
+        }
         let known = Set(try await store.agents().map(\.id))
-        let room = Room(workspaceID: workspaceID, title: clean, agentIDs: agentIDs.filter(known.contains))
+        let room = Room(workspaceID: workspaceID, title: clean, agentIDs: agentIDs.filter(known.contains),
+                        objective: try Limits.text(objective, field: "Purpose"), instructions: try Limits.text(instructions, field: "Instructions"),
+                        budget: try budget.map(Limits.budget))
         try await store.save(room)
         await activity("room", "Created room \(clean)", workspaceID: workspaceID, roomID: room.id)
         emit(.roomsChanged)
         return room
     }
 
-    public func updateRoom(_ room: Room) async throws {
+    /// Saves an edit (name, purpose, instructions, limits, participants). Refused if the room
+    /// changed since it was read. Changes apply to future requests only; history is untouched.
+    /// Agents taken out of the room have their session closed; their running task continues
+    /// until it ends or is stopped.
+    @discardableResult
+    public func updateRoom(_ room: Room) async throws -> Room {
         var room = room
         room.title = try Limits.name(room.title, field: "Room name")
-        let previous = try await store.rooms().first { $0.id == room.id }
-        try await store.save(room)
-        if let previous, Set(previous.agentIDs) != Set(room.agentIDs) {
-            for removed in Set(previous.agentIDs).subtracting(room.agentIDs) { await closeSession(key: Self.key(room.id, removed)) }
+        room.objective = try Limits.text(room.objective, field: "Purpose")
+        room.instructions = try Limits.text(room.instructions, field: "Instructions")
+        room.budget = try room.budget.map(Limits.budget)
+        let known = Set(try await store.agents().map(\.id))
+        room.agentIDs = room.agentIDs.filter(known.contains)
+        let previous = try await store.room(room.id)
+        let saved = try await store.update(room)
+        if let previous {
+            for removed in Set(previous.agentIDs).subtracting(saved.agentIDs) { await closeSession(key: Self.key(room.id, removed)) }
+            // New purpose or instructions reach agents through a fresh session preamble.
+            if previous.objective != saved.objective || previous.instructions != saved.instructions { await closeSessions(roomID: room.id) }
+        }
+        emit(.roomsChanged)
+        return saved
+    }
+
+    public func room(_ id: String) async throws -> Room? { try await store.room(id) }
+
+    public func setPinned(_ pinned: Bool, roomID: String) async throws {
+        try await store.setPinned(pinned, roomID: roomID)
+        emit(.roomsChanged)
+    }
+
+    public func reorderPinned(_ ids: [String]) async throws {
+        try await store.reorderPinned(ids)
+        emit(.roomsChanged)
+    }
+
+    /// A new room with the same project, purpose, instructions and limits (and, if asked,
+    /// the same agents). Messages, tasks, approvals and drafts are not copied.
+    @discardableResult
+    public func duplicateRoom(_ id: String, includeAgents: Bool) async throws -> Room {
+        guard let source = try await store.room(id) else { throw ShadowError.notFound("That room no longer exists.") }
+        let base = "\(source.title) copy"
+        let titles = Set(try await store.rooms().map(\.title))
+        var title = String(base.prefix(Limits.nameCharacters))
+        var n = 2
+        while titles.contains(title) { title = String("\(base) \(n)".prefix(Limits.nameCharacters)); n += 1 }
+        return try await createRoom(workspaceID: source.workspaceID, title: title, agentIDs: includeAgents ? source.agentIDs : [],
+                                    objective: source.objective, instructions: source.instructions, budget: source.budget)
+    }
+
+    /// Archiving keeps everything and hides the room. Refused while work is running or
+    /// queued there, so nothing continues out of sight.
+    public func setArchived(_ archived: Bool, roomID: String) async throws {
+        if archived {
+            let contents = try await store.roomContents(roomID)
+            guard contents.activeTasks + contents.queuedTasks == 0 else {
+                throw ShadowError.unavailable(reason: "Agents are still working in this room.",
+                                              nextStep: "Stop its work first (⌘.), then archive the room.")
+            }
+            await closeSessions(roomID: roomID)
+        }
+        try await store.setArchived(archived, roomID: roomID)
+        if let room = try await store.room(roomID) {
+            await activity("room", "\(archived ? "Archived" : "Restored") room \(room.title)", workspaceID: room.workspaceID, roomID: roomID)
         }
         emit(.roomsChanged)
     }
 
     public func roomContents(_ id: String) async throws -> RoomContents { try await store.roomContents(id) }
 
-    /// Deletes a room's conversation, tasks and approvals (never project files). Refused while
-    /// an agent is working in it, so nothing is cut off mid-change.
+    /// How long a deleted room can be brought back before it is removed for good.
+    public static let deleteUndoWindow: Duration = .seconds(30)
+
+    /// Deletes a room's conversation, tasks, approvals and draft (never project files, model
+    /// weights or anything an agent keeps elsewhere). Refused while an agent is working in it.
+    /// The room disappears at once and is purged after `deleteUndoWindow` (or at the next
+    /// launch); `undoDeleteRoom` brings it back until then.
     public func deleteRoom(_ id: String) async throws {
         let contents = try await store.roomContents(id)
         guard contents.activeTasks == 0 else {
             throw ShadowError.conflict("An agent is still working in this room. Stop its work first, then delete the room.")
         }
+        for task in try await store.tasks(roomID: id) where task.state == .queued || task.state == .paused {
+            try await store.transition(task.id, to: .cancelled, reason: "The room was deleted.")
+        }
         await closeSessions(roomID: id)
-        try await store.deleteRoom(id)
+        let title = try await store.room(id)?.title ?? "a room"
+        try await store.markDeleted(id)
+        await activity("room", "Deleted room \(title)", roomID: id)
         emit(.roomsChanged)
+        let window = Self.deleteUndoWindow
+        Task { [weak self] in
+            try? await Task.sleep(for: window)
+            await self?.purgeDeletedRooms()
+        }
+    }
+
+    @discardableResult
+    public func undoDeleteRoom(_ id: String) async throws -> Bool {
+        let restored = try await store.undoDelete(id)
+        if restored { await activity("room", "Restored a deleted room", roomID: id); emit(.roomsChanged) }
+        return restored
+    }
+
+    /// Removes rooms whose undo window has passed. `everything` (at launch) purges all of them.
+    public func purgeDeletedRooms(everything: Bool = false) async {
+        let cutoff = everything ? Date.distantFuture : Date.now.addingTimeInterval(-Double(Self.deleteUndoWindow.components.seconds) + 0.5)
+        _ = try? await store.purgeDeletedRooms(before: cutoff)
+    }
+
+    // MARK: Templates and drafts
+
+    public func roomTemplates() async throws -> [RoomTemplate] { RoomTemplate.builtIns + (try await store.roomTemplates()) }
+
+    @discardableResult
+    public func saveTemplate(name: String, from roomID: String) async throws -> RoomTemplate {
+        guard let room = try await store.room(roomID) else { throw ShadowError.notFound("That room no longer exists.") }
+        let template = RoomTemplate(name: try Limits.name(name, field: "Template name"), objective: room.objective,
+                                    instructions: room.instructions, budget: room.budget)
+        try await store.save(template)
+        return template
+    }
+
+    public func deleteTemplate(_ id: String) async throws {
+        guard !RoomTemplate.builtIns.contains(where: { $0.id == id }) else { throw ShadowError.denied("Built-in templates can't be deleted.") }
+        try await store.deleteTemplate(id)
+    }
+
+    public func draft(roomID: String) async throws -> Draft? { try await store.draft(roomID: roomID) }
+
+    public func saveDraft(_ draft: Draft) async throws {
+        guard draft.body.count <= Limits.messageCharacters else { return }
+        try await store.saveDraft(draft)
+    }
+
+    // MARK: Export
+
+    /// The room's conversation as Markdown or JSON, for the user to save. Senders keep the
+    /// names they had; nothing outside the conversation (keys, settings, agent files) is included.
+    public func exportRoom(_ id: String, format: RoomExportFormat) async throws -> Data {
+        guard let room = try await store.room(id) else { throw ShadowError.notFound("That room no longer exists.") }
+        let messages = try await store.messages(roomID: id, limit: 100_000)
+        let agents = Dictionary(uniqueKeysWithValues: try await store.agentDirectory().map { ($0.id, $0) })
+        let workspace = try await store.workspaces().first { $0.id == room.workspaceID }
+        return try RoomExporter.export(room: room, project: workspace, messages: messages, agents: agents, format: format)
     }
 
     /// Pausing a room holds queued work; nothing new starts until it is resumed.
@@ -287,7 +417,10 @@ public actor Coordinator {
     @discardableResult
     public func send(_ text: String, roomID: String, budget: Budget? = nil) async throws -> [TaskRecord] {
         let body = try Limits.message(text)
-        guard let room = try await store.rooms().first(where: { $0.id == roomID }) else { throw ShadowError.notFound("That room no longer exists.") }
+        guard let room = try await store.room(roomID) else { throw ShadowError.notFound("That room no longer exists.") }
+        guard !room.isArchived else {
+            throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it from the room's menu to continue the conversation.")
+        }
         let agents = try await store.agents().filter { room.agentIDs.contains($0.id) }
         guard !agents.isEmpty else {
             throw ShadowError.unavailable(reason: "This room has no agents yet.", nextStep: "Add an agent to the room, then send your message.")
@@ -295,7 +428,8 @@ public actor Coordinator {
         let mentioned = agents.filter { body.localizedCaseInsensitiveContains("@\($0.name)") }
         let targets = mentioned.isEmpty ? agents : mentioned
         let correlation = newID()
-        let standing = try await budgetSetting()
+        let standing: Budget
+        if let roomBudget = room.budget { standing = roomBudget } else { standing = try await budgetSetting() }
         var created: [TaskRecord] = []
         for (index, agent) in targets.enumerated() {
             let task = TaskRecord(workspaceID: room.workspaceID, roomID: roomID, ownerAgentID: agent.id, correlationID: correlation,
@@ -437,6 +571,8 @@ public actor Coordinator {
             .filter { $0.reviewState == .reviewed && ($0.expiresAt ?? .distantFuture) > .now }
             .prefix(20)
         var text = "You are \(agent.name), working in the ShadowCode room \"\(room.title)\" for the project at \(workspace.rootPath). Other agents may share this room. Keep replies concise."
+        if !room.objective.isEmpty { text += "\n\nThe room's purpose: \(room.objective)" }
+        if !room.instructions.isEmpty { text += "\n\nThe user's instructions for this room: \(room.instructions)" }
         if !memories.isEmpty {
             text += "\n\nWorkspace memory the user has reviewed (with where each came from):\n"
             text += memories.map { "- [\($0.kind.label)] \($0.title): \($0.body) (source: \($0.source))" }.joined(separator: "\n")

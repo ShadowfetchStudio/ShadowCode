@@ -55,6 +55,24 @@ public enum Limits {
         return trimmed
     }
 
+    public static let textCharacters = 4_000
+
+    /// Optional multi-line text (purpose, instructions): trimmed, may be empty.
+    public static func text(_ raw: String, field: String) throws -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= textCharacters else { throw ShadowError.invalidInput("\(field) can be up to \(textCharacters.formatted()) characters.") }
+        return trimmed
+    }
+
+    /// Limits a user can set: at least 1 turn, 1,000 tokens and 30 seconds; at most 500 turns,
+    /// 10 million tokens and 24 hours.
+    public static func budget(_ budget: Budget) throws -> Budget {
+        guard (1...500).contains(budget.maxTurns) else { throw ShadowError.invalidInput("Turns must be between 1 and 500.") }
+        guard (1_000...10_000_000).contains(budget.maxTokens) else { throw ShadowError.invalidInput("Tokens must be between 1,000 and 10,000,000.") }
+        guard (30...86_400).contains(budget.deadlineSeconds) else { throw ShadowError.invalidInput("The time limit must be between 30 seconds and 24 hours.") }
+        return budget
+    }
+
     public static func message(_ raw: String) throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ShadowError.invalidInput("Write a message first.") }

@@ -1,0 +1,167 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+@Suite struct RoomLifecycleTests {
+    func make() async throws -> (Coordinator, Workspace, AgentRecord, URL) {
+        let root = temporaryDirectory()
+        let project = root.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try Data("print(1)\n".utf8).write(to: project.appendingPathComponent("main.py"))
+        let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
+                                          home: root, llamaServer: nil, adapters: [:])
+        let workspace = try await coordinator.addWorkspace(name: "P", folder: project)
+        let agent = AgentRecord(kind: .hermes, name: "Hermes", executablePath: "/bin/true", modelID: nil, state: .connected,
+                                lastCheckAt: nil, lastCheckSummary: "")
+        try await coordinator.store.save(agent)
+        return (coordinator, workspace, agent, project)
+    }
+
+    @Test func createValidatesAndKeepsPurposeInstructionsAndLimits() async throws {
+        let (c, w, agent, _) = try await make()
+        await #expect(throws: ShadowError.self) { try await c.createRoom(workspaceID: w.id, title: "  ", agentIDs: []) }
+        await #expect(throws: ShadowError.self) { try await c.createRoom(workspaceID: "nope", title: "R", agentIDs: []) }
+        await #expect(throws: ShadowError.self) {
+            try await c.createRoom(workspaceID: w.id, title: "R", agentIDs: [], budget: Budget(maxTurns: 0, maxTokens: 5000, deadlineSeconds: 60))
+        }
+        #expect(try await c.rooms().isEmpty) // failures leave nothing behind
+        let room = try await c.createRoom(workspaceID: w.id, title: " Review ", agentIDs: [agent.id, "unknown"],
+                                          objective: "Find bugs", instructions: "Quote lines",
+                                          budget: Budget(maxTurns: 5, maxTokens: 20_000, deadlineSeconds: 120))
+        let stored = try #require(try await c.room(room.id))
+        #expect(stored.title == "Review")
+        #expect(stored.agentIDs == [agent.id])
+        #expect(stored.objective == "Find bugs" && stored.instructions == "Quote lines")
+        #expect(stored.budget?.maxTurns == 5)
+    }
+
+    @Test func editsFromStaleDataAreRefused() async throws {
+        let (c, w, _, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "A", agentIDs: [])
+        var first = try #require(try await c.room(room.id))
+        var second = first
+        first.title = "B"
+        let saved = try await c.updateRoom(first)
+        #expect(saved.title == "B" && saved.revision == first.revision + 1)
+        second.title = "C"
+        await #expect(throws: ShadowError.self) { try await c.updateRoom(second) }
+        #expect(try await c.room(room.id)?.title == "B")
+    }
+
+    @Test func pinnedRoomsComeFirstInUserOrderThenRecentActivity() async throws {
+        let (c, w, _, _) = try await make()
+        let a = try await c.createRoom(workspaceID: w.id, title: "A", agentIDs: [])
+        let b = try await c.createRoom(workspaceID: w.id, title: "B", agentIDs: [])
+        let d = try await c.createRoom(workspaceID: w.id, title: "D", agentIDs: [])
+        try await c.store.insert(Message(workspaceID: w.id, roomID: a.id, sender: .user, recipient: .room(a.id), correlationID: "x",
+                                         createdAt: .now.addingTimeInterval(60), body: "latest"))
+        #expect(Room.sidebarOrder(try await c.rooms()).map(\.title) == ["A", "D", "B"])
+        try await c.setPinned(true, roomID: b.id)
+        try await c.setPinned(true, roomID: d.id)
+        #expect(Room.sidebarOrder(try await c.rooms()).map(\.title) == ["B", "D", "A"])
+        try await c.reorderPinned([d.id, b.id])
+        #expect(Room.sidebarOrder(try await c.rooms()).map(\.title) == ["D", "B", "A"])
+        try await c.setPinned(false, roomID: d.id)
+        #expect(Room.sidebarOrder(try await c.rooms()).map(\.title) == ["B", "A", "D"])
+    }
+
+    @Test func duplicateCopiesSetupNotConversation() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Setup", agentIDs: [agent.id], objective: "O", instructions: "I")
+        try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id), correlationID: "x", body: "hi"))
+        try await c.saveDraft(Draft(roomID: room.id, body: "unsent"))
+        let copy = try await c.duplicateRoom(room.id, includeAgents: false)
+        #expect(copy.title == "Setup copy" && copy.objective == "O" && copy.instructions == "I" && copy.agentIDs.isEmpty)
+        #expect(try await c.messages(roomID: copy.id).isEmpty)
+        #expect(try await c.draft(roomID: copy.id) == nil)
+        let second = try await c.duplicateRoom(room.id, includeAgents: true)
+        #expect(second.title == "Setup copy 2" && second.agentIDs == [agent.id])
+    }
+
+    @Test func archiveIsRefusedWhileWorkIsQueuedAndRestoreBringsItBack() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "R", agentIDs: [agent.id])
+        let task = TaskRecord(workspaceID: w.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "c", objective: "x")
+        try await c.store.createTask(task, message: nil)
+        await #expect(throws: ShadowError.self) { try await c.setArchived(true, roomID: room.id) }
+        try await c.store.transition(task.id, to: .cancelled, reason: "test")
+        try await c.setPinned(true, roomID: room.id)
+        try await c.setArchived(true, roomID: room.id)
+        let archived = try #require(try await c.room(room.id))
+        #expect(archived.isArchived && !archived.isPinned)
+        // An archived room accepts no new messages.
+        await #expect(throws: ShadowError.self) { try await c.send("hello", roomID: room.id) }
+        try await c.setArchived(false, roomID: room.id)
+        #expect(try await c.room(room.id)?.isArchived == false)
+    }
+
+    @Test func deleteHidesAtOnceCanBeUndoneAndPurgesWithoutTouchingFiles() async throws {
+        let (c, w, agent, project) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "R", agentIDs: [agent.id])
+        try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id), correlationID: "x", body: "hi"))
+        let paused = TaskRecord(workspaceID: w.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "c", objective: "x", state: .queued)
+        try await c.store.createTask(paused, message: nil)
+        let contents = try await c.roomContents(room.id)
+        #expect(contents.messages == 1 && contents.tasks == 1 && contents.queuedTasks == 1)
+
+        try await c.deleteRoom(room.id)
+        #expect(try await c.rooms().isEmpty)
+        #expect(try await c.store.task(paused.id)?.state == .cancelled) // never left to start later
+        #expect(try await c.undoDeleteRoom(room.id))
+        #expect(try await c.rooms().map(\.id) == [room.id])
+        #expect(try await c.messages(roomID: room.id).count == 1)
+
+        try await c.deleteRoom(room.id)
+        await c.purgeDeletedRooms(everything: true)
+        #expect(try await c.undoDeleteRoom(room.id) == false)
+        #expect(try await c.messages(roomID: room.id).isEmpty)
+        #expect(try await c.tasks(roomID: room.id).isEmpty)
+        #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("main.py").path))
+    }
+
+    @Test func draftsAreKeptPerRoomAndClearedWhenEmpty() async throws {
+        let (c, w, agent, _) = try await make()
+        let a = try await c.createRoom(workspaceID: w.id, title: "A", agentIDs: [agent.id])
+        let b = try await c.createRoom(workspaceID: w.id, title: "B", agentIDs: [])
+        try await c.saveDraft(Draft(roomID: a.id, body: "for A @Hermes", mentions: [agent.id]))
+        try await c.saveDraft(Draft(roomID: b.id, body: "for B"))
+        #expect(try await c.draft(roomID: a.id)?.mentions == [agent.id])
+        #expect(try await c.draft(roomID: b.id)?.body == "for B")
+        try await c.saveDraft(Draft(roomID: a.id, body: "  "))
+        #expect(try await c.draft(roomID: a.id) == nil)
+    }
+
+    @Test func templatesIncludeBuiltInsAndSavedOnes() async throws {
+        let (c, w, _, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "R", agentIDs: [], objective: "Ship 3.0", instructions: "Be brief")
+        let template = try await c.saveTemplate(name: "Release", from: room.id)
+        let all = try await c.roomTemplates()
+        #expect(all.filter(\.builtIn).count == RoomTemplate.builtIns.count)
+        #expect(all.last?.id == template.id && all.last?.objective == "Ship 3.0" && all.last?.instructions == "Be brief")
+        await #expect(throws: ShadowError.self) { try await c.deleteTemplate(RoomTemplate.builtIns[0].id) }
+        try await c.deleteTemplate(template.id)
+        #expect(try await c.roomTemplates().count == RoomTemplate.builtIns.count)
+    }
+
+    @Test func exportKeepsSendersAndContainsOnlyTheConversation() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Export me", agentIDs: [agent.id], objective: "Purpose")
+        try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id), correlationID: "x",
+                                         createdAt: Date(timeIntervalSince1970: 1_000), body: "Question?"))
+        try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .agent(agent.id), recipient: .user, correlationID: "x",
+                                         createdAt: Date(timeIntervalSince1970: 2_000), body: "Answer."))
+        try await c.removeAgent(agent.id)
+        let markdown = String(decoding: try await c.exportRoom(room.id, format: .markdown), as: UTF8.self)
+        #expect(markdown.hasPrefix("# Export me"))
+        #expect(markdown.contains("**Purpose:** Purpose"))
+        #expect(markdown.contains("### You · 1970-01-01T00:16:40Z\n\nQuestion?"))
+        #expect(markdown.contains("### Hermes (removed) · 1970-01-01T00:33:20Z\n\nAnswer."))
+        let data = try await c.exportRoom(room.id, format: .json)
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let messages = try #require(json?["messages"] as? [[String: Any]])
+        #expect(json?["format"] as? String == "shadowcode.room.v1")
+        #expect(messages.map { $0["sender"] as? String } == ["You", "Hermes"])
+        #expect(messages.last?["senderRemoved"] as? Bool == true)
+        #expect(Set(json?.keys.map { $0 } ?? []) == ["format", "title", "project", "objective", "instructions", "exportedAt", "messages"])
+    }
+}

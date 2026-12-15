@@ -95,8 +95,87 @@ public struct Room: Sendable, Codable, Identifiable, Equatable {
     /// A paused room starts no new work; running replies finish or can be stopped.
     public var paused: Bool
     public var createdAt: Date
-    public init(id: String = newID(), workspaceID: String, title: String, agentIDs: [String] = [], paused: Bool = false, createdAt: Date = .now) {
+    /// What the room is for. Agents see it at the start of each session.
+    public var objective: String
+    /// Standing instructions for every agent in the room (affect future requests only).
+    public var instructions: String
+    /// Limits for this room's tasks; nil uses the Agents settings.
+    public var budget: Budget?
+    /// Position among pinned rooms (user order); nil when not pinned.
+    public var pinOrder: Int?
+    /// Archived rooms keep everything and are hidden from the room list until restored.
+    public var archivedAt: Date?
+    /// The last message or task in the room (for "recent" order).
+    public var lastActivityAt: Date
+    /// Bumped on every saved change, so an edit made from stale data is refused.
+    public var revision: Int
+
+    public init(id: String = newID(), workspaceID: String, title: String, agentIDs: [String] = [], paused: Bool = false,
+                createdAt: Date = .now, objective: String = "", instructions: String = "", budget: Budget? = nil,
+                pinOrder: Int? = nil, archivedAt: Date? = nil, lastActivityAt: Date? = nil, revision: Int = 0) {
         self.id = id; self.workspaceID = workspaceID; self.title = title; self.agentIDs = agentIDs; self.paused = paused; self.createdAt = createdAt
+        self.objective = objective; self.instructions = instructions; self.budget = budget; self.pinOrder = pinOrder
+        self.archivedAt = archivedAt; self.lastActivityAt = lastActivityAt ?? createdAt; self.revision = revision
+    }
+
+    public var isPinned: Bool { pinOrder != nil }
+    public var isArchived: Bool { archivedAt != nil }
+
+    /// Sidebar order: pinned rooms in the user's order, then the rest by latest activity.
+    public static func sidebarOrder(_ rooms: [Room]) -> [Room] {
+        rooms.sorted { a, b in
+            switch (a.pinOrder, b.pinOrder) {
+            case let (x?, y?): return x != y ? x < y : a.id < b.id
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): return a.lastActivityAt != b.lastActivityAt ? a.lastActivityAt > b.lastActivityAt : a.id < b.id
+            }
+        }
+    }
+}
+
+/// A starting point for a new room: purpose, instructions and limits (never messages).
+public struct RoomTemplate: Sendable, Codable, Identifiable, Equatable {
+    public var id: String
+    public var name: String
+    public var objective: String
+    public var instructions: String
+    public var budget: Budget?
+    /// Built-in templates ship with ShadowCode and can't be deleted.
+    public var builtIn: Bool
+    public var createdAt: Date
+
+    public init(id: String = newID(), name: String, objective: String, instructions: String, budget: Budget? = nil,
+                builtIn: Bool = false, createdAt: Date = .now) {
+        self.id = id; self.name = name; self.objective = objective; self.instructions = instructions; self.budget = budget
+        self.builtIn = builtIn; self.createdAt = createdAt
+    }
+
+    public static let builtIns: [RoomTemplate] = [
+        RoomTemplate(id: "builtin.review", name: "Code review",
+                     objective: "Review changes in this project and point out bugs, risks and missing tests.",
+                     instructions: "Read before you suggest. Quote the file and line you mean. Don't change files unless asked.",
+                     builtIn: true, createdAt: .distantPast),
+        RoomTemplate(id: "builtin.bugfix", name: "Bug fix",
+                     objective: "Find the cause of a bug, fix it with the smallest change, and show how it was checked.",
+                     instructions: "Reproduce first. Explain the cause in one paragraph. Ask before changing files.",
+                     builtIn: true, createdAt: .distantPast),
+        RoomTemplate(id: "builtin.research", name: "Research",
+                     objective: "Answer questions about this project and collect what was learned.",
+                     instructions: "Say where each answer comes from. Mark guesses as guesses.",
+                     builtIn: true, createdAt: .distantPast),
+    ]
+}
+
+/// Text the user was writing in a room but hasn't sent. Stays on this Mac.
+public struct Draft: Sendable, Codable, Equatable {
+    public var roomID: String
+    public var body: String
+    /// Agents picked from the mention list (structured references, by agent ID).
+    public var mentions: [String]
+    public var updatedAt: Date
+    public init(roomID: String, body: String, mentions: [String] = [], updatedAt: Date = .now) {
+        self.roomID = roomID; self.body = body; self.mentions = mentions; self.updatedAt = updatedAt
     }
 }
 

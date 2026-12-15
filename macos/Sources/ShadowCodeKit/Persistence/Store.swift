@@ -67,6 +67,25 @@ public actor Store {
         ALTER TABLE agents ADD COLUMN removed_at REAL;
         ALTER TABLE agents ADD COLUMN avatar_ref TEXT;
         """,
+        // 3: room lifecycle (purpose, instructions, limits, pin, archive, undoable delete),
+        //    templates and per-room drafts
+        """
+        ALTER TABLE rooms ADD COLUMN objective TEXT NOT NULL DEFAULT '';
+        ALTER TABLE rooms ADD COLUMN instructions TEXT NOT NULL DEFAULT '';
+        ALTER TABLE rooms ADD COLUMN budget TEXT;
+        ALTER TABLE rooms ADD COLUMN pin_order INTEGER;
+        ALTER TABLE rooms ADD COLUMN archived_at REAL;
+        ALTER TABLE rooms ADD COLUMN deleted_at REAL;
+        ALTER TABLE rooms ADD COLUMN last_activity_at REAL;
+        ALTER TABLE rooms ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+        UPDATE rooms SET last_activity_at = COALESCE((SELECT MAX(created_at) FROM messages WHERE room_id = rooms.id), created_at);
+        CREATE TABLE room_templates (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, objective TEXT NOT NULL, instructions TEXT NOT NULL, budget TEXT,
+            created_at REAL NOT NULL);
+        CREATE TABLE drafts (
+            room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE, body TEXT NOT NULL,
+            mentions TEXT NOT NULL DEFAULT '[]', updated_at REAL NOT NULL);
+        """,
     ]
 
     public init(url: URL) throws {
@@ -184,46 +203,177 @@ public actor Store {
 
     // MARK: Rooms
 
+    private func room(_ row: SQLRow) throws -> Room {
+        let id = row.string("id") ?? ""
+        let agents = try db.query("SELECT agent_id FROM room_agents WHERE room_id = ? ORDER BY position", [id])
+            .compactMap { $0.string("agent_id") }
+        let created = row.date("created_at") ?? .now
+        return Room(id: id, workspaceID: row.string("workspace_id") ?? "", title: row.string("title") ?? "",
+                    agentIDs: agents, paused: row.bool("paused"), createdAt: created,
+                    objective: row.string("objective") ?? "", instructions: row.string("instructions") ?? "",
+                    budget: row.string("budget").flatMap { try? JSONDecoder().decode(Budget.self, from: Data($0.utf8)) },
+                    pinOrder: row.int("pin_order"), archivedAt: row.date("archived_at"),
+                    lastActivityAt: row.date("last_activity_at") ?? created, revision: row.int("revision") ?? 0)
+    }
+
+    /// Rooms that exist (archived ones included; rooms waiting to be purged after Delete are not).
     public func rooms(workspaceID: String? = nil) throws -> [Room] {
-        let rows = try workspaceID.map { try db.query("SELECT * FROM rooms WHERE workspace_id = ? ORDER BY created_at", [$0]) }
-            ?? db.query("SELECT * FROM rooms ORDER BY created_at")
-        return try rows.map { row in
-            let id = row.string("id") ?? ""
-            let agents = try db.query("SELECT agent_id FROM room_agents WHERE room_id = ? ORDER BY position", [id])
-                .compactMap { $0.string("agent_id") }
-            return Room(id: id, workspaceID: row.string("workspace_id") ?? "", title: row.string("title") ?? "",
-                        agentIDs: agents, paused: row.bool("paused"), createdAt: row.date("created_at") ?? .now)
+        let rows = try workspaceID.map { try db.query("SELECT * FROM rooms WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY created_at", [$0]) }
+            ?? db.query("SELECT * FROM rooms WHERE deleted_at IS NULL ORDER BY created_at")
+        return try rows.map(room)
+    }
+
+    public func room(_ id: String) throws -> Room? {
+        try db.query("SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL", [id]).first.map(room)
+    }
+
+    /// Saves a room as given (creating it if new) and bumps its revision.
+    public func save(_ room: Room) throws {
+        try db.transaction { try write(room) }
+    }
+
+    /// Saves an edit only if nobody changed the room since `room.revision` was read.
+    @discardableResult
+    public func update(_ room: Room) throws -> Room {
+        try db.transaction {
+            guard let current = try self.room(room.id) else { throw ShadowError.notFound("That room no longer exists.") }
+            guard current.revision == room.revision else {
+                throw ShadowError.conflict("This room was changed somewhere else while you were editing it. Close the sheet and try again.")
+            }
+            try write(room)
+            return try self.room(room.id)!
         }
     }
 
-    public func save(_ room: Room) throws {
+    private func write(_ room: Room) throws {
+        let budget: String? = room.budget.map { Self.json($0) }
+        try db.run("""
+            INSERT INTO rooms(id, workspace_id, title, paused, created_at, objective, instructions, budget, pin_order, archived_at,
+              last_activity_at, revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)
+            ON CONFLICT(id) DO UPDATE SET title = excluded.title, paused = excluded.paused, objective = excluded.objective,
+              instructions = excluded.instructions, budget = excluded.budget, pin_order = excluded.pin_order,
+              archived_at = excluded.archived_at, revision = rooms.revision + 1
+            """, [room.id, room.workspaceID, room.title, room.paused, room.createdAt, room.objective, room.instructions, budget,
+                  room.pinOrder, room.archivedAt, room.lastActivityAt])
+        try db.run("DELETE FROM room_agents WHERE room_id = ?", [room.id])
+        for (position, agent) in room.agentIDs.enumerated() {
+            try db.run("INSERT INTO room_agents(room_id, agent_id, position) VALUES(?,?,?)", [room.id, agent, position])
+        }
+    }
+
+    /// Pins a room at the end of the pinned list, or unpins it.
+    public func setPinned(_ pinned: Bool, roomID: String) throws {
         try db.transaction {
-            try db.run("""
-                INSERT INTO rooms(id, workspace_id, title, paused, created_at) VALUES(?,?,?,?,?)
-                ON CONFLICT(id) DO UPDATE SET title = excluded.title, paused = excluded.paused
-                """, [room.id, room.workspaceID, room.title, room.paused, room.createdAt])
-            try db.run("DELETE FROM room_agents WHERE room_id = ?", [room.id])
-            for (position, agent) in room.agentIDs.enumerated() {
-                try db.run("INSERT INTO room_agents(room_id, agent_id, position) VALUES(?,?,?)", [room.id, agent, position])
+            if pinned {
+                let next = (try db.query("SELECT MAX(pin_order) AS m FROM rooms WHERE deleted_at IS NULL").first?.int("m") ?? -1) + 1
+                _ = try db.run("UPDATE rooms SET pin_order = ?, revision = revision + 1 WHERE id = ? AND pin_order IS NULL", [next, roomID])
+            } else {
+                _ = try db.run("UPDATE rooms SET pin_order = NULL, revision = revision + 1 WHERE id = ?", [roomID])
             }
         }
+    }
+
+    /// Sets the pinned order to `ids` (rooms not listed keep their pin state).
+    public func reorderPinned(_ ids: [String]) throws {
+        try db.transaction {
+            for (index, id) in ids.enumerated() {
+                _ = try db.run("UPDATE rooms SET pin_order = ?, revision = revision + 1 WHERE id = ? AND pin_order IS NOT NULL", [index, id])
+            }
+        }
+    }
+
+    public func setArchived(_ archived: Bool, roomID: String) throws {
+        _ = try db.run("UPDATE rooms SET archived_at = ?, pin_order = CASE WHEN ? THEN NULL ELSE pin_order END, revision = revision + 1 WHERE id = ?",
+                       [archived ? Date.now : nil, archived, roomID])
     }
 
     /// What deleting a room removes, for the confirmation.
     public func roomContents(_ id: String) throws -> RoomContents {
         let messages = try db.query("SELECT COUNT(*) AS n FROM messages WHERE room_id = ?", [id]).first?.int("n") ?? 0
+        let approvals = try db.query("SELECT COUNT(*) AS n FROM approvals WHERE room_id = ?", [id]).first?.int("n") ?? 0
         let tasks = try db.query("SELECT state, COUNT(*) AS n FROM tasks WHERE room_id = ? GROUP BY state", [id])
-        var total = 0, active = 0
+        var total = 0, active = 0, queued = 0
         for row in tasks {
             let count = row.int("n") ?? 0
             total += count
-            if let state = TaskState(rawValue: row.string("state") ?? ""), state == .running || state == .awaitingApproval { active += count }
+            switch TaskState(rawValue: row.string("state") ?? "") {
+            case .running?, .awaitingApproval?: active += count
+            case .queued?: queued += count
+            default: break
+            }
         }
-        return RoomContents(messages: messages, tasks: total, activeTasks: active)
+        return RoomContents(messages: messages, tasks: total, activeTasks: active, queuedTasks: queued, approvals: approvals)
+    }
+
+    /// Hides a room at once (Delete); `purgeDeletedRooms` removes it for good later, so the
+    /// delete can be undone until then.
+    public func markDeleted(_ id: String) throws {
+        _ = try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [Date.now, id])
+    }
+
+    /// Brings back a deleted room that hasn't been purged yet. Returns false if it's gone.
+    public func undoDelete(_ id: String) throws -> Bool {
+        try db.run("UPDATE rooms SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", [id]) > 0
+    }
+
+    /// Permanently removes rooms deleted before `cutoff`, with their messages, tasks,
+    /// approvals and drafts (one transaction).
+    @discardableResult
+    public func purgeDeletedRooms(before cutoff: Date) throws -> [String] {
+        try db.transaction {
+            let ids = try db.query("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", [cutoff]).compactMap { $0.string("id") }
+            for id in ids { _ = try db.run("DELETE FROM rooms WHERE id = ?", [id]) }
+            return ids
+        }
     }
 
     public func deleteRoom(_ id: String) throws {
         try db.run("DELETE FROM rooms WHERE id = ?", [id])
+    }
+
+    // MARK: Templates
+
+    public func roomTemplates() throws -> [RoomTemplate] {
+        try db.query("SELECT * FROM room_templates ORDER BY created_at").map { row in
+            RoomTemplate(id: row.string("id") ?? "", name: row.string("name") ?? "", objective: row.string("objective") ?? "",
+                         instructions: row.string("instructions") ?? "",
+                         budget: row.string("budget").flatMap { try? JSONDecoder().decode(Budget.self, from: Data($0.utf8)) },
+                         createdAt: row.date("created_at") ?? .now)
+        }
+    }
+
+    public func save(_ template: RoomTemplate) throws {
+        let budget: String? = template.budget.map { Self.json($0) }
+        try db.run("""
+            INSERT INTO room_templates(id, name, objective, instructions, budget, created_at) VALUES(?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET name = excluded.name, objective = excluded.objective,
+              instructions = excluded.instructions, budget = excluded.budget
+            """, [template.id, template.name, template.objective, template.instructions, budget, template.createdAt])
+    }
+
+    public func deleteTemplate(_ id: String) throws {
+        try db.run("DELETE FROM room_templates WHERE id = ?", [id])
+    }
+
+    // MARK: Drafts
+
+    public func draft(roomID: String) throws -> Draft? {
+        try db.query("SELECT * FROM drafts WHERE room_id = ?", [roomID]).first.map { row in
+            Draft(roomID: roomID, body: row.string("body") ?? "", mentions: Self.decode([String].self, row.string("mentions"), default: []),
+                  updatedAt: row.date("updated_at") ?? .now)
+        }
+    }
+
+    /// Stores a draft, or removes it when the text is empty.
+    public func saveDraft(_ draft: Draft) throws {
+        if draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            try db.run("DELETE FROM drafts WHERE room_id = ?", [draft.roomID])
+        } else {
+            try db.run("""
+                INSERT INTO drafts(room_id, body, mentions, updated_at) VALUES(?,?,?,?)
+                ON CONFLICT(room_id) DO UPDATE SET body = excluded.body, mentions = excluded.mentions, updated_at = excluded.updated_at
+                """, [draft.roomID, draft.body, Self.json(draft.mentions), draft.updatedAt])
+        }
     }
 
     // MARK: Messages
@@ -250,6 +400,7 @@ public actor Store {
             """, [message.id, message.workspaceID, message.roomID, message.sender.encoded, message.recipient.encoded,
                   message.correlationID, message.createdAt, message.contentType.rawValue, message.body,
                   Self.json(message.artifactLinks), message.taskID, message.complete])
+        try db.run("UPDATE rooms SET last_activity_at = MAX(COALESCE(last_activity_at, 0), ?) WHERE id = ?", [message.createdAt, message.roomID])
     }
 
     public func updateMessage(id: String, body: String, complete: Bool) throws {
@@ -556,8 +707,12 @@ public struct RoomContents: Sendable, Equatable {
     public var tasks: Int
     /// Tasks running or waiting for approval: an agent may be acting right now.
     public var activeTasks: Int
+    /// Tasks waiting to start.
+    public var queuedTasks: Int
+    public var approvals: Int
 
-    public init(messages: Int, tasks: Int, activeTasks: Int) {
-        self.messages = messages; self.tasks = tasks; self.activeTasks = activeTasks
+    public init(messages: Int, tasks: Int, activeTasks: Int, queuedTasks: Int = 0, approvals: Int = 0) {
+        self.messages = messages; self.tasks = tasks; self.activeTasks = activeTasks; self.queuedTasks = queuedTasks
+        self.approvals = approvals
     }
 }

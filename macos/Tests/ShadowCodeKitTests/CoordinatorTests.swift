@@ -219,6 +219,8 @@ import Testing
         #expect(try await setup.coordinator.roomContents(setup.room.id).activeTasks == 0)
         try await setup.coordinator.deleteRoom(setup.room.id)
         #expect(try await !setup.coordinator.rooms().contains { $0.id == setup.room.id })
+        // Deleting can be undone for a short while; the purge removes the contents for good.
+        await setup.coordinator.purgeDeletedRooms(everything: true)
         #expect(try await setup.coordinator.tasks(roomID: setup.room.id).isEmpty)
         #expect(try await setup.coordinator.messages(roomID: setup.room.id).isEmpty)
         #expect(FileManager.default.fileExists(atPath: projectFile.path))
