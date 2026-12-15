@@ -1,0 +1,8 @@
+{
+  "synthetic":true,
+  "workspace":"ShadowCode UI demonstration",
+  "rooms":[{"id":"room-1","name":"General","participants":["hermes","dot"]},{"id":"room-2","name":"Engineering","participants":["hermes","muse","dot"]},{"id":"room-3","name":"Creative Studio","participants":["muse","grok"]}],
+  "agents":[{"id":"hermes","name":"Hermes","avatar":"hermes.png","status":"fixture"},{"id":"muse","name":"Muse","avatar":"muse.png","status":"fixture"},{"id":"dot","name":"Dot","avatar":"dot.png","status":"fixture"},{"id":"grok","name":"Grok","avatar":"grok.png","status":"fixture"},{"id":"openclaw","name":"OpenClaw","avatar":"openclaw.png","status":"fixture"}],
+  "messages":[{"id":"m-1","room":"room-2","sender":"user","text":"Let's improve the SnapShadows capture workflow."},{"id":"m-2","room":"room-2","sender":"hermes","text":"I'll review the recording pipeline and prepare a focused reliability plan."},{"id":"m-3","room":"room-2","sender":"muse","text":"I'll review the capture toolbar, permission messaging and export workflow."},{"id":"m-4","room":"room-2","sender":"dot","text":"I'll prepare the regression checklist and note any evidence gaps."}],
+  "tasks":[{"id":"t-1","room":"room-2","title":"Audit recording pipeline","status":"example-running","agent":"hermes"},{"id":"t-2","room":"room-2","title":"Review capture experience","status":"example-planned","agent":"muse"},{"id":"t-3","room":"room-2","title":"Regression checklist","status":"example-planned","agent":"dot"}]
+}

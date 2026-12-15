@@ -1,0 +1,2 @@
+# Avatar concepts
+Six original, locally generated geometric PNG tiles at 256×256 with transparent outer corners. They are illustrative design assets, not official third-party logos. Use as preview fixtures or original fallback marks after project owner review; replace with approved official/owner-provided assets when rights allow. Preserve coherent optical sizing and accessible name labels. User-editable agent avatars must be saved as private managed copies and not alter original source images.

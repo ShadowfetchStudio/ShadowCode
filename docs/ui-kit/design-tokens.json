@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "status": "proposed visual baseline; prefer semantic native macOS colors and controls",
+  "units": "pt",
+  "layout": {"idealWindow":[1160,780],"minWindow":[760,560],"sidebar":{"default":232,"min":196,"max":320},"inspector":{"default":292,"min":248,"max":380},"transcriptMax":760,"transcriptMinBeforeCollapse":460,"contentInset":24,"compactInset":16,"composerMinHeight":84,"composerMaxHeight":180},
+  "space": {"xxs":4,"xs":8,"sm":12,"md":16,"lg":20,"xl":24,"xxl":32},
+  "radius": {"selection":6,"control":8,"attachment":10,"composer":14,"avatar":8},
+  "type": {"family":"native system","workspaceTitle":17,"screenTitle":22,"sidebar":13,"body":14,"bodyLeading":20,"meta":11.5,"code":12.5,"button":13},
+  "size": {"icon":16,"sidebarRow":32,"avatarSidebar":24,"avatarMessage":32,"avatarList":40,"avatarProfile":72},
+  "light": {"canvas":"#FFFFFF","sidebar":"#F4F5F7","raised":"#F3F5F8","line":"#E2E5EA","text":"#19212C","muted":"#586575","selection":"#E7EEF9","accent":"#1769DC","danger":"#C5323B","warning":"#946013","success":"#23784C"},
+  "dark": {"canvas":"#191B20","sidebar":"#22242A","raised":"#292C33","line":"#343741","text":"#F0F2F5","muted":"#ABB2BF","selection":"#303A4D","accent":"#6AA3FF","danger":"#FF797F","warning":"#FFC579","success":"#72D69D"},
+  "agents": {"Hermes":"#E69B38","Muse":"#9860EA","Dot":"#15A995","Grok":"#4385E7","OpenClaw":"#EC6574","ShadowCode":"#344055"},
+  "motion": {"standardMs":160,"streamCoalesceMs":50,"reduceMotion":true}
+}

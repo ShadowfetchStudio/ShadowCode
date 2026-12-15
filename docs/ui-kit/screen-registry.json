@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "requiredCoverage": [
+    {"id":"S01","route":"rooms.empty","entry":"first launch or no rooms","primary":"New Room","states":["empty","restoring","error"]},
+    {"id":"S02","route":"rooms.detail","entry":"select room","primary":"Send","states":["empty","history","streaming","approval","offline","error","cancelled"]},
+    {"id":"S03","route":"rooms.create","entry":"New Room","primary":"Create","states":["validation","participants","submitting","failure"]},
+    {"id":"S04","route":"rooms.manage","entry":"room context menu","primary":"Save or confirmed action","states":["rename","pin","duplicate","archive","restore","delete confirmation","active tasks","failure"]},
+    {"id":"S05","route":"rooms.inspector","entry":"toggle inspector","primary":"context action","states":["room details","plan","artifacts","compact sheet"]},
+    {"id":"S06","route":"agents.list","entry":"Agents","primary":"Add Agent","states":["empty","connected","needs setup","offline","error"]},
+    {"id":"S07","route":"agents.setup","entry":"Add Agent","primary":"Continue/Test/Finish","states":["choose","discover","manual","configure","model","permissions","verify","complete","failure"]},
+    {"id":"S08","route":"agents.profile","entry":"select agent","primary":"Connect or Save","states":["overview","instructions","model","permissions","activity","avatar","disconnect"]},
+    {"id":"S09","route":"models.list","entry":"Models","primary":"Add Model","states":["empty","installed","loading","loaded","queued","memory pressure","error"]},
+    {"id":"S10","route":"models.add","entry":"Add Model","primary":"Import or Download","states":["catalog","import","remote","license","download","cancel","failure"]},
+    {"id":"S11","route":"models.detail","entry":"select model","primary":"Load or Unload","states":["ready","busy","incompatible","benchmark","remove confirmation"]},
+    {"id":"S12","route":"artifacts.preview","entry":"open attachment","primary":"Export Copy","states":["image","document","missing","unsupported","revisions","compare"]},
+    {"id":"S13","route":"artifacts.edit","entry":"edit supported image","primary":"Apply","states":["crop","resize","rotate","color","preview","approval","progress","cancel","failure"]},
+    {"id":"S14","route":"activity.list","entry":"Activity","primary":"Filter","states":["empty","running","approval","failed","verified","stale"]},
+    {"id":"S15","route":"activity.task","entry":"select task","primary":"review/stop as supported","states":["queued","running","awaiting approval","complete","interrupted","failure"]},
+    {"id":"S16","route":"activity.approval","entry":"pending action","primary":"Approve once or Deny","states":["review","expired","denied","approved","execution outcome"]},
+    {"id":"S17","route":"integrations.t3","entry":"Settings > Integrations","primary":"Connect","states":["not configured","auth","read-only","stale","revoke","incompatible"]},
+    {"id":"S18","route":"activity.t3","entry":"Activity T3 filter","primary":"inspect or supervised launch","states":["projects","threads","queued","approval","completion","verification pending","offline"]},
+    {"id":"S19","route":"memory.review","entry":"room inspector","primary":"Review entry","states":["empty","proposed","approved","stale","rejected","export/delete"]},
+    {"id":"S20","route":"settings","entry":"Cmd+,","primary":"section-specific","states":["general","agents","models","integrations","privacy storage","advanced"]},
+    {"id":"S21","route":"diagnostics.about","entry":"Help/Settings","primary":"Export sanitized logs","states":["health","redaction preview","error","about license"]},
+    {"id":"S22","route":"global.confirmation","entry":"consequential action","primary":"explicit approve/delete or cancel","states":["quit active jobs","data deletion","external transfer","permissions"]}
+  ],
+  "rule":"If a feature is not implemented or capability unavailable, record it as deferred and do not ship fake working controls."
+}
