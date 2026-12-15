@@ -199,6 +199,31 @@ case "scroll":
         Thread.sleep(forTimeInterval: interval)
     }
     print(String(format: "scrolled %d x %d lines in %.2f s", count, lines, Date().timeIntervalSince(started)))
+case "scrollbar":
+    // scrollbar <from> <to> <steps> [interval-ms]: moves the vertical scroll bar of the
+    // window's tallest scroll area through its range (0 top, 1 bottom), like a user dragging
+    // it. Used where wheel events posted to a background app are not delivered.
+    guard args.count >= 6, let from = Double(args[3]), let to = Double(args[4]), let steps = Int(args[5]) else { exit(2) }
+    var bars: [(AXUIElement, CGFloat)] = []
+    for window in windows() {
+        walk(window) { e, _ in
+            if role(e) == kAXScrollBarRole, string(e, kAXOrientationAttribute) == kAXVerticalOrientationValue {
+                var size = CGSize.zero
+                if let v = attr(e, kAXSizeAttribute) { AXValueGetValue(v as! AXValue, .cgSize, &size) }
+                bars.append((e, size.height))
+            }
+            return true
+        }
+    }
+    guard let bar = bars.max(by: { $0.1 < $1.1 })?.0 else { print("no vertical scroll bar"); exit(1) }
+    let interval = args.count > 6 ? (Double(args[6]) ?? 16) / 1000 : 0.016
+    let started = Date()
+    for i in 0...steps {
+        let value = from + (to - from) * Double(i) / Double(max(steps, 1))
+        AXUIElementSetAttributeValue(bar, kAXValueAttribute as CFString, NSNumber(value: value))
+        Thread.sleep(forTimeInterval: interval)
+    }
+    print(String(format: "moved scroll bar %.2f → %.2f in %d steps, %.2f s", from, to, steps, Date().timeIntervalSince(started)))
 case "pick":
     // Chooses an item from a pop-up button: pick <pop-up name> <item>.
     // AX_LAST=1 picks the last matching button (for example the newest message's menu).
