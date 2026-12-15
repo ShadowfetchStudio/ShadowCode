@@ -36,6 +36,9 @@ public struct RootView: View {
                 .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
         } detail: {
             DetailView()
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if let report = model.recovery, !report.isEmpty, !model.recoveryDismissed { RecoveryBanner(report: report) }
+                }
                 .overlay(alignment: .trailing) {
                     // Narrow window: the inspector floats over the content and closes with Escape.
                     if model.showInspector && roomShown && compact && !model.presentationMode {

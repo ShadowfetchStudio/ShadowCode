@@ -33,7 +33,7 @@ struct SidebarView: View {
                 // Rows are only selectable when .tag is the outermost modifier (a .badge after it
                 // leaves rows unselectable; found in the 1.0 UI run).
                 Label("Inbox", systemImage: "tray")
-                    .badge(model.pendingApprovals.count)
+                    .badge(model.inboxCount)
                     .tag(SidebarItem.inbox)
                 Label("Activity", systemImage: "clock.arrow.circlepath")
                     .tag(SidebarItem.activity)
@@ -147,7 +147,7 @@ struct SidebarFooter: View {
                 .buttonStyle(.borderless)
                 .help("Settings (⌘,)")
             Button {
-                model.selection = model.pendingApprovals.isEmpty ? .models : .inbox
+                model.selection = model.inboxCount == 0 ? .models : .inbox
             } label: {
                 Label(status.text, systemImage: status.symbol)
                     .font(.caption)

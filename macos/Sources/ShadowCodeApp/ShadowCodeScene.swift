@@ -17,10 +17,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// With the menu bar item, closing the window leaves agents working (the item stays).
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !MenuBarSetting.enabled }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
+        // Work in progress is recorded on quit and not re-sent; say so before it happens.
+        let open = model.allTasks.filter { [.running, .awaitingApproval, .queued].contains($0.state) }
+        if !open.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "Quit while \(open.count) \(open.count == 1 ? "task is" : "tasks are") in progress?"
+            alert.informativeText = "Running work stops and is marked as interrupted; unsent messages are paused. Nothing is re-sent automatically when you open ShadowCode again."
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Cancel")
+            if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
+        }
         Task { @MainActor in
             await model.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
@@ -114,6 +125,14 @@ public struct ShadowCodeCommands: Commands {
                 Button("JSON…") { if let room = model.currentRoom { model.export(room, format: .json) } }
             }
             .disabled(model.currentRoom == nil)
+        }
+        CommandGroup(after: .windowArrangement) {
+            Divider()
+            Button("Quick Chat") { QuickChatController.shared.toggle(model: model) }
+            Button("Open ShadowCode Window") {
+                NSApp.activate()
+                NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
+            }
         }
         CommandGroup(replacing: .help) {
             Button("ShadowCode Help") {

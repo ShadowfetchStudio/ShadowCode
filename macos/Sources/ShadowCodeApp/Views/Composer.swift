@@ -158,6 +158,10 @@ public enum MentionQuery {
 struct ComposerView: View {
     @Environment(AppModel.self) private var model
     let room: Room
+    /// The quick chat panel sends through its own path and keeps no draft (the main
+    /// window's composer owns the room's draft).
+    var quickChat = false
+    var focusToken: Int?
     @State private var text = ""
     @State private var caret = 0
     @State private var requestedCaret: Int?
@@ -193,10 +197,12 @@ struct ComposerView: View {
             if !suggestions.isEmpty { suggestionList }
             if !attachments.isEmpty { attachmentChips }
             HStack(alignment: .bottom, spacing: 8) {
-                Button { attach() } label: { Image(systemName: "paperclip") }
-                    .buttonStyle(.borderless)
-                    .help("Attach files from the project folder")
-                    .accessibilityLabel("Attach files")
+                if !quickChat {
+                    Button { attach() } label: { Image(systemName: "paperclip") }
+                        .buttonStyle(.borderless)
+                        .help("Attach files from the project folder")
+                        .accessibilityLabel("Attach files")
+                }
                 ZStack(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(placeholder)
@@ -206,7 +212,7 @@ struct ComposerView: View {
                             .allowsHitTesting(false)
                     }
                     ComposerTextView(text: $text, caret: $caret, height: $textHeight, requestedCaret: $requestedCaret,
-                                     placeholder: placeholder, focusToken: model.composerFocusToken, onKey: handle)
+                                     placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken, onKey: handle)
                         .frame(height: textHeight)
                 }
                 Button { dictate() } label: { Image(systemName: "mic") }
@@ -227,16 +233,20 @@ struct ComposerView: View {
         .padding(.vertical, 10)
         .frame(minHeight: Layout.composerHeight.min)
         .frame(maxHeight: Layout.composerHeight.max + (suggestions.isEmpty ? 0 : 120))
-        .task { await loadDraft() }
+        .task { if !quickChat { await loadDraft() } }
         // Saved a moment after typing stops, per room.
         .task(id: text) {
-            guard loadedDraft else { return }
+            guard loadedDraft, !quickChat else { return }
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
             await saveDraft()
         }
         .onChange(of: mention?.query) { highlighted = 0 }
-        .onDisappear { let draft = currentDraft; Task { try? await model.coordinator.saveDraft(draft) } }
+        .onDisappear {
+            guard !quickChat else { return }
+            let draft = currentDraft
+            Task { try? await model.coordinator.saveDraft(draft) }
+        }
     }
 
     var suggestionList: some View {
@@ -351,10 +361,15 @@ struct ComposerView: View {
             }
             body += "\n\nAttached files:\n" + lines.joined(separator: "\n")
         }
-        model.send(body, mentions: MentionQuery.stillMentioned(mentions, in: text, agents: model.agents))
+        let mentioned = MentionQuery.stillMentioned(mentions, in: text, agents: model.agents)
         text = ""
         mentions = []
         attachments = []
-        Task { try? await model.coordinator.saveDraft(Draft(roomID: room.id, body: "", mentions: [], updatedAt: .now)) }
+        if quickChat {
+            model.sendQuickChat(body, mentions: mentioned)
+        } else {
+            model.send(body, mentions: mentioned)
+            Task { try? await model.coordinator.saveDraft(Draft(roomID: room.id, body: "", mentions: [], updatedAt: .now)) }
+        }
     }
 }

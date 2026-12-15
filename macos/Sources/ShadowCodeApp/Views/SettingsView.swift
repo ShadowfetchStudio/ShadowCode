@@ -52,6 +52,15 @@ struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = AppearanceChoice.system.rawValue
 
+    var notificationNote: String {
+        guard model.notifier.enabled else { return "Off. The Inbox badge and the menu bar still show what's waiting." }
+        switch model.notifier.authorization {
+        case .denied: return "macOS is blocking ShadowCode's notifications. Allow them in System Settings › Notifications."
+        case .notDetermined: return "macOS will ask for permission."
+        default: return "Shown only while you're in another app. Click one to open the room or the Inbox."
+        }
+    }
+
     var body: some View {
         Form {
             Picker("Appearance", selection: $appearance) {
@@ -59,6 +68,24 @@ struct GeneralSettings: View {
             }
             .accessibilityLabel("Appearance")
             .onChange(of: appearance) { AppearanceChoice(rawValue: appearance)?.apply() }
+            Section("Menu bar and Quick Chat") {
+                Toggle("Show ShadowCode in the menu bar", isOn: Binding(get: { model.menuBarEnabled }, set: { model.menuBarEnabled = $0 }))
+                Text(model.menuBarEnabled ? "Agents keep working after you close the window; quit from the menu bar item or ShadowCode › Quit."
+                             : "Closing the window quits ShadowCode.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ShortcutRecorder()
+            }
+            Section("Notifications") {
+                Toggle("Notify me when a task finishes or an agent is waiting", isOn: Binding(
+                    get: { model.notifier.enabled },
+                    set: { on in Task { await model.notifier.setEnabled(on) } }))
+                Text(notificationNote).font(.caption).foregroundStyle(.secondary)
+                if model.notifier.enabled && model.notifier.authorization == .denied {
+                    Button("Open Notification Settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                    }
+                }
+            }
             LabeledContent("Data folder") {
                 HStack {
                     Text(model.coordinator.paths.root.path).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
@@ -319,5 +346,77 @@ struct AdvancedSettings: View {
             stats = await model.coordinator.gatewayStats()
             gateway = await model.coordinator.gateway.baseURL
         }
+    }
+}
+
+/// Whether the menu bar companion is shown (on by default).
+public enum MenuBarSetting {
+    public static let key = "menuBar.enabled"
+    public static let defaultValue = true
+    public static var enabled: Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? defaultValue
+    }
+}
+
+/// Records the Quick Chat shortcut: click, then press the keys. Escape cancels, Delete
+/// turns it off. Shows what macOS said if the combination is taken.
+struct ShortcutRecorder: View {
+    @Environment(AppModel.self) private var model
+    @State private var shortcut = QuickChatSettings.shortcut
+    @State private var recording = false
+    @State private var monitor: Any?
+    @State private var outcome: HotKeyCenter.Outcome?
+
+    var body: some View {
+        LabeledContent("Quick Chat shortcut") {
+            HStack {
+                Button(recording ? "Press keys…" : (shortcut?.displayString ?? "Off")) { recording ? stop() : start() }
+                    .accessibilityLabel("Quick Chat shortcut")
+                    .accessibilityValue(recording ? "Recording" : (shortcut?.displayString ?? "Off"))
+                    .accessibilityHint("Press to record a new shortcut")
+                if shortcut != nil && !recording {
+                    Button("Turn Off") { save(nil) }
+                }
+                if shortcut != .standard && !recording {
+                    Button("Reset") { save(.standard) }
+                }
+            }
+        }
+        if case .unavailable = outcome {
+            Text("macOS couldn't use \(shortcut?.displayString ?? "this shortcut"); another app may already use it. Choose another.")
+                .font(.caption).foregroundStyle(.red)
+        } else {
+            Text(recording ? "Use ⌘, ⌥ or ⌃ with a key. Escape cancels, Delete turns the shortcut off."
+                           : "Opens Quick Chat from any app. Also in the menu bar item and Window › Quick Chat.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    func start() {
+        recording = true
+        HotKeyCenter.shared.unregister()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            switch Int(event.keyCode) {
+            case 53: stop() // Escape
+            case 51, 117: save(nil) // Delete
+            default:
+                guard let recorded = GlobalShortcut(event: event) else { return nil }
+                save(recorded)
+            }
+            return nil
+        }
+    }
+
+    func stop() {
+        recording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        outcome = QuickChatSettings.apply(model: model)
+    }
+
+    func save(_ value: GlobalShortcut?) {
+        QuickChatSettings.shortcut = value
+        shortcut = value
+        stop()
     }
 }

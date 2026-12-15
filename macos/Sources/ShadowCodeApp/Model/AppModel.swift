@@ -61,7 +61,12 @@ public final class AppModel {
     /// Current and removed agents by ID, so history keeps each sender's name and picture.
     public var agentDirectory: [String: AgentRecord] = [:]
     public var selection: SidebarItem? {
-        didSet { if case .room(let id) = selection { Task { await loadRoom(id) } } }
+        didSet {
+            guard selection != oldValue, case .room(let id) = selection else { return }
+            // Remembered so a relaunch (or recovery after a crash) reopens the same room.
+            if UserDefaults.standard.string(forKey: "selection.room") != id { UserDefaults.standard.set(id, forKey: "selection.room") }
+            Task { await loadRoom(id) }
+        }
     }
     public var messages: [Message] = []
     public var streaming: [String: String] = [:]
@@ -109,6 +114,22 @@ public final class AppModel {
     /// Messages with several versions in the current room, by first version.
     public var revisionGroups: [String: [Message]] = [:]
     public var benchmarks: [ModelBenchmark] = []
+    /// The latest measured resources, while something shows them (menu bar, Models).
+    public var resources: ResourceSnapshot?
+    private var resourceViewers: Set<String> = []
+    private var resourceTask: Task<Void, Never>?
+    /// The menu bar companion is shown. Kept here, not in `@AppStorage` on the App: an
+    /// App-level `@AppStorage` re-evaluates every scene on any defaults write, and AppKit
+    /// writes window and split-view frames to defaults during layout, which looped.
+    public var menuBarEnabled = MenuBarSetting.enabled {
+        didSet { UserDefaults.standard.set(menuBarEnabled, forKey: MenuBarSetting.key) }
+    }
+    /// The recovery notice was read and closed.
+    public var recoveryDismissed = false
+    /// Task notifications and approval alerts (posts only when the user turned them on).
+    public let notifier = TaskNotifier()
+    private var knownTaskStates: [String: TaskState]?
+    private var knownApprovalIDs: Set<String>?
     public var ready = false
     public var startupFailure: String?
     private var listener: Task<Void, Never>?
@@ -144,6 +165,10 @@ public final class AppModel {
     public func start() async {
         guard listener == nil else { return }
         CustomAvatars.root = coordinator.paths.root
+        notifier.onOpen = { [weak self] target in self?.open(target) }
+        // Not awaited: Notification Center can be slow to answer (or never answers for an
+        // app it can't register), and opening the workspace must not wait for it.
+        Task { await notifier.refresh() }
         let events = await coordinator.events()
         listener = Task { [weak self] in
             for await event in events { await self?.handle(event) }
@@ -151,7 +176,13 @@ public final class AppModel {
         do {
             recovery = try await coordinator.bootstrap()
             await reloadAll()
-            if selection == nil, let first = rooms.first { selection = .room(first.id) }
+            knownTaskStates = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.state) })
+            knownApprovalIDs = Set(pendingApprovals.map(\.id))
+            if selection == nil {
+                let remembered = UserDefaults.standard.string(forKey: "selection.room")
+                if let id = remembered, rooms.contains(where: { $0.id == id && !$0.isArchived }) { selection = .room(id) }
+                else if let first = rooms.first { selection = .room(first.id) }
+            }
             // With no rooms yet, the welcome page shows the next setup step.
             ready = true
         } catch {
@@ -203,7 +234,7 @@ public final class AppModel {
             roomTasks = tasks
             toolCalls = calls
             revisionGroups = groups
-            streaming = streaming.filter { key, _ in loaded.contains { $0.id == key && !$0.complete } }
+            streaming = streaming.filter { key, _ in !loaded.contains { $0.id == key && $0.complete } }
             if let workspace = currentWorkspace { memories = try await coordinator.memories(workspaceID: workspace.id) }
         } catch {
             self.error = UserFacingError(error)
@@ -222,12 +253,23 @@ public final class AppModel {
             rooms = (try? await coordinator.rooms()) ?? rooms
         case .messagesChanged(let roomID), .tasksChanged(let roomID):
             allTasks = (try? await coordinator.tasks()) ?? allTasks
+            noticeChanges()
             if currentRoom?.id == roomID { await loadRoom(roomID) }
+            let quickChatShows = QuickChatController.shared.isVisible && quickChatRoom?.id == roomID
+            if quickChatShows { await loadQuickChat() }
+            if currentRoom?.id != roomID && !quickChatShows {
+                // Nobody shows this room: drop its partial text (each streaming event carries
+                // the whole text so far, so nothing is lost if it continues).
+                for (id, room) in streamingRooms where room == roomID { streaming[id] = nil; streamingRooms[id] = nil }
+            }
         case .streaming(let roomID, let messageID, let body):
-            if currentRoom?.id == roomID { streaming[messageID] = body }
+            // Kept for any room: the quick chat panel may show a room the window doesn't.
+            streaming[messageID] = body
+            streamingRooms[messageID] = roomID
         case .approvalsChanged:
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }
+            noticeChanges()
         case .sessionsChanged:
             liveAgentIDs = await coordinator.liveAgentIDs()
         case .toolCalls(let roomID):
@@ -249,6 +291,81 @@ public final class AppModel {
             activity = (try? await coordinator.activityLog()) ?? activity
         case .recovered(let report):
             recovery = report
+        }
+    }
+
+    // MARK: Notifications
+
+    /// Compares what changed since the last look and hands the notifier what is worth a
+    /// notification (a task finished or failed, an agent is waiting for approval).
+    private func noticeChanges() {
+        guard let previousTasks = knownTaskStates, let previousApprovals = knownApprovalIDs else { return }
+        let planned = NotificationPlanner.plan(previousStates: previousTasks, tasks: allTasks, previousApprovalIDs: previousApprovals,
+                                               approvals: pendingApprovals, agents: agentDirectory,
+                                               rooms: Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) }))
+        knownTaskStates = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.state) })
+        knownApprovalIDs = Set(pendingApprovals.map(\.id))
+        if !planned.isEmpty { notifier.post(planned, appIsActive: NSApp?.isActive ?? true) }
+    }
+
+    /// Opens what a notification points at.
+    public func open(_ target: NotificationTarget) {
+        NSApp.activate()
+        switch target {
+        case .room(let id): selection = .room(id)
+        case .inbox: selection = .inbox
+        }
+    }
+
+    // MARK: Resources
+
+    /// Measures resources every 2 seconds while at least one viewer is showing them, and
+    /// not at all otherwise (no idle cost).
+    public func showResources(_ viewer: String, visible: Bool) {
+        if visible { resourceViewers.insert(viewer) } else { resourceViewers.remove(viewer) }
+        if resourceViewers.isEmpty {
+            resourceTask?.cancel()
+            resourceTask = nil
+        } else if resourceTask == nil {
+            resourceTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    self.resources = await self.coordinator.resourceSnapshot()
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
+        }
+    }
+
+    // MARK: Quick chat
+
+    /// The room the quick chat panel talks to (remembered).
+    public var quickChatRoomID: String? = UserDefaults.standard.string(forKey: "quickChat.room") {
+        didSet {
+            UserDefaults.standard.set(quickChatRoomID, forKey: "quickChat.room")
+            Task { await loadQuickChat() }
+        }
+    }
+    public var quickChatMessages: [Message] = []
+    private var streamingRooms: [String: String] = [:]
+
+    public var quickChatRoom: Room? {
+        let open = rooms.filter { !$0.isArchived }
+        return open.first { $0.id == quickChatRoomID } ?? currentRoom.flatMap { room in open.first { $0.id == room.id } } ?? open.first
+    }
+
+    public func loadQuickChat() async {
+        guard let room = quickChatRoom else { quickChatMessages = []; return }
+        let loaded = Array(((try? await coordinator.messages(roomID: room.id)) ?? []).suffix(6))
+        quickChatMessages = loaded
+        streaming = streaming.filter { key, _ in !loaded.contains { $0.id == key && $0.complete } }
+    }
+
+    public func sendQuickChat(_ text: String, mentions: [String] = []) {
+        guard let room = quickChatRoom else { return }
+        perform {
+            _ = try await self.coordinator.send(text, roomID: room.id, mentions: mentions)
+            await self.loadQuickChat()
         }
     }
 
@@ -282,6 +399,13 @@ public final class AppModel {
     }
 
     public func retry(_ task: TaskRecord) { perform { _ = try await self.coordinator.retry(taskID: task.id) } }
+    public func pause(_ task: TaskRecord) { perform { try await self.coordinator.pause(taskID: task.id) } }
+    public func dismissAttention(_ task: TaskRecord) { perform { try await self.coordinator.dismissAttention(taskID: task.id) } }
+
+    /// Failed tasks the user hasn't seen to (Inbox "Needs attention").
+    public var attentionTasks: [TaskRecord] { allTasks.filter(\.needsAttention) }
+    /// What the Inbox badge counts.
+    public var inboxCount: Int { pendingApprovals.count + attentionTasks.count }
     public func resume(_ task: TaskRecord) { perform { try await self.coordinator.resume(taskID: task.id) } }
 
     public func togglePause() {
@@ -429,6 +553,30 @@ public final class AppModel {
     }
 
     public func saveMemory(_ record: MemoryRecord) { perform { try await self.coordinator.saveMemory(record) } }
+    public func reviewMemory(_ record: MemoryRecord, approve: Bool) {
+        perform { try await self.coordinator.reviewMemory(record.id, approve: approve) }
+    }
+
+    /// Asks where to save, then writes the chosen memories (all when `ids` is nil).
+    public func exportMemories(ids: Set<String>?, format: RoomExportFormat) {
+        guard let workspace = currentWorkspace else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(workspace.name) memory.\(format.fileExtension)"
+        panel.allowedContentTypes = [format == .markdown ? .init(filenameExtension: "md") ?? .plainText : .json]
+        panel.message = "Each record with its review state and where it came from."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        perform {
+            let data = try await self.coordinator.exportMemories(workspaceID: workspace.id, ids: ids, format: format)
+            try data.write(to: url, options: .atomic)
+        }
+    }
+
+    /// Opens the conversation a memory came from, at its message.
+    public func showSource(of record: MemoryRecord) {
+        guard let roomID = record.sourceRoomID, rooms.contains(where: { $0.id == roomID }) else { return }
+        selection = .room(roomID)
+        scrollTarget = record.sourceMessageID
+    }
     public func deleteMemory(_ record: MemoryRecord) { perform { try await self.coordinator.deleteMemory(record) } }
 
     public func download(_ model: CatalogModel) {

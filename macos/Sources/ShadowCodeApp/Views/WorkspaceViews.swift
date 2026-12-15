@@ -1,120 +1,6 @@
 import ShadowCodeKit
 import SwiftUI
 
-/// Tasks across all rooms (inside Activity).
-struct TasksTable: View {
-    @Environment(AppModel.self) private var model
-    let openOnly: Bool
-    @State private var selection: TaskRecord.ID?
-
-    var tasks: [TaskRecord] { openOnly ? model.allTasks.filter { !$0.state.isTerminal } : model.allTasks }
-
-    var body: some View {
-        if tasks.isEmpty {
-            ContentUnavailableView(openOnly ? "No open tasks" : "No tasks yet", systemImage: "checklist",
-                                   description: Text("Each message you send to an agent becomes a task you can follow, pause or stop."))
-        } else {
-            Table(tasks, selection: $selection) {
-                TableColumn("State") { TaskStateLabel(state: $0.state) }.width(min: 120, ideal: 150)
-                TableColumn("Task") { Text($0.objective).lineLimit(2) }
-                TableColumn("Agent") { task in Text(model.agent(task.ownerAgentID)?.name ?? "—") }.width(min: 80, ideal: 100)
-                TableColumn("Room") { task in Text(model.rooms.first { $0.id == task.roomID }?.title ?? "—") }.width(min: 80, ideal: 120)
-                TableColumn("Turns") { Text("\($0.turnsUsed)/\($0.budget.maxTurns)").monospacedDigit() }.width(60)
-                TableColumn("Updated") { Text($0.updatedAt, style: .relative) }.width(min: 80, ideal: 100)
-            }
-            .contextMenu(forSelectionType: TaskRecord.ID.self) { ids in
-                if let task = model.allTasks.first(where: { ids.contains($0.id) }) {
-                    Button("Open Room") { model.selection = .room(task.roomID) }
-                    if task.state == .paused { Button("Resume") { model.resume(task) } }
-                    if !task.state.isTerminal { Button("Stop") { model.stop(task) } }
-                    if task.state.isTerminal { Button("Retry") { model.retry(task) } }
-                }
-            } primaryAction: { ids in
-                if let task = model.allTasks.first(where: { ids.contains($0.id) }) { model.selection = .room(task.roomID) }
-            }
-        }
-    }
-}
-
-/// Workspace memory with provenance. Everything here is visible, editable and deletable;
-/// only reviewed records are shared with agents.
-struct MemoryView: View {
-    @Environment(AppModel.self) private var model
-    @State private var editing: MemoryRecord?
-
-    var body: some View {
-        Group {
-            if model.currentWorkspace == nil {
-                ContentUnavailableView("No project yet", systemImage: "brain", description: Text("Open a project folder to start its memory."))
-            } else if model.memories.isEmpty {
-                ContentUnavailableView {
-                    Label("Nothing remembered yet", systemImage: "brain")
-                } description: {
-                    Text("Add a note, or right-click an agent's reply and choose Remember This. Agents see only records you've marked reviewed.")
-                } actions: {
-                    Button("New Memory…") { newRecord() }
-                }
-            } else {
-                List {
-                    ForEach(model.memories) { record in
-                        MemoryRow(record: record)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { editing = record }
-                            .contextMenu {
-                                Button("Edit…") { editing = record }
-                                if record.reviewState != .reviewed {
-                                    Button("Mark Reviewed") {
-                                        var updated = record; updated.reviewState = .reviewed; model.saveMemory(updated)
-                                    }
-                                }
-                                Divider()
-                                Button("Delete", role: .destructive) { model.deleteMemory(record) }
-                            }
-                    }
-                }
-            }
-        }
-        .navigationTitle("Memory")
-        .navigationSubtitle(model.currentWorkspace?.name ?? "")
-        .toolbar {
-            ToolbarItem { Button { newRecord() } label: { Label("New Memory", systemImage: "plus") }.disabled(model.currentWorkspace == nil) }
-        }
-        .sheet(item: $editing) { record in MemoryEditor(record: record) }
-    }
-
-    func newRecord() {
-        guard let workspace = model.currentWorkspace else { return }
-        editing = MemoryRecord(workspaceID: workspace.id, kind: .userApproved, title: "", body: "",
-                               source: "You, \(Date.now.formatted(date: .abbreviated, time: .omitted))", confidence: .high, reviewState: .reviewed)
-    }
-}
-
-struct MemoryRow: View {
-    let record: MemoryRecord
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(record.title).font(.headline)
-                Spacer()
-                Text(record.kind.label).font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(.quaternary, in: Capsule())
-                Label(record.reviewState.label, systemImage: record.reviewState == .reviewed ? "checkmark.seal" : "eye")
-                    .font(.caption).foregroundStyle(record.reviewState == .reviewed ? .green : .orange)
-            }
-            Text(record.body).lineLimit(3)
-            HStack(spacing: 12) {
-                Label(record.source, systemImage: "quote.bubble")
-                Label("Confidence: \(record.confidence.rawValue)", systemImage: "gauge.medium")
-                Label(record.updatedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
-                if let expires = record.expiresAt { Label("Expires \(expires.formatted(date: .abbreviated, time: .omitted))", systemImage: "hourglass") }
-            }
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct MemoryEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -132,15 +18,15 @@ struct MemoryEditor: View {
                 .accessibilityLabel("Kind")
             Picker("Confidence", selection: $record.confidence) { ForEach(Confidence.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) } }
                 .accessibilityLabel("Confidence")
-            Picker("Review", selection: $record.reviewState) { ForEach(ReviewState.allCases, id: \.self) { Text($0.label).tag($0) } }
-                .accessibilityLabel("Review")
+            LabeledContent("Review", value: record.reviewState.label)
             LabeledContent("Source", value: record.source)
             Toggle("Expires", isOn: $expires).accessibilityLabel("Expires")
             if expires {
                 DatePicker("On", selection: Binding(get: { record.expiresAt ?? .now.addingTimeInterval(30 * 86_400) },
                                                     set: { record.expiresAt = $0 }), displayedComponents: .date)
             }
-            Text("Only reviewed records are shared with agents, with their source.").font(.caption).foregroundStyle(.secondary)
+            Text("Only approved records are shared with agents, with their source. Approve or reject in Memory; an edit doesn't change the review.")
+                .font(.caption).foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
         .frame(width: 460)
@@ -155,53 +41,6 @@ struct MemoryEditor: View {
             }
         }
         .onAppear { expires = record.expiresAt != nil }
-    }
-}
-
-/// What happened and what is happening: tasks (open or all) and the activity log.
-struct ActivityView: View {
-    @Environment(AppModel.self) private var model
-    @AppStorage("activity.section") private var section = Section.open.rawValue
-    @State private var search = ""
-
-    enum Section: String, CaseIterable, Identifiable {
-        case open = "Open Tasks", tasks = "All Tasks", log = "Log"
-        var id: String { rawValue }
-    }
-
-    var events: [ActivityEvent] {
-        search.isEmpty ? model.activity : model.activity.filter { $0.text.localizedCaseInsensitiveContains(search) || $0.kind.localizedCaseInsensitiveContains(search) }
-    }
-
-    var body: some View {
-        Group {
-            switch Section(rawValue: section) ?? .open {
-            case .open: TasksTable(openOnly: true)
-            case .tasks: TasksTable(openOnly: false)
-            case .log:
-                if model.activity.isEmpty {
-                    ContentUnavailableView("No activity yet", systemImage: "clock.arrow.circlepath",
-                                           description: Text("Connections, tasks, approvals and downloads are recorded here, with secrets removed."))
-                } else if events.isEmpty {
-                    ContentUnavailableView.search(text: search)
-                } else {
-                    Table(events) {
-                        TableColumn("Time") { Text($0.at.formatted(date: .abbreviated, time: .standard)).monospacedDigit() }.width(min: 150, ideal: 180, max: 220)
-                        TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 70, ideal: 90, max: 120)
-                        TableColumn("What happened") { Text($0.text).lineLimit(3).textSelection(.enabled) }
-                    }
-                }
-            }
-        }
-        .navigationTitle("Activity")
-        .toolbar {
-            ToolbarItem {
-                Picker("Show", selection: $section) { ForEach(Section.allCases) { Text($0.rawValue).tag($0.rawValue) } }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Show")
-            }
-        }
-        .searchable(text: $search, placement: .toolbar, prompt: "Search the log")
     }
 }
 
@@ -319,43 +158,6 @@ struct CommandPalette: View {
         guard let entry else { return }
         dismiss()
         entry.run()
-    }
-}
-
-/// Approval requests waiting across all rooms (the 1.5b Inbox adds mentions, failures and
-/// filters). Opening one goes to its card in the room.
-struct InboxView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Group {
-            if model.pendingApprovals.isEmpty {
-                ContentUnavailableView("Nothing is waiting for you", systemImage: "tray",
-                                       description: Text("When an agent asks before changing a file or running a command, the request appears here and in its room."))
-            } else {
-                List(model.pendingApprovals) { approval in
-                    Button { model.selection = .room(approval.roomID); model.scrollTarget = approval.id } label: {
-                        HStack(spacing: 10) {
-                            if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 24) }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(model.agent(approval.agentID)?.name ?? "An agent") wants to \(approval.kind.label.lowercased())").font(.headline)
-                                Text(approval.title).lineLimit(2).foregroundStyle(.secondary)
-                                Text(model.rooms.first { $0.id == approval.roomID }?.title ?? "").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if let expires = approval.expiresAt, expires > .now {
-                                Text(timerInterval: Date.now...expires, countsDown: true).monospacedDigit().font(.caption).foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the request in its room")
-                }
-            }
-        }
-        .navigationTitle("Inbox")
     }
 }
 

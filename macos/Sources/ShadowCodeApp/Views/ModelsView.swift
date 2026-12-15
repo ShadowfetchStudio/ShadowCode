@@ -12,6 +12,14 @@ struct ModelsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 GatewayStatusPanel()
                 VStack(alignment: .leading, spacing: 10) {
+                    Text("Resources").font(.title3.weight(.semibold))
+                    ResourceMonitorView()
+                        .padding(14)
+                        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
+                }
+                .onAppear { model.showResources("models", visible: true) }
+                .onDisappear { model.showResources("models", visible: false) }
+                VStack(alignment: .leading, spacing: 10) {
                     Text("Models for this Mac").font(.title3.weight(.semibold))
                     Text("This Mac has \(ByteCountFormatter.string(fromByteCount: MemoryBudget.physicalBytes, countStyle: .memory)) of unified memory. Local models may use up to \(ByteCountFormatter.string(fromByteCount: MemoryBudget.defaultBudget(), countStyle: .memory)), so macOS and your apps keep the rest.")
                         .foregroundStyle(.secondary)

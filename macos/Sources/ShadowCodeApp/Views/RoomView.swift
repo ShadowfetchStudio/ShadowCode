@@ -68,6 +68,7 @@ struct RoomToolbar: ToolbarContent {
             // A toolbar Menu's AX name falls back to the symbol description; name it.
             .accessibilityLabel("Participants")
             .help("Choose which agents are in this room")
+            ActivityPopoverButton()
             Button { model.togglePause() } label: {
                 Label(room.paused ? "Resume" : "Pause", systemImage: room.paused ? "play.circle" : "pause.circle")
             }

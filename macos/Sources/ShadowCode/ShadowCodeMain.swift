@@ -20,6 +20,7 @@ struct ShadowCodeApp: App {
                     delegate.model = model
                     AppearanceChoice.restore()
                     await model.start()
+                    QuickChatSettings.apply(model: model)
                 }
         }
         .defaultSize(width: 1180, height: 760)
@@ -35,5 +36,12 @@ struct ShadowCodeApp: App {
         Settings {
             SettingsView().environment(model)
         }
+
+        MenuBarExtra(isInserted: Binding(get: { model.menuBarEnabled }, set: { model.menuBarEnabled = $0 })) {
+            CompanionView().environment(model)
+        } label: {
+            MenuBarLabel().environment(model)
+        }
+        .menuBarExtraStyle(.window)
     }
 }

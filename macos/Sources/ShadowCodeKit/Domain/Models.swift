@@ -514,6 +514,14 @@ public struct ApprovalRequest: Sendable, Codable, Identifiable, Equatable {
     public var decision: String?
     /// After this the request is denied automatically (the agent is told no).
     public var expiresAt: Date?
+
+    public init(id: String, taskID: String, agentID: String, roomID: String, kind: ApprovalKind, title: String, detail: String,
+                diffs: [FileDiff], options: [ApprovalOption], state: ApprovalState, createdAt: Date, decidedAt: Date? = nil,
+                decision: String? = nil, expiresAt: Date? = nil) {
+        self.id = id; self.taskID = taskID; self.agentID = agentID; self.roomID = roomID; self.kind = kind; self.title = title
+        self.detail = detail; self.diffs = diffs; self.options = options; self.state = state; self.createdAt = createdAt
+        self.decidedAt = decidedAt; self.decision = decision; self.expiresAt = expiresAt
+    }
 }
 
 // MARK: - Memory
