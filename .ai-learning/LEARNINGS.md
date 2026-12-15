@@ -145,3 +145,16 @@
   same path keeps answering with the old one, so give a new keychain a new name.
   `create-keychain` also appends to the real user's search list; reset it right after
   (`security list-keychains -d user -s ~/Library/Keychains/login.keychain-db`).
+
+## Learning loop (2026-12-15)
+- Every bug gets a regression test that fails before the fix, plus an entry here and in
+  KNOWN_ISSUES (marked fixed with its commit). The restart-502 bug (KNOWN_ISSUES 43) was
+  invisible to the unit tests: `crashedBackendIsRestartedWithBackoff` waited for the
+  restart before sending again. Test the window, not just the end state.
+- Before each milestone install, run Thread Sanitizer, Address Sanitizer and the stress
+  harness (commands in SESSION_HANDOFF, "Stress check"). Give the sanitizer builds their own
+  `--scratch-path` so the normal build stays usable.
+- A restart in progress needs one owner: let one task relaunch and have callers wait for
+  it. A second launch from a caller both doubled the runtime and reset the crash count.
+- Closing a door is a test: "loopback only" sampled with lsof missed goose's start-up
+  HTTPS fetch; a file the fetch left behind showed it. Check side effects on disk too.

@@ -165,3 +165,8 @@
     version: a future goose could change its ask fields (the card would then show no diff)
     or add HTTPS calls that ignore the proxy setting. The in-app download of goose's release
     hasn't run live (as in 38).
+43. Fixed in 8ec4b84: requests that arrived while LlamaServerProvider restarted a crashed
+    model got an immediate 502 instead of waiting (found by the stress check of 24228b8).
+    They now wait in line for the restart; the request the runtime died on, or a restart
+    that gives up, gets 503 with Retry-After. Regression test:
+    `StressGatewayTests.modelCrashMidTrafficRecovers`.

@@ -373,3 +373,33 @@ Live (isolated data; models named per run):
 - `swift test` twice: ShadowCodeKitTests 196 tests in 46 suites passed (60.1 s cold, then
   14.2 s); ShadowCodeAppTests 38 tests in 13 suites passed (1.3 s). Logs
   `swift-test-goose-1/2.log`.
+
+### Stress check of 24228b8 (2026-12-15, coordinator; detached worktree in scratch)
+- Thread Sanitizer, full suite: 180 + 38 passed, 0 warnings.
+- Address Sanitizer, full suite plus the stress tests: 182 + 38 passed, 0 errors.
+- Full suite 10 times in a row under CPU load: 10/10 passed (about 2,180 test runs, no
+  flaky test).
+- Gateway storm (8 agents x 30 random steps: plain, stream, abandon mid-stream, linger,
+  cancelAgent), 4 runs, one under TSan: 0 wrong replies, 0 unexpected statuses; afterwards
+  open connections, active and waiting all 0. About 135-146 served and about 50 cancelled
+  (by design) per run, 46-57 s each.
+- Leaks: idle test app 0 leaks, flat at 112 MB for 8 minutes. Two scans of the test process
+  mid-storm: 18.9 then 19.0 MB. One 112-byte object in Apple's CFNetwork (ephemeral
+  URLSessionConfiguration cookie store), not growing, not ours.
+- One real bug: requests that arrived while LlamaServerProvider restarted a crashed model
+  got an immediate 502 (with the fake server, 2 failures before the first 200 at about
+  0.42 s, three runs alike). KNOWN_ISSUES 43.
+
+### Restart-502 fix (8ec4b84)
+- Before the fix, the stricter `modelCrashMidTrafficRecovers` reproduced it: the request the
+  runtime died on got 502; during the restart `[429, 502, 502, 502, 502, 502, 200]` (the
+  429 was the single test agent's own line limit; the burst now comes from four agents); a
+  restart that gave up answered 502 at once.
+- After: three runs alike. The request the runtime died on got 503 with Retry-After 1; all
+  five requests sent during the restart got 200 (first at 0.49-0.51 s); one restart
+  (two "started"); a restart that gives up answers 503 with Retry-After 30 after 0.42 s.
+- Storm (`SHADOWCODE_STRESS=1`), after the fix: 53.2 s, 144 served, 56 cancelled, 0 busy,
+  0 other, 0 wrong, open/active/waiting 0. Log `stress-storm-fix.log`.
+- Full suite: 199 tests in 47 suites + 38 in 13 passed (`swift-test-restart-fix.log`).
+  Under `--sanitize=thread`: the same counts passed, 0 TSan warnings
+  (`tsan-restart-fix.log`).

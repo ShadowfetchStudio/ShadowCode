@@ -28,6 +28,14 @@
   SHADOWCODE_LIVE_MODEL=<gguf> SHADOWCODE_LIVE_DATA=<scratch> swift test --filter
   LiveOpenCodeTests`; `SHADOWCODE_LIVE_OPENCODE_ZIP=<zip>` for the real-archive install.
 
+## Stress check (run before each milestone install)
+From `macos/`, each in its own build folder so the normal build isn't replaced:
+- `swift test --sanitize=thread --scratch-path <scratch>/tsan-build`
+- `swift test --sanitize=address --scratch-path <scratch>/asan-build`
+- `SHADOWCODE_STRESS=1 swift test --filter StressGateway` (the storm, about 50 s; the crash
+  tests also run in every normal `swift test`)
+Last run: 8ec4b84, TSan 199 + 38 passed with 0 warnings; storm 144 served, 0 wrong.
+
 # Session handoff (2026-12-15, end of milestone 2: ShadowBridge stage 1)
 
 M2 done at its agreed scope (local commits f911343..): read-only ShadowBridge to T3 Code

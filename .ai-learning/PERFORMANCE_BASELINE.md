@@ -179,3 +179,13 @@ re-read and stored). 9 `thread.run_settled` events over 3 runs:
 received 3.5-5.7 ms (median 5.0 ms) except the first event of the first run, 163.8 ms;
 applied 9.8-15.4 ms (median 11.6 ms), first event 192.0 ms. Launch of a thread with T3
 Code's CLI to Mission Control updated: 0.29-2.54 s (mostly the fake agent's run).
+
+
+## Stress check (2026-12-15, commit 24228b8; fake model server)
+| Measure | Result |
+|---|---|
+| Gateway storm, 8 agents x 30 mixed steps | 46-57 s a run; 135-146 served, about 50 cancelled by design; open, active and waiting 0 afterwards |
+| Same storm after the restart fix (8ec4b84) | 53.2 s; 144 served, 56 cancelled |
+| Crash recovery, fake server | first success 0.42 s after the crash (0.49-0.51 s after the fix, with every request in the window answered 200 instead of 502) |
+| Idle test app footprint | 112 MB, flat for 8 minutes, 0 leaks |
+| Test process during the storm | 18.9 to 19.0 MB |
