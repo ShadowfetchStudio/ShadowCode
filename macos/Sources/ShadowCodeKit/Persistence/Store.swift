@@ -120,6 +120,22 @@ public actor Store {
             total_seconds REAL NOT NULL, memory_bytes INTEGER, timing_source TEXT NOT NULL, hardware TEXT NOT NULL,
             settings TEXT NOT NULL);
         """,
+        // 6: activity center, inbox attention, memory provenance and versions
+        """
+        ALTER TABLE tasks ADD COLUMN plan TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE tasks ADD COLUMN attention_cleared_at REAL;
+        ALTER TABLE memory_records ADD COLUMN source_room_id TEXT;
+        ALTER TABLE memory_records ADD COLUMN source_message_id TEXT;
+        ALTER TABLE memory_records ADD COLUMN source_task_id TEXT;
+        ALTER TABLE memory_records ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE memory_records ADD COLUMN reviewed_at REAL;
+        CREATE TABLE memory_versions (
+            memory_id TEXT NOT NULL REFERENCES memory_records(id) ON DELETE CASCADE, version INTEGER NOT NULL,
+            title TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL, review_state TEXT NOT NULL, saved_at REAL NOT NULL,
+            change TEXT NOT NULL, PRIMARY KEY (memory_id, version));
+        INSERT INTO memory_versions(memory_id, version, title, body, kind, review_state, saved_at, change)
+            SELECT id, 1, title, body, kind, review_state, updated_at, 'Saved before version history' FROM memory_records;
+        """,
     ]
 
     public init(url: URL) throws {
@@ -559,6 +575,8 @@ public actor Store {
         task.failureReason = row.string("failure_reason")
         task.branchID = row.string("branch_id") ?? Branch.main
         task.revisionOf = row.string("revision_of")
+        task.plan = decode([PlanStep].self, row.string("plan"), default: [])
+        task.attentionClearedAt = row.date("attention_cleared_at")
         return task
     }
 
@@ -633,6 +651,16 @@ public actor Store {
         }
     }
 
+    /// The agent's latest plan for the task (bounded by the session to 50 steps).
+    public func savePlan(taskID: String, steps: [PlanStep]) throws {
+        try db.run("UPDATE tasks SET plan = ? WHERE id = ?", [Self.json(Array(steps.prefix(50))), taskID])
+    }
+
+    /// Takes a failure off the Inbox. Only failed tasks need attention.
+    public func clearAttention(taskID: String) throws {
+        try db.run("UPDATE tasks SET attention_cleared_at = ? WHERE id = ? AND attention_cleared_at IS NULL", [Date.now, taskID])
+    }
+
     public func recordUsage(taskID: String, turns: Int, tokens: Int) throws {
         try db.run("UPDATE tasks SET turns_used = ?, tokens_used = ?, updated_at = ? WHERE id = ?", [turns, tokens, Date.now, taskID])
     }
@@ -641,6 +669,13 @@ public actor Store {
         public var interrupted: [String] = []
         public var held: [String] = []
         public var expiredApprovals: [String] = []
+        /// The previous run ended without ShadowCode's own shutdown (a crash, a force quit,
+        /// or the Mac losing power).
+        public var uncleanExit = false
+        public var isEmpty: Bool { interrupted.isEmpty && held.isEmpty && expiredApprovals.isEmpty && !uncleanExit }
+        public init(interrupted: [String] = [], held: [String] = [], expiredApprovals: [String] = [], uncleanExit: Bool = false) {
+            self.interrupted = interrupted; self.held = held; self.expiredApprovals = expiredApprovals; self.uncleanExit = uncleanExit
+        }
     }
 
     /// Run once at launch, before any agent starts. Work that was sent to an agent but
@@ -764,23 +799,59 @@ public actor Store {
                                   reviewState: ReviewState(rawValue: row.string("review_state") ?? "") ?? .needsReview,
                                   createdAt: row.date("created_at") ?? .now, expiresAt: row.date("expires_at"))
         record.updatedAt = row.date("updated_at") ?? record.createdAt
+        record.sourceRoomID = row.string("source_room_id")
+        record.sourceMessageID = row.string("source_message_id")
+        record.sourceTaskID = row.string("source_task_id")
+        record.version = row.int("version") ?? 1
+        record.reviewedAt = row.date("reviewed_at")
         return record
+    }
+
+    public func memory(_ id: String) throws -> MemoryRecord? {
+        try db.query("SELECT * FROM memory_records WHERE id = ?", [id]).first.flatMap(Self.memory)
+    }
+
+    public func memoryVersions(_ id: String) throws -> [MemoryVersion] {
+        try db.query("SELECT * FROM memory_versions WHERE memory_id = ? ORDER BY version DESC", [id]).compactMap { row in
+            guard let kind = MemoryKind(rawValue: row.string("kind") ?? "") else { return nil }
+            return MemoryVersion(memoryID: id, version: row.int("version") ?? 0, title: row.string("title") ?? "",
+                                 body: row.string("body") ?? "", kind: kind,
+                                 reviewState: ReviewState(rawValue: row.string("review_state") ?? "") ?? .needsReview,
+                                 savedAt: row.date("saved_at") ?? .now, change: row.string("change") ?? "")
+        }
     }
 
     public func memories(workspaceID: String) throws -> [MemoryRecord] {
         try db.query("SELECT * FROM memory_records WHERE workspace_id = ? ORDER BY updated_at DESC", [workspaceID]).compactMap(Self.memory)
     }
 
-    public func save(_ memory: MemoryRecord) throws {
-        try db.run("""
-            INSERT INTO memory_records(id, workspace_id, scope, agent_id, kind, title, body, source, confidence, review_state,
-              created_at, updated_at, expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, title = excluded.title, body = excluded.body,
-              source = excluded.source, confidence = excluded.confidence, review_state = excluded.review_state,
-              updated_at = excluded.updated_at, expires_at = excluded.expires_at
-            """, [memory.id, memory.workspaceID, memory.scope.rawValue, memory.agentID, memory.kind.rawValue, memory.title,
-                  memory.body, memory.source, memory.confidence.rawValue, memory.reviewState.rawValue, memory.createdAt,
-                  memory.updatedAt, memory.expiresAt])
+    /// Saves the record as a new version and keeps the version in its history. Returns the
+    /// stored record (with its version number).
+    @discardableResult
+    public func save(_ memory: MemoryRecord, change: String = "Saved") throws -> MemoryRecord {
+        try db.transaction {
+            var memory = memory
+            let previous = try db.query("SELECT version FROM memory_records WHERE id = ?", [memory.id]).first?.int("version")
+            memory.version = (previous ?? 0) + 1
+            try db.run("""
+                INSERT INTO memory_records(id, workspace_id, scope, agent_id, kind, title, body, source, confidence, review_state,
+                  created_at, updated_at, expires_at, source_room_id, source_message_id, source_task_id, version, reviewed_at)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, title = excluded.title, body = excluded.body,
+                  source = excluded.source, confidence = excluded.confidence, review_state = excluded.review_state,
+                  updated_at = excluded.updated_at, expires_at = excluded.expires_at, version = excluded.version,
+                  reviewed_at = excluded.reviewed_at
+                """, [memory.id, memory.workspaceID, memory.scope.rawValue, memory.agentID, memory.kind.rawValue, memory.title,
+                      memory.body, memory.source, memory.confidence.rawValue, memory.reviewState.rawValue, memory.createdAt,
+                      memory.updatedAt, memory.expiresAt, memory.sourceRoomID, memory.sourceMessageID, memory.sourceTaskID,
+                      memory.version, memory.reviewedAt])
+            try db.run("""
+                INSERT INTO memory_versions(memory_id, version, title, body, kind, review_state, saved_at, change)
+                VALUES(?,?,?,?,?,?,?,?)
+                """, [memory.id, memory.version, memory.title, memory.body, memory.kind.rawValue, memory.reviewState.rawValue,
+                      memory.updatedAt, change])
+            return memory
+        }
     }
 
     public func deleteMemory(_ id: String) throws {

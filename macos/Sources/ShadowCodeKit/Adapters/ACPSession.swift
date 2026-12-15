@@ -24,6 +24,7 @@ public actor ACPSession: AgentSession {
     private let trace: FileHandle?
 
     public var isAlive: Bool { process.isRunning }
+    public var rootProcessID: Int32? { process.isRunning ? process.pid : nil }
 
     /// Starts the process and performs `initialize` and `session/new`.
     public static func start(spec: LaunchSpec, workingDirectory: URL, stderrLog: URL?, knownSecrets: [String],

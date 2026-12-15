@@ -1,0 +1,218 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+/// UI milestone 1.5b engine behaviour: activity center, Inbox attention, memory review,
+/// session recovery and the resource monitor.
+@Suite(.serialized) struct ActivityCenterTests {
+    let base = CoordinatorTests()
+
+    @Test func theAgentsPlanIsStoredAndIsTheOnlySourceOfProgress() async throws {
+        let setup = try await base.make()
+        let task = try #require(try await setup.coordinator.send("hello", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, task.id) == .succeeded })
+        let stored = try #require(try await setup.coordinator.tasks(roomID: setup.room.id).first { $0.id == task.id })
+        #expect(stored.plan.map(\.text) == ["Read the message", "Reply"])
+        #expect(stored.reportedProgress?.done == 1)
+        #expect(stored.reportedProgress?.total == 2)
+        // A task whose agent reported no plan has no progress figure at all.
+        let edit = try #require(try await setup.coordinator.send("EDIT x.txt", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, edit.id) == .awaitingApproval })
+        let waiting = try #require(try await setup.coordinator.tasks(roomID: setup.room.id).first { $0.id == edit.id })
+        #expect(waiting.reportedProgress == nil)
+        try await setup.coordinator.stop(taskID: edit.id)
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func onlyUnsentWorkCanBePaused() async throws {
+        let setup = try await base.make()
+        let hang = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, hang.id) == .running })
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.pause(taskID: hang.id) }
+        // The agent is busy, so the next message waits its turn and can be held.
+        let next = try #require(try await setup.coordinator.send("after that", roomID: setup.room.id).first)
+        #expect(try await base.state(setup, next.id) == .queued)
+        try await setup.coordinator.pause(taskID: next.id)
+        #expect(try await base.state(setup, next.id) == .paused)
+        try await setup.coordinator.stop(taskID: hang.id)
+        #expect(try await eventually { try await base.state(setup, hang.id) == .cancelled })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try await base.state(setup, next.id) == .paused)
+        try await setup.coordinator.resume(taskID: next.id)
+        #expect(try await eventually { try await base.state(setup, next.id) == .succeeded })
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func failuresNeedAttentionUntilDismissedOrRetried() async throws {
+        let setup = try await base.make()
+        let first = try #require(try await setup.coordinator.send("DIE", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, first.id) == .failed })
+        var tasks = try await setup.coordinator.tasks(roomID: setup.room.id)
+        #expect(tasks.first { $0.id == first.id }?.needsAttention == true)
+        try await setup.coordinator.dismissAttention(taskID: first.id)
+        tasks = try await setup.coordinator.tasks(roomID: setup.room.id)
+        #expect(tasks.first { $0.id == first.id }?.needsAttention == false)
+
+        let second = try #require(try await setup.coordinator.send("DIE again", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, second.id) == .failed })
+        _ = try await setup.coordinator.retry(taskID: second.id)
+        tasks = try await setup.coordinator.tasks(roomID: setup.room.id)
+        #expect(tasks.first { $0.id == second.id }?.needsAttention == false)
+        await setup.coordinator.shutdown()
+    }
+}
+
+@Suite(.serialized) struct SessionRecoveryTests {
+    let base = CoordinatorTests()
+
+    @Test func quittingRecordsWorkInProgressAndTheNextLaunchIsClean() async throws {
+        let setup = try await base.make()
+        let hang = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, hang.id) == .running })
+        try await setup.coordinator.setPaused(true, roomID: setup.room.id)
+        let unsent = try #require(try await setup.coordinator.send("later", roomID: setup.room.id).first)
+        await setup.coordinator.shutdown()
+
+        let reopened = try Coordinator(paths: setup.coordinator.paths, secrets: MemorySecretStore(), home: setup.coordinator.home,
+                                       llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeACPAdapter()])
+        let report = try await reopened.bootstrap()
+        #expect(report.uncleanExit == false)
+        #expect(report.interrupted.isEmpty)
+        let tasks = try await reopened.tasks(roomID: setup.room.id)
+        let stopped = try #require(tasks.first { $0.id == hang.id })
+        #expect(stopped.state == .failed)
+        #expect(stopped.failureReason?.contains("ShadowCode quit") == true)
+        #expect(stopped.needsAttention)
+        #expect(tasks.first { $0.id == unsent.id }?.state == .paused)
+        await reopened.shutdown()
+    }
+
+    @Test func anUnexpectedExitIsReportedAndInterruptedWorkIsNotResent() async throws {
+        let setup = try await base.make()
+        let hang = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, hang.id) == .running })
+        // No shutdown: the process "crashed". A second coordinator on the same data recovers.
+        let reopened = try Coordinator(paths: setup.coordinator.paths, secrets: MemorySecretStore(), home: setup.coordinator.home,
+                                       llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeACPAdapter()])
+        let report = try await reopened.bootstrap()
+        #expect(report.uncleanExit)
+        #expect(report.interrupted == [hang.id])
+        #expect(try await reopened.tasks(roomID: setup.room.id).first { $0.id == hang.id }?.state == .failed)
+        await reopened.shutdown()
+        await setup.coordinator.shutdown()
+    }
+}
+
+@Suite(.serialized) struct MemoryReviewTests {
+    let base = CoordinatorTests()
+
+    @Test func aProposedLessonStaysAwaitingReviewUntilTheUserApprovesIt() async throws {
+        let setup = try await base.make()
+        let task = try #require(try await setup.coordinator.send("Use one inference engine", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, task.id) == .succeeded })
+        let reply = try #require(try await setup.coordinator.messages(roomID: setup.room.id).last)
+        let proposed = try await setup.coordinator.remember(messageID: reply.id, roomID: setup.room.id)
+        #expect(proposed.reviewState == .needsReview)
+        #expect(proposed.reviewState.label == "Awaiting review")
+        #expect(proposed.agentID == setup.agent.id)
+        #expect(proposed.sourceMessageID == reply.id)
+        #expect(proposed.sourceRoomID == setup.room.id)
+        #expect(proposed.sourceTaskID == task.id)
+        #expect(!proposed.isTrusted)
+
+        // An edit can't approve it: review state changes only through reviewMemory.
+        var edited = proposed
+        edited.body = "Use a single shared inference engine."
+        edited.reviewState = .reviewed
+        let saved = try await setup.coordinator.saveMemory(edited)
+        #expect(saved.reviewState == .needsReview)
+        #expect(saved.version == 2)
+
+        let approved = try await setup.coordinator.reviewMemory(proposed.id, approve: true)
+        #expect(approved.isTrusted)
+        #expect(approved.reviewedAt != nil)
+        let versions = try await setup.coordinator.memoryVersions(proposed.id)
+        #expect(versions.map(\.version) == [3, 2, 1])
+        #expect(versions.map(\.change) == ["Approved by you", "Edited", "Proposed from a message"])
+        #expect(versions.last?.body != versions.first?.body)
+
+        let rejected = try await setup.coordinator.reviewMemory(proposed.id, approve: false)
+        #expect(rejected.reviewState == .rejected)
+        #expect(!rejected.isTrusted)
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func exportsCarryStateAndSource() throws {
+        var approved = MemoryRecord(workspaceID: "w", kind: .userApproved, title: "Shared engine", body: "One gateway.",
+                                    source: "You", reviewState: .reviewed)
+        approved.version = 2
+        let awaiting = MemoryRecord(workspaceID: "w", kind: .observation, title: "Maybe cache", body: "Try a cache.",
+                                    source: "Hermes in “Room”", reviewState: .needsReview)
+        let markdown = String(decoding: try MemoryExporter.export([approved, awaiting], projectName: "Demo", format: .markdown), as: UTF8.self)
+        #expect(markdown.contains("## Shared engine"))
+        #expect(markdown.contains("- State: Approved"))
+        #expect(markdown.contains("- State: Awaiting review"))
+        #expect(markdown.contains("- Source: Hermes in “Room”"))
+        let json = try JSONValue.decode(try MemoryExporter.export([approved], projectName: "Demo", format: .json))
+        #expect(json["format"].string == "shadowcode.memory.v1")
+        #expect(json["records"][0]["reviewState"].string == "reviewed")
+        #expect(json["records"][0]["version"].int == 2)
+    }
+}
+
+@Suite(.serialized) struct ResourceMonitorTests {
+    @Test func metricsAreParsedAndSpeedIsTokensOverGenerationTime() throws {
+        let text = """
+        # HELP llamacpp:tokens_predicted_total Number of generation tokens processed.
+        # TYPE llamacpp:tokens_predicted_total counter
+        llamacpp:tokens_predicted_total 1200
+        llamacpp:tokens_predicted_seconds_total 30.5
+        llamacpp:requests_processing 1
+        llamacpp:requests_deferred 0
+        """
+        let earlier = try #require(ServerMetrics.parse(text))
+        #expect(earlier.tokensPredicted == 1200)
+        #expect(earlier.requestsProcessing == 1)
+        var later = earlier
+        later.tokensPredicted += 400
+        later.predictedSeconds += 10
+        #expect(ServerMetrics.speed(from: earlier, to: later) == 40)
+        #expect(ServerMetrics.speed(from: later, to: later) == nil)
+        #expect(ServerMetrics.parse("llamacpp:requests_processing 0") == nil)
+    }
+
+    @Test func systemFiguresAreMeasured() {
+        #expect(SystemMemory.totalBytes == Int64(ProcessInfo.processInfo.physicalMemory))
+        let free = SystemMemory.freePercent
+        #expect(free != nil && (0...100).contains(free!))
+        #expect(SystemMemory.ownFootprint > 1_000_000)
+        #expect(SystemMemory.tree(getpid()).first == getpid())
+    }
+
+    @Test func theLoadedModelsMetricsGiveTheGenerationSpeed() async throws {
+        let harness = try await GatewayTests().makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let body: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "hi"]]]
+        let gateway = GatewayTests()
+        _ = try await URLSession.shared.data(for: gateway.request(harness, path: "chat/completions", body: body))
+        let first = try #require(await harness.provider.metrics())
+        _ = try await URLSession.shared.data(for: gateway.request(harness, path: "chat/completions", body: body))
+        let second = try #require(await harness.provider.metrics())
+        // The fake server counts 20 tokens in 0.5 s per completion.
+        #expect(ServerMetrics.speed(from: first, to: second) == 40)
+        #expect(await harness.provider.residentBytes() ?? 0 > 0)
+        #expect(await harness.provider.loadedModelID == "fake-model")
+    }
+
+    @Test func aCoordinatorSnapshotAddsUp() async throws {
+        let setup = try await CoordinatorTests().make()
+        let snapshot = await setup.coordinator.resourceSnapshot()
+        #expect(snapshot.totalBytes > 0)
+        #expect(snapshot.availableBytes <= snapshot.totalBytes)
+        #expect(snapshot.appBytes > 0)
+        #expect(snapshot.modelBytes == nil)
+        #expect(snapshot.loadedModels == 0)
+        #expect(snapshot.otherBytes + snapshot.appBytes + snapshot.agentBytes <= max(snapshot.usedBytes, snapshot.appBytes + snapshot.agentBytes))
+        await setup.coordinator.shutdown()
+    }
+}

@@ -60,9 +60,13 @@ public actor Coordinator {
     /// Recovers interrupted work, then starts the gateway. Call once at launch.
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
-        let report = try await store.recoverAfterRestart()
-        if !report.interrupted.isEmpty || !report.held.isEmpty {
-            try await store.log("recovery", "Restart recovery: \(report.interrupted.count) interrupted task(s) marked failed, \(report.held.count) unsent task(s) paused, \(report.expiredApprovals.count) approval(s) expired.")
+        var report = try await store.recoverAfterRestart()
+        // "running" is written at launch and cleared by `shutdown`; finding it set means the
+        // last run ended some other way.
+        report.uncleanExit = try await store.setting(Self.runningKey) == "1"
+        try await store.setSetting(Self.runningKey, "1")
+        if !report.interrupted.isEmpty || !report.held.isEmpty || report.uncleanExit {
+            try await store.log("recovery", "Restart recovery\(report.uncleanExit ? " after an unexpected exit" : ""): \(report.interrupted.count) interrupted task(s) marked failed, \(report.held.count) unsent task(s) paused, \(report.expiredApprovals.count) approval(s) expired.")
         }
         await applyModelSettings()
         await gateway.loadTokens(agentIDs: try await store.agents().map(\.id))
@@ -76,8 +80,25 @@ public actor Coordinator {
         return report
     }
 
+    static let runningKey = "app.running"
+
     /// Stops every agent and the model runtime. Call on quit; returns when they are gone.
+    /// Work in progress is recorded first: sent work as stopped (the agent may have acted, so
+    /// it is never re-sent), unsent work as paused, so the next launch shows exactly what
+    /// happened.
     public func shutdown() async {
+        for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
+            switch task.state {
+            case .queued where task.dispatchedAt == nil:
+                _ = try? await store.transition(task.id, to: .paused, reason: "ShadowCode quit before this was sent. Resume it when you're ready.")
+            case .awaitingApproval, .running, .queued:
+                _ = try? await store.expireApprovals(taskID: task.id)
+                if task.state == .awaitingApproval { _ = try? await store.transition(task.id, to: .running, reason: "Approval withdrawn: ShadowCode quit.") }
+                let reason = "Stopped because ShadowCode quit. It isn't re-sent automatically, because the agent may already have acted."
+                _ = try? await store.transition(task.id, to: .failed, reason: reason, failureReason: reason)
+            default: break
+            }
+        }
         for task in runs.values { task.cancel() }
         for session in sessions.values { await session.close() }
         sessions.removeAll()
@@ -85,6 +106,7 @@ public actor Coordinator {
             await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
         }
         await gateway.stop()
+        try? await store.setSetting(Self.runningKey, "0")
     }
 
     public func events() -> AsyncStream<CoordinatorEvent> {
@@ -704,10 +726,29 @@ public actor Coordinator {
         emit(.tasksChanged(roomID: task.roomID))
     }
 
+    /// Holds a task that hasn't been sent yet. Work an agent has started can only be
+    /// stopped: agents offer no way to pause mid-turn.
+    public func pause(taskID: String) async throws {
+        guard let task = try await store.task(taskID) else { throw ShadowError.notFound("That task no longer exists.") }
+        guard task.state == .queued else {
+            throw ShadowError.conflict(task.state.isActive ? "An agent that has started can't be paused, only stopped." : "Only waiting tasks can be paused.")
+        }
+        try await store.transition(taskID, to: .paused, reason: "Paused by you.")
+        emit(.tasksChanged(roomID: task.roomID))
+    }
+
+    /// Takes a failed task off the Inbox without retrying it.
+    public func dismissAttention(taskID: String) async throws {
+        guard let task = try await store.task(taskID) else { return }
+        try await store.clearAttention(taskID: taskID)
+        emit(.tasksChanged(roomID: task.roomID))
+    }
+
     /// Starts the same objective again as a new task (never automatic).
     @discardableResult
     public func retry(taskID: String) async throws -> TaskRecord {
         guard let old = try await store.task(taskID), old.state.isTerminal else { throw ShadowError.conflict("Only finished tasks can be retried.") }
+        try await store.clearAttention(taskID: taskID)
         var task = TaskRecord(workspaceID: old.workspaceID, roomID: old.roomID, ownerAgentID: old.ownerAgentID, correlationID: old.correlationID,
                               objective: old.objective, constraints: old.constraints, expectedOutput: old.expectedOutput,
                               dependencies: [old.id], budget: old.budget, completionCondition: old.completionCondition)
@@ -808,7 +849,7 @@ public actor Coordinator {
 
     private func preamble(agent: AgentRecord, room: Room, workspace: Workspace) async -> String {
         let memories = ((try? await store.memories(workspaceID: workspace.id)) ?? [])
-            .filter { $0.reviewState == .reviewed && ($0.expiresAt ?? .distantFuture) > .now }
+            .filter(\.isTrusted)
             .prefix(20)
         var text = "You are \(agent.name), working in the ShadowCode room \"\(room.title)\" for the project at \(workspace.rootPath). Other agents may share this room. Keep replies concise."
         if !agent.role.isEmpty { text += "\n\nYour role here: \(agent.role)" }
@@ -867,7 +908,17 @@ public actor Coordinator {
                 return
             }
             // Stored before anything is sent: after a crash this task is known to be in flight.
-            try await store.transition(initial.id, to: .running, reason: "Sent to \(agent.name).", dispatch: true)
+            // The store refuses the move if the user paused or stopped the task first; then
+            // nothing is sent.
+            do {
+                try await store.transition(initial.id, to: .running, reason: "Sent to \(agent.name).", dispatch: true)
+            } catch {
+                if let current = try? await store.task(initial.id), current.state == .paused || current.state.isTerminal {
+                    emit(.tasksChanged(roomID: roomID))
+                    return
+                }
+                throw error
+            }
             emit(.tasksChanged(roomID: roomID))
             await activity("task", "\(agent.name) started: \(initial.objective.prefix(120))", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
             let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
@@ -920,7 +971,9 @@ public actor Coordinator {
                         emit(.toolCalls(roomID: roomID))
                     }
                 case .plan(let steps):
+                    try? await store.savePlan(taskID: initial.id, steps: steps)
                     emit(.plan(roomID: roomID, agentID: agent.id, steps: steps))
+                    emit(.tasksChanged(roomID: roomID))
                 case .usage(let used, _):
                     tokens = max(tokens, used)
                     try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
@@ -1069,7 +1122,11 @@ public actor Coordinator {
 
     public func memories(workspaceID: String) async throws -> [MemoryRecord] { try await store.memories(workspaceID: workspaceID) }
 
-    public func saveMemory(_ record: MemoryRecord) async throws {
+    /// Saves an edit (a new version; earlier ones are kept). Approving is a separate,
+    /// explicit step (`reviewMemory`), so an edit never changes what agents are trusted with
+    /// unless the user says so.
+    @discardableResult
+    public func saveMemory(_ record: MemoryRecord, change: String? = nil) async throws -> MemoryRecord {
         var record = record
         record.title = try Limits.name(record.title, field: "Title")
         let body = record.body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1078,8 +1135,38 @@ public actor Coordinator {
         }
         record.body = Redactor.redact(body)
         record.updatedAt = .now
-        try await store.save(record)
+        let existing = try await store.memory(record.id)
+        if let existing, existing.reviewState != record.reviewState {
+            // Review state changes only through reviewMemory.
+            record.reviewState = existing.reviewState
+            record.reviewedAt = existing.reviewedAt
+        }
+        let saved = try await store.save(record, change: change ?? (existing == nil ? "Created" : "Edited"))
         emit(.memoryChanged(workspaceID: record.workspaceID))
+        return saved
+    }
+
+    /// The user's decision on a record: approved records are shared with agents; rejected
+    /// and awaiting ones never are.
+    @discardableResult
+    public func reviewMemory(_ id: String, approve: Bool) async throws -> MemoryRecord {
+        guard var record = try await store.memory(id) else { throw ShadowError.notFound("That memory is gone.") }
+        record.reviewState = approve ? .reviewed : .rejected
+        record.reviewedAt = .now
+        record.updatedAt = .now
+        let saved = try await store.save(record, change: approve ? "Approved by you" : "Rejected by you")
+        await activity("memory", "\(approve ? "Approved" : "Rejected") memory: \(record.title)", workspaceID: record.workspaceID)
+        emit(.memoryChanged(workspaceID: record.workspaceID))
+        return saved
+    }
+
+    public func memoryVersions(_ id: String) async throws -> [MemoryVersion] { try await store.memoryVersions(id) }
+
+    /// Memory as Markdown or JSON, with provenance and review state. `ids` nil exports all.
+    public func exportMemories(workspaceID: String, ids: Set<String>?, format: RoomExportFormat) async throws -> Data {
+        let records = try await store.memories(workspaceID: workspaceID).filter { ids?.contains($0.id) ?? true }
+        let workspace = try await store.workspaces().first { $0.id == workspaceID }
+        return try MemoryExporter.export(records, projectName: workspace?.name ?? "Project", format: format)
     }
 
     public func deleteMemory(_ record: MemoryRecord) async throws {
@@ -1096,11 +1183,50 @@ public actor Coordinator {
         if case .agent(let id) = message.sender { author = try await store.agents().first { $0.id == id }?.name ?? "An agent" }
         let date = message.createdAt.formatted(date: .abbreviated, time: .shortened)
         let firstLine = message.body.split(separator: "\n").first.map(String.init) ?? "Note"
-        let record = MemoryRecord(workspaceID: room.workspaceID, agentID: nil, kind: .observation,
+        var record = MemoryRecord(workspaceID: room.workspaceID, agentID: message.sender.agentID, kind: .observation,
                                   title: String(firstLine.prefix(70)), body: String(message.body.prefix(Limits.memoryCharacters)),
                                   source: "\(author) in “\(room.title)”, \(date)", confidence: .medium, reviewState: .needsReview)
-        try await saveMemory(record)
-        return record
+        record.sourceRoomID = room.id
+        record.sourceMessageID = message.id
+        record.sourceTaskID = message.taskID
+        return try await saveMemory(record, change: "Proposed from a message")
+    }
+
+    // MARK: Resources
+
+    private var lastMetrics: (metrics: ServerMetrics, at: Date)?
+    private var lastSpeed: GenerationSpeed?
+
+    /// A measured snapshot for the resource monitor (see `ResourceSnapshot`). Call it only
+    /// while the monitor is visible; it reads process and system counters and, with a model
+    /// loaded, llama-server's `/metrics`.
+    public func resourceSnapshot() async -> ResourceSnapshot {
+        let now = Date.now
+        let total = SystemMemory.totalBytes
+        let available = SystemMemory.freePercent.map { total * Int64($0) / 100 } ?? 0
+        var agentPIDs: [pid_t] = []
+        for session in sessions.values {
+            if let root = await session.rootProcessID { agentPIDs += SystemMemory.tree(root) }
+        }
+        let agentBytes = Set(agentPIDs).compactMap(SystemMemory.footprint).reduce(0, +)
+        let modelID = await provider.loadedModelID
+        let modelBytes = modelID == nil ? nil : await provider.residentBytes()
+        if let metrics = await provider.metrics() {
+            if let previous = lastMetrics, let speed = ServerMetrics.speed(from: previous.metrics, to: metrics) {
+                lastSpeed = GenerationSpeed(tokensPerSecond: speed, measuredAt: now, isCurrent: true)
+            } else if var speed = lastSpeed {
+                speed.isCurrent = false
+                lastSpeed = speed
+            }
+            lastMetrics = (metrics, now)
+        } else {
+            lastMetrics = nil
+            if var speed = lastSpeed { speed.isCurrent = false; lastSpeed = speed }
+        }
+        let stats = await gateway.stats
+        return ResourceSnapshot(measuredAt: now, totalBytes: total, availableBytes: available, modelBytes: modelBytes, modelID: modelID,
+                                appBytes: SystemMemory.ownFootprint, agentBytes: agentBytes, agentProcesses: Set(agentPIDs).count,
+                                generation: lastSpeed, activeRequests: stats.active, waitingRequests: stats.waiting)
     }
 
     // MARK: Local models

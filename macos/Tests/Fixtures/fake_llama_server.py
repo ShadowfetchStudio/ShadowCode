@@ -9,6 +9,7 @@ args = sys.argv[1:]
 port = int(args[args.index("--port") + 1])
 alias = args[args.index("--alias") + 1] if "--alias" in args else "fake"
 key = os.environ.get("LLAMA_API_KEY", "")
+counters = {"tokens": 0, "seconds": 0.0}
 marker = args[args.index("--model") + 1] + ".marker" if "--model" in args else None
 if marker:
     with open(marker, "a") as f:
@@ -24,11 +25,23 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             return self.reply(200, {"status": "ok"})
+        if self.path == "/metrics":
+            if self.headers.get("Authorization") != "Bearer " + key:
+                return self.reply(401, {"error": {"message": "bad key"}})
+            body = ("# HELP llamacpp:tokens_predicted_total Number of generation tokens processed.\n"
+                    "llamacpp:tokens_predicted_total %d\n"
+                    "llamacpp:tokens_predicted_seconds_total %.3f\n"
+                    "llamacpp:requests_processing 0\nllamacpp:requests_deferred 0\n") % (counters["tokens"], counters["seconds"])
+            self.send_response(200); self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body.encode())
+            return
         self.reply(404, {"error": "nf"})
     def do_POST(self):
         if self.headers.get("Authorization") != "Bearer " + key:
             return self.reply(401, {"error": {"message": "bad key"}})
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        # Each completion counts as 20 generated tokens in 0.5 s (40 tok/s) for /metrics.
+        counters["tokens"] += 20; counters["seconds"] += 0.5
         text = body["messages"][-1]["content"]
         if "CRASH" in text:
             os._exit(3)

@@ -228,6 +228,28 @@ public actor LlamaServerProvider: InferenceProvider {
     /// file pages are not part of the footprint, so they are added from the file size.
     /// Measured on an M6: Qwen3 4B at 64K 4.92 GB footprint + 2.50 GB weights (estimate 7.68);
     /// Muse Glimmer 30B IQ3_M at 64K 0.95 GB footprint + 12.82 GB weights (estimate 12.95).
+    /// llama-server's resident memory (Metal buffers, KV cache and the mapped weights it has
+    /// touched), for the resource monitor.
+    public func residentBytes() -> Int64? {
+        guard let pid = process?.programPID else { return nil }
+        return SystemMemory.resident(pid)
+    }
+
+    public var loadedModelID: String? {
+        if case .ready(let id, _) = status { return id }
+        return nil
+    }
+
+    /// llama-server's `/metrics` counters, when a model is loaded.
+    public func metrics() async -> ServerMetrics? {
+        guard let endpoint, case .ready = status else { return nil }
+        var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("metrics"), timeoutInterval: 2)
+        request.setValue("Bearer \(endpoint.apiKey)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return ServerMetrics.parse(String(decoding: data.prefix(256_000), as: UTF8.self))
+    }
+
     public func footprintBytes() -> Int64? {
         guard let footprint = process?.footprintBytes else { return nil }
         return footprint + (current?.model.sizeBytes ?? 0)

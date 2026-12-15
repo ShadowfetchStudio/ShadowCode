@@ -85,7 +85,7 @@ public struct UnsupportedAdapter: AgentAdapter {
                              executable: found,
                              installSteps: found == nil ? ["Install OpenClaw (it needs Node.js 24), start its Gateway, then choose Check Again."] : [])
         case .dot:
-            return Detection(state: .unsupported("Not available yet. DotBot (Steve Derico's open-source agent, MIT) gets its own connection in a later release, running on this Mac's local model."))
+            return Detection(state: .unsupported("DotBot arrives with ShadowACP, ShadowCode's general agent connection, in a coming release. It will think with this Mac's local model."))
         case .hermes, .grok:
             return Detection(state: .notInstalled)
         }

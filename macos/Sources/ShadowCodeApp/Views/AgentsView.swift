@@ -180,6 +180,7 @@ struct AgentProfileSheet: View {
                 }
                 Section {
                     TextField("Instructions", text: $agent.instructions, prompt: Text("How this agent should work and sound"), axis: .vertical)
+                        .labelsHidden()
                         .lineLimit(3...10)
                         .accessibilityLabel("Instructions")
                 } header: { Text("Instructions") } footer: {
@@ -310,7 +311,7 @@ struct AgentGalleryCard: View {
     var status: (String, String) {
         switch detection?.state {
         case .ready: ("Found on this Mac", "checkmark.circle")
-        case .unsupported: (kind == .dot ? "Not available yet" : "Found, not connectable yet", "info.circle")
+        case .unsupported: (kind == .dot || kind == .muse ? "Arrives with ShadowACP" : "Found, not connectable yet", "info.circle")
         case .notInstalled: ("Not installed", "arrow.down.circle")
         case nil: ("Looking…", "magnifyingglass")
         }

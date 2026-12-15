@@ -14,7 +14,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         switch self {
         case .muse: "Muse Code"
         case .hermes: "Hermes"
-        case .dot: "Dot"
+        case .dot: "DotBot"
         case .grok: "Grok Build"
         case .openclaw: "OpenClaw"
         }
@@ -24,7 +24,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         switch self {
         case .muse: "Meta"
         case .hermes: "Nous Research"
-        case .dot: "Not identified yet"
+        case .dot: "Steve Derico (open source)"
         case .grok: "xAI"
         case .openclaw: "OpenClaw project"
         }
@@ -34,7 +34,7 @@ public enum AgentKind: String, Sendable, Codable, CaseIterable, Identifiable {
         switch self {
         case .muse: "Meta's Muse Code coding agent, run through its `muse` command-line tool."
         case .hermes: "An open-source agent that plans, uses tools and remembers what it learns. It can think with a model on this Mac."
-        case .dot: "DotBot."
+        case .dot: "Steve Derico's open-source agent harness (MIT) that can think with a model on this Mac."
         case .grok: "xAI's Grok Build coding agent (built on Cursor's agent SDK), run through its `grok` command-line tool."
         case .openclaw: "An open-source personal agent that runs its own gateway and can use local models."
         }
@@ -235,6 +235,11 @@ public enum Party: Sendable, Equatable, Hashable, Codable {
         }
     }
 
+    public var agentID: String? {
+        if case .agent(let id) = self { return id }
+        return nil
+    }
+
     public init?(encoded: String) {
         if encoded == "user" { self = .user }
         else if encoded == "system" { self = .system }
@@ -421,6 +426,21 @@ public struct TaskRecord: Sendable, Codable, Identifiable, Equatable {
     public var branchID: String = Branch.main
     /// For a regenerated reply: the first version of the reply this one revises.
     public var revisionOf: String?
+    /// The agent's own plan for this task, as it last reported it (ACP `plan`). Progress is
+    /// shown only from this: never estimated.
+    public var plan: [PlanStep] = []
+    /// When the user dismissed this failure from the Inbox (or retried it).
+    public var attentionClearedAt: Date?
+
+    /// Agent-reported progress: completed plan steps of all steps. Nil when the agent
+    /// reported no plan.
+    public var reportedProgress: (done: Int, total: Int)? {
+        guard !plan.isEmpty else { return nil }
+        return (plan.filter { $0.status == "completed" }.count, plan.count)
+    }
+
+    /// A failure the user hasn't seen to yet (Inbox "Needs attention").
+    public var needsAttention: Bool { state == .failed && attentionClearedAt == nil }
 
     public init(id: String = newID(), workspaceID: String, roomID: String, ownerAgentID: String, correlationID: String,
                 objective: String, constraints: String = "", expectedOutput: String = "A reply in the room.",
@@ -515,11 +535,12 @@ public enum MemoryScope: String, Sendable, Codable {
 }
 
 public enum ReviewState: String, Sendable, Codable, CaseIterable {
-    case needsReview = "needs_review", reviewed, expired
+    case needsReview = "needs_review", reviewed, rejected, expired
     public var label: String {
         switch self {
-        case .needsReview: "Needs review"
-        case .reviewed: "Reviewed"
+        case .needsReview: "Awaiting review"
+        case .reviewed: "Approved"
+        case .rejected: "Rejected"
         case .expired: "Expired"
         }
     }
@@ -545,6 +566,16 @@ public struct MemoryRecord: Sendable, Codable, Identifiable, Equatable {
     public var createdAt: Date
     public var updatedAt: Date
     public var expiresAt: Date?
+    /// Where it came from, when it came from a conversation.
+    public var sourceRoomID: String?
+    public var sourceMessageID: String?
+    public var sourceTaskID: String?
+    /// Increases with every saved change; earlier versions are kept (`MemoryVersion`).
+    public var version = 1
+    public var reviewedAt: Date?
+
+    /// Shared with agents: approved by the user and not expired.
+    public var isTrusted: Bool { reviewState == .reviewed && (expiresAt ?? .distantFuture) > .now }
 
     public init(id: String = newID(), workspaceID: String, scope: MemoryScope = .workspace, agentID: String? = nil,
                 kind: MemoryKind, title: String, body: String, source: String, confidence: Confidence = .medium,
@@ -573,6 +604,20 @@ public struct PlanStep: Sendable, Codable, Equatable, Identifiable {
     public var id: Int
     public var text: String
     public var status: String
+    public init(id: Int, text: String, status: String) { self.id = id; self.text = text; self.status = status }
+}
+
+/// An earlier saved state of a memory record.
+public struct MemoryVersion: Sendable, Codable, Equatable, Identifiable {
+    public var memoryID: String
+    public var version: Int
+    public var title: String
+    public var body: String
+    public var kind: MemoryKind
+    public var reviewState: ReviewState
+    public var savedAt: Date
+    public var change: String
+    public var id: Int { version }
 }
 
 // MARK: - Model benchmarks

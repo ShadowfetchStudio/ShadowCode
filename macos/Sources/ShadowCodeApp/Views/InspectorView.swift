@@ -199,6 +199,10 @@ struct DiffView: View {
     let diff: FileDiff
     var maxHeight: CGFloat = 220
     var lineLimit = 400
+    /// The visible width of the scroll view, so added/removed line backgrounds span the whole
+    /// card even when every line is shorter than it (a two-way scroll view sizes its content
+    /// to the widest line otherwise).
+    @State private var viewportWidth: CGFloat = 0
 
     var lines: [(String, String)] {
         let old = diff.oldText.map { $0.components(separatedBy: "\n") } ?? []
@@ -228,7 +232,7 @@ struct DiffView: View {
                 .help(diff.path)
                 .padding(.bottom, 4)
             ScrollView([.horizontal, .vertical]) {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                         HStack(spacing: 6) {
                             Text(line.0).frame(width: 10)
@@ -242,7 +246,9 @@ struct DiffView: View {
                         .accessibilityLabel((line.0 == "+" ? "Added: " : line.0 == "−" ? "Removed: " : "") + line.1)
                     }
                 }
+                .frame(minWidth: viewportWidth, alignment: .leading)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
             // Short diffs would otherwise be centred in the two-way scroll view.
             .defaultScrollAnchor(.topLeading)
             .frame(maxHeight: maxHeight)

@@ -257,6 +257,12 @@ public protocol AgentSession: Actor {
     /// Ends the session and stops the agent's process.
     func close() async
     var isAlive: Bool { get }
+    /// The process ShadowCode started for this session (its tree is measured for memory).
+    var rootProcessID: Int32? { get }
+}
+
+extension AgentSession {
+    public var rootProcessID: Int32? { nil }
 }
 
 /// One kind of connection (Hermes, OpenClaw, …). Adapters never touch the database or
