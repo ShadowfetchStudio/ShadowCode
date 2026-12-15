@@ -62,7 +62,6 @@ struct GatewayStatusPanel: View {
                         .help("Load the model now so the next request doesn't wait for it.")
                 }
             }
-            ModelQueueList(queue: model.modelQueue, compact: false)
             if case .failed(let reason) = model.modelStatus {
                 Text(reason).foregroundStyle(.red)
                 Text("Try again by sending a message. If it keeps failing, delete the model and download it again.").font(.callout).foregroundStyle(.secondary)

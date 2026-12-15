@@ -231,6 +231,29 @@ struct ConversationView: View {
     }
 }
 
+/// A reply whose task ended without finishing it (stopped, failed, or cut off by a quit or
+/// crash): its text is kept but marked, so it isn't mistaken for a whole answer.
+struct ReplyInterruption: Equatable {
+    let label: String
+    let detail: String
+
+    init?(message: Message, task: TaskRecord?) {
+        guard case .agent = message.sender, let task, task.state.isTerminal, task.state != .succeeded else { return nil }
+        // Cut off by a crash (never completed) or by quitting ShadowCode (recorded reason).
+        let reason = task.failureReason ?? ""
+        if !message.complete || reason.hasPrefix("Interrupted") || reason.hasPrefix("Stopped because ShadowCode quit") {
+            label = "Interrupted"
+            detail = "This reply was cut off when ShadowCode quit or stopped unexpectedly. What's shown is what arrived before that."
+        } else if task.state == .cancelled {
+            label = "Stopped"
+            detail = "You stopped this task, so the reply may be incomplete."
+        } else {
+            label = "Incomplete"
+            detail = "The task failed before the agent finished, so the reply may be incomplete."
+        }
+    }
+}
+
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: Message
@@ -240,16 +263,8 @@ struct MessageRow: View {
 
     var author: SenderLabel { SenderLabel(message.sender, directory: model.agentDirectory) }
 
-    /// A reply whose task ended without finishing it (stopped, failed, or cut off by a quit
-    /// or crash): its text is kept but marked, so it isn't mistaken for a whole answer.
-    var interruption: (label: String, detail: String)? {
-        guard case .agent = message.sender, let taskID = message.taskID,
-              let task = model.allTasks.first(where: { $0.id == taskID }), task.state.isTerminal, task.state != .succeeded else { return nil }
-        if !message.complete {
-            return ("Interrupted", "This reply was cut off when ShadowCode or the agent stopped. What's shown is what arrived before that.")
-        }
-        return task.state == .cancelled ? ("Stopped", "You stopped this task, so the reply may be incomplete.")
-                                        : ("Incomplete", "The task failed before the agent finished, so the reply may be incomplete.")
+    var interruption: ReplyInterruption? {
+        ReplyInterruption(message: message, task: message.taskID.flatMap { id in model.allTasks.first { $0.id == id } })
     }
 
     /// Still arriving (not cut off).
@@ -504,6 +519,7 @@ struct TaskStrip: View {
                         Button { model.stop(task) } label: { Label("Stop", systemImage: "stop.fill") }
                             .labelStyle(.iconOnly).controlSize(.small)
                             .help("Stop this task")
+                            .accessibilityLabel("Stop \(model.agent(task.ownerAgentID)?.name ?? "the agent")'s task")
                     }
                 }
             }

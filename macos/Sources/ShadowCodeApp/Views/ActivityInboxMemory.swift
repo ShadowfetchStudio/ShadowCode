@@ -231,6 +231,46 @@ struct InboxView: View {
     var roomTitle: String { roomID.flatMap { id in model.rooms.first { $0.id == id }?.title } ?? "All Rooms" }
 
     var body: some View {
+        // The filter bar sits in the content, not the toolbar: at the narrowest window the
+        // toolbar would fold it into its overflow menu.
+        VStack(spacing: 0) {
+            if model.inboxCount > 0 { filterBar }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Inbox")
+        .navigationSubtitle(model.inboxCount == 0 ? "" : "\(model.inboxCount) \(model.inboxCount == 1 ? "item" : "items")")
+        .onChange(of: model.inboxCount) { _, count in if count == 0 { filter = .all; roomID = nil } }
+    }
+
+    var filterBar: some View {
+        HStack(spacing: 10) {
+            Picker("Show", selection: $filter) {
+                ForEach(Filter.allCases) { item in Text(item.rawValue).tag(item) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .accessibilityLabel("Show")
+            Spacer(minLength: 0)
+            Menu {
+                Button("All Rooms") { roomID = nil }
+                Divider()
+                ForEach(rooms) { room in Button(room.title) { roomID = room.id } }
+            } label: {
+                Label(roomTitle, systemImage: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Show the Inbox for one room")
+            .accessibilityLabel("Room filter, \(roomTitle)")
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    @ViewBuilder var content: some View {
         Group {
             if model.inboxCount == 0 {
                 ContentUnavailableView("Nothing needs you", systemImage: "tray",
@@ -269,31 +309,6 @@ struct InboxView: View {
                 }
             }
         }
-        .navigationTitle("Inbox")
-        .navigationSubtitle(model.inboxCount == 0 ? "" : "\(model.inboxCount) \(model.inboxCount == 1 ? "item" : "items")")
-        .toolbar {
-            if model.inboxCount > 0 {
-                ToolbarItem {
-                    Picker("Show", selection: $filter) {
-                        ForEach(Filter.allCases) { item in Text(item.rawValue).tag(item) }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Show")
-                }
-                ToolbarItem {
-                    Menu {
-                        Button("All Rooms") { roomID = nil }
-                        Divider()
-                        ForEach(rooms) { room in Button(room.title) { roomID = room.id } }
-                    } label: {
-                        Label(roomTitle, systemImage: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    }
-                    .help("Show the Inbox for one room")
-                    .accessibilityLabel("Room filter, \(roomTitle)")
-                }
-            }
-        }
-        .onChange(of: model.inboxCount) { _, count in if count == 0 { filter = .all; roomID = nil } }
     }
 }
 

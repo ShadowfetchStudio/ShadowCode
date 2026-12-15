@@ -57,3 +57,31 @@ import ShadowCodeKit
         await model.shutdown()
     }
 }
+
+/// KNOWN_ISSUES 21: replies whose task ended early are labelled, finished ones are not.
+@Suite struct ReplyInterruptionTests {
+    func pair(state: TaskState, failure: String? = nil, complete: Bool = true) -> (Message, TaskRecord) {
+        var task = TaskRecord(workspaceID: "w", roomID: "r", ownerAgentID: "a", correlationID: "c", objective: "x", state: state)
+        task.failureReason = failure
+        let message = Message(workspaceID: "w", roomID: "r", sender: .agent("a"), recipient: .user, correlationID: "c",
+                              body: "Half a rep", taskID: task.id, complete: complete)
+        return (message, task)
+    }
+
+    @Test func labels() {
+        let (crash, crashTask) = pair(state: .failed, failure: "Interrupted: ShadowCode stopped unexpectedly while this was running.", complete: false)
+        #expect(ReplyInterruption(message: crash, task: crashTask)?.label == "Interrupted")
+        let (quit, quitTask) = pair(state: .failed, failure: "Stopped because ShadowCode quit. It isn't re-sent automatically.")
+        #expect(ReplyInterruption(message: quit, task: quitTask)?.label == "Interrupted")
+        let (stopped, stoppedTask) = pair(state: .cancelled, failure: nil)
+        #expect(ReplyInterruption(message: stopped, task: stoppedTask)?.label == "Stopped")
+        let (failed, failedTask) = pair(state: .failed, failure: "Stopped at the limit of 12 turns.")
+        #expect(ReplyInterruption(message: failed, task: failedTask)?.label == "Incomplete")
+        let (done, doneTask) = pair(state: .succeeded)
+        #expect(ReplyInterruption(message: done, task: doneTask) == nil)
+        let (streaming, runningTask) = pair(state: .running, complete: false)
+        #expect(ReplyInterruption(message: streaming, task: runningTask) == nil, "still arriving, not interrupted")
+        var user = done; user.sender = .user
+        #expect(ReplyInterruption(message: user, task: failedTask) == nil)
+    }
+}
