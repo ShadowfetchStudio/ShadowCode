@@ -178,6 +178,19 @@ import Testing
         await setup.coordinator.shutdown()
     }
 
+    /// Stop pressed while the agent's session is still opening (before the prompt is sent)
+    /// used to be lost until the 10-second abandon timer. It must land at once.
+    @Test func stopRightAfterSendingIsNotLost() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .running })
+        let started = ContinuousClock.now
+        try await setup.coordinator.stop(taskID: task.id)
+        #expect(try await eventually(.seconds(4)) { try await state(setup, task.id) == .cancelled })
+        #expect(ContinuousClock.now - started < .seconds(4))
+        await setup.coordinator.shutdown()
+    }
+
     @Test func importedModelIsLinkedNotCopiedAndDeletingKeepsTheFile() async throws {
         let setup = try await make()
         let source = temporaryDirectory().appendingPathComponent("owner-model.gguf")

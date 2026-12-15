@@ -77,10 +77,12 @@ public actor ACPSession: AgentSession {
         try process.write(data)
     }
 
-    private func request(_ method: String, _ params: JSONValue, timeout: Duration? = nil) async throws -> JSONValue {
+    private func request(_ method: String, _ params: JSONValue, timeout: Duration? = nil,
+                         afterSend: (() -> Void)? = nil) async throws -> JSONValue {
         nextID += 1
         let id = nextID
         try send(["jsonrpc": "2.0", "id": .number(Double(id)), "method": .string(method), "params": params])
+        afterSend?()
         let timer = timeout.map { limit in
             Task { [weak self] in
                 try? await Task.sleep(for: limit)
@@ -196,6 +198,9 @@ public actor ACPSession: AgentSession {
 
     // MARK: AgentSession
 
+    private var promptSent = false
+    private var cancelWhenSent = false
+
     public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncStream<AgentEvent>.makeThrowingStream()
         guard turn == nil, let sessionID else {
@@ -203,10 +208,18 @@ public actor ACPSession: AgentSession {
             return stream
         }
         turn = continuation
+        promptSent = false
+        cancelWhenSent = false
         Task {
             do {
                 let result = try await request("session/prompt", ["sessionId": .string(sessionID),
-                                                                  "prompt": [["type": "text", "text": .string(text)]]])
+                                                                  "prompt": [["type": "text", "text": .string(text)]]],
+                                               afterSend: { [self] in
+                    promptSent = true
+                    // A cancel that came before the prompt was written would have reached the
+                    // agent first and been ignored; send it now, right after the prompt.
+                    if cancelWhenSent { sendCancel(sessionID) }
+                })
                 continuation.yield(.finished(stopReason: result["stopReason"].string ?? "end_turn",
                                              inputTokens: result["usage"]["inputTokens"].int ?? 0,
                                              outputTokens: result["usage"]["outputTokens"].int ?? 0))
@@ -239,6 +252,11 @@ public actor ACPSession: AgentSession {
             try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": ["outcome": "cancelled"]]])
         }
         permissionRequests.removeAll()
+        if turn != nil && !promptSent { cancelWhenSent = true; return }
+        sendCancel(sessionID)
+    }
+
+    private func sendCancel(_ sessionID: String) {
         try? send(["jsonrpc": "2.0", "method": "session/cancel", "params": ["sessionId": .string(sessionID)]])
     }
 

@@ -109,6 +109,8 @@ public struct Room: Sendable, Codable, Identifiable, Equatable {
     public var lastActivityAt: Date
     /// Bumped on every saved change, so an edit made from stale data is refused.
     public var revision: Int
+    /// The branch the room shows and continues.
+    public var activeBranchID: String = Branch.main
 
     public init(id: String = newID(), workspaceID: String, title: String, agentIDs: [String] = [], paused: Bool = false,
                 createdAt: Date = .now, objective: String = "", instructions: String = "", budget: Budget? = nil,
@@ -227,14 +229,80 @@ public struct Message: Sendable, Codable, Identifiable, Equatable {
     public var taskID: String?
     /// False while an agent is still streaming this reply.
     public var complete: Bool
+    /// The conversation branch the message belongs to (`Branch.main` unless the user edited
+    /// or regenerated something).
+    public var branchID: String
+    /// For an edited prompt or regenerated reply: the first version's ID. Stored messages are
+    /// never changed; a revision is a new message on a new branch.
+    public var revisionOf: String?
+    /// Pinned by the user (a marker, not a change to the message).
+    public var pinnedAt: Date?
+    /// Agents addressed by structured @mention (IDs, not names).
+    public var mentions: [String]
 
     public init(id: String = newID(), workspaceID: String, roomID: String, sender: Party, recipient: Party, correlationID: String,
                 createdAt: Date = .now, contentType: ContentType = .markdown, body: String, artifactLinks: [String] = [],
-                taskID: String? = nil, complete: Bool = true) {
+                taskID: String? = nil, complete: Bool = true, branchID: String = Branch.main, revisionOf: String? = nil,
+                pinnedAt: Date? = nil, mentions: [String] = []) {
         self.id = id; self.workspaceID = workspaceID; self.roomID = roomID; self.sender = sender; self.recipient = recipient
         self.correlationID = correlationID; self.createdAt = createdAt; self.contentType = contentType; self.body = body
-        self.artifactLinks = artifactLinks; self.taskID = taskID; self.complete = complete
+        self.artifactLinks = artifactLinks; self.taskID = taskID; self.complete = complete; self.branchID = branchID
+        self.revisionOf = revisionOf; self.pinnedAt = pinnedAt; self.mentions = mentions
     }
+
+    /// The ID shared by every version of this message.
+    public var revisionRoot: String { revisionOf ?? id }
+}
+
+/// A line of conversation that splits off when the user edits a prompt or regenerates a
+/// reply. It shows its parent's messages up to `forkAfterMessageID`, then its own.
+public struct Branch: Sendable, Codable, Identifiable, Equatable {
+    public static let main = "main"
+    public var id: String
+    public var roomID: String
+    public var parentID: String
+    /// The last parent message included; nil when the branch starts from the beginning.
+    public var forkAfterMessageID: String?
+    public var createdAt: Date
+    public var reason: String
+    public init(id: String = newID(), roomID: String, parentID: String, forkAfterMessageID: String?, createdAt: Date = .now, reason: String) {
+        self.id = id; self.roomID = roomID; self.parentID = parentID; self.forkAfterMessageID = forkAfterMessageID
+        self.createdAt = createdAt; self.reason = reason
+    }
+
+    /// The messages a branch shows, in order. `all` is the room's messages in stored order.
+    public static func transcript(_ branchID: String, branches: [String: Branch], all: [Message]) -> [Message] {
+        var chain: [(id: String, cutoff: Int?)] = []
+        var current = branchID
+        var cutoff: Int? = nil  // index in `all` of the last message the child includes
+        var seen = Set<String>()
+        let index = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+        while seen.insert(current).inserted {
+            chain.append((current, cutoff))
+            guard current != main, let branch = branches[current] else { break }
+            let fork = branch.forkAfterMessageID.flatMap { index[$0] } ?? -1
+            cutoff = min(cutoff ?? Int.max, fork)
+            current = branch.parentID
+        }
+        let limits = Dictionary(chain.map { ($0.id, $0.cutoff) }, uniquingKeysWith: { a, _ in a })
+        return all.enumerated().filter { position, message in
+            guard let entry = limits[message.branchID] else { return false }
+            return entry.map { position <= $0 } ?? true
+        }.map(\.element)
+    }
+}
+
+/// A tool an agent used during a task, as the agent reported it (ACP tool_call updates).
+public struct ToolCallRecord: Sendable, Codable, Identifiable, Equatable {
+    public var id: Int64
+    public var taskID: String
+    public var roomID: String
+    public var callID: String
+    public var title: String
+    public var kind: String
+    public var status: String
+    public var startedAt: Date
+    public var updatedAt: Date
 }
 
 // MARK: - Tasks
@@ -312,6 +380,10 @@ public struct TaskRecord: Sendable, Codable, Identifiable, Equatable {
     public var tokensUsed: Int
     public var resultSummary: String?
     public var failureReason: String?
+    /// The conversation branch the reply goes to.
+    public var branchID: String = Branch.main
+    /// For a regenerated reply: the first version of the reply this one revises.
+    public var revisionOf: String?
 
     public init(id: String = newID(), workspaceID: String, roomID: String, ownerAgentID: String, correlationID: String,
                 objective: String, constraints: String = "", expectedOutput: String = "A reply in the room.",

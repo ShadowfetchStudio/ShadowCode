@@ -86,6 +86,26 @@ public actor Store {
             room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE, body TEXT NOT NULL,
             mentions TEXT NOT NULL DEFAULT '[]', updated_at REAL NOT NULL);
         """,
+        // 4: conversation revisions and branches, pinned messages, structured mentions,
+        //    tool calls as agents report them
+        """
+        ALTER TABLE messages ADD COLUMN branch_id TEXT NOT NULL DEFAULT 'main';
+        ALTER TABLE messages ADD COLUMN revision_of TEXT;
+        ALTER TABLE messages ADD COLUMN pinned_at REAL;
+        ALTER TABLE messages ADD COLUMN mentions TEXT NOT NULL DEFAULT '[]';
+        CREATE INDEX messages_revision ON messages(revision_of);
+        ALTER TABLE tasks ADD COLUMN branch_id TEXT NOT NULL DEFAULT 'main';
+        ALTER TABLE tasks ADD COLUMN revision_of TEXT;
+        ALTER TABLE rooms ADD COLUMN active_branch_id TEXT NOT NULL DEFAULT 'main';
+        CREATE TABLE branches (
+            id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE, parent_id TEXT NOT NULL,
+            fork_after_message_id TEXT, created_at REAL NOT NULL, reason TEXT NOT NULL);
+        CREATE TABLE tool_calls (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            room_id TEXT NOT NULL, call_id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, status TEXT NOT NULL,
+            started_at REAL NOT NULL, updated_at REAL NOT NULL, UNIQUE(task_id, call_id));
+        CREATE INDEX tool_calls_room ON tool_calls(room_id);
+        """,
     ]
 
     public init(url: URL) throws {
@@ -208,12 +228,14 @@ public actor Store {
         let agents = try db.query("SELECT agent_id FROM room_agents WHERE room_id = ? ORDER BY position", [id])
             .compactMap { $0.string("agent_id") }
         let created = row.date("created_at") ?? .now
-        return Room(id: id, workspaceID: row.string("workspace_id") ?? "", title: row.string("title") ?? "",
+        let budget = row.string("budget").flatMap { try? JSONDecoder().decode(Budget.self, from: Data($0.utf8)) }
+        var room = Room(id: id, workspaceID: row.string("workspace_id") ?? "", title: row.string("title") ?? "",
                     agentIDs: agents, paused: row.bool("paused"), createdAt: created,
                     objective: row.string("objective") ?? "", instructions: row.string("instructions") ?? "",
-                    budget: row.string("budget").flatMap { try? JSONDecoder().decode(Budget.self, from: Data($0.utf8)) },
-                    pinOrder: row.int("pin_order"), archivedAt: row.date("archived_at"),
+                    budget: budget, pinOrder: row.int("pin_order"), archivedAt: row.date("archived_at"),
                     lastActivityAt: row.date("last_activity_at") ?? created, revision: row.int("revision") ?? 0)
+        room.activeBranchID = row.string("active_branch_id") ?? Branch.main
+        return room
     }
 
     /// Rooms that exist (archived ones included; rooms waiting to be purged after Delete are not).
@@ -249,12 +271,12 @@ public actor Store {
         let budget: String? = room.budget.map { Self.json($0) }
         try db.run("""
             INSERT INTO rooms(id, workspace_id, title, paused, created_at, objective, instructions, budget, pin_order, archived_at,
-              last_activity_at, revision) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)
+              last_activity_at, revision, active_branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?)
             ON CONFLICT(id) DO UPDATE SET title = excluded.title, paused = excluded.paused, objective = excluded.objective,
               instructions = excluded.instructions, budget = excluded.budget, pin_order = excluded.pin_order,
               archived_at = excluded.archived_at, revision = rooms.revision + 1
             """, [room.id, room.workspaceID, room.title, room.paused, room.createdAt, room.objective, room.instructions, budget,
-                  room.pinOrder, room.archivedAt, room.lastActivityAt])
+                  room.pinOrder, room.archivedAt, room.lastActivityAt, room.activeBranchID])
         try db.run("DELETE FROM room_agents WHERE room_id = ?", [room.id])
         for (position, agent) in room.agentIDs.enumerated() {
             try db.run("INSERT INTO room_agents(room_id, agent_id, position) VALUES(?,?,?)", [room.id, agent, position])
@@ -385,7 +407,9 @@ public actor Store {
                 correlationID: row.string("correlation_id") ?? "", createdAt: row.date("created_at") ?? .now,
                 contentType: ContentType(rawValue: row.string("content_type") ?? "") ?? .markdown,
                 body: row.string("body") ?? "", artifactLinks: decode([String].self, row.string("artifact_links"), default: []),
-                taskID: row.string("task_id"), complete: row.bool("complete"))
+                taskID: row.string("task_id"), complete: row.bool("complete"),
+                branchID: row.string("branch_id") ?? Branch.main, revisionOf: row.string("revision_of"),
+                pinnedAt: row.date("pinned_at"), mentions: decode([String].self, row.string("mentions"), default: []))
     }
 
     public func messages(roomID: String, limit: Int = 500) throws -> [Message] {
@@ -396,11 +420,95 @@ public actor Store {
     public func insert(_ message: Message) throws {
         try db.run("""
             INSERT INTO messages(id, workspace_id, room_id, sender, recipient, correlation_id, created_at, content_type,
-              body, artifact_links, task_id, complete) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+              body, artifact_links, task_id, complete, branch_id, revision_of, pinned_at, mentions) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, [message.id, message.workspaceID, message.roomID, message.sender.encoded, message.recipient.encoded,
                   message.correlationID, message.createdAt, message.contentType.rawValue, message.body,
-                  Self.json(message.artifactLinks), message.taskID, message.complete])
+                  Self.json(message.artifactLinks), message.taskID, message.complete, message.branchID, message.revisionOf,
+                  message.pinnedAt, Self.json(message.mentions)])
         try db.run("UPDATE rooms SET last_activity_at = MAX(COALESCE(last_activity_at, 0), ?) WHERE id = ?", [message.createdAt, message.roomID])
+    }
+
+    /// Every message in a room in stored order (all branches), up to `limit`.
+    public func allMessages(roomID: String, limit: Int = 50_000) throws -> [Message] {
+        try db.query("SELECT * FROM (SELECT *, rowid AS seq FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at, seq",
+                      [roomID, limit]).map(Self.message)
+    }
+
+    public func branches(roomID: String) throws -> [Branch] {
+        try db.query("SELECT * FROM branches WHERE room_id = ? ORDER BY created_at", [roomID]).map { row in
+            Branch(id: row.string("id") ?? "", roomID: roomID, parentID: row.string("parent_id") ?? Branch.main,
+                   forkAfterMessageID: row.string("fork_after_message_id"), createdAt: row.date("created_at") ?? .now,
+                   reason: row.string("reason") ?? "")
+        }
+    }
+
+    /// The messages of the room's active branch (or `branchID`), in order.
+    public func transcript(roomID: String, branchID: String? = nil) throws -> [Message] {
+        let branch = try branchID ?? room(roomID)?.activeBranchID ?? Branch.main
+        let all = try allMessages(roomID: roomID)
+        let branches = Dictionary(uniqueKeysWithValues: try self.branches(roomID: roomID).map { ($0.id, $0) })
+        return Branch.transcript(branch, branches: branches, all: all)
+    }
+
+    /// Creates a branch and makes it the room's active one, in one transaction.
+    public func createBranch(_ branch: Branch) throws {
+        try db.transaction {
+            try db.run("INSERT INTO branches(id, room_id, parent_id, fork_after_message_id, created_at, reason) VALUES(?,?,?,?,?,?)",
+                       [branch.id, branch.roomID, branch.parentID, branch.forkAfterMessageID, branch.createdAt, branch.reason])
+            try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ?", [branch.id, branch.roomID])
+        }
+    }
+
+    public func setActiveBranch(_ branchID: String, roomID: String) throws {
+        let known = try branches(roomID: roomID).contains { $0.id == branchID }
+        guard branchID == Branch.main || known else {
+            throw ShadowError.notFound("That version of the conversation no longer exists.")
+        }
+        try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ?", [branchID, roomID])
+    }
+
+    /// All versions of a message (the first and its revisions), oldest first.
+    public func revisions(of rootID: String) throws -> [Message] {
+        try db.query("SELECT *, rowid AS seq FROM messages WHERE id = ? OR revision_of = ? ORDER BY created_at, seq", [rootID, rootID]).map(Self.message)
+    }
+
+    public func message(_ id: String) throws -> Message? {
+        try db.query("SELECT * FROM messages WHERE id = ?", [id]).first.map(Self.message)
+    }
+
+    public func setMessagePinned(_ pinned: Bool, messageID: String) throws {
+        try db.run("UPDATE messages SET pinned_at = ? WHERE id = ?", [pinned ? Date.now : nil, messageID])
+    }
+
+    /// Finds messages whose text contains `query` (case-insensitive), newest first.
+    public func searchMessages(_ query: String, limit: Int = 30) throws -> [Message] {
+        let escaped = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+        return try db.query("""
+            SELECT m.* FROM messages m JOIN rooms r ON r.id = m.room_id
+            WHERE r.deleted_at IS NULL AND m.body LIKE ? ESCAPE '\\' ORDER BY m.created_at DESC LIMIT ?
+            """, ["%\(escaped)%", limit]).map(Self.message)
+    }
+
+    // MARK: Tool calls
+
+    public func recordToolCall(taskID: String, roomID: String, callID: String, title: String?, kind: String?, status: String) throws {
+        let now = Date.now
+        try db.run("""
+            INSERT INTO tool_calls(task_id, room_id, call_id, title, kind, status, started_at, updated_at) VALUES(?,?,?,?,?,?,?,?)
+            ON CONFLICT(task_id, call_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at,
+              title = CASE WHEN ? IS NULL THEN tool_calls.title ELSE excluded.title END,
+              kind = CASE WHEN ? IS NULL THEN tool_calls.kind ELSE excluded.kind END
+            """, [taskID, roomID, callID, title ?? "Tool", kind ?? "other", status, now, now, title, kind])
+    }
+
+    public func toolCalls(roomID: String) throws -> [ToolCallRecord] {
+        try db.query("SELECT * FROM tool_calls WHERE room_id = ? ORDER BY id", [roomID]).map { row in
+            ToolCallRecord(id: Int64(row.int("id") ?? 0), taskID: row.string("task_id") ?? "", roomID: roomID,
+                           callID: row.string("call_id") ?? "", title: row.string("title") ?? "", kind: row.string("kind") ?? "",
+                           status: row.string("status") ?? "", startedAt: row.date("started_at") ?? .now,
+                           updatedAt: row.date("updated_at") ?? .now)
+        }
     }
 
     public func updateMessage(id: String, body: String, complete: Bool) throws {
@@ -426,6 +534,8 @@ public actor Store {
         task.tokensUsed = row.int("tokens_used") ?? 0
         task.resultSummary = row.string("result_summary")
         task.failureReason = row.string("failure_reason")
+        task.branchID = row.string("branch_id") ?? Branch.main
+        task.revisionOf = row.string("revision_of")
         return task
     }
 
@@ -453,11 +563,11 @@ public actor Store {
             if let message { try insert(message) }
             try db.run("""
                 INSERT INTO tasks(id, workspace_id, room_id, owner_agent_id, correlation_id, objective, constraints,
-                  expected_output, dependencies, budget, completion_condition, state, created_at, updated_at)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  expected_output, dependencies, budget, completion_condition, state, created_at, updated_at, branch_id, revision_of)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """, [task.id, task.workspaceID, task.roomID, task.ownerAgentID, task.correlationID, task.objective,
                       task.constraints, task.expectedOutput, Self.json(task.dependencies), Self.json(task.budget),
-                      task.completionCondition, task.state.rawValue, task.createdAt, task.updatedAt])
+                      task.completionCondition, task.state.rawValue, task.createdAt, task.updatedAt, task.branchID, task.revisionOf])
             try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
                        [task.id, SQLValue.null, task.state.rawValue, task.createdAt, "Created"])
         }

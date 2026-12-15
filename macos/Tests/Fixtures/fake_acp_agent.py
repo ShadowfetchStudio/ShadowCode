@@ -47,8 +47,11 @@ def ask(sid, path, text):
             answer_ready.wait(0.1)
     return answers.get(rid, {"outcome": {"outcome": "cancelled"}})
 
-def run_prompt(rid, sid, text):
+def run_prompt(rid, sid, full_text):
     stop = "end_turn"
+    # Keywords are read from the user's new message only, not from replayed room history.
+    marker = "The user's new message:\n"
+    text = full_text.split(marker, 1)[1] if marker in full_text else full_text
     if "EDIT" in text or "OUTSIDE" in text:
         if "OUTSIDE" in text:
             path = "/tmp/outside-%d.txt" % os.getpid()
@@ -89,7 +92,7 @@ def run_prompt(rid, sid, text):
     else:
         update(sid, {"sessionUpdate": "plan", "entries": [{"content": "Read the message", "status": "completed"},
                                                          {"content": "Reply", "status": "in_progress"}]})
-        for part in ["Echo: ", text[-200:], "."]:
+        for part in ["Echo: ", full_text[-4000:], "."]:
             chunk(sid, part)
         update(sid, {"sessionUpdate": "usage_update", "used": 120, "size": 65536})
     send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": stop, "usage": {"inputTokens": 100, "outputTokens": 20, "totalTokens": 120}}})
