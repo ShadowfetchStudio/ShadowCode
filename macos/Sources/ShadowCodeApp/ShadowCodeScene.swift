@@ -129,10 +129,7 @@ public struct ShadowCodeCommands: Commands {
         CommandGroup(after: .windowArrangement) {
             Divider()
             Button("Quick Chat") { QuickChatController.shared.toggle(model: model) }
-            Button("Open ShadowCode Window") {
-                NSApp.activate()
-                NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
-            }
+            Button("ShadowCode Window") { model.showMainWindow() }
         }
         CommandGroup(replacing: .help) {
             Button("ShadowCode Help") {

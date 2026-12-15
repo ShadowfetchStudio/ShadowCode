@@ -10,6 +10,9 @@
 //   swift scripts/ax_driver.swift <pid> toggle <name>          press a checkbox/switch by name
 //   swift scripts/ax_driver.swift <pid> menu <menu> <item>     choose a menu bar item
 //   swift scripts/ax_driver.swift <pid> window-id              print the CGWindowID of the main window
+//   swift scripts/ax_driver.swift <pid> panel-id               print the CGWindowID of the largest non-standard window
+//                                                             (menu bar item window, floating panel)
+//   swift scripts/ax_driver.swift <pid> extras                 press the app's menu bar item (status item)
 //   swift scripts/ax_driver.swift <pid> resize <w> <h>         resize the main window
 //   swift scripts/ax_driver.swift <pid> key <key> [mods]       send a key (return, escape, tab, delete, a letter) with cmd/shift/option/ctrl
 //   swift scripts/ax_driver.swift <pid> type <text>            type text into the focused control
@@ -46,8 +49,15 @@ func walk(_ e: AXUIElement, depth: Int = 0, visit: (AXUIElement, Int) -> Bool) {
 func windows() -> [AXUIElement] { (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] }
 /// Roots to search: an open sheet or dialog first (it is modal, so the page behind it can't be
 /// what a script means), then the windows.
+/// The menu bar item's open popover (it isn't one of the app's windows).
+func menuBarPopovers() -> [AXUIElement] {
+    guard let bar = attr(app, "AXExtrasMenuBar"), CFGetTypeID(bar) == AXUIElementGetTypeID() else { return [] }
+    return children(bar as! AXUIElement).filter { role($0) == "AXPopover" }
+}
+/// Every window plus the menu bar popover (tree and audit).
+func everything() -> [AXUIElement] { menuBarPopovers() + windows() }
 func roots() -> [AXUIElement] {
-    var sheets: [AXUIElement] = []
+    var sheets: [AXUIElement] = menuBarPopovers()
     for window in windows() {
         for child in children(window) where role(child) == "AXSheet" { sheets.append(child) }
     }
@@ -70,7 +80,7 @@ let pressable: Set<String> = [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole
 
 switch args[2] {
 case "tree":
-    for window in windows() {
+    for window in everything() {
         walk(window) { e, d in
             let value = string(e, kAXValueAttribute)
             var frame = ""
@@ -88,7 +98,7 @@ case "audit":
     let interactive: Set<String> = [kAXButtonRole, kAXCheckBoxRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXRadioButtonRole,
                                     kAXTextFieldRole, kAXSliderRole, kAXTextAreaRole, "AXSearchField"]
     var total = 0, unnamed: [String] = []
-    for w in windows() {
+    for w in everything() {
         walk(w) { e, _ in
             let r = role(e)
             let subrole = string(e, kAXSubroleAttribute)
@@ -205,7 +215,8 @@ case "scrollbar":
     // it. Used where wheel events posted to a background app are not delivered.
     guard args.count >= 6, let from = Double(args[3]), let to = Double(args[4]), let steps = Int(args[5]) else { exit(2) }
     var bars: [(AXUIElement, CGFloat)] = []
-    for window in windows() {
+    // An open sheet first (its scroll area is what a script means), then the windows.
+    for window in roots() where bars.isEmpty {
         walk(window) { e, _ in
             if role(e) == kAXScrollBarRole, string(e, kAXOrientationAttribute) == kAXVerticalOrientationValue {
                 var size = CGSize.zero
@@ -235,7 +246,10 @@ case "pick":
             return true
         }
     }
-    guard let popup = ProcessInfo.processInfo.environment["AX_LAST"] != nil ? matches.last : matches.first else { print("no pop-up \(args[3])"); exit(1) }
+    // AX_FROM_END=n picks the n-th matching button from the end (1 = last).
+    let fromEnd = Int(ProcessInfo.processInfo.environment["AX_FROM_END"] ?? "") ?? (ProcessInfo.processInfo.environment["AX_LAST"] != nil ? 1 : 0)
+    let chosen = fromEnd > 0 ? (matches.count >= fromEnd ? matches[matches.count - fromEnd] : nil) : matches.first
+    guard let popup = chosen else { print("no pop-up \(args[3])"); exit(1) }
     AXUIElementPerformAction(popup, kAXPressAction as CFString)
     Thread.sleep(forTimeInterval: 0.4)
     var item: AXUIElement?
@@ -295,6 +309,22 @@ case "window-id":
     }
     guard let id = largest?[kCGWindowNumber as String] as? Int else { print("no window"); exit(1) }
     print(id)
+case "panel-id":
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let mine = list.filter { ($0[kCGWindowOwnerPID as String] as? pid_t) == pid && (($0[kCGWindowLayer as String] as? Int) ?? 0) > 0
+        && ((($0[kCGWindowBounds as String] as? [String: Double])?["Height"]) ?? 0) > 60 }
+    let largest = mine.max { a, b in
+        let ra = (a[kCGWindowBounds as String] as? [String: Double]) ?? [:], rb = (b[kCGWindowBounds as String] as? [String: Double]) ?? [:]
+        return (ra["Width"] ?? 0) * (ra["Height"] ?? 0) < (rb["Width"] ?? 0) * (rb["Height"] ?? 0)
+    }
+    guard let id = largest?[kCGWindowNumber as String] as? Int else { print("no window"); exit(1) }
+    print(id)
+case "extras":
+    guard let bar = attr(app, "AXExtrasMenuBar"), CFGetTypeID(bar) == AXUIElementGetTypeID() else { print("no menu bar item"); exit(1) }
+    let items = children(bar as! AXUIElement)
+    guard let item = items.first else { print("no menu bar item"); exit(1) }
+    let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
+    print(result == .success ? "pressed menu bar item “\(name(item))”" : "press failed \(result.rawValue)")
 case "resize":
     guard args.count >= 5, let w = Double(args[3]), let h = Double(args[4]),
           let window = windows().first(where: { string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole }) else { exit(2) }

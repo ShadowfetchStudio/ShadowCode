@@ -1217,6 +1217,9 @@ public actor Coordinator {
             } else if var speed = lastSpeed {
                 speed.isCurrent = false
                 lastSpeed = speed
+            } else if metrics.tokensPredicted > 0, metrics.predictedSeconds > 0 {
+                lastSpeed = GenerationSpeed(tokensPerSecond: metrics.tokensPredicted / metrics.predictedSeconds, measuredAt: now,
+                                            isCurrent: false, isAverageSinceLoad: true)
             }
             lastMetrics = (metrics, now)
         } else {

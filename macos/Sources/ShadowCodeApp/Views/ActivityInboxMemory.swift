@@ -126,7 +126,7 @@ struct ActivityTaskRow: View {
     @Environment(AppModel.self) private var model
     let task: TaskRecord
 
-    var agentName: String { model.agent(task.ownerAgentID)?.name ?? "Agent" }
+    var agentName: String { model.agent(task.ownerAgentID)?.name ?? "Removed agent" }
     var roomName: String { model.rooms.first { $0.id == task.roomID }?.title ?? "Deleted room" }
 
     var body: some View {
@@ -170,7 +170,7 @@ struct ActivityTaskRow: View {
         case .paused: Text("Paused. Not sent yet.")
         case .awaitingApproval: Text("Waiting for your approval")
         case .succeeded:
-            Text("Finished \((task.finishedAt ?? task.updatedAt).formatted(date: .omitted, time: .shortened)) · \(task.turnsUsed) turns, \(task.tokensUsed.formatted()) tokens")
+            Text("Finished \((task.finishedAt ?? task.updatedAt).formatted(date: .omitted, time: .shortened)) · \(task.turnsUsed) \(task.turnsUsed == 1 ? "turn" : "turns"), \(task.tokensUsed.formatted()) tokens")
         case .failed, .cancelled:
             Text(task.failureReason ?? (task.state == .cancelled ? "Stopped." : "Failed.")).lineLimit(2)
         }
@@ -373,12 +373,12 @@ struct MemoryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Text(record.title).font(.headline).lineLimit(1)
+                Text(inlineMarkdown(record.title)).font(.headline).lineLimit(1)
                 Spacer()
                 Text(record.kind.label).font(.caption).padding(.horizontal, 6).padding(.vertical, 2).background(.quaternary, in: Capsule())
                 ReviewBadge(state: record.reviewState)
             }
-            Text(record.body).lineLimit(3)
+            Text(inlineMarkdown(record.body)).lineLimit(3)
             HStack(spacing: 12) {
                 Label(record.source, systemImage: "quote.bubble").lineLimit(1)
                 Label(record.updatedAt.formatted(date: .abbreviated, time: .shortened), systemImage: "calendar")
@@ -398,6 +398,11 @@ struct MemoryRow: View {
         }
         .padding(.vertical, 4)
     }
+}
+
+/// Memory text often holds an agent's Markdown (`code`, *emphasis*): shown formatted.
+func inlineMarkdown(_ text: String) -> AttributedString {
+    (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
 }
 
 struct ReviewBadge: View {
@@ -428,8 +433,8 @@ struct MemoryDetailSheet: View {
             Form {
                 if let record {
                     Section {
-                        Text(record.title).font(.title3.weight(.semibold))
-                        Text(record.body).textSelection(.enabled)
+                        Text(inlineMarkdown(record.title)).font(.title3.weight(.semibold))
+                        MarkdownView(text: record.body).textSelection(.enabled)
                     }
                     Section("Review") {
                         LabeledContent("State") { ReviewBadge(state: record.reviewState) }
@@ -508,8 +513,9 @@ struct RecoveryBanner: View {
         HStack(spacing: 10) {
             Image(systemName: report.uncleanExit ? "exclamationmark.arrow.triangle.2.circlepath" : "arrow.clockwise.circle")
                 .foregroundStyle(.orange).accessibilityHidden(true)
-            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Spacer()
+            // Takes the width the buttons leave (a fixed-size text in an HStack with a Spacer
+            // was measured at a narrow width, grew very tall and pushed the window's content up).
+            Text(text).font(.callout).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
             if !report.interrupted.isEmpty { Button("Review in Inbox") { model.selection = .inbox; model.recoveryDismissed = true } }
             if !report.held.isEmpty {
                 Button("Resume Paused") {
@@ -521,7 +527,9 @@ struct RecoveryBanner: View {
         }
         .controlSize(.small)
         .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(.orange.opacity(0.12))
+        // Opaque: the transcript scrolls under it.
+        .background { Rectangle().fill(.bar).overlay(Color.orange.opacity(0.12)) }
+        .overlay(alignment: .bottom) { Divider() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Recovery")
     }
@@ -539,7 +547,7 @@ struct ActivityPopoverButton: View {
 
     var body: some View {
         Button { shown.toggle() } label: {
-            Label(open.isEmpty ? "Activity" : "Activity, \(open.count) open", systemImage: open.isEmpty ? "list.bullet.rectangle" : "list.bullet.rectangle.fill")
+            Label(open.isEmpty ? "Activity Across Rooms" : "Activity Across Rooms, \(open.count) open", systemImage: open.isEmpty ? "list.bullet.rectangle" : "list.bullet.rectangle.fill")
         }
         .help("What every agent is doing, in every room")
         .popover(isPresented: $shown, arrowEdge: .bottom) {

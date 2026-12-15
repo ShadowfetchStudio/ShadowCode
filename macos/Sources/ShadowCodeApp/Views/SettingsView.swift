@@ -70,6 +70,7 @@ struct GeneralSettings: View {
             .onChange(of: appearance) { AppearanceChoice(rawValue: appearance)?.apply() }
             Section("Menu bar and Quick Chat") {
                 Toggle("Show ShadowCode in the menu bar", isOn: Binding(get: { model.menuBarEnabled }, set: { model.menuBarEnabled = $0 }))
+                    .accessibilityLabel("Show ShadowCode in the menu bar")
                 Text(model.menuBarEnabled ? "Agents keep working after you close the window; quit from the menu bar item or ShadowCode › Quit."
                              : "Closing the window quits ShadowCode.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -79,6 +80,7 @@ struct GeneralSettings: View {
                 Toggle("Notify me when a task finishes or an agent is waiting", isOn: Binding(
                     get: { model.notifier.enabled },
                     set: { on in Task { await model.notifier.setEnabled(on) } }))
+                    .accessibilityLabel("Notify me when a task finishes or an agent is waiting")
                 Text(notificationNote).font(.caption).foregroundStyle(.secondary)
                 if model.notifier.enabled && model.notifier.authorization == .denied {
                     Button("Open Notification Settings") {

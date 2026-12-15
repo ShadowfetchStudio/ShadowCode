@@ -117,3 +117,20 @@ import ShadowCodeKit
         #expect(HotKeyCenter.shared.register(nil) {} == .off)
     }
 }
+
+/// App-model behaviour behind the 1.5b screens.
+@MainActor @Suite(.serialized) struct CompanionModelTests {
+    @Test func resourcesAreMeasuredOnlyWhileSomethingShowsThem() async throws {
+        let (model, _) = try await AppModelTests().makeModel()
+        #expect(!model.isMeasuringResources)
+        model.showResources("menu bar", visible: true)
+        model.showResources("models", visible: true)
+        #expect(await AppModelTests().eventually { model.resources != nil })
+        #expect((model.resources?.totalBytes ?? 0) > 0)
+        model.showResources("menu bar", visible: false)
+        #expect(model.isMeasuringResources) // Models still shows them
+        model.showResources("models", visible: false)
+        #expect(!model.isMeasuringResources)
+        await model.shutdown()
+    }
+}

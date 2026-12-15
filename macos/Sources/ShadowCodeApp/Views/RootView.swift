@@ -19,6 +19,8 @@ enum Layout {
 public struct RootView: View {
     @Environment(AppModel.self) private var model
     @State private var windowWidth = Layout.idealWindow.width
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     public init() {}
 
@@ -86,6 +88,10 @@ public struct RootView: View {
             }
         }
         .frame(minWidth: Layout.minWindow.width, minHeight: Layout.minWindow.height)
+        .onAppear {
+            model.openMainWindowAction = { openWindow(id: "main") }
+            model.openSettingsAction = { openSettings() }
+        }
     }
 }
 

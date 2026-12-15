@@ -6,7 +6,6 @@ import SwiftUI
 /// measured resources, without opening the main window.
 public struct CompanionView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
 
     public init() {}
 
@@ -25,6 +24,7 @@ public struct CompanionView: View {
             }
             if model.inboxCount > 0 {
                 Button {
+                    MenuBarController.shared.close()
                     model.open(.inbox)
                 } label: {
                     Label("\(model.inboxCount) waiting for you", systemImage: "tray.full")
@@ -36,7 +36,7 @@ public struct CompanionView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(working.isEmpty ? "No agent is working" : "Working").font(.subheadline.weight(.semibold))
                 ForEach(working.prefix(5)) { task in
-                    Button { model.open(.room(task.roomID)) } label: { CompactTaskRow(task: task) }
+                    Button { MenuBarController.shared.close(); model.open(.room(task.roomID)) } label: { CompactTaskRow(task: task) }
                         .buttonStyle(.plain)
                 }
                 if working.count > 5 { Text("and \(working.count - 5) more").font(.caption).foregroundStyle(.secondary) }
@@ -48,15 +48,12 @@ public struct CompanionView: View {
             ResourceMonitorView(compact: true)
             Divider()
             HStack {
-                Button("Quick Chat") { QuickChatController.shared.show(model: model) }
+                Button("Quick Chat") { MenuBarController.shared.close(); QuickChatController.shared.show(model: model) }
                     .help(QuickChatSettings.shortcut.map { "Quick Chat (\($0.displayString))" } ?? "Quick Chat")
-                Button("Open ShadowCode") {
-                    NSApp.activate()
-                    NSApp.windows.first { $0.identifier?.rawValue == "main" || $0.title == "ShadowCode" }?.makeKeyAndOrderFront(nil)
-                }
+                Button("Open ShadowCode") { MenuBarController.shared.close(); model.showMainWindow() }
                 Spacer()
                 Menu {
-                    Button("Settings…") { NSApp.activate(); openSettings() }
+                    Button("Settings…") { MenuBarController.shared.close(); NSApp.activate(); model.openSettingsAction?() }
                     Divider()
                     Button("Quit ShadowCode") { NSApp.terminate(nil) }
                 } label: { Image(systemName: "ellipsis.circle") }
@@ -67,7 +64,7 @@ public struct CompanionView: View {
             .controlSize(.small)
         }
         .padding(14)
-        .frame(width: 340)
+        .frame(width: 360)
         .onAppear { model.showResources("menu bar", visible: true) }
         .onDisappear { model.showResources("menu bar", visible: false) }
     }
@@ -83,7 +80,7 @@ struct CompactTaskRow: View {
             if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 18) }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(model.agent(task.ownerAgentID)?.name ?? "Agent").font(.caption.weight(.semibold))
+                    Text(model.agent(task.ownerAgentID)?.name ?? "Removed agent").font(.caption.weight(.semibold))
                     Text("·").foregroundStyle(.tertiary)
                     Text(model.rooms.first { $0.id == task.roomID }?.title ?? "Room").font(.caption).foregroundStyle(.secondary)
                 }
@@ -118,18 +115,19 @@ struct ResourceMonitorView: View {
                 MemoryBar(snapshot: snapshot)
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
                     legend("Loaded model", snapshot.modelBytes.map(bytes) ?? "None", color: .purple,
-                           detail: snapshot.modelID.flatMap { id in model.installedModels.first { $0.id == id }?.name })
+                           detail: compact ? nil : modelName(snapshot))
                     legend("ShadowCode and agents", bytes(snapshot.appBytes + snapshot.agentBytes), color: .blue,
-                           detail: snapshot.agentProcesses > 0 ? "\(snapshot.agentProcesses) agent \(snapshot.agentProcesses == 1 ? "process" : "processes")" : nil)
+                           detail: compact || snapshot.agentProcesses == 0 ? nil
+                               : "\(snapshot.agentProcesses) agent \(snapshot.agentProcesses == 1 ? "process" : "processes")")
                     legend("macOS and other apps", bytes(snapshot.otherBytes), color: .gray, detail: nil)
                     legend("Available", bytes(snapshot.availableBytes), color: .green.opacity(0.5), detail: nil)
                 }
                 .font(.caption)
                 HStack(spacing: 16) {
                     stat("Generation", value: snapshot.generation.map { String(format: "%.1f tokens/s", $0.tokensPerSecond) } ?? "—",
-                         note: snapshot.generation.map { $0.isCurrent ? "now" : "at \($0.measuredAt.formatted(date: .omitted, time: .shortened))" }
+                         note: snapshot.generation.map { $0.isCurrent ? "now" : $0.isAverageSinceLoad ? "since loaded" : "at \($0.measuredAt.formatted(date: .omitted, time: .shortened))" }
                             ?? (snapshot.modelBytes == nil ? "no model loaded" : "nothing generated yet"))
-                    stat("Models loaded", value: "\(snapshot.loadedModels)", note: "shared by all agents")
+                    stat("Models loaded", value: "\(snapshot.loadedModels)", note: compact ? (modelName(snapshot) ?? "for all agents") : "shared by all agents")
                     stat("Queue", value: "\(snapshot.activeRequests) active", note: "\(snapshot.waitingRequests) waiting")
                 }
                 if !compact {
@@ -146,6 +144,10 @@ struct ResourceMonitorView: View {
 
     func bytes(_ value: Int64) -> String { value.formatted(.byteCount(style: .memory)) }
 
+    func modelName(_ snapshot: ResourceSnapshot) -> String? {
+        snapshot.modelID.flatMap { id in model.installedModels.first { $0.id == id }?.name }
+    }
+
     @ViewBuilder
     func legend(_ title: String, _ value: String, color: Color, detail: String?) -> some View {
         GridRow {
@@ -153,18 +155,21 @@ struct ResourceMonitorView: View {
                 RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
                 Text(title)
             }
-            Text(value).monospacedDigit().gridColumnAlignment(.trailing)
-            Text(detail ?? "").foregroundStyle(.secondary).lineLimit(1)
+            // A grid row isn't an accessibility container: the first cell speaks for the row.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([title, value, detail].compactMap { $0 }.joined(separator: ", "))
+            Text(value).monospacedDigit().gridColumnAlignment(.trailing).accessibilityHidden(true)
+            Text(detail ?? "").foregroundStyle(.secondary).lineLimit(1).accessibilityHidden(true)
         }
-        .accessibilityElement(children: .combine)
     }
 
     func stat(_ title: String, value: String, note: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.caption2).foregroundStyle(.secondary)
             Text(value).font(.callout.weight(.medium)).monospacedDigit()
-            Text(note).font(.caption2).foregroundStyle(.secondary)
+            Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -221,21 +226,76 @@ public enum QuickChatSettings {
     }
 }
 
-/// The menu bar item: the code glyph (filled while an agent is working) and, when
-/// something needs you, how many.
-public struct MenuBarLabel: View {
-    @Environment(AppModel.self) private var model
-    public init() {}
+/// The menu bar item: an NSStatusItem with a popover, so it behaves like the system's own
+/// items (click or VoiceOver press opens it, a click elsewhere closes it). SwiftUI's
+/// `MenuBarExtra` was tried first: its window could not be opened through Accessibility on
+/// macOS 27 (VoiceOver users and UI automation), see FAILED_APPROACHES.
+@MainActor
+public final class MenuBarController: NSObject, NSPopoverDelegate {
+    public static let shared = MenuBarController()
+    private var item: NSStatusItem?
+    private var popover: NSPopover?
+    private weak var model: AppModel?
 
-    public var body: some View {
-        let busy = model.allTasks.contains { $0.state == .running }
-        let symbol = busy ? "curlybraces.square.fill" : "curlybraces.square"
-        if model.inboxCount > 0 {
-            Label("\(model.inboxCount)", systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .accessibilityLabel("ShadowCode, \(model.inboxCount) waiting for you")
-        } else {
-            Image(systemName: symbol).accessibilityLabel(busy ? "ShadowCode, agents working" : "ShadowCode")
+    public var isShown: Bool { popover?.isShown ?? false }
+
+    /// Adds or removes the item to match the setting.
+    public func update(model: AppModel) {
+        self.model = model
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        if model.menuBarEnabled, item == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            item.button?.target = self
+            item.button?.action = #selector(toggle)
+            item.button?.imagePosition = .imageLeading
+            self.item = item
+            refreshLabel()
+        } else if !model.menuBarEnabled, let item {
+            popover?.performClose(nil)
+            NSStatusBar.system.removeStatusItem(item)
+            self.item = nil
         }
+    }
+
+    /// The code glyph (filled while an agent is working) and, when something needs you,
+    /// how many. Re-run whenever the figures it reads change.
+    private func refreshLabel() {
+        guard let model, let button = item?.button else { return }
+        let (busy, waiting) = withObservationTracking {
+            (model.allTasks.contains { $0.state == .running }, model.inboxCount)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.refreshLabel() }
+        }
+        let image = NSImage(systemSymbolName: busy ? "curlybraces.square.fill" : "curlybraces.square", accessibilityDescription: nil)
+        image?.isTemplate = true
+        button.image = image
+        button.title = waiting > 0 ? " \(waiting)" : ""
+        var label = "ShadowCode"
+        if busy { label += ", agents working" }
+        if waiting > 0 { label += ", \(waiting) waiting for you" }
+        button.setAccessibilityLabel(label)
+        button.toolTip = label
+    }
+
+    @objc public func toggle() {
+        guard let model, let button = item?.button else { return }
+        if let popover, popover.isShown { popover.performClose(nil); return }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        // Follows Settings › Appearance (a status item popover otherwise takes the menu bar's).
+        popover.appearance = NSApp.appearance
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        popover.contentViewController = NSHostingController(rootView: CompanionView().environment(model))
+        popover.delegate = self
+        self.popover = popover
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    public func close() { popover?.performClose(nil) }
+
+    nonisolated public func popoverDidClose(_ notification: Notification) {
+        // Released so the view (and its 2-second resource polling) goes away with it.
+        Task { @MainActor in self.popover?.contentViewController = nil; self.popover = nil }
     }
 }

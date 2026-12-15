@@ -25,7 +25,19 @@ public final class QuickChatController {
             .environment(model))
         if !panel.isVisible { panel.center() }
         panel.makeKeyAndOrderFront(nil)
-        Task { await model.loadQuickChat() }
+        Task {
+            await model.loadQuickChat()
+            // Typing goes straight to the message field (SwiftUI otherwise gives the first
+            // key view, the room picker, the focus).
+            if let field = Self.messageField(in: panel.contentView) { panel.makeFirstResponder(field) }
+        }
+    }
+
+    static func messageField(in view: NSView?) -> NSTextView? {
+        guard let view else { return nil }
+        if let text = view as? NSTextView, text.isEditable { return text }
+        for child in view.subviews { if let found = messageField(in: child) { return found } }
+        return nil
     }
 
     public func close() {
@@ -73,10 +85,9 @@ struct QuickChatView: View {
                 }
                 .labelsHidden()
                 .fixedSize()
-                .accessibilityLabel("Room")
                 Spacer()
                 Button("Open in ShadowCode") {
-                    if let room = model.quickChatRoom { model.open(.room(room.id)) }
+                    if let room = model.quickChatRoom { model.open(.room(room.id)) } else { model.showMainWindow() }
                     close()
                 }
                 .controlSize(.small)
@@ -88,7 +99,7 @@ struct QuickChatView: View {
             if let room = model.quickChatRoom {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 12) { // six messages: no lazy height estimates
                             if model.quickChatMessages.isEmpty {
                                 Text("Nothing here yet. Your message goes to \(room.title).")
                                     .foregroundStyle(.secondary)
@@ -127,12 +138,15 @@ private struct QuickChatMessage: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            if case .agent(let id) = message.sender, let agent = model.agent(id) {
-                AgentAvatar(agent, size: 20)
-            } else {
-                Image(systemName: message.sender == .user ? "person.crop.circle.fill" : "info.circle")
-                    .font(.title3).foregroundStyle(.secondary).frame(width: 20)
+            Group {
+                if case .agent(let id) = message.sender, let agent = model.agent(id) {
+                    AgentAvatar(agent, size: 20)
+                } else {
+                    Image(systemName: message.sender == .user ? "person.crop.circle.fill" : "info.circle")
+                        .font(.title3).foregroundStyle(.secondary).frame(width: 20)
+                }
             }
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.caption.weight(.semibold))
                 let body = streamed ?? message.body

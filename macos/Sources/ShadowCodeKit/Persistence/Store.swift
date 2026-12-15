@@ -693,7 +693,7 @@ public actor Store {
                                [id, state.rawValue, "paused", now, "ShadowCode restarted before this was sent. Resume it when you're ready."])
                     report.held.append(id)
                 } else {
-                    let reason = "Interrupted when ShadowCode quit. It was not retried automatically, because the agent may already have acted."
+                    let reason = "Interrupted: ShadowCode stopped unexpectedly while this was running. It was not retried automatically, because the agent may already have acted."
                     try db.run("UPDATE tasks SET state = 'failed', updated_at = ?, finished_at = ?, failure_reason = ? WHERE id = ?",
                                [now, now, reason, id])
                     try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",

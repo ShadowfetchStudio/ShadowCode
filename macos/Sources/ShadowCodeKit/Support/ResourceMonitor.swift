@@ -47,6 +47,15 @@ public struct GenerationSpeed: Sendable, Equatable {
     public var measuredAt: Date
     /// True when tokens were generated during the latest interval.
     public var isCurrent: Bool
+    /// Not measured over an interval: the server's whole-life average (all tokens generated
+    /// since the model loaded over the time spent generating them), shown until a fresh
+    /// interval is measured.
+    public var isAverageSinceLoad = false
+
+    public init(tokensPerSecond: Double, measuredAt: Date, isCurrent: Bool, isAverageSinceLoad: Bool = false) {
+        self.tokensPerSecond = tokensPerSecond; self.measuredAt = measuredAt; self.isCurrent = isCurrent
+        self.isAverageSinceLoad = isAverageSinceLoad
+    }
 }
 
 /// llama-server's Prometheus counters (`--metrics`).

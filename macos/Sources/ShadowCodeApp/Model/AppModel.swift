@@ -121,8 +121,12 @@ public final class AppModel {
     /// The menu bar companion is shown. Kept here, not in `@AppStorage` on the App: an
     /// App-level `@AppStorage` re-evaluates every scene on any defaults write, and AppKit
     /// writes window and split-view frames to defaults during layout, which looped.
+    /// Not called in tests (no menu bar there); the app calls `MenuBarController.update`.
     public var menuBarEnabled = MenuBarSetting.enabled {
-        didSet { UserDefaults.standard.set(menuBarEnabled, forKey: MenuBarSetting.key) }
+        didSet {
+            UserDefaults.standard.set(menuBarEnabled, forKey: MenuBarSetting.key)
+            MenuBarController.shared.update(model: self)
+        }
     }
     /// The recovery notice was read and closed.
     public var recoveryDismissed = false
@@ -308,9 +312,23 @@ public final class AppModel {
         if !planned.isEmpty { notifier.post(planned, appIsActive: NSApp?.isActive ?? true) }
     }
 
+    /// Set by the main window's view: SwiftUI's own window and Settings actions, so the menu
+    /// bar item and Quick Chat can reopen a closed main window.
+    public var openMainWindowAction: (() -> Void)?
+    public var openSettingsAction: (() -> Void)?
+
+    public func showMainWindow() {
+        NSApp.activate()
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openMainWindowAction?()
+        }
+    }
+
     /// Opens what a notification points at.
     public func open(_ target: NotificationTarget) {
-        NSApp.activate()
+        showMainWindow()
         switch target {
         case .room(let id): selection = .room(id)
         case .inbox: selection = .inbox
@@ -321,6 +339,8 @@ public final class AppModel {
 
     /// Measures resources every 2 seconds while at least one viewer is showing them, and
     /// not at all otherwise (no idle cost).
+    public var isMeasuringResources: Bool { resourceTask != nil }
+
     public func showResources(_ viewer: String, visible: Bool) {
         if visible { resourceViewers.insert(viewer) } else { resourceViewers.remove(viewer) }
         if resourceViewers.isEmpty {
