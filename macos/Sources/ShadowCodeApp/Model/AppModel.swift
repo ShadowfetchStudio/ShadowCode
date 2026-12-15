@@ -82,6 +82,8 @@ public final class AppModel {
     public var installedModels: [InstalledModel] = []
     public var selectedModelID: String?
     public var modelStatus: ProviderStatus = .stopped
+    /// The shared model slot: who holds it, who waits (in serve order), memory pressure.
+    public var modelQueue = ModelQueueSnapshot()
     public var modelFootprint: Int64?
     public var downloads: [String: DownloadProgress] = [:]
     public var activity: [ActivityEvent] = []
@@ -295,6 +297,8 @@ public final class AppModel {
             activity = (try? await coordinator.activityLog()) ?? activity
         case .recovered(let report):
             recovery = report
+        case .modelQueue(let snapshot):
+            if modelQueue != snapshot { modelQueue = snapshot }
         }
     }
 

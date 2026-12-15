@@ -28,16 +28,20 @@ public struct ResourceSnapshot: Sendable, Equatable {
     public var generation: GenerationSpeed?
     public var activeRequests: Int
     public var waitingRequests: Int
+    /// The shared model slot: who holds it and who waits, in serve order.
+    public var queue: ModelQueueSnapshot
 
     public var usedBytes: Int64 { max(0, totalBytes - availableBytes) }
     public var otherBytes: Int64 { max(0, usedBytes - (modelBytes ?? 0) - appBytes - agentBytes) }
     public var loadedModels: Int { modelBytes == nil ? 0 : 1 }
 
     public init(measuredAt: Date, totalBytes: Int64, availableBytes: Int64, modelBytes: Int64?, modelID: String?, appBytes: Int64,
-                agentBytes: Int64, agentProcesses: Int, generation: GenerationSpeed?, activeRequests: Int, waitingRequests: Int) {
+                agentBytes: Int64, agentProcesses: Int, generation: GenerationSpeed?, activeRequests: Int, waitingRequests: Int,
+                queue: ModelQueueSnapshot = ModelQueueSnapshot()) {
         self.measuredAt = measuredAt; self.totalBytes = totalBytes; self.availableBytes = availableBytes; self.modelBytes = modelBytes
         self.modelID = modelID; self.appBytes = appBytes; self.agentBytes = agentBytes; self.agentProcesses = agentProcesses
         self.generation = generation; self.activeRequests = activeRequests; self.waitingRequests = waitingRequests
+        self.queue = queue
     }
 }
 

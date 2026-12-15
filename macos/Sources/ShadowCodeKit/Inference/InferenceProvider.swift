@@ -14,6 +14,11 @@ public protocol InferenceProvider: Actor {
     /// Called when a request finishes, to restart the idle-unload timer.
     func noteActivity()
     func statusUpdates() -> AsyncStream<ProviderStatus>
+    /// The model loaded now, if any.
+    var loadedModelID: String? { get }
+    /// How many tokens this chat request's prompt is for the loaded model (chat template and
+    /// tools included), or nil when it can't be counted.
+    func promptTokens(_ body: JSONValue) async -> Int?
 }
 
 public struct UpstreamEndpoint: Sendable, Equatable {
@@ -248,6 +253,27 @@ public actor LlamaServerProvider: InferenceProvider {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return ServerMetrics.parse(String(decoding: data.prefix(256_000), as: UTF8.self))
+    }
+
+    /// Counts with llama-server itself: `/apply-template` renders the request the way the
+    /// model sees it, `/tokenize` counts it. Only while a model is loaded; a few ms.
+    public func promptTokens(_ body: JSONValue) async -> Int? {
+        guard let endpoint, case .ready = status else { return nil }
+        func post(_ path: String, _ payload: JSONValue) async -> JSONValue? {
+            var request = URLRequest(url: endpoint.baseURL.appendingPathComponent(path), timeoutInterval: 15)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("Bearer \(endpoint.apiKey)", forHTTPHeaderField: "Authorization")
+            request.httpBody = try? payload.encoded()
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return try? JSONValue.decode(data, limit: 64 << 20)
+        }
+        var templated: [String: JSONValue] = [:]
+        for key in ["messages", "tools", "tool_choice", "chat_template_kwargs"] where !body[key].isNull { templated[key] = body[key] }
+        guard let prompt = await post("apply-template", .object(templated))?["prompt"].string,
+              let tokens = await post("tokenize", ["content": .string(prompt), "add_special": true])?["tokens"].array else { return nil }
+        return tokens.count
     }
 
     public func footprintBytes() -> Int64? {

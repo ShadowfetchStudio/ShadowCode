@@ -8,14 +8,24 @@ import Network
 ///   Keychain, compared in constant time) and can be cut off on its own.
 /// * Implements the subset agents need: `GET /v1/models`, `POST /v1/chat/completions`
 ///   (streaming and not). Anything else is 404.
-/// * Bounded: one request runs at a time (the model has one slot), a few wait, the rest
-///   get 429 with Retry-After. Bodies over 4 MB are refused; `max_tokens` is capped.
-/// * Cancellation: if the agent disconnects, the model stops generating for it.
+/// * One model slot, shared fairly: one request runs at a time, the others wait in a line per
+///   agent and the slot goes to the agents in turn (`FairQueue`). Past the per-agent and
+///   total bounds a request gets 429 with Retry-After. Bodies over 4 MB are refused;
+///   `max_tokens` is capped.
+/// * Context budget: a prompt larger than the agent's budget (never more than the model's
+///   context) is refused with `context_length_exceeded` and a notice the room shows.
+/// * Memory pressure: while macOS reports memory pressure, no model is loaded (a loaded
+///   model keeps serving); the agent gets 503 and the room a notice saying why.
+/// * Cancellation: if the agent disconnects, the model stops generating for it and the slot
+///   is freed; a waiting request that is cancelled leaves the line.
 /// * No cloud fallback: when the local model can't run, the agent gets an error.
 public actor InferenceGateway {
     public struct Configuration: Sendable {
         public var port: UInt16 = 0
-        public var maxWaiting = 4
+        /// Requests that may wait in total (all agents).
+        public var maxWaiting = 12
+        /// Requests one agent may have waiting.
+        public var maxWaitingPerAgent = 3
         public var maxTokensCap = 8_192
         public init() {}
     }
@@ -27,6 +37,8 @@ public actor InferenceGateway {
         public var cancelled = 0
         public var active = 0
         public var waiting = 0
+        public var rejectedContext = 0
+        public var refusedLoads = 0
     }
 
     private let provider: any InferenceProvider
@@ -37,12 +49,21 @@ public actor InferenceGateway {
     private var listener: NWListener?
     private var tokens: [String: String] = [:]
     private var running: [UUID: Task<Void, Never>] = [:]
-    private var busy = false
-    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
+    private var queue: FairQueue
+    private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
+    /// The connection task serving each slot entry, so a cancel by agent can stop it.
+    private var slotTasks: [UUID: UUID] = [:]
+    private var loadingModelID: String?
+    public private(set) var pressure: MemoryPressureLevel = .normal
+    private var contextBudgets: [String: Int] = [:]
+    private var queueWatchers: [UUID: AsyncStream<ModelQueueSnapshot>.Continuation] = [:]
+    private var noticeWatchers: [UUID: AsyncStream<GatewayNotice>.Continuation] = [:]
+    /// Answers tool-approval requests from agent plugins (see `ToolApprovalRequest`).
+    private var toolApprovalHandler: (@Sendable (String, JSONValue) async -> ToolApprovalDecision)?
     public private(set) var stats = Stats()
     public private(set) var baseURL: URL?
     private let log = Log("gateway")
-    private let queue = DispatchQueue(label: "com.shadowfetch.shadowcode.gateway")
+    private let dispatchQueue = DispatchQueue(label: "com.shadowfetch.shadowcode.gateway")
 
     public init(provider: any InferenceProvider, store: Store, secrets: SecretStore, modelsDirectory: URL,
                 configuration: Configuration = Configuration()) {
@@ -51,6 +72,7 @@ public actor InferenceGateway {
         self.secrets = secrets
         self.modelsDirectory = modelsDirectory
         self.configuration = configuration
+        queue = FairQueue(perAgentLimit: configuration.maxWaitingPerAgent, totalLimit: configuration.maxWaiting)
     }
 
     // MARK: Lifecycle
@@ -85,7 +107,7 @@ public actor InferenceGateway {
                 guard let self else { connection.cancel(); return }
                 Task { await self.accept(connection) }
             }
-            listener.start(queue: queue)
+            listener.start(queue: dispatchQueue)
         }
         self.listener = listener
         let url = URL(string: "http://127.0.0.1:\(port)/v1")!
@@ -105,9 +127,88 @@ public actor InferenceGateway {
     /// Stops every request in flight (the user pressed Stop for everything).
     public func cancelAll() {
         for task in running.values { task.cancel() }
-        for waiter in waiters { waiter.continuation.resume(throwing: CancellationError()) }
+        for (id, waiter) in waiters {
+            queue.remove(id)
+            waiter.resume(throwing: CancellationError())
+        }
         waiters.removeAll()
-        stats.waiting = 0
+        publishQueue()
+    }
+
+    /// Stops one agent's requests: the one holding the slot (if it's this agent's) and those
+    /// waiting. Used when the user stops the agent's work and the agent doesn't drop its
+    /// request by itself.
+    public func cancel(agentID: String) {
+        if let active = queue.active, active.agentID == agentID, let connection = slotTasks[active.id] {
+            running[connection]?.cancel()
+            stats.cancelled += 1
+        }
+        for id in queue.waitingIDs(of: agentID) {
+            queue.remove(id)
+            waiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
+            stats.cancelled += 1
+        }
+        publishQueue()
+    }
+
+    // MARK: Queue, budgets, pressure (read by the UI and the coordinator)
+
+    public func queueSnapshot() -> ModelQueueSnapshot {
+        ModelQueueSnapshot(active: queue.active, waiting: queue.waitingInOrder, pressure: pressure, loadingModelID: loadingModelID)
+    }
+
+    /// The model slot's state now and after every change.
+    public func queueUpdates() -> AsyncStream<ModelQueueSnapshot> {
+        let (stream, continuation) = AsyncStream.makeStream(of: ModelQueueSnapshot.self, bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        queueWatchers[id] = continuation
+        continuation.yield(queueSnapshot())
+        continuation.onTermination = { _ in Task { await self.removeQueueWatcher(id) } }
+        return stream
+    }
+
+    private func removeQueueWatcher(_ id: UUID) { queueWatchers[id] = nil }
+
+    /// Refusals the user should see in the room of the agent that sent the request.
+    public func notices() -> AsyncStream<GatewayNotice> {
+        let (stream, continuation) = AsyncStream.makeStream(of: GatewayNotice.self, bufferingPolicy: .bufferingNewest(32))
+        let id = UUID()
+        noticeWatchers[id] = continuation
+        continuation.onTermination = { _ in Task { await self.removeNoticeWatcher(id) } }
+        return stream
+    }
+
+    private func removeNoticeWatcher(_ id: UUID) { noticeWatchers[id] = nil }
+
+    private func notify(_ notice: GatewayNotice) {
+        for watcher in noticeWatchers.values { watcher.yield(notice) }
+    }
+
+    private func publishQueue() {
+        stats.active = queue.active == nil ? 0 : 1
+        stats.waiting = queue.waitingCount
+        guard !queueWatchers.isEmpty else { return }
+        let snapshot = queueSnapshot()
+        for watcher in queueWatchers.values { watcher.yield(snapshot) }
+    }
+
+    /// The agent's context budget in tokens (nil: the model's whole context).
+    public func setContextBudget(_ tokens: Int?, for agentID: String) {
+        contextBudgets[agentID] = tokens.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    public func contextBudget(for agentID: String) -> Int? { contextBudgets[agentID] }
+
+    /// macOS memory pressure, from `MemoryPressureWatcher`.
+    public func setPressure(_ level: MemoryPressureLevel) {
+        guard pressure != level else { return }
+        pressure = level
+        log.info("memory_pressure", level.rawValue)
+        publishQueue()
+    }
+
+    public func setToolApprovalHandler(_ handler: (@Sendable (String, JSONValue) async -> ToolApprovalDecision)?) {
+        toolApprovalHandler = handler
     }
 
     // MARK: Agent tokens
@@ -144,41 +245,81 @@ public actor InferenceGateway {
         return match
     }
 
-    // MARK: Admission (bounded queue)
+    // MARK: Admission (fair, bounded line for the one model slot)
 
-    private func admit() async throws {
-        if !busy { busy = true; stats.active = 1; return }
-        guard waiters.count < configuration.maxWaiting else { throw GatewayError.busy }
-        let id = UUID()
-        stats.waiting = waiters.count + 1
+    /// Waits for the slot. `connection` is the HTTP connection task serving the request.
+    private func admit(_ entry: ModelSlotEntry, connection: UUID? = nil) async throws {
+        let immediate: Bool
+        do { immediate = try queue.arrive(entry) } catch {
+            throw GatewayError.busy
+        }
+        if let connection { slotTasks[entry.id] = connection }
+        publishQueue()
+        if immediate { return }
+        let id = entry.id
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in waiters.append((id, continuation)) }
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                self.park(id, continuation)
+            }
         } onCancel: {
             Task { await self.dropWaiter(id) }
         }
     }
 
-    private func dropWaiter(_ id: UUID) {
-        if let index = waiters.firstIndex(where: { $0.id == id }) {
-            waiters.remove(at: index).continuation.resume(throwing: CancellationError())
-            stats.waiting = waiters.count
+    /// Stores the waiter, unless its request was cancelled before it got here.
+    private func park(_ id: UUID, _ continuation: CheckedContinuation<Void, Error>) {
+        if Task.isCancelled {
+            queue.remove(id)
+            slotTasks[id] = nil
+            continuation.resume(throwing: CancellationError())
+            publishQueue()
+        } else {
+            waiters[id] = continuation
         }
     }
 
-    private func release() {
-        if waiters.isEmpty { busy = false; stats.active = 0 } else {
-            waiters.removeFirst().continuation.resume()
+    private func dropWaiter(_ id: UUID) {
+        guard let waiter = waiters.removeValue(forKey: id) else { return }
+        queue.remove(id)
+        slotTasks[id] = nil
+        waiter.resume(throwing: CancellationError())
+        publishQueue()
+    }
+
+    private func release(_ entry: ModelSlotEntry) {
+        slotTasks[entry.id] = nil
+        guard queue.active?.id == entry.id else { return }
+        loadingModelID = nil
+        // Hand the slot on; skip entries whose waiter is already gone.
+        while let next = queue.release() {
+            if let waiter = waiters.removeValue(forKey: next.id) { waiter.resume(); break }
         }
-        stats.waiting = waiters.count
+        publishQueue()
+    }
+
+    /// Loads `model` for the slot holder, unless memory pressure forbids a new load.
+    private func ensureModel(_ model: InstalledModel, agentID: String) async throws -> UpstreamEndpoint {
+        if await provider.loadedModelID != model.id {
+            guard pressure.allowsLoading else {
+                stats.refusedLoads += 1
+                let notice = GatewayNotice(agentID: agentID, kind: .loadRefused(pressure: pressure, modelID: model.name))
+                notify(notice)
+                throw GatewayError.memoryPressure(notice.message)
+            }
+            loadingModelID = model.id
+            publishQueue()
+        }
+        defer { if loadingModelID != nil { loadingModelID = nil; publishQueue() } }
+        return try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
     }
 
     // MARK: Connections
 
     private func accept(_ connection: NWConnection) {
         let id = UUID()
-        let http = HTTPConnection(connection: connection, queue: queue)
+        let http = HTTPConnection(connection: connection, queue: dispatchQueue)
         running[id] = Task { [weak self] in
-            await self?.serve(http)
+            await self?.serve(http, connection: id)
             await http.finish()
             await self?.finished(id)
         }
@@ -191,7 +332,7 @@ public actor InferenceGateway {
         if let task = running[id] { task.cancel(); stats.cancelled += 1 }
     }
 
-    private func serve(_ http: HTTPConnection) async {
+    private func serve(_ http: HTTPConnection, connection: UUID) async {
         let request: HTTPRequest
         do { request = try await http.readRequest(bodyLimit: Limits.gatewayBodyBytes) } catch {
             await http.sendJSON(status: (error as? GatewayError)?.status ?? 400, Self.error(error))
@@ -207,7 +348,9 @@ public actor InferenceGateway {
         case ("GET", "/v1/models"):
             await http.sendJSON(status: 200, await modelList())
         case ("POST", "/v1/chat/completions"):
-            await chatCompletions(request, agentID: agentID, http: http)
+            await chatCompletions(request, agentID: agentID, http: http, connection: connection)
+        case ("POST", ToolApprovalRequest.path):
+            await toolApproval(request, agentID: agentID, http: http)
         default:
             await http.sendJSON(status: 404, Self.error(GatewayError.notFound(request.path)))
         }
@@ -225,9 +368,10 @@ public actor InferenceGateway {
 
     /// Loads a model now (waits its turn behind agent requests). Refused while busy.
     public func load(_ model: InstalledModel) async throws {
-        try await admit()
-        defer { release() }
-        _ = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+        let entry = ModelSlotEntry(agentID: ModelSlotEntry.user, modelID: model.id, purpose: .load)
+        try await admit(entry)
+        defer { release(entry) }
+        _ = try await ensureModel(model, agentID: ModelSlotEntry.user)
         await provider.noteActivity()
     }
 
@@ -251,13 +395,14 @@ public actor InferenceGateway {
     /// Runs the benchmark prompt once through the same queue agents use and measures it.
     /// Timings come from llama-server's own report when present, else from the wall clock.
     public func benchmark(_ model: InstalledModel, maxTokens: Int = 128) async throws -> BenchmarkSample {
-        try await admit()
-        defer { release() }
+        let entry = ModelSlotEntry(agentID: ModelSlotEntry.user, modelID: model.id, purpose: .benchmark)
+        try await admit(entry)
+        defer { release(entry) }
         let clock = ContinuousClock()
         var loadSeconds: Double?
         if case .ready(let loaded, _) = await provider.status, loaded == model.id {} else {
             let started = clock.now
-            _ = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+            _ = try await ensureModel(model, agentID: ModelSlotEntry.user)
             loadSeconds = (clock.now - started).seconds
         }
         let upstream = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
@@ -291,7 +436,7 @@ public actor InferenceGateway {
                                totalSeconds: total, timingSource: "wall clock")
     }
 
-    private func chatCompletions(_ request: HTTPRequest, agentID: String, http: HTTPConnection) async {
+    private func chatCompletions(_ request: HTTPRequest, agentID: String, http: HTTPConnection, connection: UUID) async {
         guard case .object(var body) = (try? JSONValue.decode(request.body, limit: Limits.gatewayBodyBytes)) ?? .null else {
             await http.sendJSON(status: 400, Self.error(GatewayError.badRequest("The request body must be a JSON object.")))
             return
@@ -300,10 +445,9 @@ public actor InferenceGateway {
             await http.sendJSON(status: 400, Self.error(GatewayError.badRequest("`messages` must be a non-empty array.")))
             return
         }
-        let models = (try? await store.installedModels()) ?? []
         let requested = body["model"]?.string ?? ""
-        let selected = (try? await store.setting("local_model_id")) ?? nil
-        guard let model = models.first(where: { $0.id == requested }) ?? (requested.isEmpty ? models.first(where: { $0.id == selected }) : nil) else {
+        // An unknown model is refused before it takes a place in line.
+        if !requested.isEmpty, !((try? await store.installedModels()) ?? []).contains(where: { $0.id == requested }) {
             await http.sendJSON(status: 404, Self.error(GatewayError.modelNotFound(requested)))
             return
         }
@@ -313,23 +457,55 @@ public actor InferenceGateway {
             if let value = body[key]?.int { body[key] = .number(Double(min(max(value, 1), cap))) }
         }
         if body["max_tokens"] == nil && body["max_completion_tokens"] == nil { body["max_tokens"] = .number(Double(cap)) }
+        let entry = ModelSlotEntry(agentID: agentID, modelID: requested.isEmpty ? nil : requested)
         do {
-            try await admit()
+            try await admit(entry, connection: connection)
         } catch {
-            if case GatewayError.busy = error { stats.rejectedBusy += 1 }
+            if case GatewayError.busy = error {
+                stats.rejectedBusy += 1
+                notify(GatewayNotice(agentID: agentID, kind: .busy))
+            }
             await http.sendJSON(status: (error as? GatewayError)?.status ?? 499, Self.error(error),
                                 extraHeaders: error is GatewayError ? ["Retry-After": "2"] : [:])
             return
         }
-        defer { release() }
+        defer { release(entry) }
+        // Resolved when served, not when queued: a model switched or removed while the request
+        // waited is handled here, by the slot holder, so two models are never loaded at once.
+        let models = (try? await store.installedModels()) ?? []
+        let selected = (try? await store.setting("local_model_id")) ?? nil
+        guard let model = models.first(where: { $0.id == requested }) ?? (requested.isEmpty ? models.first(where: { $0.id == selected }) : nil) else {
+            await http.sendJSON(status: 404, Self.error(GatewayError.modelNotFound(requested)))
+            return
+        }
         let upstream: UpstreamEndpoint
         do {
-            upstream = try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+            upstream = try await ensureModel(model, agentID: agentID)
+        } catch let error as GatewayError {
+            await http.sendJSON(status: error.status, Self.error(error), extraHeaders: ["Retry-After": "30"])
+            return
         } catch {
             await http.sendJSON(status: 503, Self.error(GatewayError.unavailable(error.localizedDescription)))
             return
         }
         body["model"] = .string(upstream.modelAlias)
+        // The context budget: count the prompt as the model will see it (chat template and tools
+        // included). If the runtime can't count, the model's own context limit still applies.
+        let budgetTokens = ContextBudget.effective(agentBudget: contextBudgets[agentID], modelContext: model.contextLength)
+        if let promptTokens = await provider.promptTokens(.object(body)) {
+            let budget = ContextBudget(budgetTokens: budgetTokens, promptTokens: promptTokens)
+            guard budget.fits else {
+                stats.rejectedContext += 1
+                let notice = GatewayNotice(agentID: agentID, kind: .contextTooLarge(promptTokens: promptTokens, budgetTokens: budgetTokens))
+                notify(notice)
+                log.info("gateway_context_refused", "agent \(agentID) prompt \(promptTokens) budget \(budgetTokens)")
+                await http.sendJSON(status: 400, Self.error(GatewayError.contextTooLarge(notice.message)))
+                return
+            }
+            for key in ["max_tokens", "max_completion_tokens"] {
+                if let value = body[key]?.int, value > budget.maxReplyTokens { body[key] = .number(Double(max(1, budget.maxReplyTokens))) }
+            }
+        }
         var forward = URLRequest(url: upstream.baseURL.appendingPathComponent("v1/chat/completions"))
         forward.httpMethod = "POST"
         forward.timeoutInterval = 600
@@ -369,6 +545,28 @@ public actor InferenceGateway {
         await provider.noteActivity()
     }
 
+    /// A plugin inside the agent (ShadowCode's OpenClaw guard) asks before a tool changes
+    /// something. Answered when the user decides, so the request stays open; if the plugin
+    /// gives up (the agent's turn was cancelled), the question is withdrawn.
+    private func toolApproval(_ request: HTTPRequest, agentID: String, http: HTTPConnection) async {
+        guard let body = try? JSONValue.decode(request.body, limit: Limits.gatewayBodyBytes), body.object != nil else {
+            await http.sendJSON(status: 400, Self.error(GatewayError.badRequest("The request body must be a JSON object.")))
+            return
+        }
+        guard let handler = toolApprovalHandler else {
+            await http.sendJSON(status: 200, ToolApprovalDecision.deny("ShadowCode isn't taking approvals right now.").json)
+            return
+        }
+        let work = Task { await handler(agentID, body) }
+        let watcher = Task {
+            await http.waitForPeerClose()
+            work.cancel()
+        }
+        let decision = await work.value
+        watcher.cancel()
+        await http.sendJSON(status: 200, decision.json)
+    }
+
     static func error(_ error: Error) -> JSONValue {
         let gateway = error as? GatewayError
         return ["error": ["message": .string(Redactor.redact(gateway?.message ?? error.localizedDescription)),
@@ -378,6 +576,7 @@ public actor InferenceGateway {
 
 enum GatewayError: Error {
     case unauthorized, busy, tooLarge, notFound(String), modelNotFound(String), badRequest(String), unavailable(String)
+    case contextTooLarge(String), memoryPressure(String)
 
     var status: Int {
         switch self {
@@ -385,15 +584,15 @@ enum GatewayError: Error {
         case .busy: 429
         case .tooLarge: 413
         case .notFound, .modelNotFound: 404
-        case .badRequest: 400
-        case .unavailable: 503
+        case .badRequest, .contextTooLarge: 400
+        case .unavailable, .memoryPressure: 503
         }
     }
     var type: String {
         switch self {
         case .unauthorized: "authentication_error"
         case .busy: "rate_limit_error"
-        case .unavailable: "server_error"
+        case .unavailable, .memoryPressure: "server_error"
         default: "invalid_request_error"
         }
     }
@@ -406,10 +605,13 @@ enum GatewayError: Error {
         case .modelNotFound: "model_not_found"
         case .badRequest: "invalid_request"
         case .unavailable: "local_model_unavailable"
+        case .contextTooLarge: "context_length_exceeded"
+        case .memoryPressure: "memory_pressure"
         }
     }
     var message: String {
         switch self {
+        case .contextTooLarge(let text), .memoryPressure(let text): text
         case .unauthorized: "This key isn't valid for the ShadowCode gateway."
         case .busy: "The local model is busy. Try again in a moment."
         case .tooLarge: "The request is too large."

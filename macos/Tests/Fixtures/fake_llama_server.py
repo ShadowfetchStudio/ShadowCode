@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test fixture: answers like llama-server (health, OpenAI chat completions) without a model.
-Content "SLOW" streams for ~10 s; "CRASH" exits with status 3. Writes lines to <model path>.marker
+Content "SLOW" streams for ~10 s; /apply-template and /tokenize count one token per word; "CRASH" exits with status 3. Writes lines to <model path>.marker
 (the server gets no inherited environment) when a streaming client disconnects early."""
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +40,11 @@ class H(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer " + key:
             return self.reply(401, {"error": {"message": "bad key"}})
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        # Token counting for the gateway's context budget: one token per word.
+        if self.path == "/apply-template":
+            return self.reply(200, {"prompt": " ".join(str(m.get("content", "")) for m in body.get("messages", []))})
+        if self.path == "/tokenize":
+            return self.reply(200, {"tokens": list(range(len(body.get("content", "").split())))})
         # Each completion counts as 20 generated tokens in 0.5 s (40 tok/s) for /metrics.
         counters["tokens"] += 20; counters["seconds"] += 0.5
         text = body["messages"][-1]["content"]

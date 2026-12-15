@@ -79,6 +79,20 @@ final class HTTPConnection: @unchecked Sendable {
         close()
     }
 
+    /// Returns when the client closes its side or the connection fails. For a request that
+    /// is answered much later (an approval), so a client that gave up is noticed while waiting.
+    func waitForPeerClose() async {
+        let connection = connection
+        while !Task.isCancelled {
+            let done = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 4_096) { data, _, complete, error in
+                    continuation.resume(returning: complete || error != nil || (data?.isEmpty ?? true))
+                }
+            }
+            if done { return }
+        }
+    }
+
     private func receive(max: Int) async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
             connection.receive(minimumIncompleteLength: 1, maximumLength: max) { data, _, complete, error in

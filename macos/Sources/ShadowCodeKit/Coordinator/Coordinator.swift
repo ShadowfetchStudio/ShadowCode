@@ -18,6 +18,8 @@ public enum CoordinatorEvent: Sendable, Equatable {
     case download(DownloadProgress)
     case activity
     case recovered(Store.RecoveryReport)
+    /// The shared model slot changed: who holds it, who waits, memory pressure.
+    case modelQueue(ModelQueueSnapshot)
 }
 
 /// The workspace coordinator (blueprint layer 2). It owns rooms, tasks, approvals,
@@ -41,6 +43,9 @@ public actor Coordinator {
     private var stopRequested: Set<String> = []
     private let log = Log("coordinator")
     public nonisolated let home: URL
+    private var pressureWatcher: MemoryPressureWatcher?
+    /// When each (agent, kind) notice was last shown, so an agent retrying doesn't flood the room.
+    private var lastNotice: [String: Date] = [:]
 
     public init(paths: AppPaths, secrets: SecretStore, home: URL = URL(fileURLWithPath: NSHomeDirectory()),
                 llamaServer: URL? = HelperLocator.url("llama-server"),
@@ -69,13 +74,25 @@ public actor Coordinator {
             try await store.log("recovery", "Restart recovery\(report.uncleanExit ? " after an unexpected exit" : ""): \(report.interrupted.count) interrupted task(s) marked failed, \(report.held.count) unsent task(s) paused, \(report.expiredApprovals.count) approval(s) expired.")
         }
         await applyModelSettings()
-        await gateway.loadTokens(agentIDs: try await store.agents().map(\.id))
+        let agents = try await store.agents()
+        await gateway.loadTokens(agentIDs: agents.map(\.id))
+        for agent in agents { await gateway.setContextBudget(try await contextBudget(agentID: agent.id), for: agent.id) }
         await purgeDeletedRooms(everything: true)
         try await gateway.start()
         let updates = await provider.statusUpdates()
         Task { [weak self] in
             for await status in updates { await self?.emit(.modelStatus(status)) }
         }
+        let queueUpdates = await gateway.queueUpdates()
+        Task { [weak self] in
+            for await snapshot in queueUpdates { await self?.emit(.modelQueue(snapshot)) }
+        }
+        let notices = await gateway.notices()
+        Task { [weak self] in
+            for await notice in notices { await self?.show(notice) }
+        }
+        let gateway = gateway
+        pressureWatcher = MemoryPressureWatcher { level in Task { await gateway.setPressure(level) } }
         emit(.recovered(report))
         return report
     }
@@ -426,6 +443,9 @@ public actor Coordinator {
     public func removeAgent(_ id: String) async throws {
         for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
         try await store.removeAgent(id)
+        await gateway.cancel(agentID: id)
+        await gateway.setContextBudget(nil, for: id)
+        try? await store.setSetting(Self.contextBudgetKey(id), nil)
         try? await gateway.revoke(agentID: id)
         emit(.agentsChanged)
         emit(.roomsChanged)
@@ -773,6 +793,7 @@ public actor Coordinator {
             // Ask the agent to stop; it ends the turn with "cancelled". If it doesn't within
             // 10 seconds, the run is abandoned and the agent process is restarted next time.
             await activeSessionForTask[taskID]?.cancel()
+            await releaseModel(ifIdle: task.ownerAgentID)
             Task { [weak self] in
                 try? await Task.sleep(for: .seconds(10))
                 await self?.abandon(taskID)
@@ -787,6 +808,52 @@ public actor Coordinator {
         guard let run = runs[taskID] else { return }
         run.cancel()
         if let task = try? await store.task(taskID) { await closeSession(key: Self.key(task.roomID, task.ownerAgentID)) }
+    }
+
+    /// Frees the model slot for an agent whose last task was stopped: a request still waiting
+    /// in line (or generating) for it is dropped even if the agent doesn't drop it itself.
+    private func releaseModel(ifIdle agentID: String) async {
+        let busy = ((try? await store.tasks()) ?? []).contains { $0.ownerAgentID == agentID && $0.state.isActive && !stopRequested.contains($0.id) }
+        if !busy { await gateway.cancel(agentID: agentID) }
+    }
+
+    /// Puts a gateway refusal in the room the agent is working in, and in Activity.
+    private func show(_ notice: GatewayNotice) async {
+        let key: String
+        switch notice.kind {
+        case .contextTooLarge: key = "\(notice.agentID):context"
+        case .loadRefused: key = "\(notice.agentID):pressure"
+        case .busy: key = "\(notice.agentID):busy"
+        }
+        if let last = lastNotice[key], notice.at.timeIntervalSince(last) < 30 { return }
+        lastNotice[key] = notice.at
+        let task = ((try? await store.tasks()) ?? []).filter { $0.ownerAgentID == notice.agentID && $0.state.isActive }
+            .max { ($0.dispatchedAt ?? $0.createdAt) < ($1.dispatchedAt ?? $1.createdAt) }
+        if let task, notice.kind != .busy {
+            let message = Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                  correlationID: task.correlationID, contentType: .notice, body: notice.message, taskID: task.id)
+            try? await store.insert(message)
+            emit(.messagesChanged(roomID: task.roomID))
+        }
+        await activity("model", notice.message, workspaceID: task?.workspaceID, roomID: task?.roomID, taskID: task?.id, agentID: notice.agentID)
+    }
+
+    // MARK: Shared model slot
+
+    public func modelQueue() async -> ModelQueueSnapshot { await gateway.queueSnapshot() }
+
+    static func contextBudgetKey(_ agentID: String) -> String { "agent.\(agentID).context_budget" }
+
+    /// The agent's context budget in tokens; nil uses the whole context of the model.
+    public func contextBudget(agentID: String) async throws -> Int? {
+        try await store.setting(Self.contextBudgetKey(agentID)).flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    public func setContextBudget(_ tokens: Int?, agentID: String) async throws {
+        let value = tokens.flatMap { $0 > 0 ? $0 : nil }
+        try await store.setSetting(Self.contextBudgetKey(agentID), value.map(String.init))
+        await gateway.setContextBudget(value, for: agentID)
+        emit(.agentsChanged)
     }
 
     public func stopAll() async {
@@ -1229,7 +1296,8 @@ public actor Coordinator {
         let stats = await gateway.stats
         return ResourceSnapshot(measuredAt: now, totalBytes: total, availableBytes: available, modelBytes: modelBytes, modelID: modelID,
                                 appBytes: SystemMemory.ownFootprint, agentBytes: agentBytes, agentProcesses: Set(agentPIDs).count,
-                                generation: lastSpeed, activeRequests: stats.active, waitingRequests: stats.waiting)
+                                generation: lastSpeed, activeRequests: stats.active, waitingRequests: stats.waiting,
+                                queue: await gateway.queueSnapshot())
     }
 
     // MARK: Local models
