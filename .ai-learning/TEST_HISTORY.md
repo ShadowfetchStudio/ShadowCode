@@ -111,3 +111,16 @@ Live (Release `.test`, isolated HOME/data/Keychain, real Hermes + Qwen3 4B):
 - Not driven in the UI: choosing a picture (the open panel runs out of process and shows
   the real user's folders; covered by unit tests), room export save panel (same reason;
   export text covered by tests), dictation (needs the user's microphone).
+
+## 1.5b: doubled Hermes replies (2026-12-15)
+- Live capture (Hermes 1.0.1 + Qwen3 4B, edit request denied with ⌘⌫), trace
+  `scratch/shadowcode-build/logs/acp-traces/acp-1797344076995.jsonl`: 37 streamed
+  `agent_message_chunk`s ("\n\nFailed", " to", …) with messageId …ce2ed642, then one chunk
+  "\n\nFailed to add … applied.\n\n⚠️ File-mutation verifier …" with the same messageId,
+  then the `session/prompt` result. Cause: Hermes (see LEARNINGS), not the Coordinator
+  (each chunk was appended once).
+- Fix: `ReplyAssembler` (Coordinator and the wizard check). Tests: ReplyAssemblerTests (5),
+  `aRestatedReplyIsStoredOnce` with a fake agent that replays the captured shape; that
+  test fails with the reconciliation disabled and passes with it.
+- Live after the fix: same request, Hermes again sent the restating chunk (trace
+  `acp-*` second file), stored reply shown once (`shots/s16-restatement-fixed.png`).

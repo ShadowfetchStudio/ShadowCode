@@ -19,6 +19,9 @@ public actor ACPSession: AgentSession {
     private let knownSecrets: [String]
     public private(set) var agentName = ""
     public private(set) var agentVersion = ""
+    /// Diagnostic capture of the raw JSON-RPC stream, only when `SHADOWCODE_ACP_TRACE` names a
+    /// folder (development and live checks). Lines are redacted before they are written.
+    private let trace: FileHandle?
 
     public var isAlive: Bool { process.isRunning }
 
@@ -41,6 +44,23 @@ public actor ACPSession: AgentSession {
         self.process = process
         self.workspace = PathGuard(root: workingDirectory)
         self.knownSecrets = knownSecrets
+        self.trace = ACPSession.openTrace()
+    }
+
+    private static func openTrace() -> FileHandle? {
+        guard let folder = ProcessInfo.processInfo.environment["SHADOWCODE_ACP_TRACE"], folder.hasPrefix("/") else { return nil }
+        let url = URL(fileURLWithPath: folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let file = url.appendingPathComponent("acp-\(Int(Date().timeIntervalSince1970 * 1000)).jsonl")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) else { return nil }
+        return try? FileHandle(forWritingTo: file)
+    }
+
+    private func record(_ direction: String, _ line: Data) {
+        guard let trace else { return }
+        let text = Redactor.redact(String(decoding: line, as: UTF8.self), knownSecrets: knownSecrets)
+        let stamp = String(format: "%.3f", Date().timeIntervalSince1970)
+        try? trace.write(contentsOf: Data("\(stamp) \(direction) \(text.trimmingCharacters(in: .newlines))\n".utf8))
     }
 
     private func startReading() {
@@ -73,6 +93,7 @@ public actor ACPSession: AgentSession {
 
     private func send(_ message: JSONValue) throws {
         var data = try message.encoded()
+        record(">", data)
         data.append(0x0A)
         try process.write(data)
     }
@@ -98,6 +119,7 @@ public actor ACPSession: AgentSession {
     }
 
     private func handle(_ line: Data) {
+        record("<", line)
         guard let message = try? JSONValue.decode(line, limit: Limits.agentLineBytes), message.object != nil else {
             log.info("acp_non_json_line", String(decoding: line.prefix(200), as: UTF8.self))
             return
@@ -166,7 +188,9 @@ public actor ACPSession: AgentSession {
         guard let turn else { return }
         switch update["sessionUpdate"].string {
         case "agent_message_chunk":
-            if let text = update["content"]["text"].string { turn.yield(.text(text)) }
+            if let text = update["content"]["text"].string {
+                turn.yield(.text(text, messageID: update["messageId"].string.map { String($0.prefix(200)) }))
+            }
         case "agent_thought_chunk":
             if let text = update["content"]["text"].string { turn.yield(.thought(text)) }
         case "tool_call":
@@ -265,6 +289,7 @@ public actor ACPSession: AgentSession {
         process.closeInput()
         await process.stop()
         processEnded()
+        try? trace?.close()
     }
 }
 

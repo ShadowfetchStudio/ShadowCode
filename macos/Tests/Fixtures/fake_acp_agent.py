@@ -8,6 +8,9 @@ Prompts containing a keyword select a behaviour:
   HANG           stream slowly until session/cancel, then stop with "cancelled"
   TOKENS         report usage of 999999 tokens (token budget test)
   DIE            exit with status 3 mid-turn
+  RESTATE        stream a reply, then restate it in full under the same messageId with a
+                 note appended (what Hermes Agent 1.0.1 sent live on 2026-12-15), then a
+                 second message after a tool call
   otherwise      reply "Echo: <prompt>" in three chunks
 With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
 """
@@ -85,6 +88,14 @@ def run_prompt(rid, sid, full_text):
                 stop = "cancelled"; break
             chunk(sid, ".")
             time.sleep(0.05)
+    elif "RESTATE" in text:
+        def grouped(text, mid):
+            update(sid, {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}, "messageId": mid})
+        grouped("Looking first.", "m0")
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "r1", "title": "read_file", "kind": "read", "status": "completed"})
+        for part in ["\n\nThe edit", " was denied.", " Nothing changed."]:
+            grouped(part, "m1")
+        grouped("\n\nThe edit was denied. Nothing changed.\n\nVerifier: 1 edit failed.", "m1")
     elif "DIE" in text:
         chunk(sid, "about to exit")
         time.sleep(0.1)

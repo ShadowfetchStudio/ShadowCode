@@ -14,7 +14,7 @@ import Testing
         var text = "", plan: [PlanStep] = [], finished = false
         for try await event in await session.prompt("hello there") {
             switch event {
-            case .text(let chunk): text += chunk
+            case .text(let chunk, _): text += chunk
             case .plan(let steps): plan = steps
             case .finished(let reason, let input, let output): finished = reason == "end_turn" && input == 100 && output == 20
             default: break
@@ -36,7 +36,7 @@ import Testing
                 asked = ask
                 await session.answer(permission: ask.requestID, optionID: "deny")
             }
-            if case .text(let chunk) = event { text += chunk }
+            if case .text(let chunk, _) = event { text += chunk }
         }
         let ask = try #require(asked)
         #expect(ask.kind == .edit)
@@ -125,6 +125,17 @@ import Testing
         #expect(messages.allSatisfy { $0.correlationID == task.correlationID })
         let transitions = try await setup.coordinator.transitions(taskID: task.id).map(\.to)
         #expect(transitions == [.queued, .running, .succeeded])
+        await setup.coordinator.shutdown()
+    }
+
+    /// Hermes Agent 1.0.1, live 2026-12-15: after streaming a reply it restated the whole
+    /// message under the same messageId with a note appended; it was stored twice.
+    @Test func aRestatedReplyIsStoredOnce() async throws {
+        let setup = try await make()
+        let task = try #require(try await setup.coordinator.send("RESTATE please", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .succeeded })
+        let reply = try #require(try await setup.coordinator.messages(roomID: setup.room.id).last)
+        #expect(reply.body == "Looking first.\n\nThe edit was denied. Nothing changed.\n\nVerifier: 1 edit failed.")
         await setup.coordinator.shutdown()
     }
 
@@ -324,5 +335,49 @@ import Testing
         await relaunched.stopAll()
         await relaunched.shutdown()
         await setup.coordinator.shutdown()
+    }
+}
+
+@Suite struct ReplyAssemblerTests {
+    @Test func appendsStreamedChunksOfOneMessage() {
+        var reply = ReplyAssembler()
+        for chunk in ["\n\nFailed", " to add", " div."] { reply.append(chunk, messageID: "m1") }
+        #expect(reply.text == "Failed to add div.")
+        #expect(reply.restatementsReplaced == 0)
+    }
+
+    /// The exact shape captured from Hermes 1.0.1 (trace in TEST_HISTORY): streamed text kept
+    /// the model's leading blank lines; the final chunk is "\n\n" + the trimmed final reply.
+    @Test func aRestatementUnderTheSameMessageReplacesIt() {
+        var reply = ReplyAssembler()
+        for chunk in ["\n\nFailed", " to add", " div.", " No change."] { reply.append(chunk, messageID: "m1") }
+        reply.append("\n\nFailed to add div. No change.\n\nVerifier: 1 edit failed.", messageID: "m1")
+        #expect(reply.text == "Failed to add div. No change.\n\nVerifier: 1 edit failed.")
+        #expect(reply.restatementsReplaced == 1)
+    }
+
+    /// Token-sized chunks may legitimately repeat a short message ("Yes" then " Yes, …");
+    /// only a message of at least 16 characters can be restated.
+    @Test func shortRepeatsAreKept() {
+        var reply = ReplyAssembler()
+        reply.append("Yes", messageID: "m1")
+        reply.append(" Yes, that works.", messageID: "m1")
+        #expect(reply.text == "Yes Yes, that works.")
+        #expect(reply.restatementsReplaced == 0)
+    }
+
+    @Test func chunksWithoutMessageIDsAreNeverReplaced() {
+        var reply = ReplyAssembler()
+        reply.append("Echo: hi.", messageID: nil)
+        reply.append(" Echo: hi. Again.", messageID: nil)
+        #expect(reply.text == "Echo: hi. Echo: hi. Again.")
+    }
+
+    @Test func messagesAfterAToolCallAreSeparated() {
+        var reply = ReplyAssembler()
+        reply.append("Looking first.", messageID: "m0")
+        reply.append("The function is added.", messageID: "m1")
+        reply.append("\n\nThe function is added.", messageID: "m1")   // restates m1 only
+        #expect(reply.text == "Looking first.\n\nThe function is added.")
     }
 }

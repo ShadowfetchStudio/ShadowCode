@@ -199,12 +199,13 @@ public enum ConnectionCheck {
                                duration: ContinuousClock.now - started)
         }
         var reply = ""
+        var assembler = ReplyAssembler()
         var failure: String?
         do {
             let events = await session.prompt("Reply with exactly this sentence and nothing else, without using any tools: \(phrase)")
             for try await event in events {
                 switch event {
-                case .text(let text): reply += text
+                case .text(let text, let messageID): assembler.append(text, messageID: messageID); reply = assembler.text
                 case .permission(let ask): await session.answer(permission: ask.requestID, optionID: nil)
                 default: break
                 }

@@ -223,7 +223,9 @@ public struct ConnectionConfig: Sendable {
 
 /// Something an agent did or said during a turn.
 public enum AgentEvent: Sendable, Equatable {
-    case text(String)
+    /// Reply text. `messageID` is the agent's ACP `messageId` when it groups chunks into
+    /// messages (see `ReplyAssembler`).
+    case text(String, messageID: String? = nil)
     case thought(String)
     case toolCall(id: String, title: String, kind: String, status: String)
     case toolUpdate(id: String, status: String, text: String?)

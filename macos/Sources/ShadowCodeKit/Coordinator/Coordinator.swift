@@ -852,6 +852,7 @@ public actor Coordinator {
         let roomID = initial.roomID
         var replyID: String?
         var reply = ""
+        var assembler = ReplyAssembler()
         var lastSaved = ContinuousClock.now
         var turns = 0
         var tokens = 0
@@ -892,8 +893,9 @@ public actor Coordinator {
             for try await event in events {
                 try Task.checkCancellation()
                 switch event {
-                case .text(let text):
-                    reply += text
+                case .text(let text, let messageID):
+                    assembler.append(text, messageID: messageID)
+                    reply = assembler.text
                     emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
                     if ContinuousClock.now - lastSaved > .milliseconds(750) {
                         try await store.updateMessage(id: message.id, body: reply, complete: false)

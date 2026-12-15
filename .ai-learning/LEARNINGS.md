@@ -54,3 +54,10 @@
   from the app element to find their items.
 - `Text(timerInterval:countsDown:)` gives a live countdown without re-rendering the view
   every second (no timer, no idle CPU).
+- Hermes Agent 1.0.1 (ACP, `acp_adapter/gateway_reply.py` `_final_remainder`) can restate a
+  whole reply: its streamed text keeps the model's leading "\n\n", the final reply is
+  trimmed, so `text.startswith(streamed)` fails and it sends "\n\n" + the full final text
+  under the same `messageId` (captured live, `logs/acp-traces/`). Clients must reconcile by
+  `messageId`; ShadowCode's `ReplyAssembler` replaces a same-message restatement.
+- `SHADOWCODE_ACP_TRACE=<folder>` makes ACPSession write the raw, redacted JSON-RPC stream
+  (development only); it is the fastest way to see what an agent really sent.

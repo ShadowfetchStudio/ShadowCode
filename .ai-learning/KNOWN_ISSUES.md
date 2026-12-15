@@ -43,6 +43,10 @@
 16. Diff line backgrounds cover the text width, not the full card width, in the inline
     approval card (cosmetic).
 
+17. Replies stored before the ReplyAssembler fix (1.5b) still show Hermes's doubled
+    paragraph; history is never rewritten. The upstream Hermes cause could be reported to
+    Nous Research (only with the owner's go-ahead).
+
 ## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.
