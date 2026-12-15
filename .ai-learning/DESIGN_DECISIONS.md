@@ -726,7 +726,7 @@ that all open source options use their own logo and icons in the app." Spec:
   got 401 in the first live run and parked the server for good. Until the session is
   attached the token can list tools but not call them. Non-loopback `Origin` headers get
   403 and anything but POST 405. Offered to agents whose adapter has `.actionTools`
-  (Hermes, Grok) and that aren't read-only. The agent must advertise
+  (Hermes only for now) and that aren't read-only. The agent must advertise
   `mcpCapabilities.http` (Grok does) or its adapter must know it accepts HTTP servers anyway
   (Hermes 1.0.1 doesn't advertise it but registers them, `_attach_session_mcp`).
 - **Cards.** `ActionSession` wraps the agent's `ACPSession`: a tool call yields a
@@ -751,6 +751,6 @@ that all open source options use their own logo and icons in the app." Spec:
   0700. The reply links the PDF; LinkPolicy already opens PDFs inside the data folder.
 - **Verified.** Unit, fixture and coordinator tests (ActionToolboxTests, 26 in 5 suites)
   and `LiveHermesActionsTests` on Qwen3 4B twice (document and fetch cards approved, PDF
-  made, page title read back). Grok is wired the same way but not run live with these
-  tools (it needs the owner's sign-in).
+  made, page title read back). Grok is wired the same way but off (no `.actionTools`)
+  until a live run with the tools after the owner's sign-in (coordinator, after b7029c2).
 

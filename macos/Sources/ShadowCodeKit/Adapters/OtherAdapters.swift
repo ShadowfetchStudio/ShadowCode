@@ -7,7 +7,9 @@ import Foundation
 public struct GrokBuildAdapter: AgentAdapter {
     public let kind = AgentKind.grok
     public let role = ConnectionRole.agent
-    public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usesAccount, .actionTools]
+    /// No `.actionTools` yet: wired (it advertises HTTP MCP and openSession passes the server),
+    /// but off until a live run with the tools after the owner's sign-in (KNOWN_ISSUES 49).
+    public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usesAccount]
     /// From Grok Build 1.0.112's own `initialize` answer (observed 2026-12-15): ACP v1,
     /// loadSession plus session list/resume/close, one auth method (`grok.com`, browser sign-in
     /// started by `grok login`). Fork and model switching are not advertised. Live-verified

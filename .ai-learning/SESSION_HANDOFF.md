@@ -2,7 +2,7 @@
 
 - Done: Grok Build verified as "Grok" (809a3dc, D31).
 - Done: Actions toolbox, first slice (D40): web_search (Wikipedia), web_fetch, create_document
-  (PDF), each a card, as an MCP server on the gateway for Hermes and Grok. Live with Hermes
+  (PDF), each a card, as an MCP server on the gateway for Hermes (Grok wired, off until a live run). Live with Hermes
   twice: `SHADOWCODE_LIVE_HERMES=<hermes> ... --filter LiveHermesActionsTests`. Not built:
   Brave, Buffer, OpenClaw route (KNOWN_ISSUES 49).
 - Done: onboarding plus the agent directory (stage 1, D32): `AgentDirectory`,

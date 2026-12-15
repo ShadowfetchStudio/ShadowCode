@@ -120,8 +120,9 @@
     in the list until answered (the answer then does nothing). Other agents' limits are
     unknown. (c) Two tool calls in one turn get one card at a time. (d) Not built: Brave
     search with the owner's key, Buffer `social_post`, the OpenClaw route, task-scoped
-    "allow web research". (e) Grok gets the tools but hasn't run with them live (needs the
-    owner's sign-in). (f) Wikipedia search and real pages haven't been fetched by a test;
+    "allow web research". (e) Grok: Actions tools wired but off until a live run after the
+    owner's sign-in (no `.actionTools` in its adapter; coordinator's rule: no unverified
+    capability). (f) Wikipedia search and real pages haven't been fetched by a test;
     every test uses the loopback fixture with a policy allowing only its port.
  (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
