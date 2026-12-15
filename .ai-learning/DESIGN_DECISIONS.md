@@ -379,3 +379,47 @@ Chosen:
 - **Not done on purpose:** reading T3 Code's database or `~/.t3/userdata`, private
   WebSocket/RPC APIs, UI automation, or any change to T3 Code. The MCP URL is pasted by the
   person (T3 Code › Settings › Sharing & access); `t3 status --json` doesn't expose it.
+
+## D31. Grok Build as "Grok", and the Actions toolbox design (M3, paused)
+
+Grok Build 1.0.112 (grok-4.7) verified live with the owner's sign-in (LiveGrokToolsTests,
+2026-12-15): web search and fetch (it asks before each fetch, per URL), approved edit,
+denied edit (file unchanged), Stop within ~0.05 s, and a reply afterwards. Facts learned:
+* Edit requests carry no ACP `diff` content, only `rawInput` (`variant` Write /
+  SearchReplace with `file_path`, `content` or `old_string`/`new_string`/`replace_all`).
+  ShadowCode builds the card's diff from it (`RawInputPreview`).
+* After a denial Grok ends the turn `cancelled` (`cancellationCategory:
+  PermissionRejected`); ShadowCode reports it as `denied`, not "Stopped by you".
+* Usage is in the result's `_meta` (inputTokens/outputTokens), not `usage`.
+* Options include allow_always ("always allow swift.org for this project", "allow edits in
+  project/ for this session"); ShadowCode still answers allow_once only.
+
+Actions toolbox, designed but not built (paused 2026-12-15 by the owner's onboarding
+priority; resume after the onboarding milestone):
+* One `ActionService` (Kit) with `create_document` (native PDF: block Markdown parser plus
+  inline `AttributedString(markdown:)`, CoreText pagination into a CGPDF context, Letter or
+  A4 by locale, title/date header, page numbers, metadata; saved under
+  `<data>/Documents/<room>/` with a .md copy), `web_search` (Wikipedia, no key; Brave with
+  the owner's key from the Keychain), `web_fetch` (http/https only, private/loopback/
+  link-local addresses refused after resolution and on every redirect, 2 MB and 20 s caps,
+  ephemeral session without cookies, HTML reduced to text), and `social_post` (Buffer).
+* Delivery: Grok and Hermes get ShadowCode's tools as an HTTP MCP server in `session/new`
+  `mcpServers` (both accept it: Grok advertises `mcpCapabilities.http`; Hermes 1.0.1
+  `acp_adapter/server.py` `_attach_session_mcp`). The route lives on the existing loopback
+  gateway (always started at bootstrap) with a per-session random bearer token mapped to
+  room:agent and revoked when the session closes. OpenClaw (no per-session MCP) gets the
+  same tools from the guard plugin (`api.registerTool`) calling `/shadowcode/v1/action`
+  with its gateway token and session key, as the tool-approval route does.
+* Every action is an approval card; web research may offer "allow web research for this
+  task" (a ShadowCode-side grant, task-scoped, read-only network); posting is allow-once
+  only and the card shows the exact text, channel and account.
+* Approval waiters must be keyed by approval ID (now per task), and the store must only
+  move a task back to running when no other approval of it is pending.
+* Buffer's official MCP: `https://mcp.buffer.com/mcp` (the only official endpoint per
+  developers.buffer.com), Streamable HTTP, OAuth only: RFC 9728 metadata names
+  `https://auth.buffer.com` (authorize `/auth`, token `/token`, dynamic registration `/reg`,
+  PKCE S256, public client, `resource` parameter, scopes incl. `posts:write`,
+  `account:read`, `offline_access`). The T3 OAuth code (DCR + PKCE + loopback) generalises
+  to it. Tools: get_account, list_channels, get_channel, list_posts, get_post, create_post,
+  edit_post, delete_post, ideas, templates. Rate limits shared with the API key, 429 with
+  Retry-After. Contract tests use a fake; live posting waits for the owner per run.
