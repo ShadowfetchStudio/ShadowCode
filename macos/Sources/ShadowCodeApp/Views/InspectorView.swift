@@ -11,8 +11,21 @@ struct InspectorView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
                     if !waiting.isEmpty {
-                        InspectorSection("Approval needed", systemImage: "hand.raised") {
-                            ForEach(waiting) { ApprovalCard(approval: $0) }
+                        InspectorSection("Waiting for you", systemImage: "hand.raised") {
+                            ForEach(waiting) { approval in
+                                Button { model.scrollTarget = approval.id } label: {
+                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2)
+                                }
+                                .buttonStyle(.link)
+                            }
+                            Text("Approval cards are at the end of the conversation.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    if !room.objective.isEmpty || !room.instructions.isEmpty {
+                        InspectorSection("Room", systemImage: "info.circle") {
+                            if !room.objective.isEmpty { Text(room.objective).font(.callout) }
+                            if !room.instructions.isEmpty { Text(room.instructions).font(.caption).foregroundStyle(.secondary) }
+                            Button("Edit Room…") { model.roomEditor = .edit(room) }.controlSize(.small)
                         }
                     }
                     PlanSection(room: room)
@@ -62,7 +75,7 @@ struct PlanSection: View {
             InspectorSection("Plan", systemImage: "list.bullet.clipboard") {
                 ForEach(plans, id: \.0) { agentID, steps in
                     if let agent = model.agent(agentID) {
-                        Label { Text(agent.name).font(.caption.weight(.semibold)) } icon: { AgentAvatar(agent.kind, size: 14) }
+                        Label { Text(agent.name).font(.caption.weight(.semibold)) } icon: { AgentAvatar(agent, size: 14) }
                     }
                     ForEach(steps) { step in
                         Label(step.text, systemImage: step.status == "completed" ? "checkmark.circle.fill"
@@ -77,29 +90,43 @@ struct PlanSection: View {
     }
 }
 
-/// The approval card: who asks, what exactly will happen (diff or command), and two
-/// clear buttons. Approve: ⌘Y. Deny: ⌘N is taken by New Room, so Deny is ⌘⌫.
+/// The approval card, inline at the end of the conversation: who asks, exactly what will
+/// happen (diff or command), and three choices. Deny ⌘⌫, Review ⌘R (full diff), Approve once
+/// ⌘Y; only the first waiting card takes the shortcuts. Unanswered cards expire and are
+/// denied (Settings › Permissions).
 struct ApprovalCard: View {
     @Environment(AppModel.self) private var model
     let approval: ApprovalRequest
+    var primary = true
+    @State private var reviewing = false
 
     var outside: Bool { approval.diffs.contains { !$0.insideWorkspace } }
+    var agentName: String { model.agent(approval.agentID)?.name ?? "An agent" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if let agent = model.agent(approval.agentID) { AgentAvatar(agent.kind, size: 22) }
+                if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22) }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(model.agent(approval.agentID)?.name ?? "An agent") wants to \(approval.kind.label.lowercased())")
-                        .font(.headline)
+                    Text("\(agentName) wants to \(approval.kind.label.lowercased())").font(.headline)
                     Text(approval.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
+                Spacer(minLength: 4)
+                if let expires = approval.expiresAt, expires > .now {
+                    Label { Text(timerInterval: Date.now...expires, countsDown: true).monospacedDigit() } icon: {
+                        Image(systemName: "timer")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .help("Denied automatically when the time runs out")
+                    .accessibilityLabel("Time left before it is denied automatically")
+                }
             }
-            ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in DiffView(diff: diff) }
+            ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in DiffView(diff: diff, maxHeight: 180) }
             if !approval.detail.isEmpty {
                 Text(approval.detail)
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
+                    .lineLimit(8)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
@@ -110,28 +137,68 @@ struct ApprovalCard: View {
             }
             HStack {
                 Button("Deny", role: .destructive) { model.decide(approval, allow: false) }
-                    .keyboardShortcut(.delete, modifiers: .command)
+                    .keyboardShortcut(primary ? KeyboardShortcut(.delete, modifiers: .command) : nil)
                     .help("Deny (⌘⌫)")
                 Spacer()
-                Button("Approve") { model.decide(approval, allow: true) }
+                Button("Review…") { reviewing = true }
+                    .keyboardShortcut(primary ? KeyboardShortcut("r", modifiers: .command) : nil)
+                    .help("See the whole change before deciding (⌘R)")
+                Button("Approve Once") { model.decide(approval, allow: true) }
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut("y", modifiers: .command)
+                    .keyboardShortcut(primary ? KeyboardShortcut("y", modifiers: .command) : nil)
                     .disabled(outside)
-                    .help("Approve this one action (⌘Y)")
+                    .help("Allow this one action (⌘Y)")
             }
-            Text("Approving allows this one action only.").font(.caption2).foregroundStyle(.secondary)
+            Text("Approve Once allows this action only. The agent asks again next time.").font(.caption2).foregroundStyle(.secondary)
         }
         .padding(12)
         .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.orange.opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Approval request")
+        .accessibilityLabel("Approval request from \(agentName)")
+        .sheet(isPresented: $reviewing) { ApprovalReviewSheet(approval: approval) }
+    }
+}
+
+/// The whole change, large, with the same three choices.
+struct ApprovalReviewSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let approval: ApprovalRequest
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(approval.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in
+                        Text(diff.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        DiffView(diff: diff, maxHeight: .infinity, lineLimit: 5000)
+                    }
+                    if !approval.detail.isEmpty {
+                        Text(approval.detail).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    }
+                }
+            }
+            HStack {
+                Button("Deny", role: .destructive) { model.decide(approval, allow: false); dismiss() }
+                Spacer()
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Approve Once") { model.decide(approval, allow: true); dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(approval.diffs.contains { !$0.insideWorkspace })
+            }
+        }
+        .padding(20)
+        .frame(minWidth: 640, idealWidth: 760, minHeight: 480, idealHeight: 640)
     }
 }
 
 /// A native line diff: removed lines on a red tint with "−", added on green with "+".
 struct DiffView: View {
     let diff: FileDiff
+    var maxHeight: CGFloat = 220
+    var lineLimit = 400
 
     var lines: [(String, String)] {
         let old = diff.oldText.map { $0.components(separatedBy: "\n") } ?? []
@@ -151,7 +218,7 @@ struct DiffView: View {
             else if n < new.count, inserted.contains(n) { result.append(("+", new[n])); n += 1 }
             else { if n < new.count { result.append((" ", new[n])) }; o += 1; n += 1 }
         }
-        return Array(result.prefix(400))
+        return Array(result.prefix(lineLimit))
     }
 
     var body: some View {
@@ -178,7 +245,7 @@ struct DiffView: View {
             }
             // Short diffs would otherwise be centred in the two-way scroll view.
             .defaultScrollAnchor(.topLeading)
-            .frame(maxHeight: 220)
+            .frame(maxHeight: maxHeight)
             .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
         }
     }

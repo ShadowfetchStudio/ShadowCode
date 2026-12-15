@@ -90,9 +90,36 @@ import ShadowCodeKit
     @Test func namesWhatIsDeletedAndThatProjectFilesStay() {
         let text = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 12, tasks: 1, activeTasks: 0))
         #expect(text.contains("12 messages"))
-        #expect(text.contains("1 task,") || text.contains("1 task "))
+        #expect(text.contains("1 task"))
         #expect(text.contains("not touched"))
+        #expect(text.contains("undo for 30 seconds"))
         #expect(text.contains("can't be undone"))
+    }
+
+    @Test func namesApprovalsAndWaitingTasks() {
+        let text = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 2, tasks: 3, activeTasks: 0, queuedTasks: 2, approvals: 4))
+        #expect(text.contains("4 approval records"))
+        #expect(text.contains("2 waiting tasks won't start"))
+    }
+}
+
+@Suite struct MentionQueryTests {
+    @Test func findsTheMentionEndingAtTheCaret() throws {
+        let found = try #require(MentionQuery.find(in: "ask @her about it", caret: 8))
+        #expect(found.query == "her")
+        #expect(found.range == NSRange(location: 4, length: 4))
+        #expect(MentionQuery.find(in: "mail me@example", caret: 15) == nil) // not after a space
+        #expect(MentionQuery.find(in: "@a b", caret: 4) == nil) // the caret is past a space
+        #expect(try #require(MentionQuery.find(in: "@", caret: 1)).query.isEmpty)
+        // UTF-16 offsets, as NSTextView reports them.
+        let emoji = try #require(MentionQuery.find(in: "👋 @Fa", caret: ("👋 @Fa" as NSString).length))
+        #expect(emoji.query == "Fa" && emoji.range.location == 3)
+    }
+
+    @Test func droppedMentionsAreNotSent() {
+        let a = AgentRecord(kind: .hermes, name: "Fake", executablePath: "/x", modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        let b = AgentRecord(kind: .hermes, name: "Other", executablePath: "/x", modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        #expect(MentionQuery.stillMentioned([a.id, b.id], in: "hi @fake", agents: [a, b]) == [a.id])
     }
 
     @Test func refusesWhileAgentsWork() {

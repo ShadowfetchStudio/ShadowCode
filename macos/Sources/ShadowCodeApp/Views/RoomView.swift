@@ -7,15 +7,34 @@ struct RoomView: View {
     var body: some View {
         if let room = model.currentRoom {
             VStack(spacing: 0) {
+                if model.showFind { FindBar() }
+                if room.isArchived { ArchivedBanner(room: room) }
+                PinnedStrip()
                 ConversationView(room: room)
                 TaskStrip()
-                Divider()
-                ComposerView(room: room)
+                ComposerView(room: room).id(room.id)
             }
             .navigationTitle(room.title)
             .navigationSubtitle(model.subtitle)
             .toolbar { RoomToolbar(room: room) }
+            .onDisappear { model.showFind = false; model.findMatchID = nil }
         }
+    }
+}
+
+struct ArchivedBanner: View {
+    @Environment(AppModel.self) private var model
+    let room: Room
+
+    var body: some View {
+        HStack {
+            Label("This room is archived. Its history is kept; agents don't work here.", systemImage: "archivebox")
+            Spacer()
+            Button("Restore") { model.setArchived(false, room: room) }
+        }
+        .font(.callout)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.bar)
     }
 }
 
@@ -27,7 +46,7 @@ struct RoomToolbar: ToolbarContent {
         ToolbarItem(placement: .navigation) {
             HStack(spacing: -6) {
                 ForEach(model.roomAgents(room)) { agent in
-                    AgentAvatar(agent.kind, size: 22).help(agent.name)
+                    AgentAvatar(agent, size: 22).help(agent.role.isEmpty ? agent.name : "\(agent.name), \(agent.role)")
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -42,16 +61,17 @@ struct RoomToolbar: ToolbarContent {
                 }
                 Divider()
                 Button("Add an Agent…") { model.showAddAgent = true }
+                Button("Edit Room…") { model.roomEditor = .edit(room) }
             } label: {
-                Label("Agents in Room", systemImage: "person.badge.plus")
+                Label("Participants", systemImage: "person.badge.plus")
             }
             // A toolbar Menu's AX name falls back to the symbol description; name it.
-            .accessibilityLabel("Agents in Room")
+            .accessibilityLabel("Participants")
             .help("Choose which agents are in this room")
             Button { model.togglePause() } label: {
                 Label(room.paused ? "Resume" : "Pause", systemImage: room.paused ? "play.circle" : "pause.circle")
             }
-            .help(room.paused ? "Resume: queued messages start" : "Pause: new messages wait until you resume")
+            .help(room.paused ? "Resume: waiting messages start" : "Pause: new messages wait until you resume")
             Button(role: .destructive) { model.stopCurrentRoom() } label: {
                 Label("Stop", systemImage: "stop.circle")
             }
@@ -60,7 +80,93 @@ struct RoomToolbar: ToolbarContent {
             Button { model.showInspector.toggle() } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")
             }
-            .help("Show or hide the inspector (⌥⌘0)")
+            .help("Show or hide the inspector (⇧⌘I)")
+        }
+    }
+}
+
+/// ⌘F: find in this conversation (the version shown). Return: next, Shift-Return: previous.
+struct FindBar: View {
+    @Environment(AppModel.self) private var model
+    @State private var query = ""
+    @State private var index = 0
+    @FocusState private var focused: Bool
+
+    var matches: [Message] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !needle.isEmpty else { return [] }
+        return model.messages.filter { $0.body.localizedCaseInsensitiveContains(needle) }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Find in conversation", text: $query)
+                .textFieldStyle(.plain)
+                .focused($focused)
+                .onSubmit { step(NSEvent.modifierFlags.contains(.shift) ? -1 : 1) }
+                .accessibilityLabel("Find in conversation")
+            if !query.isEmpty {
+                Text(matches.isEmpty ? "Not found" : "\(min(index, matches.count - 1) + 1) of \(matches.count)")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            }
+            Button { step(-1) } label: { Image(systemName: "chevron.up") }
+                .disabled(matches.isEmpty).accessibilityLabel("Previous match")
+            Button { step(1) } label: { Image(systemName: "chevron.down") }
+                .disabled(matches.isEmpty).accessibilityLabel("Next match")
+            Button("Done") { close() }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+        .onAppear { focused = true }
+        .onChange(of: model.showFind) { if model.showFind { focused = true } }
+        .onChange(of: query) { index = 0; model.findMatchID = matches.first?.id }
+        .onExitCommand { close() }
+    }
+
+    func step(_ delta: Int) {
+        guard !matches.isEmpty else { return }
+        index = (index + delta + matches.count) % matches.count
+        model.findMatchID = matches[index].id
+    }
+
+    func close() {
+        model.showFind = false
+        model.findMatchID = nil
+        model.composerFocusToken += 1
+    }
+}
+
+/// Pinned messages in the version shown; choosing one scrolls to it.
+struct PinnedStrip: View {
+    @Environment(AppModel.self) private var model
+    @State private var expanded = false
+
+    var body: some View {
+        let pinned = model.messages.filter { $0.pinnedAt != nil }
+        if !pinned.isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(pinned) { message in
+                        Button { model.scrollTarget = message.id } label: {
+                            HStack(spacing: 6) {
+                                Text(SenderLabel(message.sender, directory: model.agentDirectory).name).font(.caption.weight(.semibold))
+                                Text(message.body.replacingOccurrences(of: "\n", with: " ")).font(.caption).lineLimit(1)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.top, 4)
+            } label: {
+                Label("Pinned (\(pinned.count))", systemImage: "pin").font(.callout)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
         }
     }
 }
@@ -69,15 +175,18 @@ struct ConversationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let room: Room
+    @State private var width: CGFloat = 800
 
     var body: some View {
-        if model.messages.isEmpty {
+        let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
+        if model.messages.isEmpty && waiting.isEmpty {
             ContentUnavailableView {
                 Label("Start the conversation", systemImage: "bubble.left.and.text.bubble.right")
             } description: {
                 Text(room.agentIDs.isEmpty
-                     ? "This room has no agents yet. Add one with the Agents in Room button."
-                     : "Write a message below. Mention an agent with @ to ask just that agent.")
+                     ? "This room has no agents yet. Add one with the Participants button."
+                     : room.objective.isEmpty ? "Write a message below. Mention an agent with @ to ask just that agent."
+                     : "Purpose: \(room.objective)\nWrite a message below. Mention an agent with @ to ask just that agent.")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -85,26 +194,39 @@ struct ConversationView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 18) {
                         ForEach(model.messages) { message in
-                            MessageRow(message: message, liveBody: model.streaming[message.id])
+                            MessageRow(message: message, liveBody: model.streaming[message.id],
+                                       highlighted: model.findMatchID == message.id)
                                 .id(message.id)
+                        }
+                        ForEach(Array(waiting.enumerated()), id: \.element.id) { index, approval in
+                            ApprovalCard(approval: approval, primary: index == 0).id(approval.id)
                         }
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, Layout.transcriptInset(compact: width < 600))
                     .padding(.vertical, 20)
-                    .frame(maxWidth: 820, alignment: .leading)
+                    .frame(maxWidth: Layout.transcriptMaxWidth, alignment: .leading)
                     .frame(maxWidth: .infinity)
                 }
-                .onChange(of: model.messages.count) { scroll(proxy) }
-                .onChange(of: model.streaming) { scroll(proxy) }
-                .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                .onChange(of: model.messages.count) { scroll(proxy, to: "bottom") }
+                .onChange(of: model.streaming) { if model.findMatchID == nil { scroll(proxy, to: "bottom") } }
+                .onChange(of: waiting.count) { scroll(proxy, to: "bottom") }
+                .onChange(of: model.findMatchID) { if let id = model.findMatchID { scroll(proxy, to: id, anchor: .center) } }
+                .onChange(of: model.scrollTarget) {
+                    if let id = model.scrollTarget { scroll(proxy, to: id, anchor: .top); model.scrollTarget = nil }
+                }
+                .onAppear {
+                    if let target = model.scrollTarget { proxy.scrollTo(target, anchor: .top); model.scrollTarget = nil }
+                    else { proxy.scrollTo("bottom", anchor: .bottom) }
+                }
             }
         }
     }
 
-    func scroll(_ proxy: ScrollViewProxy) {
-        if reduceMotion { proxy.scrollTo("bottom", anchor: .bottom) }
-        else { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+    func scroll(_ proxy: ScrollViewProxy, to id: String, anchor: UnitPoint = .bottom) {
+        if reduceMotion { proxy.scrollTo(id, anchor: anchor) }
+        else { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: anchor) } }
     }
 }
 
@@ -112,6 +234,8 @@ struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: Message
     let liveBody: String?
+    var highlighted = false
+    @State private var editing = false
 
     var author: SenderLabel { SenderLabel(message.sender, directory: model.agentDirectory) }
 
@@ -130,19 +254,7 @@ struct MessageRow: View {
             .frame(width: 28, height: 28)
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(author.name).font(.headline)
-                    if author.removed {
-                        Text("Removed").font(.caption).foregroundStyle(.secondary)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .overlay(Capsule().strokeBorder(.separator))
-                            .help("This agent was removed. Its messages keep the name and picture it had.")
-                    }
-                    Text(message.createdAt, style: .time).font(.caption).foregroundStyle(.secondary)
-                    if !message.complete {
-                        ProgressView().controlSize(.mini).accessibilityLabel("Writing")
-                    }
-                }
+                header
                 if body.isEmpty && !message.complete {
                     Text("Thinking…").foregroundStyle(.secondary)
                 } else if message.contentType == .error {
@@ -151,18 +263,172 @@ struct MessageRow: View {
                 } else {
                     MarkdownView(text: body)
                 }
+                if message.sender == .user { RoutingLine(message: message) }
+                if case .agent = message.sender, let taskID = message.taskID { ToolLog(taskID: taskID) }
             }
         }
-        .accessibilityElement(children: .combine)
-        .contextMenu {
-            Button("Copy") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(body, forType: .string)
+        .padding(highlighted ? 6 : 0)
+        .background(highlighted ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .contain)
+        .contextMenu { menu(body) }
+        .sheet(isPresented: $editing) { EditMessageSheet(message: message) }
+    }
+
+    @ViewBuilder var header: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(author.name).font(.headline)
+            if author.removed {
+                Text("Removed").font(.caption).foregroundStyle(.secondary)
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .overlay(Capsule().strokeBorder(.separator))
+                    .help("This agent was removed. Its messages keep the name and picture it had.")
+            } else if let role = author.agent?.role, !role.isEmpty {
+                Text(role).font(.caption).foregroundStyle(.secondary)
             }
-            if case .agent = message.sender, message.complete {
-                Button("Remember This…") { model.remember(message) }
+            Text(message.createdAt, style: .time).font(.caption).foregroundStyle(.secondary)
+            if message.pinnedAt != nil {
+                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Pinned")
+            }
+            if !message.complete {
+                ProgressView().controlSize(.mini).accessibilityLabel("Writing")
+            }
+            Spacer(minLength: 0)
+            RevisionSwitcher(message: message)
+        }
+    }
+
+    @ViewBuilder func menu(_ body: String) -> some View {
+        Button("Copy") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(body, forType: .string)
+        }
+        Button(message.pinnedAt == nil ? "Pin" : "Unpin") { model.setPinned(message.pinnedAt == nil, message: message) }
+        if message.sender == .user {
+            Button("Edit…") { editing = true }.disabled(model.activeTaskInRoom)
+        }
+        if case .agent = message.sender, message.complete {
+            Button("Regenerate") { model.regenerate(message) }.disabled(model.activeTaskInRoom)
+            Button("Remember This…") { model.remember(message) }
+        }
+    }
+}
+
+/// "‹ 2 of 3 ›" for a message that was edited or regenerated. Each version is on its own
+/// branch; switching shows that branch. Nothing is rewritten.
+struct RevisionSwitcher: View {
+    @Environment(AppModel.self) private var model
+    let message: Message
+
+    var body: some View {
+        if let versions = model.revisionGroups[message.revisionRoot], let index = versions.firstIndex(where: { $0.id == message.id }) {
+            HStack(spacing: 2) {
+                Button { model.showRevision(versions[index - 1]) } label: { Image(systemName: "chevron.left") }
+                    .disabled(index == 0 || model.activeTaskInRoom)
+                    .accessibilityLabel("Previous version")
+                Text("\(index + 1) of \(versions.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Button { model.showRevision(versions[index + 1]) } label: { Image(systemName: "chevron.right") }
+                    .disabled(index == versions.count - 1 || model.activeTaskInRoom)
+                    .accessibilityLabel("Next version")
+            }
+            .buttonStyle(.borderless)
+            .help("Versions of this message. Earlier versions and their replies are kept.")
+        }
+    }
+}
+
+/// Which agents a message went to, with each task's state (from the engine's tasks).
+struct RoutingLine: View {
+    @Environment(AppModel.self) private var model
+    let message: Message
+
+    var body: some View {
+        let tasks = model.tasks(for: message)
+        if !tasks.isEmpty {
+            HStack(spacing: 10) {
+                Text("Sent to").foregroundStyle(.secondary)
+                ForEach(tasks) { task in
+                    HStack(spacing: 4) {
+                        if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 14) }
+                        Text(model.agent(task.ownerAgentID)?.name ?? "an agent")
+                        Image(systemName: TaskStateLabel.symbol(task.state)).foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(model.agent(task.ownerAgentID)?.name ?? "An agent"), \(task.state.label)")
+                }
+            }
+            .font(.caption)
+        }
+    }
+}
+
+/// The tools an agent used for one reply, folded away by default.
+struct ToolLog: View {
+    @Environment(AppModel.self) private var model
+    let taskID: String
+    @State private var expanded = false
+
+    var body: some View {
+        let calls = model.toolCalls.filter { $0.taskID == taskID }
+        if !calls.isEmpty {
+            DisclosureGroup(isExpanded: $expanded) {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(calls) { call in
+                        HStack(spacing: 6) {
+                            Image(systemName: Self.symbol(call.status)).foregroundStyle(call.status == "failed" ? .red : .secondary)
+                            Text(call.title.isEmpty ? call.kind : call.title).lineLimit(2).textSelection(.enabled)
+                            Spacer(minLength: 4)
+                            Text(call.kind).foregroundStyle(.tertiary)
+                        }
+                        .font(.caption)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.top, 2)
+            } label: {
+                Text("\(calls.count) tool \(calls.count == 1 ? "call" : "calls")").font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    static func symbol(_ status: String) -> String {
+        switch status {
+        case "completed": "checkmark.circle"
+        case "failed": "xmark.octagon"
+        case "in_progress": "circle.dotted"
+        default: "circle"
+        }
+    }
+}
+
+struct EditMessageSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let message: Message
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Edit Message").font(.title3.weight(.semibold))
+            Text("The conversation continues from the edited message on a new branch. The original and its replies stay; switch between them with the arrows next to the message.")
+                .font(.callout).foregroundStyle(.secondary)
+            TextEditor(text: $text)
+                .font(.body)
+                .frame(minHeight: 120)
+                .padding(4)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .accessibilityLabel("Message")
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Send Edited Message") { model.editMessage(message, newText: text); dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text == message.body)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+        .onAppear { text = message.body }
     }
 }
 
@@ -187,7 +453,7 @@ struct TaskStrip: View {
             VStack(spacing: 6) {
                 ForEach(open) { task in
                     HStack(spacing: 8) {
-                        if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent.kind, size: 16) }
+                        if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 16) }
                         TaskStateLabel(state: task.state)
                         Text(task.objective).lineLimit(1).truncationMode(.tail).foregroundStyle(.secondary)
                         Spacer()
@@ -211,8 +477,8 @@ struct TaskStrip: View {
 struct TaskStateLabel: View {
     let state: TaskState
 
-    var body: some View {
-        let symbol = switch state {
+    static func symbol(_ state: TaskState) -> String {
+        switch state {
         case .queued: "clock"
         case .running: "circle.dotted"
         case .awaitingApproval: "hand.raised"
@@ -221,123 +487,11 @@ struct TaskStateLabel: View {
         case .failed: "xmark.octagon"
         case .cancelled: "stop.circle"
         }
-        Label(state.label, systemImage: symbol)
-            .font(.caption.weight(.medium))
-            .foregroundStyle(state == .failed ? .red : state == .awaitingApproval ? .orange : .secondary)
-    }
-}
-
-struct ComposerView: View {
-    @Environment(AppModel.self) private var model
-    let room: Room
-    @State private var text = ""
-    @State private var attachments: [URL] = []
-    @FocusState private var focused: Bool
-
-    var mentionQuery: String? {
-        guard let at = text.lastIndex(of: "@") else { return nil }
-        let after = text[text.index(after: at)...]
-        guard !after.contains(" "), !after.contains("\n") else { return nil }
-        if at > text.startIndex, !text[text.index(before: at)].isWhitespace { return nil }
-        return String(after)
-    }
-
-    var suggestions: [AgentRecord] {
-        guard let query = mentionQuery else { return [] }
-        return model.roomAgents(room).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !suggestions.isEmpty {
-                HStack {
-                    ForEach(suggestions) { agent in
-                        Button { insertMention(agent) } label: {
-                            Label { Text("@\(agent.name)") } icon: { AgentAvatar(agent.kind, size: 14) }
-                        }
-                        .buttonStyle(.bordered).controlSize(.small)
-                    }
-                }
-                .accessibilityLabel("Mention suggestions")
-            }
-            if !attachments.isEmpty {
-                HStack {
-                    ForEach(attachments, id: \.self) { url in
-                        Label(url.lastPathComponent, systemImage: "doc")
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.quaternary, in: Capsule())
-                            .onTapGesture { attachments.removeAll { $0 == url } }
-                            .help("Click to remove")
-                    }
-                }
-            }
-            HStack(alignment: .bottom, spacing: 8) {
-                Button { attach() } label: { Image(systemName: "paperclip") }
-                    .buttonStyle(.borderless)
-                    .help("Attach files from the project folder")
-                    .accessibilityLabel("Attach files")
-                ZStack(alignment: .topLeading) {
-                    if text.isEmpty {
-                        Text(room.paused ? "This room is paused. Messages wait until you resume." : "Message room or @mention an agent")
-                            .foregroundStyle(.tertiary)
-                            .padding(.leading, 5).padding(.top, 1)
-                            .accessibilityHidden(true)
-                    }
-                    TextEditor(text: $text)
-                        .font(.body)
-                        .scrollContentBackground(.hidden)
-                        // A legacy scroller track would show as a white box beside the field.
-                        .scrollIndicators(.never)
-                        .frame(minHeight: 22, maxHeight: 140)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .focused($focused)
-                        .accessibilityLabel("Message")
-                        .onKeyPress(.return, phases: .down) { press in
-                            if press.modifiers.contains(.command) { send(); return .handled }
-                            return .ignored
-                        }
-                }
-                Button { send() } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }
-                    .buttonStyle(.borderless)
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || room.agentIDs.isEmpty)
-                    .help("Send (⌘↩)")
-                    .accessibilityLabel("Send")
-            }
-        }
-        .padding(12)
-        .onAppear { focused = true }
-        .onChange(of: model.composerFocusToken) { focused = true }
-    }
-
-    func insertMention(_ agent: AgentRecord) {
-        if let at = text.lastIndex(of: "@") { text = String(text[..<at]) }
-        text += "@\(agent.name) "
-        focused = true
-    }
-
-    func attach() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        if let root = model.currentWorkspace?.rootPath { panel.directoryURL = URL(fileURLWithPath: root) }
-        panel.message = "Agents can read files in the project folder. Files elsewhere are mentioned by path only."
-        guard panel.runModal() == .OK else { return }
-        attachments += panel.urls.filter { !attachments.contains($0) }
-    }
-
-    func send() {
-        var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty else { return }
-        if !attachments.isEmpty {
-            let root = model.currentWorkspace.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }
-            let lines = attachments.map { url in
-                root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder; the agent may not be able to read it)"
-            }
-            body += "\n\nAttached files:\n" + lines.joined(separator: "\n")
-        }
-        model.send(body)
-        text = ""
-        attachments = []
+        Label(state.label, systemImage: Self.symbol(state))
+            .font(.caption.weight(.medium))
+            .foregroundStyle(state == .failed ? .red : state == .awaitingApproval ? .orange : .secondary)
     }
 }
