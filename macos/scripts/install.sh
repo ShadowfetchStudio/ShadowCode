@@ -58,4 +58,5 @@ fi
 trap - EXIT
 codesign --verify --deep --strict "$DEST"
 echo "Installed $DEST"
-[[ -e "$DEST.previous" ]] && echo "Previous copy kept at $DEST.previous"
+# (An `[[ … ]] && echo` last line would make a first install exit 1.)
+if [[ -e "$DEST.previous" ]]; then echo "Previous copy kept at $DEST.previous"; fi
