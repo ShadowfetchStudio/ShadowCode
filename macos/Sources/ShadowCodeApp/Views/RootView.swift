@@ -11,6 +11,9 @@ public struct RootView: View {
 
     public var body: some View {
         @Bindable var model = model
+        // Read here, not only inside the binding, so Observation re-renders the body when the
+        // selection changes from code (Finder open, menu commands), not just from clicks.
+        let inspectorShown = model.showInspector && model.currentRoom != nil
         NavigationSplitView(columnVisibility: $columns) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 340)
@@ -18,7 +21,7 @@ public struct RootView: View {
             DetailView()
         }
         // The inspector belongs to rooms; other pages use the full width.
-        .inspector(isPresented: Binding(get: { model.showInspector && model.currentRoom != nil },
+        .inspector(isPresented: Binding(get: { inspectorShown },
                                         // Hiding it because another page is shown must not close it for rooms.
                                         set: { if model.currentRoom != nil { model.showInspector = $0 } })) {
             InspectorView()

@@ -44,9 +44,18 @@ func walk(_ e: AXUIElement, depth: Int = 0, visit: (AXUIElement, Int) -> Bool) {
     for c in children(e) { walk(c, depth: depth + 1, visit: visit) }
 }
 func windows() -> [AXUIElement] { (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? [] }
+/// Roots to search: an open sheet or dialog first (it is modal, so the page behind it can't be
+/// what a script means), then the windows.
+func roots() -> [AXUIElement] {
+    var sheets: [AXUIElement] = []
+    for window in windows() {
+        for child in children(window) where role(child) == "AXSheet" { sheets.append(child) }
+    }
+    return sheets + windows()
+}
 func find(_ predicate: (AXUIElement) -> Bool) -> AXUIElement? {
     var found: AXUIElement?
-    for window in windows() {
+    for window in roots() {
         walk(window) { e, _ in
             if found == nil, predicate(e) { found = e }
             return found == nil
@@ -57,7 +66,7 @@ func find(_ predicate: (AXUIElement) -> Bool) -> AXUIElement? {
 }
 func enabled(_ e: AXUIElement) -> Bool { (attr(e, kAXEnabledAttribute) as? Bool) ?? true }
 let pressable: Set<String> = [kAXButtonRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole,
-                              kAXRowRole, kAXCellRole, kAXStaticTextRole, "AXLink", kAXGroupRole]
+                              kAXRowRole, kAXCellRole, kAXStaticTextRole, "AXLink", kAXGroupRole, kAXMenuItemRole]
 
 switch args[2] {
 case "tree":
@@ -100,7 +109,9 @@ case "audit":
 case "press", "toggle":
     guard args.count >= 4 else { exit(2) }
     let want = args[3]
-    let target = find { pressable.contains(role($0)) && enabled($0) && name($0).localizedCaseInsensitiveContains(want) && role($0) != kAXStaticTextRole }
+    // An exact (case-insensitive) name wins over a partial one, so "Remove" doesn't hit "Remove…".
+    let target = find { pressable.contains(role($0)) && enabled($0) && name($0).caseInsensitiveCompare(want) == .orderedSame }
+        ?? find { pressable.contains(role($0)) && enabled($0) && name($0).localizedCaseInsensitiveContains(want) && role($0) != kAXStaticTextRole }
         ?? find { pressable.contains(role($0)) && enabled($0) && name($0).localizedCaseInsensitiveContains(want) }
     guard let target else { print("not found: \(want)"); exit(1) }
     let result = AXUIElementPerformAction(target, kAXPressAction as CFString)

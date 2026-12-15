@@ -45,6 +45,8 @@ struct RoomToolbar: ToolbarContent {
             } label: {
                 Label("Agents in Room", systemImage: "person.badge.plus")
             }
+            // A toolbar Menu's AX name falls back to the symbol description; name it.
+            .accessibilityLabel("Agents in Room")
             .help("Choose which agents are in this room")
             Button { model.togglePause() } label: {
                 Label(room.paused ? "Resume" : "Pause", systemImage: room.paused ? "play.circle" : "pause.circle")
