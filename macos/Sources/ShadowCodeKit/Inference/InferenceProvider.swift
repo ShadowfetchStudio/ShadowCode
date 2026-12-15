@@ -19,6 +19,15 @@ public protocol InferenceProvider: Actor {
     /// How many tokens this chat request's prompt is for the loaded model (chat template and
     /// tools included), or nil when it can't be counted.
     func promptTokens(_ body: JSONValue) async -> Int?
+    /// A request to `stale` couldn't connect or lost its connection before any reply. If the
+    /// runtime behind it stopped, waits (bounded) for the restart and returns the endpoint to
+    /// use now, or throws if the restart gave up. Nil when that runtime is still running, so
+    /// the failure was something else.
+    func upstreamFailed(_ stale: UpstreamEndpoint, model: InstalledModel, file: URL) async throws -> UpstreamEndpoint?
+}
+
+extension InferenceProvider {
+    public func upstreamFailed(_ stale: UpstreamEndpoint, model: InstalledModel, file: URL) async throws -> UpstreamEndpoint? { nil }
 }
 
 public struct UpstreamEndpoint: Sendable, Equatable {
@@ -60,6 +69,10 @@ public actor LlamaServerProvider: InferenceProvider {
     private var idleTask: Task<Void, Never>?
     private var watchers: [UUID: AsyncStream<ProviderStatus>.Continuation] = [:]
     private var failures: [Date] = []
+    /// Requests waiting for a crash restart in progress; resumed when it ends either way.
+    private var restartWaiters: [CheckedContinuation<Void, Never>] = []
+    /// From a crash until its restart has loaded (or given up), backoff and load included.
+    private var restartInProgress = false
     public private(set) var lastLoadDuration: Duration?
     private let log = Log("inference")
     private let binary: URL?
@@ -94,7 +107,19 @@ public actor LlamaServerProvider: InferenceProvider {
 
     public func ensureRunning(model: InstalledModel, file: URL) async throws -> UpstreamEndpoint {
         idleTask?.cancel()
+        // A crash restart is in progress: wait for it rather than start a second runtime (and
+        // reset the crash count). Bounded by the backoff (at most 16 s a try) and the load
+        // timeout of each try; the supervisor gives up after 5 crashes in 10 minutes.
+        var waited = false
+        while restartPending(for: model) {
+            waited = true
+            await withCheckedContinuation { restartWaiters.append($0) }
+        }
         if let endpoint, current?.model.id == model.id, process?.isRunning == true, case .ready = status { return endpoint }
+        if waited, current?.model.id == model.id {
+            let reason = if case .failed(let reason) = status { reason } else { "The model runtime stopped and didn't restart." }
+            throw ShadowError.unavailable(reason: reason, nextStep: "Try again in a moment, or choose the model again in Models.")
+        }
         if current?.model.id != model.id { await stop() }
         if let need = ModelCatalog.entry(model.id)?.estimatedMemoryBytes, need > memoryBudget {
             throw ShadowError.unavailable(
@@ -104,6 +129,32 @@ public actor LlamaServerProvider: InferenceProvider {
         current = (model, file)
         failures.removeAll()
         return try await launch()
+    }
+
+    /// The runtime exited and the supervisor is handling it (or is about to: the process has
+    /// seen its exit before the supervisor's task ran).
+    private func restartPending(for model: InstalledModel) -> Bool {
+        guard current?.model.id == model.id else { return false }
+        if restartInProgress { return true }
+        if let process, !process.isRunning { return true }
+        return false
+    }
+
+    private func endRestartWait() {
+        let waiting = restartWaiters
+        restartWaiters.removeAll()
+        for waiter in waiting { waiter.resume() }
+    }
+
+    public func upstreamFailed(_ stale: UpstreamEndpoint, model: InstalledModel, file: URL) async throws -> UpstreamEndpoint? {
+        if endpoint == stale, let child = process {
+            // Give the runtime's exit a moment to be noticed: a refused connection can come
+            // just before the process reports that it has gone.
+            let deadline = ContinuousClock.now + .seconds(2)
+            while child.isRunning && ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(20)) }
+            if child.isRunning, process === child { return nil }
+        }
+        return try await ensureRunning(model: model, file: file)
     }
 
     private static func gb(_ bytes: Int64) -> String {
@@ -184,6 +235,8 @@ public actor LlamaServerProvider: InferenceProvider {
 
     private func childExited(_ child: ManagedProcess, code: Int32) async {
         guard process === child, let model = current?.model else { return } // a deliberate stop
+        restartInProgress = true
+        defer { restartInProgress = false; endRestartWait() }
         process = nil
         endpoint = nil
         let now = Date.now
@@ -225,6 +278,7 @@ public actor LlamaServerProvider: InferenceProvider {
         endpoint = nil
         await child?.stop()
         status = .stopped
+        endRestartWait()
     }
 
     /// Physical memory of the runtime (weights, KV cache and Metal buffers), for the usage display.

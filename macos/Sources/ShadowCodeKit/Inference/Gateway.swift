@@ -511,7 +511,8 @@ public actor InferenceGateway {
             await http.sendJSON(status: error.status, Self.error(error), extraHeaders: ["Retry-After": "30"])
             return
         } catch {
-            await http.sendJSON(status: 503, Self.error(GatewayError.unavailable(error.localizedDescription)))
+            // The model couldn't load, or its restart after a crash gave up.
+            await http.sendJSON(status: 503, Self.error(GatewayError.unavailable(error.localizedDescription)), extraHeaders: ["Retry-After": "30"])
             return
         }
         body["model"] = .string(upstream.modelAlias)
@@ -532,47 +533,90 @@ public actor InferenceGateway {
                 if let value = body[key]?.int, value > budget.maxReplyTokens { body[key] = .number(Double(max(1, budget.maxReplyTokens))) }
             }
         }
-        var forward = URLRequest(url: upstream.baseURL.appendingPathComponent("v1/chat/completions"))
-        forward.httpMethod = "POST"
-        forward.timeoutInterval = 600
-        forward.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        forward.setValue("Bearer \(upstream.apiKey)", forHTTPHeaderField: "Authorization")
-        forward.httpBody = try? JSONValue.object(body).encoded()
         log.info("gateway_request", "agent \(agentID) model \(model.id) stream \(stream)")
-        do {
-            let (bytes, response) = try await URLSession.shared.bytes(for: forward)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 502
-            let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "application/json"
-            if stream && status == 200 {
-                try await http.startChunked(status: 200, contentType: "text/event-stream")
-                var line = Data()
-                for try await byte in bytes {
-                    line.append(byte)
-                    if byte == 0x0A {
-                        // The end-of-stream line completes the reply (see markDelivered).
-                        if line.starts(with: Self.doneLine) { markDelivered(connection) }
-                        try await http.sendChunk(line)
-                        line.removeAll(keepingCapacity: true)
+        var current = upstream
+        var reconnects = 0
+        var responseStarted = false
+        forwarding: while true {
+            var forward = URLRequest(url: current.baseURL.appendingPathComponent("v1/chat/completions"))
+            forward.httpMethod = "POST"
+            forward.timeoutInterval = 600
+            forward.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            forward.setValue("Bearer \(current.apiKey)", forHTTPHeaderField: "Authorization")
+            forward.httpBody = try? JSONValue.object(body).encoded()
+            do {
+                let (bytes, response) = try await URLSession.shared.bytes(for: forward)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 502
+                let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "application/json"
+                if stream && status == 200 {
+                    try await http.startChunked(status: 200, contentType: "text/event-stream")
+                    responseStarted = true
+                    var line = Data()
+                    for try await byte in bytes {
+                        line.append(byte)
+                        if byte == 0x0A {
+                            // The end-of-stream line completes the reply (see markDelivered).
+                            if line.starts(with: Self.doneLine) { markDelivered(connection) }
+                            try await http.sendChunk(line)
+                            line.removeAll(keepingCapacity: true)
+                        }
                     }
+                    markDelivered(connection)
+                    if !line.isEmpty { try await http.sendChunk(line) }
+                    try await http.endChunked()
+                } else {
+                    var data = Data()
+                    for try await byte in bytes { data.append(byte) }
+                    markDelivered(connection)
+                    responseStarted = true
+                    await http.send(status: status, contentType: type, body: data)
                 }
-                markDelivered(connection)
-                if !line.isEmpty { try await http.sendChunk(line) }
-                try await http.endChunked()
-            } else {
-                var data = Data()
-                for try await byte in bytes { data.append(byte) }
-                markDelivered(connection)
-                await http.send(status: status, contentType: type, body: data)
+            } catch {
+                if delivered.contains(connection) {
+                    // The whole reply was produced; the client left while the last bytes went out.
+                    log.info("gateway_client_left_after_reply", "agent \(agentID)")
+                } else if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    log.info("gateway_cancelled", "agent \(agentID)")
+                } else if let urlError = error as? URLError, !responseStarted {
+                    // The model runtime may have stopped. Wait for its restart (the slot is held, so
+                    // other requests wait in line) instead of answering 502.
+                    let recovered: UpstreamEndpoint?
+                    do {
+                        recovered = try await provider.upstreamFailed(current, model: model,
+                                                                     file: modelsDirectory.appendingPathComponent(model.fileName))
+                    } catch {
+                        log.info("gateway_runtime_gave_up", "agent \(agentID)")
+                        await http.sendJSON(status: 503, Self.error(GatewayError.unavailable(error.localizedDescription)),
+                                            extraHeaders: ["Retry-After": "30"])
+                        break forwarding
+                    }
+                    guard let recovered else {
+                        await http.sendJSON(status: 502, Self.error(GatewayError.unavailable(urlError.localizedDescription)))
+                        break forwarding
+                    }
+                    if urlError.code == .cannotConnectToHost, reconnects < 2 {
+                        // The request never reached the stopped runtime: send it to the restarted one.
+                        reconnects += 1
+                        log.info("gateway_resent_after_restart", "agent \(agentID)")
+                        current = recovered
+                        continue forwarding
+                    }
+                    // The runtime stopped while working on this request. Retrying could stop it again,
+                    // so the agent decides; the model is back.
+                    log.info("gateway_runtime_stopped_mid_request", "agent \(agentID)")
+                    await http.sendJSON(status: 503, Self.error(GatewayError.unavailable(
+                        "The local model stopped while answering this request and has restarted. Try again.")),
+                        extraHeaders: ["Retry-After": "1"])
+                } else if responseStarted {
+                    // Mid-stream: the status has gone out, so end the stream with an error event.
+                    let event = (try? JSONValue.object(["error": Self.error(GatewayError.unavailable(error.localizedDescription))["error"]]).encoded()) ?? Data()
+                    try? await http.sendChunk(Data("data: ".utf8) + event + Data("\n\n".utf8))
+                    try? await http.endChunked()
+                } else {
+                    await http.sendJSON(status: 502, Self.error(GatewayError.unavailable(error.localizedDescription)))
+                }
             }
-        } catch {
-            if delivered.contains(connection) {
-                // The whole reply was produced; the client left while the last bytes went out.
-                log.info("gateway_client_left_after_reply", "agent \(agentID)")
-            } else if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
-                log.info("gateway_cancelled", "agent \(agentID)")
-            } else {
-                await http.sendJSON(status: 502, Self.error(GatewayError.unavailable(error.localizedDescription)))
-            }
+            break forwarding
         }
         await provider.noteActivity()
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Test fixture: answers like llama-server (health, OpenAI chat completions) without a model.
-Content "SLOW" streams for ~10 s; "LINGER" keeps the stream open ~0.6 s after [DONE] (with a comment line in between); /apply-template and /tokenize count one token per word; "CRASH" exits with status 3. Writes lines to <model path>.marker
+Content "SLOW" streams for ~10 s; "LINGER" keeps the stream open ~0.6 s after [DONE] (with a comment line in between); /apply-template and /tokenize count one token per word; "CRASH" exits with status 3 (and a file "crash-on-start" beside the model makes every start exit). Writes lines to <model path>.marker
 (the server gets no inherited environment) when a streaming client disconnects early."""
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,6 +14,9 @@ marker = args[args.index("--model") + 1] + ".marker" if "--model" in args else N
 if marker:
     with open(marker, "a") as f:
         f.write("started\n")
+    # A file "crash-on-start" beside the model: exit at once, like a runtime that can't load.
+    if os.path.exists(os.path.join(os.path.dirname(marker), "crash-on-start")):
+        os._exit(3)
 
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
