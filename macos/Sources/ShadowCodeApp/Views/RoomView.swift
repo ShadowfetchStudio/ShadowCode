@@ -284,6 +284,8 @@ struct ComposerView: View {
                     TextEditor(text: $text)
                         .font(.body)
                         .scrollContentBackground(.hidden)
+                        // A legacy scroller track would show as a white box beside the field.
+                        .scrollIndicators(.never)
                         .frame(minHeight: 22, maxHeight: 140)
                         .fixedSize(horizontal: false, vertical: true)
                         .focused($focused)

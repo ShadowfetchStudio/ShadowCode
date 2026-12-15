@@ -11,6 +11,8 @@
 //   swift scripts/ax_driver.swift <pid> menu <menu> <item>     choose a menu bar item
 //   swift scripts/ax_driver.swift <pid> window-id              print the CGWindowID of the main window
 //   swift scripts/ax_driver.swift <pid> resize <w> <h>         resize the main window
+//   swift scripts/ax_driver.swift <pid> key <key> [mods]       send a key (return, escape, tab, delete, a letter) with cmd/shift/option/ctrl
+//   swift scripts/ax_driver.swift <pid> type <text>            type text into the focused control
 import AppKit
 import ApplicationServices
 import Foundation
@@ -62,7 +64,14 @@ case "tree":
     for window in windows() {
         walk(window) { e, d in
             let value = string(e, kAXValueAttribute)
-            print(String(repeating: "  ", count: d) + role(e) + " “" + name(e) + "”" + (value.isEmpty ? "" : " = " + value.prefix(80)))
+            var frame = ""
+            if ProcessInfo.processInfo.environment["AX_FRAMES"] != nil {
+                var origin = CGPoint.zero, size = CGSize.zero
+                if let p = attr(e, kAXPositionAttribute) { AXValueGetValue(p as! AXValue, .cgPoint, &origin) }
+                if let v = attr(e, kAXSizeAttribute) { AXValueGetValue(v as! AXValue, .cgSize, &size) }
+                frame = " @(\(Int(origin.x)),\(Int(origin.y)) \(Int(size.width))x\(Int(size.height)))"
+            }
+            print(String(repeating: "  ", count: d) + role(e) + " “" + name(e) + "”" + (value.isEmpty ? "" : " = " + value.prefix(80)) + frame)
             return true
         }
     }
@@ -100,6 +109,44 @@ case "press", "toggle":
         AXUIElementSetAttributeValue(target, kAXSelectedAttribute as CFString, kCFBooleanTrue)
     }
     print("pressed \(role(target)) “\(name(target))”")
+case "click":
+    // Clicks at a point given relative to the main window's top-left corner (events go to the app only).
+    guard args.count >= 5, let x = Double(args[3]), let y = Double(args[4]),
+          let window = windows().first(where: { string($0, kAXSubroleAttribute) == kAXStandardWindowSubrole }) else { exit(2) }
+    var origin = CGPoint.zero
+    if let p = attr(window, kAXPositionAttribute) { AXValueGetValue(p as! AXValue, .cgPoint, &origin) }
+    let point = CGPoint(x: origin.x + x, y: origin.y + y)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+        event?.setIntegerValueField(.mouseEventClickState, value: 1)
+        event?.postToPid(pid)
+        Thread.sleep(forTimeInterval: 0.05)
+    }
+    print("clicked \(Int(x)),\(Int(y))")
+case "select-row":
+    // Selects a sidebar/table row by the name of its cell, the way VoiceOver does.
+    guard args.count >= 4 else { exit(2) }
+    var done = false
+    for window in windows() where !done {
+        walk(window) { e, _ in
+            guard !done, [kAXOutlineRole, kAXTableRole].contains(role(e)) else { return !done }
+            for row in children(e) where role(row) == kAXRowRole {
+                var matches = false
+                walk(row) { c, _ in
+                    if name(c) == args[3] || string(c, kAXValueAttribute) == args[3] { matches = true }
+                    return !matches
+                }
+                if matches {
+                    AXUIElementSetAttributeValue(e, kAXSelectedRowsAttribute as CFString, [row] as CFArray)
+                    done = true
+                    break
+                }
+            }
+            return !done
+        }
+    }
+    print(done ? "selected \(args[3])" : "no row \(args[3])")
+    exit(done ? 0 : 1)
 case "wait":
     guard args.count >= 4 else { exit(2) }
     let want = args[3]
@@ -156,6 +203,39 @@ case "resize":
     if let value = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) }
     if let value = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) }
     print("resized")
+case "key":
+    guard args.count >= 4 else { exit(2) }
+    let codes: [String: CGKeyCode] = ["return": 36, "escape": 53, "tab": 48, "delete": 51, "space": 49, "down": 125, "up": 126,
+                                      "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
+                                      "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23,
+                                      "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40,
+                                      "n": 45, "m": 46, ".": 47, ",": 43, "/": 44]
+    guard let code = codes[args[3]] else { print("unknown key"); exit(2) }
+    var flags = CGEventFlags()
+    let mods = args.count > 4 ? args[4] : ""
+    if mods.contains("cmd") { flags.insert(.maskCommand) }
+    if mods.contains("shift") { flags.insert(.maskShift) }
+    if mods.contains("option") { flags.insert(.maskAlternate) }
+    if mods.contains("ctrl") { flags.insert(.maskControl) }
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)
+        event?.flags = flags
+        event?.postToPid(pid)
+        Thread.sleep(forTimeInterval: 0.03)
+    }
+    print("sent \(args[3]) \(mods)")
+case "type":
+    guard args.count >= 4 else { exit(2) }
+    for scalar in args[3].utf16 {
+        for down in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+            var unit = scalar
+            event?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &unit)
+            event?.postToPid(pid)
+        }
+        Thread.sleep(forTimeInterval: 0.01)
+    }
+    print("typed")
 default:
     print("unknown command"); exit(2)
 }

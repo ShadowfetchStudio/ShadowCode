@@ -18,6 +18,7 @@ struct AddAgentWizard: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = Step.choose
     @State private var kind: AgentKind?
     @State private var detection: Detection?
@@ -47,18 +48,23 @@ struct AddAgentWizard: View {
             StepIndicator(current: step)
                 .padding(.vertical, 14)
             Divider()
-            ScrollView {
-                Group {
-                    switch step {
-                    case .choose: chooseStep
-                    case .find: findStep
-                    case .check: checkStep
-                    case .model: modelStep
-                    case .finish: finishStep
+            ScrollViewReader { proxy in
+                ScrollView {
+                    Group {
+                        switch step {
+                        case .choose: chooseStep
+                        case .find: findStep
+                        case .check: checkStep
+                        case .model: modelStep
+                        case .finish: finishStep
+                        }
                     }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(24)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Bring a new check result into view; it can land below the fold on the last step.
+                .onChange(of: reply?.outcome) { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo("result", anchor: .bottom) } }
+                .onChange(of: working) { if working { proxy.scrollTo("result", anchor: .bottom) } }
             }
             Divider()
             HStack {
@@ -213,6 +219,7 @@ struct AddAgentWizard: View {
             Text("Finish").font(.title2.weight(.semibold))
             Form {
                 TextField("Name in rooms", text: $name)
+                    .accessibilityLabel("Name in rooms")
                 Section("Rooms it can work in") {
                     if model.rooms.isEmpty { Text("No rooms yet. You can add it to a room later.").foregroundStyle(.secondary) }
                     ForEach(model.rooms) { room in
@@ -247,6 +254,7 @@ struct AddAgentWizard: View {
                 .disabled(working)
                 if working { ProgressView("Waiting for \(kind?.displayName ?? "the agent")… the first reply loads the model and can take a minute.").controlSize(.small) }
                 if let reply { CheckResultView(check: reply) }
+                Color.clear.frame(height: 1).id("result")
             }
         }
         .confirmationDialog("Send a test message with your \(kind?.displayName ?? "") account?", isPresented: $confirmCost) {

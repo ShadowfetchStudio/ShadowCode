@@ -5,32 +5,37 @@ struct SidebarView: View {
     @Environment(AppModel.self) private var model
     @State private var renaming: Room?
     @State private var newTitle = ""
+    @State private var deleting: (room: Room, contents: RoomContents)?
 
     var body: some View {
         @Bindable var model = model
         List(selection: $model.selection) {
             Section("Workspace") {
-                Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
-                Label("Models", systemImage: "cpu").tag(SidebarItem.models)
+                Label("Agents", systemImage: "person.2").tag(SidebarItem?.some(.agents))
+                // .tag must be the outermost modifier: a .badge after it hides the tag and the
+                // row can't be selected (found in the UI run).
+                Label("Models", systemImage: "cpu")
                     .badge(modelBadge)
-                Label("Tasks", systemImage: "checklist").tag(SidebarItem.tasks)
+                    .tag(SidebarItem?.some(.models))
+                Label("Tasks", systemImage: "checklist")
                     .badge(model.allTasks.filter { !$0.state.isTerminal }.count)
-                Label("Memory", systemImage: "brain").tag(SidebarItem.memory)
-                Label("Activity", systemImage: "clock.arrow.circlepath").tag(SidebarItem.activity)
+                    .tag(SidebarItem?.some(.tasks))
+                Label("Memory", systemImage: "brain").tag(SidebarItem?.some(.memory))
+                Label("Activity", systemImage: "clock.arrow.circlepath").tag(SidebarItem?.some(.activity))
             }
             ForEach(model.workspaces) { workspace in
                 Section {
                     ForEach(model.rooms.filter { $0.workspaceID == workspace.id }) { room in
                         RoomRow(room: room)
-                            .tag(SidebarItem.room(room.id))
                             .contextMenu {
                                 Button("Rename…") { renaming = room; newTitle = room.title }
                                 Button(room.paused ? "Resume Room" : "Pause Room") {
                                     model.selection = .room(room.id); model.togglePause()
                                 }
                                 Divider()
-                                Button("Delete Room", role: .destructive) { model.deleteRoom(room) }
+                                Button("Delete Room…", role: .destructive) { askToDelete(room) }
                             }
+                            .tag(SidebarItem?.some(.room(room.id)))
                     }
                 } header: {
                     Label(workspace.name, systemImage: "folder")
@@ -43,17 +48,37 @@ struct SidebarView: View {
             HStack {
                 Button { model.showNewRoom = true } label: { Label("New Room", systemImage: "plus") }
                     .buttonStyle(.borderless)
-                    .help("New Room (⇧⌘N)")
+                    .help("New Room (⌘N)")
                 Spacer()
                 ModelStatusBadge()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
+        .confirmationDialog(deleting.map { "Delete “\($0.room.title)”?" } ?? "",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible, presenting: deleting) { target in
+            if target.contents.activeTasks > 0 {
+                Button("Stop Work in This Room") { model.selection = .room(target.room.id); model.stopCurrentRoom() }
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("Delete Room", role: .destructive) { model.deleteRoom(target.room) }
+                Button("Cancel", role: .cancel) {}
+            }
+        } message: { target in
+            Text(RoomDeletionText.message(title: target.room.title, contents: target.contents))
+        }
         .alert("Rename Room", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newTitle)
             Button("Rename") { if let room = renaming { model.renameRoom(room, to: newTitle) }; renaming = nil }
             Button("Cancel", role: .cancel) { renaming = nil }
+        }
+    }
+
+    func askToDelete(_ room: Room) {
+        Task {
+            guard let contents = try? await model.coordinator.roomContents(room.id) else { return }
+            deleting = (room, contents)
         }
     }
 
@@ -163,5 +188,17 @@ struct NewRoomSheet: View {
             workspaceID = model.currentWorkspace?.id ?? model.workspaces.first?.id ?? ""
             chosen = Set(model.agents.map(\.id))
         }
+    }
+}
+
+/// The wording of the delete-room confirmation (kept separate so it can be tested).
+public enum RoomDeletionText {
+    public static func message(title: String, contents: RoomContents) -> String {
+        if contents.activeTasks > 0 {
+            let count = contents.activeTasks
+            return "\(count == 1 ? "An agent is" : "\(count) agents are") working in this room right now. Stop the work first; then you can delete the room."
+        }
+        func plural(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        return "This permanently deletes the room's \(plural(contents.messages, "message")) and \(plural(contents.tasks, "task")), with their approvals. Files in the project folder are not touched. This can't be undone."
     }
 }

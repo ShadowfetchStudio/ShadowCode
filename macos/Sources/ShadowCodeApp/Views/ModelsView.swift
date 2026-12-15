@@ -24,6 +24,11 @@ struct ModelsView: View {
             .frame(maxWidth: 860, alignment: .leading)
         }
         .navigationTitle("Models")
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter { $0.pathExtension.lowercased() == "gguf" }
+            files.forEach(model.importModelFile)
+            return !files.isEmpty
+        }
         .sheet(item: $consent) { entry in DownloadConsentSheet(entry: entry) }
     }
 }
@@ -96,6 +101,8 @@ struct CatalogRow: View {
                 } else if case .downloading = model.downloads[entry.id]?.phase {
                     Spacer()
                     Button("Cancel Download") { model.cancelDownload(entry) }
+                } else if case .verifying = model.downloads[entry.id]?.phase {
+                    EmptyView()
                 } else {
                     Button("Download…", action: requestDownload).buttonStyle(.borderedProminent)
                     Button("Use a File on This Mac…") { model.importModel(entry) }
@@ -121,7 +128,10 @@ struct CatalogRow: View {
                         .monospacedDigit()
                 }
             case .verifying:
-                ProgressView { Text("Checking the file against its published checksum…") }
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Checking the file against its published checksum…")
+                }
             case .failed(let reason):
                 Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
             case .cancelled:
@@ -160,7 +170,7 @@ struct DownloadConsentSheet: View {
                 GridRow { Text("Size").foregroundStyle(.secondary); Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) }
                 GridRow { Text("From").foregroundStyle(.secondary); Text(entry.downloadURL.host() ?? "").textSelection(.enabled) }
                 GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL) }
-                GridRow { Text("Saved in").foregroundStyle(.secondary); Text(model.coordinator.paths.models.path).font(.caption).textSelection(.enabled) }
+                GridRow { Text("Saved in").foregroundStyle(.secondary); Text(model.coordinator.paths.models.path).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
             }
             Text("The file is checked against its published SHA-256 before ShadowCode uses it. Your prompts never leave this Mac; only the download contacts the internet.")
                 .font(.callout).foregroundStyle(.secondary)

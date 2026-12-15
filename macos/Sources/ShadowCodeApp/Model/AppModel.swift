@@ -22,6 +22,11 @@ public struct UserFacingError: Identifiable, Equatable {
         message = error.localizedDescription
         nextStep = (error as? ShadowError)?.nextStep
     }
+
+    init(message: String, nextStep: String?) {
+        self.message = message
+        self.nextStep = nextStep
+    }
 }
 
 /// The main-actor view model. It holds what the views show, calls the coordinator for
@@ -93,7 +98,7 @@ public final class AppModel {
             recovery = try await coordinator.bootstrap()
             await reloadAll()
             if selection == nil, let first = rooms.first { selection = .room(first.id) }
-            else if selection == nil { selection = agents.isEmpty ? .agents : nil }
+            // With no rooms yet, the welcome page shows the next setup step.
             ready = true
         } catch {
             startupFailure = error.localizedDescription
@@ -230,7 +235,18 @@ public final class AppModel {
         panel.prompt = "Open Project"
         panel.message = "Choose the folder agents will work in."
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        openProject(url)
+    }
+
+    /// Opens a folder as a project (from the Open panel, Finder "Open With" or the Dock icon)
+    /// and creates a room for it with the connected agents.
+    public func openProject(_ url: URL) {
         perform {
+            if let existing = self.workspaces.first(where: { $0.rootPath == url.standardizedFileURL.path }),
+               let room = self.rooms.first(where: { $0.workspaceID == existing.id }) {
+                self.selection = .room(room.id)
+                return
+            }
             let workspace = try await self.addWorkspace(folder: url)
             self.workspaces = try await self.coordinator.workspaces()
             let room = try await self.coordinator.createRoom(workspaceID: workspace.id, title: url.lastPathComponent,
@@ -289,6 +305,28 @@ public final class AppModel {
                 self.downloads[model.id] = DownloadProgress(modelID: model.id, phase: .installed, received: model.sizeBytes, total: model.sizeBytes)
             } catch {
                 self.downloads[model.id] = DownloadProgress(modelID: model.id, phase: .failed(error.localizedDescription), received: 0, total: model.sizeBytes)
+                throw error
+            }
+        }
+    }
+
+    /// Imports a model file opened with ShadowCode (Finder "Open With", drag and drop).
+    /// The file must be one of the catalog models; its checksum is verified before use.
+    public func importModelFile(_ url: URL) {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? -1
+        guard let entry = ModelCatalog.all.first(where: { $0.sizeBytes == size }) else {
+            error = UserFacingError(message: "ShadowCode doesn't know this model file.",
+                                    nextStep: "Models lists the models ShadowCode has checked. Download one there, or open its published file.")
+            return
+        }
+        selection = .models
+        downloads[entry.id] = DownloadProgress(modelID: entry.id, phase: .verifying, received: 0, total: entry.sizeBytes)
+        perform {
+            do {
+                try await self.coordinator.importModel(entry, from: url)
+                self.downloads[entry.id] = DownloadProgress(modelID: entry.id, phase: .installed, received: entry.sizeBytes, total: entry.sizeBytes)
+            } catch {
+                self.downloads[entry.id] = DownloadProgress(modelID: entry.id, phase: .failed(error.localizedDescription), received: 0, total: entry.sizeBytes)
                 throw error
             }
         }

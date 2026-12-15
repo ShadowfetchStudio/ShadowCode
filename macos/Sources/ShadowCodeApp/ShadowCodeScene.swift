@@ -7,6 +7,16 @@ import SwiftUI
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public var model: AppModel?
 
+    public func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                model?.openProject(url)
+            } else if url.pathExtension.lowercased() == "gguf" {
+                model?.importModelFile(url)
+            }
+        }
+    }
+
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -24,7 +34,11 @@ public enum AppBootstrap {
         let paths = AppPaths.standard()
         let service = Bundle.main.bundleIdentifier ?? "com.shadowfetch.shadowcode.dev"
         do {
-            let coordinator = try Coordinator(paths: paths, secrets: Keychain(service: service))
+            // Agents are looked for under $HOME (set by launchd to the user's home), so tests
+            // can point a launch at an isolated home folder.
+            let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
+                ?? URL(fileURLWithPath: NSHomeDirectory())
+            let coordinator = try Coordinator(paths: paths, secrets: Keychain(service: service), home: home)
             return AppModel(coordinator: coordinator)
         } catch {
             // The database couldn't open. Show the reason instead of crashing.

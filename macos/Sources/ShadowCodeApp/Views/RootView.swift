@@ -17,7 +17,9 @@ public struct RootView: View {
         } detail: {
             DetailView()
         }
-        .inspector(isPresented: $model.showInspector) {
+        // The inspector belongs to rooms; other pages use the full width.
+        .inspector(isPresented: Binding(get: { model.showInspector && model.currentRoom != nil },
+                                        set: { model.showInspector = $0 })) {
             InspectorView()
                 .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
         }
