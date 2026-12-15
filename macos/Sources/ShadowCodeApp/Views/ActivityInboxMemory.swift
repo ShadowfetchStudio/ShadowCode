@@ -148,6 +148,7 @@ struct ActivityTaskRow: View {
                     .accessibilityElement(children: .combine)
                 }
                 detailLine.font(.caption).foregroundStyle(.secondary)
+                if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID) }
                 actions.controlSize(.small)
             }
         }
@@ -204,20 +205,49 @@ struct ActivityTaskRow: View {
 
 // MARK: - Inbox
 
-/// Everything that needs you: approval requests and failures you haven't seen to.
+/// Everything that needs you: approval requests and failures you haven't seen to, with
+/// filters by kind and by room.
 struct InboxView: View {
     @Environment(AppModel.self) private var model
+    @State private var filter = Filter.all
+    @State private var roomID: String?
+
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "All", approvals = "Approvals", failed = "Couldn't Finish"
+        var id: String { rawValue }
+    }
+
+    var approvals: [ApprovalRequest] {
+        filter == .failed ? [] : model.pendingApprovals.filter { roomID == nil || $0.roomID == roomID }
+    }
+    var failures: [TaskRecord] {
+        filter == .approvals ? [] : model.attentionTasks.filter { roomID == nil || $0.roomID == roomID }
+    }
+    /// Rooms that have something in the Inbox, for the room filter.
+    var rooms: [Room] {
+        let ids = Set(model.pendingApprovals.map(\.roomID) + model.attentionTasks.map(\.roomID))
+        return model.rooms.filter { ids.contains($0.id) }
+    }
+    var roomTitle: String { roomID.flatMap { id in model.rooms.first { $0.id == id }?.title } ?? "All Rooms" }
 
     var body: some View {
         Group {
             if model.inboxCount == 0 {
                 ContentUnavailableView("Nothing needs you", systemImage: "tray",
                                        description: Text("Requests to change files or run commands, and tasks that couldn't finish, appear here."))
+            } else if approvals.isEmpty && failures.isEmpty {
+                ContentUnavailableView {
+                    Label("Nothing matches these filters", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("\(model.inboxCount) \(model.inboxCount == 1 ? "item is" : "items are") hidden by the filters.")
+                } actions: {
+                    Button("Show Everything") { filter = .all; roomID = nil }
+                }
             } else {
                 List {
-                    if !model.pendingApprovals.isEmpty {
+                    if !approvals.isEmpty {
                         SwiftUI.Section("Waiting for approval") {
-                            ForEach(Array(model.pendingApprovals.enumerated()), id: \.element.id) { index, approval in
+                            ForEach(Array(approvals.enumerated()), id: \.element.id) { index, approval in
                                 VStack(alignment: .leading, spacing: 6) {
                                     Button { model.selection = .room(approval.roomID); model.scrollTarget = approval.id } label: {
                                         Label("In \(model.rooms.first { $0.id == approval.roomID }?.title ?? "a room")", systemImage: "bubble.left.and.bubble.right")
@@ -231,9 +261,9 @@ struct InboxView: View {
                             }
                         }
                     }
-                    if !model.attentionTasks.isEmpty {
+                    if !failures.isEmpty {
                         SwiftUI.Section("Couldn't finish") {
-                            ForEach(model.attentionTasks) { ActivityTaskRow(task: $0) }
+                            ForEach(failures) { ActivityTaskRow(task: $0) }
                         }
                     }
                 }
@@ -241,6 +271,29 @@ struct InboxView: View {
         }
         .navigationTitle("Inbox")
         .navigationSubtitle(model.inboxCount == 0 ? "" : "\(model.inboxCount) \(model.inboxCount == 1 ? "item" : "items")")
+        .toolbar {
+            if model.inboxCount > 0 {
+                ToolbarItem {
+                    Picker("Show", selection: $filter) {
+                        ForEach(Filter.allCases) { item in Text(item.rawValue).tag(item) }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Show")
+                }
+                ToolbarItem {
+                    Menu {
+                        Button("All Rooms") { roomID = nil }
+                        Divider()
+                        ForEach(rooms) { room in Button(room.title) { roomID = room.id } }
+                    } label: {
+                        Label(roomTitle, systemImage: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .help("Show the Inbox for one room")
+                    .accessibilityLabel("Room filter, \(roomTitle)")
+                }
+            }
+        }
+        .onChange(of: model.inboxCount) { _, count in if count == 0 { filter = .all; roomID = nil } }
     }
 }
 

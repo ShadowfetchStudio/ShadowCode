@@ -128,8 +128,10 @@ struct ResourceMonitorView: View {
                          note: snapshot.generation.map { $0.isCurrent ? "now" : $0.isAverageSinceLoad ? "since loaded" : "at \($0.measuredAt.formatted(date: .omitted, time: .shortened))" }
                             ?? (snapshot.modelBytes == nil ? "no model loaded" : "nothing generated yet"))
                     stat("Models loaded", value: "\(snapshot.loadedModels)", note: compact ? (modelName(snapshot) ?? "for all agents") : "shared by all agents")
-                    stat("Queue", value: "\(snapshot.activeRequests) active", note: "\(snapshot.waitingRequests) waiting")
+                    stat("Queue", value: snapshot.queue.active.map { model.slotName($0) } ?? "Idle",
+                         note: snapshot.queue.waiting.isEmpty ? "nobody waiting" : "\(snapshot.queue.waiting.count) waiting")
                 }
+                ModelQueueList(queue: snapshot.queue, compact: compact)
                 if !compact {
                     Text("Measured every 2 seconds while shown: macOS's memory-free level, the model server's resident memory and each ShadowCode process's footprint.")
                         .font(.caption2).foregroundStyle(.secondary)
@@ -297,5 +299,75 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     nonisolated public func popoverDidClose(_ notification: Notification) {
         // Released so the view (and its 2-second resource polling) goes away with it.
         Task { @MainActor in self.popover?.contentViewController = nil; self.popover = nil }
+    }
+}
+
+/// One line for a task: generating with the shared model, or waiting in its line.
+struct ModelSlotLine: View {
+    @Environment(AppModel.self) private var model
+    let agentID: String
+    var short = false
+
+    var body: some View {
+        if let state = model.modelSlotState(agentID: agentID) {
+            let waiting: Bool = if case .waiting = state { true } else { false }
+            Label(short ? shortText(state) : state.text, systemImage: waiting ? "hourglass" : "cpu")
+                .font(.caption)
+                .foregroundStyle(waiting ? Color.orange : Color.secondary)
+                .help(state.text)
+                .accessibilityLabel(state.text)
+        }
+    }
+
+    func shortText(_ state: ModelSlotState) -> String {
+        switch state {
+        case .serving(let loading): loading ? "Loading model" : "Generating"
+        case .waiting(let position, _): "Waiting for model · \(position.formatted())\(ModelSlotState.suffix(position))"
+        }
+    }
+}
+
+/// Who holds the shared model and who waits, in the order they'll be served, plus memory
+/// pressure when macOS reports it.
+struct ModelQueueList: View {
+    @Environment(AppModel.self) private var model
+    let queue: ModelQueueSnapshot
+    var compact: Bool
+
+    var body: some View {
+        if queue.active != nil || !queue.waiting.isEmpty || queue.pressure != .normal {
+            VStack(alignment: .leading, spacing: 4) {
+                if queue.pressure != .normal {
+                    Label(queue.pressure == .critical ? "macOS reports critical memory pressure. No model will be loaded until it eases."
+                                                      : "macOS reports memory pressure. No other model will be loaded until it eases.",
+                          systemImage: "memorychip")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if let active = queue.active {
+                    row(active, symbol: "cpu", text: queue.loadingModelID == nil ? "using the model" : "loading the model")
+                }
+                ForEach(Array(queue.waiting.prefix(compact ? 3 : 12).enumerated()), id: \.element.id) { index, entry in
+                    row(entry, symbol: "hourglass", text: "waiting, \(index + 1)\(ModelSlotState.suffix(index + 1)) in line")
+                }
+                if compact && queue.waiting.count > 3 {
+                    Text("and \(queue.waiting.count - 3) more").font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Model queue")
+        }
+    }
+
+    func row(_ entry: ModelSlotEntry, symbol: String, text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 14).accessibilityHidden(true)
+            Text(model.slotName(entry)).fontWeight(.medium)
+            Text(text).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Text(entry.startedAt ?? entry.enqueuedAt, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                .accessibilityLabel(entry.startedAt == nil ? "waiting time" : "time with the model")
+        }
+        .font(.caption)
+        .accessibilityElement(children: .combine)
     }
 }

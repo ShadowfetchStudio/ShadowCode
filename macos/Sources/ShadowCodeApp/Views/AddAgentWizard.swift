@@ -432,6 +432,7 @@ struct DetectionPanel: View {
                 Label("ShadowCode can't connect to \(kind.displayName) yet", systemImage: "info.circle").font(.headline)
                 Text(reason)
                 ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+                if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
             case .notInstalled, nil:
                 Label("\(kind.displayName) isn't on this Mac", systemImage: "magnifyingglass").font(.headline)
                 let steps = detection?.installSteps ?? []
@@ -458,6 +459,7 @@ struct DetectionPanel: View {
                     Button("Check Again", action: recheck)
                     if kind == .hermes || kind == .grok { Button("Locate \(kind.displayName)…") { locate() } }
                 }
+                if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
             }
         }
     }
@@ -475,7 +477,8 @@ struct DetectionPanel: View {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = true
-        panel.message = "Choose the \(kind == .hermes ? "hermes" : "grok") program."
+        panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)."
+                                          : "Choose the \(kind == .hermes ? "hermes" : "grok") program."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         executable = url
     }
@@ -512,5 +515,86 @@ struct CheckResultView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// Sets OpenClaw up from the owner's offline archive: checks Node.js and OpenClaw against
+/// their pinned SHA-256 checksums, unpacks them into ShadowCode's data folder, and checks
+/// that they run. Nothing is downloaded; the archive is only read.
+struct OpenClawSetupPanel: View {
+    @Environment(AppModel.self) private var model
+    let done: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider().padding(.vertical, 4)
+            Text("Set up from your offline archive").font(.headline)
+            Text("Choose the “OpenClaw v2026.12.8” folder. ShadowCode checks Node.js 24.24.0 and OpenClaw 2026.12.8 against their published checksums, then unpacks them into its own data folder (about 900 MB). Nothing is downloaded and the archive isn't changed.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let setup = model.openClawSetup {
+                if let failure = setup.failure {
+                    Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.secondary) }
+                    HStack {
+                        Button("Choose Another Folder…") { choose() }
+                        Button("Dismiss") { model.openClawSetup = nil }
+                    }
+                    .controlSize(.small)
+                } else {
+                    progress(setup.step)
+                    Text("From \(setup.folder.path)").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+            } else {
+                Button("Set Up from Archive…") { choose() }
+                    .help("Choose the offline archive folder. Every file is checked against its published checksum before anything is unpacked.")
+            }
+            DisclosureGroup("Checksums ShadowCode expects") {
+                ForEach(OpenClawInstall.pinned, id: \.relativePath) { file in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(file.label).font(.caption.weight(.medium))
+                        Text(file.relativePath).font(.caption2).foregroundStyle(.secondary)
+                        Text(file.sha256).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .font(.caption)
+        }
+    }
+
+    @ViewBuilder
+    func progress(_ step: OpenClawInstall.SetupStep?) -> some View {
+        switch step {
+        case .verifying(let label, let fraction):
+            ProgressView(value: fraction) { Text("Checking \(label)…") }
+                .accessibilityValue("\(Int(fraction * 100)) percent")
+        case .extracting(let label):
+            ProgressView { Text("Unpacking \(label)…") }
+        case .checking:
+            ProgressView { Text("Checking that OpenClaw runs…") }
+        case nil:
+            ProgressView { Text("Starting…") }
+        }
+    }
+
+    func choose() {
+        model.openClawSetup = nil
+        let folder: URL
+        // UI tests can't drive the open panel; the test build may name the folder instead.
+        if Bundle.main.bundleIdentifier?.hasSuffix(".test") == true,
+           let path = ProcessInfo.processInfo.environment["SHADOWCODE_TEST_OPENCLAW_ARCHIVE"], path.hasPrefix("/") {
+            folder = URL(fileURLWithPath: path, isDirectory: true)
+        } else {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = "Set Up"
+            panel.message = "Choose the folder named “OpenClaw v2026.12.8”."
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            folder = url
+        }
+        model.setUpOpenClaw(from: folder) { _ in done() }
     }
 }

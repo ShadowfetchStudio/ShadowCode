@@ -240,6 +240,21 @@ struct MessageRow: View {
 
     var author: SenderLabel { SenderLabel(message.sender, directory: model.agentDirectory) }
 
+    /// A reply whose task ended without finishing it (stopped, failed, or cut off by a quit
+    /// or crash): its text is kept but marked, so it isn't mistaken for a whole answer.
+    var interruption: (label: String, detail: String)? {
+        guard case .agent = message.sender, let taskID = message.taskID,
+              let task = model.allTasks.first(where: { $0.id == taskID }), task.state.isTerminal, task.state != .succeeded else { return nil }
+        if !message.complete {
+            return ("Interrupted", "This reply was cut off when ShadowCode or the agent stopped. What's shown is what arrived before that.")
+        }
+        return task.state == .cancelled ? ("Stopped", "You stopped this task, so the reply may be incomplete.")
+                                        : ("Incomplete", "The task failed before the agent finished, so the reply may be incomplete.")
+    }
+
+    /// Still arriving (not cut off).
+    var isWriting: Bool { !message.complete && interruption == nil }
+
     var body: some View {
         let body = liveBody ?? message.body
         HStack(alignment: .top, spacing: 12) {
@@ -256,7 +271,9 @@ struct MessageRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 header
-                if body.isEmpty && !message.complete {
+                if body.isEmpty && interruption != nil {
+                    Text("No reply arrived before the task ended.").foregroundStyle(.secondary)
+                } else if body.isEmpty && !message.complete {
                     Text("Thinking…").foregroundStyle(.secondary)
                 } else if message.contentType == .error {
                     Text(body).foregroundStyle(.primary).textSelection(.enabled)
@@ -290,14 +307,24 @@ struct MessageRow: View {
             if message.pinnedAt != nil {
                 Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Pinned")
             }
-            if !message.complete {
+            if isWriting {
                 ProgressView().controlSize(.mini).accessibilityLabel("Writing")
+            }
+            if let interruption {
+                Label(interruption.label, systemImage: "scissors")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.orange)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .overlay(Capsule().strokeBorder(.orange.opacity(0.5)))
+                    .help(interruption.detail)
+                    .accessibilityLabel("\(interruption.label) reply")
+                    .accessibilityHint(interruption.detail)
             }
             Spacer(minLength: 0)
             RevisionSwitcher(message: message)
             // Selectable text shows the system text menu on right-click, so the message's own
             // actions also live in this visible menu (and are reachable with VoiceOver).
-            if message.complete {
+            if message.complete || interruption != nil {
                 Menu { menu(liveBody ?? message.body) } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
@@ -469,6 +496,7 @@ struct TaskStrip: View {
                         TaskStateLabel(state: task.state)
                         Text(task.objective).lineLimit(1).truncationMode(.tail).foregroundStyle(.secondary)
                         Spacer()
+                        if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID, short: true) }
                         Text("\(task.turnsUsed)/\(task.budget.maxTurns) turns").font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         if task.state == .paused {
                             Button("Resume") { model.resume(task) }.controlSize(.small)

@@ -162,6 +162,60 @@ public final class AppModel {
     func reloadAgents() async throws {
         agents = try await coordinator.agents()
         agentDirectory = Dictionary(uniqueKeysWithValues: try await coordinator.agentDirectory().map { ($0.id, $0) })
+        var budgets: [String: Int] = [:]
+        for agent in agents { if let budget = try await coordinator.contextBudget(agentID: agent.id) { budgets[agent.id] = budget } }
+        if budgets != contextBudgets { contextBudgets = budgets }
+    }
+
+    // MARK: Shared local model
+
+    /// Each agent's context budget in tokens (absent: the model's whole context).
+    public var contextBudgets: [String: Int] = [:]
+
+    public func setContextBudget(_ tokens: Int?, agent: AgentRecord) {
+        perform { try await self.coordinator.setContextBudget(tokens, agentID: agent.id) }
+    }
+
+    /// What the agent's local-model request is doing: generating, or waiting in line.
+    public func modelSlotState(agentID: String) -> ModelSlotState? {
+        if modelQueue.isServing(agentID) { return .serving(loading: modelQueue.loadingModelID != nil) }
+        if let position = modelQueue.position(of: agentID) {
+            let ahead = modelQueue.active.map { [$0] } ?? []
+            let holder = ahead.first.map { $0.agentID == ModelSlotEntry.user ? "you" : (agent($0.agentID)?.name ?? "another agent") }
+            return .waiting(position: position, behind: holder)
+        }
+        return nil
+    }
+
+    /// A readable name for who holds or waits for the model.
+    public func slotName(_ entry: ModelSlotEntry) -> String {
+        if entry.agentID == ModelSlotEntry.user {
+            return entry.purpose == .benchmark ? "Measure Speed" : "Load Now"
+        }
+        return agent(entry.agentID)?.name ?? "An agent"
+    }
+
+    /// The OpenClaw guided setup, while it runs and after it fails.
+    public var openClawSetup: OpenClawSetupState?
+
+    /// Verifies and unpacks the OpenClaw archive in `folder` (no network), then re-detects.
+    public func setUpOpenClaw(from folder: URL, then done: @escaping @MainActor (Detection) -> Void) {
+        openClawSetup = OpenClawSetupState(folder: folder, step: nil, failure: nil)
+        let report: @Sendable (OpenClawInstall.SetupStep) -> Void = { [weak self] step in
+            Task { @MainActor in
+                guard let self, self.openClawSetup?.failure == nil else { return }
+                self.openClawSetup?.step = step
+            }
+        }
+        Task { [coordinator] in
+            do {
+                _ = try await coordinator.setUpOpenClaw(from: folder, progress: report)
+                self.openClawSetup = nil
+                done(await coordinator.detect(.openclaw))
+            } catch {
+                self.openClawSetup?.failure = UserFacingError(error)
+            }
+        }
     }
 
     public var activeTaskInRoom: Bool { roomTasks.contains { $0.state.isActive || $0.state == .queued } }
@@ -688,4 +742,29 @@ public final class AppModel {
         if room.paused { parts.append("Paused") }
         return parts.joined(separator: " • ")
     }
+}
+
+public enum ModelSlotState: Equatable, Sendable {
+    case serving(loading: Bool)
+    /// 1-based place in line, and who holds the model now.
+    case waiting(position: Int, behind: String?)
+
+    public var text: String {
+        switch self {
+        case .serving(let loading): loading ? "Loading the local model…" : "Using the local model"
+        case .waiting(let position, let behind):
+            "Waiting for the local model (\(position.formatted(.number))\(Self.suffix(position)) in line\(behind.map { ", behind \($0)" } ?? ""))"
+        }
+    }
+
+    static func suffix(_ n: Int) -> String {
+        if (11...13).contains(n % 100) { return "th" }
+        switch n % 10 { case 1: return "st"; case 2: return "nd"; case 3: return "rd"; default: return "th" }
+    }
+}
+
+public struct OpenClawSetupState: Equatable {
+    public var folder: URL
+    public var step: OpenClawInstall.SetupStep?
+    public var failure: UserFacingError?
 }

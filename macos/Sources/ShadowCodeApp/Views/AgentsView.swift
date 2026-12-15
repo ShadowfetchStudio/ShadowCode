@@ -123,6 +123,10 @@ struct AgentProfileSheet: View {
     @State private var failure: UserFacingError?
     @State private var confirmRemove = false
     @State private var saving = false
+    @State private var contextBudget = 0
+
+    /// 0 = the model's whole context.
+    static let budgetChoices = [0, 8_192, 16_384, 32_768, 65_536]
 
     enum CommandChoice: String, CaseIterable, Identifiable {
         case inherit, allow, deny
@@ -188,12 +192,21 @@ struct AgentProfileSheet: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if usesLocalModel {
-                    Section("Model") {
+                    Section {
                         Picker("Local model", selection: $agent.modelID) {
                             ForEach(model.installedModels) { Text($0.name).tag(Optional($0.id)) }
                         }
                         .accessibilityLabel("Local model")
                         if model.installedModels.isEmpty { Text("No local model installed.").foregroundStyle(.secondary) }
+                        Picker("Context budget", selection: $contextBudget) {
+                            ForEach(Self.budgetChoices, id: \.self) { tokens in
+                                Text(tokens == 0 ? "Whole model context" : "\(tokens / 1_024)K tokens").tag(tokens)
+                            }
+                        }
+                        .accessibilityLabel("Context budget")
+                    } header: { Text("Model") } footer: {
+                        Text("The most this agent may send to the shared model in one request. A larger request is refused with a note in the room, so one agent can't crowd out the others.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section("Permissions") {
@@ -249,6 +262,7 @@ struct AgentProfileSheet: View {
         .onAppear {
             roomIDs = Set(model.rooms.filter { $0.agentIDs.contains(agent.id) }.map(\.id))
             commands = agent.allowCommands.map { $0 ? .allow : .deny } ?? .inherit
+            contextBudget = model.contextBudgets[agent.id] ?? 0
         }
         .confirmationDialog("Remove \(agent.name)?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { model.removeAgent(agent); dismiss() }
@@ -289,6 +303,9 @@ struct AgentProfileSheet: View {
             defer { saving = false }
             do {
                 try await model.coordinator.updateAgent(profile)
+                if usesLocalModel, (model.contextBudgets[profile.id] ?? 0) != contextBudget {
+                    try await model.coordinator.setContextBudget(contextBudget == 0 ? nil : contextBudget, agentID: profile.id)
+                }
                 for room in model.rooms {
                     let member = room.agentIDs.contains(profile.id)
                     guard member != chosen.contains(room.id), var current = try await model.coordinator.room(room.id) else { continue }
