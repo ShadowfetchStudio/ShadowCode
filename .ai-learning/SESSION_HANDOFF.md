@@ -1,7 +1,10 @@
 # M3 in progress (2026-12-15)
 
 - Done: Grok Build verified as "Grok" (809a3dc, D31).
-- Paused: Actions toolbox (design in D31, no code yet).
+- Done: Actions toolbox, first slice (D40): web_search (Wikipedia), web_fetch, create_document
+  (PDF), each a card, as an MCP server on the gateway for Hermes and Grok. Live with Hermes
+  twice: `SHADOWCODE_LIVE_HERMES=<hermes> ... --filter LiveHermesActionsTests`. Not built:
+  Brave, Buffer, OpenClaw route (KNOWN_ISSUES 49).
 - Done: onboarding plus the agent directory (stage 1, D32): `AgentDirectory`,
   `OnboardingModel`/`OnboardingView`, `DirectoryLogo`, official logos pinned in
   THIRD_PARTY_NOTICES, the Quit-with-sheet fix. Evidence `shots/matrix-onb/`.
@@ -32,8 +35,8 @@
 - Checked: AutoGPT has no clean local route (Platform = Docker stack; Classic unsupported
   by its authors); stays Not supported. OpenHands researched (route `openhands acp`,
   binary 86.7 MB; its permission request carries no details), waiting for approval.
-- Next: resume Actions. Open: KNOWN_ISSUES 47 (Stop during a
-  model load).
+- Next: M3 close-out (screenshots, AX audit, measurements, release zip). Open:
+  KNOWN_ISSUES 47 (Stop during a model load), 49 (tools).
 - Live tests: `SHADOWCODE_LIVE_OPENCODE=<binary> SHADOWCODE_LIVE_LLAMA=<llama-server>
   SHADOWCODE_LIVE_MODEL=<gguf> SHADOWCODE_LIVE_DATA=<scratch> swift test --filter
   LiveOpenCodeTests`; `SHADOWCODE_LIVE_OPENCODE_ZIP=<zip>` for the real-archive install.

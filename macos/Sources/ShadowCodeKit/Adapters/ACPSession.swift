@@ -31,13 +31,17 @@ public actor ACPSession: AgentSession {
     public var rootProcessID: Int32? { process.isRunning ? process.pid : nil }
 
     /// Starts the process and performs `initialize` and `session/new`.
+    /// `actionServer`: ShadowCode's tools, offered in `session/new` only if the agent says it
+    /// accepts HTTP MCP servers (`agentCapabilities.mcpCapabilities.http`), or if
+    /// `acceptsHTTPMCP` says its adapter knows it does without saying so (Hermes 1.0.1).
     public static func start(spec: LaunchSpec, workingDirectory: URL, stderrLog: URL?, knownSecrets: [String],
-                             timeout: Duration = .seconds(90)) async throws -> ACPSession {
+                             timeout: Duration = .seconds(90), actionServer: ActionServerEndpoint? = nil,
+                             acceptsHTTPMCP: Bool = false) async throws -> ACPSession {
         let process = try ManagedProcess(spec: spec, stderrLog: stderrLog)
-        let session = ACPSession(process: process, workingDirectory: workingDirectory, knownSecrets: knownSecrets)
+        let session = ACPSession(process: process, workingDirectory: workingDirectory, knownSecrets: knownSecrets.filter { !$0.isEmpty })
         await session.startReading()
         do {
-            try await session.handshake(timeout: timeout)
+            try await session.handshake(timeout: timeout, actionServer: actionServer, acceptsHTTPMCP: acceptsHTTPMCP)
         } catch {
             await session.close()
             throw error
@@ -79,7 +83,10 @@ public actor ACPSession: AgentSession {
         }
     }
 
-    private func handshake(timeout: Duration) async throws {
+    /// Whether ShadowCode's tools were offered to the agent in `session/new`.
+    public private(set) var actionToolsOffered = false
+
+    private func handshake(timeout: Duration, actionServer: ActionServerEndpoint?, acceptsHTTPMCP: Bool) async throws {
         let initialized = try await request("initialize", [
             "protocolVersion": 1,
             "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false],
@@ -87,7 +94,12 @@ public actor ACPSession: AgentSession {
         ], timeout: timeout)
         agentName = initialized["agentInfo"]["name"].string ?? ""
         agentVersion = initialized["agentInfo"]["version"].string ?? ""
-        let created = try await request("session/new", ["cwd": .string(workspace.root.path), "mcpServers": []], timeout: timeout)
+        var servers: [JSONValue] = []
+        if let actionServer, acceptsHTTPMCP || initialized["agentCapabilities"]["mcpCapabilities"]["http"].bool == true {
+            servers.append(actionServer.acpServer)
+            actionToolsOffered = true
+        }
+        let created = try await request("session/new", ["cwd": .string(workspace.root.path), "mcpServers": .array(servers)], timeout: timeout)
         guard let id = created["sessionId"].string, !id.isEmpty, id.count < 512 else {
             throw ShadowError.processFailed("The agent didn't start a session.")
         }

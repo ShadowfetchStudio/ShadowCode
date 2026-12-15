@@ -501,3 +501,27 @@ Live (isolated data; models named per run):
   under `nanobot/workspace-ids/`; the install test passed again (34.4 s), the gate attaching
   to the real install (`live-nb-10.log`, `-11.log`, `live-nb-install-2.log`).
 
+### ShadowCode's tools for agents (D40)
+- `ActionToolboxTests.swift`: 26 tests in 5 suites (WebFetcher 8, DocumentMaker 4,
+  ActionToolbox 4, ActionBroker 3, ActionCoordinator 7) against `Tests/Fixtures/fake_web.py`
+  (loopback; the fetcher's policy allows only its port) and the fake ACP agent's `MCPCALL`.
+  Covers public-address rules, refused addresses, the default fetcher refusing this Mac,
+  HTML to text, the size cap, non-text refused, a redirect to another address refused, no
+  cookies kept or sent, Markdown blocks, PDF pages/text/metadata/paper, no overwrite,
+  call checks and cards, Wikipedia-style search, MCP answers, reserved and revoked tokens,
+  and through the coordinator: approved fetch, denied document (no file), approved
+  document, search, no tools for read-only agents or adapters without the capability,
+  wrong/missing token 401, foreign Origin 403, token revoked when the session closes.
+- `LiveHermesActionsTests` (Hermes 1.0.1, Qwen3 4B Instruct 2507 Q4_K_M, llama-server b13331):
+  run 1 failed: Hermes connected to the tool server while answering `session/new`, before
+  the token was registered, got 401 and parked the server ("I don't have access to a
+  create_document tool"). Fixed by reserving the token first; regression test
+  `anAgentThatConnectsDuringSessionNewKeepsItsTools` (fails without the fix). Runs 2 and 3
+  passed (39.7 s, 44.7 s): "Make the document “Fruit list”" card after 10.2/9.9 s, approved,
+  `Fruit list.pdf` and `.md` saved for the room, reply linking the PDF; "Read 127.0.0.1"
+  card after 4.2 s, approved, reply "The page title is “Test & page”". Gateway: 11 served,
+  0 rejected. Logs `live-hermes-actions-1..3.log`; rendered page `shots/actions/`.
+- Full suite twice: 262 tests in 59 suites + 38 in 13 passed (60.7 s, then 15.2 s;
+  `swift-test-actions-1.log`, `-2.log`). TSan on the tool, gateway and coordinator suites:
+  84 tests in 14 suites passed, 0 warnings (`tsan-actions.log`).
+

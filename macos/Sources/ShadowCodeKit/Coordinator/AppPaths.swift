@@ -26,6 +26,9 @@ public struct AppPaths: Sendable {
     }
 
     public func agentProfile(_ agentID: String) -> URL { agents.appendingPathComponent(agentID, isDirectory: true) }
+    /// Documents agents made with ShadowCode's `create_document`, one folder per room.
+    public var documents: URL { root.appendingPathComponent("Documents", isDirectory: true) }
+    public func documents(roomID: String) -> URL { documents.appendingPathComponent(roomID, isDirectory: true) }
 
     public func prepare() throws {
         for folder in [root, models, agents, logs] {

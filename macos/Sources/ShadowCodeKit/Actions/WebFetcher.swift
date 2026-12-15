@@ -1,0 +1,335 @@
+import Foundation
+
+/// An IP address as bytes, with the one question the fetcher asks of it: is it a public
+/// address on the internet, or this Mac, the local network or a reserved range?
+public enum IPAddress: Sendable, Equatable, CustomStringConvertible {
+    case v4([UInt8])
+    case v6([UInt8])
+
+    public init?(_ text: String) {
+        var host = text
+        if host.hasPrefix("[") && host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
+        if let percent = host.firstIndex(of: "%") { host = String(host[..<percent]) }  // fe80::1%en0
+        var v4 = in_addr()
+        if inet_pton(AF_INET, host, &v4) == 1 {
+            self = .v4(withUnsafeBytes(of: v4.s_addr) { Array($0) })
+            return
+        }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, host, &v6) == 1 {
+            self = .v6(withUnsafeBytes(of: v6) { Array($0) })
+            return
+        }
+        return nil
+    }
+
+    public var description: String {
+        switch self {
+        case .v4(let b): return b.map(String.init).joined(separator: ".")
+        case .v6(let b):
+            var address = in6_addr()
+            withUnsafeMutableBytes(of: &address) { $0.copyBytes(from: b) }
+            var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+            return inet_ntop(AF_INET6, &address, &buffer, socklen_t(buffer.count)).map { String(cString: $0) } ?? "?"
+        }
+    }
+
+    /// Public unicast only. Refused: this Mac, private and shared networks, link-local,
+    /// multicast, documentation, benchmarking and other reserved ranges.
+    public var isPublic: Bool {
+        switch self {
+        case .v4(let b):
+            guard b.count == 4 else { return false }
+            switch (b[0], b[1], b[2]) {
+            case (0, _, _), (10, _, _), (127, _, _), (169, 254, _), (192, 168, _): return false
+            case (100, 64...127, _), (172, 16...31, _), (198, 18...19, _): return false
+            case (192, 0, 0), (192, 0, 2), (198, 51, 100), (203, 0, 113): return false
+            case (224...255, _, _): return false
+            default: return true
+            }
+        case .v6(let b):
+            guard b.count == 16 else { return false }
+            if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
+                return IPAddress.v4(Array(b[12..<16])).isPublic  // IPv4-mapped
+            }
+            if b[0..<12].allSatisfy({ $0 == 0 }) { return false }  // ::, ::1, IPv4-compatible
+            if b[0] == 0x00, b[1] == 0x64, b[2] == 0xFF, b[3] == 0x9B { return IPAddress.v4(Array(b[12..<16])).isPublic }  // NAT64
+            if b[0] & 0xFE == 0xFC { return false }  // fc00::/7 unique local
+            if b[0] == 0xFE, b[1] & 0xC0 == 0x80 { return false }  // fe80::/10 link-local
+            if b[0] == 0xFE, b[1] & 0xC0 == 0xC0 { return false }  // fec0::/10 site-local (deprecated)
+            if b[0] == 0xFF { return false }  // multicast
+            if b[0] == 0x20, b[1] == 0x01, b[2] == 0x0D, b[3] == 0xB8 { return false }  // documentation
+            if b[0] == 0x01, b[1] == 0x00, b[2..<8].allSatisfy({ $0 == 0 }) { return false }  // discard-only
+            return true
+        }
+    }
+
+    /// Every address `host` resolves to (A and AAAA). Empty if it doesn't resolve.
+    static func resolve(_ host: String) -> [IPAddress] {
+        if let literal = IPAddress(host) { return [literal] }
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &list) == 0, let first = list else { return [] }
+        defer { freeaddrinfo(list) }
+        var found: [IPAddress] = []
+        var cursor: UnsafeMutablePointer<addrinfo>? = first
+        while let info = cursor {
+            if let address = info.pointee.ai_addr {
+                switch Int32(address.pointee.sa_family) {
+                case AF_INET:
+                    address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { pointer in
+                        found.append(.v4(withUnsafeBytes(of: pointer.pointee.sin_addr.s_addr) { Array($0) }))
+                    }
+                case AF_INET6:
+                    address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { pointer in
+                        found.append(.v6(withUnsafeBytes(of: pointer.pointee.sin6_addr) { Array($0) }))
+                    }
+                default: break
+                }
+            }
+            cursor = info.pointee.ai_next
+        }
+        return found
+    }
+}
+
+/// Reads a public web page for an agent's `web_fetch` (D31). Only http and https; the host
+/// must resolve only to public addresses, checked before the request, on every redirect and
+/// against the address the connection actually used (so a name that changes its answer
+/// between the check and the connection still can't hand back a local page). No cookies,
+/// cache, credentials or proxies; at most 2 MB and 20 s; at most 5 redirects.
+public struct WebFetcher: Sendable {
+    public struct Page: Sendable, Equatable {
+        public var url: URL
+        public var status: Int
+        public var contentType: String
+        public var title: String?
+        public var text: String
+        public var truncated: Bool
+    }
+
+    /// Which (address, port) pairs may be contacted. Public addresses only, except in tests.
+    public typealias AddressPolicy = @Sendable (IPAddress, Int) -> Bool
+    public static let publicOnly: AddressPolicy = { address, _ in address.isPublic }
+
+    public var policy: AddressPolicy
+    public var maxBytes: Int
+    public var timeout: Duration
+    public var maxRedirects: Int
+
+    public init(policy: @escaping AddressPolicy = WebFetcher.publicOnly, maxBytes: Int = 2 << 20,
+                timeout: Duration = .seconds(20), maxRedirects: Int = 5) {
+        self.policy = policy; self.maxBytes = maxBytes; self.timeout = timeout; self.maxRedirects = maxRedirects
+    }
+
+    /// Why `url` can't be fetched, or nil. Checked before an approval card is shown, so the
+    /// card never offers something that would be refused anyway. Doesn't resolve names.
+    public static func refusal(for url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return "Only http and https web pages can be fetched."
+        }
+        guard let host = url.host(percentEncoded: false), !host.isEmpty else { return "The address has no host." }
+        if url.user != nil || url.password != nil { return "Addresses with a user name or password aren't fetched." }
+        let lower = host.lowercased()
+        if lower == "localhost" || lower.hasSuffix(".localhost") || lower.hasSuffix(".local") || lower.hasSuffix(".internal") {
+            return "Pages on this Mac or the local network aren't fetched."
+        }
+        return nil
+    }
+
+    func check(_ url: URL) -> String? {
+        if let reason = Self.refusal(for: url) { return reason }
+        let host = url.host(percentEncoded: false) ?? ""
+        let port = url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80)
+        let addresses = IPAddress.resolve(host)
+        guard !addresses.isEmpty else { return "\(host) couldn't be found." }
+        if let bad = addresses.first(where: { !policy($0, port) }) {
+            return "\(host) points to \(bad), which isn't a public internet address, so it wasn't fetched."
+        }
+        return nil
+    }
+
+    public func fetch(_ url: URL) async throws -> Page {
+        if let reason = check(url) { throw ShadowError.denied(reason) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        configuration.connectionProxyDictionary = [:]
+        configuration.timeoutIntervalForRequest = timeout.seconds
+        configuration.timeoutIntervalForResource = timeout.seconds
+        configuration.httpAdditionalHeaders = ["User-Agent": "ShadowCode/3.0 (web_fetch)", "Accept": "text/html,text/plain,application/json;q=0.9,*/*;q=0.5"]
+        let session = URLSession(configuration: configuration)
+        defer { session.invalidateAndCancel() }
+        let guardrail = FetchDelegate(fetcher: self)
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        let work = Task { () throws -> (Data, URLResponse, Bool) in
+            let (bytes, response) = try await session.bytes(for: request, delegate: guardrail)
+            var data = Data()
+            var truncated = false
+            for try await byte in bytes {
+                if data.count >= maxBytes { truncated = true; break }
+                data.append(byte)
+            }
+            if truncated { bytes.task.cancel() }
+            return (data, response, truncated)
+        }
+        let timer = Task {
+            try await Task.sleep(for: timeout + .seconds(1))
+            work.cancel()
+        }
+        defer { timer.cancel() }
+        let (data, response, truncated): (Data, URLResponse, Bool)
+        do {
+            (data, response, truncated) = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        } catch {
+            if let reason = guardrail.refusal { throw ShadowError.denied(reason) }
+            if work.isCancelled { throw ShadowError.timeout("The page didn't load within \(timeout).") }
+            throw ShadowError.unavailable(reason: "The page couldn't be loaded: \(error.localizedDescription)", nextStep: nil)
+        }
+        // The address the connection really used must pass too (fail closed if unknown).
+        guard let used = await guardrail.connectedAddress(waiting: .seconds(2)) else {
+            throw ShadowError.denied("ShadowCode couldn't confirm which address answered, so the page wasn't used.")
+        }
+        guard let address = IPAddress(used.host), policy(address, used.port) else {
+            throw ShadowError.denied("The page was served from \(used.host), which isn't a public internet address, so it wasn't used.")
+        }
+        let http = response as? HTTPURLResponse
+        let type = (http?.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
+        let mime = type.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        let textual = mime.hasPrefix("text/") || mime.hasSuffix("json") || mime.hasSuffix("xml") || mime.isEmpty
+        guard textual else {
+            throw ShadowError.unavailable(reason: "The page is \(mime), not text, so ShadowCode didn't read it.", nextStep: nil)
+        }
+        let body = Self.decode(data, contentType: type)
+        let final = response.url ?? url
+        if mime.contains("html") || (mime.isEmpty && body.range(of: "<html", options: .caseInsensitive) != nil) {
+            let (title, text) = HTMLText.extract(body)
+            return Page(url: final, status: http?.statusCode ?? 0, contentType: mime, title: title, text: text, truncated: truncated)
+        }
+        return Page(url: final, status: http?.statusCode ?? 0, contentType: mime, title: nil, text: body, truncated: truncated)
+    }
+
+    static func decode(_ data: Data, contentType: String) -> String {
+        if let range = contentType.range(of: "charset=") {
+            let name = contentType[range.upperBound...].split(separator: ";").first.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) } ?? ""
+            let encoding = CFStringConvertEncodingToNSStringEncoding(CFStringConvertIANACharSetNameToEncoding(name as CFString))
+            if encoding != UInt(kCFStringEncodingInvalidId), let text = String(data: data, encoding: String.Encoding(rawValue: encoding)) {
+                return text
+            }
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+/// Checks each redirect and records the address the connection used.
+private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    let fetcher: WebFetcher
+    private let lock = NSLock()
+    private var redirects = 0
+    private var _refusal: String?
+    private var remote: (host: String, port: Int)?
+    private var metricsArrived = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(fetcher: WebFetcher) { self.fetcher = fetcher }
+
+    var refusal: String? { lock.withLock { _refusal } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest) async -> URLRequest? {
+        let count = lock.withLock { redirects += 1; return redirects }
+        let reason: String? = count > fetcher.maxRedirects ? "The page redirected too many times."
+            : request.url.map { fetcher.check($0).map { "A redirect was refused: \($0)" } } ?? "A redirect had no address."
+        if let reason {
+            lock.withLock { _refusal = reason }
+            task.cancel()
+            return nil
+        }
+        return request
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        let last = metrics.transactionMetrics.last { $0.remoteAddress != nil }
+        let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            if let last, let host = last.remoteAddress { remote = (host, last.remotePort ?? 0) }
+            metricsArrived = true
+            defer { waiters.removeAll() }
+            return waiters
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+
+    func connectedAddress(waiting limit: Duration) async -> (host: String, port: Int)? {
+        let timer = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            self?.wakeAll()
+        }
+        defer { timer.cancel() }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = lock.withLock { () -> Bool in
+                if metricsArrived { return true }
+                waiters.append(continuation)
+                return false
+            }
+            if ready { continuation.resume() }
+        }
+        return lock.withLock { remote }
+    }
+
+    private func wakeAll() {
+        let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in defer { waiters.removeAll() }; return waiters }
+        for waiter in waiting { waiter.resume() }
+    }
+}
+
+/// Visible text from HTML: scripts, styles and head left out, block elements as line
+/// breaks, entities decoded, blank runs collapsed.
+public enum HTMLText {
+    public static func extract(_ html: String) -> (title: String?, text: String) {
+        var title: String?
+        if let match = html.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/) {
+            let value = decode(String(match.1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            title = value.isEmpty ? nil : value
+        }
+        var text = html
+        text.replace(/(?is)<!--.*?-->/, with: " ")
+        text.replace(/(?is)<(script|style|noscript|template|svg|head)\b[^>]*>.*?<\/\1\s*>/, with: " ")
+        text.replace(/(?i)<(br|hr)\b[^>]*>/, with: "\n")
+        text.replace(/(?i)<\/?(p|div|section|article|header|footer|main|nav|aside|h[1-6]|li|ul|ol|tr|table|blockquote|pre|dd|dt|figure|figcaption)\b[^>]*>/, with: "\n")
+        text.replace(/(?i)<\/?(td|th)\b[^>]*>/, with: "\t")
+        text.replace(/(?s)<[^>]*>/, with: "")
+        text = decode(text)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
+            $0.replacing(/[ \t\u{00A0}]+/, with: " ").trimmingCharacters(in: .whitespaces)
+        }
+        var result: [String] = []
+        for line in lines {
+            if line.isEmpty, result.last?.isEmpty ?? true { continue }
+            result.append(line)
+        }
+        return (title, result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static let named: [String: String] = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
+                                          "mdash": "—", "ndash": "–", "hellip": "…", "copy": "©", "reg": "®", "trade": "™",
+                                          "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "middot": "·", "bull": "•"]
+
+    public static func decode(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        return text.replacing(/&(#[xX][0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,8});/) { match in
+            let body = String(match.1)
+            if body.hasPrefix("#x") || body.hasPrefix("#X") {
+                return UInt32(body.dropFirst(2), radix: 16).flatMap(Unicode.Scalar.init).map { String($0) } ?? String(match.0)
+            }
+            if body.hasPrefix("#") {
+                return UInt32(body.dropFirst()).flatMap(Unicode.Scalar.init).map { String($0) } ?? String(match.0)
+            }
+            return named[body.lowercased()] ?? String(match.0)
+        }
+    }
+}

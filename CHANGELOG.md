@@ -40,6 +40,10 @@
   shows the size and source first, checks the published checksum, and keeps it in its own
   folder (nanobot also needs Python 3.15; its packages are each checked against a pinned
   checksum). Already downloaded it? Use My Archive… runs the same checks.
+- **ShadowCode's tools for agents.** Hermes can search Wikipedia, read a public web page
+  or make a PDF document (with a Markdown copy) for the room, and asks you each time: the
+  card shows the search, the full address or the document's start. Pages are read without
+  cookies or sign-ins, and addresses on your Mac or local network are refused.
 - Links in agent messages open only web pages, mail and ShadowCode's own saved files.
 - Fixed: Quit did nothing while a sheet was open.
 - Fixed: requests to the local model had their tool descriptions reordered on the way,

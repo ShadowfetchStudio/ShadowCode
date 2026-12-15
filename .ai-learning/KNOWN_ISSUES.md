@@ -112,6 +112,17 @@
     reports none). The network guard is an audit hook in nanobot's own process: it covers
     Python sockets, not programs nanobot would start (exec asks first, and commands are off
     unless allowed).
+49. ShadowCode's tools (D40), open points. (a) A page is checked by name lookup, on every
+    redirect and by the address the connection used, but the request itself can still reach
+    a private address if a name changes between the check and the connection (DNS
+    rebinding); its answer is then thrown away, not shown. (b) Hermes gives up on a tool call
+    after 300 s; a card left open longer makes Hermes report a timeout while the card stays
+    in the list until answered (the answer then does nothing). Other agents' limits are
+    unknown. (c) Two tool calls in one turn get one card at a time. (d) Not built: Brave
+    search with the owner's key, Buffer `social_post`, the OpenClaw route, task-scoped
+    "allow web research". (e) Grok gets the tools but hasn't run with them live (needs the
+    owner's sign-in). (f) Wikipedia search and real pages haven't been fetched by a test;
+    every test uses the loopback fixture with a policy allowing only its port.
  (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.

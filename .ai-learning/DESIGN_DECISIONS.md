@@ -380,7 +380,7 @@ Chosen:
   WebSocket/RPC APIs, UI automation, or any change to T3 Code. The MCP URL is pasted by the
   person (T3 Code › Settings › Sharing & access); `t3 status --json` doesn't expose it.
 
-## D31. Grok Build as "Grok", and the Actions toolbox design (M3, paused)
+## D31. Grok Build as "Grok", and the Actions toolbox design (M3; first slice built, see D40)
 
 Grok Build 1.0.112 (grok-4.7) verified live with the owner's sign-in (LiveGrokToolsTests,
 2026-12-15): web search and fetch (it asks before each fetch, per URL), approved edit,
@@ -394,8 +394,8 @@ denied edit (file unchanged), Stop within ~0.05 s, and a reply afterwards. Facts
 * Options include allow_always ("always allow swift.org for this project", "allow edits in
   project/ for this session"); ShadowCode still answers allow_once only.
 
-Actions toolbox, designed but not built (paused 2026-12-15 by the owner's onboarding
-priority; resume after the onboarding milestone):
+Actions toolbox, as designed (paused 2026-12-15 by the owner's onboarding priority; the
+first slice, without Brave, Buffer and OpenClaw, was built after stage 3, D40):
 * One `ActionService` (Kit) with `create_document` (native PDF: block Markdown parser plus
   inline `AttributedString(markdown:)`, CoreText pagination into a CGPDF context, Letter or
   A4 by locale, title/date header, page numbers, metadata; saved under
@@ -708,4 +708,49 @@ that all open source options use their own logo and icons in the app." Spec:
   Python is pinned. The logo is the official mark already in THIRD_PARTY_NOTICES.
 - **Supported** after `LiveNanobotTests` passed 5 times on Qwen3 4B Instruct 2507 (after the
   gateway fix, D38; before it, 4 runs failed at the edit step).
+
+## D40. ShadowCode's own tools for agents, first slice (M3, D31's design)
+- **What.** Three tools, each behind an approval card: `web_search` (Wikipedia's search API,
+  no key; the card names the query and the wiki), `web_fetch` (one http/https page; the card
+  shows the full address) and `create_document` (Markdown to PDF plus a `.md` copy in
+  `<data>/Documents/<room>/`; the card shows the file name and the first 1,500 characters).
+  Options are Allow once and Deny. A denial returns a fixed text telling the agent not to
+  try another way. Calls that can't be valid (bad address, `localhost`, `.local`, userinfo,
+  empty title, unknown tool) are refused before any card. Not built: Brave search, Buffer
+  `social_post`, delivery to OpenClaw, task-scoped "allow web research".
+- **Delivery.** An MCP server (Streamable HTTP, JSON answers only, protocol versions
+  2024-11-05 to 2025-11-25) at `/shadowcode/v1/mcp` on the existing loopback gateway.
+  Each room session gets a random `sc-tools-…` bearer token, given only in that session's
+  `session/new` `mcpServers` and accepted only until the session closes. The token is
+  reserved before the agent starts: Hermes 1.0.1 connects while it answers `session/new`,
+  got 401 in the first live run and parked the server for good. Until the session is
+  attached the token can list tools but not call them. Non-loopback `Origin` headers get
+  403 and anything but POST 405. Offered to agents whose adapter has `.actionTools`
+  (Hermes, Grok) and that aren't read-only. The agent must advertise
+  `mcpCapabilities.http` (Grok does) or its adapter must know it accepts HTTP servers anyway
+  (Hermes 1.0.1 doesn't advertise it but registers them, `_attach_session_mcp`).
+- **Cards.** `ActionSession` wraps the agent's `ACPSession`: a tool call yields a
+  `.permission` event into the running turn, so it goes through the coordinator's normal
+  card path (Activity, read-only auto-deny, waiters by task, one card at a time per turn).
+  The waiter is stored before the card is shown. A call with no turn running is refused.
+  When the client disconnects or the turn ends, open asks are answered "no".
+- **Web fetch.** Ephemeral `URLSession`: no cookies, cache, credentials or proxies; User-Agent
+  `ShadowCode/3.0 (web_fetch)`; 2 MB and 20 s caps; at most 5 redirects. Each host is
+  resolved and every address must be public (refused: private, loopback, link-local, CGNAT,
+  benchmarking, documentation, multicast and reserved IPv4; IPv6 loopback, ULA, link-local,
+  site-local, multicast, documentation, NAT64 and IPv4-mapped forms of those). Each redirect
+  is checked the same way. After reading, the address the connection really used
+  (`URLSessionTaskMetrics.remoteAddress`) must also pass, or the page is thrown away (fail
+  closed if it's unknown). Only text, HTML, JSON and XML are read; HTML is reduced to text
+  without scripts, styles or comments; the agent gets at most 20,000 characters.
+- **Documents.** Native: block Markdown parser (headings, paragraphs, bullets and numbered
+  lists with nesting, quotes, code fences, rules) and inline `AttributedString(markdown:)`
+  (bold, italic, code, links with the address shown), CoreText pagination into a CGPDF
+  context, Letter in the Americas that use it, else A4, a title and date header, "Page n of
+  N" and PDF metadata (title, creator). Files are never replaced (" 2", " 3"…), the folder is
+  0700. The reply links the PDF; LinkPolicy already opens PDFs inside the data folder.
+- **Verified.** Unit, fixture and coordinator tests (ActionToolboxTests, 26 in 5 suites)
+  and `LiveHermesActionsTests` on Qwen3 4B twice (document and fetch cards approved, PDF
+  made, page title read back). Grok is wired the same way but not run live with these
+  tools (it needs the owner's sign-in).
 

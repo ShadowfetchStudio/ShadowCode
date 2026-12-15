@@ -490,9 +490,10 @@ public struct TaskTransition: Sendable, Codable, Equatable {
 // MARK: - Approvals
 
 public enum ApprovalKind: String, Sendable, Codable {
-    case edit, execute, read, fetch, other
+    case edit, execute, read, fetch, document, other
     public var label: String {
         switch self {
+        case .document: "Make a document"
         case .edit: "Change a file"
         case .execute: "Run a command"
         case .read: "Read a file"

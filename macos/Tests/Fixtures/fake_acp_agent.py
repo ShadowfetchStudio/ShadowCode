@@ -18,11 +18,15 @@ Prompts containing a keyword select a behaviour:
                  "other" and whose rawInput is path + before/after (no diff content); then
                  GOOSESHELL's request: kind "other", rawInput {command}; both rejected or not, ends
   otherwise      reply "Echo: <prompt>" in three chunks
+  MCPCALL <tool> <json> call ShadowCode's tool server from session/new (initialize, tools/list,
+                 tools/call) and reply "tool:<isError>:<text>"; "no tools" if none was offered
 With FAKE_ACP_RECORD=<file>, the session/new params are written there (MCP server tests).
+With FAKE_ACP_MCP_HTTP=1, initialize says the agent accepts HTTP MCP servers; with
+FAKE_ACP_MCP_EARLY=1 it connects while answering session/new and drops a server that refuses.
 With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
 With --strict it prints no non-JSON noise line (used as a provider in an isolated T3 Code server).
 """
-import json, os, sys, threading, time
+import json, os, sys, threading, time, urllib.request
 
 out_lock = threading.Lock()
 cancelled = threading.Event()
@@ -30,6 +34,17 @@ answers = {}
 answer_ready = threading.Condition()
 next_id = [1000]
 cwd = os.getcwd()
+mcp_servers = []
+
+def mcp_post(server, payload):
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    for h in server.get("headers", []):
+        headers[h["name"]] = h["value"]
+    req = urllib.request.Request(server["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(req, timeout=60) as r:
+        body = r.read()
+        return r.status, (json.loads(body) if body else None)
 
 def send(obj):
     with out_lock:
@@ -63,6 +78,26 @@ def run_prompt(rid, sid, full_text):
     # Keywords are read from the user's new message only, not from replayed room history.
     marker = "The user's new message:\n"
     text = full_text.split(marker, 1)[1] if marker in full_text else full_text
+    if "MCPCALL" in text:
+        rest = text.split("MCPCALL", 1)[1].strip()
+        tool, _, args = rest.partition(" ")
+        if not mcp_servers:
+            chunk(sid, "no tools")
+        else:
+            server = mcp_servers[0]
+            try:
+                mcp_post(server, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake", "version": "1"}}})
+                mcp_post(server, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+                _, listed = mcp_post(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+                names = [t["name"] for t in listed["result"]["tools"]]
+                update(sid, {"sessionUpdate": "tool_call", "toolCallId": "m1", "title": "tools: " + ",".join(names), "kind": "other", "status": "completed"})
+                _, called = mcp_post(server, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": tool, "arguments": json.loads(args or "{}")}})
+                result = called["result"]
+                chunk(sid, "tool:%s:%s" % (result.get("isError"), result["content"][0]["text"]))
+            except Exception as exc:
+                chunk(sid, "tool call failed: %s" % exc)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     if "GROKEDIT" in text:
         name = text.split("GROKEDIT", 1)[1].strip().split()[0]
         path = os.path.join(cwd, name)
@@ -168,12 +203,20 @@ for raw in sys.stdin:
         continue
     method = msg.get("method")
     if method == "initialize":
-        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocolVersion": 1, "agentInfo": {"name": "fake-agent", "version": "1.0"}, "agentCapabilities": {}}})
+        caps = {"mcpCapabilities": {"http": True}} if os.environ.get("FAKE_ACP_MCP_HTTP") == "1" else {}
+        send({"jsonrpc": "2.0", "id": msg["id"], "result": {"protocolVersion": 1, "agentInfo": {"name": "fake-agent", "version": "1.0"}, "agentCapabilities": caps}})
     elif method == "session/new" and os.environ.get("FAKE_ACP_AUTH_REQUIRED") == "1":
         send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": "Authentication required"}})
     elif method == "session/new":
         if os.environ.get("FAKE_ACP_RECORD"):
             with open(os.environ["FAKE_ACP_RECORD"], "w") as f: json.dump(msg.get("params", {}), f)
+        mcp_servers[:] = [s for s in msg.get("params", {}).get("mcpServers", []) if s.get("type") == "http"]
+        if os.environ.get("FAKE_ACP_MCP_EARLY") == "1" and mcp_servers:
+            # Like Hermes 1.0.1: connect before answering session/new; a refused server is dropped.
+            try:
+                mcp_post(mcp_servers[0], {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake", "version": "1"}}})
+            except Exception:
+                mcp_servers[:] = []
         send({"jsonrpc": "2.0", "id": msg["id"], "result": {"sessionId": "fake-session-1"}})
     elif method == "session/prompt":
         cancelled.clear()

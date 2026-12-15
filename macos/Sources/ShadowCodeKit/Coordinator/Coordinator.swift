@@ -35,6 +35,9 @@ public actor Coordinator {
     private let secrets: SecretStore
     private let downloader = ModelDownloader()
     private let adapters: [AgentKind: any AgentAdapter]
+    /// ShadowCode's own tools for agents (D31) and the tokens of the sessions that have them.
+    private let actionToolbox: ActionToolbox
+    private let actionBroker = ActionBroker()
     private var subscribers: [UUID: AsyncStream<CoordinatorEvent>.Continuation] = [:]
     private var sessions: [String: any AgentSession] = [:]
     private var sessionIdle: [String: Task<Void, Never>] = [:]
@@ -51,7 +54,7 @@ public actor Coordinator {
 
     public init(paths: AppPaths, secrets: SecretStore, home: URL = URL(fileURLWithPath: NSHomeDirectory()),
                 llamaServer: URL? = HelperLocator.url("llama-server"),
-                adapters: [AgentKind: any AgentAdapter]? = nil) throws {
+                adapters: [AgentKind: any AgentAdapter]? = nil, actionToolbox: ActionToolbox = ActionToolbox()) throws {
         try paths.prepare()
         self.paths = paths
         self.home = home
@@ -61,6 +64,7 @@ public actor Coordinator {
         gateway = InferenceGateway(provider: provider, store: store, secrets: secrets, modelsDirectory: paths.models)
         bridge = ShadowBridge(store: store, secrets: secrets)
         self.adapters = adapters ?? Dictionary(uniqueKeysWithValues: AgentKind.allCases.map { ($0, AdapterRegistry.adapter(for: $0, runtimes: paths.runtimes)) })
+        self.actionToolbox = actionToolbox
     }
 
     // MARK: Lifecycle
@@ -96,6 +100,9 @@ public actor Coordinator {
         }
         let gateway = gateway
         pressureWatcher = MemoryPressureWatcher { level in Task { await gateway.setPressure(level) } }
+        // Agents with ShadowCode's tools call them here (D31); each call becomes a card.
+        let broker = actionBroker
+        await gateway.setActionHandler { authorization, body in await broker.handle(authorization: authorization, body: body) }
         // OpenClaw's guard plugin asks here before file changes (see OpenClawAdapter).
         await gateway.setToolApprovalHandler { agentID, body in
             await OpenClawGuardBroker.shared.decide(agentID: agentID, body: body)
@@ -962,7 +969,29 @@ public actor Coordinator {
         sessions[key] = nil
         var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
         configuration.roomTitle = room.title
-        let session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
+        // ShadowCode's tools: a token for this room session only, revoked when it closes.
+        let actionToken = "sc-tools-" + Tokens.random()
+        if adapter(agent.kind).capabilities.contains(.actionTools), agent.autonomy != .readOnly, let base = await gateway.baseURL,
+           let url = URL(string: ActionServer.path, relativeTo: base)?.absoluteURL {
+            configuration.actionServer = ActionServerEndpoint(url: url, token: actionToken)
+            // Known before the agent starts: Hermes connects while answering session/new.
+            await actionBroker.reserve(token: actionToken)
+        }
+        var session: any AgentSession
+        do {
+            session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
+        } catch {
+            await actionBroker.unregister(token: actionToken)
+            throw error
+        }
+        if configuration.actionServer != nil, let acp = session as? ACPSession, await acp.actionToolsOffered {
+            let wrapped = ActionSession(inner: acp, token: actionToken, toolbox: actionToolbox,
+                                        context: .init(roomID: room.id, documents: paths.documents(roomID: room.id)), broker: actionBroker)
+            await actionBroker.register(wrapped, token: actionToken)
+            session = wrapped
+        } else {
+            await actionBroker.unregister(token: actionToken)
+        }
         sessions[key] = session
         emit(.sessionsChanged)
         return (session, true)

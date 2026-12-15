@@ -19,6 +19,9 @@ public struct AdapterCapabilities: OptionSet, Sendable, Hashable {
     public static let localModel = AdapterCapabilities(rawValue: 1 << 5)
     /// Uses the user's own cloud account, which may cost money.
     public static let usesAccount = AdapterCapabilities(rawValue: 1 << 6)
+    /// Takes ShadowCode's own tools (web search, web pages, documents) as an MCP server in
+    /// `session/new`, when the agent says it accepts HTTP MCP servers (D31).
+    public static let actionTools = AdapterCapabilities(rawValue: 1 << 7)
     /// Environment connections (an external workspace host): lists projects and threads.
     public static let listsProjects = AdapterCapabilities(rawValue: 1 << 7)
     /// Environment connections: accepts a task delegated by a ShadowCode agent.
@@ -219,6 +222,8 @@ public struct ConnectionConfig: Sendable {
     public var endpoint: URL?
     /// The room the session serves, set when the coordinator opens a room session.
     public var roomTitle: String?
+    /// ShadowCode's tool server for this session (room sessions of `.actionTools` adapters).
+    public var actionServer: ActionServerEndpoint?
 
     public init(agentID: String, executable: URL, modelID: String?, profileDirectory: URL, gatewayBaseURL: URL?,
                 gatewayToken: String?, contextLength: Int, allowCommands: Bool = false,

@@ -10,7 +10,7 @@ import Foundation
 public struct HermesAdapter: AgentAdapter {
     public let kind = AgentKind.hermes
     public let role = ConnectionRole.agent
-    public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage, .localModel]
+    public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage, .localModel, .actionTools]
     /// From hermes-agent 1.0.1 `acp_adapter/gateway_server.py`: it advertises loadSession and
     /// session fork/list/resume, and implements set_session_model. ShadowCode uses none of them
     /// yet (one session per room and agent, restarted on demand).
@@ -75,9 +75,10 @@ public struct HermesAdapter: AgentAdapter {
                 "Read and search files in the room's project folder.",
                 "Propose file changes. Each change shows you the diff and waits for your approval.",
                 "Share a plan and its progress.",
+                "Search Wikipedia, read a public web page or make a PDF document with ShadowCode's tools, asking you each time.",
             ],
             whatItCannotDo: [
-                "Run commands, browse the web or use other tools, unless you allow commands in Settings › Permissions.",
+                "Run commands or use its own web and other tools, unless you allow commands in Settings › Permissions.",
                 "Reach any cloud model. If the local model can't run, the task fails instead.",
             ],
             costNote: "Free. Hermes runs on this Mac and uses the local model.")
@@ -147,7 +148,10 @@ public struct HermesAdapter: AgentAdapter {
                               workingDirectory: workingDirectory, grace: 5)
         let log = config.profileDirectory.appendingPathComponent("shadowcode-acp.log")
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: log,
-                                          knownSecrets: [config.gatewayToken ?? ""])
+                                          knownSecrets: [config.gatewayToken ?? "", config.actionServer?.token ?? ""],
+                                          // hermes-agent 1.0.1 doesn't advertise mcpCapabilities but registers
+                                          // HTTP servers from session/new (acp_adapter/server.py _attach_session_mcp).
+                                          actionServer: config.actionServer, acceptsHTTPMCP: true)
     }
 
     public func check(_ config: ConnectionConfig) async -> HealthCheck {

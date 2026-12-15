@@ -65,6 +65,9 @@ public actor InferenceGateway {
     private var noticeWatchers: [UUID: AsyncStream<GatewayNotice>.Continuation] = [:]
     /// Answers tool-approval requests from agent plugins (see `ToolApprovalRequest`).
     private var toolApprovalHandler: (@Sendable (String, JSONValue) async -> ToolApprovalDecision)?
+    /// Answers MCP requests for ShadowCode's own tools (see `ActionServer`), with its own
+    /// per-session tokens: a model token doesn't open it, and its tokens don't reach the model.
+    private var actionHandler: (@Sendable (String?, Data) async -> (status: Int, reply: JSONValue?))?
     public private(set) var stats = Stats()
     /// Connections whose reply is complete (see `markDelivered`).
     private var delivered: Set<UUID> = []
@@ -218,6 +221,10 @@ public actor InferenceGateway {
         toolApprovalHandler = handler
     }
 
+    public func setActionHandler(_ handler: (@Sendable (String?, Data) async -> (status: Int, reply: JSONValue?))?) {
+        actionHandler = handler
+    }
+
     // MARK: Agent tokens
 
     private static func account(_ agentID: String) -> String { "gateway-token.\(agentID)" }
@@ -361,6 +368,10 @@ public actor InferenceGateway {
         let request: HTTPRequest
         do { request = try await http.readRequest(bodyLimit: Limits.gatewayBodyBytes) } catch {
             await http.sendJSON(status: (error as? GatewayError)?.status ?? 400, Self.error(error))
+            return
+        }
+        if request.path == ActionServer.path {
+            await actions(request, http: http)
             return
         }
         guard let agentID = agent(forAuthorization: request.headers["authorization"]) else {
@@ -654,6 +665,40 @@ public actor InferenceGateway {
         let decision = await work.value
         watcher.cancel()
         await http.sendJSON(status: 200, decision.json)
+    }
+
+    /// ShadowCode's tool server. POST only (no server-sent stream); a browser page can't call
+    /// it (any Origin other than this Mac is refused, as MCP's transport rules ask).
+    private func actions(_ request: HTTPRequest, http: HTTPConnection) async {
+        if let origin = request.headers["origin"]?.lowercased(), origin != "null",
+           !(origin.hasPrefix("http://127.0.0.1") || origin.hasPrefix("http://localhost") || origin.hasPrefix("http://[::1]")) {
+            await http.sendJSON(status: 403, Self.error(GatewayError.unauthorized))
+            return
+        }
+        guard request.method == "POST" else {
+            await http.send(status: 405, contentType: "application/json", body: Data(), extraHeaders: ["Allow": "POST"])
+            return
+        }
+        guard let handler = actionHandler else {
+            await http.sendJSON(status: 503, Self.error(GatewayError.unavailable("ShadowCode's tools aren't available right now.")))
+            return
+        }
+        // A tool call waits for the person's answer; if the agent hangs up, it is withdrawn.
+        let body = request.body
+        let authorization = request.headers["authorization"]
+        let work = Task { await handler(authorization, body) }
+        let watcher = Task {
+            await http.waitForPeerClose()
+            work.cancel()
+        }
+        let (status, reply) = await work.value
+        watcher.cancel()
+        if status == 401 { stats.rejectedAuth += 1 }
+        if let reply {
+            await http.sendJSON(status: status, reply)
+        } else {
+            await http.send(status: status, contentType: "application/json", body: Data())
+        }
     }
 
     static func error(_ error: Error) -> JSONValue {
