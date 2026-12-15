@@ -75,3 +75,19 @@
   since-load ratio is a valid first figure before a polling interval exists.
 - After a crash (kill -9) the managed llama-server stops at once (watchdog); Hermes's own
   `gateway run --idle-exit` child exits by itself about 30 s later.
+- OpenClaw (1.6): `openclaw acp` relays only exec approvals; file tools run unasked unless a
+  plugin's `before_tool_call` hook blocks them. Its default hook timeout is 15 s (blocks on
+  timeout); raise it per plugin (`hooks.timeouts.before_tool_call`, max 600000) for a human.
+- OpenClaw's bridge pairs as a local device; with `gateway.nodes.pairing.autoApproveLocal`
+  false it fails with "device pairing required". The shared Gateway token is what makes the
+  silent local pairing safe.
+- OpenClaw's Gateway rewrites its process title; `ps` (same user) then shows its environment.
+- `bind: loopback` (and `custom` + 127.0.0.1) listens on both 127.0.0.1 and [::1].
+- A model told only "denied" retried the same edit six times until the turn limit; tell it
+  not to retry and to ask the user instead.
+- `pgrep -f llama-server` also matches the watchdog whose arguments name it; count
+  processes with `pgrep -x`.
+- Compare install paths after `resolvingSymlinksInPath()` on both sides: a symlinked data
+  folder otherwise reads as "OpenClaw isn't where it was".
+- Count a gateway request as finished before closing its connection; otherwise a client
+  hanging up after a streamed reply is counted (and cancelled) as a cancellation.

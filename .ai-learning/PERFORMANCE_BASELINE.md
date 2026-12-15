@@ -98,3 +98,63 @@ In the app through Hermes (same settings):
   `~/Library` data and WebKit storage. Not done; numbers from the upstream Linux QA notes
   (`KNOWN_ISSUES` 2.x #9: WebKitWebProcess idle 120-180 % CPU without a DRM render node) are
   a different platform and are not comparable.
+
+## Milestone 1.6: one shared model, two agents (2026-12-15)
+Muse Glimmer 30B Heretic IQ3_M (referenced in place, 64K context, one slot), Hermes Agent
+and OpenClaw 2026.12.8 in one room, one message to both (`LiveOpenClawTests.
+hermesAndOpenClawShareOneLoadedModel`, log `logs/live-shared-glimmer-2.log`). Other apps
+were open; swap was already 11.6 GB used of 12 GB before the run.
+
+| Measure | Result | How |
+|---|---|---|
+| llama-server processes during the run | 1 (one pid seen serving; `pgrep -x llama-server` = 1) | test assertion |
+| Queue | most waiting at once 1; holders OpenClaw then Hermes; Hermes waited behind OpenClaw | gateway queue updates |
+| Model load (cold, under swap pressure) | 88.8 s | llama-server log |
+| Time to first token, OpenClaw (first in line) | 135 s from send (prompt 7,477 tokens) | first streamed text |
+| Time to first token, Hermes (second in line) | 203 s from send (prompt 4,050-4,680 tokens, after OpenClaw's turn) | first streamed text |
+| Both replies done | 208 s | test |
+| Prefill | 117-160 tok/s (7,477 tokens in 57-64 s) | llama-server timings |
+| Decode | 6.0-7.1 tok/s (6.67 tok/s over the run) | llama-server timings, `/metrics` |
+| Memory, peak | llama-server footprint 0.68 GB + 12.8 GB file-mapped weights; agents 0.76 GB over 5 processes (Hermes, OpenClaw Gateway, ACP bridge, watchdogs); ShadowCodeKit test host 16 MB; macOS reported 3.35 GB available of 24 GB | `Coordinator.resourceSnapshot` sampled every second |
+| Swap | 11.64 GB used before, 9.78 GB after (total grew 12 → 14 GB during the run) | `sysctl vm.swapusage` |
+| Gateway | served 5, cancelled 1, context refusals 0, refused loads 0 | `gatewayStats()` |
+
+Notes:
+- With one slot and two agents, each turn change re-reads the whole prompt: OpenClaw's
+  ~7.5K-token prompt costs about a minute of prefill each time on this model, so the
+  second agent's first token arrives after the first agent's whole turn plus its own
+  prefill. Keeping both prompts' KV cache (llama-server slot save/restore or prompt-cache
+  reuse) is in IMPROVEMENT_BACKLOG.
+- An earlier run of the same test (`logs/live-openclaw-glimmer-1.log`) counted the
+  watchdog as a second llama-server (`pgrep -f` matched its arguments); the count now
+  matches the process name.
+
+OpenClaw alone (Muse Glimmer, `logs/live-openclaw-glimmer-1.log`): connection check 137 s
+with a cold load; a trivial reply 69 s (prompt ~8,700 tokens); approved edit and denied
+edit each 1-3 minutes depending on the model's retries. With Qwen3 4B (`live-openclaw-qwen-3.log`):
+check 18 s, reply 9.7 s, whole approve/deny test 41 s.
+
+Same shared-room test with Qwen3 4B Instruct 2507 Q4_K_M (`logs/live-openclaw-qwen-4.log`,
+the model the owner allowed for the remaining live runs): one llama-server; most waiting
+1; OpenClaw's first token 18.5 s and Hermes's 24.2 s after the send (Hermes waited behind
+OpenClaw); both done 27.8 s; 31.6 tok/s; model footprint 7.71 GB, agents 0.55 GB over 4
+processes; gateway served 5, cancelled 0 (after the served-then-closed fix); swap 6.56 →
+9.60 GB used (other apps open). OpenClaw alone with Qwen3 4B: check 45.8 s (cold load),
+reply 26.1 s, whole approve/deny test 101 s.
+
+### App launch and idle, 1.6 against 1.5b (same Mac, same data folder, `.test` builds)
+1.5b built from 7fbb8ec into `b15b/` for a like-for-like run (`perf/perf-16-baseline15b.sh`,
+`logs/perf-1.6-baseline-15b.log`); 1.6 `perf/perf-16.sh` twice (`logs/perf-1.6*.log`).
+The data folder now holds more rooms and messages than at the 1.5b measurement, so both
+are slower than the 1.5b figures above.
+
+| Measure | 1.5b | 1.6 (run 1 / run 2) |
+|---|---|---|
+| Launch to window, warm (runs 2-3) | 0.55, 0.54 s | 0.62, 0.54 / 0.47, 0.47 s |
+| First launch after a new signature | 1.06 s | 1.33 / 0.86 s |
+| Idle CPU, room open, menu bar item on | 0.0 % | 0.3, 0.0, 0.0 / 0.0 % |
+| Idle footprint | 63 MB | 71 / 64 MB |
+| Menu bar popover open (2 s polling) | 0.1 %, 70 MB | 0.0-0.1 %, 74 / 71 MB |
+| Models page (polling) | 0.1 %, 80 MB | 0.1-0.2 %, 83 / 82 MB |
+| Inbox | 0.0 % | 0.0 / 1.1, 1.1, 0.0 % (settling after the page change) |
+| Helpers left after Quit | none | none (OpenClaw included) |

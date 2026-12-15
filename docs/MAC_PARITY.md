@@ -17,7 +17,7 @@ not done (with the reason). Evidence paths are under
 | 6 | Hermes Agent over ACP | new | first real agent | `HermesAdapter`, `ACPSession` | done | live with Qwen3 4B and Muse Glimmer 30B |
 | 7 | Grok Build | improve | 2.x vendor CLI → ACP adapter | `GrokBuildAdapter` | done: detection, adapter, handshake, live reply | live check 2026-12-15 09:36 EST (owner-approved, after the owner's `grok login`): Grok Build 1.0.112 handshake passed (1.6 s) and one synthetic reply passed (2.9 s, "ShadowCode connection check OK"); no tools, no edits. The earlier 08:10 run was auth_required |
 | 8 | Muse Code | new | Meta's CLI; in the official ACP registry (muse-code 1.4.28, `initialize` OK on 2026-12-14) | `UnsupportedAdapter` (profile: ACP stdio) | not done | scheduled with ShadowACP (registry-based ACP adapter); not installed here |
-| 9 | OpenClaw | new | planned M5 | `UnsupportedAdapter` | not done (detect only) | milestone M5 |
+| 9 | OpenClaw | new | directive agent; driven through its own ACP bridge (1.6) | `OpenClawAdapter`, `OpenClawRuntime`, `OpenClawProfile`, guard plugin | done (commands not exercised live) | 1.6: `LiveOpenClawTests` with Qwen3 4B and Muse Glimmer 30B (reply, approved edit lands, denied edit byte-identical, loopback-only lsof, no survivors); UI run `shots/live-16/` |
 | 10 | DotBot | new | github.com/stevederico/dotbot (MIT); spec in output/shadowcode-plans/DOTBOT_SPEC.md | `UnsupportedAdapter` | not done | scheduled with ShadowACP: stdio host, local provider only, never `dotbot serve` (binds all interfaces, no auth) |
 | 11 | Codex, Claude Code, Cursor, Antigravity vendor CLIs | drop (for now) | 2.x single-agent picker; the directive's agent set is Muse/Hermes/Dot/Grok/OpenClaw; a registry-based ACP adapter is on the roadmap | — | not done | roadmap (universal ACP) |
 | 12 | One model picker across subscriptions/local/API keys | improve | per-agent model choice in the wizard; shared local gateway | wizard Model step, Models page | partial: local models only | no cloud providers in M1 |
@@ -87,10 +87,27 @@ unit tests. Rows 55–61: new 5, improve 2; done 6, partial 1 (notifications).
 | 61 | Session recovery: quit confirmation, recorded interruptions, crash banner, remembered room | new | `AppDelegate`, `RecoveryBanner`, `Coordinator.shutdown/bootstrap` | done | SessionRecoveryTests; live quit with open work and kill -9 runs (`b-recovery-*`, `b-quit-confirm`) |
 | 62 | ShadowBridge sidebar item | — | — | not done | hidden until T3 is connected (no T3 link in this app yet) |
 
+## Milestone 1.6 (2026-12-15)
+Evidence: `shots/matrix-16/` (light and dark at 760×560, 1200×760, 1440×900),
+`shots/live-16/` (live OpenClaw setup, queue, approve/deny with Qwen3 4B),
+`logs/matrix-1.6*.log` (AX audits), `logs/live-openclaw-*.log`, `logs/live-shared-*.log`.
+Rows 63–69: new 5, improve 2; done 7.
+
+| # | Feature | Decision | Where | Status | How verified |
+|---|---|---|---|---|---|
+| 63 | OpenClaw setup from the owner's offline archive (checksums, staging, no download) | new | `OpenClawInstall`, wizard `OpenClawSetupPanel` | done | OpenClawInstallTests (tampered archive refused, not-installed offers the archive); live UI setup in 5 s from the archive (`live-16/a3-unpacking`); refused folder (`matrix-16/setup-refused-*`) |
+| 64 | One loaded model shared by all local agents with a fair line and backpressure | new | `FairQueue`, `InferenceGateway` | done | SchedulerTests; live Hermes + OpenClaw in one room on one llama-server (Muse Glimmer and Qwen3 4B) |
+| 65 | Context budget per agent with a clear refusal | new | agent profile, `ContextBudget`, gateway | done | SchedulerGatewayTests (refusal + clamp), SchedulerCoordinatorTests (notice in the room, persisted); `matrix-16/profile-budget-*` |
+| 66 | Memory pressure: no new loads, explained | new | `MemoryPressureWatcher`, gateway | done (pressure not induced live) | SchedulerGatewayTests (warning refuses a load, loaded model keeps serving) |
+| 67 | The queue shown: Activity, room task strip, menu bar monitor, Models | new | `ModelSlotLine`, `ModelQueueList` | done | ModelQueuePresentationTests; live `live-16/b1..b4` ("Waiting for the local model (1st in line, behind Hermes)") |
+| 68 | Interrupted / Stopped / Incomplete labels on replies | improve | `ReplyInterruption`, `MessageRow` | done | ReplyInterruptionTests; live `live-16/a9-room` (Interrupted), `c4-room-stopped-label` (Stopped) |
+| 69 | Inbox filters (kind, room) | improve | `InboxView` | done | `matrix-16/inbox-*` (filter bar visible at 760×560; empty-filter state) |
+
 ## Counts (42 rows)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"
   rows count under keep and improve.
-- Status: done 22, partial 2 (model picker, command sandbox), not done 13,
+- Status (after 1.6; OpenClaw, row 9, moved from not done to done): done 23, partial 2
+  (model picker, command sandbox), not done 12,
   dropped 5 (native agent loop, terminal drawer, remote/voice/automations, update checks,
   Linux/Windows packaging). Vendor CLIs (row 11) and the CLI/TUI (row 40) are counted as
   not done because they may return through the roadmap.

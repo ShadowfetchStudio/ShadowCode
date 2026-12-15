@@ -18,3 +18,10 @@
 8. Notarization when a Developer ID is available; DMG packaging.
 9. Re-run the Rust suite with the CLI binary path fixed (KNOWN_ISSUES 2.x #2).
 10. Decide whether 3.0 should read anything from 2.x data (currently nothing).
+12. Shared model: keep each agent's prompt cache between turns (llama-server slot
+    save/restore or a second slot only for KV, measured against memory); today every turn
+    change re-reads the next agent's whole prompt (PERFORMANCE_BASELINE 1.6).
+13. OpenClaw: exercise commands (exec ask mode through ACP) live; offer a clearly labelled
+    download (source and checksum shown) when no archive is at hand.
+14. Context budget per room as well as per agent; show the measured prompt size of each
+    agent's last request next to its budget.

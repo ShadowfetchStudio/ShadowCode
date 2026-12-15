@@ -162,3 +162,51 @@ CompanionModelTests (polling only while shown) (app). Rust: no Rust changes in 1
   tested.
 - Not exercised: notifications (permission prompt is the owner's), Memory export panel
   (NSSavePanel is out of process; exporter unit tested).
+
+## Milestone 1.6 (2026-12-15)
+Swift (before 1.6: 105 kit + 26 app): stage 1 117 kit + 26 app; after stage 2
+**132 kit tests in 31 suites + 29 app tests in 10 suites passed** (`logs/swift-test-16-a.log`;
+the count includes 4 opt-in live tests that report as skipped without their environment).
+Final run at aa66d05: **132 kit tests in 31 suites + 30 app tests in 11 suites passed**
+(14.6 s + 0.7 s, `logs/swift-test-16-final.log`). New: FairQueueTests,
+SchedulerGatewayTests, SchedulerCoordinatorTests, OpenClawInstallTests, OpenClawProfileTests,
+OpenClawPreviewTests, OpenClawSessionTests, `aClientClosingAfterItsReplyIsNotACancellation`
+(fails without the fix: proven by reverting it), ModelQueuePresentationTests,
+ReplyInterruptionTests. A scheduler test that cancelled a request while the fake model was
+still loading was made deterministic. Rust: no Rust changes.
+
+Live (isolated data; models named per run):
+- OpenClaw 2026.12.8 from the owner's archive (Node 24.24.0), `LiveOpenClawTests.
+  openClawRepliesAndEditsOnlyWithApproval`: Qwen3 4B passed twice (41 s, 101 s); Muse
+  Glimmer 30B passed once (465 s): reply, approved edit lands (Glimmer's first edit was
+  malformed, the card showed exactly that, and a second approved edit fixed it), denied
+  edit byte-identical (sha256 ba1a531f…), every Gateway listener 127.0.0.1/[::1], no
+  established non-loopback connection, no survivors after shutdown. In the Glimmer run the
+  model retried the denied edit 5 more times until the turn limit; the deny reason now
+  tells it not to retry (live UI run: one try, then it waited).
+- Shared room, `hermesAndOpenClawShareOneLoadedModel`: Muse Glimmer run 1 failed only the
+  process-count check (`pgrep -f` counted the watchdog); run 2 passed (1 llama-server,
+  OpenClaw then Hermes, Hermes waited behind). Qwen3 4B passed (27.8 s).
+- UI (`.test` app, Qwen3 4B): Add Agent › OpenClaw › Set Up from Archive (env hook instead
+  of the open panel) → Found → Check Connection passed (16 s) → Qwen → Send Test Reply
+  passed (40.6 s) → added to the room; overlapping requests showed "Waiting for the local
+  model (1st in line, behind Hermes)" in Activity, the room strip, Models and the menu bar;
+  Stop on the waiting OpenClaw task freed the line (Hermes went on, queue Idle after);
+  "Stopped" and "Interrupted" labels; OpenClaw edit card with the diff → Approve Once →
+  calc.py changed exactly as shown; second card → Deny → calc.py sha256 unchanged
+  (9ca79be8…). Gateway listeners loopback only (lsof). Quit left no processes.
+- Matrix: `shots/matrix-16/` Inbox, Inbox filtered (empty state), Models, agent profile with
+  context budget, wizard OpenClaw step, setup panel and refused-folder state, light and
+  dark at 760×560, 1200×760, 1440×900; AX audits 0 unnamed on all 14 audited screens
+  (`logs/matrix-1.6.log`, `logs/matrix-1.6-setup.log`).
+- Keyboard: ⇧⌘A opens Add Agent; Escape closes the wizard and the profile; Return sends
+  from the composer (all driven as key events). Not driven by keyboard this run: the
+  wizard's Continue (it is the default button) and the segmented Inbox filters (driven
+  through Accessibility).
+- Not exercised live: OpenClaw with commands allowed; memory pressure (unit tested; not
+  induced on the owner's Mac).
+- Release: `dist/ShadowCode-3.0.0-1.6.zip` (14.5 MB), SHA-256
+  f19dac2f06dd5596f8a503da935e18b30facf2bff45ea2eb75231b551260b7ee, CDHash
+  fa155026522155d64aacdd39fca1c8584996f435; `codesign --verify --deep --strict` passes
+  (team MJ53Q33F9P, hardened runtime). Not launched (real bundle id). check-secrets: no
+  secrets in 1,459 tracked files.

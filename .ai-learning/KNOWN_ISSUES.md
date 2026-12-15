@@ -38,9 +38,9 @@
 14. The choose-picture panel (`NSOpenPanel`) runs out of process: UI automation can't
     drive or dismiss it, and under a temporary HOME it still shows the real user's folders.
     Agent pictures are verified by unit tests (`ProfileAndModelTests`), not the UI run.
-15. Inbox (1.5b): approval cards plus failed tasks that need attention (with Retry,
-    Open Room, Dismiss). Not in it yet: @mentions of you and filters. ShadowBridge is
-    hidden (no T3 connection in this app yet).
+15. Inbox: approval cards plus failed tasks that need attention (with Retry, Open Room,
+    Dismiss); filters by kind and room since 1.6. Not in it yet: @mentions of you.
+    ShadowBridge is hidden (no T3 connection in this app yet).
 16. RESOLVED in 1.5b: diff line backgrounds now span the full card width (DiffView takes
     the viewport width as its minimum).
 
@@ -57,9 +57,23 @@
 20. The global Quick Chat shortcut registers system-wide while a `.test` build runs; if the
     installed ShadowCode is running too, the second app's registration fails and Settings
     says so (by design, not a crash).
-21. A partly streamed reply cut off by a quit or crash keeps its partial text; the room
-    marks the user's message as not delivered (⊗) and the task as failed in the Inbox, but
-    the reply bubble itself has no "interrupted" label yet.
+21. RESOLVED in 1.6: a reply whose task ended without finishing it is labelled in the room:
+    "Interrupted" (cut off by a quit or crash, text as it arrived), "Stopped" (you stopped
+    the task) or "Incomplete" (the task failed); no "Writing" spinner is shown for it.
+
+22. OpenClaw sets its Gateway's process title over its argument area, so `ps`/`pgrep -fl`
+    run by the same macOS user show the Gateway's environment, including the per-start
+    Gateway token. Other users can't read another user's process arguments on macOS, the
+    token is random per start, bound to loopback, and dies with the Gateway; a same-user
+    process could read the environment anyway. Not fixable from ShadowCode.
+23. OpenClaw logs "plugin … can't verify where this plugin came from" for ShadowCode's
+    guard plugin (a standalone file plugin, not from ClawHub); it loads and runs.
+24. OpenClaw with commands allowed (exec through OpenClaw's own ask-mode approvals,
+    relayed over ACP) is configured and unit-tested, not exercised live in 1.6. Commands
+    are off by default.
+25. OpenClaw's prompt overhead is about 8,000 tokens for a trivial turn (its system prompt
+    and tool schemas), so an 8K context budget is too small for it: each request is then
+    refused with a note in the room. Use 16K or more for OpenClaw.
 
 ## 2.3.1 engine and Tauri app (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
@@ -90,3 +104,11 @@
 10. The 2.2.0-era macOS attempt on the iMac is the same Tauri app built for
     Intel macOS; its log shows a local model taking 402 s to first text on
     the Intel GPU. No native Swift code exists there.
+26. Small models in a busy room can answer from the room's history instead of acting: in
+    the 1.6 UI run, OpenClaw on Qwen3 4B made no tool call for a first edit request and
+    replied with a "denied" story copied from an older Hermes message in the same room. A
+    more explicit request worked. ShadowCode reports what the agent said; the tool-call
+    record shows nothing was attempted.
+27. OpenClaw takes several seconds to stop at quit (its Gateway shuts down its own
+    workers); ShadowCode waits, then kills what is left. Quit with OpenClaw running took
+    between 6 and 14 s in the UI run (not measured more closely), with no processes left.

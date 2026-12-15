@@ -135,8 +135,8 @@ copy in atomically. Signing uses your Apple Development identity
 the first open of a copy built elsewhere: open it once, then go to **System Settings ›
 Privacy & Security** and choose **Open Anyway** next to ShadowCode. The welcome steps then
 offer a local model (size and license shown before anything downloads), find agents
-installed on your Mac (Hermes; Grok Build, Muse Code, OpenClaw and DotBot are listed with
-their current status), and open a project folder. You can also open a project folder or a
+installed on your Mac (Hermes, Grok Build and OpenClaw connect; Muse Code and DotBot are
+listed with their status), and open a project folder. You can also open a project folder or a
 known `.gguf` model file with ShadowCode from the Finder.
 
 Your data is in `~/Library/Application Support/ShadowCode/`; agent keys for the local
@@ -150,6 +150,19 @@ asks first if work is open. **Quick Chat** (⌃⌥⌘Space, changeable) opens a 
 over any app to message a room. Notifications for finished tasks and waiting approvals
 are off until you turn them on in Settings › General (macOS asks then). Work interrupted
 by a quit or crash is listed in the Inbox and never re-sent on its own.
+
+**OpenClaw.** Add Agent › OpenClaw finds an installed OpenClaw (with Node.js 24.16 or
+later), or sets one up from the OpenClaw 2026.12.8 offline archive folder you choose
+(**Set Up from Archive…**): Node.js and OpenClaw are checked against their published
+SHA-256 checksums and unpacked into ShadowCode's data folder; nothing is downloaded.
+ShadowCode runs it with private settings (your `~/.openclaw` is untouched), on loopback
+only, with no channels, remote access, updates or telemetry, and with ShadowCode's local
+model only. Every file change it proposes waits for your approval.
+
+**Sharing one model.** All local agents share the one loaded model and take turns; rooms,
+Activity, Models and the menu bar show who is generating and who waits. Each agent's
+profile has a context budget; a request that doesn't fit is refused with a note in the
+room.
 
 ### macOS: 2.x (Tauri, deprecated on macOS)
 

@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### ShadowCode for Mac: milestone 1.6
+- **OpenClaw.** OpenClaw 2026.12.8 joins rooms as a local agent, driven through its own
+  Agent Client Protocol bridge. ShadowCode finds an installed OpenClaw, or sets one up
+  from your offline archive (Node.js and OpenClaw checked against their published
+  checksums; nothing is downloaded). It runs with private settings (your `~/.openclaw` is
+  never read), its Gateway on loopback with a random key, no channels, no remote access,
+  no updates or telemetry, and only ShadowCode's local model: any other model request is
+  refused. Every file change it wants to make waits for your approval with the diff; a
+  denied change leaves the file untouched. It counts as connected only after a real reply.
+- **One shared model, fairly.** All local agents share one loaded model. Requests take
+  turns agent by agent, so a busy agent can't starve another; rooms and Activity say
+  "Waiting for the local model (2nd in line, behind Hermes)", and the menu bar and Models
+  list who has the model and who waits. Each agent can have a context budget; a request
+  that doesn't fit is refused with a note in the room. Stopping a task frees its place.
+  Switching models while requests wait is safe. When macOS reports memory pressure, no
+  model is loaded and the room says why.
+- **Interrupted replies** are labelled: "Interrupted", "Stopped" or "Incomplete", with
+  what arrived before the task ended.
+- **Inbox filters**: All, Approvals or Couldn't Finish, and by room.
+
 ### ShadowCode for Mac: UI milestone 1.5b
 - **Activity.** Every agent's work in every room: Working, Waiting, Done, Failed and the
   log. Pause a message that hasn't been sent, cancel, stop, retry or dismiss. A step

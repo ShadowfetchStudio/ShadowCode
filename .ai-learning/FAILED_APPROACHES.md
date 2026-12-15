@@ -23,3 +23,10 @@
   write re-evaluated all scenes, AppKit writes window/split-view frames to defaults during
   layout, and the main thread spun at ~98% CPU before the workspace even opened. Settings
   that scenes read now live on `AppModel`.
+- OpenClaw with `gateway.nodes.pairing.autoApproveLocal: false` (to be strict): the ACP
+  bridge could not pair ("device pairing required"). Kept the default true; the random
+  Gateway token is the gate.
+- OpenClaw `bind: custom` with 127.0.0.1 to avoid [::1]: it still listened on [::1]. Using
+  `bind: loopback` and asserting every listener is loopback instead.
+- Relying on OpenClaw's ACP permission relay for file edits: it only relays exec; edits
+  landed without a question. Replaced by ShadowCode's guard plugin.

@@ -1,4 +1,25 @@
-# Session handoff (2026-12-15, end of UI milestone 1.5b)
+# Session handoff (2026-12-15, end of milestone 1.6)
+
+1.6 done (local commits a4eb808..): shared-model scheduler (fair line per agent, context
+budgets, memory pressure, safe model switch, cancellation frees the slot), OpenClaw
+2026.12.8 adapter (ACP bridge, private profile, loopback Gateway, guard plugin for file
+approvals, setup from the owner's offline archive), the queue in Activity/room/Models/menu
+bar, interrupted-reply labels, Inbox filters. Live: OpenClaw with Qwen3 4B and Muse
+Glimmer; Hermes + OpenClaw sharing one model with both. Owner's rule from 1.6 on: use Qwen3
+4B for routine live runs; Muse Glimmer at most once as confirmation; no new model
+downloads without asking.
+
+Next: M2 ShadowBridge / ShadowACP (Muse Code, DotBot). Open: KNOWN_ISSUES 22-27,
+IMPROVEMENT_BACKLOG 12-14 (prompt cache between agents, OpenClaw commands live, budgets).
+
+UI runs: `ui/ctl.sh`, `ui/matrix-16.sh`, `ui/matrix-16-setup.sh` (fresh data via
+`SC_UI_DATA`, archive via `SHADOWCODE_TEST_OPENCLAW_ARCHIVE`, `.test` builds only),
+`perf/perf-16.sh`. Live tests: `LiveOpenClawTests` (env in the file header). The UI data
+folder now has OpenClaw set up under `ui/data/Runtimes`.
+
+---
+
+# Previous handoff (end of UI milestone 1.5b)
 
 1.5b done (local commits 54c80cd..): Hermes duplicate-paragraph fix (ReplyAssembler),
 Grok Build live-verified after the owner's login (1bb4d16), activity center, full Inbox,
