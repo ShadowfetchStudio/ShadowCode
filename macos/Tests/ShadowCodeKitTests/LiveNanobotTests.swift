@@ -121,12 +121,13 @@ import Testing
         print("LIVE-NB after_cancel reply=\(still.prefix(80))")
         #expect(still.lowercased().contains("still here"))
 
-        // Private: nothing in the HOME, nanobot's memory not in the project. Nothing tried the
+        // Private: nothing in the HOME, nanobot's memory and workspace identity not in the project. Nothing tried the
         // network. Nothing survives quit.
         #expect(!FileManager.default.fileExists(atPath: live.home.appendingPathComponent(".nanobot").path), "it wrote to ~/.nanobot")
         #expect(!FileManager.default.fileExists(atPath: live.project.appendingPathComponent("memory").path), "its memory went into the project")
         let extra = (try? FileManager.default.contentsOfDirectory(atPath: live.project.path))?.sorted() ?? []
         print("LIVE-NB project_entries=\(extra)")
+        #expect(extra == ["calc.py"], "nanobot left files in the project (its workspace-id belongs in the profile)")
         await c.shutdown()
         try await Task.sleep(for: .seconds(1))
         let stderrLogs = FileManager.default.enumerator(at: live.data, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }

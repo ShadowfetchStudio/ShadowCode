@@ -496,4 +496,8 @@ Live (isolated data; models named per run):
   `swift-test-nb-1.log`, `-2.log`). Under `--sanitize=thread`, the nanobot, gateway,
   JSONObjectEdit, scheduler, directory and bridge-monitoring suites: 54 tests in 11 suites
   passed, 0 TSan warnings (`tsan-nb.log`).
+- Follow-up (coordinator): the workspace identity file moved into the profile. Live runs 10
+  and 11 passed (25.4 s, 20.4 s), project entries exactly `["calc.py"]`, the identity files
+  under `nanobot/workspace-ids/`; the install test passed again (34.4 s), the gate attaching
+  to the real install (`live-nb-10.log`, `-11.log`, `live-nb-install-2.log`).
 

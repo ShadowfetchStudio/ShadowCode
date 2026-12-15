@@ -693,7 +693,8 @@ that all open source options use their own logo and icons in the app." Spec:
 - **Private and local.** `HOME=<profile>/home`; config at `<profile>/nanobot/config.json`
   with one provider, `custom`, at the gateway, the token as `${SHADOWCODE_GATEWAY_KEY}` (environment only);
   web, CLI apps, image generation, dream, transcription and Langfuse off,
-  `restrictToWorkspace`, no MCP servers; nanobot's memory store moved into the profile.
+  `restrictToWorkspace`, no MCP servers; nanobot's memory store and its workspace identity
+  file (`.nanobot/workspace-id`, normally in the project) moved into the profile.
   Network: HTTPS/HTTP proxies at the closed port as for goose (D36), and an audit hook in the
   process refuses and logs any connection or name lookup that isn't loopback, and any
   connection to the closed port. The live test checks the log (none) and the open sockets

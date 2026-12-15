@@ -26,7 +26,7 @@
   had alphabetised every tool schema. Earlier agents' live results predate it.
 - Done: nanobot (D39): `NanobotAdapter` runs nanobot's ACP server through `NanobotGate`
   (asks before writes and commands, refuses other tools, fails closed), wheel plus
-  `NanobotLock` (Python 3.15, hash-locked). Supported after LiveNanobotTests passed 5 times.
+  `NanobotLock` (Python 3.15, hash-locked). Supported after LiveNanobotTests passed 5 times (7 with the follow-up).
   Live: `SHADOWCODE_LIVE_NANOBOT=<venv python>`; install:
   `SHADOWCODE_LIVE_NANOBOT_WHEEL=<whl> SHADOWCODE_LIVE_NANOBOT_RUNTIMES=<scratch>`.
 - Next: OpenHands needs the coordinator's approval (route and size first); AutoGPT only

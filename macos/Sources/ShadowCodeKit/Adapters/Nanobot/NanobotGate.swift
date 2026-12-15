@@ -16,13 +16,15 @@ enum NanobotGate {
 #   commands ask with the exact command line (or are refused when commands are off). Every
 #   other tool, including tools nanobot adds later and MCP tools, is refused.
 # * Each ACP turn records its session, so the gate knows whom to ask.
-# * nanobot's memory store lives in ShadowCode's private profile, not in the project.
+# * nanobot's memory store and its workspace identity file live in ShadowCode's private
+#   profile, not in the project.
 # * A Python audit hook refuses every network connection and name lookup that isn't for
 #   this Mac (loopback), and any connection to the closed proxy port, and logs each one as
 #   "shadowcode-gate: blocked ..." on stderr.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -212,6 +214,7 @@ def install(workspace, allow_commands, memory_root):
     from nanobot.agent import context as agent_context
     from nanobot.agent.tools import execution
     from nanobot.agent.tools.tool_search import discovery_target
+    from nanobot.session import location as session_location
 
     original = getattr(execution, "_execute_tool_call_inner", None)
     if not inspect.iscoroutinefunction(original):
@@ -237,6 +240,9 @@ def install(workspace, allow_commands, memory_root):
     store = getattr(agent_context, "MemoryStore", None)
     if not isinstance(store, type):
         raise RuntimeError("nanobot's memory store changed")
+    locator = getattr(session_location, "SessionLocation", None)
+    if not isinstance(inspect.getattr_static(locator, "_workspace_id_path", None), staticmethod):
+        raise RuntimeError("nanobot's workspace identity file changed")
 
     session = contextvars.ContextVar("shadowcode_session", default=None)
     state = {"client": None}
@@ -300,7 +306,18 @@ def install(workspace, allow_commands, memory_root):
         def __init__(self, _workspace, *args, **kwargs):
             super().__init__(Path(memory_root), *args, **kwargs)
 
+    # nanobot keeps a workspace's identity in <project>/.nanobot/workspace-id; ShadowCode
+    # keeps it in the profile instead, one folder per project path.
+    identities = os.path.join(os.path.dirname(os.path.abspath(memory_root)), "workspace-ids")
+
+    def workspace_id_path(workspace_path):
+        key = hashlib.sha256(str(Path(workspace_path).resolve(strict=False)).encode()).hexdigest()[:32]
+        folder = os.path.join(identities, key)
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        return Path(folder) / "workspace-id"
+
     os.makedirs(memory_root, mode=0o700, exist_ok=True)
+    locator._workspace_id_path = staticmethod(workspace_id_path)
     execution._execute_tool_call_inner = gate
     acp_agent.NanobotAgent._turn = turn
     v1.V1Agent.on_connect = on_connect

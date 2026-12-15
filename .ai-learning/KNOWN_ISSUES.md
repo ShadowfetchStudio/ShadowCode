@@ -102,8 +102,11 @@
     `NanobotAgent._turn`, `V1Agent.on_connect`, `MemoryStore`). It checks each one before
     nanobot starts and refuses to start if any changed, so a nanobot the person installed
     themselves in another version may not connect ("ShadowCode's approval gate couldn't
-    load"); ShadowCode's own install is pinned. nanobot still writes `.nanobot/workspace-id`
-    into the project (its memory is kept in the profile). The in-app install needs Python
+    load"); ShadowCode's own install is pinned. Fixed after deb91ef (coordinator's request):
+    nanobot wrote `.nanobot/workspace-id` into the project; the gate now points
+    `SessionLocation._workspace_id_path` at `<profile>/nanobot/workspace-ids/<hash of the
+    project path>/` (checked before start, like the other hooks), and the live test expects
+    the project to hold only its own files. The in-app install needs Python
     3.15 from Homebrew or python.org (the lock is for CPython 3.15 on Apple silicon) and
     fetches 108 locked packages from PyPI (43 s live). Token counts stay 0 (nanobot's ACP
     reports none). The network guard is an audit hook in nanobot's own process: it covers
