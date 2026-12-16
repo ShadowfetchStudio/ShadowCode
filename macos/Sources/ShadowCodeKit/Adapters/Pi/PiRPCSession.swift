@@ -74,7 +74,7 @@ public actor PiRPCSession: AgentSession {
     private func send(_ record: JSONValue) throws {
         var data = try record.encoded()
         data.append(0x0A)
-        try process.write(data)
+        try process.enqueueWrite(data)
     }
 
     /// Sends a command and waits for its `response`.

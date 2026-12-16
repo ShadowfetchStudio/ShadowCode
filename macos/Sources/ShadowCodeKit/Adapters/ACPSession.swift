@@ -11,6 +11,7 @@ public actor ACPSession: AgentSession {
     private var nextID = 0
     private var pending: [Int: CheckedContinuation<JSONValue, Error>] = [:]
     private var permissionRequests: [String: JSONValue] = [:]
+    private var activeToolCalls: Set<String> = []
     private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
     private var sessionID: String?
     private var reader: Task<Void, Never>?
@@ -117,7 +118,7 @@ public actor ACPSession: AgentSession {
         var data = try message.encoded()
         record(">", data)
         data.append(0x0A)
-        try process.write(data)
+        try process.enqueueWrite(data)
     }
 
     private func request(_ method: String, _ params: JSONValue, timeout: Duration? = nil,
@@ -151,7 +152,11 @@ public actor ACPSession: AgentSession {
         if let method, !id.isNull {
             handleRequest(method: method, id: id, params: message["params"])
         } else if let method {
-            if method == "session/update" { handleUpdate(message["params"]["update"]) }
+            if method == "session/update" {
+                let params = message["params"]
+                if let target = params["sessionId"].string, let current = sessionID, target != current { return }
+                handleUpdate(params["update"])
+            }
         } else if let number = id.int, let continuation = pending.removeValue(forKey: number) {
             if !message["error"].isNull {
                 let text = message["error"]["message"].string ?? "The agent reported an error."
@@ -178,7 +183,15 @@ public actor ACPSession: AgentSession {
             try? send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": .string("ShadowCode doesn't offer \(method).")]])
             return
         }
+        if let target = params["sessionId"].string, let current = sessionID, target != current {
+            try? send(["jsonrpc": "2.0", "id": id, "error": ["code": -32602, "message": "Unknown sessionId."]])
+            return
+        }
         let key = id.compactString
+        guard permissionRequests[key] == nil else {
+            try? send(["jsonrpc": "2.0", "id": id, "error": ["code": -32600, "message": "Duplicate permission request id."]])
+            return
+        }
         permissionRequests[key] = id
         let toolCall = params["toolCall"]
         var options: [ApprovalOption] = (params["options"].array ?? []).prefix(8).compactMap { option in
@@ -241,11 +254,14 @@ public actor ACPSession: AgentSession {
         case "agent_thought_chunk":
             if let text = update["content"]["text"].string { turn.yield(.thought(text)) }
         case "tool_call":
-            turn.yield(.toolCall(id: update["toolCallId"].string ?? "", title: String((update["title"].string ?? "Tool").prefix(200)),
+            let callID = update["toolCallId"].string ?? ""
+            if !callID.isEmpty, activeToolCalls.count < 1_000 { activeToolCalls.insert(callID) }
+            turn.yield(.toolCall(id: callID, title: String((update["title"].string ?? "Tool").prefix(200)),
                                  kind: update["kind"].string ?? "other", status: update["status"].string ?? "pending"))
         case "tool_call_update":
+            guard let callID = update["toolCallId"].string, !callID.isEmpty, activeToolCalls.contains(callID) else { return }
             let text = (update["content"].array ?? []).compactMap { $0["content"]["text"].string }.joined(separator: "\n")
-            turn.yield(.toolUpdate(id: update["toolCallId"].string ?? "", status: update["status"].string ?? "",
+            turn.yield(.toolUpdate(id: callID, status: update["status"].string ?? "",
                                    text: text.isEmpty ? nil : Redactor.redact(String(text.prefix(4_000)), knownSecrets: knownSecrets)))
         case "plan":
             let steps = (update["entries"].array ?? []).prefix(50).enumerated().map { index, entry in
@@ -314,6 +330,7 @@ public actor ACPSession: AgentSession {
 
     private func endTurn() {
         turn = nil
+        activeToolCalls.removeAll()
         for id in permissionRequests.values {
             try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": ["outcome": "cancelled"]]])
         }

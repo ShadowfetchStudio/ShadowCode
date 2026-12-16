@@ -149,6 +149,9 @@ public final class AppModel {
     private var knownApprovalIDs: Set<String>?
     public var ready = false
     public var startupFailure: String?
+    public var failedDatabaseURL: URL?
+    public var dataDirectoryURL: URL?
+    public var quarantineResult: String?
     private var listener: Task<Void, Never>?
 
     /// ShadowBridge (T3 Code): connection, Mission Control's data and the connect sheet.

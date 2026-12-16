@@ -21,6 +21,8 @@ public struct RootView: View {
     @State private var windowWidth = Layout.idealWindow.width
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var confirmQuarantine = false
 
     public init() {}
 
@@ -50,7 +52,7 @@ public struct RootView: View {
                             .background(.regularMaterial)
                             .overlay(alignment: .leading) { Divider() }
                             .shadow(color: .black.opacity(0.15), radius: 12, x: -2)
-                            .transition(.move(edge: .trailing))
+                            .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                             .onExitCommand { model.showInspector = false }
                     }
                 }
@@ -86,9 +88,35 @@ public struct RootView: View {
                 ContentUnavailableView {
                     Label("ShadowCode couldn't start", systemImage: "exclamationmark.triangle")
                 } description: {
-                    Text(failure)
+                    VStack(spacing: 8) {
+                        Text(failure)
+                        if let result = model.quarantineResult {
+                            Text(result).foregroundStyle(.secondary)
+                        }
+                    }
                 } actions: {
+                    if let folder = model.dataDirectoryURL {
+                        Button("Reveal Data Folder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+                    }
+                    if model.failedDatabaseURL != nil && model.quarantineResult == nil {
+                        Button("Move Damaged Database Aside…") { confirmQuarantine = true }
+                            .buttonStyle(.borderedProminent)
+                    }
                     Button("Quit") { NSApp.terminate(nil) }
+                }
+                .confirmationDialog("Move the damaged database aside?", isPresented: $confirmQuarantine) {
+                    Button("Move Aside & Keep Backup") {
+                        guard let db = model.failedDatabaseURL else { return }
+                        do {
+                            let backup = try Store.quarantineDatabase(at: db)
+                            model.quarantineResult = "Moved aside to \(backup.lastPathComponent). Quit and reopen ShadowCode to start fresh."
+                        } catch {
+                            model.quarantineResult = "Couldn't move the database: \(error.localizedDescription)"
+                        }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("Your damaged database file and any WAL/SHM sidecars will be renamed with a timestamped backup suffix (nothing is deleted). Quit and reopen ShadowCode afterwards to start with a fresh database.")
                 }
                 .background(.background)
             } else if !model.ready {

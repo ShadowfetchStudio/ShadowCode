@@ -52,10 +52,13 @@ public enum AppBootstrap {
             let coordinator = try Coordinator(paths: paths, secrets: Keychain(service: service), home: home)
             return AppModel(coordinator: coordinator)
         } catch {
-            // The database couldn't open. Show the reason instead of crashing.
-            let fallback = AppPaths(root: FileManager.default.temporaryDirectory.appendingPathComponent("ShadowCode-unavailable"))
+            // The database couldn't open. Show the reason and guided recovery instead of crashing.
+            let fallback = AppPaths(root: FileManager.default.temporaryDirectory
+                .appendingPathComponent("ShadowCode-unavailable-\(UUID().uuidString.prefix(8))"))
             let model = AppModel(coordinator: try! Coordinator(paths: fallback, secrets: MemorySecretStore()))
             model.startupFailure = "\(error.localizedDescription) Data folder: \(paths.root.path)"
+            model.failedDatabaseURL = FileManager.default.fileExists(atPath: paths.database.path) ? paths.database : nil
+            model.dataDirectoryURL = paths.root
             return model
         }
     }

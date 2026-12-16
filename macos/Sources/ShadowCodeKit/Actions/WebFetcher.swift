@@ -191,12 +191,15 @@ public struct WebFetcher: Sendable {
             if work.isCancelled { throw ShadowError.timeout("The page didn't load within \(timeout).") }
             throw ShadowError.unavailable(reason: "The page couldn't be loaded: \(error.localizedDescription)", nextStep: nil)
         }
-        // The address the connection really used must pass too (fail closed if unknown).
-        guard let used = await guardrail.connectedAddress(waiting: .seconds(2)) else {
+        // Every address the connection (and any redirect hop) really used must pass too (fail closed if unknown).
+        let usedHops = await guardrail.connectedAddresses(waiting: .seconds(2))
+        guard !usedHops.isEmpty else {
             throw ShadowError.denied("ShadowCode couldn't confirm which address answered, so the page wasn't used.")
         }
-        guard let address = IPAddress(used.host), policy(address, used.port) else {
-            throw ShadowError.denied("The page was served from \(used.host), which isn't a public internet address, so it wasn't used.")
+        for used in usedHops {
+            guard let address = IPAddress(used.host), policy(address, used.port) else {
+                throw ShadowError.denied("The page was served from \(used.host), which isn't a public internet address, so it wasn't used.")
+            }
         }
         let http = response as? HTTPURLResponse
         let type = (http?.value(forHTTPHeaderField: "Content-Type") ?? "").lowercased()
@@ -232,7 +235,7 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
     private let lock = NSLock()
     private var redirects = 0
     private var _refusal: String?
-    private var remote: (host: String, port: Int)?
+    private var remotes: [(host: String, port: Int)] = []
     private var metricsArrived = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -254,9 +257,12 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
-        let last = metrics.transactionMetrics.last { $0.remoteAddress != nil }
+        let hops = metrics.transactionMetrics.compactMap { metric -> (host: String, port: Int)? in
+            guard let host = metric.remoteAddress else { return nil }
+            return (host, metric.remotePort ?? 0)
+        }
         let waiting = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
-            if let last, let host = last.remoteAddress { remote = (host, last.remotePort ?? 0) }
+            remotes = hops
             metricsArrived = true
             defer { waiters.removeAll() }
             return waiters
@@ -264,7 +270,7 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
         for waiter in waiting { waiter.resume() }
     }
 
-    func connectedAddress(waiting limit: Duration) async -> (host: String, port: Int)? {
+    func connectedAddresses(waiting limit: Duration) async -> [(host: String, port: Int)] {
         let timer = Task { [weak self] in
             try? await Task.sleep(for: limit)
             self?.wakeAll()
@@ -278,7 +284,7 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
             }
             if ready { continuation.resume() }
         }
-        return lock.withLock { remote }
+        return lock.withLock { remotes }
     }
 
     private func wakeAll() {

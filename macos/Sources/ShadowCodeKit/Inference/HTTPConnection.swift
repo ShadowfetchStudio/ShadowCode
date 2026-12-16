@@ -38,13 +38,19 @@ final class HTTPConnection: @unchecked Sendable {
         let handler = lock.withLock { () -> (@Sendable () -> Void)? in
             guard !closed else { return nil }
             closed = true
-            return disconnectHandler
+            let h = disconnectHandler
+            disconnectHandler = nil
+            return h
         }
         handler?()
     }
 
     func close() {
-        lock.withLock { closed = true }
+        lock.withLock {
+            closed = true
+            disconnectHandler = nil
+        }
+        connection.stateUpdateHandler = nil
         connection.cancel()
     }
 

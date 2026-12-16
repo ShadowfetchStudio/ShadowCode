@@ -82,6 +82,21 @@ public actor InferenceGateway {
     public private(set) var baseURL: URL?
     private let log = Log("gateway")
     private let dispatchQueue = DispatchQueue(label: "com.shadowfetch.shadowcode.gateway")
+    private var upstreamSession: URLSession?
+
+    private func session() -> URLSession {
+        if let upstreamSession { return upstreamSession }
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        config.connectionProxyDictionary = [:]
+        let created = URLSession(configuration: config)
+        upstreamSession = created
+        return created
+    }
 
     public init(provider: any InferenceProvider, store: Store, secrets: SecretStore, modelsDirectory: URL,
                 configuration: Configuration = Configuration()) {
@@ -139,6 +154,8 @@ public actor InferenceGateway {
         listener = nil
         baseURL = nil
         cancelAll()
+        upstreamSession?.invalidateAndCancel()
+        upstreamSession = nil
         await provider.stop()
     }
 
@@ -495,7 +512,7 @@ public actor InferenceGateway {
                                "messages": [["role": "user", "content": .string(Self.benchmarkPrompt)]]]
         request.httpBody = try body.encoded()
         let started = clock.now
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session().data(for: request)
         let total = (clock.now - started).seconds
         await provider.noteActivity()
         guard (response as? HTTPURLResponse)?.statusCode == 200 else {
@@ -611,7 +628,7 @@ public actor InferenceGateway {
             forward.setValue("Bearer \(current.apiKey)", forHTTPHeaderField: "Authorization")
             forward.httpBody = forwardBody
             do {
-                let (bytes, response) = try await URLSession.shared.bytes(for: forward)
+                let (bytes, response) = try await session().bytes(for: forward)
                 leaving.cancel()
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 502
                 let type = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "application/json"
@@ -710,11 +727,21 @@ public actor InferenceGateway {
         await http.sendJSON(status: 200, decision.json)
     }
 
+    /// Checks that a browser `Origin` header names only loopback (parsed URL, never prefix match).
+    static func isAllowedLoopbackOrigin(_ raw: String) -> Bool {
+        let lower = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        if lower == "null" { return true }
+        guard let url = URL(string: lower),
+              let scheme = url.scheme, scheme == "http" || scheme == "https",
+              url.user == nil && url.password == nil,
+              let host = url.host(percentEncoded: false) else { return false }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
     /// ShadowCode's tool server. POST only (no server-sent stream); a browser page can't call
     /// it (any Origin other than this Mac is refused, as MCP's transport rules ask).
     private func actions(_ request: HTTPRequest, http: HTTPConnection) async {
-        if let origin = request.headers["origin"]?.lowercased(), origin != "null",
-           !(origin.hasPrefix("http://127.0.0.1") || origin.hasPrefix("http://localhost") || origin.hasPrefix("http://[::1]")) {
+        if let origin = request.headers["origin"], !Self.isAllowedLoopbackOrigin(origin) {
             await http.sendJSON(status: 403, Self.error(GatewayError.unauthorized))
             return
         }

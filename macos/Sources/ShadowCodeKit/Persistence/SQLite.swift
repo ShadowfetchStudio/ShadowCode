@@ -58,6 +58,10 @@ final class SQLiteConnection {
         try execute("PRAGMA synchronous = NORMAL")
         try execute("PRAGMA foreign_keys = ON")
         try execute("PRAGMA secure_delete = ON")
+        let check = try query("PRAGMA quick_check(1)").first?.string("quick_check") ?? "unknown"
+        guard check == "ok" else {
+            throw ShadowError.storage("The ShadowCode database is damaged (\(check)).")
+        }
     }
 
     deinit {

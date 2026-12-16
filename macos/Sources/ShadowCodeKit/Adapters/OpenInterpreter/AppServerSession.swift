@@ -92,7 +92,7 @@ public actor AppServerSession: AgentSession {
     private func send(_ message: JSONValue) throws {
         var data = try message.encoded()
         data.append(0x0A)
-        try process.write(data)
+        try process.enqueueWrite(data)
     }
 
     private func request(_ method: String, _ params: JSONValue, timeout: Duration? = nil) async throws -> JSONValue {
@@ -145,7 +145,7 @@ public actor AppServerSession: AgentSession {
     private func notification(_ method: String, _ params: JSONValue) {
         switch method {
         case "turn/started":
-            if let id = params["turn"]["id"].string { turnID = id }
+            if let id = params["turn"]["id"].string { noteTurn(id) }
         case "item/agentMessage/delta":
             guard let turn, let delta = params["delta"].string, !delta.isEmpty else { return }
             turn.yield(.text(delta, messageID: "oi-\(messageIndex)"))
@@ -378,7 +378,14 @@ public actor AppServerSession: AgentSession {
     }
 
     private func noteTurn(_ id: String?) {
-        if turnID == nil, turn != nil { turnID = id }
+        guard turnID == nil, turn != nil, let id else { return }
+        turnID = id
+        if userCancelled { sendInterrupt(id) }
+    }
+
+    private func sendInterrupt(_ id: String) {
+        nextID += 1
+        try? send(["id": .number(Double(nextID)), "method": "turn/interrupt", "params": ["threadId": .string(threadID), "turnId": .string(id)]])
     }
 
     private func failTurn(_ error: Error) {
@@ -397,8 +404,7 @@ public actor AppServerSession: AgentSession {
         for request in open.values { respond(request.rpcID, ["decision": "cancel"]) }
         open.removeAll()
         guard let turnID else { return }
-        nextID += 1
-        try? send(["id": .number(Double(nextID)), "method": "turn/interrupt", "params": ["threadId": .string(threadID), "turnId": .string(turnID)]])
+        sendInterrupt(turnID)
     }
 
     public func close() async {

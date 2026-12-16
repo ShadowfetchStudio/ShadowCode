@@ -66,7 +66,12 @@ public final class ManagedProcess: @unchecked Sendable {
     private var exitWaiters: [CheckedContinuation<Int32, Never>] = []
     private var exitCode: Int32?
     private let maxLine: Int
-    private let stderrLog: FileHandle?
+    private var stderrLog: FileHandle?
+    private let writerQueue = DispatchQueue(label: "com.shadowfetch.shadowcode.process.write")
+    private var pendingWriteBytes = 0
+    private var writeBroken = false
+    private var inputClosed = false
+    private static let maxPendingWriteBytes = 8 << 20
 
     /// The watchdog's process id (stopping it stops the helper).
     public var pid: Int32 { process.processIdentifier }
@@ -168,21 +173,24 @@ public final class ManagedProcess: @unchecked Sendable {
     }
 
     private func consumeError(_ data: Data) {
-        stderrLog?.write(Data(Redactor.redact(String(decoding: data, as: UTF8.self)).utf8))
+        let redacted = Data(Redactor.redact(String(decoding: data, as: UTF8.self)).utf8)
         lock.withLock {
+            if let log = stderrLog { try? log.write(contentsOf: redacted) }
             stderrTail.append(data)
             if stderrTail.count > 16_384 { stderrTail.removeFirst(stderrTail.count - 16_384) }
         }
     }
 
     private func finish(_ status: Int32) {
-        let waiters = lock.withLock { () -> [CheckedContinuation<Int32, Never>] in
+        let (waiters, logToClose) = lock.withLock { () -> ([CheckedContinuation<Int32, Never>], FileHandle?) in
             exitCode = status
+            let log = stderrLog
+            stderrLog = nil
             defer { exitWaiters.removeAll() }
-            return exitWaiters
+            return (exitWaiters, log)
         }
         for waiter in waiters { waiter.resume(returning: status) }
-        try? stderrLog?.close()
+        try? logToClose?.close()
     }
 
     /// The last part of the helper's error output, redacted, for an error message.
@@ -198,7 +206,38 @@ public final class ManagedProcess: @unchecked Sendable {
         }
     }
 
-    public func closeInput() { try? input.fileHandleForWriting.close() }
+    /// Queues `data` to be written on a dedicated serial writer queue so a stalled helper
+    /// (whose 64 KB pipe buffer is full) never blocks an actor or stalls Stop/close (O1).
+    public func enqueueWrite(_ data: Data) throws {
+        try lock.withLock {
+            guard exitCode == nil else { throw ShadowError.processFailed("\(spec.executable.lastPathComponent) has stopped.") }
+            guard !inputClosed && !writeBroken else {
+                throw ShadowError.processFailed("\(spec.executable.lastPathComponent) stopped accepting input.")
+            }
+            guard pendingWriteBytes + data.count <= Self.maxPendingWriteBytes else {
+                throw ShadowError.processFailed("\(spec.executable.lastPathComponent) isn't reading its input.")
+            }
+            pendingWriteBytes += data.count
+        }
+        let handle = input.fileHandleForWriting
+        writerQueue.async { [weak self] in
+            guard let self else { return }
+            let stillOpen = self.lock.withLock { !self.inputClosed && !self.writeBroken && self.exitCode == nil }
+            if stillOpen {
+                do {
+                    try handle.write(contentsOf: data)
+                } catch {
+                    self.lock.withLock { self.writeBroken = true }
+                }
+            }
+            self.lock.withLock { self.pendingWriteBytes = max(0, self.pendingWriteBytes - data.count) }
+        }
+    }
+
+    public func closeInput() {
+        lock.withLock { inputClosed = true }
+        try? input.fileHandleForWriting.close()
+    }
 
     /// Waits for the helper to exit and returns its status.
     public func waitForExit() async -> Int32 {
@@ -215,6 +254,7 @@ public final class ManagedProcess: @unchecked Sendable {
     /// SIGTERM to the watchdog, which stops the helper's whole process group (SIGKILL
     /// after the grace period). Returns once the watchdog has exited.
     public func stop() async {
+        closeInput()
         guard isRunning else { return }
         kill(process.processIdentifier, SIGTERM)
         let deadline = Task {

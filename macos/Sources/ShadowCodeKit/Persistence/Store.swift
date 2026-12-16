@@ -176,6 +176,24 @@ public actor Store {
 
     public func schemaVersion() throws -> Int { try db.userVersion() }
 
+    /// Moves a damaged database and its WAL/SHM sidecar files aside with a timestamped suffix
+    /// (preserving all data, never deleting) so a fresh database can be opened at `url`.
+    @discardableResult
+    public static func quarantineDatabase(at url: URL) throws -> URL {
+        let manager = FileManager.default
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate, .withTime]
+        let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let backup = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).damaged-\(stamp)-\(UUID().uuidString.prefix(6))")
+        for suffix in ["", "-wal", "-shm"] {
+            let source = URL(fileURLWithPath: url.path + suffix)
+            guard manager.fileExists(atPath: source.path) else { continue }
+            let destination = URL(fileURLWithPath: backup.path + suffix)
+            try manager.moveItem(at: source, to: destination)
+        }
+        return backup
+    }
+
     // MARK: JSON columns
 
     private static func json<T: Encodable>(_ value: T) -> String {

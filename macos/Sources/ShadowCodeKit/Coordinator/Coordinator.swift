@@ -135,6 +135,10 @@ public actor Coordinator {
             }
         }
         for task in runs.values { task.cancel() }
+        for idle in sessionIdle.values { idle.cancel() }
+        sessionIdle.removeAll()
+        pressureWatcher = nil
+        downloader.invalidate()
         for session in sessions.values { await session.close() }
         sessions.removeAll()
         for agent in (try? await store.agents()) ?? [] {
@@ -1271,9 +1275,16 @@ public actor Coordinator {
         await activity("approval", "\(agent.name) asks: \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
-        approvalsByAsk[ask.requestID] = approvalID
-        let option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
-        approvalsByAsk[ask.requestID] = nil
+        let askKey = "\(task.id):\(ask.requestID)"
+        approvalsByAsk[askKey] = approvalID
+        let option: String?
+        if stopRequested.contains(task.id) {
+            _ = try? await store.expireApproval(approvalID)
+            option = nil
+        } else {
+            option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
+        }
+        approvalsByAsk[askKey] = nil
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
@@ -1282,7 +1293,8 @@ public actor Coordinator {
     /// The agent stopped waiting for a card (ShadowCode's tools: its call timed out or the
     /// turn ended): the card is recorded as expired, so it can't be approved for nothing.
     func withdrawApproval(askID: String) async {
-        guard let approvalID = approvalsByAsk[askID], let approval = try? await store.expireApproval(approvalID) else { return }
+        guard let match = approvalsByAsk.first(where: { $0.key == askID || $0.key.hasSuffix(":\(askID)") }),
+              let approval = try? await store.expireApproval(match.value) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Withdrawn (the agent stopped waiting): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
         approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny?.id)

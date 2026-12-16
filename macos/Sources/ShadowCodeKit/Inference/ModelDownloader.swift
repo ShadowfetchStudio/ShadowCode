@@ -48,18 +48,26 @@ public final class ModelDownloader: NSObject, URLSessionDownloadDelegate, @unche
                                           nextStep: "Free up some space, then try again.")
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let temporary: URL = try await withCheckedThrowingContinuation { continuation in
-            let task = session.downloadTask(with: url)
-            lock.withLock {
-                tasks[id] = task
-                onProgress[task.taskIdentifier] = { received, total in
-                    progress(DownloadProgress(modelID: id, phase: .downloading, received: received,
-                                              total: total > 0 ? total : sizeBytes))
+        let temporary: URL = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(throwing: ShadowError.cancelled)
+                    return
                 }
-                completions[task.taskIdentifier] = { result in continuation.resume(with: result) }
-                staging[task.taskIdentifier] = directory.appendingPathComponent(".\(fileName).partial")
+                let task = session.downloadTask(with: url)
+                lock.withLock {
+                    tasks[id] = task
+                    onProgress[task.taskIdentifier] = { received, total in
+                        progress(DownloadProgress(modelID: id, phase: .downloading, received: received,
+                                                  total: total > 0 ? total : sizeBytes))
+                    }
+                    completions[task.taskIdentifier] = { result in continuation.resume(with: result) }
+                    staging[task.taskIdentifier] = directory.appendingPathComponent(".\(fileName).partial")
+                }
+                task.resume()
             }
-            task.resume()
+        } onCancel: {
+            self.cancel(id)
         }
         lock.withLock { tasks[id] = nil }
         progress(DownloadProgress(modelID: id, phase: .verifying, received: sizeBytes, total: sizeBytes))
@@ -82,6 +90,16 @@ public final class ModelDownloader: NSObject, URLSessionDownloadDelegate, @unche
 
     public func cancel(_ modelID: String) {
         lock.withLock { tasks[modelID] }?.cancel()
+    }
+
+    public func invalidate() {
+        let active = lock.withLock { () -> [URLSessionDownloadTask] in
+            let list = Array(tasks.values)
+            tasks.removeAll()
+            return list
+        }
+        for task in active { task.cancel() }
+        session.invalidateAndCancel()
     }
 
     private var completions: [Int: (Result<URL, Error>) -> Void] = [:]
