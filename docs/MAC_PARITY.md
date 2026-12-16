@@ -141,7 +141,13 @@ Rows 77-83: new 6, improve 1.
 | 89 | nanobot: its ACP server run through ShadowCode's approval gate (`shadowcode_nanobot_gate.py` with nanobot's Python): read-only tools inside the project run unasked, writes and patches ask with the whole file, commands ask with the exact command line (or are refused when off), every other tool (later ones and MCP included) refused, the gate fails closed and nanobot doesn't start without it; private config, HOME, memory and workspace identity (nothing written into the project); only the local gateway; network refused in-process and HTTPS closed; official wheel plus a hash-locked Python 3.15 package set | new | `NanobotAdapter`, `NanobotGate`, `NanobotLock` | done | NanobotTests (11: gate decisions, network guard, fail-closed start, profile, detection, pin and lock); LiveNanobotTests on Qwen3 4B passed 7 times; in-app install from the wheel passed (opt-in LiveNanobotInstallTests) |
 | 90 | ShadowCode's tools for agents (D40): `web_search` (Wikipedia), `web_fetch` (public http/https pages only, checked by lookup, redirect and connected address; no cookies; 2 MB/20 s) and `create_document` (Markdown to paged PDF plus `.md` in the room's Documents folder), each an Allow once/Deny card; served as an MCP server on the loopback gateway with a per-session token revoked at close; given to Hermes when not read-only (Grok wired, off until a live run) | new | `ActionToolbox`, `WebFetcher`, `DocumentMaker`, `ActionSession`, `ActionBroker` | done (Brave, Buffer, OpenClaw route not built) | ActionToolboxTests (28 in 5 suites, loopback web fixture, fake agent through the coordinator); LiveHermesActionsTests on Qwen3 4B passed twice; Grok off until run live with them |
 
-## Counts (42 rows)
+## Counts after M3 (90 rows, 2026-12-15)
+- Status: done 67, done against a fake 1 (Grok Bot, row 82: the live round trip needs the
+  owner), partial 3 (model picker 12, command sandbox 36, notifications 60), design only 1
+  (T3 delegation, row 76), not done 13, dropped 5. Rows 43-90 were added after the earlier count; Grok's
+  ShadowCode tools are wired but off until a live run (row 90, KNOWN_ISSUES 49(e)).
+
+## Earlier count (42 rows, after 1.6)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"
   rows count under keep and improve.
 - Status (after 1.6; OpenClaw, row 9, moved from not done to done): done 23, partial 2
