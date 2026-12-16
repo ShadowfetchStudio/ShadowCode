@@ -78,7 +78,7 @@ import Testing
         let marker: URL
     }
 
-    func makeHarness(maxWaiting: Int = 4) async throws -> Harness {
+    func makeHarness(maxWaiting: Int = 4, configure: (inout InferenceGateway.Configuration) -> Void = { _ in }) async throws -> Harness {
         let folder = temporaryDirectory()
         let store = try Store(url: folder.appendingPathComponent("db.sqlite"))
         try await store.save(InstalledModel(id: "fake-model", name: "Fake", fileName: "fake.gguf", sizeBytes: 1, sha256: "x",
@@ -89,6 +89,7 @@ import Testing
         var configuration = InferenceGateway.Configuration()
         configuration.maxWaiting = maxWaiting
         configuration.maxTokensCap = 512
+        configure(&configuration)
         let gateway = InferenceGateway(provider: provider, store: store, secrets: MemorySecretStore(), modelsDirectory: folder,
                                        configuration: configuration)
         let base = try await gateway.start()

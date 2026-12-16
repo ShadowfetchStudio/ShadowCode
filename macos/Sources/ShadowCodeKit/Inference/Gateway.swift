@@ -32,6 +32,13 @@ public actor InferenceGateway {
         /// Requests one agent may have waiting.
         public var maxWaitingPerAgent = 3
         public var maxTokensCap = 8_192
+        /// Open connections at once. Agents need a few each (a request, a tool approval, MCP
+        /// calls); past this new ones are refused, so a client that opens connections and
+        /// never uses them can't use up ShadowCode's open files (256 for an app by default).
+        public var maxConnections = 64
+        /// Time a client has to send its whole request (headers and body). Over loopback a
+        /// real request takes milliseconds; a connection that sends nothing is closed.
+        public var requestReadTimeout: Duration = .seconds(30)
         public init() {}
     }
 
@@ -44,6 +51,7 @@ public actor InferenceGateway {
         public var waiting = 0
         public var rejectedContext = 0
         public var refusedLoads = 0
+        public var refusedConnections = 0
     }
 
     private let provider: any InferenceProvider
@@ -350,6 +358,12 @@ public actor InferenceGateway {
     // MARK: Connections
 
     private func accept(_ connection: NWConnection) {
+        guard running.count < configuration.maxConnections else {
+            connection.cancel()
+            stats.refusedConnections += 1
+            if stats.refusedConnections % 100 == 1 { log.info("gateway_connection_refused", "\(running.count) open") }
+            return
+        }
         let id = UUID()
         let http = HTTPConnection(connection: connection, queue: dispatchQueue)
         running[id] = Task { [weak self] in
@@ -386,7 +400,16 @@ public actor InferenceGateway {
 
     private func serve(_ http: HTTPConnection, connection: UUID) async {
         let request: HTTPRequest
-        do { request = try await http.readRequest(bodyLimit: Limits.gatewayBodyBytes) } catch {
+        let timeout = configuration.requestReadTimeout
+        let deadline = Task {
+            try await Task.sleep(for: timeout)
+            http.close()  // the pending read fails and the connection is released
+        }
+        do {
+            request = try await http.readRequest(bodyLimit: Limits.gatewayBodyBytes)
+            deadline.cancel()
+        } catch {
+            deadline.cancel()
             await http.sendJSON(status: (error as? GatewayError)?.status ?? 400, Self.error(error))
             return
         }

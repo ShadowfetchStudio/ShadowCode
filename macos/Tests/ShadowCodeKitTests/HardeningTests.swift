@@ -280,3 +280,78 @@ struct SplitMix64: RandomNumberGenerator {
         #expect(pdf.starts(with: Data("%PDF".utf8)))
     }
 }
+
+/// C7: the gateway held every connection until the client sent a whole request, with no
+/// limit on how many: 300 connections that sent half a header were all still open after
+/// 11 s. Each holds one of ShadowCode's open files, and an app gets 256 by default, so a
+/// local program (or a broken agent) could stop ShadowCode opening its database or helpers.
+@Suite(.serialized) struct GatewayConnectionLimitTests {
+    /// A loopback socket that sent the start of a request and nothing more.
+    static func halfRequest(port: UInt16) -> Int32 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let connected = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard connected == 0 else { close(fd); return -1 }
+        _ = "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\n".withCString { send(fd, $0, strlen($0), 0) }
+        return fd
+    }
+
+    /// True once the server has closed the socket (a read returns 0 or fails).
+    static func closedByServer(_ fd: Int32) -> Bool {
+        var byte: UInt8 = 0
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard poll(&descriptor, 1, 0) > 0 else { return false }
+        return recv(fd, &byte, 1, MSG_DONTWAIT) <= 0
+    }
+
+    @Test func aClientThatNeverFinishesItsRequestIsDisconnected() async throws {
+        let harness = try await GatewayTests().makeHarness { $0.requestReadTimeout = .milliseconds(500) }
+        defer { Task { await harness.gateway.stop() } }
+        let fd = Self.halfRequest(port: UInt16(harness.base.port!))
+        defer { close(fd) }
+        #expect(fd >= 0)
+        #expect(try await eventually { await harness.gateway.openConnections == 1 })
+        #expect(try await eventually(.seconds(5)) { await harness.gateway.openConnections == 0 })
+        #expect(try await eventually { Self.closedByServer(fd) })
+        // A real request still goes through.
+        let (_, response) = try await URLSession.shared.data(for: GatewayTests().request(harness, path: "models"))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+    }
+
+    @Test func connectionsPastTheLimitAreRefusedAndServiceResumes() async throws {
+        let harness = try await GatewayTests().makeHarness {
+            $0.maxConnections = 8
+            $0.requestReadTimeout = .seconds(2)
+        }
+        defer { Task { await harness.gateway.stop() } }
+        let sockets = (0..<40).map { _ in Self.halfRequest(port: UInt16(harness.base.port!)) }
+        defer { for fd in sockets where fd >= 0 { close(fd) } }
+        #expect(try await eventually { await harness.gateway.stats.refusedConnections >= 32 })
+        #expect(await harness.gateway.openConnections <= 8)
+        // The idle ones time out and the gateway serves again.
+        #expect(try await eventually(.seconds(8)) { await harness.gateway.openConnections == 0 })
+        let (_, response) = try await URLSession.shared.data(for: GatewayTests().request(harness, path: "models"))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+    }
+
+    /// A slow but steady client is not cut off by the deadline before it is due.
+    @Test func aRequestSentInPiecesWithinTheDeadlineIsServed() async throws {
+        let harness = try await GatewayTests().makeHarness { $0.requestReadTimeout = .seconds(5) }
+        defer { Task { await harness.gateway.stop() } }
+        let fd = Self.halfRequest(port: UInt16(harness.base.port!))
+        defer { close(fd) }
+        try await Task.sleep(for: .milliseconds(300))
+        _ = "Authorization: Bearer \(harness.token)\r\nConnection: close\r\n\r\n".withCString { send(fd, $0, strlen($0), 0) }
+        var reply = [UInt8](repeating: 0, count: 4096)
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        #expect(poll(&descriptor, 1, 5_000) > 0)
+        let count = recv(fd, &reply, reply.count, 0)
+        // POST /v1/chat/completions with no body: the gateway answered (400), it didn't hang up.
+        #expect(count > 0 && String(decoding: reply.prefix(max(0, count)), as: UTF8.self).hasPrefix("HTTP/1.1 4"))
+    }
+}
