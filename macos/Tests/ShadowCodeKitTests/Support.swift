@@ -1,4 +1,5 @@
 import Foundation
+import os
 @testable import ShadowCodeKit
 
 enum Fixtures {
@@ -8,10 +9,21 @@ enum Fixtures {
     static let fakeLlama = directory.appendingPathComponent("fake_llama_server.py")
 }
 
+/// Folders made by `temporaryDirectory()`, removed when the test process exits normally (set
+/// SHADOWCODE_KEEP_TEST_FOLDERS to keep them). Without this every run left about 300 folders
+/// in the user's temporary folder: 15,439 of them, 2.9 GB, by 2026-12-16.
+private let madeFolders = OSAllocatedUnfairLock<[URL]>(initialState: [])
+private let removeFoldersAtExit: Void = {
+    guard ProcessInfo.processInfo.environment["SHADOWCODE_KEEP_TEST_FOLDERS"] == nil else { return }
+    atexit { for folder in madeFolders.withLock({ $0 }) { try? FileManager.default.removeItem(at: folder) } }
+}()
+
 func temporaryDirectory(_ name: String = #function) -> URL {
     let safe = name.filter { $0.isLetter || $0.isNumber }
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    _ = removeFoldersAtExit
+    madeFolders.withLock { $0.append(url) }
     guard let real = realpath(url.path, nil) else { return url }
     defer { free(real) }
     return URL(fileURLWithPath: String(cString: real), isDirectory: true)
