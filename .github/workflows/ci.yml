@@ -6,6 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
+  macos-swift:
+    name: ShadowCode for Mac (Swift tests)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build and test Mac app packages
+        working-directory: macos
+        run: swift test
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

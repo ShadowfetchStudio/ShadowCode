@@ -55,7 +55,7 @@ public struct CompanionView: View {
                 Menu {
                     Button("Settings…") { MenuBarController.shared.close(); NSApp.activate(); model.openSettingsAction?() }
                     Divider()
-                    Button("Quit ShadowCode") { NSApp.terminate(nil) }
+                    Button("Quit ShadowCode") { MenuBarController.shared.close(); model.quit() }
                 } label: { Image(systemName: "ellipsis.circle") }
                     .menuStyle(.borderlessButton)
                     .fixedSize()

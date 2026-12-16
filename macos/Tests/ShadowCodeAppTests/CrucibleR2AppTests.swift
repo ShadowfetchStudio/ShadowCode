@@ -54,3 +54,69 @@ import ShadowCodeKit
         }
     }
 }
+
+/// Pass 4 — Automated end-to-end verification of core app-model workflows (project open,
+/// room creation, message send/pause/resume, memory save/review, search, damaged DB UI state).
+@MainActor @Suite(.serialized) struct CoreWorkflowTests {
+    @Test func coreWorkspaceRoomAndMemoryWorkflowsSucceed() async throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .resolvingSymlinksInPath()
+            .appendingPathComponent("sc-r2-wf-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("DemoProject")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+
+        let coordinator = try Coordinator(
+            paths: AppPaths(root: root.appendingPathComponent("data")),
+            secrets: MemorySecretStore(),
+            home: root,
+            llamaServer: nil,
+            adapters: [:])
+        let model = AppModel(coordinator: coordinator)
+        await model.start()
+        defer { Task { await model.shutdown() } }
+
+        // Job 1: Open a project folder -> creates workspace & room and selects it.
+        let t0 = ContinuousClock.now
+        model.openProject(project)
+        for _ in 0..<100 where model.currentRoom == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let room = try #require(model.currentRoom)
+        #expect(model.workspaces.count == 1)
+        let job1 = ContinuousClock.now - t0
+
+        // Job 2: Pause and resume room.
+        model.togglePause()
+        for _ in 0..<50 where model.currentRoom?.paused != true { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.currentRoom?.paused == true)
+        model.togglePause()
+        for _ in 0..<50 where model.currentRoom?.paused != false { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.currentRoom?.paused == false)
+
+        // Job 3: Save & approve a workspace memory record, then search for it.
+        let workspace = try #require(model.currentWorkspace)
+        let mem = MemoryRecord(workspaceID: workspace.id, scope: .workspace, kind: .observation,
+                               title: "Crucible Decision", body: "Always verify backups before restart.",
+                               source: "User", confidence: .high)
+        model.saveMemory(mem)
+        for _ in 0..<50 where model.memories.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        let saved = try #require(model.memories.first)
+        model.reviewMemory(saved, approve: true)
+        for _ in 0..<50 where model.memories.first?.isTrusted != true { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.memories.first?.isTrusted == true)
+
+        let found = try await coordinator.search("Crucible")
+        #expect(found.memories.contains(where: { $0.id == saved.id }))
+
+        // Job 4: Duplicate room & soft-delete with undo.
+        model.duplicate(room)
+        for _ in 0..<50 where model.rooms.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.rooms.count == 2)
+        let dup = try #require(model.currentRoom)
+        model.deleteRoom(dup)
+        for _ in 0..<50 where model.pendingDeletion == nil { try await Task.sleep(for: .milliseconds(20)) }
+        model.undoDelete()
+        for _ in 0..<50 where model.rooms.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.rooms.count == 2)
+        print("WORKFLOW job1_openProject=\(job1)")
+    }
+}

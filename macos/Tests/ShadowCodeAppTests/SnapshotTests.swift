@@ -20,8 +20,12 @@ struct SnapshotTests {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         // Dynamic colors resolve against the app's and the drawing appearance as well.
         NSApplication.shared.appearance = appearance
-        let hosting = NSHostingView(rootView: view.environment(model).environment(\.colorScheme, dark ? .dark : .light)
-            .frame(width: size.width, height: size.height))
+        let hosting = NSHostingView(rootView: view
+            .environment(model)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .preferredColorScheme(dark ? .dark : .light)
+            .frame(width: size.width, height: size.height)
+            .background(Color(nsColor: .windowBackgroundColor)))
         hosting.appearance = appearance
         // Borderless and placed far outside every display: ordered in (lists and text fields
         // only draw in a window that is), never visible, never key, never activating the app.
@@ -40,7 +44,16 @@ struct SnapshotTests {
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         }
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return false }
-        appearance.performAsCurrentDrawingAppearance { hosting.cacheDisplay(in: hosting.bounds, to: bitmap) }
+        appearance.performAsCurrentDrawingAppearance {
+            if let ctx = NSGraphicsContext(bitmapImageRep: bitmap) {
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = ctx
+                NSColor.windowBackgroundColor.setFill()
+                NSBezierPath.fill(hosting.bounds)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        }
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
         try png.write(to: url)
         window.contentView = nil
