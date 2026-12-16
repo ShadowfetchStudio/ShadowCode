@@ -51,20 +51,26 @@ import Testing
 /// agent that crashed with a card on screen could take ShadowCode down with it.
 @Suite(.serialized) struct BrokenPipeTests {
     @Test func writingToAHelperThatHasGoneThrowsInsteadOfKillingTheApp() async throws {
-        // A program that never reads its input and ends after 0.3 s; its watchdog ends with it,
-        // and then nothing holds the read end of the pipe.
-        let process = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["0.3"], grace: 1))
+        // A program that never reads its input. The test stops it (and its watchdog) while a
+        // write is blocked on the full pipe, and then nothing holds the read end.
+        let process = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["30"], grace: 1))
         #expect(process.isRunning)
         // More than the pipe holds, so the write is still blocked when the reader goes away
         // and the kernel answers EPIPE (and, unless it is suppressed, SIGPIPE).
         let chunk = Data(repeating: 0x41, count: 512 * 1024)
-        let result = await Task.detached { Result { try process.write(chunk) } }.value
-        guard case .failure(let error) = result else {
+        let (started, signal) = AsyncStream.makeStream(of: Void.self)
+        let writer = Task.detached { () -> Result<Void, Error> in
+            signal.yield()
+            return Result { try process.write(chunk) }
+        }
+        for await _ in started { break }
+        try await Task.sleep(for: .milliseconds(300))
+        await process.stop()
+        guard case .failure(let error) = await writer.value else {
             Issue.record("the write to a program that had gone succeeded")
             return
         }
         #expect((error as? ShadowError)?.errorDescription?.contains("stopped accepting input") == true)
-        _ = await process.waitForExit()
         #expect(throws: ShadowError.self) { try process.write(Data("x".utf8)) }
     }
 }
