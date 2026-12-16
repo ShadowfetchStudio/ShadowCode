@@ -2,7 +2,7 @@
 
 **Hypothesis** — Can independent agents work together without manual coordination?
 
-Baseline `9063009b` to 3.0.1 build 887. [Hardware, fixture, measurements and release gates](CRUCIBLE_2026-12-16_R3.md).
+Baseline `9063009b` to 3.0.1 build 888. [Hardware, fixture, measurements and release gates](CRUCIBLE_2026-12-16_R3.md).
 
 ## Five workflows
 

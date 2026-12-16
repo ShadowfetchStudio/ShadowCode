@@ -1586,11 +1586,13 @@ public actor Coordinator {
 
     /// Applies the Local Models settings (memory limit in GB, minutes before unloading).
     public func applyModelSettings() async {
-        if let gb = (try? await store.setting("models.memory_budget_gb")).flatMap({ $0 }).flatMap(Double.init) {
-            await provider.setMemoryBudget(Int64(gb * 1_073_741_824))
+        if let gb = (try? await store.setting("models.memory_budget_gb")).flatMap({ $0 }).flatMap(Double.init),
+           gb >= 0, let bytes = Int64(exactly: (gb * 1_073_741_824).rounded(.towardZero)) {
+            await provider.setMemoryBudget(bytes)
         }
-        if let minutes = (try? await store.setting("models.idle_minutes")).flatMap({ $0 }).flatMap(Int.init) {
-            await provider.setIdleUnload(.seconds(max(1, minutes) * 60))
+        if let minutes = (try? await store.setting("models.idle_minutes")).flatMap({ $0 }).flatMap(Int.init),
+           minutes > 0, minutes <= Int.max / 60 {
+            await provider.setIdleUnload(.seconds(minutes * 60))
         }
     }
 

@@ -132,6 +132,18 @@ import Testing
         await s.c.shutdown()
     }
 
+    @Test func malformedModelSettingsPreserveTheLastValidBudget() async throws {
+        let s = try await make()
+        let previous = await s.c.memoryBudget()
+        for invalid in ["nan", "inf", "1e300", "-1"] {
+            try await s.c.store.setSetting("models.memory_budget_gb", invalid)
+            try await s.c.store.setSetting("models.idle_minutes", String(Int.max))
+            await s.c.applyModelSettings()
+            #expect(await s.c.memoryBudget() == previous)
+        }
+        await s.c.shutdown()
+    }
+
     @Test func benchmarkIsMeasuredAndStoredWithItsSettings() async throws {
         let s = try await make()
         var entry = ModelCatalog.qwen3_4b
@@ -140,6 +152,13 @@ import Testing
         entry.sha256 = try FileHash.sha256(file)
         entry.sizeBytes = 17
         try await s.c.importModel(entry, from: file)
+        // The fake server uses a tiny fixture. Exercise both policy outcomes
+        // explicitly, including on CI hosts with no default model allowance.
+        try await s.c.store.setSetting("models.memory_budget_gb", "0")
+        await s.c.applyModelSettings()
+        await #expect(throws: ShadowError.self) { try await s.c.benchmark(entry.id) }
+        try await s.c.store.setSetting("models.memory_budget_gb", "16")
+        await s.c.applyModelSettings()
         let first = try await s.c.benchmark(entry.id)
         #expect(first.timingSource == "llama-server")
         #expect(first.promptTokens == 412 && first.generatedTokens == 64)

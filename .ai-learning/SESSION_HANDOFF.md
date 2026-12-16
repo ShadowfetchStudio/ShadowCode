@@ -1,6 +1,6 @@
 # Crucible Round 2 (2026-12-16, branch crucible/2026-12-16-r2)
 
-**ShadowCode 3.0.1 build 887 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads. Build 887 moves the gateway connection binding before its first capture. The local gateway and profile check passed 42 tests.
+**ShadowCode 3.0.1 build 888 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads. Build 888 handles invalid memory settings and agent EOF. Twelve serial focused checks passed following the hosted failures. Build 887 moves the gateway connection binding before its first capture. The local gateway and profile check passed 42 tests.
 
 Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. Use a full Git clone for commit-count builds. Shallow checkouts now fail early. Hermes cleanup rechecks process arguments before escalating. Its test now verifies termination by signal. The login Keychain test remains blocked.
 

@@ -24,7 +24,8 @@ public actor ACPSession: AgentSession {
     /// folder (development and live checks). Lines are redacted before they are written.
     private let trace: FileHandle?
 
-    public var isAlive: Bool { process.isRunning }
+    private var readerEnded = false
+    public var isAlive: Bool { !readerEnded && process.isRunning }
     /// The agent process (for adapters that wrap a session).
     public nonisolated var managedProcess: ManagedProcess { process }
     /// The id from `session/new`.
@@ -276,6 +277,9 @@ public actor ACPSession: AgentSession {
     }
 
     private func processEnded() {
+        // EOF can precede Foundation's process termination notification.
+        // Mark this session unusable before resuming any waiting caller.
+        readerEnded = true
         let error = ShadowError.processFailed("The agent stopped unexpectedly. \(process.recentErrors.split(separator: "\n").suffix(2).joined(separator: " "))")
         for continuation in pending.values { continuation.resume(throwing: error) }
         pending.removeAll()
@@ -294,6 +298,10 @@ public actor ACPSession: AgentSession {
 
     public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncStream<AgentEvent>.makeThrowingStream()
+        guard !readerEnded else {
+            continuation.finish(throwing: ShadowError.processFailed("The agent connection has closed."))
+            return stream
+        }
         guard turn == nil, let sessionID else {
             continuation.finish(throwing: ShadowError.conflict("The agent is already working on something."))
             return stream

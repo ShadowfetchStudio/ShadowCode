@@ -16,7 +16,9 @@ jobs:
           persist-credentials: false
       - name: Build and test Mac app packages
         working-directory: macos
-        run: swift test
+        # Keep independent suites from exhausting the runner's pool while
+        # loopback services are active. Each concurrency test still runs its own tasks.
+        run: swift test --no-parallel
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
