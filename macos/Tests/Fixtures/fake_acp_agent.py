@@ -10,6 +10,8 @@ Prompts containing a keyword select a behaviour:
   DIE            exit with status 3 mid-turn
   ASKDIE         ask permission to write ask.txt, then exit with status 3 without waiting
                  for the answer (an agent that crashes with a card on screen)
+  ALLOWONLY <name> ask to write <name> offering only "Allow once" (no refusal); write it if
+                 allowed, else reply "denied:<outcome>"
   HOSTILE        send malformed, mistyped, unasked-for and oversized messages (garbage
                  lines, non-objects, replies to ids never used, unknown update kinds, a tool
                  result for a tool call that never started, a request for an unknown method,
@@ -179,6 +181,25 @@ def run_prompt(rid, sid, full_text):
         raw("[" * 10000 + "]" * 10000)
         raw('{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"%s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}' % (sid, "x" * (9 << 20)))
         chunk(sid, "survived")
+    elif "ALLOWONLY" in text:
+        name = text.split("ALLOWONLY", 1)[1].strip().split()[0]
+        path = os.path.join(cwd, name)
+        next_id[0] += 1
+        rid_ = next_id[0]
+        send({"jsonrpc": "2.0", "id": rid_, "method": "session/request_permission", "params": {
+            "sessionId": sid, "options": [{"kind": "allow_once", "name": "Allow once", "optionId": "allow"}],
+            "toolCall": {"toolCallId": "a1", "title": "write_file: " + name, "kind": "edit",
+                         "content": [{"type": "diff", "path": path, "oldText": None, "newText": "x\n"}]}}})
+        with answer_ready:
+            while rid_ not in answers and not cancelled.is_set():
+                answer_ready.wait(0.1)
+        outcome = answers.get(rid_, {}).get("outcome", {})
+        if outcome.get("outcome") == "selected" and outcome.get("optionId") == "allow":
+            with open(path, "w") as f:
+                f.write("x\n")
+            chunk(sid, "allowed:allow")
+        else:
+            chunk(sid, "denied:" + str(outcome.get("outcome")))
     elif "ASKDIE" in text:
         next_id[0] += 1
         send({"jsonrpc": "2.0", "id": next_id[0], "method": "session/request_permission", "params": {

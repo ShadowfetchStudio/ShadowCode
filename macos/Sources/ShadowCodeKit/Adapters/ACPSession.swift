@@ -170,6 +170,9 @@ public actor ACPSession: AgentSession {
         }
     }
 
+    /// The refusal ShadowCode adds to a permission request that offers none.
+    static let refusal = "shadowcode-deny"
+
     private func handleRequest(method: String, id: JSONValue, params: JSONValue) {
         guard method == "session/request_permission", let turn else {
             try? send(["jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": .string("ShadowCode doesn't offer \(method).")]])
@@ -178,9 +181,15 @@ public actor ACPSession: AgentSession {
         let key = id.compactString
         permissionRequests[key] = id
         let toolCall = params["toolCall"]
-        let options: [ApprovalOption] = (params["options"].array ?? []).prefix(8).compactMap { option in
+        var options: [ApprovalOption] = (params["options"].array ?? []).prefix(8).compactMap { option in
             guard let optionID = option["optionId"].string, let kind = option["kind"].string else { return nil }
             return ApprovalOption(id: optionID, kind: kind, name: option["name"].string ?? optionID)
+        }
+        // The person can always say no. A request that offers no refusal (or no valid options
+        // at all) gets one, answered with ACP's "cancelled" outcome; without it Deny did
+        // nothing and a read-only agent's request was shown instead of refused.
+        if !options.contains(where: { !$0.allows }) {
+            options.append(ApprovalOption(id: Self.refusal, kind: "reject_once", name: "Deny"))
         }
         var diffs: [FileDiff] = []
         var details: [String] = []
@@ -314,7 +323,8 @@ public actor ACPSession: AgentSession {
     public func answer(permission requestID: String, optionID: String?) async {
         guard let id = permissionRequests.removeValue(forKey: requestID) else { return }
         if optionID == nil || optionID.map({ $0.contains("reject") || $0.contains("deny") }) == true { deniedThisTurn = true }
-        let outcome: JSONValue = optionID.map { ["outcome": "selected", "optionId": .string($0)] } ?? ["outcome": "cancelled"]
+        let outcome: JSONValue = optionID.flatMap { $0 == Self.refusal ? nil : ["outcome": "selected", "optionId": .string($0)] }
+            ?? ["outcome": "cancelled"]
         try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
     }
 

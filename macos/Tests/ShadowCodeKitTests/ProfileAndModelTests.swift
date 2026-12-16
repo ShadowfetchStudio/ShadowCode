@@ -63,6 +63,31 @@ import Testing
         await s.c.shutdown()
     }
 
+    /// A request that offers only "Allow" (no refusal): a read-only agent's is refused
+    /// automatically, and anyone else's can be denied from the card. Before, Deny did nothing
+    /// and the read-only agent's request was shown as a card.
+    @Test func aRequestWithoutARefusalCanStillBeRefused() async throws {
+        let s = try await make()
+        var profile = s.agent
+        profile.autonomy = .readOnly
+        try await s.c.updateAgent(profile)
+        try await s.c.send("ALLOWONLY ro.txt", roomID: s.room.id)
+        #expect(try await eventually { try await s.c.tasks(roomID: s.room.id).allSatisfy(\.state.isTerminal) })
+        #expect(try await s.c.approvals(roomID: s.room.id).first?.state == .denied)
+        #expect(try await s.c.messages(roomID: s.room.id).last?.body == "denied:cancelled")
+        profile.autonomy = .supervised
+        try await s.c.updateAgent(profile)
+        try await s.c.send("ALLOWONLY asked.txt", roomID: s.room.id)
+        #expect(try await eventually { try await s.c.approvals(roomID: s.room.id, pendingOnly: true).count == 1 })
+        let card = try #require(try await s.c.approvals(roomID: s.room.id, pendingOnly: true).first)
+        let deny = try #require(card.options.first { !$0.allows })
+        try await s.c.decide(approvalID: card.id, optionID: deny.id)
+        #expect(try await eventually { try await s.c.tasks(roomID: s.room.id).allSatisfy(\.state.isTerminal) })
+        #expect(try await s.c.messages(roomID: s.room.id).last?.body == "denied:cancelled")
+        for name in ["ro.txt", "asked.txt"] { #expect(!FileManager.default.fileExists(atPath: s.project.appendingPathComponent(name).path)) }
+        await s.c.shutdown()
+    }
+
     @Test func profileValidationAndInstructionsReachTheNextSession() async throws {
         let s = try await make()
         var bad = s.agent

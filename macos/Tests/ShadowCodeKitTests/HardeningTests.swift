@@ -387,6 +387,8 @@ struct SplitMix64: RandomNumberGenerator {
         }
         print("HOSTILE text=\(text.prefix(200).debugDescription) asks=\(asks.map { "\($0.requestID) \($0.title) options=\($0.options.count)" }) calls=\(calls) updates=\(updates.map { String($0.prefix(120)) })")
         #expect(finished == "end_turn")
+        // The request with no valid options can still be refused.
+        #expect(asks.first { $0.requestID == "78" }?.options.contains { !$0.allows } == true)
         #expect(text.hasSuffix("survived"))
         #expect(!text.contains("xxxxxxxx"), "the 9 MB line was over the limit and must be dropped")
         #expect(!text.contains("12345"))
