@@ -350,3 +350,19 @@
     chat request through the gateway (6,000: +4.3 MB; GET /v1/models 0.19 KB, a refused
     request 0.02 KB). Store queries, URLSession.shared to the model server and task churn
     keep nothing. Not attributed further; at 10,000 requests a day that is about 7 MB.
+
+## Release 3.0.0 prep (2026-12-16, branch release/3.0.0)
+66. Open: the agent directory labels Grok Bot "Supported" (`AgentDirectory`,
+    `.supported(.grokBot)`), but its live round trip has never run (36); the directory's own
+    rule is that Supported needs a passed live test. It still can't show Connected without a
+    real round trip (D33). README, CHANGELOG and MAC_PARITY say it is tested against a
+    stand-in only; the label itself is unchanged in 3.0.0 (a code change for the owner).
+67. Open: 2.x installs check `api.github.com/repos/ShadowfetchStudio/ShadowCode/releases/latest`
+    once a day (`native/core/src/updates.rs`). With 3.0.0 for Mac as this repository's
+    latest release they report "Update available: 3.0.0" with 2.x update steps: AppImage
+    says the release has no publisher signature files; the 2.x macOS and Windows one-line
+    installers stop because the release has no 2.x checksums or packages. Nothing is
+    installed by mistake, but the notice is misleading. README's 2.x Updates section says so.
+68. Open: no 2.x packages are published on GitHub releases, so the README's 2.x download and
+    installer steps can't fetch from there (the README says so; the 2.x Windows installer
+    link at the top was removed).

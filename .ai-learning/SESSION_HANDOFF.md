@@ -1,4 +1,19 @@
-# Crucible 2026-12-16 (branch crucible/2026-12-16, not merged)
+# Release 3.0.0 prep (2026-12-16, branch release/3.0.0, not pushed or tagged)
+
+- First GitHub release of the Mac app: "ShadowCode 3.0.0 for Mac", tag `v3.0.0`, asset
+  `ShadowCode-3.0.0-<build>-arm64.zip` plus `.sha256`. The build number is
+  `git rev-list --count HEAD` at the built commit (`build-app.sh`), so the tag must be the
+  commit that was built. The coordinator publishes; nothing was pushed from here.
+- CHANGELOG: one condensed `3.0.0 — 2026-12-16` section for the Mac app (the old M1 "3.0.0"
+  section was never published and is folded in); the 2.x About note stays under Unreleased.
+- README leads with the Mac app (requirements, install with checksum and Open Anyway, first
+  run, agents with the versions verified live, limitations); 2.x follows under its own
+  heading. Help.html's setup steps and shortcuts now match the menus.
+- Open for the owner: KNOWN_ISSUES 66 (Grok Bot labelled Supported without a live round
+  trip), 67 (2.x update checks will offer the Mac release), 68 (no 2.x packages published).
+- Tests: TEST_HISTORY "Release 3.0.0 prep".
+
+# Crucible 2026-12-16 (branch crucible/2026-12-16, on main since d0100f1)
 
 Report: `.ai-learning/CRUCIBLE_2026-12-16.md` (scores, readiness, defect table, evidence).
 - Fixed, each with a regression test: deep JSON crash (KNOWN_ISSUES 51), SIGPIPE on a write

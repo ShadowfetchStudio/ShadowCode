@@ -619,3 +619,21 @@ beside each timing.
   and no crash report (KNOWN_ISSUES 63). 4 h and 8 h not run.
 - Memory probes (temporary tests, kept in `work/shadowcode/probes/`): see KNOWN_ISSUES 65.
 - `node scripts/check-secrets.mjs`: no secrets in 1,551 tracked files.
+
+### Release 3.0.0 prep (2026-12-16, branch release/3.0.0 from f971aac)
+Work folder `scratch/release/work/shadowcode/` (logs in `logs/`). Only docs changed
+(CHANGELOG, README, MAC_PARITY, the in-app Help.html); no Swift source.
+- `swift test` at 80691cc under `heavy.lock` (lock 16:22, load 5-21; `TMPDIR` and
+  `--scratch-path` in scratch): 299 tests in 72 suites + 39 in 14 passed (16.1 s), 0
+  failures, no warnings; 22 opt-in tests skipped (live, stress, endurance, snapshots, real
+  release archives). Log `swift-test-1.log`. No live agent test was re-run for this release.
+- `node scripts/check-secrets.mjs`: no secrets in 1,552 tracked files.
+- CI's packaging-script tests run on this Mac: `test-check-secrets`, `test-build-apt-repo`
+  (4 skipped), `test-native-packaging-env`, `test-native-source-fetch` passed;
+  `test-native-release-auth` (31 of 59), `test-llama-build-inputs` (1, Metal found where
+  the test expects CPU), `test-install-auth` (32 of 40) and `test-install-appimage.sh`
+  failed for Linux-only reasons (macOS bash 3.2 has no `declare -A`, no dpkg). They target
+  ubuntu-24.04, read none of the changed files, and `Checks` passed on main at f971aac.
+  The `ui` job needs `npm ci` (a download) and wasn't run; `ui/` is unchanged.
+- The release ZIP is built from the tip of release/3.0.0 after this entry; its checks and
+  SHA-256 are in the release notes.
