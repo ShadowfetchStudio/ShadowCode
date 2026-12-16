@@ -2,15 +2,13 @@
 
 **One harness. All models.**
 
-**Download:** [shadowcode.org](https://shadowcode.org) — Windows, macOS and Linux · [Windows installer](https://github.com/ShadowfetchStudio/ShadowCode/releases/download/v2.3.1/ShadowCode_2.3.1_x64-setup.exe)
+**Download:** [ShadowCode 3.0.0 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
 ### An open-source project by Shadowfetch
 
-ShadowCode is a free, local-first AI coding agent for Windows, macOS and Linux.
-
-Work with Codex, Claude Code, Cursor, Antigravity, Grok, OpenRouter, and supported local AI models from one desktop application.
-
-Bring your existing subscriptions, use API keys, or run open-weight models on your own hardware.
+ShadowCode is a free, open-source harness for AI agents. ShadowCode 3.0 for Mac lets
+independent agents work together in rooms on your project, share one local model that runs
+on your Mac, and ask you before they change anything.
 
 **Your computer. Your models. Your workflow.**
 
@@ -29,6 +27,232 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
 <p align="center">
   <img src="assets/branding/shadowcode-original.png" alt="ShadowCode — One Harness. All Models." width="420" />
 </p>
+
+ShadowCode **3.0.0** for Mac is the current release, on
+[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0).
+What changed: [CHANGELOG](CHANGELOG.md). Release review:
+[Crucible report](.ai-learning/CRUCIBLE_2026-12-16.md). The earlier 2.x app for Linux and
+Windows is described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
+
+## ShadowCode 3.0 for Mac
+
+*Different agents. One workspace.* ShadowCode 3.0 is a native Mac app (SwiftUI and AppKit)
+in [`macos/`](macos/). It is a multi-agent harness: it doesn't write code itself. You add
+agents, put them in rooms that belong to a project folder, and message them together or one
+at a time with @mentions. ShadowCode:
+
+- **runs one local model for every local agent.** llama.cpp with Metal is built into the
+  app, behind a private gateway on 127.0.0.1 with a key per agent and no cloud fallback.
+  Agents take turns on the model; rooms, Activity, Models and the menu bar show who has it
+  and who waits.
+- **asks before anything changes.** Every file change an agent wants to make waits as an
+  approval card with the diff. Commands are off unless you allow them (Settings ›
+  Permissions), and then they ask too; the exception is Open Interpreter's read-only
+  commands inside its no-network sandbox, which run without a card and are listed in
+  Activity. A change outside the project folder can only be denied, and a request nobody
+  answers is denied after 15 minutes.
+- **keeps each agent apart.** Each open-source agent runs in its own private profile
+  inside ShadowCode's data folder and uses only ShadowCode's local model; your own settings
+  for it, such as `~/.openclaw` or `~/.config/opencode`, are not read. Grok runs on xAI's
+  service with your own Grok sign-in, which ShadowCode doesn't see or store.
+- **keeps work durable.** Messages become tasks with limits for turns, tokens and time.
+  Activity shows every agent's work, the Inbox holds approvals and tasks that couldn't
+  finish, and work interrupted by a quit or crash is labelled and never re-sent on its own.
+- **remembers what you approve.** Workspace memory shows where each record came from; only
+  records you approve reach agents.
+
+It does not use the 2.x Tauri app or the Rust engine; those remain for Linux and Windows.
+What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
+
+### Requirements
+
+- A Mac with Apple silicon. The app is arm64 only; Intel Macs are not supported.
+- macOS 15 Sequoia or later. Release testing ran on macOS 27.2 (Mac mini, 24 GB); older
+  macOS versions were not tested.
+- For local agents, enough memory for the local model. The model ShadowCode suggests,
+  Qwen3 4B Instruct (a 2.5 GB download, Apache 2.0), needs about 8 GB with its 64K context
+  by ShadowCode's estimate. Use a Mac with 16 GB of unified memory or more; on an 8 GB Mac
+  it is over the memory limit (Settings › Local Models) and isn't loaded.
+- The agents themselves. ShadowCode can install some of them for you; others you install
+  first (see [Agents](#agents)).
+
+### Install on a Mac
+
+1. From the [3.0.0 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0),
+   download the ZIP (`ShadowCode-3.0.0-…-arm64.zip`) and the `.sha256` file beside it.
+2. Check the download in Terminal, in the folder you saved both files to:
+
+   ```bash
+   shasum -a 256 -c ShadowCode-3.0.0-*-arm64.zip.sha256
+   ```
+
+   It should print the ZIP's name followed by `OK`.
+3. Open the ZIP and drag **ShadowCode** to Applications. It replaces a 2.x ShadowCode for
+   Mac if you have one (see [Your data](#your-data)).
+4. Open it the first time. The app is signed for development (Apple Development, team
+   MJ53Q33F9P, hardened runtime) and **is not notarized** by Apple, so Gatekeeper may block
+   it on your Mac with a message that Apple could not verify it. Choose **Done**, then open
+   **System Settings › Privacy & Security**, scroll to **Security**, click **Open Anyway**
+   next to ShadowCode and confirm. You do this once. (On macOS 15 and later, Control-click ›
+   Open no longer gets past this check.)
+
+ShadowCode doesn't check for updates. To update, download the new release and replace the
+app; your data stays where it is.
+
+### First run
+
+The first launch opens a short setup. **Skip** works on every step, and **File › Set Up
+Agents…** (or **Set Up Agents** in Agents) brings it back.
+
+1. **Choose agents.** Your subscriptions come first (Grok, Grok Bot), then open-source
+   agents ranked by GitHub stars (a snapshot from 2026-12-15 that ships with the app), each
+   with its own logo, licence and status: Supported, Coming soon, or Not supported with the
+   reason. ShadowCode finds agents already on your Mac by looking for their programs; it
+   doesn't run anything to find them.
+2. **Local model**, only if an agent you chose needs one and none is installed. ShadowCode
+   recommends one for your Mac's memory and shows its size, licence and source before
+   anything downloads; the file is checked against its pinned SHA-256.
+3. **Connect.** An agent counts as Connected only after it really answers. If something is
+   missing, the step says what in one sentence and offers one fix (Install, Sign in to
+   Grok, Check Again or Open Models).
+4. **First room.** A room opens with the connected agents and a starter prompt waiting in
+   the message field. Nothing is sent until you send it.
+
+After that: Return sends and Shift-Return adds a line; type `@` to address one agent; ⌘K
+searches rooms, agents, memory, messages and commands. On an approval card, **Approve Once**
+(⌘Y) allows that one action, **Review…** (⌘R) shows the whole change and **Deny** (⌘⌫)
+refuses it. **Add Agent…** (⇧⌘A) adds more agents later, and **Help › ShadowCode Help**
+lists the shortcuts. You can also open a project folder, or a known `.gguf` model file,
+with ShadowCode from the Finder.
+
+### Agents
+
+**Supported** means ShadowCode has an adapter for the agent and it passed a live,
+end-to-end test on a Mac: the real agent, at the version shown, working through
+ShadowCode's gateway with Qwen3 4B Instruct (Grok: on xAI's service with a real sign-in),
+replied, made an approved edit, and left the file unchanged after a denied edit. A copy you
+installed yourself in another version is used as found and may behave differently.
+
+| Agent | Status | How ShadowCode runs it | How you get it | Verified live |
+| --- | --- | --- | --- | --- |
+| [OpenClaw](https://github.com/openclaw/openclaw) | Supported | Its ACP bridge and a private Gateway on loopback; file changes go through ShadowCode's guard plugin | An OpenClaw you installed (with Node.js 24.16 or later in the 24 series, or 26.1 or later), or **Set Up from Archive…** with the OpenClaw 2026.12.8 offline archive (each file checked; nothing downloaded) | 2026.12.8 |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | Supported | `hermes acp` (Agent Client Protocol); it can also use ShadowCode's tools (below) | Install it yourself; ShadowCode finds `hermes` | 1.0.1 |
+| [OpenCode](https://github.com/anomalyco/opencode) | Supported | `opencode acp`; a project's `opencode.json` is ignored | **Install** (2.5.1) or your own | 2.5.1 |
+| [Pi](https://github.com/earendil-works/pi) | Supported | RPC mode, with ShadowCode's approval gate (Pi doesn't ask before acting on its own) | **Install** (1.10.0) or your own | 1.10.0 |
+| [Open Interpreter](https://github.com/openinterpreter/openinterpreter) | Supported | `app-server` (Codex app-server protocol); its commands run in a read-only sandbox with no network | **Install** (rust-v0.0.71) or your own | rust-v0.0.71 |
+| [goose](https://github.com/aaif-goose/goose) | Supported | `goose-acp` in Manual Approval mode | **Install** (1.63.0) or your own | 1.63.0 |
+| [nanobot](https://github.com/HKUDS/nanobot) | Supported | Its ACP server, through ShadowCode's approval gate (nanobot doesn't ask before acting on its own) | **Install** (0.5.1; needs Python 3.15 from Homebrew or python.org) | 0.5.1 |
+| [OpenHands](https://github.com/OpenHands/OpenHands) | Coming soon | Not connectable in 3.0.0 | | |
+| [AutoGPT](https://github.com/Significant-Gravitas/AutoGPT) | Not supported | A Docker-hosted web platform, not an agent ShadowCode can start on your Mac | | |
+| Grok (Grok Build, xAI) | Supported | `grok agent stdio` (Agent Client Protocol), on xAI's service with your Grok sign-in | Install Grok Build, then sign in (`grok login`; the setup's **Sign in to Grok** runs it) | 1.0.112 |
+| Grok Bot | Listed as Supported in the app, **not verified end to end** | A routine webhook out, a watched drop folder back | Create a routine in Grok Bot and paste its webhook address and key | Against a stand-in only |
+
+- **Install** downloads the agent's pinned official release from its GitHub releases only
+  when you click. The panel shows the version, size and source first; the archive must
+  match its pinned size and SHA-256 before it is unpacked into ShadowCode's own folder.
+  **Use My Archive…** runs the same checks on a copy you already have. In testing, the real
+  release archives were installed from local copies and the download itself from a local
+  test server; a download straight from GitHub inside the app hasn't been run yet.
+  nanobot's install also fetches 108 hash-locked packages from PyPI (that part ran live,
+  in under a minute).
+- **Grok** was verified live with a real Grok sign-in: web research, an approved edit, a
+  denied edit and Stop. The setup's **Sign in to Grok** button itself was not run live.
+- **Grok Bot** sends only your message to the routine's webhook (the key is kept in your
+  Keychain); results come back to `~/ShadowCode Drop/Grok Bot/`. It has been tested only
+  against a stand-in, not with Grok Bot itself, and it shows Connected only after its own
+  check task comes back.
+- **Last live runs.** OpenCode, Pi, goose, Open Interpreter and nanobot were run live again
+  on 2026-12-16 for this release. Hermes, OpenClaw and Grok were last run live on
+  2026-12-15 and not after the final hardening pass.
+- **Small models.** With Qwen3 4B, Open Interpreter can't write its patch format unaided
+  (its live test gives it the patch); OpenClaw needs a context budget of 16K or more; and
+  in a busy room a small model may answer from the room's history instead of acting.
+- **Not connectable yet:** Muse Code and DotBot appear in Add Agent as arriving with
+  ShadowCode's general ACP connection.
+
+**ShadowCode's tools for agents.** Hermes can search Wikipedia, read a public web page, or
+make a PDF (with a Markdown copy) for the room. Each use waits for your approval: the card
+shows the search, the full address or the start of the document. Pages are read without
+cookies or sign-ins, and addresses on your Mac or your local network are refused. Hermes
+gives up on a tool call after 30 seconds, so its cards expire after 27. These tools are not
+offered to Grok or OpenClaw in 3.0.0.
+
+### Working with agents
+
+**Sharing one model.** All local agents share the one loaded model and take turns, so a
+busy agent can't starve another; the room says, for example, "Waiting for the local model
+(2nd in line, behind Hermes)". Each agent's profile has a context budget; a request that
+doesn't fit is refused with a note in the room. When macOS reports memory pressure, no
+model is loaded and the room says why.
+
+**While agents work.** ShadowCode stays in the menu bar (Settings › General): it shows which
+agents are working, what waits for you, and measured memory and model speed. Closing the
+window leaves agents working; quit from the menu bar item or ShadowCode › Quit, which asks
+first if work is open. **Quick Chat** (⌃⌥⌘Space, changeable) opens a small window over any
+app to message a room. Notifications for finished tasks and waiting approvals are off until
+you turn them on in Settings › General (macOS asks then).
+
+**ShadowBridge (T3 Code).** File › Connect T3 Code… links ShadowCode to T3 Code through
+T3 Code's official MCP endpoint and sign-in. Paste the MCP URL from T3 Code › Settings ›
+Sharing & access, approve **Read only** on T3 Code's page in your browser, and choose which
+projects to share (none are preselected). **Mission Control** then appears in the sidebar
+with the threads of those projects, what waits for you and recent events. ShadowBridge is
+read-only: it never starts, messages or stops threads or answers approvals. The sign-in
+lasts 30 days and is kept only in your Keychain; Disconnect ends it in T3 Code and deletes
+ShadowCode's copy of the data. Verified against T3 Code 0.1.16.
+
+### Your data
+
+Your rooms, tasks, memory, models and agent profiles are in
+`~/Library/Application Support/ShadowCode/`; keys for the local gateway and for connected
+services are in your login Keychain. Settings › Privacy & Storage shows disk use and makes a
+diagnostics file you can read in full before saving it; nothing is sent anywhere.
+
+ShadowCode 3.0 uses the same app name and data folder as the 2.x Mac app. It doesn't read,
+migrate or remove 2.x settings and history (the `config`, `data` and `state` folders there).
+
+### Known limitations
+
+- Not notarized (see [Install on a Mac](#install-on-a-mac)).
+- Grok Bot hasn't completed a live round trip with Grok Bot itself.
+- An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
+  [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
+- A damaged database stops the app at launch with an error; there is no guided recovery yet.
+- When Hermes reads a web page, the address is checked before and after the request, but a
+  name that changes its address in between (DNS rebinding) could still make the request
+  itself reach a private address; its answer is then discarded.
+- The Mac app isn't built or tested by this repository's GitHub Actions; its test suite
+  (299 + 39 tests), sanitizer runs and live agent tests run locally.
+- Not reviewed by a person for this release: VoiceOver, keyboard-only use and the dark
+  appearance (light renders and accessibility audits were automated).
+
+The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_ISSUES.md).
+
+### Build from source (Mac)
+
+Xcode 16 or later with Swift 6, and CMake for llama.cpp (the script clones the pinned
+llama.cpp release the first time):
+
+```bash
+cd macos
+swift test                      # unit and integration tests
+scripts/build-app.sh            # Release build, signed, in $SHADOWCODE_BUILD_ROOT/dist
+scripts/install.sh              # build, verify, install into /Applications (keeps .previous)
+INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
+scripts/endurance.sh 30         # 30-minute endurance run of the shared-gateway stress test
+```
+
+`install.sh` refuses while ShadowCode is running (`--force` overrides) and swaps the new
+copy in atomically. Signing uses your Apple Development identity
+(`scripts/signing-identity.sh`), or ad hoc if you have none. The build number is the
+repository's commit count at the commit you build.
+
+# ShadowCode 2.x for Linux and Windows
+
+ShadowCode 2.x is a local-first AI coding agent for Linux and Windows (and, until 3.0,
+macOS). Work with Codex, Claude Code, Cursor, Antigravity, Grok, OpenRouter, and supported
+local AI models from one desktop application. Bring your existing subscriptions, use API
+keys, or run open-weight models on your own hardware.
 
 ![ShadowCode workspace](docs/images/workspace-light.png)
 
@@ -72,15 +296,14 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
   own terminal, go from commit to pull request, preview the app you're
   building, dictate with your voice, and follow along from your phone.
 
-ShadowCode **2.3.1** is the current public release for Windows, Linux and macOS,
-available from [GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v2.3.1)
-and [shadowcode.org](https://shadowcode.org/).
-
-This release improves guidance when write delegation is requested in a folder
-without Git history. See the [release notes](docs/RELEASE_NOTES.md),
-[Windows qualification record](docs/WINDOWS_LAPTOP_QUALIFICATION.md), and
-[release history](CHANGELOG.md). Download instructions below use the published
-2.3.1 packages.
+ShadowCode **2.3.1** is the latest 2.x version. Its source is tagged
+[v2.3.1](https://github.com/ShadowfetchStudio/ShadowCode/tree/v2.3.1). No 2.x packages are
+published on this repository's GitHub releases page at the moment, so the download and
+installer instructions below describe the 2.3.1 packages but can't currently fetch them
+from here; [Build from source](#build-from-source) works from the tag. See the
+[2.x release notes](docs/RELEASE_NOTES.md), the
+[Windows qualification record](docs/WINDOWS_LAPTOP_QUALIFICATION.md) and the
+[release history](CHANGELOG.md).
 
 
 ## Install
@@ -99,8 +322,7 @@ From 2.2.0 each release also carries Flatpak bundles for both architectures
 (`ShadowCode_VERSION_x86_64.flatpak`, `ShadowCode_VERSION_aarch64.flatpak`,
 checked with `ShadowCode_VERSION_flatpak.sha256`; see [Flatpak](docs/FLATPAK.md))
 and macOS disk images (see [macOS](#macos)).
-Check [GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases)
-for published versions. The 2.3.1 x86_64 packages and checksums are:
+The 2.3.1 x86_64 packages and checksums are:
 
 - `ShadowCode_2.3.1_amd64.AppImage`
 - `ShadowCode_2.3.1_amd64.deb`
@@ -108,112 +330,17 @@ for published versions. The 2.3.1 x86_64 packages and checksums are:
   `RELEASE-AUTH.sig` (download these beside the package; the installer checks
   the publisher's signature before running anything)
 
-### macOS: ShadowCode 3.0 (native, Apple silicon)
+### macOS
 
-ShadowCode 3.0 for Mac is a new native app (SwiftUI and AppKit, Apple silicon, macOS 15
-or later) in [`macos/`](macos/). It is a multi-agent harness: rooms where agents such as
-Hermes work on your project, a shared local model on your Mac (llama.cpp with Metal), and
-your approval before any file changes. *Different agents. One workspace.* It does not use
-the Tauri app or the Rust engine below; those remain for Linux and Windows. What 3.0 does
-and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
-
-**Build and install** (Xcode 16 or later with Swift 6, CMake for llama.cpp):
-
-```bash
-cd macos
-swift test                      # unit and integration tests
-scripts/build-app.sh            # Release build, signed, in $SHADOWCODE_BUILD_ROOT/dist
-scripts/install.sh              # build, verify, install into /Applications (keeps .previous)
-INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
-scripts/endurance.sh 30         # 30-minute endurance run of the shared-gateway stress test
-```
-
-`install.sh` refuses while ShadowCode is running (`--force` overrides) and swaps the new
-copy in atomically. Signing uses your Apple Development identity
-(`scripts/signing-identity.sh`).
-
-**First launch.** The app is signed for development and not notarized, so macOS blocks
-the first open of a copy built elsewhere: open it once, then go to **System Settings ›
-Privacy & Security** and choose **Open Anyway** next to ShadowCode. A short setup then
-lists agents: your subscriptions (Grok, Grok Bot) first, then open-source agents ranked by
-GitHub stars, each with its own logo and an honest status (Hermes, OpenClaw, OpenCode, Pi,
-Open Interpreter, goose, nanobot, Grok and Grok Bot connect today; the others say Coming soon or why they aren't supported). If
-OpenCode, Pi, Open Interpreter, goose or nanobot isn't installed, Install downloads its official release after you click, checks
-its published checksum and keeps it in ShadowCode's own folder. It finds the ones
-already on your Mac without running them, offers one recommended local model if an agent
-needs it (size and license shown before anything downloads), marks each agent Connected
-only after it really answers, and opens a first room with a starter prompt that waits for
-you to press Send. Skip works on every step; **Agents › Set Up Agents** brings it back.
-
-**Grok Bot** connects through a routine you create in Grok Bot: paste its webhook address
-and key (kept in your Keychain); only your message is sent, and results come back to
-`~/ShadowCode Drop/Grok Bot/`. You can also open a project folder or a
-known `.gguf` model file with ShadowCode from the Finder.
-
-Your data is in `~/Library/Application Support/ShadowCode/`; agent keys for the local
-gateway are in your login Keychain. Return sends a message (Shift-Return adds a line);
-⌘K searches everything.
-
-**While agents work.** ShadowCode stays in the menu bar (Settings › General): it shows
-which agents are working, what waits for you, and measured memory and model speed. Closing
-the window leaves agents working; quit from the menu bar item or ShadowCode › Quit, which
-asks first if work is open. **Quick Chat** (⌃⌥⌘Space, changeable) opens a small window
-over any app to message a room. Notifications for finished tasks and waiting approvals
-are off until you turn them on in Settings › General (macOS asks then). Work interrupted
-by a quit or crash is listed in the Inbox and never re-sent on its own.
-
-**OpenClaw.** Add Agent › OpenClaw finds an installed OpenClaw (with Node.js 24.16 or
-later), or sets one up from the OpenClaw 2026.12.8 offline archive folder you choose
-(**Set Up from Archive…**): Node.js and OpenClaw are checked against their published
-SHA-256 checksums and unpacked into ShadowCode's data folder; nothing is downloaded.
-ShadowCode runs it with private settings (your `~/.openclaw` is untouched), on loopback
-only, with no channels, remote access, updates or telemetry, and with ShadowCode's local
-model only. Every file change it proposes waits for your approval.
-
-**Sharing one model.** All local agents share the one loaded model and take turns; rooms,
-Activity, Models and the menu bar show who is generating and who waits. Each agent's
-profile has a context budget; a request that doesn't fit is refused with a note in the
-room.
-
-**ShadowBridge (T3 Code).** File › Connect T3 Code… links ShadowCode to T3 Code through
-T3 Code's official MCP endpoint and sign-in. Paste the MCP URL from T3 Code › Settings ›
-Sharing & access, approve **Read only** on T3 Code's page in your browser, and choose which
-projects to share (none are preselected). **Mission Control** then appears in the sidebar:
-the threads of the shared projects with their status and model, what waits for you, recent
-events (a run finished, an agent needs input, an answer arrived) as they happen, and each
-thread's runs, latest messages and the completion evidence T3 Code reported. ShadowBridge
-is read-only: it never starts, messages or stops threads or answers approvals; do that in
-T3 Code. The sign-in lasts 30 days and is kept only in your Keychain; Settings ›
-ShadowBridge shows it, and Disconnect ends it in T3 Code and deletes ShadowCode's copy of
-the data. Nothing in T3 Code is read or changed outside that interface.
-
-### macOS: 2.x (Tauri, deprecated on macOS)
-
-The Tauri build below is deprecated on macOS in favour of 3.0; it is kept for Linux and
-Windows. From 2.2.0, releases also carry `ShadowCode_VERSION_aarch64.dmg` (Apple
-silicon) and `ShadowCode_VERSION_x64.dmg` (Intel), for macOS 12 or later,
-with their SHA-256 checksums in `ShadowCode_VERSION_macos.sha256`. The app
-includes llama.cpp with Metal for local models.
-
-Install or update with one command; it picks your Mac's image, checks it
-against the release's checksums, puts ShadowCode in Applications and links
-the `shadowcode` command into `~/.local/bin`:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ShadowfetchStudio/ShadowCode/main/scripts/install-macos.sh | bash
-```
-
-Or download the `.dmg` from the release page and drag ShadowCode into
-Applications. The app is distributed on GitHub only and is not notarized by
-Apple, so the first time you open a copy downloaded in a browser macOS
-refuses it: open **System Settings › Privacy & Security** and choose **Open
-Anyway** next to ShadowCode (the installer above does not need this).
-
-On macOS your settings and history are in `~/Library/Application
-Support/ShadowCode`, shell commands run in the macOS sandbox (Seatbelt) and
-API keys can be kept in the Keychain. To build the app yourself, run
-`scripts/build-macos-app.sh` on a Mac with Xcode, Rust 1.95, Node 22 and
-cmake.
+On a Mac, use [ShadowCode 3.0 for Mac](#shadowcode-30-for-mac). The 2.x Tauri app
+(`ShadowCode_VERSION_aarch64.dmg` and `ShadowCode_VERSION_x64.dmg`, macOS 12 or later) is
+deprecated on macOS and was never notarized. Its one-line installer,
+`scripts/install-macos.sh`, installs a 2.x release's `.dmg` after checking it against that
+release's `ShadowCode_VERSION_macos.sha256`; it can't install 3.0, and with no 2.x release
+published here it stops without installing anything. Its 2.x settings and history are in
+`~/Library/Application Support/ShadowCode` (`config`, `data` and `state`); shell commands
+ran under the macOS sandbox (Seatbelt). To build the 2.x app yourself, run
+`scripts/build-macos-app.sh` on a Mac with Xcode, Rust 1.95, Node 22 and cmake.
 
 ### Windows
 
@@ -401,6 +528,12 @@ installation (the authenticated installer for the AppImage, `apt upgrade` from t
 ShadowCode APT repository or your package manager for the deb, the macOS
 installer command for the Mac app). Turn it off there with **Check for updates once a
 day**; Offline mode pauses it. Distributions can turn it off for everyone.
+
+The latest release on this repository is now ShadowCode 3.0.0 for Mac, so a 2.x
+installation may report **Update available: 3.0.0**. That release is the new Mac app for
+Apple silicon, not a 2.x update: keep 2.x on Linux and Windows, and on an Apple silicon Mac
+install 3.0 by hand ([Install on a Mac](#install-on-a-mac)). The one-line macOS and Windows
+installers stop without installing anything, because that release has no 2.x packages.
 
 ## First run
 
@@ -811,7 +944,7 @@ The editor's project must be trusted in ShadowCode (or start the agent with
 | Your rules, skills, commands and agents for every project, Git imports | `~/.config/shadowcode/profile/` |
 | Rules & skills switches, imports and export links | `~/.config/shadow-agent/rulebook.json` (mode 600) |
 
-On macOS, settings, data and state are the `config`, `data` and `state`
+On macOS, 2.x settings, data and state are the `config`, `data` and `state`
 folders in `~/Library/Application Support/ShadowCode`, the cache is
 `~/Library/Caches/ShadowCode`, and a llama.cpp runtime you build yourself goes
 to `~/Library/Application Support/ShadowCode/llama.cpp` (the app carries its
@@ -937,7 +1070,11 @@ xvfb-run -a dbus-run-session -- node scripts/test-native-first-run.mjs
 
 ## More
 
-- [User guide](docs/USER_GUIDE.md) · [Architecture](ARCHITECTURE.md) ·
+- Mac (3.0): [what it does and doesn't do yet](docs/MAC_PARITY.md) ·
+  [release review (Crucible, 2026-12-16)](.ai-learning/CRUCIBLE_2026-12-16.md) ·
+  [known issues](.ai-learning/KNOWN_ISSUES.md) ·
+  [third-party notices](macos/THIRD_PARTY_NOTICES.md)
+- 2.x: [User guide](docs/USER_GUIDE.md) · [Architecture](ARCHITECTURE.md) ·
   [Security](SECURITY.md) · [Subscriptions](docs/SUBSCRIPTIONS.md) ·
   [Local models](docs/LOCAL_MODELS.md) · [Voice input](docs/VOICE.md)
 - The drawer has your own terminals, a Git tab (branch, commit with a

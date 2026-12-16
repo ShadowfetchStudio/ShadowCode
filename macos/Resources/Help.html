@@ -11,20 +11,19 @@ kbd { font: 13px ui-monospace, monospace; padding: 1px 5px; border: 1px solid #8
 <p>Different agents. One workspace. ShadowCode lets independent agents work together in rooms on this Mac, with durable tasks, approvals you control, a shared local model and workspace memory you can inspect.</p>
 <h2>Getting started</h2>
 <ol>
-<li><b>Get a local model.</b> Open <b>Models</b> and download the suggested model. ShadowCode shows its size and license first and checks the file before using it.</li>
-<li><b>Add an agent.</b> Choose <b>Add Agent…</b> (<kbd>⇧⌘A</kbd>). ShadowCode looks for the agent, explains what connecting means, checks the connection, lets you choose a model, and adds the agent only after a real test reply.</li>
+<li><b>Set up agents.</b> The first launch opens a short setup: choose agents, get the suggested local model if an agent needs one (ShadowCode shows its size and license first and checks the file before using it), connect, then open a first room. <b>File › Set Up Agents…</b> brings it back; <b>Add Agent…</b> (<kbd>⇧⌘A</kbd>) adds one more agent. An agent is added only after a real test reply.</li>
 <li><b>Open a project folder</b> (<kbd>⌘O</kbd>). A room is created for it with your agents.</li>
-<li><b>Send a message</b> with <kbd>⌘↩</kbd>. Type <kbd>@</kbd> to address one agent.</li>
+<li><b>Send a message</b> with <kbd>↩</kbd> (<kbd>⇧↩</kbd> adds a line). Type <kbd>@</kbd> to address one agent.</li>
 </ol>
 <h2>Approvals</h2>
-<p>Agents ask before changing files. The request appears in the inspector with the exact change. <b>Approve</b> (<kbd>⌘Y</kbd>) allows that one action; <b>Deny</b> (<kbd>⌘⌫</kbd>) refuses it. Changes outside the project folder can only be denied.</p>
+<p>Agents ask before changing files. The request appears as a card with the exact change, and the Inbox lists every request that waits. <b>Approve Once</b> (<kbd>⌘Y</kbd>) allows that one action, <b>Review…</b> (<kbd>⌘R</kbd>) shows the whole change, <b>Deny</b> (<kbd>⌘⌫</kbd>) refuses it. Changes outside the project folder can only be denied. A request nobody answers is denied after 15 minutes (Settings › Permissions).</p>
 <h2>Stopping, pausing and limits</h2>
 <p><kbd>⌘.</kbd> stops the work in the current room. <b>Pause Room</b> (<kbd>⇧⌘P</kbd>) holds new messages until you resume. Every task has limits for turns, tokens and time (Settings › Agents); a task that reaches one stops with the reason.</p>
 <p>If ShadowCode quits while an agent is working, that task is marked as interrupted and is not repeated automatically, because the agent may already have acted. Use <b>Retry</b> when you want it run again.</p>
 <h2>Memory</h2>
-<p>Right-click an agent's reply and choose <b>Remember This</b>, or add a note in <b>Memory</b>. Every record shows its source, kind, confidence and date. Agents see only records you mark as reviewed.</p>
+<p>Choose <b>Remember This…</b> from a reply's <b>…</b> menu, or add a note in <b>Memory</b>. Every record shows its source, kind, confidence and date. Agents see only records you approve.</p>
 <h2>Keyboard</h2>
-<p><kbd>⌘N</kbd> New Room · <kbd>⌘O</kbd> Open Project · <kbd>⌘K</kbd> Command Palette · <kbd>⌘L</kbd> Message field · <kbd>⌘.</kbd> Stop · <kbd>⌥⌘0</kbd> Inspector · <kbd>⌥⌘1</kbd>–<kbd>5</kbd> Agents, Models, Tasks, Memory, Activity · <kbd>⌘,</kbd> Settings</p>
+<p><kbd>⌘N</kbd> New Conversation · <kbd>⌘O</kbd> Open Project Folder · <kbd>⇧⌘A</kbd> Add Agent · <kbd>⌘K</kbd> Search Everything · <kbd>⌘F</kbd> Find in Conversation · <kbd>⌘L</kbd> Message field · <kbd>⌘.</kbd> Stop · <kbd>⇧⌘P</kbd> Pause Room · <kbd>⇧⌘E</kbd> Edit Room · <kbd>⌘0</kbd> Sidebar · <kbd>⇧⌘I</kbd> Inspector · <kbd>⌥⌘1</kbd>–<kbd>7</kbd> Inbox, Activity, Agents, Models, Memory, Projects, Mission Control · <kbd>⌘,</kbd> Settings</p>
 <h2>Privacy</h2>
-<p>With a local model, nothing you write leaves this Mac. Agents that use a cloud provider (such as Grok Build) send messages to that provider only when you send them, and ShadowCode tells you before testing one. Agent keys live in your login Keychain.</p>
+<p>With local agents and the local model, what you write stays on this Mac. Grok sends your messages to xAI with your own sign-in, and Grok Bot receives only the message you send it. A web search or page read for an agent happens only after you approve its card. Agent keys live in your login Keychain.</p>
 </body></html>

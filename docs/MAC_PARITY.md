@@ -1,7 +1,8 @@
 # ShadowCode 3.0 for Mac: parity and status
 
 What the 2.3.1 app did (README, engine routes, Tauri screens), what the 3.0 Mac app does
-with it, and the state after milestone M1 (2026-12-15). Decisions: keep (same
+with it, and the state of each row as of release 3.0.0 (2026-12-16); rows were added
+milestone by milestone from M1 (2026-12-15) on. Decisions: keep (same
 capability), improve (kept, reworked), drop (not carried to the Mac app; reason given),
 new (from the rebuild directive). Status: done (built and verified as stated), partial,
 not done (with the reason). Evidence paths are under
@@ -119,7 +120,7 @@ Rows 70-76: new 7; done 6, design only 1.
 | 75 | Mission Control: link status, threads by shared project and phase (word + symbol), filter, needs-input list, model assignments, recent events, thread view with runs, items and completion evidence; sidebar item only while connected | new | `MissionControlView`, `BridgeModel` | done | BridgeModelTests; `matrix-m2/mission-*`, `thread-*` (sheet at 760 wide); AX 0 unnamed |
 | 76 | Supervised delegation through T3 Code (launch, message, cancel, results, worktrees) | new | `Delegation.swift` (types only) | design only (stage 2, needs the owner's go-ahead) | DelegationDesignTests (state machine, evidence needs an independent review, policy refusals) |
 
-## Milestone 3: real work and onboarding (2026-12-15, in progress)
+## Milestone 3: real work and onboarding (2026-12-15)
 Evidence: `logs/live-grok-tools-*.log`, `shots/matrix-onb/` (light and dark; choose step at
 760×560, 1200×760, 1440×900; connect and first room at 1200×760), `logs/swift-test-onb-*.log`.
 Rows 77-83: new 6, improve 1.
@@ -146,6 +147,11 @@ Rows 77-83: new 6, improve 1.
   owner), partial 3 (model picker 12, command sandbox 36, notifications 60), design only 1
   (T3 delegation, row 76), not done 13, dropped 5. Rows 43-90 were added after the earlier count; Grok's
   ShadowCode tools are wired but off until a live run (row 90, KNOWN_ISSUES 49(e)).
+
+## Release 3.0.0 (2026-12-16)
+- The Crucible hardening pass (`.ai-learning/CRUCIBLE_2026-12-16.md`) fixed defects inside
+  existing rows and added no row; the counts above are unchanged. Row 82 (Grok Bot) is still
+  verified only against a fake, although the app's directory lists Grok Bot as Supported.
 
 ## Earlier count (42 rows, after 1.6)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"
