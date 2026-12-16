@@ -150,38 +150,72 @@ enum SyntaxHighlighter {
 
     static func highlight(_ code: String, language: String) -> AttributedString {
         var result = AttributedString()
+        var plain = ""
+        plain.reserveCapacity(128)
+        func flushPlain() {
+            guard !plain.isEmpty else { return }
+            result.append(AttributedString(plain))
+            plain.removeAll(keepingCapacity: true)
+        }
         let hashComments = ["python", "py", "sh", "bash", "zsh", "ruby", "rb", "yaml", "yml", "toml"].contains(language.lowercased())
-        for (index, line) in code.components(separatedBy: "\n").enumerated() {
-            if index > 0 { result += AttributedString("\n") }
-            var rest = Substring(line)
+        for (index, line) in code.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if index > 0 { plain.append("\n") }
+            var rest = line
             while !rest.isEmpty {
                 if rest.hasPrefix("//") || (hashComments && rest.hasPrefix("#")) {
-                    var piece = AttributedString(rest); piece.foregroundColor = .secondary; result += piece; break
+                    flushPlain()
+                    var piece = AttributedString(rest); piece.foregroundColor = .secondary; result.append(piece); break
                 }
                 let first = rest.first!
                 if first == "\"" || first == "'" {
+                    flushPlain()
                     var end = rest.index(after: rest.startIndex)
-                    while end < rest.endIndex, rest[end] != first { end = rest.index(after: end) }
-                    if end < rest.endIndex { end = rest.index(after: end) }
-                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .orange; result += piece
+                    while end < rest.endIndex {
+                        if rest[end] == "\\" {
+                            end = rest.index(after: end)
+                            if end < rest.endIndex { end = rest.index(after: end) }
+                            continue
+                        }
+                        if rest[end] == first {
+                            end = rest.index(after: end)
+                            break
+                        }
+                        end = rest.index(after: end)
+                    }
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .orange; result.append(piece)
                     rest = rest[end...]
                 } else if first.isLetter || first == "_" {
                     let end = rest.firstIndex { !($0.isLetter || $0.isNumber || $0 == "_") } ?? rest.endIndex
                     let word = String(rest[..<end])
-                    var piece = AttributedString(word)
-                    if keywords.contains(word) { piece.foregroundColor = .purple }
-                    result += piece
+                    if keywords.contains(word) {
+                        flushPlain()
+                        var piece = AttributedString(word)
+                        piece.foregroundColor = .purple
+                        result.append(piece)
+                    } else {
+                        plain.append(contentsOf: rest[..<end])
+                    }
                     rest = rest[end...]
                 } else if first.isNumber {
+                    flushPlain()
                     let end = rest.firstIndex { !($0.isNumber || $0 == ".") } ?? rest.endIndex
-                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .blue; result += piece
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .blue; result.append(piece)
                     rest = rest[end...]
                 } else {
-                    result += AttributedString(String(first))
-                    rest = rest.dropFirst()
+                    let end = rest.firstIndex { ch in
+                        ch == "\"" || ch == "'" || ch == "/" || (hashComments && ch == "#") || ch.isLetter || ch == "_" || ch.isNumber
+                    } ?? rest.endIndex
+                    if end == rest.startIndex {
+                        plain.append(first)
+                        rest = rest.dropFirst()
+                    } else {
+                        plain.append(contentsOf: rest[..<end])
+                        rest = rest[end...]
+                    }
                 }
             }
         }
+        flushPlain()
         return result
     }
 }

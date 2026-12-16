@@ -72,6 +72,8 @@ public final class AppModel {
     }
     public var messages: [Message] = []
     public var streaming: [String: String] = [:]
+    /// Monotonic counter incremented when `streaming` updates, for O(1) SwiftUI change observation.
+    public var streamingRevision = 0
     public var roomTasks: [TaskRecord] = []
     public var allTasks: [TaskRecord] = []
     public var approvals: [ApprovalRequest] = []
@@ -397,6 +399,7 @@ public final class AppModel {
             // Kept for any room: the quick chat panel may show a room the window doesn't.
             streaming[messageID] = body
             streamingRooms[messageID] = roomID
+            streamingRevision &+= 1
         case .approvalsChanged:
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }

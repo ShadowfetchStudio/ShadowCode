@@ -1080,6 +1080,8 @@ public actor Coordinator {
         var reply = ""
         var assembler = ReplyAssembler()
         var lastSaved = ContinuousClock.now
+        var lastStreamEmit = ContinuousClock.now - .seconds(1)
+        var pendingStreamEmit = false
         var turns = 0
         var tokens = 0
         var deadlineTask: Task<Void, Never>?
@@ -1135,14 +1137,25 @@ public actor Coordinator {
                 case .text(let text, let messageID):
                     assembler.append(text, messageID: messageID)
                     reply = assembler.text
-                    emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
-                    if ContinuousClock.now - lastSaved > .milliseconds(750) {
+                    let now = ContinuousClock.now
+                    if now - lastStreamEmit >= .milliseconds(33) {
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        lastStreamEmit = now
+                        pendingStreamEmit = false
+                    } else {
+                        pendingStreamEmit = true
+                    }
+                    if now - lastSaved > .milliseconds(750) {
                         try await store.updateMessage(id: message.id, body: reply, complete: false)
-                        lastSaved = .now
+                        lastSaved = now
                     }
                 case .thought:
                     break
                 case .toolCall(let callID, let title, let kind, let status):
+                    if pendingStreamEmit {
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        pendingStreamEmit = false
+                    }
                     try? await store.recordToolCall(taskID: initial.id, roomID: roomID, callID: callID, title: title, kind: kind,
                                                     status: status.isEmpty ? "pending" : status)
                     emit(.toolCalls(roomID: roomID))
@@ -1170,9 +1183,17 @@ public actor Coordinator {
                         await session.cancel()
                     }
                 case .permission(let ask):
+                    if pendingStreamEmit {
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        pendingStreamEmit = false
+                    }
                     let option = await requestApproval(ask, task: initial, agent: agent)
                     await session.answer(permission: ask.requestID, optionID: option)
                 case .finished(let stopReason, let input, let output):
+                    if pendingStreamEmit {
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        pendingStreamEmit = false
+                    }
                     tokens = max(tokens, input + output)
                     try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
                     try await store.updateMessage(id: message.id, body: reply, complete: true)

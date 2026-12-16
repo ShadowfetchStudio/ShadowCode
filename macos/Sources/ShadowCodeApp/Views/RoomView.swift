@@ -211,7 +211,7 @@ struct ConversationView: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .onChange(of: model.messages.count) { scroll(proxy, to: "bottom") }
-                .onChange(of: model.streaming) { if model.findMatchID == nil { scroll(proxy, to: "bottom") } }
+                .onChange(of: model.streamingRevision) { if model.findMatchID == nil { scroll(proxy, to: "bottom") } }
                 .onChange(of: waiting.count) { scroll(proxy, to: "bottom") }
                 .onChange(of: model.findMatchID) { if let id = model.findMatchID { scroll(proxy, to: id, anchor: .center) } }
                 .onChange(of: model.scrollTarget) {
