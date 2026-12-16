@@ -44,3 +44,57 @@ import Testing
         #expect(JSONValue.nestingDepth(Data(#"[{"a":"\\"},[["x"]]]"#.utf8)) == 3)
     }
 }
+
+/// C2: ShadowCode didn't ignore SIGPIPE, so a write to a helper's input after the helper (and
+/// its watchdog) had gone, but before ShadowCode had noticed, killed the whole app. ACP
+/// sessions write on Stop, on Approve/Deny and when a turn ends with a card still open, so an
+/// agent that crashed with a card on screen could take ShadowCode down with it.
+@Suite(.serialized) struct BrokenPipeTests {
+    @Test func writingToAHelperThatHasGoneThrowsInsteadOfKillingTheApp() async throws {
+        // A program that never reads its input and ends after 0.3 s; its watchdog ends with it,
+        // and then nothing holds the read end of the pipe.
+        let process = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sleep"), arguments: ["0.3"], grace: 1))
+        #expect(process.isRunning)
+        // More than the pipe holds, so the write is still blocked when the reader goes away
+        // and the kernel answers EPIPE (and, unless it is suppressed, SIGPIPE).
+        let chunk = Data(repeating: 0x41, count: 512 * 1024)
+        let result = await Task.detached { Result { try process.write(chunk) } }.value
+        guard case .failure(let error) = result else {
+            Issue.record("the write to a program that had gone succeeded")
+            return
+        }
+        #expect((error as? ShadowError)?.errorDescription?.contains("stopped accepting input") == true)
+        _ = await process.waitForExit()
+        #expect(throws: ShadowError.self) { try process.write(Data("x".utf8)) }
+    }
+}
+
+/// C2, the path users meet: an agent crashes while its card is on screen. Ending the turn
+/// answers the open request, and the person's Approve or Stop comes right after; each of
+/// those writes to an agent that has gone.
+@Suite(.serialized) struct AgentCrashWithCardTests {
+    @Test(arguments: 1...2)
+    func anAgentThatDiesWithACardOpenDoesNotTakeShadowCodeWithIt(run: Int) async throws {
+        let folder = temporaryDirectory()
+        let session = try await FakeACPAdapter().openSession(
+            ConnectionConfig(agentID: "a", executable: Fixtures.fakeAgent, modelID: nil, profileDirectory: folder,
+                             gatewayBaseURL: nil, gatewayToken: nil, contextLength: 8_192, allowCommands: false, home: folder),
+            workingDirectory: folder)
+        var askID: String?
+        var ended: Error?
+        do {
+            for try await event in await session.prompt("ASKDIE") {
+                if case .permission(let ask) = event { askID = ask.requestID }
+            }
+        } catch {
+            ended = error
+        }
+        #expect(askID != nil)
+        #expect(ended != nil, "the turn should end with the agent's exit")
+        // What the person does next reaches an agent that has gone: nothing may crash.
+        if let askID { await session.answer(permission: askID, optionID: "allow") }
+        await session.cancel()
+        await session.close()
+        #expect(await !session.isAlive)
+    }
+}

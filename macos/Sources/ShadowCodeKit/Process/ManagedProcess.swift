@@ -114,6 +114,9 @@ public final class ManagedProcess: @unchecked Sendable {
         }
         process.environment = spec.environment
         process.currentDirectoryURL = spec.workingDirectory
+        // A write after the helper (and its watchdog) has gone, but before ShadowCode has seen
+        // the exit, must fail with EPIPE, not raise SIGPIPE: that signal ends the whole app.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         process.standardInput = input
         process.standardOutput = output
         process.standardError = errors

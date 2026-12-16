@@ -8,6 +8,8 @@ Prompts containing a keyword select a behaviour:
   HANG           stream slowly until session/cancel, then stop with "cancelled"
   TOKENS         report usage of 999999 tokens (token budget test)
   DIE            exit with status 3 mid-turn
+  ASKDIE         ask permission to write ask.txt, then exit with status 3 without waiting
+                 for the answer (an agent that crashes with a card on screen)
   RESTATE        stream a reply, then restate it in full under the same messageId with a
                  note appended (what Hermes Agent 1.0.1 sent live on 2026-12-15), then a
                  second message after a tool call
@@ -141,6 +143,15 @@ def run_prompt(rid, sid, full_text):
                     answer_ready.wait(0.1)
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
+    if "ASKDIE" in text:
+        next_id[0] += 1
+        send({"jsonrpc": "2.0", "id": next_id[0], "method": "session/request_permission", "params": {
+            "sessionId": sid, "options": [{"kind": "allow_once", "name": "Allow once", "optionId": "allow"},
+                                          {"kind": "reject_once", "name": "Deny", "optionId": "deny"}],
+            "toolCall": {"toolCallId": "d1", "title": "write_file: ask.txt", "kind": "edit",
+                         "content": [{"type": "diff", "path": os.path.join(cwd, "ask.txt"), "oldText": None, "newText": "x"}]}}})
+        time.sleep(0.05)
+        os._exit(3)
     if "EDIT" in text or "OUTSIDE" in text:
         if "OUTSIDE" in text:
             path = "/tmp/outside-%d.txt" % os.getpid()
