@@ -553,3 +553,18 @@ Live (isolated data; models named per run):
   expiry path is covered by `theCardExpiresBeforeTheAgentGivesUp` instead; no expiry
   screenshot.
 
+### Watchdog missed a quick program's exit (KNOWN_ISSUES 50)
+- Reported by the coordinator: under TSan on 3170bf1, `installsAMatchingArchiveIntoItsOwnFolder`
+  hung for over 2 hours at 0 % CPU. Probe (`kq_probe.py`, scratch): a kqueue `NOTE_EXIT`
+  watch set on a child that already ended fails with ESRCH and reports nothing; the
+  watchdog ignored that result. The install test alone under TSan: 20 of 20 passed before
+  the fix (idle machine; the race needs load).
+- `ProcessTests.aProgramThatEndsBeforeItIsWatchedIsStillReported` (`/usr/bin/true` exit 0,
+  `sh -c "exit 3"`; the watchdog's test-only `--test-delay-ms 300` makes the program end
+  first): the old watchdog with only the delay added hung in both cases (killed at 10 s);
+  the fixed one reports 0 and 3.
+- After the fix: full suite twice, 265 tests in 59 suites + 38 in 13 passed (60.6 s, 15.0 s;
+  `swift-test-watchdog-1.log`, `-2.log`). Full suite under `--sanitize=thread`: 265 + 38
+  passed, 0 TSan warnings (`tsan-full-watchdog.log`). RuntimeInstallTests and ProcessTests
+  under TSan 20 times in a row: 20 of 20 passed, none hung (`hang-after-*.log`).
+

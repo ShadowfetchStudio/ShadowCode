@@ -8,6 +8,26 @@ import Testing
         #expect(HelperLocator.url("shadowcode-watchdog") != nil)
     }
 
+    /// KNOWN_ISSUES 50: a program that ended before the watchdog watched it (kqueue refuses a
+    /// finished process with ESRCH) was never reported, and the watchdog waited forever. Under
+    /// TSan an install's `ditto` hit this and hung for hours. The delay makes it certain.
+    @Test(arguments: [("/usr/bin/true", [String](), Int32(0)), ("/bin/sh", ["-c", "exit 3"], Int32(3))])
+    func aProgramThatEndsBeforeItIsWatchedIsStillReported(program: String, arguments: [String], status: Int32) async throws {
+        let watchdog = try #require(HelperLocator.url("shadowcode-watchdog"))
+        let process = Process()
+        process.executableURL = watchdog
+        process.arguments = ["--parent", String(getpid()), "--grace", "1", "--test-delay-ms", "300", "--", program] + arguments
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let deadline = ContinuousClock.now + .seconds(10)
+        while process.isRunning, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        let hung = process.isRunning
+        if hung { kill(process.processIdentifier, SIGKILL) }
+        #expect(!hung, "the watchdog missed the program's exit")
+        if !hung { #expect(process.terminationStatus == status) }
+    }
+
     @Test func stopEndsTheWholeProcessTreeEvenWhenTERMIsIgnored() async throws {
         let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"),
                                                         arguments: ["-c", "trap '' TERM; sleep 300 & sleep 301; wait"],

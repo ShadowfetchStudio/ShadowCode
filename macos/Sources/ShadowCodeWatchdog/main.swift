@@ -9,7 +9,8 @@
 //   * on SIGTERM/SIGINT/SIGHUP or when ShadowCode exits, sends SIGTERM to the whole
 //     process group, waits up to --grace seconds (default 5), then sends SIGKILL,
 //   * exits with the program's exit status when the program ends on its own, after
-//     stopping anything the program left behind in its group.
+//     stopping anything the program left behind in its group, even if it ended before the
+//     watch on it was set (kqueue then refuses the watch, so it is reaped at once).
 // macOS has no PR_SET_PDEATHSIG; this is the equivalent without polling.
 import Darwin
 
@@ -22,12 +23,18 @@ func fail(_ message: String) -> Never {
 var arguments = Array(CommandLine.arguments.dropFirst())
 var parent: pid_t = 0
 var grace = 5
+var testDelay: UInt32 = 0
 while let first = arguments.first, first != "--" {
     arguments.removeFirst()
     switch first {
     case "--parent":
         guard let value = arguments.first, let pid = pid_t(value), pid > 1 else { fail("--parent needs a process id") }
         parent = pid; arguments.removeFirst()
+    case "--test-delay-ms":
+        // Tests only: pause between starting the program and watching it, so a quick program
+        // ends first (the race that hung installs, KNOWN_ISSUES 50).
+        guard let value = arguments.first, let ms = UInt32(value), ms <= 1_000 else { fail("--test-delay-ms needs 0-1000") }
+        testDelay = ms; arguments.removeFirst()
     case "--grace":
         guard let value = arguments.first, let seconds = Int(value), (0...60).contains(seconds) else { fail("--grace needs 0-60") }
         grace = seconds; arguments.removeFirst()
@@ -55,6 +62,8 @@ func change(_ ident: UInt, _ filter: Int16, _ fflags: UInt32 = 0) -> Bool {
 
 // ShadowCode already gone: never start anything.
 guard getppid() == parent, change(UInt(parent), Int16(EVFILT_PROC), UInt32(NOTE_EXIT)) else { exit(124) }
+// Signals are watched before the program starts, so a stop request can't arrive unseen.
+for sig in [SIGTERM, SIGINT, SIGHUP] { guard change(UInt(sig), Int16(EVFILT_SIGNAL)) else { fail("kqueue signal watch failed") } }
 
 var attributes = posix_spawnattr_t(nil as OpaquePointer?)
 posix_spawnattr_init(&attributes)
@@ -78,10 +87,26 @@ guard status == 0 else { fail("could not start \(arguments[0]): \(String(cString
 
 let program = child
 let graceSeconds = grace
-_ = change(UInt(program), Int16(EVFILT_PROC), UInt32(NOTE_EXIT))
-for sig in [SIGTERM, SIGINT, SIGHUP] { _ = change(UInt(sig), Int16(EVFILT_SIGNAL)) }
-
 let group = program
+
+/// The program ended with wait status `code`: stop anything it left behind in its group
+/// (its own children must not outlive it), then exit with its status.
+func finish(_ code: Int32) -> Never {
+    kill(-group, SIGTERM)
+    usleep(200_000)
+    kill(-group, SIGKILL)
+    let exited = (code & 0x7f) == 0
+    exit(exited ? (code >> 8) & 0xff : 128 + (code & 0x7f))
+}
+
+if testDelay > 0 { usleep(testDelay * 1_000) }
+// Watch the program's exit. A program that already ended (a quick command such as `ditto`
+// or `--version`) can't be watched: kqueue refuses with ESRCH and would never report it,
+// and the watchdog used to wait forever. Reap it now instead; checking after the watch is
+// set also covers an exit in between (then both report it, and the first one wins).
+let watching = change(UInt(program), Int16(EVFILT_PROC), UInt32(NOTE_EXIT))
+var early: Int32 = 0
+if waitpid(program, &early, watching ? WNOHANG : 0) == program { finish(early) }
 
 /// Wait for the program to exit for at most `seconds`; its wait status when it did.
 func reap(within seconds: Int) -> Int32? {
@@ -122,12 +147,7 @@ while true {
     if event.filter == Int16(EVFILT_PROC), event.ident == UInt(program) {
         var code: Int32 = 0
         waitpid(program, &code, 0)
-        // Leftovers of the program (its own children in its group) must not outlive it.
-        kill(-group, SIGTERM)
-        usleep(200_000)
-        kill(-group, SIGKILL)
-        let exited = (code & 0x7f) == 0
-        exit(exited ? (code >> 8) & 0xff : 128 + (code & 0x7f))
+        finish(code)
     }
     // ShadowCode exited, or we were asked to stop.
     stopGroup()

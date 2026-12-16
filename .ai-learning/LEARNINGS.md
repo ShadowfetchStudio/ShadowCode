@@ -158,3 +158,12 @@
   it. A second launch from a caller both doubled the runtime and reset the crash count.
 - Closing a door is a test: "loopback only" sampled with lsof missed goose's start-up
   HTTPS fetch; a file the fetch left behind showed it. Check side effects on disk too.
+- Watching a process with kqueue (`EVFILT_PROC`/`NOTE_EXIT`) is a race if the watch is set
+  after the process starts: a process that already ended can't be watched (ESRCH), so its
+  exit is never reported. Check `kevent`'s result, and after setting the watch reap with
+  `waitpid(WNOHANG)` (blocking if the watch failed). The watchdog ignored the result; a
+  quick `ditto` under TSan hung an install for 2 hours (KNOWN_ISSUES 50). Set signal watches
+  before starting the child for the same reason.
+- A lost wakeup shows as 0 % CPU with no frames of ours: look at the helper processes too
+  (`pgrep -fl watchdog`), not only at the hung test's threads.
+

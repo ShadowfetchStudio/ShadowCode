@@ -132,8 +132,23 @@
     search with the owner's key, Buffer `social_post`, the OpenClaw route, task-scoped
     "allow web research". (e) Grok: Actions tools wired but off until a live run after the
     owner's sign-in (no `.actionTools` in its adapter; coordinator's rule: no unverified
-    capability). (f) Wikipedia search and real pages haven't been fetched by a test;
-    every test uses the loopback fixture with a policy allowing only its port.
+    capability). (f) No test fetches real pages or real Wikipedia; tests use the loopback
+    fixture with a policy allowing only its port. (One real Wikipedia search went out in the
+    UI run when a card was approved by a click the script didn't make; it returned results.)
+50. Fixed (coordinator's TSan batch on 3170bf1): `RuntimeInstallTests.
+    installsAMatchingArchiveIntoItsOwnFolder` hung for over 2 hours at 0 % CPU. Cause, in
+    `shadowcode-watchdog`, which runs every helper: it set its kqueue watch on the program
+    after starting it and ignored the result. A program that had already ended (here
+    `ditto` unpacking a tiny zip, with the TSan-built watchdog slow to get there) can't be
+    watched: kqueue answers ESRCH and never reports the exit, so the watchdog, and the
+    install waiting on it, waited forever. Any quick helper could hit it (unpacking, the
+    `--version` check, Python lookups); a real install could hang the same way. Now the
+    watchdog reaps the program at once when the watch fails and checks with `waitpid`
+    after setting it, and it watches signals before starting the program. Regression test
+    `ProcessTests.aProgramThatEndsBeforeItIsWatchedIsStillReported` (a test-only
+    `--test-delay-ms` makes the program end first): the old watchdog hung in both cases,
+    the new one reports exit 0 and 3. The install test alone under TSan passed 20 of 20
+    before and after (the race needs load); the full TSan suite is in TEST_HISTORY.
  (found during the 2026-12-15 audit; unchanged, the Mac app no longer uses them)
 
 1. `.cargo/config.toml` sets `GGML_AVX/AVX2/FMA/F16C=ON` for every target.
