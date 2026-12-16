@@ -181,6 +181,25 @@ applied 9.8-15.4 ms (median 11.6 ms), first event 192.0 ms. Launch of a thread w
 Code's CLI to Mission Control updated: 0.29-2.54 s (mostly the fake agent's run).
 
 
+## Milestone 3 close-out (same Mac, Release `.test` build at d1a7ba9, 2026-12-15)
+`perf/perf-m3.sh` (`logs/perf-m3.log`), data folder from the Actions UI run (Hermes
+connected, a room with a document card, a fetch card and a PDF link).
+
+| Measure | M2 | M3 | How |
+|---|---|---|---|
+| Launch to window, 3 runs | 0.41-0.44 s | 0.61, 0.41, 0.57 s | `ax_driver window-id` polling |
+| Idle CPU, room open | 0.0 % | 0.0 % x5 | `top -l 6 -s 5` |
+| Idle footprint | 50-51 MB | 60 MB (63 MB on Activity) | `footprint -p` |
+| Helpers at idle | none | none | `pgrep` |
+| Processes left after Quit | none | none | `pgrep` |
+| Bundle | — | 42 MB (32 MB at M1; agent logos, licences, new code) | `du -sh` |
+| Release zip | 15.0 MB | 15.7 MB | `ditto -c -k --keepParent` |
+
+ShadowCode's tools with Hermes + Qwen3 4B (live tests and the UI run): document card
+8-13 s after Send, PDF saved and reply 3-4 s after approval; fetch card 2.0 s after Send
+with `tool_search` off (4.2-4.7 s with it on); a 3-page PDF renders in about 0.1 s (debug
+build, `rendersAReadablePDFWithPagesAndATitle`).
+
 ## Stress check (2026-12-15, commit 24228b8; fake model server)
 | Measure | Result |
 |---|---|

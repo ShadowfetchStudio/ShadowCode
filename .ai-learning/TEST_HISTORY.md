@@ -568,3 +568,11 @@ Live (isolated data; models named per run):
   passed, 0 TSan warnings (`tsan-full-watchdog.log`). RuntimeInstallTests and ProcessTests
   under TSan 20 times in a row: 20 of 20 passed, none hung (`hang-after-*.log`).
 
+### M3 close-out (d1a7ba9)
+- Release built from d1a7ba9: `dist/ShadowCode-3.0.0-m3.zip` (15,714,884 bytes), SHA-256
+  b8c71551ec7436ce18400134f5f73fa22a2ede6cbb4b89fd344f5f9507bdb00d, CDHash
+  b067779782ddabbb74806b295d40a044d18e5a7b, version 3.0.0 (854), team MJ53Q33F9P, hardened
+  runtime; `codesign --verify --deep --strict` passes on the app and on a copy unpacked from
+  the zip. Not launched (real bundle id).
+- Measurements in PERFORMANCE_BASELINE ("Milestone 3 close-out").
+

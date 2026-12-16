@@ -35,8 +35,14 @@
 - Checked: AutoGPT has no clean local route (Platform = Docker stack; Classic unsupported
   by its authors); stays Not supported. OpenHands researched (route `openhands acp`,
   binary 86.7 MB; its permission request carries no details), waiting for approval.
-- Next: M3 close-out (screenshots, AX audit, measurements, release zip). Open:
-  KNOWN_ISSUES 47 (Stop during a model load), 49 (tools).
+- Done: M3 close-out at d1a7ba9: Actions UI matrix (`shots/matrix-actions/`, AX 0
+  unnamed), measurements (PERFORMANCE_BASELINE), release `dist/ShadowCode-3.0.0-m3.zip`
+  (SHA-256 b8c71551…b00d, CDHash b0677797…5a7b). Fixed on the way: cards withdrawn when the
+  agent stops waiting (0b37301), Hermes `tool_search` off (e6a7301), the watchdog's missed
+  exit that hung installs (d1a7ba9, KNOWN_ISSUES 50).
+- Open: KNOWN_ISSUES 47 (Stop during a model load), 49 (tools: Hermes's fixed 30 s, Grok
+  off until a live run, Brave/Buffer/OpenClaw not built). OpenHands stays Coming soon.
+  Product Excellence scores still pending (no five-job review yet).
 - Live tests: `SHADOWCODE_LIVE_OPENCODE=<binary> SHADOWCODE_LIVE_LLAMA=<llama-server>
   SHADOWCODE_LIVE_MODEL=<gguf> SHADOWCODE_LIVE_DATA=<scratch> swift test --filter
   LiveOpenCodeTests`; `SHADOWCODE_LIVE_OPENCODE_ZIP=<zip>` for the real-archive install.
