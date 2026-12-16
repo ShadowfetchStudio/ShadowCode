@@ -53,6 +53,7 @@ while kill -0 $runner 2>/dev/null; do
   sleep "$interval"
 done
 wait $runner && rc=0 || rc=$?
+echo "swift test exited with status $rc" >>"$out/test.log"
 uptime >"$out/uptime-end.txt"
 grep -E "ENDURANCE done|Test run with|recorded an issue" "$out/test.log" || true
 awk -F, 'NR>1 { t[NR]=$1; r[NR]=$2; n=NR } END {
