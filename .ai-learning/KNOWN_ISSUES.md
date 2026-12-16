@@ -366,6 +366,9 @@
     says the release has no publisher signature files; the 2.x macOS and Windows one-line
     installers stop because the release has no 2.x checksums or packages. Nothing is
     installed by mistake, but the notice is misleading. README's 2.x Updates section says so.
+    Status 2026-12-16: v3.0.0 was published **not** marked Latest; `releases/latest` returns
+    404, so 2.x keeps reporting "no published release yet" as before. Marking any Mac release
+    Latest would trigger this notice.
 68. Open: no 2.x packages are published on GitHub releases, so the README's 2.x download and
     installer steps can't fetch from there (the README says so; the 2.x Windows installer
     link at the top was removed).

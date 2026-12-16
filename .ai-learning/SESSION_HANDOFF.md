@@ -1,4 +1,13 @@
-# Release 3.0.0 prep (2026-12-16, branch release/3.0.0, not pushed or tagged)
+# Release 3.0.0 (2026-12-16): published
+
+- Published 2026-12-16 by the coordinating session: tag `v3.0.0` at d25a26d (build 879),
+  https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0, assets
+  `ShadowCode-3.0.0-879-arm64.zip` (SHA-256 51ea93c2…3096) and its `.sha256`. It is **not**
+  marked Latest, so `releases/latest` returns 404 and 2.x update checks keep reporting "no
+  published release yet" (KNOWN_ISSUES 67 not triggered). Build 879 is installed in
+  /Applications; 872 and 854 are in `output/app-rollback-2026-12-16-release/`.
+
+## Prep (branch release/3.0.0)
 
 - First GitHub release of the Mac app: "ShadowCode 3.0.0 for Mac", tag `v3.0.0`, asset
   `ShadowCode-3.0.0-<build>-arm64.zip` plus `.sha256`. The build number is
@@ -12,8 +21,8 @@
 - Grok Bot now shows **Preview**, not Supported (KNOWN_ISSUES 66 resolved, D41): a new
   directory status for an adapter tested only against a stand-in. It becomes Supported after
   the owner's live round trip (36).
-- Open for the owner: KNOWN_ISSUES 67 (2.x update checks may offer the Mac release if it is
-  marked Latest), 68 (no 2.x packages published).
+- Open for the owner: KNOWN_ISSUES 67 (2.x update checks would offer the Mac release if it
+  were marked Latest; it isn't), 68 (no 2.x packages published).
 - Tests: TEST_HISTORY "Release 3.0.0 prep".
 
 # Crucible 2026-12-16 (branch crucible/2026-12-16, on main since d0100f1)
