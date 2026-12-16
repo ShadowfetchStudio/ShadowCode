@@ -535,4 +535,21 @@ Live (isolated data; models named per run):
   `swift-test-withdraw-1.log`, `-2.log`). TSan on the tool and coordinator suites: 60 tests,
   0 warnings (`tsan-withdraw.log`). LiveHermesActionsTests run 4 passed (41.3 s), card
   windows at most 27 s (`live-hermes-actions-4.log`).
+- UI matrix (`ui/matrix-actions.sh`, Release `.test` build, isolated data and HOME, Hermes +
+  Qwen3 4B), shots `shots/matrix-actions/`. Run 1: in light, after the document, Hermes
+  answered "the web_fetch tool is not available" twice: it had hidden ShadowCode's tools
+  behind its `tool_search` step and Qwen3 4B searched and missed them (dark passed). Fixed by
+  turning `tool_search` off in ShadowCode's Hermes profile (the tool set is small);
+  LiveHermesTests and LiveHermesActionsTests then passed together (59.5 s; fetch card 2.0 s
+  after Send instead of 4.2 s; `live-hermes-ts-off-1.log`). Run 2, light and dark: document
+  card 8-9 s after Send (1200×760 and 760×560; at 760×560 the card's buttons are below the
+  fold until the room is scrolled), Review… sheet, approved, reply links "Fruit list.pdf",
+  PDF rendered (`document-pdf-*.png`); fetch card for example.com 3 s after Send, denied
+  (nothing fetched), Hermes said it was declined. AX audits: 0 unnamed controls on every
+  audited screen (18-22 controls). No processes left after Quit.
+  Not as planned: in light, the search card I meant to leave unanswered (to show expiry)
+  was approved 4 s after it appeared by a click the script didn't make (the app was in
+  front; most likely a person at the screen). One Wikipedia search ("Swift") went out. The
+  expiry path is covered by `theCardExpiresBeforeTheAgentGivesUp` instead; no expiry
+  screenshot.
 

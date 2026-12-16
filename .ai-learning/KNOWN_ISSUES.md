@@ -118,7 +118,13 @@
     rebinding); its answer is then thrown away, not shown. (b) Hermes gives up on a tool call from
     ShadowCode after 30 s (its `session_local_mcp.py` fixes `timeout=30` for MCP servers given
     in `session/new`; not configurable), so its cards run out after 27 s and are then denied.
-    That is short for a person. Found in the app on 2026-12-15: the card stayed up after
+    That is short for a person. Checked (coordinator's follow-up): Hermes's own
+    `config.yaml` `mcp_servers` do take a per-server `timeout` and `${VAR}` headers, but those
+    servers live in Hermes's gateway daemon, which one ShadowCode agent's rooms share (the
+    `hermes acp` process is only a viewer; `acp_adapter/entry.py`), and its headers can't
+    name the session (only env and folder variables). A tool call there couldn't be tied to
+    its room or session token, so cards could land in the wrong room. Not done; the
+    `session/new` route with its fixed 30 s stays. Found in the app on 2026-12-15: the card stayed up after
     Hermes gave up, and approving it later recorded "approved" for something that never ran.
     Fixed: a card whose call ends without an answer is taken down and recorded as expired
     ("Withdrawn (the agent stopped waiting)" in Activity). Other agents' limits are unknown;

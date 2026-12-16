@@ -84,7 +84,9 @@ public struct HermesAdapter: AgentAdapter {
             costNote: "Free. Hermes runs on this Mac and uses the local model.")
     }
 
-    /// Writes the private profile. The token is not stored here (it is passed as an
+    /// Writes the private profile. `tool_search` is off: with it, Hermes hid ShadowCode's tools
+    /// behind a search step, and Qwen3 4B sometimes searched, missed them and said the tool
+    /// didn't exist (UI run 2026-12-15); ShadowCode's tool set is small enough to show whole. The token is not stored here (it is passed as an
     /// environment variable at launch); the file has no secrets.
     func prepareProfile(_ config: ConnectionConfig) throws -> [String: String] {
         guard let base = config.gatewayBaseURL, let token = config.gatewayToken else {
@@ -102,6 +104,9 @@ public struct HermesAdapter: AgentAdapter {
           context_length: \(config.contextLength)
         platform_toolsets:
           acp: \(toolsets)
+        tools:
+          tool_search:
+            enabled: "off"
         approvals:
           mode: manual
           timeout: 3600

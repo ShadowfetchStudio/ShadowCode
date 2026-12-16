@@ -31,6 +31,7 @@ import Testing
         #expect(yaml.contains("check: false"))
         #expect(yaml.contains("unmanaged_idle_exit_seconds: 30"))
         #expect(yaml.contains("acp: [file, todo, no_mcp]"))
+        #expect(yaml.contains("tool_search:\n    enabled: \"off\""), "ShadowCode's tools must not hide behind a search step")
         let mode = try FileManager.default.attributesOfItem(atPath: configuration.profileDirectory.appendingPathComponent("config.yaml").path)[.posixPermissions] as? Int
         #expect(mode == 0o600)
     }
