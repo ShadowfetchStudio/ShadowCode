@@ -5,6 +5,43 @@
 ### ShadowCode 2.x (Linux and Windows)
 - About → Website now opens https://shadowcode.org (was shadowfetchlinux.org/shadowcode); the AppStream homepage URL matches.
 
+## 3.0.1 — 2026-12-16
+
+Crucible Round 2 hardening, performance and reliability release for ShadowCode for Mac
+(Apple silicon, macOS 15 or later; signed with Apple Development, not notarized).
+
+- **Stability & crash prevention.** Fixed a concurrent `stderrLog` close/write race in
+  `ManagedProcess` that could raise an uncaught ObjC `NSFileHandleOperationException`;
+  switched agent stdin writes (`ACPSession`, `PiRPCSession`, `AppServerSession`) to a
+  non-blocking serial queue with an 8 MB cap so stalled agents no longer hang `Stop` or
+  `close()` (was 30.06 s, now <0.5 s).
+- **Concurrency & cancellation.** Scoped approval lookups per room/agent to prevent
+  cross-room ACP request ID collisions, closed a `requestApproval` stop race, ensured
+  early `AppServerSession.cancel()` before `turnID` arrives still sends `turn/interrupt`,
+  and added task cancellation and session invalidation to `ModelDownloader` and
+  `Coordinator.shutdown()`.
+- **Security & data integrity.** Replaced prefix-based loopback `Origin` checks in
+  `InferenceGateway` with strict URL host parsing (blocking spoofed origins such as
+  `http://localhost.attacker.example`); extended `WebFetcher` to verify every redirect
+  hop's resolved address against the private-network policy; hardened `ACPSession` to
+  filter foreign `sessionId` updates, duplicate pending permission IDs, and unknown
+  `tool_call_update` events; added `PRAGMA quick_check(1)` on SQLite open with
+  non-destructive database quarantine and guided recovery UI ("Reveal Data Folder",
+  "Move Damaged Database Aside…").
+- **Performance & responsiveness.** Accelerated `SyntaxHighlighter.highlight` by 2.30×
+  (19.2 ms → 8.4 ms per 400-line Swift block) and fixed backslash-escaped quotes in
+  string literals; throttled streaming updates to ~30 Hz with O(1) `streamingRevision`
+  scroll observation; moved `InferenceGateway` upstream traffic to a dedicated ephemeral
+  `URLSession` and cleared `HTTPConnection` handlers on close.
+- **UI & CI.** Routed the menu bar popover's Quit action through `model.quit()` so open
+  sheets dismiss cleanly on macOS 27; added `accessibilityReduceMotion` guard to the
+  floating inspector transition; fixed offscreen dark-mode snapshots; added `macos-swift`
+  job to GitHub Actions CI.
+- **Verification.** 351 automated tests (308 + 43) pass cleanly under both Thread
+  Sanitizer and Address Sanitizer (0 warnings/errors), 2-minute endurance run clean
+  (364 requests, 0 wrong replies, flat 32 open FDs), 36/36 light/dark snapshots, and
+  0 secrets in tracked files. See `.ai-learning/CRUCIBLE_2026-12-16_R2.md`.
+
 ## 3.0.0 — 2026-12-16
 
 ShadowCode for Mac: a new native app for Apple silicon (macOS 15 or later) in `macos/`, built

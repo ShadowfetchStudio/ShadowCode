@@ -2,7 +2,7 @@
 
 **One harness. All models.**
 
-**Download:** [ShadowCode 3.0.0 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
+**Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
 ### An open-source project by Shadowfetch
 
@@ -28,10 +28,11 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
   <img src="assets/branding/shadowcode-original.png" alt="ShadowCode — One Harness. All Models." width="420" />
 </p>
 
-ShadowCode **3.0.0** for Mac is the current release, on
-[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0).
+ShadowCode **3.0.1** for Mac is the current release, on
+[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1).
 What changed: [CHANGELOG](CHANGELOG.md). Release review:
-[Crucible report](.ai-learning/CRUCIBLE_2026-12-16.md). The earlier 2.x app for Linux and
+[Crucible Round 2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
+([Round 1](.ai-learning/CRUCIBLE_2026-12-16.md)). The earlier 2.x app for Linux and
 Windows is described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
 
 ## ShadowCode 3.0 for Mac
@@ -78,12 +79,12 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 
 ### Install on a Mac
 
-1. From the [3.0.0 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.0),
-   download the ZIP (`ShadowCode-3.0.0-…-arm64.zip`) and the `.sha256` file beside it.
+1. From the [3.0.1 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1),
+   download the ZIP (`ShadowCode-3.0.1-…-arm64.zip`) and the `.sha256` file beside it.
 2. Check the download in Terminal, in the folder you saved both files to:
 
    ```bash
-   shasum -a 256 -c ShadowCode-3.0.0-*-arm64.zip.sha256
+   shasum -a 256 -c ShadowCode-3.0.1-*-arm64.zip.sha256
    ```
 
    It should print the ZIP's name followed by `OK`.
@@ -135,7 +136,7 @@ installed yourself in another version is used as found and may behave differentl
 
 **Preview** means the adapter exists and passed its tests against a stand-in, but its live
 round trip with the real agent hasn't run. You can choose it and set it up; the first real
-run is yours. Grok Bot is the only Preview in 3.0.0.
+run is yours. Grok Bot is the only Preview in 3.0.1.
 
 | Agent | Status | How ShadowCode runs it | How you get it | Verified live |
 | --- | --- | --- | --- | --- |
@@ -146,7 +147,7 @@ run is yours. Grok Bot is the only Preview in 3.0.0.
 | [Open Interpreter](https://github.com/openinterpreter/openinterpreter) | Supported | `app-server` (Codex app-server protocol); its commands run in a read-only sandbox with no network | **Install** (rust-v0.0.71) or your own | rust-v0.0.71 |
 | [goose](https://github.com/aaif-goose/goose) | Supported | `goose-acp` in Manual Approval mode | **Install** (1.63.0) or your own | 1.63.0 |
 | [nanobot](https://github.com/HKUDS/nanobot) | Supported | Its ACP server, through ShadowCode's approval gate (nanobot doesn't ask before acting on its own) | **Install** (0.5.1; needs Python 3.15 from Homebrew or python.org) | 0.5.1 |
-| [OpenHands](https://github.com/OpenHands/OpenHands) | Coming soon | Not connectable in 3.0.0 | | |
+| [OpenHands](https://github.com/OpenHands/OpenHands) | Coming soon | Not connectable in 3.0.1 | | |
 | [AutoGPT](https://github.com/Significant-Gravitas/AutoGPT) | Not supported | A Docker-hosted web platform, not an agent ShadowCode can start on your Mac | | |
 | Grok (Grok Build, xAI) | Supported | `grok agent stdio` (Agent Client Protocol), on xAI's service with your Grok sign-in | Install Grok Build, then sign in (`grok login`; the setup's **Sign in to Grok** runs it) | 1.0.112 |
 | Grok Bot | Preview, **not verified end to end** | A routine webhook out, a watched drop folder back | Create a routine in Grok Bot and paste its webhook address and key | Against a stand-in only |
@@ -179,7 +180,7 @@ make a PDF (with a Markdown copy) for the room. Each use waits for your approval
 shows the search, the full address or the start of the document. Pages are read without
 cookies or sign-ins, and addresses on your Mac or your local network are refused. Hermes
 gives up on a tool call after 30 seconds, so its cards expire after 27. These tools are not
-offered to Grok or OpenClaw in 3.0.0.
+offered to Grok or OpenClaw in 3.0.1.
 
 ### Working with agents
 

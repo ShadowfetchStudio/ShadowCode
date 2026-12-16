@@ -95,7 +95,7 @@ struct GeneralSettings: View {
                     Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([model.coordinator.paths.root]) }
                 }
             }
-            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.0")
+            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.1")
         }
         .formStyle(.grouped)
     }
@@ -269,7 +269,7 @@ struct PrivacySettings: View {
             Section {
                 Button("Export Diagnostics…") {
                     Task {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.0"
+                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.1"
                         do { diagnostics = try await model.coordinator.diagnostics(appVersion: version) }
                         catch { model.error = UserFacingError(error) }
                     }

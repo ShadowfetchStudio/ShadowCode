@@ -96,7 +96,7 @@ public actor ACPSession: AgentSession {
         let initialized = try await request("initialize", [
             "protocolVersion": 1,
             "clientCapabilities": ["fs": ["readTextFile": false, "writeTextFile": false], "terminal": false],
-            "clientInfo": ["name": "ShadowCode", "version": "3.0.0"],
+            "clientInfo": ["name": "ShadowCode", "version": "3.0.1"],
         ], timeout: timeout)
         agentName = initialized["agentInfo"]["name"].string ?? ""
         agentVersion = initialized["agentInfo"]["version"].string ?? ""

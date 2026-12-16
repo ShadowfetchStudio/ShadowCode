@@ -193,7 +193,7 @@ public actor ActionBroker {
             return (200, Self.result(id: id, [
                 "protocolVersion": .string(version),
                 "capabilities": ["tools": ["listChanged": false]],
-                "serverInfo": ["name": "shadowcode", "version": "3.0.0"],
+                "serverInfo": ["name": "shadowcode", "version": "3.0.1"],
                 "instructions": .string(ActionServer.instructions),
             ]))
         case "ping":
