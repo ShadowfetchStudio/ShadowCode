@@ -18,18 +18,44 @@ import Testing
         #expect(Set(AgentDirectory.entries.map(\.id)).count == AgentDirectory.entries.count)
     }
 
-    /// Open-source agents are Supported only after their live Qwen3 4B test. Grok Bot is
-    /// connectable because its own connection check is the live round trip (Connected only
-    /// when the result file comes back), which needs the owner's routine.
+    /// The live end-to-end test each Supported entry passed with the real agent (KNOWN_ISSUES
+    /// and TEST_HISTORY record the runs). An entry may say Supported only if it is listed
+    /// here and its live test file is in this target; Grok Bot has no live run (its round
+    /// trip needs the owner's routine), so it is a Preview.
+    static let liveTests: [String: String] = [
+        "grok": "LiveGrokToolsTests", "openclaw": "LiveOpenClawTests", "hermes": "LiveHermesTests",
+        "opencode": "LiveOpenCodeTests", "pi": "LivePiTests", "openinterpreter": "LiveOpenInterpreterTests",
+        "goose": "LiveGooseTests", "nanobot": "LiveNanobotTests",
+    ]
+
     @Test func onlyAgentsWithAVerifiedRouteAreSupported() {
-        let supported = AgentDirectory.entries.filter { $0.support.kind != nil }.map(\.id)
-        #expect(supported == ["grok", "grokbot", "openclaw", "hermes", "opencode", "pi", "openinterpreter", "goose", "nanobot"])
+        let connectable = AgentDirectory.entries.filter { $0.support.kind != nil }.map(\.id)
+        #expect(connectable == ["grok", "grokbot", "openclaw", "hermes", "opencode", "pi", "openinterpreter", "goose", "nanobot"])
+        let supported = AgentDirectory.entries.filter { if case .supported = $0.support { true } else { false } }.map(\.id)
+        #expect(Set(supported) == Set(Self.liveTests.keys), "Supported needs a passed live test with the real agent")
+        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for (id, suite) in Self.liveTests {
+            #expect(FileManager.default.fileExists(atPath: here.appendingPathComponent("\(suite).swift").path), "\(id): \(suite) is missing")
+        }
+        #expect(AgentDirectory.entry("grokbot")?.support == .preview(.grokBot), "Grok Bot is tested only against a stand-in")
+        #expect(AgentDirectory.entry("grokbot")?.support.label == "Preview")
         #expect(AgentDirectory.entry("openhands")?.support == .comingSoon)
         #expect(AgentDirectory.entry("nanobot")?.route.contains("approval gate") == true)
         if case .notSupported(let reason) = AgentDirectory.entry("autogpt")?.support { #expect(reason.contains("Docker")) } else { Issue.record("AutoGPT") }
         #expect(AgentDirectory.entry("openinterpreter")?.route.contains("app-server") == true)
         #expect(AgentDirectory.entry(for: .hermes)?.id == "hermes")
         #expect(AgentDirectory.entry("openclaw")?.starsLabel == "396k")
+    }
+
+    /// A Preview can be chosen and set up like a Supported entry, but never reads "Supported".
+    @Test func previewEntriesAreConnectableAndSayPreview() {
+        let preview = DirectoryEntry.Support.preview(.grokBot)
+        #expect(preview.kind == .grokBot, "selectable: it names the adapter to connect")
+        #expect(preview.label == "Preview")
+        #expect(preview != .supported(.grokBot))
+        #expect(AgentDirectory.entry(for: .grokBot)?.id == "grokbot")
+        #expect(DirectoryEntry.previewNote.contains("stand-in"))
+        #expect(DirectoryEntry.Support.supported(.hermes).label == "Supported")
     }
 
     @Test func locatorFindsExecutablesWithoutRunningThem() throws {

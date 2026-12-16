@@ -179,6 +179,7 @@ struct AgentTile: View {
     var badge: (text: String, tint: Color) {
         switch entry.support {
         case .supported: installed ? ("Installed", .green) : ("Not installed", .secondary)
+        case .preview: installed ? ("Installed · preview", .orange) : ("Preview", .orange)
         case .comingSoon: installed ? ("Installed · coming soon", .secondary) : ("Coming soon", .secondary)
         case .notSupported: ("Not supported", .secondary)
         }
@@ -187,6 +188,7 @@ struct AgentTile: View {
     var help: String {
         switch entry.support {
         case .supported: entry.summary
+        case .preview: "\(entry.summary) \(DirectoryEntry.previewNote)"
         case .comingSoon: "\(entry.summary) ShadowCode can't connect it yet: coming soon."
         case .notSupported(let reason): reason
         }
@@ -196,6 +198,7 @@ struct AgentTile: View {
         var parts = [entry.name]
         if let rank = entry.rank, let stars = entry.starsLabel { parts.append("rank \(rank), \(stars) GitHub stars") }
         if entry.support.kind != nil { parts.append(installed ? "installed" : "not installed") }
+        if case .preview = entry.support { parts.append("preview, not yet verified end to end") }
         parts.append(selectable ? (selected ? "selected" : "not selected") : entry.support.label)
         return parts.joined(separator: ", ")
     }

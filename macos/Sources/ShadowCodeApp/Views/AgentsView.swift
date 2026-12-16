@@ -317,7 +317,8 @@ struct AgentProfileSheet: View {
 }
 
 /// A section of the agent directory: logos, rank, whether it's on this Mac, and whether
-/// ShadowCode can connect it yet. Supported entries open Add Agent; the others say why not.
+/// ShadowCode can connect it yet. Supported and Preview entries open Add Agent (Grok Bot its
+/// setup); a Preview says it is tested only against a stand-in; the others say why not.
 struct DirectorySection: View {
     @Environment(AppModel.self) private var model
     let title: String
@@ -354,6 +355,8 @@ struct DirectoryCard: View {
     var status: (String, String) {
         switch entry.support {
         case .supported: found == true ? ("Found on this Mac", "checkmark.circle") : ("Not installed", "arrow.down.circle")
+        case .preview: (found == true ? "Found on this Mac · preview, not yet verified end to end" : "Preview · not yet verified end to end",
+                        "testtube.2")
         case .comingSoon: (found == true ? "Installed · coming soon" : "Coming soon", "clock")
         case .notSupported: ("Not supported", "nosign")
         }
@@ -365,7 +368,7 @@ struct DirectoryCard: View {
         if entry.support.kind != nil {
             Button { if entry.support.kind == .grokBot { model.setUpGrokBot() } else { model.showAddAgent = true } } label: { card }
                 .buttonStyle(.plain)
-                .help(entry.summary)
+                .help(helpText)
                 .accessibilityLabel("\(entry.name), \(status.0)")
                 .accessibilityHint(entry.support.kind == .grokBot ? "Opens Grok Bot setup" : "Opens Add Agent")
         } else {
@@ -375,6 +378,11 @@ struct DirectoryCard: View {
                 .accessibilityLabel("\(entry.name), \(status.0)")
                 .accessibilityAddTraits(.isStaticText)
         }
+    }
+
+    var helpText: String {
+        if case .preview = entry.support { return "\(entry.summary) \(DirectoryEntry.previewNote)" }
+        return entry.summary
     }
 
     private var card: some View {

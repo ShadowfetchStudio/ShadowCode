@@ -144,6 +144,26 @@ import ShadowCodeKit
         }
     }
 
+    /// Grok Bot is a Preview: it can still be chosen and set up, and its tile says Preview
+    /// (badge, description and VoiceOver label), never Supported.
+    @Test func aPreviewAgentCanBeChosenAndSaysPreview() async throws {
+        let (model, _) = try await makeModel([.grokBot: ScriptedAdapter(kind: .grokBot, ready: false)])
+        let onboarding = try #require(model.onboarding)
+        let entry = try #require(AgentDirectory.entry("grokbot"))
+        #expect(entry.support == .preview(.grokBot))
+        #expect(onboarding.isSelectable(entry))
+        let tile = AgentTile(entry: entry, onboarding: onboarding)
+        #expect(tile.badge.text == "Preview")
+        #expect(tile.help.contains(DirectoryEntry.previewNote))
+        #expect(tile.accessibilityText.contains("preview, not yet verified end to end"))
+        #expect(!tile.accessibilityText.contains("Supported"))
+        #expect(tile.accessibilityText.hasSuffix(", not selected"))
+        onboarding.toggle(entry)
+        #expect(onboarding.chosen.map(\.id) == ["grokbot"])
+        #expect(tile.accessibilityText.hasSuffix(", selected"))
+        await model.shutdown()
+    }
+
     @Test func grokBotConnectsAfterItsRoutineRoundTripAndForgetsAnAbandonedSetup() async throws {
         let app = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("gb-\(UUID().uuidString.prefix(8))/Grok Bot.app")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)

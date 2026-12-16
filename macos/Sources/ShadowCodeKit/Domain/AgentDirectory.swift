@@ -3,23 +3,35 @@ import Foundation
 /// The agents ShadowCode offers in onboarding and Settings › Agents: the person's
 /// subscriptions on top, then open-source agents ranked by GitHub stars (owner request,
 /// 2026-12-15, ONBOARDING_SPEC). The directory is data, not a promise: an entry says
-/// "Supported" only when ShadowCode has an adapter that passed a live test (reply, approved
-/// edit, denied edit, cancel); otherwise "Coming soon" or "Not supported" with the reason.
+/// "Supported" only when ShadowCode has an adapter that passed a live test with the real
+/// agent (reply, approved edit, denied edit, cancel); "Preview" when the adapter exists but
+/// has been tested only against a stand-in; otherwise "Coming soon" or "Not supported" with
+/// the reason.
 public struct DirectoryEntry: Sendable, Equatable, Identifiable {
     public enum Group: String, Sendable { case subscription, openSource }
 
     public enum Support: Sendable, Equatable {
         /// An adapter exists and passed the live test; `kind` is what ShadowCode connects.
         case supported(AgentKind)
+        /// An adapter exists and passed its tests against a stand-in, but its live round trip
+        /// with the real agent hasn't run. It stays selectable and can be set up; it is never
+        /// called Supported until that live run passes.
+        case preview(AgentKind)
         /// No adapter yet. Shown, never selectable as connected.
         case comingSoon
         /// No clean local route; the reason is shown.
         case notSupported(String)
 
-        public var kind: AgentKind? { if case .supported(let kind) = self { kind } else { nil } }
+        public var kind: AgentKind? {
+            switch self {
+            case .supported(let kind), .preview(let kind): kind
+            case .comingSoon, .notSupported: nil
+            }
+        }
         public var label: String {
             switch self {
             case .supported: "Supported"
+            case .preview: "Preview"
             case .comingSoon: "Coming soon"
             case .notSupported: "Not supported"
             }
@@ -45,6 +57,9 @@ public struct DirectoryEntry: Sendable, Equatable, Identifiable {
     /// Extra folders (relative to the home folder) the project's own installer uses.
     public var installFolders: [String]
 
+    /// Said wherever a Preview entry is described (onboarding tile, Agents card).
+    public static let previewNote = "Preview: tested only against a stand-in so far; the first real run is yours."
+
     /// "396k" style star count.
     public var starsLabel: String? {
         guard let stars else { return nil }
@@ -66,7 +81,9 @@ public enum AgentDirectory {
         DirectoryEntry(id: "grokbot", name: "Grok Bot", group: .subscription, rank: nil, stars: nil, publisher: "xAI",
                        summary: "Your Grok app. ShadowCode starts its routines through Grok's official webhook and receives results in a watched folder.",
                        repository: nil, homepage: URL(string: "https://x.ai"), licence: "Proprietary (your subscription)",
-                       route: "Routine webhook in, local execution and a watched drop folder back", support: .supported(.grokBot),
+                       // Preview: contract-tested against a fake webhook and drop folder; the live
+                       // round trip with Grok Bot needs the owner's routine (KNOWN_ISSUES 36, 66).
+                       route: "Routine webhook in, local execution and a watched drop folder back", support: .preview(.grokBot),
                        commands: [], installFolders: []),
         DirectoryEntry(id: "openclaw", name: "OpenClaw", group: .openSource, rank: 1, stars: 396_245, publisher: "OpenClaw Foundation",
                        summary: "A personal agent with its own gateway. Runs on this Mac with the local model.",
