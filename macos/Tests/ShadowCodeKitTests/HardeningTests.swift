@@ -462,3 +462,31 @@ struct SplitMix64: RandomNumberGenerator {
         for name in ["a", "b"] { for index in [0, 150, 299] { #expect(try await first.setting("\(name)-\(index)") == "x") } }
     }
 }
+
+/// Orphaned helpers: when ShadowCode is killed outright (SIGKILL, a crash), nothing runs its
+/// cleanup; each helper's watchdog sees its parent go and stops the helper's whole group.
+/// Here a shell stands in for ShadowCode so the test process itself isn't killed.
+@Suite(.serialized) struct OrphanedHelperTests {
+    @Test func helpersEndWhenTheirParentIsKilled() async throws {
+        let watchdog = try #require(HelperLocator.url("shadowcode-watchdog"))
+        let shell = Process()
+        shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // The helper starts a child of its own, which must end too.
+        shell.arguments = ["-c", "'\(watchdog.path)' --parent $$ --grace 1 -- /bin/sh -c 'sleep 300 & wait' & echo $!; wait"]
+        let output = Pipe()
+        shell.standardOutput = output
+        try shell.run()
+        let line = try #require(String(data: output.fileHandleForReading.availableData, encoding: .utf8))
+        let watchdogPID = try #require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines)))
+        var helper: Int32 = 0, grandchild: Int32 = 0
+        #expect(try await eventually {
+            helper = childPIDs(of: watchdogPID).first ?? 0
+            grandchild = helper == 0 ? 0 : childPIDs(of: helper).first ?? 0
+            return grandchild != 0
+        })
+        kill(shell.processIdentifier, SIGKILL)
+        #expect(try await eventually(.seconds(6)) { !processExists(watchdogPID) && !processExists(helper) && !processExists(grandchild) },
+                "left running: watchdog \(processExists(watchdogPID)), helper \(processExists(helper)), its child \(processExists(grandchild))")
+        shell.waitUntilExit()
+    }
+}
