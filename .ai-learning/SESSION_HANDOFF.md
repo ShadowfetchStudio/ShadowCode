@@ -20,7 +20,7 @@ Report: `.ai-learning/CRUCIBLE_2026-12-16.md` (scores, readiness, defect table, 
   ACP leftovers), 60 (no guided recovery for a damaged database), 61 (CI doesn't build or
   test the Mac app), 62 (web_fetch intermediate hops), 63 (one unexplained endurance
   test-process death), 65 (about 0.7 KB kept per gateway chat request).
-- Scores (scored categories): 45 of 80 before, 59 of 80 after; Workflow and Visual pending.
+- Scores (scored categories): 45 of 75 scored before, 59 of 75 after; Workflow (20) and Visual (5) pending.
   Readiness: conditional (notarization, human checks, CI decision).
 - Release candidate (Apple Development, not notarized) and the owner's notarization steps:
   see the report.
