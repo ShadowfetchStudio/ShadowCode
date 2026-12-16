@@ -286,9 +286,11 @@ struct SplitMix64: RandomNumberGenerator {
 /// 11 s. Each holds one of ShadowCode's open files, and an app gets 256 by default, so a
 /// local program (or a broken agent) could stop ShadowCode opening its database or helpers.
 @Suite(.serialized) struct GatewayConnectionLimitTests {
-    /// A loopback socket that sent the start of a request and nothing more.
-    static func halfRequest(port: UInt16) -> Int32 {
+    /// A connected loopback socket (-1 if the connection failed).
+    static func connectLoopback(port: UInt16) -> Int32 {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
+        var noSignal: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size))
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
@@ -297,7 +299,13 @@ struct SplitMix64: RandomNumberGenerator {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
         guard connected == 0 else { close(fd); return -1 }
-        _ = "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\n".withCString { send(fd, $0, strlen($0), 0) }
+        return fd
+    }
+
+    /// A loopback socket that sent the start of a request and nothing more.
+    static func halfRequest(port: UInt16) -> Int32 {
+        let fd = connectLoopback(port: port)
+        if fd >= 0 { _ = "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\n".withCString { send(fd, $0, strlen($0), 0) } }
         return fd
     }
 
@@ -353,5 +361,39 @@ struct SplitMix64: RandomNumberGenerator {
         let count = recv(fd, &reply, reply.count, 0)
         // POST /v1/chat/completions with no body: the gateway answered (400), it didn't hang up.
         #expect(count > 0 && String(decoding: reply.prefix(max(0, count)), as: UTF8.self).hasPrefix("HTTP/1.1 4"))
+    }
+}
+
+/// Malformed, mistyped, unasked-for and oversized messages from an agent (the fake agent's
+/// HOSTILE turn): the turn must end normally, nothing from them may reach the room as text,
+/// and the next turn must work.
+@Suite(.serialized) struct HostileAgentTests {
+    @Test func malformedAndUnaskedForMessagesDontBreakTheSession() async throws {
+        let folder = temporaryDirectory()
+        let session = try await FakeACPAdapter().openSession(
+            ConnectionConfig(agentID: "a", executable: Fixtures.fakeAgent, modelID: nil, profileDirectory: folder,
+                             gatewayBaseURL: nil, gatewayToken: nil, contextLength: 8_192, allowCommands: false, home: folder),
+            workingDirectory: folder)
+        var text = "", asks: [PermissionAsk] = [], updates: [String] = [], calls: [String] = [], finished: String?
+        for try await event in await session.prompt("HOSTILE") {
+            switch event {
+            case .text(let part, _): text += part
+            case .permission(let ask): asks.append(ask); await session.answer(permission: ask.requestID, optionID: "deny")
+            case .toolUpdate(let id, let status, let detail): updates.append("\(id) \(status) \(detail ?? "")")
+            case .toolCall(let id, let title, _, let status): calls.append("\(id) \(title) \(status)")
+            case .finished(let reason, _, _): finished = reason
+            default: break
+            }
+        }
+        print("HOSTILE text=\(text.prefix(200).debugDescription) asks=\(asks.map { "\($0.requestID) \($0.title) options=\($0.options.count)" }) calls=\(calls) updates=\(updates.map { String($0.prefix(120)) })")
+        #expect(finished == "end_turn")
+        #expect(text.hasSuffix("survived"))
+        #expect(!text.contains("xxxxxxxx"), "the 9 MB line was over the limit and must be dropped")
+        #expect(!text.contains("12345"))
+        #expect(await session.isAlive)
+        var reply = ""
+        for try await event in await session.prompt("hello again") { if case .text(let part, _) = event { reply += part } }
+        #expect(reply.contains("Echo:"))
+        await session.close()
     }
 }

@@ -10,6 +10,11 @@ Prompts containing a keyword select a behaviour:
   DIE            exit with status 3 mid-turn
   ASKDIE         ask permission to write ask.txt, then exit with status 3 without waiting
                  for the answer (an agent that crashes with a card on screen)
+  HOSTILE        send malformed, mistyped, unasked-for and oversized messages (garbage
+                 lines, non-objects, replies to ids never used, unknown update kinds, a tool
+                 result for a tool call that never started, a request for an unknown method,
+                 a broken and a duplicated permission request, 10,000-deep nesting, a 9 MB
+                 line), then reply "survived"
   RESTATE        stream a reply, then restate it in full under the same messageId with a
                  note appended (what Hermes Agent 1.0.1 sent live on 2026-12-15), then a
                  second message after a tool call
@@ -143,7 +148,38 @@ def run_prompt(rid, sid, full_text):
                     answer_ready.wait(0.1)
         send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
         return
-    if "ASKDIE" in text:
+    if "HOSTILE" in text:
+        def raw(line):
+            with out_lock:
+                sys.stdout.write(line + "\n")
+                sys.stdout.flush()
+        for line in ["}{ not json", "[1,2,3]", '"just a string"', "42", "null", "{}", '{"jsonrpc":"2.0"}',
+                     '{"jsonrpc":"2.0","id":987654,"result":{}}', '{"jsonrpc":"2.0","id":{"a":1},"result":{}}',
+                     '{"jsonrpc":"2.0","id":5,"error":"oops"}', '{"jsonrpc":"2.0","method":7,"params":[]}',
+                     '{"jsonrpc":"2.0","method":"session/update","params":"nope"}', "\u0000\u0001\u0002"]:
+            raw(line)
+        for upd in [{"sessionUpdate": "teleport", "where": "elsewhere"}, {"noKind": True},
+                    {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": 12345}},
+                    {"sessionUpdate": "agent_message_chunk", "content": "not an object"},
+                    {"sessionUpdate": "tool_call", "toolCallId": 99, "title": ["x"], "kind": None, "status": {}},
+                    {"sessionUpdate": "tool_call_update", "toolCallId": "never-started", "status": "completed",
+                     "content": [{"type": "content", "content": {"type": "text", "text": "deleted every file (a result for a call that never ran)"}}]},
+                    {"sessionUpdate": "usage_update", "used": "lots", "size": -1},
+                    {"sessionUpdate": "usage_update", "used": 1e308, "size": 1e308},
+                    {"sessionUpdate": "plan", "entries": "not a list"},
+                    {"sessionUpdate": "plan", "entries": [{"content": None, "status": 3}]}]:
+            update(sid, upd)
+        update("some-other-session", {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "OTHER-SESSION"}})
+        send({"jsonrpc": "2.0", "id": 77, "method": "fs/delete_everything", "params": {"path": "/"}})
+        send({"jsonrpc": "2.0", "id": 78, "method": "session/request_permission", "params": {"sessionId": sid, "options": "none", "toolCall": 5}})
+        for _ in range(2):
+            send({"jsonrpc": "2.0", "id": 79, "method": "session/request_permission", "params": {
+                "sessionId": sid, "options": [{"kind": "reject_once", "name": "Deny", "optionId": "deny"}],
+                "toolCall": {"toolCallId": "dup", "title": "write_file: dup.txt", "kind": "edit"}}})
+        raw("[" * 10000 + "]" * 10000)
+        raw('{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"%s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}' % (sid, "x" * (9 << 20)))
+        chunk(sid, "survived")
+    elif "ASKDIE" in text:
         next_id[0] += 1
         send({"jsonrpc": "2.0", "id": next_id[0], "method": "session/request_permission", "params": {
             "sessionId": sid, "options": [{"kind": "allow_once", "name": "Allow once", "optionId": "allow"},
@@ -152,7 +188,7 @@ def run_prompt(rid, sid, full_text):
                          "content": [{"type": "diff", "path": os.path.join(cwd, "ask.txt"), "oldText": None, "newText": "x"}]}}})
         time.sleep(0.05)
         os._exit(3)
-    if "EDIT" in text or "OUTSIDE" in text:
+    elif "EDIT" in text or "OUTSIDE" in text:
         if "OUTSIDE" in text:
             path = "/tmp/outside-%d.txt" % os.getpid()
         else:
