@@ -98,3 +98,26 @@ import Testing
         #expect(await !session.isAlive)
     }
 }
+
+/// C3: a line longer than the limit was dropped only up to the moment it went over; the rest of
+/// it, up to its newline, then arrived as a line of its own. The message was lost either way,
+/// but its tail was handed to the protocol as if it were the next message.
+@Suite(.serialized) struct RunawayLineTests {
+    @Test func aRunawayLineIsDroppedWholeAndTheNextLineStillArrives() async throws {
+        let script = #"head -c 3000000 /dev/zero | tr '\0' 'a'; printf 'TAIL\n{"ok":1}\n'; head -c 10 /dev/zero | tr '\0' 'b'"#
+        let process = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], grace: 1),
+                                         maxLineBytes: 1 << 20)
+        var lines: [String] = []
+        for await line in process.lines { lines.append(String(decoding: line.prefix(64), as: UTF8.self)) }
+        #expect(lines == [#"{"ok":1}"#, "bbbbbbbbbb"])
+        #expect(await process.waitForExit() == 0)
+    }
+
+    @Test func linesSplitAcrossManyReadsAreJoined() async throws {
+        let script = #"for i in 1 2 3 4 5; do printf '{"part":'; sleep 0.02; printf "$i}\n"; done"#
+        let process = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script], grace: 1))
+        var lines: [String] = []
+        for await line in process.lines { lines.append(String(decoding: line, as: UTF8.self)) }
+        #expect(lines == (1...5).map { #"{"part":\#($0)}"# })
+    }
+}

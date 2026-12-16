@@ -134,22 +134,35 @@ public final class ManagedProcess: @unchecked Sendable {
         }
     }
 
+    /// A line went over `maxLine`: everything up to its newline is dropped with it.
+    private var discardingLine = false
+
+    /// Splits output into lines. `buffer` never holds a newline between calls, so only the new
+    /// bytes are searched. A runaway line is dropped whole, not buffered forever, and its
+    /// tail is never taken for the next line.
     private func consume(_ data: Data) {
         var ready: [Data] = []
         lock.withLock {
-            buffer.append(data)
-            while let newline = buffer.firstIndex(of: 0x0A) {
-                let line = buffer[buffer.startIndex..<newline]
-                buffer.removeSubrange(buffer.startIndex...newline)
-                if !line.isEmpty { ready.append(Data(line)) }
+            var rest = data[...]
+            while let newline = rest.firstIndex(of: 0x0A) {
+                let piece = rest[rest.startIndex..<newline]
+                rest = rest[rest.index(after: newline)...]
+                if discardingLine { discardingLine = false; continue }
+                buffer.append(contentsOf: piece)
+                if !buffer.isEmpty { ready.append(buffer) }
+                buffer.removeAll(keepingCapacity: true)
             }
-            if buffer.count > maxLine { buffer.removeAll() } // a runaway line is dropped, not buffered forever
+            if !discardingLine { buffer.append(contentsOf: rest) }
+            if buffer.count > maxLine { buffer.removeAll(); discardingLine = true }
         }
         for line in ready { continuation.yield(line) }
     }
 
     private func flush() {
-        let rest = lock.withLock { () -> Data in defer { buffer.removeAll() }; return buffer }
+        let rest = lock.withLock { () -> Data in
+            defer { buffer.removeAll(); discardingLine = false }
+            return discardingLine ? Data() : buffer
+        }
         if !rest.isEmpty { continuation.yield(rest) }
         continuation.finish()
     }
