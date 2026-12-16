@@ -121,3 +121,156 @@ import Testing
         #expect(lines == (1...5).map { #"{"part":\#($0)}"# })
     }
 }
+
+/// C4: turning a fetched page into text used regular expressions that backtracked on
+/// unclosed comments, tags and scripts. A hostile 32 KB page took 13 s, a 2 MB one (the fetch
+/// limit) hours of one core, after the person approved "Read <site>". The scanner that
+/// replaced them must stay linear and give the same text for ordinary pages.
+@Suite struct HTMLTextHardeningTests {
+    /// The regular-expression version this cycle replaced, kept as the reference for
+    /// ordinary pages (small inputs only: it is quadratic on hostile ones).
+    static func reference(_ html: String) -> (title: String?, text: String) {
+        var title: String?
+        if let match = html.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/) {
+            let value = HTMLText.decode(String(match.1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            title = value.isEmpty ? nil : value
+        }
+        var text = html
+        text.replace(/(?is)<!--.*?-->/, with: " ")
+        text.replace(/(?is)<(script|style|noscript|template|svg|head)\b[^>]*>.*?<\/\1\s*>/, with: " ")
+        text.replace(/(?i)<(br|hr)\b[^>]*>/, with: "\n")
+        text.replace(/(?i)<\/?(p|div|section|article|header|footer|main|nav|aside|h[1-6]|li|ul|ol|tr|table|blockquote|pre|dd|dt|figure|figcaption)\b[^>]*>/, with: "\n")
+        text.replace(/(?i)<\/?(td|th)\b[^>]*>/, with: "\t")
+        text.replace(/(?s)<[^>]*>/, with: "")
+        text = HTMLText.decode(text)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
+            $0.replacing(/[ \t\u{00A0}]+/, with: " ").trimmingCharacters(in: .whitespaces)
+        }
+        var result: [String] = []
+        for line in lines {
+            if line.isEmpty, result.last?.isEmpty ?? true { continue }
+            result.append(line)
+        }
+        return (title, result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    @Test func hostilePagesAtTheFetchLimitFinishQuickly() {
+        let size = 2 << 20
+        let hostile = [String(repeating: "<!--", count: size / 4), String(repeating: "<", count: size),
+                       String(repeating: "<script>", count: size / 8), String(repeating: "<title>", count: size / 7),
+                       String(repeating: "<style x", count: size / 8), String(repeating: "</script <script>", count: size / 17),
+                       String(repeating: "<a ", count: size / 3) + ">"]
+        for page in hostile {
+            let start = ContinuousClock.now
+            _ = HTMLText.extract(page)
+            let elapsed = ContinuousClock.now - start
+            #expect(elapsed < .seconds(15), "\(page.prefix(12))… took \(elapsed)")
+        }
+    }
+
+    /// Pages made of whole tags and text. (Bare "<" or ">" in text, and a raw-text element
+    /// closed in another letter case, are read differently on purpose: the old passes ran one
+    /// after another, so a bare "<" could swallow text up to a tag the previous pass had
+    /// already turned into a line break, and `<SCRIPT>…</script>` leaked the script's text.
+    /// `bareAngleBracketsAndCaseAreReadOnce` covers those.)
+    @Test func ordinaryPagesGiveTheSameTextAsBefore() {
+        let tokens = ["<p>", "</p>", "<div class=\"a\">", "</div>", "<br>", "<br/>", "<HR>", "</br>", "<script>", "</script>",
+                      "<script type=x>", "</script >", "<style>", "</style>", "<head>", "</head>", "<svg viewBox=\"0 0 1 1\">", "</svg>",
+                      "<scripts>", "<p-x>", "<td>", "</th>", "<tr>", "<h2>", "</h1>", "<title>", "</title>", "<titled>", "<a href=\"x\">",
+                      "</a>", "&amp;", "&#65;", "&#x42;", "&nbsp;", "&bogus;", "&", " ", "  ", "\n", "\t",
+                      "text", "é", "日本", "<li>", "<ul>", "<noscript>", "</noscript>", "<template>", "</template>", "<b>", "</b>"]
+        var rng = SplitMix64(seed: 20_261_216)
+        var compared = 0
+        for _ in 0..<4_000 {
+            let count = Int(rng.next() % 24)
+            let html = (0..<count).map { _ in tokens[Int(rng.next() % UInt64(tokens.count))] }.joined()
+            let new = HTMLText.extract(html)
+            let old = Self.reference(html)
+            #expect(new.title == old.title && new.text == old.text, "\(html.debugDescription): \(new) vs \(old)")
+            compared += 1
+        }
+        #expect(compared == 4_000)
+    }
+
+    @Test func commentsAndScriptsFollowTheBrowsersReading() {
+        // Inside a script, "<!--" doesn't start a comment; the script ends at </script>.
+        #expect(HTMLText.extract("<script><!--</script>-->x").text == "-->x")
+        // A comment-like string inside an attribute isn't a comment either.
+        #expect(HTMLText.extract(#"<p title="<!--">x<!-- c -->y"#).text == "x y")
+        #expect(HTMLText.extract("a<!-- never closed").text == "a<!-- never closed")
+        #expect(HTMLText.extract("<!--a-->b<!--c-->d").text == "b d")
+        #expect(HTMLText.extract("<TITLE>T &amp; U</Title><p>body").title == "T & U")
+    }
+
+    @Test func bareAngleBracketsAndCaseAreReadOnce() {
+        // The script's text stays out whatever the letter case of its tags.
+        #expect(HTMLText.extract("a<SCRIPT type=x>secret()</script>b").text == "a b")
+        #expect(HTMLText.extract("<Style>p{}</STYLE >x").text == "x")
+        // A bare "<" runs to the next ">" only, in one pass.
+        #expect(HTMLText.extract("a < b<p>c").text == "a c")
+        #expect(HTMLText.extract("1 < 2").text == "1 < 2")
+    }
+}
+
+/// A small deterministic generator for property and fuzz tests (same cases on every run).
+struct SplitMix64: RandomNumberGenerator {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// C5: the Markdown heading pattern backtracked over runs of spaces; a 200,000-character line
+/// (the document limit) from an agent took minutes before the PDF was made.
+@Suite struct MarkdownHardeningTests {
+    @Test func hostileLinesAtTheDocumentLimitFinishQuickly() {
+        let size = DocumentMaker.maxMarkdown - 10
+        let hostile = ["# a" + String(repeating: " ", count: size) + "b", "# " + String(repeating: "# ", count: size / 2) + "x",
+                       String(repeating: "- ", count: size / 2) + "x", "1. " + String(repeating: " ", count: size) + "x",
+                       String(repeating: "*", count: size), String(repeating: "[", count: size / 2) + String(repeating: "](", count: size / 4),
+                       String(repeating: "`", count: size)]
+        for markdown in hostile {
+            let start = ContinuousClock.now
+            _ = DocumentMaker.blocks(markdown)
+            let elapsed = ContinuousClock.now - start
+            #expect(elapsed < .seconds(5), "\(markdown.prefix(12))… took \(elapsed)")
+        }
+    }
+
+    @Test func headingsReadAsBefore() {
+        let cases: [(String, DocumentMaker.Block?)] = [
+            ("# Title", .heading(1, "Title")), ("###### Six", .heading(6, "Six")), ("####### Seven", nil), ("#NoSpace", nil),
+            ("## Closed ##", .heading(2, "Closed")), ("# a # b ##", .heading(1, "a # b")), ("# ###", .heading(1, "")),
+            ("#\tTab", .heading(1, "Tab")), ("#   spaced   out  ", .heading(1, "spaced   out")),
+            ("# Learn C#", .heading(1, "Learn C#")),
+        ]
+        for (line, expected) in cases {
+            let blocks = DocumentMaker.blocks(line)
+            if let expected { #expect(blocks == [expected], "\(line)") } else { #expect(blocks.first.map { if case .heading = $0 { true } else { false } } != true, "\(line)") }
+        }
+    }
+
+    @Test func hostileDocumentsAtTheLimitRenderInBoundedTime() throws {
+        let size = DocumentMaker.maxMarkdown - 10
+        for markdown in [String(repeating: "*", count: size), String(repeating: "[", count: size / 2) + String(repeating: "](", count: size / 4),
+                         String(repeating: "_a", count: size / 2), "# a" + String(repeating: " ", count: size) + "b"] {
+            let start = ContinuousClock.now
+            _ = try DocumentMaker(paper: .letter).render(title: "t", markdown: markdown)
+            let elapsed = ContinuousClock.now - start
+            #expect(elapsed < .seconds(30), "\(markdown.prefix(12))… took \(elapsed)")
+        }
+    }
+
+    @Test func aHostileDocumentRendersToAPDF() throws {
+        let markdown = "# " + String(repeating: "x", count: 50_000) + "\n\n" + String(repeating: "*a* **b** `c` [d](https://e.example) ", count: 1_000)
+            + "\n```\n" + String(repeating: "never closed code\n", count: 500)
+        let (pdf, pages) = try DocumentMaker(paper: .a4).render(title: String(repeating: "T", count: 200), markdown: markdown)
+        #expect(pages > 1)
+        #expect(pdf.starts(with: Data("%PDF".utf8)))
+    }
+}

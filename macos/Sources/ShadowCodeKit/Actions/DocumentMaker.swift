@@ -139,8 +139,8 @@ public struct DocumentMaker: Sendable {
             if trimmed.hasPrefix("```") { flush(); code = []; continue }
             if trimmed.isEmpty { flush(); continue }
             let indent = line.prefix { $0 == " " || $0 == "\t" }.reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
-            if let match = trimmed.wholeMatch(of: /(#{1,6})\s+(.*?)\s*#*/) {
-                flush(); blocks.append(.heading(match.1.count, String(match.2))); continue
+            if let (level, text) = heading(trimmed) {
+                flush(); blocks.append(.heading(level, text)); continue
             }
             if trimmed.wholeMatch(of: /([-*_])(\s*\1){2,}/) != nil { flush(); blocks.append(.rule); continue }
             if let match = trimmed.wholeMatch(of: /[-*+]\s+(.*)/) {
@@ -157,6 +157,23 @@ public struct DocumentMaker: Sendable {
         if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
         flush()
         return blocks
+    }
+
+    /// An ATX heading: 1-6 `#`, whitespace, the text, then optional closing `#`s (after
+    /// whitespace, as CommonMark has it, so "# Learn C#" keeps its "#"). Read by hand: the
+    /// regular expression it replaces (`(#{1,6})\s+(.*?)\s*#*`) backtracked over long runs of
+    /// spaces, and a 200,000-character line from an agent took minutes (Crucible C5).
+    static func heading(_ line: String) -> (level: Int, text: String)? {
+        let level = line.prefix { $0 == "#" }.count
+        guard (1...6).contains(level) else { return nil }
+        let afterHashes = line.dropFirst(level)
+        guard let first = afterHashes.first, first.isWhitespace else { return nil }
+        var text = afterHashes.drop { $0.isWhitespace }
+        var withoutClosing = text
+        while withoutClosing.last == "#" { withoutClosing = withoutClosing.dropLast() }
+        if withoutClosing.last?.isWhitespace ?? true { text = withoutClosing }
+        while let last = text.last, last.isWhitespace { text = text.dropLast() }
+        return (level, String(text))
     }
 
     // MARK: Attributed text

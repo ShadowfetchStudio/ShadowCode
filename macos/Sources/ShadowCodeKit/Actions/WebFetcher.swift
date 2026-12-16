@@ -289,21 +289,58 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
 
 /// Visible text from HTML: scripts, styles and head left out, block elements as line
 /// breaks, entities decoded, blank runs collapsed.
+///
+/// One pass over the bytes. The page is whatever a web server sent, so the work must stay
+/// linear: the regular expressions this replaces backtracked on unclosed comments, tags and
+/// scripts (`<!--` or `<` repeated, never closed), and a hostile 32 KB page took 13 s; at the
+/// 2 MB fetch limit that was hours of one core (Crucible C4). A search for a closing sequence
+/// that fails is remembered, because it would fail again from any later point.
 public enum HTMLText {
+    static let rawText: Set<String> = ["script", "style", "noscript", "template", "svg", "head"]
+    static let lineBreaks: Set<String> = ["br", "hr"]
+    static let blocks: Set<String> = ["p", "div", "section", "article", "header", "footer", "main", "nav", "aside",
+                                      "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "tr", "table", "blockquote",
+                                      "pre", "dd", "dt", "figure", "figcaption"]
+    static let cells: Set<String> = ["td", "th"]
+    static let commentOpen: [UInt8] = Array("<!--".utf8)
+
     public static func extract(_ html: String) -> (title: String?, text: String) {
+        let b = Array(html.utf8)
         var title: String?
-        if let match = html.firstMatch(of: /(?is)<title[^>]*>(.*?)<\/title>/) {
-            let value = decode(String(match.1)).trimmingCharacters(in: .whitespacesAndNewlines)
+        if let range = titleRange(b) {
+            let value = decode(String(decoding: b[range], as: UTF8.self)).trimmingCharacters(in: .whitespacesAndNewlines)
             title = value.isEmpty ? nil : value
         }
-        var text = html
-        text.replace(/(?is)<!--.*?-->/, with: " ")
-        text.replace(/(?is)<(script|style|noscript|template|svg|head)\b[^>]*>.*?<\/\1\s*>/, with: " ")
-        text.replace(/(?i)<(br|hr)\b[^>]*>/, with: "\n")
-        text.replace(/(?i)<\/?(p|div|section|article|header|footer|main|nav|aside|h[1-6]|li|ul|ol|tr|table|blockquote|pre|dd|dt|figure|figcaption)\b[^>]*>/, with: "\n")
-        text.replace(/(?i)<\/?(td|th)\b[^>]*>/, with: "\t")
-        text.replace(/(?s)<[^>]*>/, with: "")
-        text = decode(text)
+        var out: [UInt8] = []
+        out.reserveCapacity(b.count)
+        var noCommentEnd = false, noTagEnd = false
+        var noClosing: Set<String> = []
+        var i = 0
+        while i < b.count {
+            guard b[i] == UInt8(ascii: "<") else { out.append(b[i]); i += 1; continue }
+            if !noCommentEnd, starts(b, at: i, with: commentOpen) {
+                if let end = find(b, "-->", from: i + 4) { out.append(0x20); i = end + 3; continue }
+                noCommentEnd = true
+            }
+            guard !noTagEnd, let close = b[(i + 1)...].firstIndex(of: UInt8(ascii: ">")) else {
+                noTagEnd = true
+                out.append(b[i]); i += 1; continue
+            }
+            let closing = i + 1 < b.count && b[i + 1] == UInt8(ascii: "/")
+            var j = closing ? i + 2 : i + 1
+            let nameStart = j
+            while j < close, isWord(b[j]) { j += 1 }
+            let name = String(decoding: b[nameStart..<j], as: UTF8.self).lowercased()
+            if !closing, rawText.contains(name), !noClosing.contains(name) {
+                if let end = closingTag(name, in: b, from: close + 1) { out.append(0x20); i = end; continue }
+                noClosing.insert(name)
+            }
+            if !closing, lineBreaks.contains(name) { out.append(0x0A) }
+            else if blocks.contains(name) { out.append(0x0A) }
+            else if cells.contains(name) { out.append(0x09) }
+            i = close + 1
+        }
+        let text = decode(String(decoding: out, as: UTF8.self))
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
             $0.replacing(/[ \t\u{00A0}]+/, with: " ").trimmingCharacters(in: .whitespaces)
         }
@@ -313,6 +350,56 @@ public enum HTMLText {
             result.append(line)
         }
         return (title, result.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// The first `<title…>…</title>`'s inner bytes. If the leftmost `<title` has no `>` or no
+    /// `</title>` after it, no later one can have either.
+    static func titleRange(_ b: [UInt8]) -> Range<Int>? {
+        guard let open = find(b, "<title", from: 0),
+              let close = b[(open + 6)...].firstIndex(of: UInt8(ascii: ">")),
+              let end = find(b, "</title>", from: close + 1) else { return nil }
+        return (close + 1)..<end
+    }
+
+    /// Index just past `</name\s*>` (ASCII case ignored), searching from `from`.
+    static func closingTag(_ name: String, in b: [UInt8], from: Int) -> Int? {
+        var at = from
+        while let start = find(b, "</" + name, from: at) {
+            var j = start + 2 + name.utf8.count
+            while j < b.count, b[j] == 0x20 || (b[j] >= 0x09 && b[j] <= 0x0D) { j += 1 }
+            if j < b.count, b[j] == UInt8(ascii: ">") { return j + 1 }
+            at = start + 1
+        }
+        return nil
+    }
+
+    static func isWord(_ byte: UInt8) -> Bool {
+        (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A) || byte == 0x5F
+    }
+
+    static func lower(_ byte: UInt8) -> UInt8 { byte >= 0x41 && byte <= 0x5A ? byte + 0x20 : byte }
+
+    /// Whether `b` has `pattern` (lowercase ASCII) at `index`, case ignored.
+    static func starts(_ b: [UInt8], at index: Int, with pattern: String) -> Bool {
+        starts(b, at: index, with: Array(pattern.utf8))
+    }
+
+    static func starts(_ b: [UInt8], at index: Int, with p: [UInt8]) -> Bool {
+        guard index >= 0, index + p.count <= b.count else { return false }
+        for k in 0..<p.count where lower(b[index + k]) != p[k] { return false }
+        return true
+    }
+
+    /// First index of `pattern` (lowercase ASCII) in `b` at or after `from`, case ignored.
+    static func find(_ b: [UInt8], _ pattern: String, from: Int) -> Int? {
+        let p = Array(pattern.utf8)
+        guard let first = p.first, from >= 0 else { return nil }
+        var i = from
+        while i + p.count <= b.count {
+            if lower(b[i]) == first, starts(b, at: i, with: p) { return i }
+            i += 1
+        }
+        return nil
     }
 
     static let named: [String: String] = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}",
