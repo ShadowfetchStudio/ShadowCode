@@ -337,8 +337,8 @@
     core dumps on to get the signal.
 64. Fixed (1b04f1f): ShadowCodeKitTests never removed the folders `temporaryDirectory()`
     made; every full run left about 300 `sc-tests-*` folders in the user's temporary
-    folder (15,439, 2.9 GB, on 2026-12-16; the old ones are still there and can be
-    deleted). They are removed at a normal exit now (SHADOWCODE_KEEP_TEST_FOLDERS keeps
+    folder (15,440, 2.8 GB, on 2026-12-16; with the owner's OK they were moved to the
+    Trash that day). They are removed at a normal exit now (SHADOWCODE_KEEP_TEST_FOLDERS keeps
     them). ShadowCodeAppTests still use `NSTemporaryDirectory()` directly with other names.
 65. Open, Low: gateway memory per request (probes in `scratch/crucible/work/shadowcode/probes/
     ZZProbeMemory*.swift`, logs `logs/probe-memory-*.log`; malloc in-use, not footprint).

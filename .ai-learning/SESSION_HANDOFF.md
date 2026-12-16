@@ -12,8 +12,8 @@ Report: `.ai-learning/CRUCIBLE_2026-12-16.md` (scores, readiness, defect table, 
   `EnduranceTests.swift` + `macos/scripts/endurance.sh MINUTES` (opt-in), live
   `LiveSchedulerTests.swift` (real llama-server + Qwen3 4B), and the offscreen render
   `ShadowCodeAppTests/SnapshotTests.swift` (`SHADOWCODE_SHOTS=<folder>`).
-- Tests now remove their `sc-tests-*` folders at exit (64; the 15,439 old ones in the
-  user's temporary folder are still there and can be deleted).
+- Tests now remove their `sc-tests-*` folders at exit (64; the 15,440 old ones in the
+  user's temporary folder were moved to the Trash on 2026-12-16 with the owner's OK).
 - Endurance: 30 min and 60 min passed (0 wrong replies, footprint levels off near 19 MB);
   4 h and 8 h not run.
 - Open from this cycle: KNOWN_ISSUES 58 (blocking writes to a stalled agent), 59 (hostile
