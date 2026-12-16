@@ -1,3 +1,30 @@
+# Crucible 2026-12-16 (branch crucible/2026-12-16, not merged)
+
+Report: `.ai-learning/CRUCIBLE_2026-12-16.md` (scores, readiness, defect table, evidence).
+- Fixed, each with a regression test: deep JSON crash (KNOWN_ISSUES 51), SIGPIPE on a write
+  to a helper that had gone (52), runaway line tail (53), quadratic HTML-to-text (54) and
+  Markdown heading (55), Stop during a model load (47), gateway connection cap and read
+  deadline (56), Deny on requests that offer no refusal (57).
+- New tests: `HardeningTests.swift` (deep JSON, broken pipe, agent dying with a card,
+  runaway lines, hostile HTML/Markdown, connection limits, hostile ACP turn, damaged
+  database, orphaned helpers), `ProtocolFuzzTests.swift` (seeded property/fuzz tests for
+  JSON, the gateway's JSON edit, the MCP tool server and the HTTP reader),
+  `EnduranceTests.swift` + `macos/scripts/endurance.sh MINUTES` (opt-in), live
+  `LiveSchedulerTests.swift` (real llama-server + Qwen3 4B), and the offscreen render
+  `ShadowCodeAppTests/SnapshotTests.swift` (`SHADOWCODE_SHOTS=<folder>`).
+- Tests now remove their `sc-tests-*` folders at exit (64; the 15,439 old ones in the
+  user's temporary folder are still there and can be deleted).
+- Endurance: 30 min and 60 min passed (0 wrong replies, footprint levels off near 19 MB);
+  4 h and 8 h not run.
+- Open from this cycle: KNOWN_ISSUES 58 (blocking writes to a stalled agent), 59 (hostile
+  ACP leftovers), 60 (no guided recovery for a damaged database), 61 (CI doesn't build or
+  test the Mac app), 62 (web_fetch intermediate hops), 63 (one unexplained endurance
+  test-process death), 65 (about 0.7 KB kept per gateway chat request).
+- Scores (scored categories): 45 of 80 before, 59 of 80 after; Workflow and Visual pending.
+  Readiness: conditional (notarization, human checks, CI decision).
+- Release candidate (Apple Development, not notarized) and the owner's notarization steps:
+  see the report.
+
 # M3 in progress (2026-12-15)
 
 - Done: Grok Build verified as "Grok" (809a3dc, D31).

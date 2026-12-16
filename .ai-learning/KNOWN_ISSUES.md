@@ -89,15 +89,20 @@
     measured with sorted schemas and may improve. Regression tests:
     `GatewayTests.forwardsTheAgentsBytesWithOnlyModelAndCapChanged` (fails on the old
     forwarding), `JSONObjectEditTests` (4).
-47. Open: Stop during a model load abandons the load. The load runs inside the request that
-    started it; `waitUntilHealthy` sleeps between health checks, the sleep throws when that
-    request is cancelled, and the provider stops the half-loaded runtime. An agent waiting in
-    line for the same model then starts it again (seconds with a real model). Found as a
-    flake: `SchedulerGatewayTests.overlappingAgentsAreQueuedOnOneLoadedModel` failed 3 of 8
-    runs at 731b9e7's gateway (two "started" in the fake server's marker, no client
-    disconnect), because its Stop sometimes landed before the fake model was healthy. The
-    test now waits for the model to be ready (10 of 10 passed); the product behaviour is
-    unchanged. Fix later: let a load finish when others wait for the same model.
+47. Fixed (Crucible 2026-12-16, ff7b562): Stop during a model load abandoned the load. The
+    load ran inside the request that started it; `waitUntilHealthy` slept between health
+    checks, the sleep threw when that request was cancelled, and the provider stopped the
+    half-loaded runtime and reported "didn't start: CancellationError" as a failure. An
+    agent waiting for the same model then loaded it again. Now `LlamaServerProvider` owns
+    the load (a task of its own); a cancelled requester only stops waiting, the next request
+    for the same model joins the load, and the gateway abandons the load (`cancelLoad`)
+    only when nobody in line needs that model, reported as stopped. Load waiters are tied
+    to their load, so a model switch during a load can't hand the old load's end to the new
+    request. Tests: `SchedulerGatewayTests.stopDuringALoadKeepsTheLoadForTheAgentWaitingFor
+    TheSameModel`, `stopDuringALoadNobodyElseNeedsAbandonsIt`, `switchingModelsDuringALoad
+    ServesTheNewModel` (each failed on the old code); live with Qwen3 4B
+    `LiveSchedulerTests.stoppingTheAgentThatStartedALoadKeepsItForTheNextAgent` (old code:
+    2 loads and a failure; new: 1 load, no failure).
 48. nanobot (D39): the gate depends on nanobot 0.5.1's internals (`_execute_tool_call_inner`,
     `NanobotAgent._turn`, `V1Agent.on_connect`, `MemoryStore`). It checks each one before
     nanobot starts and refuses to start if any changed, so a nanobot the person installed
@@ -264,3 +269,84 @@
     An Open Interpreter the person installed themselves is used whatever its version; a
     future release could change the app-server messages. The in-app download hasn't run
     live (as in 38).
+
+## Crucible 2026-12-16 (branch crucible/2026-12-16; report CRUCIBLE_2026-12-16.md)
+51. Fixed (cab4cf1): JSON nested a few hundred levels deep overflowed the 512 KB stack of the
+    thread decoding it and ended the app (SIGBUS; about 250 levels in a debug build, 350 in
+    release; JSONDecoder itself refuses only past ~512). Any agent line, MCP body or gateway
+    request could do it. `JSONValue.decode` now refuses more than 64 levels after a linear
+    pre-scan. Test: `DeepJSONTests` (the test process died with signal 10 before).
+52. Fixed (11115dc): ShadowCode didn't ignore SIGPIPE, so a write to a helper whose reader had
+    gone (between the helper's exit and ShadowCode noticing it) killed the app. ACP sessions
+    write on Stop, on Approve/Deny and when a turn ends with a card open. The helpers' input
+    pipe now has `F_SETNOSIGPIPE`; the write throws. Tests: `BrokenPipeTests` (signal 13
+    before; made load-independent in 68da693), `AgentCrashWithCardTests` (the user path; its
+    race is narrow, 0 crashes in 40 tries without the fix, kept as failure injection).
+53. Fixed (ea005cf): a line over the 8 MB limit was dropped only up to the point it went over;
+    its tail up to the newline then arrived as a message of its own. Now the whole line is
+    dropped. Test: `RunawayLineTests`.
+54. Fixed (8c08150): `HTMLText.extract` (web_fetch) used regexes that backtracked on
+    unclosed comments, tags and scripts: 32,000 "<" took 13.3 s, 8,000 "<!--" 8.8 s (debug),
+    growing with the square of the size; fetches allow 2 MB. Replaced by a linear scanner;
+    a 4,000-case differential test against the old regexes on well-formed pages agrees.
+    Tests: `HTMLTextHardeningTests`.
+55. Fixed (8c08150): the Markdown heading regex for create_document backtracked over runs of
+    spaces (16,000 spaces 4.3 s). Replaced by a linear reader; closing #s are stripped only
+    after a space ("# Learn C#" keeps its #). Tests: `MarkdownHardeningTests`.
+56. Fixed (f6bd923): the gateway held every connection until a whole request arrived, with no
+    limit: 300 connections that sent half a header were all open 11 s later. An app gets 256
+    open files by default (`launchctl limit maxfiles`), so a local program or broken agent
+    could stop ShadowCode opening its database or starting helpers. Now at most 64
+    connections (more are refused, counted in `Stats.refusedConnections`) and 30 s to send
+    the request. Tests: `GatewayConnectionLimitTests`.
+57. Fixed (5cfe13e): an ACP permission request that offered no refusal (only "Allow", or no
+    options that parse) left Deny doing nothing (`AppModel.decide` found no option) until
+    the card expired, and a read-only agent's such request was shown instead of refused.
+    ACPSession now adds a Deny answered with the "cancelled" outcome. Test:
+    `ProfileAndModelTests.aRequestWithoutARefusalCanStillBeRefused` (failed before).
+58. Open: `ManagedProcess.write` is a blocking write on the session's actor. An agent that
+    stops reading its input while more than the pipe holds (64 KB) is pending, for example
+    a long room history sent to a busy agent, holds that session's actor, so Stop for that
+    room waits until the agent reads. Not seen in a supported workflow; a fix needs
+    asynchronous writes (DispatchIO or a writer thread per helper).
+59. Open (seen with the fake agent's HOSTILE turn, `HostileAgentTests`): ACP updates that name
+    another session id are shown in the room (each agent process has one session, so only
+    the agent itself can send them); a request id used twice gets two cards and only the
+    first answer reaches the agent; a tool result for a call that never started is shown.
+    Nothing crashes and the next turn works.
+60. Open: a damaged database is refused at launch with "Database error: ..." and the app shows
+    its start-up failure; there is no guided recovery (move the file aside, start fresh or
+    restore) and no integrity check on open, so damage inside data pages can go unnoticed
+    until a query reads it. `StoreDamageTests` covers five kinds of damage (no crash).
+61. Open: GitHub Actions `Checks` doesn't build or test the Mac app (it runs the 2.x UI and
+    packaging scripts and the secret check). Every Swift result in TEST_HISTORY is local.
+    Adding a macOS job needs a runner with Xcode 16+ / Swift 6 (owner decision; not added
+    because it couldn't be verified from here).
+62. Open: web_fetch checks every redirect and the address the final connection used, but
+    not the addresses of earlier hops; with DNS rebinding (49a) an intermediate request can
+    still reach a private address before its answer (a redirect) is discarded. Only pinning
+    the resolved address for the connection would prevent the request itself.
+
+63. Open, not reproduced: the first 30-minute endurance attempt (9:32) ended after 8 clean
+    rounds (4.8 min): the test process was gone, swift test printed only "Some test targets
+    reported failures", no issue was recorded and there was no crash report. That is the
+    same output as a death by signal (the C1 and C2 proofs looked identical). No cause was
+    found: no unprotected pipe or socket write on the storm's path, and nothing this session
+    ran sent a signal (the machine was shared with other agents). The 30-minute rerun and a
+    60-minute run passed. If it happens again, run the endurance test under `lldb` or with
+    core dumps on to get the signal.
+64. Fixed (1b04f1f): ShadowCodeKitTests never removed the folders `temporaryDirectory()`
+    made; every full run left about 300 `sc-tests-*` folders in the user's temporary
+    folder (15,439, 2.9 GB, on 2026-12-16; the old ones are still there and can be
+    deleted). They are removed at a normal exit now (SHADOWCODE_KEEP_TEST_FOLDERS keeps
+    them). ShadowCodeAppTests still use `NSTemporaryDirectory()` directly with other names.
+65. Open, Low: gateway memory per request (probes in `scratch/crucible/work/shadowcode/probes/
+    ZZProbeMemory*.swift`, logs `logs/probe-memory-*.log`; malloc in-use, not footprint).
+    Every connection holds about 7-8 KB inside Network.framework for 40-60 s after it closes
+    (a bare `NWListener` does the same), so a burst of requests raises the process's memory
+    high-water mark, which macOS returns only slowly: that is the endurance run's footprint
+    rise that levels off. What stays after 60 s idle: about 190 bytes per connection with
+    `HTTPConnection` on a bare listener (6,000 connections: +1.1 MB) and about 0.7 KB per
+    chat request through the gateway (6,000: +4.3 MB; GET /v1/models 0.19 KB, a refused
+    request 0.02 KB). Store queries, URLSession.shared to the model server and task churn
+    keep nothing. Not attributed further; at 10,000 requests a day that is about 7 MB.

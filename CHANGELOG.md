@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### ShadowCode for Mac: Crucible hardening (2026-12-16)
+- **An agent can't crash ShadowCode with what it sends.** Messages nested more than 64
+  levels deep are refused instead of overflowing the stack (a few hundred levels ended the
+  app), and writing to an agent that has just exited no longer kills ShadowCode with
+  SIGPIPE (an agent that crashed with an approval card on screen could take the app down
+  when you answered or pressed Stop).
+- **Stop during a model load.** Stopping the agent whose request was loading the local
+  model no longer throws the load away when another agent waits for the same model: that
+  agent gets the model as soon as it is ready, instead of a second load. A load nobody
+  needs any more is stopped and shown as not loaded, not as failed.
+- **Deny always works.** A tool request from an agent that offers no "Deny" choice can now
+  be denied from its card (before, Deny did nothing and the card waited until it expired),
+  and a read-only agent's such requests are refused automatically.
+- **Faster, bounded reading of pages and documents.** Turning a fetched web page into text
+  and reading Markdown headings for PDFs now take time in proportion to their size; a
+  hostile 32 KB page took 13 seconds before, and the time grew with the square of the size
+  (fetches allow 2 MB). Headings such as "# Learn C#" keep their last character.
+- **The local gateway protects itself.** It accepts at most 64 connections at a time and
+  closes a connection that hasn't sent its request within 30 seconds, so a program that
+  opens connections and never uses them can't exhaust ShadowCode's open files.
+- **Agent output.** A line longer than the 8 MB limit is now dropped whole; its tail no
+  longer arrives as if it were the next message.
+
 ### ShadowCode for Mac: milestone 3 (in progress)
 - **Simple first launch.** A short setup: choose agents, get a local model if one is
   needed, connect (each agent is Connected only after it really answers), then open a

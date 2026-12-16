@@ -167,3 +167,36 @@
 - A lost wakeup shows as 0 % CPU with no frames of ours: look at the helper processes too
   (`pgrep -fl watchdog`), not only at the hung test's threads.
 
+- An app doesn't ignore SIGPIPE. A `FileHandle.write` to a pipe whose reader has gone (a
+  helper that just exited) ends the whole process with signal 13, between the exit and the
+  moment ShadowCode notices it. Set `F_SETNOSIGPIPE` on every pipe's write end (sockets:
+  `SO_NOSIGPIPE`; Network.framework already does) so the write throws EPIPE instead.
+- Decoding untrusted JSON with a recursive `Decodable` on a cooperative thread (512 KB stack)
+  overflows at a few hundred levels of nesting, which ends the app. Check the depth with a
+  linear byte scan before decoding (`JSONValue.maxDepth`).
+- Regexes with lazy `.*?` spans or optional groups over input that may never close (an
+  unclosed comment, tag or script; a heading of spaces) backtrack quadratically. For
+  anything an agent or a web page supplies, use a linear scanner, and keep the old regex as
+  a differential oracle on well-formed input to show the behaviour didn't change.
+- Shared work (a model load) must not live inside the request that started it: give it its
+  own task, let each waiter cancel only its own wait, tie waiters to that piece of work (an
+  id), and decide explicitly when nobody needs it any more.
+- Every listener needs a read deadline and a connection cap. An app's open-file limit is 256
+  by default; 300 half-sent requests to the gateway were all still held after 11 s.
+- Offscreen rendering with `NSHostingView.cacheDisplay` on macOS 27 needs the window ordered
+  in (a borderless one placed outside every display) for lists to draw; even then the
+  toolbar is missing, a selected sidebar row is a solid bar and dark appearance leaves the
+  detail background light. Light shots are usable evidence; dark needs a person or another
+  capture path.
+- `swift test` output redirected to a file can stay empty until the run ends; watch an
+  endurance run through its sampler, not its log.
+- Memory growth in a long test: read `malloc_zone_statistics` (size and blocks in use) as
+  well as the footprint, and wait at least 60 s idle before reading it. Each closed
+  `NWConnection` keeps 7-8 KB for 40-60 s, and the footprint keeps the high-water mark,
+  so a burst looks like a leak until the in-use figure comes back down (KNOWN_ISSUES 65).
+- `swift test` reports a test process that died by a signal only as "Some test targets
+  reported failures", with no issue and often no crash report (SIGPIPE, SIGKILL): keep the
+  exit status and the last lines, and suspect a signal when the summary line is missing.
+- Test folders from `FileManager.default.temporaryDirectory` landed in the user's
+  temporary folder even with `TMPDIR` set for `swift test`; remove what tests make
+  (KNOWN_ISSUES 64).

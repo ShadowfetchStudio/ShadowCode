@@ -125,6 +125,7 @@ swift test                      # unit and integration tests
 scripts/build-app.sh            # Release build, signed, in $SHADOWCODE_BUILD_ROOT/dist
 scripts/install.sh              # build, verify, install into /Applications (keeps .previous)
 INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
+scripts/endurance.sh 30         # 30-minute endurance run of the shared-gateway stress test
 ```
 
 `install.sh` refuses while ShadowCode is running (`--force` overrides) and swaps the new

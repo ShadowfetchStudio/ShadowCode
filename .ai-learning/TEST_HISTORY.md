@@ -576,3 +576,46 @@ Live (isolated data; models named per run):
   the zip. Not launched (real bundle id).
 - Measurements in PERFORMANCE_BASELINE ("Milestone 3 close-out").
 
+
+### Crucible 2026-12-16 (branch crucible/2026-12-16 from 0f44e20; report CRUCIBLE_2026-12-16.md)
+Work folder `scratch/crucible/work/shadowcode/` (logs in `logs/`). Shared machine: `uptime`
+beside each timing.
+- Baseline at 0f44e20 (9:04, load 7.7-9.9): build 18.95 s; full suite twice 265 + 38 passed
+  (15.2 s, 15.3 s); TSan 265 + 38 passed, 0 warnings (48.7 s); ASan passed (46.4 s).
+- Proofs before each fix: 300-deep JSON decoded off the main thread ended the test process
+  (signal 10); `BrokenPipeTests` on the old code ended it with signal 13; `RunawayLineTests`
+  got the line's tail as a message; HTML "<" x 32,000 13.3 s, "<!--" x 8,000 8.8 s,
+  "<script>" x 4,000 2.45 s; Markdown heading of 16,000 spaces 4.3 s; 300 half-sent
+  gateway connections all open after 11 s (`probes/d6-before.txt`); the three
+  stop-during-load tests failed (two loads, status failed); `aRequestWithoutARefusal…`
+  failed (4 issues).
+- Live (model.lock, Qwen3 4B, 9:42-9:44): `LiveSchedulerTests` 2 passed; the
+  stop-during-load test on the pre-fix provider and gateway: 2 loads and "didn't start:
+  CancellationError", after: 1 load, no failure (three runs). `LiveOpenCodeTests` (21.6 s),
+  `LivePiTests` (15.4 s), `LiveGooseTests` (17.3 s), `LiveOpenInterpreterTests` (18.0 s),
+  `LiveNanobotTests` (21.2 s; install test skipped) passed.
+- Stress: `SHADOWCODE_STRESS=1 --filter StressGatewayTests` 4 passed (storm 51.0 s, 142
+  served, 0 wrong, 0 left open; crash recovery first success 0.46 s), 9:35, load 5.6.
+- Fuzz/property (`ProtocolFuzzTests`, 6 tests): see the report for counts.
+- Release candidate at ea1b323: `build-app.sh` and `--test` built and verified; zip
+  `artifacts/shadowcode/ShadowCode-3.0.0-870-crucible-arm64.zip`, SHA-256 aba22b5e…ab95;
+  installed into `work/shadowcode/install`, launched with `env -i` and a fresh home: window
+  0.78 s first, 0.33/0.40/0.38 s warm, idle 0.0 % and 44-45 MB, SIGKILL then relaunch ok,
+  `PRAGMA integrity_check` ok, no helpers left (10:03, load 9.6-14.2; `logs/launch-check-final.log`).
+- Final at ea1b323 (10:04-10:06, load ~8): full suite twice 299 tests in 72 suites + 39 in
+  14 passed (15.6 s, 16.0 s; 22 opt-in tests skipped, 18 at baseline); Thread Sanitizer
+  299 + 39 passed, 0 reports (39.8 s wall); Address Sanitizer 299 + 39 passed, 0 reports
+  (26.3 s wall), both under `heavy.lock`. After 1b04f1f (test folders removed at exit):
+  full suite 299 + 39 passed (10:15), 0 `sc-tests-*` folders left behind.
+- Fuzz/property counts (`ProtocolFuzzTests`, seeded): 3,000 JSON round trips; 6,000
+  random or mutated inputs to the decoder (357 accepted, all re-encode equal); 3,000 random
+  objects through `JSONObjectEdit` equal to decode-and-set; 6,000 mangled objects (605
+  edited, 518 checked); 2,000 MCP bodies (200: 524, 202: 1,001, 400: 435, 401: 40); 300
+  mangled HTTP requests to the gateway, all answered.
+- Endurance (`scripts/endurance.sh`, nice 10, no lock): 30 min (9:40-10:11) passed, 47
+  rounds, 4,523 replies, 0 wrong, none left open; 60 min (10:12-11:11) passed, 89 rounds,
+  8,487 replies, 0 wrong, none left open, footprint 15.0 to 18.7 MB (0.76 MB/h after the
+  first quarter). A first 30-min attempt (9:32) died after 8 clean rounds with no issue
+  and no crash report (KNOWN_ISSUES 63). 4 h and 8 h not run.
+- Memory probes (temporary tests, kept in `work/shadowcode/probes/`): see KNOWN_ISSUES 65.
+- `node scripts/check-secrets.mjs`: no secrets in 1,551 tracked files.

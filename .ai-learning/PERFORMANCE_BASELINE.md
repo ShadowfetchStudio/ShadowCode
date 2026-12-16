@@ -208,3 +208,25 @@ build, `rendersAReadablePDFWithPagesAndATitle`).
 | Crash recovery, fake server | first success 0.42 s after the crash (0.49-0.51 s after the fix, with every request in the window answered 200 instead of 502) |
 | Idle test app footprint | 112 MB, flat for 8 minutes, 0 leaks |
 | Test process during the storm | 18.9 to 19.0 MB |
+
+## Crucible 2026-12-16 (branch `crucible/2026-12-16`; same Mac, shared with other agents)
+Every timing has its `uptime` beside it; load was high for most of the day, so compare with
+care. Report: `.ai-learning/CRUCIBLE_2026-12-16.md`; logs in `scratch/crucible/work/shadowcode/logs/`.
+
+| Measure | Before | After | How |
+|---|---|---|---|
+| `swift build --build-tests` (debug, clean scratch) | 18.95 s (9:04, load 7.7-9.9) | — | `logs/build-plain-baseline.log` |
+| Full suite (test time) | 265 + 38 tests: 15.2, 15.3 s (9:04) | 299 + 39 tests: 15.6, 16.0 s (10:04, load ~8) | `swift test`, twice each |
+| Thread Sanitizer, full suite | 48.7 s, 0 warnings | 39.8 s wall, 0 warnings | `heavy.lock` |
+| Address Sanitizer, full suite | 46.4 s, passed | 26.3 s wall, 0 errors | `heavy.lock` |
+| HTML to text, hostile input (debug) | 32 KB of "<": 13.3 s; 8,000 "<!--": 8.8 s; 4,000 "<script>": 2.45 s | seven hostile 2 MB pages: 3.8 s in all | `HTMLTextHardeningTests` |
+| Markdown heading line of 16,000 spaces (debug) | 4.3 s | under 0.1 s | `MarkdownHardeningTests` |
+| Half-sent gateway connections | 300 of 300 held after 11 s | at most 64 at once; each closed after 30 s | `probes/d6-before.txt`, `GatewayConnectionLimitTests` |
+| Stop during a real Qwen3 4B load, second agent waiting | 2 loads, "didn't start: CancellationError" | 1 load, waiting agent served | `LiveSchedulerTests`, `model.lock` 9:42 |
+| Launch to first window, installed `.test` Release build, fresh home | — | 0.78 s first launch of the new signature; 0.33, 0.40 s warm; 0.38 s after SIGKILL | `launch-check.sh` (CGWindowList), `perf.lock`, 10:03, load 9.6-14.2 |
+| Idle (onboarding), fresh home | — | 0.0-0.1 % CPU, 44-45 MB footprint | `top`, `footprint -p` |
+| Gateway storm (fake server), 8 agents x 30 | 46-57 s (2026-12-15) | 51.0 s; 142 served, 45 cancelled, 0 wrong (9:35, load 5.6) | `SHADOWCODE_STRESS=1` |
+| Crash recovery, fake server | 0.49-0.51 s | 0.46 s | same |
+| Endurance 30 min, fake model, nice 10 (`scripts/endurance.sh 30`) | — | 4,523 replies, 0 wrong; footprint 14.4 to 18.7 MB, slowing; CPU 1.4-5.7 % | 9:40 load 9.8 to 10:11 load 3.7 |
+| Endurance 60 min | — | 8,487 replies, 0 wrong; footprint 15.0 to 18.7 MB, 0.76 MB/h after the first quarter; RSS from outside 53 to 29 MB; CPU 1.2-3.7 %; open files flat | 10:11 load 3.6 to 11:11 load 17.8 |
+| Gateway memory kept after 60 s idle (malloc in use) | — | chat request 0.7 KB, GET /v1/models 0.19 KB, refused 0.02 KB; 7-8 KB per closed connection for 40-60 s (Network.framework) | probes, KNOWN_ISSUES 65 |
