@@ -53,11 +53,49 @@ public enum JSONValue: Sendable, Equatable, Codable {
     public var object: [String: JSONValue]? { if case .object(let value) = self { return value }; return nil }
     public var isNull: Bool { self == .null }
 
-    /// Decodes at most `limit` bytes of JSON. Larger input is refused before parsing.
+    /// Nesting deeper than this is refused before parsing. Decoding recurses once per level, and
+    /// a few hundred levels overflowed the stack of the thread doing it, which ends the app
+    /// (measured on a 512 KB cooperative thread: about 250 levels in a debug build, 350 in
+    /// release). Real protocol messages and tool schemas stay far below 64.
+    public static let maxDepth = 64
+
+    /// Decodes at most `limit` bytes of JSON. Larger or deeper input is refused before parsing.
     public static func decode(_ data: Data, limit: Int = 8 << 20) throws -> JSONValue {
         guard data.count <= limit else { throw ShadowError.invalidInput("Message is larger than \(limit / 1024) KB") }
+        guard nestingDepth(data, stopAfter: maxDepth) <= maxDepth else {
+            throw ShadowError.invalidInput("Message is nested more than \(maxDepth) levels deep")
+        }
         do { return try JSONDecoder().decode(JSONValue.self, from: data) }
         catch { throw ShadowError.invalidInput("Message is not valid JSON") }
+    }
+
+    /// The deepest nesting of arrays and objects in `data`, counting brackets outside strings
+    /// (one pass, no allocation). Stops counting once it is past `stopAfter`.
+    static func nestingDepth(_ data: Data, stopAfter: Int = .max) -> Int {
+        data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int in
+            var depth = 0, deepest = 0
+            var inString = false, escaped = false
+            for byte in bytes {
+                if inString {
+                    if escaped { escaped = false }
+                    else if byte == UInt8(ascii: "\\") { escaped = true }
+                    else if byte == UInt8(ascii: "\"") { inString = false }
+                    continue
+                }
+                switch byte {
+                case UInt8(ascii: "\""): inString = true
+                case UInt8(ascii: "["), UInt8(ascii: "{"):
+                    depth += 1
+                    if depth > deepest {
+                        deepest = depth
+                        if deepest > stopAfter { return deepest }
+                    }
+                case UInt8(ascii: "]"), UInt8(ascii: "}"): depth = max(0, depth - 1)
+                default: break
+                }
+            }
+            return deepest
+        }
     }
 
     public func encoded() throws -> Data {
