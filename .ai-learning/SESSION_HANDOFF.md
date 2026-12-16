@@ -9,8 +9,11 @@
 - README leads with the Mac app (requirements, install with checksum and Open Anyway, first
   run, agents with the versions verified live, limitations); 2.x follows under its own
   heading. Help.html's setup steps and shortcuts now match the menus.
-- Open for the owner: KNOWN_ISSUES 66 (Grok Bot labelled Supported without a live round
-  trip), 67 (2.x update checks will offer the Mac release), 68 (no 2.x packages published).
+- Grok Bot now shows **Preview**, not Supported (KNOWN_ISSUES 66 resolved, D41): a new
+  directory status for an adapter tested only against a stand-in. It becomes Supported after
+  the owner's live round trip (36).
+- Open for the owner: KNOWN_ISSUES 67 (2.x update checks may offer the Mac release if it is
+  marked Latest), 68 (no 2.x packages published).
 - Tests: TEST_HISTORY "Release 3.0.0 prep".
 
 # Crucible 2026-12-16 (branch crucible/2026-12-16, on main since d0100f1)

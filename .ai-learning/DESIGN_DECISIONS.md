@@ -757,3 +757,17 @@ that all open source options use their own logo and icons in the app." Spec:
   made, page title read back). Grok is wired the same way but off (no `.actionTools`)
   until a live run with the tools after the owner's sign-in (coordinator, after b7029c2).
 
+## D41. "Preview" for an adapter tested only against a stand-in (release 3.0.0)
+- **Rule.** An agent directory entry says **Supported** only when its adapter passed a live
+  test with the real agent (reply, approved edit, denied edit, cancel). **Preview**
+  (`DirectoryEntry.Support.preview(kind)`) means the adapter exists and passed its tests
+  against a stand-in, but its live round trip hasn't run. Otherwise Coming soon or Not
+  supported, with the reason.
+- **Behaviour.** A Preview is selectable and set up like a Supported entry (`kind` returns it),
+  and it still shows Connected only after a real answer. Its onboarding badge reads Preview
+  (orange); the description adds "Preview: tested only against a stand-in so far; the first
+  real run is yours."; the Agents card reads "Preview · not yet verified end to end"; both
+  add "preview, not yet verified end to end" for VoiceOver.
+- **Guard.** AgentDirectoryTests keeps a map from each Supported id to its Live*Tests suite
+  and checks that the file exists in the target, so a new Supported entry needs a live test
+  next to it. Grok Bot is the only Preview (KNOWN_ISSUES 36, 66).

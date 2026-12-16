@@ -635,5 +635,15 @@ Work folder `scratch/release/work/shadowcode/` (logs in `logs/`). Only docs chan
   failed for Linux-only reasons (macOS bash 3.2 has no `declare -A`, no dpkg). They target
   ubuntu-24.04, read none of the changed files, and `Checks` passed on main at f971aac.
   The `ui` job needs `npm ci` (a download) and wasn't run; `ui/` is unchanged.
+- Build 877 (06212e9) was packaged and checked, then superseded by the Grok Bot Preview
+  change below; it is not the release build.
+- Grok Bot Preview (KNOWN_ISSUES 66, D41; Swift source changed): `swift test` at f92cdbb
+  under `heavy.lock` (lock 16:34, load 5-7, same `TMPDIR` and `--scratch-path`): 300 tests
+  in 72 suites + 40 in 14 passed (16.1 s and 1.2 s), 0 failures, no warnings; the same 22
+  opt-in tests skipped. New: `previewEntriesAreConnectableAndSayPreview`, and
+  `onlyAgentsWithAVerifiedRouteAreSupported` now ties each Supported entry to its Live*Tests
+  file; `aPreviewAgentCanBeChosenAndSaysPreview` (onboarding tile badge, help, VoiceOver
+  label, selection). Log `swift-test-2.log`. Not looked at on screen (no window launched for
+  it; the tile and card text is checked by the tests).
 - The release ZIP is built from the tip of release/3.0.0 after this entry; its checks and
   SHA-256 are in the release notes.

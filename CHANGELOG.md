@@ -24,7 +24,8 @@ notarized.
   reopens it.
 - **Agent directory.** Your subscriptions first, then open-source agents ranked by GitHub
   stars (a snapshot from 2026-12-15), each with its official logo and licence and a plain
-  status: Supported, Coming soon or Not supported (with the reason). Installed agents are
+  status: Supported (passed a live test with the real agent), Preview (tested only against a
+  stand-in so far), Coming soon or Not supported (with the reason). Installed agents are
   found without running them.
 - **Open-source agents.** OpenClaw, Hermes Agent, OpenCode, Pi, Open Interpreter, goose and
   nanobot connect. Each runs in a private profile that never reads your own settings for
@@ -36,9 +37,9 @@ notarized.
   web platform, not an agent that runs on your Mac).
 - **Grok** (Grok Build, with your own Grok sign-in) was verified live for web research,
   approved and denied edits and Stop. **Grok Bot** (your Grok app, through a routine
-  webhook and a watched drop folder) is built and tested against a stand-in only; its live
-  round trip with Grok Bot hasn't been run, and it shows Connected only after a real round
-  trip.
+  webhook and a watched drop folder) is a **Preview**: built and tested against a stand-in
+  only. Its live round trip with Grok Bot hasn't been run, and it shows Connected only after
+  a real round trip.
 - **Install agents.** For OpenCode, Pi, Open Interpreter, goose and nanobot, Install
   downloads the pinned official release only when you click (version, size and source
   shown first), checks its size and SHA-256 and keeps it in ShadowCode's own folder; Use My

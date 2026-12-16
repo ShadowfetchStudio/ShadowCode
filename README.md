@@ -106,8 +106,8 @@ Agents…** (or **Set Up Agents** in Agents) brings it back.
 
 1. **Choose agents.** Your subscriptions come first (Grok, Grok Bot), then open-source
    agents ranked by GitHub stars (a snapshot from 2026-12-15 that ships with the app), each
-   with its own logo, licence and status: Supported, Coming soon, or Not supported with the
-   reason. ShadowCode finds agents already on your Mac by looking for their programs; it
+   with its own logo, licence and status: Supported, Preview, Coming soon, or Not supported
+   with the reason. ShadowCode finds agents already on your Mac by looking for their programs; it
    doesn't run anything to find them.
 2. **Local model**, only if an agent you chose needs one and none is installed. ShadowCode
    recommends one for your Mac's memory and shows its size, licence and source before
@@ -133,6 +133,10 @@ ShadowCode's gateway with Qwen3 4B Instruct (Grok: on xAI's service with a real 
 replied, made an approved edit, and left the file unchanged after a denied edit. A copy you
 installed yourself in another version is used as found and may behave differently.
 
+**Preview** means the adapter exists and passed its tests against a stand-in, but its live
+round trip with the real agent hasn't run. You can choose it and set it up; the first real
+run is yours. Grok Bot is the only Preview in 3.0.0.
+
 | Agent | Status | How ShadowCode runs it | How you get it | Verified live |
 | --- | --- | --- | --- | --- |
 | [OpenClaw](https://github.com/openclaw/openclaw) | Supported | Its ACP bridge and a private Gateway on loopback; file changes go through ShadowCode's guard plugin | An OpenClaw you installed (with Node.js 24.16 or later in the 24 series, or 26.1 or later), or **Set Up from Archive…** with the OpenClaw 2026.12.8 offline archive (each file checked; nothing downloaded) | 2026.12.8 |
@@ -145,7 +149,7 @@ installed yourself in another version is used as found and may behave differentl
 | [OpenHands](https://github.com/OpenHands/OpenHands) | Coming soon | Not connectable in 3.0.0 | | |
 | [AutoGPT](https://github.com/Significant-Gravitas/AutoGPT) | Not supported | A Docker-hosted web platform, not an agent ShadowCode can start on your Mac | | |
 | Grok (Grok Build, xAI) | Supported | `grok agent stdio` (Agent Client Protocol), on xAI's service with your Grok sign-in | Install Grok Build, then sign in (`grok login`; the setup's **Sign in to Grok** runs it) | 1.0.112 |
-| Grok Bot | Listed as Supported in the app, **not verified end to end** | A routine webhook out, a watched drop folder back | Create a routine in Grok Bot and paste its webhook address and key | Against a stand-in only |
+| Grok Bot | Preview, **not verified end to end** | A routine webhook out, a watched drop folder back | Create a routine in Grok Bot and paste its webhook address and key | Against a stand-in only |
 
 - **Install** downloads the agent's pinned official release from its GitHub releases only
   when you click. The panel shows the version, size and source first; the archive must
@@ -158,9 +162,9 @@ installed yourself in another version is used as found and may behave differentl
 - **Grok** was verified live with a real Grok sign-in: web research, an approved edit, a
   denied edit and Stop. The setup's **Sign in to Grok** button itself was not run live.
 - **Grok Bot** sends only your message to the routine's webhook (the key is kept in your
-  Keychain); results come back to `~/ShadowCode Drop/Grok Bot/`. It has been tested only
-  against a stand-in, not with Grok Bot itself, and it shows Connected only after its own
-  check task comes back.
+  Keychain); results come back to `~/ShadowCode Drop/Grok Bot/`. It is marked **Preview**:
+  it has been tested only against a stand-in, not with Grok Bot itself, and it shows
+  Connected only after its own check task comes back.
 - **Last live runs.** OpenCode, Pi, goose, Open Interpreter and nanobot were run live again
   on 2026-12-16 for this release. Hermes, OpenClaw and Grok were last run live on
   2026-12-15 and not after the final hardening pass.
@@ -214,7 +218,7 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 ### Known limitations
 
 - Not notarized (see [Install on a Mac](#install-on-a-mac)).
-- Grok Bot hasn't completed a live round trip with Grok Bot itself.
+- Grok Bot is a Preview: it hasn't completed a live round trip with Grok Bot itself.
 - An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
   [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
 - A damaged database stops the app at launch with an error; there is no guided recovery yet.
@@ -529,11 +533,12 @@ ShadowCode APT repository or your package manager for the deb, the macOS
 installer command for the Mac app). Turn it off there with **Check for updates once a
 day**; Offline mode pauses it. Distributions can turn it off for everyone.
 
-The latest release on this repository is now ShadowCode 3.0.0 for Mac, so a 2.x
-installation may report **Update available: 3.0.0**. That release is the new Mac app for
+If GitHub reports ShadowCode 3.0.0 for Mac as this repository's latest release, a 2.x
+installation may show **Update available: 3.0.0**. That release is the new Mac app for
 Apple silicon, not a 2.x update: keep 2.x on Linux and Windows, and on an Apple silicon Mac
-install 3.0 by hand ([Install on a Mac](#install-on-a-mac)). The one-line macOS and Windows
-installers stop without installing anything, because that release has no 2.x packages.
+install 3.0 by hand ([Install on a Mac](#install-on-a-mac)). In that case the one-line macOS
+and Windows installers stop without installing anything, because that release has no 2.x
+packages.
 
 ## First run
 

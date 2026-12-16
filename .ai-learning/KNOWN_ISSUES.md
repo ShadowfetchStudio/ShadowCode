@@ -352,11 +352,14 @@
     keep nothing. Not attributed further; at 10,000 requests a day that is about 7 MB.
 
 ## Release 3.0.0 prep (2026-12-16, branch release/3.0.0)
-66. Open: the agent directory labels Grok Bot "Supported" (`AgentDirectory`,
-    `.supported(.grokBot)`), but its live round trip has never run (36); the directory's own
-    rule is that Supported needs a passed live test. It still can't show Connected without a
-    real round trip (D33). README, CHANGELOG and MAC_PARITY say it is tested against a
-    stand-in only; the label itself is unchanged in 3.0.0 (a code change for the owner).
+66. Resolved in 3.0.0: the agent directory labelled Grok Bot "Supported"
+    (`.supported(.grokBot)`) although its live round trip has never run (36). A new status,
+    `DirectoryEntry.Support.preview(kind)` ("Preview"), covers an adapter tested only against
+    a stand-in; Grok Bot is `.preview(.grokBot)`, still selectable, with the same setup
+    button, and still Connected only after a real round trip (D33). The onboarding tile and
+    Agents card say Preview and "not yet verified end to end" (VoiceOver too).
+    AgentDirectoryTests ties every Supported entry to a Live*Tests suite in the target
+    (D41). Grok Bot becomes Supported only after the owner's live round trip passes (36).
 67. Open: 2.x installs check `api.github.com/repos/ShadowfetchStudio/ShadowCode/releases/latest`
     once a day (`native/core/src/updates.rs`). With 3.0.0 for Mac as this repository's
     latest release they report "Update available: 3.0.0" with 2.x update steps: AppImage

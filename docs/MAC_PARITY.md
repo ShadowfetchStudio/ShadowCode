@@ -151,7 +151,8 @@ Rows 77-83: new 6, improve 1.
 ## Release 3.0.0 (2026-12-16)
 - The Crucible hardening pass (`.ai-learning/CRUCIBLE_2026-12-16.md`) fixed defects inside
   existing rows and added no row; the counts above are unchanged. Row 82 (Grok Bot) is still
-  verified only against a fake, although the app's directory lists Grok Bot as Supported.
+  verified only against a fake, so the app's directory shows Grok Bot as **Preview** (a status
+  added in 3.0.0 for an adapter tested only against a stand-in), never Supported.
 
 ## Earlier count (42 rows, after 1.6)
 - Decisions: keep 11, improve 17, new 7, drop 7. "keep (planned)" and "improve (planned)"
