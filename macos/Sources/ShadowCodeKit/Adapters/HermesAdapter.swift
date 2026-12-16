@@ -38,13 +38,16 @@ public struct HermesAdapter: AgentAdapter {
               URL(fileURLWithPath: home).standardizedFileURL.path == profileDirectory.standardizedFileURL.path
         else { return }
         let pid = pid_t(pidNumber)
-        guard ProcessArguments.of(pid).contains(where: { $0.hasSuffix("hermes_cli/main.py") || $0 == "hermes_cli.main" }),
-              ProcessArguments.of(pid).contains("gateway") else { return }
+        let arguments = ProcessArguments.of(pid)
+        guard arguments.contains(where: { $0.hasSuffix("hermes_cli/main.py") || $0 == "hermes_cli.main" }),
+              arguments.contains("gateway") else { return }
         kill(pid, SIGTERM)
         for _ in 0..<50 {
             if kill(pid, 0) != 0 { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
+        // A new process may have reused this PID during the grace period.
+        guard ProcessArguments.of(pid) == arguments else { return }
         kill(pid, SIGKILL)
     }
 

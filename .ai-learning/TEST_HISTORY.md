@@ -1,5 +1,9 @@
 # Test history
 
+**ShadowCode 3.0.1 build 886 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Run `swift macos/scripts/promote.swift --test` to repeat publication checks. The 1,000-swap trial and rejection cases passed.
+
 ## Rust engine (`cargo test -p shadowcode-core`, macOS arm64, Rust 1.100.1)
 - Baseline 2026-12-15 (recovered 2.3.1, before any change): **1,472 passed, 6 failed,
   20 ignored**. Log: `scratch/shadowcode-build/logs/rust-baseline-test.log`.

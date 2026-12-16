@@ -16,6 +16,10 @@ DIST="$BUILD_ROOT/dist"
 APP="$DIST/$NAME.app"
 SCRATCH="$BUILD_ROOT/swift-release"
 
+if [[ "$(git -C "$PACKAGE" rev-parse --is-shallow-repository)" == true ]]; then
+    echo "Build numbers require full history. Run git fetch --unshallow first." >&2
+    exit 1
+fi
 echo "==> Swift build (release, arm64)"
 swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
     --product ShadowCode >&2
@@ -35,7 +39,11 @@ rm -rf "$ART"
 iconutil -c icns "$ART/AppIcon.iconset" -o "$ART/AppIcon.icns"
 
 echo "==> Assemble $APP"
-rm -rf "$APP"
+destination="$APP"
+mkdir -p "$DIST"
+stage="$(mktemp -d "$DIST/.build-app.XXXXXXXX")"
+trap 'rm -rf "$stage"' EXIT
+APP="$stage/$NAME.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/Licenses"
 cp "$BIN/ShadowCode" "$APP/Contents/MacOS/ShadowCode"
 cp "$BIN/shadowcode-watchdog" "$APP/Contents/Helpers/shadowcode-watchdog"
@@ -69,4 +77,5 @@ codesign --force --options runtime --timestamp=none --sign "$IDENTITY" \
 
 echo "==> Verify"
 codesign --verify --deep --strict --verbose=2 "$APP"
-echo "$APP"
+swift "$HERE/promote.swift" "$APP" "$destination"
+echo "$destination"

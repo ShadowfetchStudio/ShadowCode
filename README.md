@@ -1,5 +1,7 @@
 # ShadowCode
 
+**Source candidate · 3.0.1 build 886** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md). Existing downloads are unchanged.
+
 **One harness. All models.**
 
 **Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)

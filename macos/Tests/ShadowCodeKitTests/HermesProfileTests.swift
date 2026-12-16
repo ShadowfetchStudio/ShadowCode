@@ -49,7 +49,10 @@ import Testing
     func fakeGateway() throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "sleep 60", "/x/hermes_cli/main.py", "gateway", "run", "--idle-exit"]
+        // Block in a shell builtin. A final external sleep can replace the shell
+        // and discard the gateway arguments before cleanup checks them.
+        process.standardInput = Pipe()
+        process.arguments = ["-c", "read -r line", "/x/hermes_cli/main.py", "gateway", "run", "--idle-exit"]
         try process.run()
         return process
     }
@@ -63,10 +66,15 @@ import Testing
     @Test func cleanUpStopsThisProfilesGateway() async throws {
         let profile = temporaryDirectory().appendingPathComponent("profile")
         let gateway = try fakeGateway()
+        defer { if gateway.isRunning { gateway.terminate() } }
         try writePidFile(profile, pid: gateway.processIdentifier, home: profile.path)
         await HermesAdapter().cleanUp(profileDirectory: profile)
-        gateway.waitUntilExit()
-        #expect(!gateway.isRunning)
+        for _ in 0..<50 where gateway.isRunning {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(!gateway.isRunning)
+        #expect(gateway.terminationReason == .uncaughtSignal)
+        #expect(gateway.terminationStatus == SIGTERM)
     }
 
     @Test func cleanUpLeavesOtherProcessesAlone() async throws {

@@ -1,5 +1,9 @@
 # Crucible Round 2 (2026-12-16, branch crucible/2026-12-16-r2)
 
+**ShadowCode 3.0.1 build 886 · source candidate · December 16, 2026.** [Round 3 evidence](CRUCIBLE_2026-12-16_R3.md). Public distribution remains blocked. No change to existing release downloads.
+
+Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. Use a full Git clone for commit-count builds. Shallow checkouts now fail early. Hermes cleanup rechecks process arguments before escalating. Its test now verifies termination by signal. The login Keychain test remains blocked.
+
 Report: `.ai-learning/CRUCIBLE_2026-12-16_R2.md` (R1 report `.ai-learning/CRUCIBLE_2026-12-16.md` preserved untouched).
 - Resolved R1 open items O1–O5 (`KNOWN_ISSUES 58–62`), mitigated O7 (`65`), and fixed new R2 defects: High `ManagedProcess` stderrLog close/write ObjC exception race, `InferenceGateway` MCP Origin prefix-bypass, `AppServerSession` early-cancel race, `Coordinator` approval-stop & key-collision races, `ModelDownloader` task cancellation, `SyntaxHighlighter` escaped quotes & 2.30× speedup, ~30 Hz streaming throttle + O(1) scroll observation, menu-bar sheet-safe quit, dark-mode offscreen snapshots, and `macos-swift` CI job.
 - Verification: 308 + 43 = 351 tests passing; TSan and ASan clean (0 warnings); 2-min endurance clean (364 served, 0 wrong, 0 open, flat 32 FDs); 36 light/dark offscreen snapshots; arm64 release bundle `ShadowCode-3.0.0-883-crucible-r2-arm64.zip` built, signed, verified, and clean-home smoke tested alongside `/Applications/ShadowCode.app` (879).
