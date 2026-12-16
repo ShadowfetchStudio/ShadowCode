@@ -257,6 +257,63 @@ import Testing
         let sawWithdrawal: Void? = await withdrawals.next()
         #expect(sawWithdrawal != nil)
     }
+
+    /// KNOWN_ISSUES 47 (Crucible C6): Stop during a model load used to abandon the load even
+    /// when another agent waited for the same model, which then loaded it again from the start;
+    /// and the provider then reported the load as failed ("didn't start: CancellationError").
+    @Test func stopDuringALoadKeepsTheLoadForTheAgentWaitingForTheSameModel() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        try Data().write(to: harness.folder.appendingPathComponent("slow-start"))  // 3 s to come up
+        let hermes = Task { try await URLSession.shared.data(for: request(harness, agent: "hermes", body: Self.quick)) }
+        #expect(try await eventually { await harness.gateway.queueSnapshot().loadingModelID == "fake-model" })
+        let openclaw = Task { try await URLSession.shared.data(for: request(harness, agent: "openclaw", body: Self.quick)) }
+        #expect(try await eventually { await harness.gateway.queueSnapshot().position(of: "openclaw") == 1 })
+        // Stop Hermes in the middle of the load (the runtime has started and is loading).
+        #expect(try await eventually { starts(harness, "fake-model") == 1 })
+        await harness.gateway.cancel(agentID: "hermes")
+        _ = try? await hermes.value
+        #expect(try await eventually { await harness.gateway.queueSnapshot().isServing("openclaw") })
+        if case .failed(let reason) = await harness.provider.status { Issue.record("the load was reported as failed: \(reason)") }
+        let (data, response) = try await openclaw.value
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(try JSONValue.decode(data)["choices"][0]["message"]["content"].string?.hasPrefix("fake reply") == true)
+        #expect(starts(harness, "fake-model") == 1, "the model was loaded again for the agent that waited")
+    }
+
+    @Test func stopDuringALoadNobodyElseNeedsAbandonsIt() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        try Data().write(to: harness.folder.appendingPathComponent("slow-start"))
+        let hermes = Task { try await URLSession.shared.data(for: request(harness, agent: "hermes", body: Self.quick)) }
+        #expect(try await eventually { await harness.gateway.queueSnapshot().loadingModelID == "fake-model" })
+        #expect(try await eventually { starts(harness, "fake-model") == 1 })
+        await harness.gateway.cancel(agentID: "hermes")
+        _ = try? await hermes.value
+        // Nobody waits for it, so the half-loaded runtime is stopped (its memory goes back),
+        // and that is a stop, not a failure.
+        #expect(try await eventually { await harness.provider.status == .stopped })
+        #expect(try await eventually { await harness.gateway.queueSnapshot() == ModelQueueSnapshot() })
+        #expect(try await eventually(.seconds(5)) { await harness.provider.residentBytes() == nil })
+    }
+
+    /// A switch to another model during a load: the request for the new model must get the
+    /// new model, not the end of the abandoned load (whose waiters get an error instead).
+    @Test func switchingModelsDuringALoadServesTheNewModel() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        try Data().write(to: harness.folder.appendingPathComponent("slow-start"))
+        func model(_ id: String) -> InstalledModel {
+            InstalledModel(id: id, name: id, fileName: "\(id).gguf", sizeBytes: 1, sha256: "x", license: "test", sourceURL: "test", contextLength: 4096)
+        }
+        let first = Task { try await harness.provider.ensureRunning(model: model("fake-model"), file: harness.folder.appendingPathComponent("fake-model.gguf")) }
+        #expect(try await eventually { starts(harness, "fake-model") == 1 })
+        let second = try await harness.provider.ensureRunning(model: model("fake-model-2"), file: harness.folder.appendingPathComponent("fake-model-2.gguf"))
+        #expect(second.modelAlias == "fake-model-2")
+        await #expect(throws: (any Error).self) { try await first.value }
+        if case .ready(let loaded, _) = await harness.provider.status { #expect(loaded == "fake-model-2") } else { Issue.record("not ready") }
+        #expect(starts(harness, "fake-model-2") == 1)
+    }
 }
 
 /// The coordinator's side: budgets kept per agent, refusals shown in the agent's room.

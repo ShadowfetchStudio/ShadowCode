@@ -24,10 +24,15 @@ public protocol InferenceProvider: Actor {
     /// use now, or throws if the restart gave up. Nil when that runtime is still running, so
     /// the failure was something else.
     func upstreamFailed(_ stale: UpstreamEndpoint, model: InstalledModel, file: URL) async throws -> UpstreamEndpoint?
+    /// Stops a load in progress that nobody waits for any more (the request that started it
+    /// was cancelled and no one in line needs the model). A load otherwise outlives the
+    /// request that started it, so the next request for the same model joins it.
+    func cancelLoad() async
 }
 
 extension InferenceProvider {
     public func upstreamFailed(_ stale: UpstreamEndpoint, model: InstalledModel, file: URL) async throws -> UpstreamEndpoint? { nil }
+    public func cancelLoad() async {}
 }
 
 public struct UpstreamEndpoint: Sendable, Equatable {
@@ -73,6 +78,12 @@ public actor LlamaServerProvider: InferenceProvider {
     private var restartWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     /// From a crash until its restart has loaded (or given up), backoff and load included.
     private var restartInProgress = false
+    /// A load in progress. It belongs to the provider, not to the request that started it:
+    /// a request cancelled during the load stops waiting, and the next request for the same
+    /// model joins the load instead of starting the runtime again (KNOWN_ISSUES 47).
+    private var load: (id: UUID, modelID: String, task: Task<Void, Never>)?
+    /// Each waiter with the load it waits for (a stop or a switch can start another meanwhile).
+    private var loadWaiters: [UUID: (load: UUID, waiter: CheckedContinuation<UpstreamEndpoint, Error>)] = [:]
     public private(set) var lastLoadDuration: Duration?
     private let log = Log("inference")
     private let binary: URL?
@@ -116,6 +127,7 @@ public actor LlamaServerProvider: InferenceProvider {
             try await waitForRestart()
         }
         if let endpoint, current?.model.id == model.id, process?.isRunning == true, case .ready = status { return endpoint }
+        if let load, load.modelID == model.id, current?.model.id == model.id { return try await waitForLoad() }
         if waited, current?.model.id == model.id {
             let reason = if case .failed(let reason) = status { reason } else { "The model runtime stopped and didn't restart." }
             throw ShadowError.unavailable(reason: reason, nextStep: "Try again in a moment, or choose the model again in Models.")
@@ -128,7 +140,48 @@ public actor LlamaServerProvider: InferenceProvider {
         }
         current = (model, file)
         failures.removeAll()
-        return try await launch()
+        let loadID = UUID()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            let result: Result<UpstreamEndpoint, Error>
+            do { result = .success(try await self.launch()) } catch { result = .failure(error) }
+            await self.loadEnded(loadID, result)
+        }
+        load = (loadID, model.id, task)
+        return try await waitForLoad()
+    }
+
+    /// Waits for the load in progress. A cancelled caller stops waiting at once; the load goes
+    /// on (see `cancelLoad`).
+    private func waitForLoad() async throws -> UpstreamEndpoint {
+        let id = UUID()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<UpstreamEndpoint, Error>) in
+                if Task.isCancelled { waiter.resume(throwing: CancellationError()); return }
+                guard let load else {
+                    waiter.resume(throwing: ShadowError.unavailable(reason: "The model was unloaded before it finished loading.", nextStep: "Try again."))
+                    return
+                }
+                loadWaiters[id] = (load.id, waiter)
+            }
+        } onCancel: {
+            Task { await self.stopWaitingForLoad(id) }
+        }
+    }
+
+    private func stopWaitingForLoad(_ id: UUID) { loadWaiters.removeValue(forKey: id)?.waiter.resume(throwing: CancellationError()) }
+
+    private func loadEnded(_ loadID: UUID, _ result: Result<UpstreamEndpoint, Error>) {
+        if load?.id == loadID { load = nil }
+        let ids = loadWaiters.filter { $0.value.load == loadID }.map(\.key)
+        for id in ids { loadWaiters.removeValue(forKey: id)?.waiter.resume(with: result) }
+    }
+
+    public func cancelLoad() async {
+        guard let load else { return }
+        log.info("model_load_abandoned", load.modelID)
+        load.task.cancel()
+        await load.task.value
     }
 
     /// The runtime exited and the supervisor is handling it (or is about to: the process has
@@ -178,6 +231,8 @@ public actor LlamaServerProvider: InferenceProvider {
     }
 
     private func launch() async throws -> UpstreamEndpoint {
+        // Stopped before the load began: start nothing.
+        try Task.checkCancellation()
         guard let (model, file) = current else { throw ShadowError.notFound("No model is selected.") }
         guard let binary else {
             throw ShadowError.unavailable(reason: "The local model runtime is missing from this copy of ShadowCode.",
@@ -206,10 +261,14 @@ public actor LlamaServerProvider: InferenceProvider {
         let upstream = UpstreamEndpoint(baseURL: URL(string: "http://127.0.0.1:\(port)")!, apiKey: key, modelAlias: model.id)
         do {
             try await waitUntilHealthy(upstream, child: child, timeout: .seconds(180))
+            // Unloaded (or switched) while it came up: that stop already set the status.
+            guard process === child else { throw CancellationError() }
         } catch {
             await child.stop()
+            guard process === child else { throw error }
             process = nil
-            status = .failed(reason: "\(model.name) didn't start: \(error.localizedDescription)")
+            // Abandoned on purpose (nobody waits for it any more): a stop, not a failure.
+            status = error is CancellationError ? .stopped : .failed(reason: "\(model.name) didn't start: \(error.localizedDescription)")
             throw error
         }
         endpoint = upstream
@@ -289,6 +348,9 @@ public actor LlamaServerProvider: InferenceProvider {
     public func stop() async {
         idleTask?.cancel()
         supervisor?.cancel()
+        // The load's own waiters hear when it ends; a new request starts a new load.
+        load?.task.cancel()
+        load = nil
         let child = process
         process = nil
         endpoint = nil

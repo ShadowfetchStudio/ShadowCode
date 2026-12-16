@@ -324,7 +324,27 @@ public actor InferenceGateway {
             publishQueue()
         }
         defer { if loadingModelID != nil { loadingModelID = nil; publishQueue() } }
-        return try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+        do {
+            return try await provider.ensureRunning(model: model, file: modelsDirectory.appendingPathComponent(model.fileName))
+        } catch is CancellationError {
+            guard Task.isCancelled else {
+                // The model was unloaded (or switched) while it was loading for this request.
+                throw ShadowError.unavailable(reason: "\(model.name) was unloaded before it finished loading.", nextStep: "Try again.")
+            }
+            // The slot holder left during the load (Stop, or the agent gave up). The load goes on
+            // when someone in line needs this model, who then joins it instead of starting the
+            // runtime again (KNOWN_ISSUES 47); otherwise the half-loaded runtime is stopped.
+            if await !someoneWaits(for: model) { await provider.cancelLoad() }
+            throw CancellationError()
+        }
+    }
+
+    /// Whether a request in line will use `model` (one that names no model gets the selected one).
+    private func someoneWaits(for model: InstalledModel) async -> Bool {
+        let waiting = queue.waitingInOrder
+        guard !waiting.isEmpty else { return false }
+        let selected = (try? await store.setting("local_model_id")) ?? nil
+        return waiting.contains { ($0.modelID ?? selected) == model.id }
     }
 
     // MARK: Connections
