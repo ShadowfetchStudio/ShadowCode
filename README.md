@@ -1,6 +1,6 @@
 # ShadowCode
 
-**Source candidate · 3.0.1 build 886** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md). Existing downloads are unchanged.
+**Source candidate · 3.0.1 build 887** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md). Existing downloads are unchanged.
 
 **One harness. All models.**
 

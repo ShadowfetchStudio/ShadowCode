@@ -59,11 +59,11 @@ final class HTTPConnection: @unchecked Sendable {
     /// last send could reset the socket before the client read the reply (seen as
     /// ECONNRESET / NSURLErrorNetworkConnectionLost in the gateway tests).
     func finish(timeout: Duration = .seconds(2)) async {
+        let connection = self.connection
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
                             completion: .contentProcessed { _ in continuation.resume() })
         }
-        let connection = connection
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 // Drain until the peer closes (complete) or errors.
