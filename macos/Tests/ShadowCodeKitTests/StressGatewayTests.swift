@@ -22,8 +22,32 @@ import Testing
         var tokens: [String] = []
         for index in 0..<agents { tokens.append(try await harness.gateway.token(for: "stress-\(index)")) }
         let started = Date()
-        let outcome = await withTaskGroup(of: Outcome.self) { group -> Outcome in
-            for agent in 0..<agents {
+        let outcome = await Self.storm(base: base, harness: harness, tokens: tokens, perAgent: perAgent)
+        let elapsed = Date().timeIntervalSince(started)
+        // Drain: every connection and queue slot must clear.
+        var open = await harness.gateway.openConnections
+        let deadline = Date().addingTimeInterval(20)
+        while open > 0 && Date() < deadline { try await Task.sleep(for: .milliseconds(100)); open = await harness.gateway.openConnections }
+        let stats = await harness.gateway.stats
+        print("STRESS elapsed=\(String(format: "%.1f", elapsed))s ok=\(outcome.ok) busy429=\(outcome.busy) other=\(outcome.other.count) wrong=\(outcome.wrong.count) stats=\(stats) open=\(open)")
+        for line in Set(outcome.other).prefix(15) { print("STRESS other: \(line)") }
+        for line in outcome.wrong.prefix(15) { print("STRESS wrong: \(line)") }
+        #expect(outcome.wrong.isEmpty)
+        #expect(open == 0)
+        #expect(stats.active == 0)
+        #expect(stats.waiting == 0)
+        #expect(outcome.ok > 0)
+        // After the storm, a fresh request must still be served promptly.
+        let body: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "after"]]]
+        let (_, response) = try await URLSession.shared.data(for: base.request(harness, path: "chat/completions", body: body))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+    }
+
+    /// Mixed traffic from every agent in `tokens`: plain, streamed, abandoned mid-stream,
+    /// lingering and cancelled requests in random order.
+    static func storm(base: GatewayTests, harness: GatewayTests.Harness, tokens: [String], perAgent: Int) async -> Outcome {
+        await withTaskGroup(of: Outcome.self) { group -> Outcome in
+            for agent in tokens.indices {
                 let token = tokens[agent]
                 group.addTask {
                     var result = Outcome()
@@ -71,24 +95,6 @@ import Testing
             for await part in group { total.ok += part.ok; total.busy += part.busy; total.other += part.other; total.wrong += part.wrong }
             return total
         }
-        let elapsed = Date().timeIntervalSince(started)
-        // Drain: every connection and queue slot must clear.
-        var open = await harness.gateway.openConnections
-        let deadline = Date().addingTimeInterval(20)
-        while open > 0 && Date() < deadline { try await Task.sleep(for: .milliseconds(100)); open = await harness.gateway.openConnections }
-        let stats = await harness.gateway.stats
-        print("STRESS elapsed=\(String(format: "%.1f", elapsed))s ok=\(outcome.ok) busy429=\(outcome.busy) other=\(outcome.other.count) wrong=\(outcome.wrong.count) stats=\(stats) open=\(open)")
-        for line in Set(outcome.other).prefix(15) { print("STRESS other: \(line)") }
-        for line in outcome.wrong.prefix(15) { print("STRESS wrong: \(line)") }
-        #expect(outcome.wrong.isEmpty)
-        #expect(open == 0)
-        #expect(stats.active == 0)
-        #expect(stats.waiting == 0)
-        #expect(outcome.ok > 0)
-        // After the storm, a fresh request must still be served promptly.
-        let body: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "after"]]]
-        let (_, response) = try await URLSession.shared.data(for: base.request(harness, path: "chat/completions", body: body))
-        #expect((response as? HTTPURLResponse)?.statusCode == 200)
     }
 
     /// While the model restarts after a crash, requests wait in line and then succeed; one
