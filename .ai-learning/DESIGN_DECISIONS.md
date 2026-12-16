@@ -733,7 +733,10 @@ that all open source options use their own logo and icons in the app." Spec:
   `.permission` event into the running turn, so it goes through the coordinator's normal
   card path (Activity, read-only auto-deny, waiters by task, one card at a time per turn).
   The waiter is stored before the card is shown. A call with no turn running is refused.
-  When the client disconnects or the turn ends, open asks are answered "no".
+  When the client disconnects or the turn ends, the card is withdrawn: recorded as expired,
+  taken down and answered "no", so it can't be approved after the call is gone. Where an
+  adapter knows the agent's wait (Hermes 1.0.1: 30 s, fixed in its `session_local_mcp.py`),
+  the card expires 3 s before it (`PermissionAsk.expiresIn`) and shows that countdown.
 - **Web fetch.** Ephemeral `URLSession`: no cookies, cache, credentials or proxies; User-Agent
   `ShadowCode/3.0 (web_fetch)`; 2 MB and 20 s caps; at most 5 redirects. Each host is
   resolved and every address must be public (refused: private, loopback, link-local, CGNAT,
@@ -749,7 +752,7 @@ that all open source options use their own logo and icons in the app." Spec:
   context, Letter in the Americas that use it, else A4, a title and date header, "Page n of
   N" and PDF metadata (title, creator). Files are never replaced (" 2", " 3"…), the folder is
   0700. The reply links the PDF; LinkPolicy already opens PDFs inside the data folder.
-- **Verified.** Unit, fixture and coordinator tests (ActionToolboxTests, 26 in 5 suites)
+- **Verified.** Unit, fixture and coordinator tests (ActionToolboxTests, 28 in 5 suites)
   and `LiveHermesActionsTests` on Qwen3 4B twice (document and fetch cards approved, PDF
   made, page title read back). Grok is wired the same way but off (no `.actionTools`)
   until a live run with the tools after the owner's sign-in (coordinator, after b7029c2).

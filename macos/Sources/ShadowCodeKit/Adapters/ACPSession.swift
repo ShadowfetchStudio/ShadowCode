@@ -34,11 +34,13 @@ public actor ACPSession: AgentSession {
     /// `actionServer`: ShadowCode's tools, offered in `session/new` only if the agent says it
     /// accepts HTTP MCP servers (`agentCapabilities.mcpCapabilities.http`), or if
     /// `acceptsHTTPMCP` says its adapter knows it does without saying so (Hermes 1.0.1).
+    /// `actionCallLimit`: how long the agent waits for one of those tool calls, if known.
     public static func start(spec: LaunchSpec, workingDirectory: URL, stderrLog: URL?, knownSecrets: [String],
                              timeout: Duration = .seconds(90), actionServer: ActionServerEndpoint? = nil,
-                             acceptsHTTPMCP: Bool = false) async throws -> ACPSession {
+                             acceptsHTTPMCP: Bool = false, actionCallLimit: Duration? = nil) async throws -> ACPSession {
         let process = try ManagedProcess(spec: spec, stderrLog: stderrLog)
         let session = ACPSession(process: process, workingDirectory: workingDirectory, knownSecrets: knownSecrets.filter { !$0.isEmpty })
+        await session.setActionCallLimit(actionCallLimit)
         await session.startReading()
         do {
             try await session.handshake(timeout: timeout, actionServer: actionServer, acceptsHTTPMCP: acceptsHTTPMCP)
@@ -85,6 +87,9 @@ public actor ACPSession: AgentSession {
 
     /// Whether ShadowCode's tools were offered to the agent in `session/new`.
     public private(set) var actionToolsOffered = false
+    /// How long the agent waits for one of ShadowCode's tool calls before giving up, if known.
+    public private(set) var actionCallLimit: Duration?
+    private func setActionCallLimit(_ limit: Duration?) { actionCallLimit = limit }
 
     private func handshake(timeout: Duration, actionServer: ActionServerEndpoint?, acceptsHTTPMCP: Bool) async throws {
         let initialized = try await request("initialize", [

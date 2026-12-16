@@ -115,10 +115,14 @@
 49. ShadowCode's tools (D40), open points. (a) A page is checked by name lookup, on every
     redirect and by the address the connection used, but the request itself can still reach
     a private address if a name changes between the check and the connection (DNS
-    rebinding); its answer is then thrown away, not shown. (b) Hermes gives up on a tool call
-    after 300 s; a card left open longer makes Hermes report a timeout while the card stays
-    in the list until answered (the answer then does nothing). Other agents' limits are
-    unknown. (c) Two tool calls in one turn get one card at a time. (d) Not built: Brave
+    rebinding); its answer is then thrown away, not shown. (b) Hermes gives up on a tool call from
+    ShadowCode after 30 s (its `session_local_mcp.py` fixes `timeout=30` for MCP servers given
+    in `session/new`; not configurable), so its cards run out after 27 s and are then denied.
+    That is short for a person. Found in the app on 2026-12-15: the card stayed up after
+    Hermes gave up, and approving it later recorded "approved" for something that never ran.
+    Fixed: a card whose call ends without an answer is taken down and recorded as expired
+    ("Withdrawn (the agent stopped waiting)" in Activity). Other agents' limits are unknown;
+    for them the withdrawal is the only guard. (c) Two tool calls in one turn get one card at a time. (d) Not built: Brave
     search with the owner's key, Buffer `social_post`, the OpenClaw route, task-scoped
     "allow web research". (e) Grok: Actions tools wired but off until a live run after the
     owner's sign-in (no `.actionTools` in its adapter; coordinator's rule: no unverified

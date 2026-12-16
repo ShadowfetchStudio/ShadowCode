@@ -151,7 +151,10 @@ public struct HermesAdapter: AgentAdapter {
                                           knownSecrets: [config.gatewayToken ?? "", config.actionServer?.token ?? ""],
                                           // hermes-agent 1.0.1 doesn't advertise mcpCapabilities but registers
                                           // HTTP servers from session/new (acp_adapter/server.py _attach_session_mcp).
-                                          actionServer: config.actionServer, acceptsHTTPMCP: true)
+                                          actionServer: config.actionServer, acceptsHTTPMCP: true,
+                                          // It gives up on such a call after 30 s (gateway/session_local_mcp.py
+                                          // `_configs`: timeout=30), so the card must be answered within that.
+                                          actionCallLimit: .seconds(30))
     }
 
     public func check(_ config: ConnectionConfig) async -> HealthCheck {

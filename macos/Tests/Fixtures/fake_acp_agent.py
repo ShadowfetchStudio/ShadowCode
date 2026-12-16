@@ -22,7 +22,8 @@ Prompts containing a keyword select a behaviour:
                  tools/call) and reply "tool:<isError>:<text>"; "no tools" if none was offered
 With FAKE_ACP_RECORD=<file>, the session/new params are written there (MCP server tests).
 With FAKE_ACP_MCP_HTTP=1, initialize says the agent accepts HTTP MCP servers; with
-FAKE_ACP_MCP_EARLY=1 it connects while answering session/new and drops a server that refuses.
+FAKE_ACP_MCP_EARLY=1 it connects while answering session/new and drops a server that refuses;
+FAKE_ACP_MCP_TIMEOUT=<s> gives up on a tool call after that long (Hermes: 30 s).
 With FAKE_ACP_AUTH_REQUIRED=1 in the environment, session/new fails with ACP auth_required.
 With --strict it prints no non-JSON noise line (used as a provider in an isolated T3 Code server).
 """
@@ -36,13 +37,13 @@ next_id = [1000]
 cwd = os.getcwd()
 mcp_servers = []
 
-def mcp_post(server, payload):
+def mcp_post(server, payload, timeout=60):
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     for h in server.get("headers", []):
         headers[h["name"]] = h["value"]
     req = urllib.request.Request(server["url"], data=json.dumps(payload).encode(), headers=headers, method="POST")
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(req, timeout=60) as r:
+    with opener.open(req, timeout=timeout) as r:
         body = r.read()
         return r.status, (json.loads(body) if body else None)
 
@@ -91,7 +92,7 @@ def run_prompt(rid, sid, full_text):
                 _, listed = mcp_post(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
                 names = [t["name"] for t in listed["result"]["tools"]]
                 update(sid, {"sessionUpdate": "tool_call", "toolCallId": "m1", "title": "tools: " + ",".join(names), "kind": "other", "status": "completed"})
-                _, called = mcp_post(server, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": tool, "arguments": json.loads(args or "{}")}})
+                _, called = mcp_post(server, {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": tool, "arguments": json.loads(args or "{}")}}, timeout=float(os.environ.get("FAKE_ACP_MCP_TIMEOUT", "60")))
                 result = called["result"]
                 chunk(sid, "tool:%s:%s" % (result.get("isError"), result["content"][0]["text"]))
             except Exception as exc:

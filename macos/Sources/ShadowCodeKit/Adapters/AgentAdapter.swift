@@ -257,6 +257,8 @@ public struct PermissionAsk: Sendable, Equatable {
     public var detail: String
     public var diffs: [FileDiff]
     public var options: [ApprovalOption]
+    /// The agent stops waiting after this long; the card expires sooner than the usual limit.
+    public var expiresIn: Duration? = nil
 }
 
 /// A live conversation with one agent.

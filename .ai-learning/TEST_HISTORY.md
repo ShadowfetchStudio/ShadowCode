@@ -524,4 +524,15 @@ Live (isolated data; models named per run):
 - Full suite twice: 262 tests in 59 suites + 38 in 13 passed (60.7 s, then 15.2 s;
   `swift-test-actions-1.log`, `-2.log`). TSan on the tool, gateway and coordinator suites:
   84 tests in 14 suites passed, 0 warnings (`tsan-actions.log`).
+- In the app (Release `.test` build, isolated data and HOME, Hermes + Qwen3 4B): the document
+  card appeared 27 s after Send, but Hermes gave up on the call after 30 s (its fixed limit
+  for MCP servers from `session/new`) while the card stayed up; approving it afterwards
+  recorded "approved" and nothing ran (reply: "the tool call timed out after 30 seconds").
+  Fixed: cards for Hermes run out after 27 s; a card whose call ends unanswered is withdrawn
+  (expired). Regression tests `aCardIsTakenDownWhenTheAgentStopsWaiting` (fails without the
+  fix: card still pending, task stuck) and `theCardExpiresBeforeTheAgentGivesUp`.  Full suite twice after the fix: 264 tests in 59 suites + 38 in 13 passed (60.9 s, then
+  14.9 s; the first run after each build takes ~60 s, also before this change;
+  `swift-test-withdraw-1.log`, `-2.log`). TSan on the tool and coordinator suites: 60 tests,
+  0 warnings (`tsan-withdraw.log`). LiveHermesActionsTests run 4 passed (41.3 s), card
+  windows at most 27 s (`live-hermes-actions-4.log`).
 

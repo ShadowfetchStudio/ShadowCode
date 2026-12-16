@@ -44,6 +44,8 @@ import Testing
             if let card {
                 print("LIVE card kind=\(card.kind) title=\(card.title) after=\(clock.now - started)")
                 #expect(card.kind == kind)
+                // Hermes gives up after 30 s; the card must run out first.
+                #expect((card.expiresAt?.timeIntervalSince(card.createdAt) ?? .infinity) <= 27.5)
                 try await coordinator.decide(approvalID: card.id, optionID: "allow_once")
             }
             #expect(try await eventually(.seconds(600)) {

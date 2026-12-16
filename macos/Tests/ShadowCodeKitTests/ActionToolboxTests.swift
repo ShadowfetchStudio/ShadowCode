@@ -342,6 +342,8 @@ struct FakeToolAdapter: AgentAdapter {
     let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
     var record: URL?
     var connectsEarly = false
+    var callTimeout: Int?
+    var callLimit: Duration?
 
     func detect(home: URL) async -> Detection { Detection(state: .ready, executable: Fixtures.fakeAgent) }
     func explanation() -> AdapterExplanation {
@@ -353,9 +355,11 @@ struct FakeToolAdapter: AgentAdapter {
         environment["FAKE_ACP_MCP_HTTP"] = "1"
         if let record { environment["FAKE_ACP_RECORD"] = record.path }
         if connectsEarly { environment["FAKE_ACP_MCP_EARLY"] = "1" }
+        if let callTimeout { environment["FAKE_ACP_MCP_TIMEOUT"] = String(callTimeout) }
         let spec = LaunchSpec(executable: Fixtures.fakeAgent, environment: environment, workingDirectory: workingDirectory, grace: 1)
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil,
-                                          knownSecrets: [config.actionServer?.token ?? ""], actionServer: config.actionServer)
+                                          knownSecrets: [config.actionServer?.token ?? ""], actionServer: config.actionServer,
+                                          actionCallLimit: callLimit)
     }
 }
 
@@ -370,14 +374,15 @@ struct FakeToolAdapter: AgentAdapter {
     }
 
     func make(capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .actionTools],
-              connectsEarly: Bool = false) async throws -> Setup {
+              connectsEarly: Bool = false, callTimeout: Int? = nil, callLimit: Duration? = nil) async throws -> Setup {
         let root = temporaryDirectory()
         let project = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let web = try FakeWeb()
         let base = web.base
         let record = root.appendingPathComponent("session-new.json")
-        let adapter = FakeToolAdapter(capabilities: capabilities, record: record, connectsEarly: connectsEarly)
+        let adapter = FakeToolAdapter(capabilities: capabilities, record: record, connectsEarly: connectsEarly,
+                                      callTimeout: callTimeout, callLimit: callLimit)
         let data = root.appendingPathComponent("data")
         let coordinator = try Coordinator(paths: AppPaths(root: data), secrets: MemorySecretStore(), home: root,
                                           llamaServer: Fixtures.fakeLlama, adapters: [.hermes: adapter],
@@ -455,6 +460,37 @@ struct FakeToolAdapter: AgentAdapter {
         let (reply, card) = try await call(setup, "web_search", #"{"query":"swift"}"#, answer: "allow_once")
         #expect(card != nil)
         #expect(reply.hasPrefix("tool:False:1. Swift"))
+        await setup.coordinator.shutdown()
+    }
+
+    /// Live in the app 2026-12-15: Hermes gave up after 30 s, and the card stayed up; approving
+    /// it later recorded "approved" for something that never ran.
+    @Test func aCardIsTakenDownWhenTheAgentStopsWaiting() async throws {
+        let setup = try await make(callTimeout: 2)
+        let task = try #require(try await setup.coordinator.send(##"MCPCALL create_document {"title":"Late","markdown":"# x"}"##, roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .awaitingApproval })
+        let card = try #require(try await setup.coordinator.approvals(pendingOnly: true).first)
+        #expect(try await eventually(.seconds(15)) { try await state(setup, task.id) == .succeeded })
+        #expect(try await setup.coordinator.approvals(pendingOnly: true).isEmpty)
+        #expect(try await setup.coordinator.approvals().first { $0.id == card.id }?.state == .expired)
+        await #expect(throws: ShadowError.self) { try await setup.coordinator.decide(approvalID: card.id, optionID: "allow_once") }
+        let reply = try await setup.coordinator.messages(roomID: setup.room.id).last?.body ?? ""
+        #expect(reply.hasPrefix("tool call failed"))
+        #expect(!FileManager.default.fileExists(atPath: setup.data.appendingPathComponent("Documents/\(setup.room.id)/Late.pdf").path))
+        await setup.coordinator.shutdown()
+    }
+
+    /// An agent with a known wait limit gets a card that runs out before the agent gives up.
+    @Test func theCardExpiresBeforeTheAgentGivesUp() async throws {
+        let setup = try await make(callLimit: .seconds(5))
+        let task = try #require(try await setup.coordinator.send(#"MCPCALL web_search {"query":"x"}"#, roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, task.id) == .awaitingApproval })
+        let card = try #require(try await setup.coordinator.approvals(pendingOnly: true).first)
+        let window = try #require(card.expiresAt).timeIntervalSince(card.createdAt)
+        #expect(window > 1 && window < 3)
+        #expect(try await eventually(.seconds(15)) { try await state(setup, task.id) == .succeeded })
+        let reply = try await setup.coordinator.messages(roomID: setup.room.id).last?.body ?? ""
+        #expect(reply == "tool:True:" + ActionSession.declined)
         await setup.coordinator.shutdown()
     }
 

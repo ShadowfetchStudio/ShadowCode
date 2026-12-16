@@ -43,6 +43,8 @@ public actor Coordinator {
     private var sessionIdle: [String: Task<Void, Never>] = [:]
     private var runs: [String: Task<Void, Never>] = [:]
     private var approvalWaiters: [String: CheckedContinuation<String?, Never>] = [:]
+    /// Open cards by the agent's request id, so a request the agent withdraws can be taken down.
+    private var approvalsByAsk: [String: String] = [:]
     private var activeSessionForTask: [String: any AgentSession] = [:]
     /// Stops asked for while a task's session was still opening; applied once its prompt starts.
     private var stopRequested: Set<String> = []
@@ -987,6 +989,7 @@ public actor Coordinator {
         if configuration.actionServer != nil, let acp = session as? ACPSession, await acp.actionToolsOffered {
             let wrapped = ActionSession(inner: acp, token: actionToken, toolbox: actionToolbox,
                                         context: .init(roomID: room.id, documents: paths.documents(roomID: room.id)), broker: actionBroker)
+            await wrapped.setWithdrawHandler { [weak self] askID in await self?.withdrawApproval(askID: askID) }
             await actionBroker.register(wrapped, token: actionToken)
             session = wrapped
         } else {
@@ -1245,7 +1248,8 @@ public actor Coordinator {
     }
 
     private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
-        let expiry = await approvalExpiry()
+        let configured = await approvalExpiry()
+        let expiry = ask.expiresIn.map { min($0, configured) } ?? configured
         let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
                                        title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
                                        state: .pending, createdAt: .now, expiresAt: Date.now.addingTimeInterval(expiry.seconds))
@@ -1267,10 +1271,23 @@ public actor Coordinator {
         await activity("approval", "\(agent.name) asks: \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
+        approvalsByAsk[ask.requestID] = approvalID
         let option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
+        approvalsByAsk[ask.requestID] = nil
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
+    }
+
+    /// The agent stopped waiting for a card (ShadowCode's tools: its call timed out or the
+    /// turn ended): the card is recorded as expired, so it can't be approved for nothing.
+    func withdrawApproval(askID: String) async {
+        guard let approvalID = approvalsByAsk[askID], let approval = try? await store.expireApproval(approvalID) else { return }
+        let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
+        await activity("approval", "Withdrawn (the agent stopped waiting): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
+        approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny?.id)
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: approval.roomID))
     }
 
     /// The request's time ran out: it is recorded as expired and the agent is told no.

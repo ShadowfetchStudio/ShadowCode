@@ -25,7 +25,7 @@ public struct ActionServerEndpoint: Sendable, Equatable {
 /// event in the running turn (so the room shows a card like any other ask), then runs only
 /// if the person allows it. Everything else goes to the agent's own session.
 public actor ActionSession: AgentSession {
-    public static let declined = "The person declined this in ShadowCode, so it didn't happen. Don't try it again in another way: tell them what you wanted to do and wait for their answer."
+    public static let declined = "The person declined this in ShadowCode (or didn't answer in time), so it didn't happen. Don't try it again in another way: tell them what you wanted to do and wait for their answer."
 
     let inner: ACPSession
     private nonisolated let process: ManagedProcess
@@ -34,8 +34,14 @@ public actor ActionSession: AgentSession {
     let context: ActionToolbox.Context
     let broker: ActionBroker
     private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
-    private var asks: [String: CheckedContinuation<Bool, Never>] = [:]
+    private enum Answer { case allowed, denied, withdrawn }
+    private var asks: [String: CheckedContinuation<Answer, Never>] = [:]
     private var closed = false
+    /// Told when a card's call ends without an answer (the agent stopped waiting, the turn
+    /// ended), so the card can be taken down instead of being approved for nothing.
+    private var onWithdraw: (@Sendable (String) async -> Void)?
+
+    public func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) { onWithdraw = handler }
 
     public init(inner: ACPSession, token: String, toolbox: ActionToolbox, context: ActionToolbox.Context, broker: ActionBroker) {
         self.inner = inner; self.token = token; self.toolbox = toolbox; self.context = context; self.broker = broker
@@ -72,7 +78,7 @@ public actor ActionSession: AgentSession {
     }
 
     private func denyAll() {
-        for ask in asks.values { ask.resume(returning: false) }
+        for ask in asks.values { ask.resume(returning: .withdrawn) }
         asks.removeAll()
     }
 
@@ -87,18 +93,26 @@ public actor ActionSession: AgentSession {
             return .init(text: "No task is running in ShadowCode, so nothing was done.", isError: true, summary: "No task running")
         }
         let id = "action-\(UUID().uuidString)"
-        let ask = ActionToolbox.card(plan, requestID: id)
+        var ask = ActionToolbox.card(plan, requestID: id)
+        // A little under the agent's own limit, so the card never outlives the call.
+        if let limit = await inner.actionCallLimit { ask.expiresIn = max(limit - .seconds(3), .seconds(1)) }
         // The waiter is stored before the card is shown, so even an instant answer finds it.
-        let allowed = await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-                if Task.isCancelled { continuation.resume(returning: false); return }
+        let answer = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Answer, Never>) in
+                if Task.isCancelled { continuation.resume(returning: .withdrawn); return }
                 asks[id] = continuation
                 turn.yield(.permission(ask))
             }
         } onCancel: {
             Task { await self.withdraw(id) }
         }
-        guard allowed else { return .init(text: Self.declined, isError: true, summary: "Declined: \(ask.title)") }
+        switch answer {
+        case .allowed: break
+        case .denied: return .init(text: Self.declined, isError: true, summary: "Declined: \(ask.title)")
+        case .withdrawn:
+            await onWithdraw?(id)
+            return .init(text: "The request was withdrawn before the person answered, so nothing was done.", isError: true, summary: "Withdrawn")
+        }
         let kind = ask.kind == .document ? "edit" : "fetch"
         turn.yield(.toolCall(id: id, title: ask.title, kind: kind, status: "in_progress"))
         let outcome = await toolbox.perform(plan, context: context)
@@ -107,7 +121,7 @@ public actor ActionSession: AgentSession {
     }
 
     private func withdraw(_ id: String) {
-        asks.removeValue(forKey: id)?.resume(returning: false)
+        asks.removeValue(forKey: id)?.resume(returning: .withdrawn)
     }
 
     /// Questions waiting for the person (tests and diagnostics).
@@ -115,7 +129,7 @@ public actor ActionSession: AgentSession {
 
     public func answer(permission requestID: String, optionID: String?) async {
         if let ask = asks.removeValue(forKey: requestID) {
-            ask.resume(returning: optionID?.hasPrefix("allow") == true)
+            ask.resume(returning: optionID?.hasPrefix("allow") == true ? .allowed : .denied)
             return
         }
         await inner.answer(permission: requestID, optionID: optionID)
