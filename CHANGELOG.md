@@ -2,208 +2,96 @@
 
 ## Unreleased
 
-### ShadowCode for Mac: Crucible hardening (2026-12-16)
-- **An agent can't crash ShadowCode with what it sends.** Messages nested more than 64
-  levels deep are refused instead of overflowing the stack (a few hundred levels ended the
-  app), and writing to an agent that has just exited no longer kills ShadowCode with
-  SIGPIPE (an agent that crashed with an approval card on screen could take the app down
-  when you answered or pressed Stop).
-- **Stop during a model load.** Stopping the agent whose request was loading the local
-  model no longer throws the load away when another agent waits for the same model: that
-  agent gets the model as soon as it is ready, instead of a second load. A load nobody
-  needs any more is stopped and shown as not loaded, not as failed.
-- **Deny always works.** A tool request from an agent that offers no "Deny" choice can now
-  be denied from its card (before, Deny did nothing and the card waited until it expired),
-  and a read-only agent's such requests are refused automatically.
-- **Faster, bounded reading of pages and documents.** Turning a fetched web page into text
-  and reading Markdown headings for PDFs now take time in proportion to their size; a
-  hostile 32 KB page took 13 seconds before, and the time grew with the square of the size
-  (fetches allow 2 MB). Headings such as "# Learn C#" keep their last character.
-- **The local gateway protects itself.** It accepts at most 64 connections at a time and
-  closes a connection that hasn't sent its request within 30 seconds, so a program that
-  opens connections and never uses them can't exhaust ShadowCode's open files.
-- **Agent output.** A line longer than the 8 MB limit is now dropped whole; its tail no
-  longer arrives as if it were the next message.
-
-### ShadowCode for Mac: milestone 3 (in progress)
-- **Simple first launch.** A short setup: choose agents, get a local model if one is
-  needed, connect (each agent is Connected only after it really answers), then open a
-  first room with a starter prompt that waits for you to press Send. Skip works on every
-  step; Agents › Set Up Agents reopens it.
-- **Agent directory.** Your subscriptions (Grok, Grok Bot) first, then open-source agents
-  ranked by GitHub stars, each with its own official logo, licence and an honest status:
-  Supported, Coming soon or Not supported (with the reason). Installed agents are found
-  without running them.
-- **Grok** (Grok Build) verified for real work: edits show their diff before you approve,
-  a denial ends the turn as "stopped after you denied a request", usage is read.
-- **Grok Bot** (your Grok app): set up a routine in Grok Bot, paste its webhook address and
-  key (kept in your Keychain), and ShadowCode sends it tasks. Only your message is sent;
-  results come back to a folder on your Mac and appear in the room. Connected only after
-  a real round trip.
-- **OpenCode** connects: it works only with the local model on your Mac, asks before every
-  file change (and before commands, if you allow them), can't browse the web, and never
-  uses your own OpenCode settings or a project's `opencode.json`.
-- **Pi** connects, with an approval step Pi doesn't have on its own: every file change,
-  command and read outside the project waits for you. It uses only the local model and
-  never loads your Pi settings or a project's `.pi` extensions.
-- **goose** connects in Manual Approval mode: it asks before every tool, and each file change
-  shows its diff. It uses only the local model, keeps its settings apart from any goose you
-  use, never touches your Keychain and makes no internet requests.
-- **Open Interpreter** connects through its app-server: every file change shows the whole
-  file before and after and waits for you, and a command that needs more than reading the
-  project shows the exact command line (or is declined if you don't allow commands). It
-  uses only the local model, runs its commands in a read-only sandbox with no network, and
-  never uses your own Open Interpreter or Codex settings.
-- **nanobot** connects, with an approval step nanobot doesn't have on its own: every file
-  change shows the whole file before and after and waits for you, commands show the exact
-  command line (if you allow commands), and its other tools are off. It uses only the local
-  model, keeps its settings and memory apart from any nanobot you use, and can't reach the
-  internet.
-- **Install** for OpenCode, Pi, Open Interpreter, goose and nanobot: ShadowCode downloads its official release only when you click,
-  shows the size and source first, checks the published checksum, and keeps it in its own
-  folder (nanobot also needs Python 3.15; its packages are each checked against a pinned
-  checksum). Already downloaded it? Use My Archive… runs the same checks.
-- **ShadowCode's tools for agents.** Hermes can search Wikipedia, read a public web page
-  or make a PDF document (with a Markdown copy) for the room, and asks you each time: the
-  card shows the search, the full address or the document's start. Pages are read without
-  cookies or sign-ins, and addresses on your Mac or local network are refused.
-- Links in agent messages open only web pages, mail and ShadowCode's own saved files.
-- Fixed: Quit did nothing while a sheet was open.
-- Fixed: requests to the local model had their tool descriptions reordered on the way,
-  which made small models fill tool arguments badly. They now reach the model exactly as
-  the agent sent them.
-
-### ShadowCode for Mac: milestone 2 (ShadowBridge, read-only)
-- **Connect T3 Code.** A guided sheet (File › Connect T3 Code…): paste T3 Code's MCP URL,
-  approve Read only on T3 Code's own sign-in page in your browser, see a real connection
-  test (server and protocol, read tools, projects, live events), then choose the projects
-  to share. Only T3 Code's official MCP endpoint and OAuth are used. If T3 Code grants more
-  than Read only, ShadowCode hands that sign-in back and asks again. The token is kept
-  only in the Keychain.
-- **Mission Control** (in the sidebar only while connected): threads in the shared
-  projects grouped by project, most urgent first, with status as a word and a symbol, the
-  model each one runs on, what waits for a person, model assignments, recent T3 Code
-  events within milliseconds, and a thread view with runs, latest messages and the
-  completion evidence T3 Code reported. Narrow windows open the thread as a sheet.
-- **Reliable link.** Event streams resume from their cursors after a drop; reconnects back
-  off up to a minute and say when the next try is; a revoked or expired sign-in stops and
-  offers Reconnect; servers without live events are checked on a timer. T3 Code's thread
-  IDs are kept and shown while offline. Disconnect ends the sign-in in T3 Code and deletes
-  ShadowCode's copy of the data.
-- Delegating work to T3 Code (stage 2) is designed but not enabled.
-
-### ShadowCode for Mac: milestone 1.6
-- **OpenClaw.** OpenClaw 2026.12.8 joins rooms as a local agent, driven through its own
-  Agent Client Protocol bridge. ShadowCode finds an installed OpenClaw, or sets one up
-  from your offline archive (Node.js and OpenClaw checked against their published
-  checksums; nothing is downloaded). It runs with private settings (your `~/.openclaw` is
-  never read), its Gateway on loopback with a random key, no channels, no remote access,
-  no updates or telemetry, and only ShadowCode's local model: any other model request is
-  refused. Every file change it wants to make waits for your approval with the diff; a
-  denied change leaves the file untouched. It counts as connected only after a real reply.
-- **One shared model, fairly.** All local agents share one loaded model. Requests take
-  turns agent by agent, so a busy agent can't starve another; rooms and Activity say
-  "Waiting for the local model (2nd in line, behind Hermes)", and the menu bar and Models
-  list who has the model and who waits. Each agent can have a context budget; a request
-  that doesn't fit is refused with a note in the room. Stopping a task frees its place.
-  Switching models while requests wait is safe. When macOS reports memory pressure, no
-  model is loaded and the room says why.
-- **Interrupted replies** are labelled: "Interrupted", "Stopped" or "Incomplete", with
-  what arrived before the task ended.
-- **Inbox filters**: All, Approvals or Couldn't Finish, and by room.
-
-### ShadowCode for Mac: UI milestone 1.5b
-- **Activity.** Every agent's work in every room: Working, Waiting, Done, Failed and the
-  log. Pause a message that hasn't been sent, cancel, stop, retry or dismiss. A step
-  count and bar appear only when the agent reports its own plan. The room toolbar shows
-  the same across rooms.
-- **Inbox.** Approval cards (with the diff) plus tasks that couldn't finish; the badge
-  counts both.
-- **Memory.** Filter, search, where each record came from (agent, room, message), version
-  history, Approve and Reject, edit, delete with confirmation, and export as Markdown or
-  JSON. Lessons proposed from a reply stay "Awaiting review" until you approve them; only
-  approved records reach agents.
-- **Menu bar.** Working agents, what's waiting, and measured resources: unified memory
-  split into the loaded model, ShadowCode and its agents, and the rest of macOS; the
-  model's real tokens per second; the request queue. Measured only while shown. With the
-  menu bar item on (default), closing the window leaves agents working.
-- **Quick Chat.** A floating window over any app (⌃⌥⌘Space, changeable or off in
-  Settings › General) to message a room and watch the reply.
-- **Notifications** when a task finishes or fails and when an agent waits for approval,
-  while you're in another app; off until you turn them on in Settings.
-- **Recovery.** Quitting with work in progress asks first. Interrupted work is recorded
-  and never re-sent automatically; after an unexpected exit a banner says what happened.
-  The last room reopens.
-- **Fixes.** Hermes replies no longer show a paragraph twice (Hermes can restate a whole
-  reply under the same message id; ShadowCode now replaces it). Diff line colours span
-  the whole card. The DotBot card says it arrives with ShadowACP. The agent profile no
-  longer shows "Instructions" twice.
-
-### ShadowCode for Mac: UI milestone 1.5a
-- **Navigation.** New Conversation (⌘N), Search (⌘K, rooms, agents, memory, messages and
-  commands), Inbox with a badge only when something waits, Activity; pinned rooms then
-  recent, with a full context menu; a collapsible Workspace section; a status line with
-  real state. Window minimum 760×560; the inspector is hidden by default (⇧⌘I), remembered,
-  and floats over the room in narrow windows.
-- **Rooms.** Create and edit sheet with templates, purpose, instructions, participants and
-  per-room limits; rename, pin and reorder, duplicate setup, archive and restore, export as
-  Markdown or JSON, save as template; delete names what goes and can be undone for 30 s.
-- **Chat.** Return sends and Shift-Return adds a line (safe with input methods); @mentions
-  are picked from a list with the keyboard; drafts are kept per room; dictation; pinned
-  messages; ⌘F find; presentation mode. Editing a message or regenerating a reply makes a
-  new version you can switch between; nothing earlier is rewritten. Each reply shows who it
-  was sent to and its tool calls.
-- **Approvals.** Deny (⌘⌫), Review (⌘R), Approve Once (⌘Y) with a countdown; unanswered
-  requests are denied after 15 minutes (Settings › Permissions). Read-only agents are
-  never asked: their change requests are denied and recorded.
-- **Agent profiles.** Picture (a private 512-pixel copy without metadata), role, accent,
-  instructions, model, autonomy, commands and rooms; more than one agent of the same kind.
-  Add Agent has seven steps. Removed agents keep their name and picture in history.
-- **Models.** Load Now and Unload; Measure Speed records llama-server's own prompt and
-  generation speed, load time and memory with the hardware and settings used.
-- **Privacy & Storage.** Disk use by category (linked models listed apart) and a
-  diagnostics export with a full preview of what was removed.
-- **Fixes.** Changed files list each path once (latest change first); autocorrect no
-  longer rewrites file names in prompts; a message's actions are reachable next to it;
-  sheets fit small windows; every control in the audited screens has a VoiceOver name.
-- Muse Code (in the official ACP registry) and DotBot are now described as coming with
-  ShadowCode's general ACP connection, instead of "not ACP" and "not identified".
-
-## 3.0.0: ShadowCode for Mac (native, Apple silicon), milestone M1
-
-A new native Mac app in `macos/`, built from the rebuild directive (`docs/rebuild/`). The
-2.x Tauri app and Rust engine are unchanged and remain for Linux and Windows; the Tauri
-build is deprecated on macOS.
-
-- **Native app.** SwiftUI and AppKit, arm64, macOS 15 or later, strict Swift 6. Three
-  panes (rooms and pages, the room, an inspector for approvals, plan, tasks and changed
-  files), full menus and shortcuts, Settings (General, Local Models, Agents, Permissions,
-  Privacy, Advanced), light and dark appearance, VoiceOver labels, command palette.
-- **Rooms.** A room belongs to a project folder and holds one or more agents. Messages
-  become durable tasks with an owner, budget (turns, tokens, time) and status; tasks are
-  recorded before anything happens, and after an unclean quit they are marked interrupted,
-  never re-sent. Pause, Stop and Delete Room (with a confirmation naming what is removed;
-  project files are never touched; refused while an agent is working).
-- **Hermes Agent.** Connected through the Agent Client Protocol with a private profile:
-  its own HOME settings, no update or catalog downloads, file tools only unless you allow
-  commands, and every file change shown as a diff for your approval. Its background
-  gateway is stopped when ShadowCode is done with it.
-- **Add Agent.** Choose, find, check, model, finish; Finish is enabled only after a real
-  reply through the local model.
-- **Local models.** llama.cpp b13331 built for Metal, behind one private gateway on
-  127.0.0.1 with a key per agent, a bounded queue and no cloud fallback. Memory limit from
-  unified memory, idle unload, downloads with size and license consent and SHA-256 checks,
-  model files opened from the Finder are verified and used in place.
-- **Memory and Activity.** Remembered decisions with their source, confidence and review
-  state; a searchable activity log.
-- **Artwork.** A Shadow-family app icon; Hermes and OpenClaw use their official icons
-  (MIT, `macos/THIRD_PARTY_NOTICES.md`); Muse, Dot and Grok use original concept art.
-- **Install.** `macos/scripts/install.sh`: Release build, signature check, atomic swap,
-  `.previous` kept, refuses while running unless `--force`, `INSTALL_DIR` override.
-- Not in this release (see `docs/MAC_PARITY.md`): Grok Build live use, Muse Code, OpenClaw,
-  DotBot, cloud providers and API keys, review/rewind, worktrees, git actions.
-
+### ShadowCode 2.x (Linux and Windows)
 - About → Website now opens https://shadowcode.org (was shadowfetchlinux.org/shadowcode); the AppStream homepage URL matches.
+
+## 3.0.0 — 2026-12-16
+
+ShadowCode for Mac: a new native app for Apple silicon (macOS 15 or later) in `macos/`, built
+from the rebuild directive (`docs/rebuild/`). It is a multi-agent harness: agents work in
+rooms on your project, share one local model on your Mac and ask before they change
+anything. The 2.x Tauri app and Rust engine are unchanged and remain for Linux and Windows;
+on macOS this app replaces them. Signed for development (Apple Development) and not
+notarized.
+
+- **Native app.** SwiftUI and AppKit, arm64 only, strict Swift 6. Rooms by project, the
+  Inbox, Activity, Agents, Models, Memory and Projects in the sidebar, an inspector, full
+  menus and shortcuts, Settings, light and dark appearance, and VoiceOver names for every
+  control on the audited screens. ⌘K searches rooms, agents, memory, messages and commands.
+- **Simple first launch.** Choose agents, get a local model if one is needed, connect (an
+  agent is Connected only after it really answers), then open a first room with a starter
+  prompt that waits for you to send it. Skip works on every step; File › Set Up Agents…
+  reopens it.
+- **Agent directory.** Your subscriptions first, then open-source agents ranked by GitHub
+  stars (a snapshot from 2026-12-15), each with its official logo and licence and a plain
+  status: Supported, Coming soon or Not supported (with the reason). Installed agents are
+  found without running them.
+- **Open-source agents.** OpenClaw, Hermes Agent, OpenCode, Pi, Open Interpreter, goose and
+  nanobot connect. Each runs in a private profile that never reads your own settings for
+  it, uses only ShadowCode's local model, and passed a live test with Qwen3 4B Instruct: a
+  reply, an approved edit, and a denied edit that left the file unchanged. Pi and nanobot
+  don't ask before acting on their own, so ShadowCode adds the approval step; Open
+  Interpreter runs its commands in a read-only sandbox with no network; goose runs in
+  Manual Approval mode. OpenHands is Coming soon; AutoGPT is Not supported (a Docker-hosted
+  web platform, not an agent that runs on your Mac).
+- **Grok** (Grok Build, with your own Grok sign-in) was verified live for web research,
+  approved and denied edits and Stop. **Grok Bot** (your Grok app, through a routine
+  webhook and a watched drop folder) is built and tested against a stand-in only; its live
+  round trip with Grok Bot hasn't been run, and it shows Connected only after a real round
+  trip.
+- **Install agents.** For OpenCode, Pi, Open Interpreter, goose and nanobot, Install
+  downloads the pinned official release only when you click (version, size and source
+  shown first), checks its size and SHA-256 and keeps it in ShadowCode's own folder; Use My
+  Archive… runs the same checks on a copy you already have. nanobot also needs Python 3.15
+  and installs hash-locked packages. OpenClaw sets up from its offline archive, every file
+  checked, or uses an installed OpenClaw. In testing the archives were installed from local
+  copies and the download path from a local test server; a download straight from GitHub
+  inside the app hasn't run yet.
+- **Approvals.** Every file change waits as a card with the diff: Approve Once (⌘Y),
+  Review (⌘R) or Deny (⌘⌫). Commands are off unless you allow them in Settings ›
+  Permissions, and then they ask too. Changes outside the project folder can only be
+  denied, unanswered requests are denied after 15 minutes, and read-only agents are never
+  asked: their change requests are denied and recorded.
+- **One local model, shared fairly.** llama.cpp b13331 with Metal is built into the app,
+  behind one private gateway on 127.0.0.1 with a key per agent and no cloud fallback.
+  Agents take turns, and rooms, Activity, Models and the menu bar show who has the model
+  and who waits. A memory limit from unified memory, a context budget per agent, unloading
+  when idle and Measure Speed. Model downloads show their size and licence first and are
+  checked against a pinned SHA-256; a known model file opened from the Finder is checked
+  and used in place.
+- **ShadowCode's tools for agents.** Hermes can search Wikipedia, read a public web page or
+  make a PDF (with a Markdown copy) for the room, each only after you approve its card.
+  Pages are read without cookies, and addresses on your Mac or local network are refused.
+- **Durable work.** Messages become tasks with limits for turns, tokens and time. Activity
+  shows every agent's work; the Inbox holds approvals and tasks that couldn't finish.
+  Quitting with work open asks first; interrupted work is labelled and never re-sent on its
+  own. Editing a message or regenerating a reply makes a new version; nothing earlier is
+  rewritten. Rooms can be pinned, archived, exported and deleted (undoable for 30 seconds;
+  project files are never touched).
+- **Memory** with its source, version history and review: only records you approve reach
+  agents. Export as Markdown or JSON.
+- **Menu bar and Quick Chat.** Working agents, waiting approvals and measured memory and
+  model speed in the menu bar; closing the window leaves agents working. Quick Chat
+  (⌃⌥⌘Space, changeable) messages a room from any app. Notifications are off until you turn
+  them on.
+- **ShadowBridge, read-only.** File › Connect T3 Code… shows the threads of the T3 Code
+  projects you choose in Mission Control, through T3 Code's official MCP endpoint and
+  sign-in (verified against T3 Code 0.1.16). It never starts, messages or stops threads.
+  The sign-in is kept only in your Keychain.
+- **Hardened before release.** The Crucible pass fixed two ways an agent could crash the app
+  (messages nested hundreds of levels deep, and a write to an agent that had just exited),
+  a Stop during a model load that threw the load away, Deny doing nothing on requests that
+  offered no refusal, slow reading of hostile web pages and Markdown, a gateway that held
+  unused connections without limit, and an over-long agent line whose tail arrived as a
+  message of its own. Each fix has a regression test. Report:
+  `.ai-learning/CRUCIBLE_2026-12-16.md`.
+- **Install script.** `macos/scripts/install.sh` verifies the signature, swaps the app in
+  atomically and keeps the previous copy; it refuses while ShadowCode is running unless
+  `--force`.
+- Not in this release (see `docs/MAC_PARITY.md`): cloud model providers and API keys,
+  review and rewind, worktrees, git actions, Ollama import, a command-line tool, Muse Code
+  and DotBot (they arrive with ShadowCode's general ACP connection), delegating work to T3
+  Code, ShadowCode's tools for Grok and OpenClaw, Brave search and posting to social media.
 
 ## 2.3.1: Delegation prerequisites
 
