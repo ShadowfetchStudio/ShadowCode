@@ -372,3 +372,32 @@
 68. Open: no 2.x packages are published on GitHub releases, so the README's 2.x download and
     installer steps can't fetch from there (the README says so; the 2.x Windows installer
     link at the top was removed).
+
+## Crucible Round 2 (2026-12-16, branch crucible/2026-12-16-r2; report CRUCIBLE_2026-12-16_R2.md)
+69. Fixed (6d76713): `ManagedProcess.consumeError` used ObjC `FileHandle.write(_:)` without
+    locking against `finish()` closing `stderrLog` (risking `NSFileHandleOperationException` /
+    SIGABRT). Now lock-guarded with throwing `write(contentsOf:)`. Test: `StderrLogLifecycleTests`.
+70. Resolved 58 (6d76713): `ManagedProcess.enqueueWrite(_:)` offloads session writes to a serial
+    writer queue (8 MB cap), so stalled agents never block session actors or Stop/close. Test:
+    `StalledAgentWriteTests` (30.06 s hang before → <0.5 s after).
+71. Resolved 59 (6d76713): `ACPSession` now ignores foreign `sessionId` updates, rejects
+    duplicate pending permission request IDs (`-32600`), and ignores `tool_call_update` for
+    unknown `toolCallId`s. Test: `HostileACPStrictTests`.
+72. Resolved 60 (6d76713): `SQLiteConnection` runs `PRAGMA quick_check(1)` on open;
+    `Store.quarantineDatabase(at:)` moves damaged DB + WAL/SHM aside safely; `RootView` offers
+    "Reveal Data Folder" and "Move Damaged Database Aside…". Test: `StoreRecoveryTests`.
+73. Resolved 61 locally (6340c1a): Added `macos-swift` job (`macos-15`, `swift test`) to
+    `.github/workflows/ci.yml` (awaits push to run on GitHub Actions).
+74. Resolved 62 (6d76713): `WebFetcher` now checks every hop's `remoteAddress` in
+    `URLSessionTaskMetrics.transactionMetrics` (not just the last hop). Test:
+    `WebFetcherMultiHopTests`.
+75. Fixed (6d76713): `InferenceGateway.actions` Origin validation now parses the URL host
+    (`isAllowedLoopbackOrigin`) instead of using `hasPrefix` (which accepted
+    `http://localhost.attacker.example`). Test: `GatewayOriginSecurityTests`.
+76. Fixed (6d76713): Scoped `Coordinator.approvalsByAsk` by task ID, guarded `requestApproval`
+    against pre-park `stop()`, fixed `AppServerSession` early-cancel before `turnID` arrives,
+    and added task-cancellation/shutdown cleanup to `ModelDownloader` and `Coordinator`.
+    Test: `AppServerEarlyCancelTests`.
+77. Fixed (49f3fb6, 6340c1a): `SyntaxHighlighter.highlight` accelerated 2.30× + handles
+    escaped quotes (`\"`); streaming emissions throttled to ~30 Hz with O(1) `streamingRevision`;
+    menu-bar Quit uses sheet-safe `model.quit()`; dark-mode offscreen snapshots fixed.

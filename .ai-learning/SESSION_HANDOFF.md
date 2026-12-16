@@ -1,3 +1,10 @@
+# Crucible Round 2 (2026-12-16, branch crucible/2026-12-16-r2)
+
+Report: `.ai-learning/CRUCIBLE_2026-12-16_R2.md` (R1 report `.ai-learning/CRUCIBLE_2026-12-16.md` preserved untouched).
+- Resolved R1 open items O1–O5 (`KNOWN_ISSUES 58–62`), mitigated O7 (`65`), and fixed new R2 defects: High `ManagedProcess` stderrLog close/write ObjC exception race, `InferenceGateway` MCP Origin prefix-bypass, `AppServerSession` early-cancel race, `Coordinator` approval-stop & key-collision races, `ModelDownloader` task cancellation, `SyntaxHighlighter` escaped quotes & 2.30× speedup, ~30 Hz streaming throttle + O(1) scroll observation, menu-bar sheet-safe quit, dark-mode offscreen snapshots, and `macos-swift` CI job.
+- Verification: 308 + 43 = 351 tests passing; TSan and ASan clean (0 warnings); 2-min endurance clean (364 served, 0 wrong, 0 open, flat 32 FDs); 36 light/dark offscreen snapshots; arm64 release bundle `ShadowCode-3.0.0-883-crucible-r2-arm64.zip` built, signed, verified, and clean-home smoke tested alongside `/Applications/ShadowCode.app` (879).
+- Score: **59/75 → 67/75** (25 pts pending: Workflow 20, Visual 5). Readiness: **Conditional** (Developer ID + notarization, human VoiceOver/keyboard/5-job pass, pushing CI job).
+
 # Release 3.0.0 (2026-12-16): published
 
 - Published 2026-12-16 by the coordinating session: tag `v3.0.0` at d25a26d (build 879),
