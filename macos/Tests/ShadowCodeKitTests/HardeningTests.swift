@@ -397,3 +397,66 @@ struct SplitMix64: RandomNumberGenerator {
         await session.close()
     }
 }
+
+/// A damaged database (a disk error, a copy cut short, another program writing into it) must
+/// fail with an error ShadowCode can show, never crash; and two connections writing at once
+/// (a second copy of the app, a helper) must both get through.
+@Suite(.serialized) struct StoreDamageTests {
+    enum Damage: String, CaseIterable { case notADatabase, zeroedHeader, truncated, scribbledPages, garbageWAL }
+
+    static func populated() async throws -> URL {
+        let url = temporaryDirectory().appendingPathComponent("db.sqlite")
+        do {
+            let store = try Store(url: url)
+            for index in 0..<400 { try await store.setSetting("key-\(index)", String(repeating: "v", count: index)) }
+            try await store.save(InstalledModel(id: "m", name: "M", fileName: "m.gguf", sizeBytes: 1, sha256: "x", license: "test", sourceURL: "test", contextLength: 4096))
+        }
+        return url
+    }
+
+    @Test(arguments: Damage.allCases) func aDamagedDatabaseFailsWithAnErrorNotACrash(damage: Damage) async throws {
+        var rng = SplitMix64(seed: 0x5EED_0100 + UInt64(Damage.allCases.firstIndex(of: damage)!))
+        var outcomes: [String] = []
+        defer { print("DAMAGE \(damage): \(outcomes)") }
+        for _ in 0..<5 {
+            let url = try await Self.populated()
+            var bytes = try [UInt8](Data(contentsOf: url))
+            switch damage {
+            case .notADatabase: bytes = (0..<65_536).map { _ in UInt8.random(in: 0...255, using: &rng) }
+            case .zeroedHeader: for index in 0..<100 { bytes[index] = 0 }
+            case .truncated: bytes = Array(bytes.prefix(4096 + Int.random(in: 1..<4096, using: &rng)))
+            case .scribbledPages:
+                for _ in 0..<64 { bytes[Int.random(in: 4096..<bytes.count, using: &rng)] = UInt8.random(in: 0...255, using: &rng) }
+            case .garbageWAL:
+                try Data((0..<40_000).map { _ in UInt8.random(in: 0...255, using: &rng) }).write(to: URL(fileURLWithPath: url.path + "-wal"))
+            }
+            try Data(bytes).write(to: url)
+            do {
+                let store = try Store(url: url)
+                // Opened: every read either works or throws.
+                var failed = 0
+                if (try? await store.setting("key-7")) == nil { failed += 1 }
+                if (try? await store.installedModels()) == nil { failed += 1 }
+                if (try? await store.agents()) == nil { failed += 1 }
+                if (try? await store.rooms()) == nil { failed += 1 }
+                if (try? await store.setSetting("after", "damage")) == nil { failed += 1 }
+                outcomes.append("opened, \(failed) of 5 calls failed")
+            } catch {
+                outcomes.append("refused: \((error as? ShadowError)?.errorDescription ?? "\(error)")")
+                #expect(error is ShadowError, "\(damage): \(error)")
+            }
+        }
+    }
+
+    @Test func twoConnectionsWritingAtOnceBothGetThrough() async throws {
+        let url = temporaryDirectory().appendingPathComponent("db.sqlite")
+        let first = try Store(url: url), second = try Store(url: url)
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (name, store) in [("a", first), ("b", second)] {
+                group.addTask { for index in 0..<300 { try await store.setSetting("\(name)-\(index)", "x") } }
+            }
+            try await group.waitForAll()
+        }
+        for name in ["a", "b"] { for index in [0, 150, 299] { #expect(try await first.setting("\(name)-\(index)") == "x") } }
+    }
+}
