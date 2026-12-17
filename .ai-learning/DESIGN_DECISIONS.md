@@ -1,5 +1,9 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## Round 13 · Serialize helper writes and closure
+
+Reject new work under the state lock. All writes recheck the state on the writer queue. Close the input once on that queue and keep the pipe alive until then. Calling close directly could invalidate a checked handle. Holding the state lock during a write could prevent Stop from reaching a blocked reader.
+
 ## Round 12 · Guarded replacement and bounded journal
 
 Replace a reviewed file by writing the new bytes beside it and exchanging the two with `renamex_np(RENAME_SWAP)`. The displaced bytes must equal the bytes that were reviewed, or the other program's file is exchanged straight back and nothing is recorded. Volumes without the exchange fall back to compare-then-rename. Applied decisions beyond the 20-entry Undo list become `settled`: their text is dropped and the row only keeps the review closed. Undone rows beyond 20 are removed, and deleting a room removes its decisions. The watchdog returns as soon as the helper's process group is empty instead of sleeping a fixed 200 ms.

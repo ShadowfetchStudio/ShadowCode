@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · Repeat approval and immediate disconnect with both a stalled reader and a reader closing mid-line. Run the full Mac suite even if the isolated adapter checks pass.
+
 **[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · Have a returning reviewer locate a prior decision by keyboard, undo it and compare the on-disk file with an independent editor. An already-open writer remains a risk.
 
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). Run the 4-hour gateway soak with concurrent conflict reviews and an external editor. Time the five jobs on an idle machine with the same interleaved method.

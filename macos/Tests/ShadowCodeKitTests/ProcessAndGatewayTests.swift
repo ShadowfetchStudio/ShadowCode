@@ -4,6 +4,52 @@ import Testing
 @testable import ShadowCodeKit
 
 @Suite(.serialized) struct ProcessTests {
+    @Test func closingInputRejectsBothWritePathsWhileHelperIsAlive() async throws {
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sleep"),
+                                                       arguments: ["10"], grace: 1))
+        child.closeInput()
+        child.closeInput()
+        #expect(child.isRunning)
+        #expect(throws: ShadowError.self) { try child.write(Data([1])) }
+        #expect(throws: ShadowError.self) { try child.enqueueWrite(Data([2])) }
+        await child.stop()
+    }
+
+    @Test func concurrentCloseDoesNotBlockBehindAFullPipe() async throws {
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sleep"),
+                                                       arguments: ["10"], grace: 1))
+        try child.enqueueWrite(Data(repeating: 65, count: 1 << 20))
+        try await Task.sleep(for: .milliseconds(100))
+        let started = ContinuousClock.now
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<16 {
+                group.addTask { child.closeInput() }
+                group.addTask { try? child.enqueueWrite(Data([66])) }
+            }
+        }
+        #expect(throws: ShadowError.self) { try child.write(Data([67])) }
+        await child.stop()
+        #expect(ContinuousClock.now - started < .seconds(5))
+        #expect(!child.isRunning)
+    }
+
+    @Test func queuedWritesRacingInputCloseDoNotCrash() async throws {
+        for _ in 0..<24 {
+            let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/cat"), grace: 1))
+            try child.write(Data("start\n".utf8))
+            for _ in 0..<32 { try child.enqueueWrite(Data("line\n".utf8)) }
+            child.closeInput()
+            guard try await eventually(.seconds(3), { !child.isRunning }) else {
+                await child.stop()
+                Issue.record("Closing the pipe did not deliver EOF")
+                return
+            }
+            var lines = child.lines.makeAsyncIterator()
+            #expect(await lines.next() == Data("start".utf8))
+            #expect(await child.waitForExit() == 0)
+        }
+    }
+
     @Test func watchdogIsFoundForTests() {
         #expect(HelperLocator.url("shadowcode-watchdog") != nil)
     }

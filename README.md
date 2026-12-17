@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 · tested build 900** · [Round 13 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R13.md). Certification remains blocked. Existing downloads are unchanged.
+**3.0.1 build 902** · [Round 13 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R13.md). Certification remains blocked. Existing downloads are unchanged.
 
 **One harness. All models.**
 

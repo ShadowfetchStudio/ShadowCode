@@ -200,8 +200,26 @@ public final class ManagedProcess: @unchecked Sendable {
     }
 
     public func write(_ data: Data) throws {
-        guard isRunning else { throw ShadowError.processFailed("\(spec.executable.lastPathComponent) has stopped.") }
+        // A caller arriving after close must not queue behind a blocked write.
+        try requireOpenInput()
+        try writerQueue.sync {
+            try writeIfOpen(data)
+        }
+    }
+
+    private func requireOpenInput() throws {
+        let open = lock.withLock { !inputClosed && !writeBroken && exitCode == nil }
+        guard open else {
+            throw ShadowError.processFailed("\(spec.executable.lastPathComponent) stopped accepting input.")
+        }
+    }
+
+    /// Only the serial writer may touch the handle after launch. A state check alone
+    /// cannot prevent Foundation from raising an exception if close races write.
+    private func writeIfOpen(_ data: Data) throws {
+        try requireOpenInput()
         do { try input.fileHandleForWriting.write(contentsOf: data) } catch {
+            lock.withLock { writeBroken = true }
             throw ShadowError.processFailed("\(spec.executable.lastPathComponent) stopped accepting input.")
         }
     }
@@ -219,24 +237,23 @@ public final class ManagedProcess: @unchecked Sendable {
             }
             pendingWriteBytes += data.count
         }
-        let handle = input.fileHandleForWriting
         writerQueue.async { [weak self] in
             guard let self else { return }
-            let stillOpen = self.lock.withLock { !self.inputClosed && !self.writeBroken && self.exitCode == nil }
-            if stillOpen {
-                do {
-                    try handle.write(contentsOf: data)
-                } catch {
-                    self.lock.withLock { self.writeBroken = true }
-                }
-            }
-            self.lock.withLock { self.pendingWriteBytes = max(0, self.pendingWriteBytes - data.count) }
+            try? self.writeIfOpen(data)
+            self.lock.withLock { self.pendingWriteBytes -= data.count }
         }
     }
 
     public func closeInput() {
-        lock.withLock { inputClosed = true }
-        try? input.fileHandleForWriting.close()
+        let shouldClose = lock.withLock {
+            guard !inputClosed else { return false }
+            inputClosed = true
+            return true
+        }
+        guard shouldClose else { return }
+        // Reject new work now. Close after any in-flight write without waiting here:
+        // stop() must still be able to signal a helper that has stopped reading.
+        writerQueue.async { [input] in try? input.fileHandleForWriting.close() }
     }
 
     /// Waits for the helper to exit and returns its status.
