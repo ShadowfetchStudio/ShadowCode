@@ -96,8 +96,18 @@ import Testing
 }
 
 @Suite struct KeychainTests {
-    @Test func writesReadsUpdatesAndDeletesInTheLoginKeychain() throws {
-        let keychain = Keychain(service: "com.shadowfetch.shadowcode.tests.\(UUID().uuidString)")
+    @Test func secretStoreLifecycleWithoutSystemCredentials() throws {
+        try exercise(MemorySecretStore())
+    }
+
+    // A temporary HOME does not isolate the login Keychain. CI opts in on a disposable Mac.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_TEST_LOGIN_KEYCHAIN"] == "1",
+                   "Requires a disposable macOS account with an unlocked login Keychain"))
+    func writesReadsUpdatesAndDeletesInTheLoginKeychain() throws {
+        try exercise(Keychain(service: "com.shadowfetch.shadowcode.tests.\(UUID().uuidString)"))
+    }
+
+    private func exercise(_ keychain: any SecretStore) throws {
         let account = "test-account"
         defer { try? keychain.delete(account) }
         #expect(try keychain.read(account) == nil)

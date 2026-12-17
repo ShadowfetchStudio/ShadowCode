@@ -18,6 +18,8 @@ jobs:
         working-directory: macos
         # Keep independent suites from exhausting the runner's pool while
         # loopback services are active. Each concurrency test still runs its own tasks.
+        env:
+          SHADOWCODE_TEST_LOGIN_KEYCHAIN: "1"
         run: swift test --no-parallel
   ui:
     runs-on: ubuntu-24.04

@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-### ShadowCode for Mac · 3.0.1 build 888
+Local tests now use a memory store for the credential lifecycle. A disposable macOS CI runner also exercises the login Keychain. Incomplete staged apps are rejected before replacement. [Verification](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
 
-Reject unusable numeric model settings and mark disconnected agents unavailable as soon as their output ends. Declare the gateway connection before its first capture so older Swift compilers can build the response shutdown path. Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. Use a full Git clone for commit-count builds. Shallow checkouts now fail early. Hermes cleanup rechecks process arguments before escalating. Its test now verifies termination by signal. The login Keychain test remains blocked. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R3.md).
+### ShadowCode for Mac · 3.0.1 build 889
+
+Reject unusable numeric model settings and mark disconnected agents unavailable as soon as their output ends. Declare the gateway connection before its first capture so older Swift compilers can build the response shutdown path. Build scripts now stage the complete Mac app before replacing the previous output in one filesystem operation. A mismatched bundle identifier stops replacement. Use a full Git clone for commit-count builds. Shallow checkouts now fail early. Hermes cleanup rechecks process arguments before escalating. Its test now verifies termination by signal. The login Keychain test remains blocked. See the [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md).
 
 ### ShadowCode 2.x (Linux and Windows)
 - About → Website now opens https://shadowcode.org (was shadowfetchlinux.org/shadowcode); the AppStream homepage URL matches.
