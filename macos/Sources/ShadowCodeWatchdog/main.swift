@@ -89,12 +89,26 @@ let program = child
 let graceSeconds = grace
 let group = program
 
+/// Whether anything is still running in the program's group.
+func groupIsEmpty() -> Bool { kill(-group, 0) != 0 && errno == ESRCH }
+
+/// After the program has ended: SIGTERM whatever it left behind in its group, give that up to
+/// 200 ms to go and SIGKILL the rest. Returns as soon as the group is empty. A fixed 200 ms
+/// sleep here used to add a fifth of a second to every agent session that closed.
+func stopLeftovers() {
+    guard !groupIsEmpty() else { return }
+    kill(-group, SIGTERM)
+    for _ in 0..<20 {
+        if groupIsEmpty() { return }
+        usleep(10_000)
+    }
+    kill(-group, SIGKILL)
+}
+
 /// The program ended with wait status `code`: stop anything it left behind in its group
 /// (its own children must not outlive it), then exit with its status.
 func finish(_ code: Int32) -> Never {
-    kill(-group, SIGTERM)
-    usleep(200_000)
-    kill(-group, SIGKILL)
+    stopLeftovers()
     let exited = (code & 0x7f) == 0
     exit(exited ? (code >> 8) & 0xff : 128 + (code & 0x7f))
 }
@@ -116,8 +130,10 @@ func reap(within seconds: Int) -> Int32? {
         let result = waitpid(program, &code, WNOHANG)
         if result == program { return code }
         if result < 0 { return 0 }
-        if waited >= seconds * 10 { return nil }
-        usleep(100_000)
+        // 10 ms steps: a program that stops at once is noticed at once (100 ms steps
+        // added up to a tenth of a second to every stop).
+        if waited >= seconds * 100 { return nil }
+        usleep(10_000)
         waited += 1
     }
 }
@@ -130,8 +146,7 @@ func stopGroup() -> Never {
         _ = reap(within: 2)
     } else {
         // The program exited; anything it left behind in the group gets a short grace too.
-        usleep(200_000)
-        kill(-group, SIGKILL)
+        stopLeftovers()
     }
     exit(143)
 }

@@ -1,5 +1,7 @@
 # Known issues
 
+**Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). An editor that writes in place through a file handle it opened before the exchange can still lose that write. A crash between staging and exchange leaves a hidden `.shadowcode-` file beside the original. Operator testing with spoken descriptions remains open.
+
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). A separate process can still modify the file between the final check and write. Operator testing with spoken descriptions and larger room histories remains open.
 
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Concurrent external file writes after the final comparison, reviews of two previously approved edits and spoken conflict navigation still need coverage.

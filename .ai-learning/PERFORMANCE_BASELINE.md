@@ -1,5 +1,7 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+**Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). In five interleaved runs per watchdog on a busy machine, the new-user "connect a permitted test agent" job took a median 1211.8 ms with the round 11 watchdog and 337.8 ms with the new one; interrupting one task took 335.4 and 132.8 ms, and the returning retry 440.0 and 267.8 ms. Stopping `/bin/cat` after end of input under the watchdog fell from 305.3 to 11.5 ms (median of five). Other jobs varied with load and are not compared.
+
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). One isolated replay took 45.2, 948.5, 87.9, 180.9 and 332.1 ms for the five jobs. Returning launch took 9.0 ms and interrupted retry took 396.3 ms. Gateway p95 measured 56.8 and 61.1 ms under concurrent load. Both waves returned zero incorrect responses. Small samples do not establish a latency improvement.
 
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Three matched 200-cycle runs per revision: resolve medians 5.48, 5.62, 5.88 ms before and 5.59, 6.64, 5.22 ms after; Undo medians 0.32 ms before and 0.37, 0.53, 0.34 ms after. The saved journal adds little time under concurrent load. No speedup is claimed.

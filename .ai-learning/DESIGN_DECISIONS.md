@@ -1,5 +1,9 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## Round 12 · Guarded replacement and bounded journal
+
+Replace a reviewed file by writing the new bytes beside it and exchanging the two with `renamex_np(RENAME_SWAP)`. The displaced bytes must equal the bytes that were reviewed, or the other program's file is exchanged straight back and nothing is recorded. Volumes without the exchange fall back to compare-then-rename. Applied decisions beyond the 20-entry Undo list become `settled`: their text is dropped and the row only keeps the review closed. Undone rows beyond 20 are removed, and deleting a room removes its decisions. The watchdog returns as soon as the helper's process group is empty instead of sleeping a fixed 200 ms.
+
 ## Round 11 · Previously approved decisions
 
 Filter active decisions by room and conflict ID. Preserve approval history and the ability to review after Undo. The display limit for recent Undo actions must never decide whether a conflict is active.

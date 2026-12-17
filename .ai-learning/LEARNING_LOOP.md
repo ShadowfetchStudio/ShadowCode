@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+**Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). Run the 4-hour gateway soak with concurrent conflict reviews and an external editor. Time the five jobs on an idle machine with the same interleaved method.
+
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). Race a separate editor against publication on a disposable project. After restart compare the latest disk bytes with the decision history and available Undo actions.
 
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Resolve two edits that were both already approved, then relaunch. Confirm the review closes and stays closed until Undo.

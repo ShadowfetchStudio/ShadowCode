@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A save by another program during a conflict resolution or Undo is put back instead of overwritten. The conflict journal keeps full text only for the 20 decisions Undo can reach, and closing an agent session no longer waits a fixed 300 ms. [Round 12 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R12.md).
+
 A resolved pair of already approved edits stays closed after relaunch. Undo makes that exact review available again. [Round 11 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R11.md).
 
 ShadowCode saves each conflict resolution before it replaces the file. Undo now survives a relaunch, and a resolution that cannot be recorded puts the original file back. [Round 10 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R10.md).

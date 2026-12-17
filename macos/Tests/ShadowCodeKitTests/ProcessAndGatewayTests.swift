@@ -44,6 +44,37 @@ import Testing
         for pid in program + grandchildren { #expect(!processExists(pid), "pid \(pid) outlived stop()") }
     }
 
+    /// Round 12: closing a session cost at least 300 ms even when the program had already
+    /// ended (a fixed 200 ms sleep for leftovers plus 100 ms exit polling in the watchdog). Two
+    /// connection checks spent over half a second of the "connect an agent" job asleep.
+    @Test func stoppingAProgramThatEndsOnEOFReturnsPromptly() async throws {
+        var timings: [Duration] = []
+        for _ in 0..<5 {
+            let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/cat"), grace: 1))
+            try await Task.sleep(for: .milliseconds(50))
+            let started = ContinuousClock.now
+            await child.stop()
+            timings.append(ContinuousClock.now - started)
+            #expect(!child.isRunning)
+        }
+        let median = timings.sorted()[2]
+        print("R12 stop_after_eof median=\(median) all=\(timings)")
+        #expect(median < .milliseconds(150), "stop took \(timings)")
+    }
+
+    /// The prompt return must not skip leftovers: a program that ends on its own still has
+    /// anything it left running in its group stopped.
+    @Test func leftoversOfAProgramThatEndedAreStillStopped() async throws {
+        let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"),
+                                                        arguments: ["-c", "trap '' TERM; sleep 300 & echo $!; exit 0"],
+                                                        environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()), grace: 1))
+        var leftover: Int32 = 0
+        for await line in child.lines { leftover = Int32(String(decoding: line, as: UTF8.self)) ?? 0; break }
+        #expect(leftover > 0)
+        _ = await child.waitForExit()
+        #expect(try await eventually(.seconds(3)) { !processExists(leftover) }, "pid \(leftover) outlived its program")
+    }
+
     @Test func linesArriveInOrderAndExitStatusIsReported() async throws {
         let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/bin/sh"),
                                                         arguments: ["-c", "echo one; echo two; printf three; exit 4"],

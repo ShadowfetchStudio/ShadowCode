@@ -20,7 +20,10 @@ private let removeFoldersAtExit: Void = {
 
 func temporaryDirectory(_ name: String = #function) -> URL {
     let safe = name.filter { $0.isLetter || $0.isNumber }
-    let url = FileManager.default.temporaryDirectory.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
+    // Foundation ignores TMPDIR here; honour it so test data can stay on a chosen volume.
+    let root = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.temporaryDirectory
+    let url = root.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     _ = removeFoldersAtExit
     madeFolders.withLock { $0.append(url) }

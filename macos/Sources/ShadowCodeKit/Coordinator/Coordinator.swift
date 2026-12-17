@@ -1465,6 +1465,11 @@ public actor Coordinator {
 
     private var resolvingConflicts: Set<String> = []
 
+    /// Test seam: runs just before a conflict resolution or its Undo replaces the file. Tests use
+    /// it to stand in for another program that saves the same file at that moment.
+    var beforeConflictFileReplace: (@Sendable (URL) -> Void)?
+    func setBeforeConflictFileReplace(_ hook: (@Sendable (URL) -> Void)?) { beforeConflictFileReplace = hook }
+
     /// Detects overlapping file edits between distinct agents in `roomID`.
     public func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
         let approvals = try await store.approvals(roomID: roomID)
@@ -1515,8 +1520,13 @@ public actor Coordinator {
                                           choice: choice, beforeResolutionText: beforeText, afterResolutionText: afterText)
         // Journal first, so a relaunch after the write still knows what Undo should restore.
         try await store.beginConflictResolution(record, approvalIDs: [conflict.first.approvalID, conflict.second.approvalID])
+        // The exchange checks the bytes it displaced, so a save by another program after the
+        // comparison above is put back instead of being overwritten.
         do {
-            try Data(afterText.utf8).write(to: resolvedURL, options: .atomic)
+            beforeConflictFileReplace?(resolvedURL)
+            guard try GuardedFileReplace.replace(resolvedURL, expected: original, with: Data(afterText.utf8)) else {
+                throw ShadowError.denied("The file changed during review. Refresh the conflict and try again.")
+            }
         } catch {
             try await store.discardConflictResolution(record.id)
             throw error
@@ -1546,7 +1556,7 @@ public actor Coordinator {
         try await store.conflictResolutions(state: .applied, limit: Self.conflictUndoLimit)
     }
 
-    static let conflictUndoLimit = 20
+    static let conflictUndoLimit = Store.conflictHistoryLimit
     private var undoingConflicts: Set<String> = []
 
     /// Reverts a previous conflict resolution on disk while preserving any unrelated edits
@@ -1584,16 +1594,19 @@ public actor Coordinator {
             guard try Data(contentsOf: resolvedURL) == original else {
                 throw ShadowError.denied("The file changed during Undo. Review it and try again.")
             }
-            try Data(restored.utf8).write(to: resolvedURL, options: .atomic)
+            beforeConflictFileReplace?(resolvedURL)
+            guard try GuardedFileReplace.replace(resolvedURL, expected: original, with: Data(restored.utf8)) else {
+                throw ShadowError.denied("The file changed during Undo. Review it and try again.")
+            }
         }
         do {
             guard try await store.markConflictResolutionUndone(resolutionID) else {
-                throw ShadowError.conflict("That conflict resolution was already undone.")
+                throw ShadowError.conflict("That conflict resolution is no longer available to undo.")
             }
         } catch {
             // Put the resolved bytes back so the file still matches the saved Undo history.
             if !alreadyRestored, try Data(contentsOf: resolvedURL) == Data(restored.utf8) {
-                try original.write(to: resolvedURL, options: .atomic)
+                _ = try GuardedFileReplace.replace(resolvedURL, expected: Data(restored.utf8), with: original)
             }
             throw error
         }
@@ -1607,8 +1620,7 @@ public actor Coordinator {
     /// changed again in the meantime the journal entry stays `applying`, and the next launch
     /// keeps it as an undoable resolution.
     private func rollBackUnrecordedResolution(_ record: ResolvedEditConflict, url: URL, original: Data) async throws {
-        guard (try? Data(contentsOf: url)) == Data(record.afterResolutionText.utf8) else { return }
-        try original.write(to: url, options: .atomic)
+        guard try GuardedFileReplace.replace(url, expected: Data(record.afterResolutionText.utf8), with: original) else { return }
         try await store.discardConflictResolution(record.id)
     }
 
@@ -1625,6 +1637,8 @@ public actor Coordinator {
                 try await store.log("recovery", "A conflict resolution in \(record.fileName) was written before ShadowCode stopped. Undo is available.")
             }
         }
+        // Journals from earlier builds kept every decision's full text.
+        try await store.pruneConflictResolutions()
     }
 
     // MARK: Memory

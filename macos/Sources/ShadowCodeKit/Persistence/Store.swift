@@ -424,13 +424,19 @@ public actor Store {
     public func purgeDeletedRooms(before cutoff: Date) throws -> [String] {
         try db.transaction {
             let ids = try db.query("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", [cutoff]).compactMap { $0.string("id") }
-            for id in ids { _ = try db.run("DELETE FROM rooms WHERE id = ?", [id]) }
+            for id in ids {
+                _ = try db.run("DELETE FROM rooms WHERE id = ?", [id])
+                _ = try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
+            }
             return ids
         }
     }
 
     public func deleteRoom(_ id: String) throws {
-        try db.run("DELETE FROM rooms WHERE id = ?", [id])
+        try db.transaction {
+            _ = try db.run("DELETE FROM rooms WHERE id = ?", [id])
+            _ = try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
+        }
     }
 
     // MARK: Templates
@@ -861,9 +867,15 @@ public actor Store {
 
     /// Where a conflict resolution stands. `applying` is written before the file is replaced,
     /// so a relaunch can tell whether the new bytes reached the disk.
+    /// `settled` is an applied resolution older than the Undo list: its text is dropped and the
+    /// row is kept only so its review stays closed.
     public enum ConflictResolutionState: String, Sendable {
-        case applying, applied, undone
+        case applying, applied, undone, settled
     }
+
+    /// How many applied resolutions keep their full text (the Undo list), and how many undone
+    /// ones are kept at all.
+    public static let conflictHistoryLimit = 20
 
     private static func conflictResolution(_ row: SQLRow) -> ResolvedEditConflict? {
         guard let id = row.string("id"), let choice = EditConflictResolution(rawValue: row.string("choice") ?? "") else { return nil }
@@ -879,8 +891,9 @@ public actor Store {
     /// and path while its decision is active, independent of the Undo list limit.
     public func activeConflictIDs(roomID: String) throws -> Set<String> {
         Set(try db.query("""
-            SELECT conflict_id FROM conflict_resolutions WHERE room_id = ? AND state IN (?, ?)
-            """, [roomID, ConflictResolutionState.applying.rawValue, ConflictResolutionState.applied.rawValue])
+            SELECT conflict_id FROM conflict_resolutions WHERE room_id = ? AND state IN (?, ?, ?)
+            """, [roomID, ConflictResolutionState.applying.rawValue, ConflictResolutionState.applied.rawValue,
+                  ConflictResolutionState.settled.rawValue])
             .compactMap { $0.string("conflict_id") })
     }
 
@@ -918,6 +931,7 @@ public actor Store {
                 closed.append((approval, deny?.id))
             }
             try db.run("UPDATE conflict_resolutions SET state = ? WHERE id = ?", [ConflictResolutionState.applied.rawValue, id])
+            try pruneConflictResolutionsInTransaction()
             return closed
         }
     }
@@ -941,7 +955,24 @@ public actor Store {
                    [ConflictResolutionState.undone.rawValue, id, ConflictResolutionState.applied.rawValue]) == 1
     }
 
-    public func conflictResolutions(state: ConflictResolutionState, limit: Int = 20) throws -> [ResolvedEditConflict] {
+    /// Bounds the journal. Applied resolutions beyond the Undo list become `settled` (their before
+    /// and after text dropped, the conflict still closed); undone ones beyond the limit are removed.
+    /// The order matches `conflictResolutions(state:limit:)`, so a row on the Undo list keeps its text.
+    public func pruneConflictResolutions() throws {
+        try db.transaction { try pruneConflictResolutionsInTransaction() }
+    }
+
+    private func pruneConflictResolutionsInTransaction() throws {
+        let newest = "SELECT id FROM conflict_resolutions WHERE state = ? ORDER BY resolved_at DESC, rowid DESC LIMIT ?"
+        try db.run("""
+            UPDATE conflict_resolutions SET state = ?, before_text = '', after_text = '' WHERE state = ? AND id NOT IN (\(newest))
+            """, [ConflictResolutionState.settled.rawValue, ConflictResolutionState.applied.rawValue,
+                  ConflictResolutionState.applied.rawValue, Self.conflictHistoryLimit])
+        try db.run("DELETE FROM conflict_resolutions WHERE state = ? AND id NOT IN (\(newest))",
+                   [ConflictResolutionState.undone.rawValue, ConflictResolutionState.undone.rawValue, Self.conflictHistoryLimit])
+    }
+
+    public func conflictResolutions(state: ConflictResolutionState, limit: Int = Store.conflictHistoryLimit) throws -> [ResolvedEditConflict] {
         try db.query("SELECT * FROM conflict_resolutions WHERE state = ? ORDER BY resolved_at DESC, rowid DESC LIMIT ?",
                      [state.rawValue, limit]).compactMap(Self.conflictResolution)
     }

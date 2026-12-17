@@ -397,6 +397,162 @@ import Testing
         #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).count == 1)
     }
 
+    /// Round 12: another editor saves the file after the final comparison and before the
+    /// replacement. Its bytes must survive, no decision may be recorded and the review stays open.
+    /// Retrying merges with the editor's change, and after a relaunch the bytes on disk, the
+    /// decision history and the Undo on offer all agree.
+    @Test func externalSaveDuringPublicationSurvivesAndRelaunchAgrees() async throws {
+        let fixture = try await persistenceFixture()
+        let external = fixture.base.replacingOccurrences(of: "keep\n", with: "keep (saved by another editor)\n")
+        await fixture.coordinator.setBeforeConflictFileReplace { url in
+            try? Data(external.utf8).write(to: url, options: .atomic)
+        }
+        await #expect(throws: (any Error).self) {
+            try await fixture.coordinator.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+        }
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == external, "the other editor's save was overwritten")
+        #expect(try await fixture.coordinator.undoableConflictResolutions().isEmpty, "Undo offered for a decision that never reached the disk")
+        let reader = try SQLiteConnection(path: fixture.coordinator.paths.database.path)
+        #expect(try reader.query("SELECT COUNT(*) AS n FROM conflict_resolutions").first?.int("n") == 0)
+        #expect(try await fixture.coordinator.approvals(roomID: fixture.roomID, pendingOnly: true).count == 2)
+        #expect(try await fixture.coordinator.detectEditConflicts(roomID: fixture.roomID) == [fixture.conflict])
+        await fixture.coordinator.setBeforeConflictFileReplace(nil)
+
+        let record = try await fixture.coordinator.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+        #expect(record.afterResolutionText.contains("saved by another editor"))
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == record.afterResolutionText)
+        #expect(try await relaunched.undoableConflictResolutions().map(\.id) == [record.id])
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        #expect(try await relaunched.undoEditConflictResolution(record.id) == external)
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == external)
+        await relaunched.shutdown()
+        await fixture.coordinator.shutdown()
+    }
+
+    /// Round 12: the same race during Undo. The other editor's save survives, the resolution
+    /// stays recorded and undoable, and after a relaunch Undo merges around the saved line.
+    @Test func externalSaveDuringUndoSurvivesAndUndoStaysAvailable() async throws {
+        let fixture = try await persistenceFixture()
+        let record = try await fixture.coordinator.resolveEditConflict(fixture.conflict, choice: .keepSecond)
+        let external = record.afterResolutionText.replacingOccurrences(of: "keep\n", with: "keep (saved by another editor)\n")
+        #expect(external != record.afterResolutionText)
+        await fixture.coordinator.setBeforeConflictFileReplace { url in
+            try? Data(external.utf8).write(to: url, options: .atomic)
+        }
+        await #expect(throws: (any Error).self) {
+            try await fixture.coordinator.undoEditConflictResolution(record.id)
+        }
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == external, "the other editor's save was overwritten")
+        #expect(try await fixture.coordinator.undoableConflictResolutions().map(\.id) == [record.id])
+        await fixture.coordinator.setBeforeConflictFileReplace(nil)
+
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == external)
+        #expect(try await relaunched.undoableConflictResolutions().map(\.id) == [record.id])
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        let restored = try await relaunched.undoEditConflictResolution(record.id)
+        #expect(restored == fixture.base.replacingOccurrences(of: "keep\n", with: "keep (saved by another editor)\n"))
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == restored)
+        await relaunched.shutdown()
+        await fixture.coordinator.shutdown()
+    }
+
+    /// Opens one more overlapping pair on a new file in the fixture's room and resolves it.
+    func resolveAnotherConflict(_ fixture: PersistenceFixture, index: Int) async throws -> ResolvedEditConflict {
+        let coordinator = fixture.coordinator
+        let room = try #require(try await coordinator.store.room(fixture.roomID))
+        let file = fixture.file.deletingLastPathComponent().appendingPathComponent(String(format: "file-%03d.txt", index))
+        try fixture.base.write(to: file, atomically: true, encoding: .utf8)
+        let options = [ApprovalOption(id: "allow", kind: "allow_once", name: "Allow"),
+                       ApprovalOption(id: "deny", kind: "reject_once", name: "Deny")]
+        for (side, (agentID, line)) in [("p1", "Alpha"), ("p2", "Beta")].enumerated() {
+            let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agentID, correlationID: "g\(index)-\(side)",
+                                  objective: "Edit \(file.lastPathComponent)", state: .running)
+            try await coordinator.store.createTask(task, message: nil)
+            try await coordinator.store.openApproval(ApprovalRequest(
+                id: "g\(index)-\(side)", taskID: task.id, agentID: agentID, roomID: room.id, kind: .edit, title: "Edit",
+                detail: "", diffs: [FileDiff(path: file.path, oldText: fixture.base,
+                                             newText: fixture.base.replacingOccurrences(of: "shared", with: line), insideWorkspace: true)],
+                options: options, state: .pending, createdAt: .now.addingTimeInterval(Double(index * 2 + side))))
+        }
+        let conflict = try #require(try await coordinator.detectEditConflicts(roomID: room.id).first { $0.fileName == file.lastPathComponent })
+        return try await coordinator.resolveEditConflict(conflict, choice: .keepFirst)
+    }
+
+    /// Round 12: `conflict_resolutions` kept the full before and after text of every decision
+    /// forever, although only the newest 20 can be undone. The text must stop growing once the
+    /// Undo list is full, Undo must still work for the rows it keeps, and older decisions must
+    /// stay closed after a relaunch.
+    @Test func conflictJournalStopsGrowingAndKeepsUndoForTheNewest() async throws {
+        let fixture = try await persistenceFixture()
+        let reader = try SQLiteConnection(path: fixture.coordinator.paths.database.path)
+        func textBytes() throws -> Int {
+            try reader.query("SELECT COALESCE(SUM(length(before_text) + length(after_text)), 0) AS n FROM conflict_resolutions")
+                .first?.int("n") ?? -1
+        }
+        var records: [ResolvedEditConflict] = []
+        var sizes: [Int: Int] = [:]
+        for index in 0..<45 {
+            records.append(try await resolveAnotherConflict(fixture, index: index))
+            if [20, 30, 45].contains(records.count) { sizes[records.count] = try textBytes() }
+        }
+        print("R12 journal text bytes after 20/30/45 resolutions: \(sizes[20] ?? -1)/\(sizes[30] ?? -1)/\(sizes[45] ?? -1)")
+        #expect(sizes[20] == sizes[30] && sizes[30] == sizes[45], "journal text keeps growing: \(sizes)")
+        let newest = Array(records.suffix(Coordinator.conflictUndoLimit).reversed()).map(\.id)
+        #expect(try await fixture.coordinator.undoableConflictResolutions().map(\.id) == newest)
+
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try textBytes() == sizes[45])
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).isEmpty, "a compacted decision reopened its review")
+        await #expect(throws: (any Error).self) { try await relaunched.undoEditConflictResolution(records[0].id) }
+        let oldestKept = records[45 - Coordinator.conflictUndoLimit]
+        #expect(try await relaunched.undoEditConflictResolution(oldestKept.id) == fixture.base)
+        #expect(try await relaunched.undoEditConflictResolution(records[44].id) == fixture.base)
+        let states = try reader.query("SELECT state, COUNT(*) AS n FROM conflict_resolutions GROUP BY state")
+            .reduce(into: [String: Int]()) { $0[$1.string("state") ?? ""] = $1.int("n") }
+        #expect(states == ["applied": 18, "undone": 2, "settled": 25], "states: \(states)")
+        // Deleting the room removes its decisions with it.
+        try await relaunched.store.deleteRoom(fixture.roomID)
+        #expect(try reader.query("SELECT COUNT(*) AS n FROM conflict_resolutions").first?.int("n") == 0)
+        await relaunched.shutdown()
+        await fixture.coordinator.shutdown()
+    }
+
+    /// Round 12: a journal written by an earlier build (more than 20 rows with full text) is
+    /// compacted at the next launch without reopening any review.
+    @Test func earlierUnboundedJournalIsCompactedAtLaunch() async throws {
+        let fixture = try await persistenceFixture()
+        let store = fixture.coordinator.store
+        for index in 0..<30 {
+            let record = ResolvedEditConflict(conflictID: "legacy-\(index)", roomID: fixture.roomID, path: fixture.file.path,
+                                              firstAgentName: "Alpha", secondAgentName: "Beta", choice: .keepFirst,
+                                              beforeResolutionText: String(repeating: "b", count: 1_000),
+                                              afterResolutionText: String(repeating: "a", count: 1_000),
+                                              resolvedAt: Date(timeIntervalSince1970: 1_000 + Double(index)))
+            try await store.beginConflictResolution(record, approvalIDs: [])
+            try await store.markConflictResolutionApplied(record.id)
+        }
+        let reader = try SQLiteConnection(path: fixture.coordinator.paths.database.path)
+        let withText = "SELECT COUNT(*) AS n FROM conflict_resolutions WHERE length(before_text) + length(after_text) > 0"
+        #expect(try reader.query(withText).first?.int("n") == 30)
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try reader.query(withText).first?.int("n") == Coordinator.conflictUndoLimit)
+        let active = try await relaunched.store.activeConflictIDs(roomID: fixture.roomID)
+        #expect((0..<30).allSatisfy { active.contains("legacy-\($0)") })
+        #expect(try await relaunched.undoableConflictResolutions().count == Coordinator.conflictUndoLimit)
+        await relaunched.shutdown()
+        await fixture.coordinator.shutdown()
+    }
+
     /// Round 10: the database refuses to close the approvals after the file was replaced.
     /// The resolution must fail as a whole: the file, the open review and the Undo history agree.
     @Test func resolutionWhosePersistenceFailsLeavesFileReviewAndUndoInAgreement() async throws {
