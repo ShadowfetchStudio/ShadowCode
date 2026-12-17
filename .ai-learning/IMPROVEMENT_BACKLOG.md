@@ -1,5 +1,7 @@
 # Improvement backlog (ordered)
 
+**Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Interrupt persistence after a successful replacement in a disposable project. Confirm the review and Undo history agree with the file on relaunch.
+
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Race a separate fixture editor against the final write and test interrupted persistence after a successful file change. Preserve the last independent edit, leave approvals recoverable and verify the next Undo.
 
 **Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). [Five follow-up experiments](LEARNING_LOOP.md) include a decision check for each pass. A full agent restart, conflicting edits and offline transcript recovery remain open.

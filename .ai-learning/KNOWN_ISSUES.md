@@ -1,5 +1,7 @@
 # Known issues
 
+**Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Concurrent external file writes after the final comparison, reviews of two previously approved edits, recovery after a disk write before persistence and spoken conflict navigation still need coverage.
+
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). A noncooperating editor can still write between the final comparison and atomic replacement. Multi-file failure, gateway latency under load, spoken navigation, clean installation and a post-change endurance run remain open.
 
 **Round 6 · 3.0.1 build 893 (candidate from `3a337a8`)** · [Review](CRUCIBLE_2026-12-17_R6.md). Multi-agent offline interruption recovery with idempotent retry & duplicate tool-action blocking, overlapping-edit conflict resolution with surgical undo, and local credential-denial isolation are now implemented and verified. Remaining certification gates: Developer ID signing & Apple notarization, hosted disposable-runner login Keychain CI verification, human VoiceOver-by-ear pass, and 4h/8h endurance runs.

@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+**Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Interrupt persistence after a successful replacement in a disposable project. Confirm the review and Undo history agree with the file on relaunch.
+
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Race a separate fixture editor against the final write and test interrupted persistence after a successful file change. Preserve the last independent edit, leave approvals recoverable and verify the next Undo.
 
 Run `python3 -B .ai-learning/loop.py` from the project root to see the next experiments. Start with the first unresolved user risk. Read the cited evidence and [existing lessons](LEARNINGS.md) before changing code. Priority reflects the latest evidence for each case. This plan is separate from the two human scorecards.

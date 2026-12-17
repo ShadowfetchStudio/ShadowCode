@@ -1465,6 +1465,8 @@ public actor Coordinator {
 
     // MARK: Multi-agent edit conflicts
 
+    private var resolvingConflicts: Set<String> = []
+
     /// Detects overlapping file edits between distinct agents in `roomID`.
     public func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
         let approvals = try await store.approvals(roomID: roomID)
@@ -1484,6 +1486,14 @@ public actor Coordinator {
         let guardPath = PathGuard(root: URL(fileURLWithPath: workspace.rootPath))
         guard let resolvedURL = guardPath.resolve(conflict.path) else {
             throw ShadowError.denied("This file is outside the project folder, so ShadowCode won't write to it.")
+        }
+        // Two review windows can submit the same decision across actor suspensions.
+        guard resolvingConflicts.insert(conflict.id).inserted else {
+            throw ShadowError.denied("This conflict is already being resolved.")
+        }
+        defer { resolvingConflicts.remove(conflict.id) }
+        guard try await detectEditConflicts(roomID: conflict.roomID).contains(conflict) else {
+            throw ShadowError.denied("This review is out of date. Refresh the conflict before writing.")
         }
         let original = try Data(contentsOf: resolvedURL)
         guard let beforeText = String(data: original, encoding: .utf8) else {

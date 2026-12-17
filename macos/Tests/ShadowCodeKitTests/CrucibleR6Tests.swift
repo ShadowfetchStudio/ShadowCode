@@ -307,6 +307,12 @@ import Testing
         #expect(afterUndo.contains("line 2: UNRELATED-USER-EDIT"), "Undo must preserve unrelated edits made elsewhere in the file")
         #expect(afterUndo.contains("line 3: shared setting"), "Undo must revert the conflict-resolved line to its pre-resolution state")
         #expect(try String(contentsOf: sharedFile, encoding: .utf8) == afterUndo)
+
+        // A second window may still have the original review open after Undo.
+        await #expect(throws: (any Error).self) {
+            try await coordinator.resolveEditConflict(conflict, choice: .keepSecond)
+        }
+        #expect(try String(contentsOf: sharedFile, encoding: .utf8) == afterUndo)
     }
 
     @Test func resolvingConflictOutsideWorkspaceIsDenied() async throws {

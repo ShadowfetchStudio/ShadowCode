@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+ShadowCode checks that a conflict still exists before writing. A stale review left open across Undo can no longer replay a closed pair of pending edits. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).
+
 Conflict resolution and Undo now refuse unreadable or conflicting changes and preserve the Undo record on failure. Retrying an older job finds its existing successful retry even after hundreds of later jobs. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
 
 ### ShadowCode for Mac · Flagship multi-agent resilience upgrade (Crucible Round 6)
