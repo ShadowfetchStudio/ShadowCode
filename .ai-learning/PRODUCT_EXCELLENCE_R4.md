@@ -2,7 +2,7 @@
 
 **Hypothesis** — Can independent agents work together without manual coordination?
 
-Baseline `f64b9b4` to 3.0.1 build 889. [Measurements and limitations](CRUCIBLE_2026-12-16_R4.md).
+Baseline `f64b9b4` to 3.0.1 build 890. [Measurements and limitations](CRUCIBLE_2026-12-16_R4.md).
 
 ## Five workflows
 

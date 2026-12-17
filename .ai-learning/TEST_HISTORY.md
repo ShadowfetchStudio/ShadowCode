@@ -2,7 +2,7 @@
 
 Local tests now use a memory store for the credential lifecycle. A disposable macOS CI runner also exercises the login Keychain. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.
 
-**ShadowCode 3.0.1 build 889 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads. Build 888 handles invalid memory settings and agent EOF. Twelve serial focused checks passed following the hosted failures. Build 887 moves the gateway connection binding before its first capture. The local gateway and profile check passed 42 tests.
+**ShadowCode 3.0.1 build 890 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads. Build 888 handles invalid memory settings and agent EOF. Twelve serial focused checks passed following the hosted failures. Build 887 moves the gateway connection binding before its first capture. The local gateway and profile check passed 42 tests.
 
 Run `swift macos/scripts/promote.swift --test` to repeat publication checks. The 1,000-swap trial and rejection cases passed.
 

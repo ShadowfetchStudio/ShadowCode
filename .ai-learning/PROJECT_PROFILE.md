@@ -2,7 +2,7 @@
 
 Local tests now use a memory store for the credential lifecycle. A disposable macOS CI runner also exercises the login Keychain. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.
 
-**ShadowCode 3.0.1 build 889 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.
+**ShadowCode 3.0.1 build 890 · source candidate · December 16, 2026.** [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md). Public distribution remains blocked. No change to existing release downloads.
 
 - Name: ShadowCode. Publisher: Shadowfetch. License: Apache-2.0. Tagline: "Different
   agents. One workspace."

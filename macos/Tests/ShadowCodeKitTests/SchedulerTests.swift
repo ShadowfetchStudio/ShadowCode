@@ -101,6 +101,15 @@ import Testing
             .components(separatedBy: "started").count - 1
     }
 
+    // Read the streaming body until cancellation. Discarding AsyncBytes after
+    // headers can close the client and release the slot before its peer queues.
+    private func activeStream(_ harness: Harness) -> Task<Void, Error> {
+        Task {
+            let (bytes, _) = try await URLSession.shared.bytes(for: request(harness, agent: "hermes", body: Self.slow))
+            for try await _ in bytes { try Task.checkCancellation() }
+        }
+    }
+
     static let slow: JSONValue = ["stream": true, "messages": [["role": "user", "content": "SLOW"]]]
     static let quick: JSONValue = ["messages": [["role": "user", "content": "hi"]]]
 
@@ -117,7 +126,7 @@ import Testing
             }
             return sawWaitingOpenClaw
         }
-        let hermes = Task { try await URLSession.shared.bytes(for: request(harness, agent: "hermes", body: Self.slow)).1 }
+        let hermes = activeStream(harness)
         #expect(try await eventually { await harness.gateway.queueSnapshot().isServing("hermes") })
         let openclaw = Task { try await URLSession.shared.data(for: request(harness, agent: "openclaw", body: Self.quick)) }
         #expect(try await eventually { await harness.gateway.queueSnapshot().position(of: "openclaw") == 1 })
@@ -138,7 +147,7 @@ import Testing
     @Test func aCancelledWaiterFreesItsPlaceAndTheLineMovesOn() async throws {
         let harness = try await makeHarness()
         defer { Task { await harness.gateway.stop() } }
-        let hermes = Task { try await URLSession.shared.bytes(for: request(harness, agent: "hermes", body: Self.slow)).1 }
+        let hermes = activeStream(harness)
         #expect(try await eventually { await harness.gateway.queueSnapshot().isServing("hermes") })
         let waiting = Task { try await URLSession.shared.data(for: request(harness, agent: "openclaw", body: Self.quick)) }
         #expect(try await eventually { await harness.gateway.queueSnapshot().waiting.count == 1 })
@@ -153,7 +162,7 @@ import Testing
     @Test func aModelSwitchedWhileARequestWaitsIsLoadedOnceTheOldOneIsDone() async throws {
         let harness = try await makeHarness()
         defer { Task { await harness.gateway.stop() } }
-        let hermes = Task { try await URLSession.shared.bytes(for: request(harness, agent: "hermes", body: Self.slow)).1 }
+        let hermes = activeStream(harness)
         #expect(try await eventually { await harness.gateway.queueSnapshot().isServing("hermes") })
         // Hermes holds the slot from before the model has loaded; wait until it is generating
         // (otherwise stopping it below cancels the load itself, which is also correct).
