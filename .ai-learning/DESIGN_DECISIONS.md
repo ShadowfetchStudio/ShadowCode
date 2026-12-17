@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+**Round 8 · local edits and retries** · Abort conflict writes when the latest bytes cannot be reconstructed exactly or touch disputed lines. Retain Undo until atomic replacement succeeds. Find previous retries by the original correlation and dependency across the entire room history. See [the regression record](CRUCIBLE_2026-12-17_R8.md).
+
 Governing spec: `docs/rebuild/DIRECTIVE.md` and `docs/rebuild/ShadowCode-Agent-Harness-Blueprint.pdf`.
 UI authority from 2026-12-15: `docs/ui-kit/` (migration planned for the UI milestone, not M1).
 Each entry: decision, why, what was rejected, how it is verified.

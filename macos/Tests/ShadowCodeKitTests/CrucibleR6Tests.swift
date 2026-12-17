@@ -123,6 +123,15 @@ import Testing
         }
         #expect(retryFinished)
 
+        // Long-lived rooms can have more than one page of subsequent jobs.
+        for index in 0..<205 {
+            let later = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: alpha.id,
+                                   correlationID: "later-\(index)", objective: "Other work", dependencies: [editTask.id], state: .succeeded)
+            try await offlineCoordinator.store.createTask(later, message: nil)
+        }
+        let retained = try await offlineCoordinator.store.existingRetry(for: editTask.id, roomID: room.id, agentID: alpha.id)
+        #expect(retained?.id == retry1.id)
+
         // Calling retry a third time after it succeeded must STILL return the same retry task (exactly one retry).
         let retry3 = try await offlineCoordinator.retry(taskID: editTask.id)
         #expect(retry3.id == retry1.id)
@@ -138,6 +147,45 @@ import Testing
 // MARK: - 2. Multi-Agent Overlapping Edit Conflict Detection, Resolution & Surgical Undo (Refinement)
 
 @Suite(.serialized) struct EditConflictTests {
+    @Test func everyPairOfLocalAndProposedLinesPreservesIndependentEdits() throws {
+        let lines = (0..<32).map { "entry \($0)" }
+        let base = lines.joined(separator: "\n")
+        for first in lines.indices {
+            var changed = lines
+            changed[first] = "agent"
+            let proposed = changed.joined(separator: "\n")
+            for second in lines.indices {
+                var current = lines
+                current[second] = "editor"
+                let disk = current.joined(separator: "\n")
+                if first == second {
+                    #expect(throws: ShadowError.self) {
+                        try EditConflictMerge.requireDisjoint(base: base, proposed: proposed, disk: disk)
+                    }
+                } else {
+                    try EditConflictMerge.requireDisjoint(base: base, proposed: proposed, disk: disk)
+                    current[first] = "agent"
+                    let merged = EditConflictMerge.threeWay(base: base, preferred: proposed, secondary: disk)
+                    #expect(merged == current.joined(separator: "\n"))
+                    try EditConflictMerge.requireDisjoint(base: proposed, proposed: base, disk: merged)
+                    #expect(EditConflictMerge.threeWay(base: proposed, preferred: base, secondary: merged) == disk)
+                }
+            }
+        }
+    }
+
+    @Test func refusesLossyReconstructionOfLocalBytes() throws {
+        let base = "café\nline two\n"
+        let proposed = "café\nchanged\n"
+        for disk in ["café\nline two", "cafe\u{301}\nline two\n"] {
+            #expect(throws: ShadowError.self) {
+                try EditConflictMerge.requireDisjoint(base: base, proposed: proposed, disk: disk)
+            }
+        }
+        try EditConflictMerge.requireDisjoint(base: base, proposed: proposed, disk: "tea\nline two\n")
+    }
+
+
     @Test func overlappingEditsDetectBothAuthorsResolvePreservingUnrelatedEditsAndUndoCleanly() async throws {
         let dir = temporaryDirectory()
         let project = dir.appendingPathComponent("repo")
@@ -210,6 +258,22 @@ import Testing
         #expect(conflict.accessibilitySummary.contains("Beta"))
         #expect(conflict.accessibilitySummary.contains("config.txt"))
 
+        // Invalid text and manual edits inside a disputed range must survive.
+        let opaque = Data([0xff, 0x00, 0xfe])
+        try opaque.write(to: sharedFile)
+        await #expect(throws: (any Error).self) {
+            try await coordinator.resolveEditConflict(conflict, choice: .keepFirst)
+        }
+        #expect(try Data(contentsOf: sharedFile) == opaque)
+        let manual = baseText.replacingOccurrences(of: "shared setting", with: "local edit")
+        try manual.write(to: sharedFile, atomically: true, encoding: .utf8)
+        await #expect(throws: (any Error).self) {
+            try await coordinator.resolveEditConflict(conflict, choice: .keepFirst)
+        }
+        #expect(try String(contentsOf: sharedFile, encoding: .utf8) == manual)
+        #expect(try await coordinator.approvals(roomID: room.id, pendingOnly: true).count == 2)
+        try baseText.write(to: sharedFile, atomically: true, encoding: .utf8)
+
         // 2. Resolve choosing Alpha (.keepFirst): line 3 is Alpha's, line 1 preserves Beta's unrelated edit,
         //    and line 5 preserves Alpha's unrelated edit.
         let resolved = try await coordinator.resolveEditConflict(conflict, choice: .keepFirst)
@@ -220,6 +284,19 @@ import Testing
         // Pending approvals for the conflict must now be closed so neither agent overwrites the merge.
         let remainingPending = try await coordinator.approvals(roomID: room.id, pendingOnly: true)
         #expect(remainingPending.isEmpty)
+
+        // An unsuccessful Undo must leave both the bytes and the undo record intact.
+        let overwritten = afterResolve.replacingOccurrences(of: "setting from Alpha", with: "new local edit")
+        try overwritten.write(to: sharedFile, atomically: true, encoding: .utf8)
+        await #expect(throws: (any Error).self) {
+            try await coordinator.undoEditConflictResolution(resolved.id)
+        }
+        #expect(try String(contentsOf: sharedFile, encoding: .utf8) == overwritten)
+        try FileManager.default.removeItem(at: sharedFile)
+        await #expect(throws: (any Error).self) {
+            try await coordinator.undoEditConflictResolution(resolved.id)
+        }
+        #expect(!FileManager.default.fileExists(atPath: sharedFile.path))
 
         // 3. Simulate an unrelated edit on line 2 after resolution, then UNDO the conflict resolution.
         //    Undo must revert the conflict resolution while preserving the unrelated line 2 edit!

@@ -1,5 +1,9 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+**Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Across 25 fresh fixture runs, job medians in milliseconds were 23.9, 770.6, 95.0, 178.2, 328.3 for opening, connecting, assigning, resolving with Undo and interrupting one agent. Returning startup took 4.8 ms and reaching a second isolated failure took 396.2 ms. Ten post-burst p95 samples ranged from 9.4 to 612.6 ms. The two full-suite samples reached 610.2 and 617.5 ms under concurrent load. Each percentile uses only ten sequential requests. No speedup is claimed.
+
+The separate 30-minute local gateway endurance run started on the pre-change revision. It is baseline evidence only. Its final counters were `ENDURANCE done rounds=47 served=4473 footprintMB first=14.0 last=18.0 slopeMBperHour=3.37 filesFirst=31 filesLast=31 filesPerHour=0.56`.
+
 **Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.
 
 All figures measured on this Mac on 2026-12-15 unless marked otherwise. Tools: `top`,

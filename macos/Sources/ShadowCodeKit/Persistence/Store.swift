@@ -634,14 +634,17 @@ public actor Store {
     /// Returns an existing non-cancelled, non-failed retry of `taskID`, if one already exists.
     /// Prevents duplicate retries of the same interrupted or failed task.
     public func existingRetry(for taskID: String, roomID: String, agentID: String) throws -> TaskRecord? {
-        let rows = try db.query("SELECT * FROM tasks WHERE room_id = ? AND owner_agent_id = ? ORDER BY created_at DESC LIMIT 200",
-                                [roomID, agentID])
-        return rows.compactMap(Self.task).first { candidate in
-            candidate.id != taskID
-                && candidate.dependencies.contains(taskID)
-                && candidate.state != .cancelled
-                && candidate.state != .failed
-        }
+        // Search the entire correlation before limiting the result. A later
+        // task may depend on this job without being a retry of its objective.
+        let rows = try db.query("""
+            SELECT candidate.* FROM tasks AS candidate
+            JOIN tasks AS original ON original.id = ? AND candidate.correlation_id = original.correlation_id
+            WHERE candidate.room_id = ? AND candidate.owner_agent_id = ?
+              AND candidate.id != original.id AND candidate.state NOT IN (?, ?)
+              AND EXISTS (SELECT 1 FROM json_each(candidate.dependencies) WHERE value = original.id)
+            ORDER BY candidate.created_at DESC, candidate.id DESC LIMIT 1
+            """, [taskID, roomID, agentID, TaskState.cancelled.rawValue, TaskState.failed.rawValue])
+        return rows.first.flatMap(Self.task)
     }
 
     public func transitions(taskID: String) throws -> [TaskTransition] {

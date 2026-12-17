@@ -1,4 +1,6 @@
-# Crucible Round 6 (2026-12-17, main)
+# ShadowCode engineering handoff
+
+**Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Conflict resolution and Undo now refuse unreadable or conflicting changes and preserve the Undo record on failure. Retrying an older job finds its existing successful retry even after hundreds of later jobs. A noncooperating editor can still write between the final comparison and atomic replacement. Multi-file failure, gateway latency under load, spoken navigation, clean installation and a post-change endurance run remain open.
 
 **Round 6 · 3.0.1 build 893 (candidate from `3a337a8`) · 77/100** · [Review](CRUCIBLE_2026-12-17_R6.md) · [Product review](PRODUCT_EXCELLENCE_R6.md).
 - Flagship multi-agent resilience upgrade: offline interruption recovery preserving sibling agent results, idempotent coalescing `retry(taskID:)` with engine-level duplicate tool-action blocking (`Coordinator.swift`, `Store.swift`), inline interrupted-reply `Retry`/`Retried` control (`RoomView.swift`), line-level overlapping-edit conflict detection & 3-way merge (`EditConflict.swift`), keyboard-driven VoiceOver-attributed `ConflictResolutionSheet` (`⇧⌘C`, `⌘1–3`, `⌘Z` surgical undo preserving unrelated edits, `Esc`), credential-denial rollback & redaction, abandoned-connection fast-close (`HTTPConnection.swift`, `Gateway.swift`), and eager room hydration on relaunch (`AppModel.swift`).

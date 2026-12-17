@@ -1485,9 +1485,21 @@ public actor Coordinator {
         guard let resolvedURL = guardPath.resolve(conflict.path) else {
             throw ShadowError.denied("This file is outside the project folder, so ShadowCode won't write to it.")
         }
-        let beforeText = (try? String(contentsOf: resolvedURL, encoding: .utf8)) ?? conflict.baseText
-        let afterText = conflict.resolvedText(for: choice, currentDiskText: beforeText)
-        try FileManager.default.createDirectory(at: resolvedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let original = try Data(contentsOf: resolvedURL)
+        guard let beforeText = String(data: original, encoding: .utf8) else {
+            throw ShadowError.denied("The current file is not readable UTF-8. No changes were written.")
+        }
+        let candidates = [conflict.first.diff.newText, conflict.second.diff.newText]
+        let known = candidates.contains { $0.utf8.elementsEqual(beforeText.utf8) }
+        if !known {
+            for proposed in candidates {
+                try EditConflictMerge.requireDisjoint(base: conflict.baseText, proposed: proposed, disk: beforeText)
+            }
+        }
+        let afterText = conflict.resolvedText(for: choice, currentDiskText: known ? nil : beforeText)
+        guard try Data(contentsOf: resolvedURL) == original else {
+            throw ShadowError.denied("The file changed during review. Refresh the conflict and try again.")
+        }
         try Data(afterText.utf8).write(to: resolvedURL, options: .atomic)
 
         // Close any still-pending approvals in this conflict so the agents do not clobber the resolved file.
@@ -1524,10 +1536,9 @@ public actor Coordinator {
     /// made elsewhere in the file since resolution.
     @discardableResult
     public func undoEditConflictResolution(_ resolutionID: String) async throws -> String {
-        guard let record = conflictUndos.removeValue(forKey: resolutionID) else {
+        guard let record = conflictUndos[resolutionID] else {
             throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
         }
-        conflictUndoOrder.removeAll { $0 == resolutionID }
         guard let room = try await store.room(record.roomID),
               let workspace = try await store.workspaces().first(where: { $0.id == room.workspaceID }) else {
             throw ShadowError.notFound("That room or workspace no longer exists.")
@@ -1536,9 +1547,22 @@ public actor Coordinator {
         guard let resolvedURL = guardPath.resolve(record.path) else {
             throw ShadowError.denied("This file is outside the project folder.")
         }
-        let currentDisk = (try? String(contentsOf: resolvedURL, encoding: .utf8)) ?? record.afterResolutionText
+        guard conflictUndos[resolutionID] == record else {
+            throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
+        }
+        let original = try Data(contentsOf: resolvedURL)
+        guard let currentDisk = String(data: original, encoding: .utf8) else {
+            throw ShadowError.denied("The current file is not readable UTF-8. No changes were written.")
+        }
+        try EditConflictMerge.requireDisjoint(base: record.afterResolutionText,
+                                               proposed: record.beforeResolutionText, disk: currentDisk)
         let restored = record.undoneText(currentDiskText: currentDisk)
+        guard try Data(contentsOf: resolvedURL) == original else {
+            throw ShadowError.denied("The file changed during Undo. Review it and try again.")
+        }
         try Data(restored.utf8).write(to: resolvedURL, options: .atomic)
+        conflictUndos.removeValue(forKey: resolutionID)
+        conflictUndoOrder.removeAll { $0 == resolutionID }
         await activity("conflict", "Undid conflict resolution in \(record.fileName) (\(record.firstAgentName) vs \(record.secondAgentName)), preserving unrelated edits.",
                        workspaceID: room.workspaceID, roomID: record.roomID)
         emit(.approvalsChanged)

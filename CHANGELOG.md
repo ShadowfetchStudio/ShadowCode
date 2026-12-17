@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Conflict resolution and Undo now refuse unreadable or conflicting changes and preserve the Undo record on failure. Retrying an older job finds its existing successful retry even after hundreds of later jobs. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).
+
 ### ShadowCode for Mac · Flagship multi-agent resilience upgrade (Crucible Round 6)
 
 - **Offline multi-agent interruption recovery & idempotent retry.** When one agent stops or crashes mid-response while another finishes, restarting offline preserves the completed reply and marks the interrupted reply with an inline Retry control. Repeated or concurrent retries coalesce into exactly one retry task (`Coordinator.retry`), include predecessor recovery context, and automatically block duplicated tool actions that were already approved before the interruption.

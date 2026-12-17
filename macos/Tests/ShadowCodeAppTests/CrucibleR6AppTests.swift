@@ -152,6 +152,26 @@ import Testing
         #expect(returningModel.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
         #expect(returningModel.roomTasks.first(where: { $0.id == failTask.id })?.state == .failed)
 
+        // Verify persisted results before retrying the same deliberately broken agent.
+        // A second crash must remain isolated from the successful sibling task.
+        #expect(returningModel.roomTasks.first(where: { $0.id == tA.id })?.state == .succeeded)
+        #expect(returningModel.roomTasks.first(where: { $0.id == tB.id })?.state == .succeeded)
+        #expect(try String(contentsOf: sharedFile, encoding: .utf8) == afterUndo)
+        #expect(try await returningCoord.approvals(roomID: room.id, pendingOnly: true).isEmpty)
+        let retryStart = clock.now
+        async let left = returningCoord.retry(taskID: failTask.id)
+        async let right = returningCoord.retry(taskID: failTask.id)
+        let (retry, duplicate) = try await (left, right)
+        #expect(retry.id == duplicate.id && retry.id != failTask.id)
+        for _ in 0..<250 {
+            if returningModel.roomTasks.first(where: { $0.id == retry.id })?.state == .failed { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(returningModel.roomTasks.first(where: { $0.id == retry.id })?.state == .failed)
+        #expect(returningModel.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
+        #expect(returningModel.roomTasks.filter { $0.dependencies.contains(failTask.id) }.count == 1)
+        print("RETURNING interrupted_retry=\(clock.now - retryStart)")
+
         print("PE_TIMINGS new_j1=\(j1New) new_j2=\(j2New) new_j3=\(j3New) new_j4=\(j4New) new_j5=\(j5New) returning_relaunch=\(rLaunch)")
     }
 }

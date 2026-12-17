@@ -1,5 +1,7 @@
 # Test history
 
+**Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Swift passed 317 kit and 44 app tests. Five focused tests also passed under Thread Sanitizer. The 25 repeat runs covered the conflict grid, file protection, saved approvals, retry history, app-model workflows and light and dark offscreen rendering. The isolated test build passed signature verification. The secret scan reported no findings. No production app, live accounts or paid models were used.
+
 **Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). The local gateway completed an hour of synthetic concurrent requests and queue checks.
 
 Local tests now use a memory store for the credential lifecycle. A disposable macOS CI runner also exercises the login Keychain. See [round 4](CRUCIBLE_2026-12-16_R4.md) for the staging checks and open risks.

@@ -447,6 +447,40 @@ public enum EditConflictDetector {
 
 /// 3-way line merge helper used to preserve unrelated edits during conflict resolution and undo.
 enum EditConflictMerge {
+    /// Never apply a stale decision over a later edit to the same region.
+    /// Touching insertion boundaries are ambiguous, so ask for another review.
+    static func requireDisjoint(base: String, proposed: String, disk: String) throws {
+        guard !disk.utf8.elementsEqual(base.utf8) else { return }
+        let source = EditConflict.splitLines(base)
+        let edits = EditConflictDetector.computeLineEdits(base: source, target: EditConflict.splitLines(proposed))
+        let local = EditConflictDetector.computeLineEdits(base: source, target: EditConflict.splitLines(disk))
+        // Swift String equality folds canonically equivalent Unicode. Confirm
+        // the line edits reproduce every byte before trusting the merge.
+        var reconstructed: [String] = []
+        var cursor = 0
+        for change in local {
+            reconstructed += source[cursor..<change.baseRange.lowerBound]
+            reconstructed += change.replacement
+            cursor = change.baseRange.upperBound
+        }
+        reconstructed += source[cursor...]
+        let text = reconstructed.joined(separator: "\n") + (base.hasSuffix("\n") ? "\n" : "")
+        guard text.utf8.elementsEqual(disk.utf8) else {
+            throw ShadowError.denied("The file encoding or line endings changed. Review the file before merging.")
+        }
+        var next = 0
+        for edit in edits {
+            while next < local.count && local[next].baseRange.upperBound < edit.baseRange.lowerBound { next += 1 }
+            var index = next
+            while index < local.count && local[index].baseRange.lowerBound <= edit.baseRange.upperBound {
+                if edit.overlaps(local[index]) {
+                    throw ShadowError.denied("These lines changed on disk. Review the current file before trying again.")
+                }
+                index += 1
+            }
+        }
+    }
+
     /// Merges `preferred` and `secondary` relative to `base`.
     /// Disjoint edits from both sides are kept; if both sides touch the exact same line range, `preferred` wins.
     static func threeWay(base: String, preferred: String, secondary: String) -> String {
