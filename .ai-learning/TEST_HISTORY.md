@@ -665,3 +665,4 @@ Work folder `scratch/release/work/shadowcode/` (logs in `logs/`). Only docs chan
   it; the tile and card text is checked by the tests).
 - The release ZIP is built from the tip of release/3.0.0 after this entry; its checks and
   SHA-256 are in the release notes.
+- 2026-12-17 R12 CI follow-up: watchdog grace measured by clock, not by counting sleeps; ProcessAndGatewayTests 3/3 locally plus the stop test under background throttling.

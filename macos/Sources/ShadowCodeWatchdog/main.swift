@@ -89,6 +89,9 @@ let program = child
 let graceSeconds = grace
 let group = program
 
+/// Uptime in nanoseconds, unaffected by clock changes.
+func monotonicNanoseconds() -> UInt64 { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+
 /// Whether anything is still running in the program's group.
 func groupIsEmpty() -> Bool { kill(-group, 0) != 0 && errno == ESRCH }
 
@@ -98,7 +101,8 @@ func groupIsEmpty() -> Bool { kill(-group, 0) != 0 && errno == ESRCH }
 func stopLeftovers() {
     guard !groupIsEmpty() else { return }
     kill(-group, SIGTERM)
-    for _ in 0..<20 {
+    let deadline = monotonicNanoseconds() + 200_000_000
+    while monotonicNanoseconds() < deadline {
         if groupIsEmpty() { return }
         usleep(10_000)
     }
@@ -124,7 +128,9 @@ if waitpid(program, &early, watching ? WNOHANG : 0) == program { finish(early) }
 
 /// Wait for the program to exit for at most `seconds`; its wait status when it did.
 func reap(within seconds: Int) -> Int32? {
-    var waited = 0
+    // Measured against the clock, not by counting sleeps: on a busy machine each 10 ms sleep
+    // can last far longer, and a counted grace stretched past ShadowCode's own deadline.
+    let deadline = monotonicNanoseconds() + UInt64(max(seconds, 0)) * 1_000_000_000
     while true {
         var code: Int32 = 0
         let result = waitpid(program, &code, WNOHANG)
@@ -132,9 +138,8 @@ func reap(within seconds: Int) -> Int32? {
         if result < 0 { return 0 }
         // 10 ms steps: a program that stops at once is noticed at once (100 ms steps
         // added up to a tenth of a second to every stop).
-        if waited >= seconds * 100 { return nil }
+        if monotonicNanoseconds() >= deadline { return nil }
         usleep(10_000)
-        waited += 1
     }
 }
 
