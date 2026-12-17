@@ -1,8 +1,10 @@
 # ShadowCode
 
-**3.0.1 build 902** · [Round 13 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R13.md). Certification remains blocked. Existing downloads are unchanged.
+**3.0.1 build 903** · [Round 14 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R14.md). Certification remains blocked. Existing downloads are unchanged.
 
 **One harness. All models.**
+
+**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use Undo in that row (Command-Z) to revisit the decision. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely.
 
 **Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 

@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Advisory locks depend on cooperation. An already-open writer can still change an old inode. Extended attributes, access control lists and rollback during a third simultaneous save need separate verification.
+
 [Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · The CI crash in the input writer has a fix and regression coverage. A completed shutdown still discards queued data that has not started writing. An open external file handle can still race conflict publication.
 
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). An editor that writes in place through a file handle it opened before the exchange can still lose that write. A crash between staging and exchange leaves a hidden `.shadowcode-` file beside the original. Operator testing with spoken descriptions remains open.

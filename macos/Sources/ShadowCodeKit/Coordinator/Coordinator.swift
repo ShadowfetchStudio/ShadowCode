@@ -1513,7 +1513,7 @@ public actor Coordinator {
         }
         let afterText = conflict.resolvedText(for: choice, currentDiskText: known ? nil : beforeText)
         guard try Data(contentsOf: resolvedURL) == original else {
-            throw ShadowError.denied("The file changed during review. Refresh the conflict and try again.")
+            throw ShadowError.denied("The file changed during review, is locked or has multiple links. Check it before retrying.")
         }
         let record = ResolvedEditConflict(conflictID: conflict.id, roomID: conflict.roomID, path: resolvedURL.path,
                                           firstAgentName: conflict.first.agentName, secondAgentName: conflict.second.agentName,
@@ -1525,7 +1525,7 @@ public actor Coordinator {
         do {
             beforeConflictFileReplace?(resolvedURL)
             guard try GuardedFileReplace.replace(resolvedURL, expected: original, with: Data(afterText.utf8)) else {
-                throw ShadowError.denied("The file changed during review. Refresh the conflict and try again.")
+                throw ShadowError.denied("The file changed during review, is locked or has multiple links. Check it before retrying.")
             }
         } catch {
             try await store.discardConflictResolution(record.id)
@@ -1592,11 +1592,11 @@ public actor Coordinator {
                                                    proposed: record.beforeResolutionText, disk: currentDisk)
             restored = record.undoneText(currentDiskText: currentDisk)
             guard try Data(contentsOf: resolvedURL) == original else {
-                throw ShadowError.denied("The file changed during Undo. Review it and try again.")
+                throw ShadowError.denied("The file changed during Undo, is locked or has multiple links. Check it before retrying.")
             }
             beforeConflictFileReplace?(resolvedURL)
             guard try GuardedFileReplace.replace(resolvedURL, expected: original, with: Data(restored.utf8)) else {
-                throw ShadowError.denied("The file changed during Undo. Review it and try again.")
+                throw ShadowError.denied("The file changed during Undo, is locked or has multiple links. Check it before retrying.")
             }
         }
         do {

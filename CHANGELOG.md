@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Conflict resolution and Undo decline locked or multiply linked files. Filesystems without atomic exchange require a separate copy. The guard also checks for another edit during rollback. [Round 14](.ai-learning/CRUCIBLE_2026-12-17_R14.md).
+
 During shutdown, helper input now closes on the serial writer queue. New writes fail immediately and Stop can still signal a program blocked on a full pipe. [Round 13](.ai-learning/CRUCIBLE_2026-12-17_R13.md).
 
 A save by another program during a conflict resolution or Undo is put back instead of overwritten. The conflict journal keeps full text only for the 20 decisions Undo can reach, and closing an agent session no longer waits a fixed 300 ms. [Round 12 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R12.md).

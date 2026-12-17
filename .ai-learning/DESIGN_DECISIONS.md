@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Require a single-link regular file, a nonblocking exclusive advisory lock and atomic exchange. Check identity and bytes before publication and during rollback. Stop with a recovery path on an ambiguous rollback.
+
 ## Round 13 · Serialize helper writes and closure
 
 Reject new work under the state lock. All writes recheck the state on the writer queue. Close the input once on that queue and keep the pipe alive until then. Calling close directly could invalidate a checked handle. Holding the state lock during a write could prevent Stop from reaching a blocked reader.

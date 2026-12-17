@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Keep ShadowCode independent of Shadow Studio. Start the next pass with a three-writer save and Undo test. Use a temporary home and the test bundle.
+
 [Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · During shutdown, helper input now closes on the serial writer queue. New writes fail immediately and Stop can still signal a program blocked on a full pipe.
 
 **[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · 34 tests across seven suites passed, including conflict recovery after relaunch, external editor saves and terminating grandchildren that ignore TERM. That last case passed in 1.756 s. The stop-after-EOF median was 13.2 ms. The earlier [failed run](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50159452873) was superseded by [passing checks for build 900](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50162016140). Build 899 predates the watchdog correction.
