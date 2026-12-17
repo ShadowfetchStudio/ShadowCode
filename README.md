@@ -1,6 +1,6 @@
 # ShadowCode
 
-**Source candidate · 3.0.1 build 896** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R9.md). Existing downloads are unchanged.
+**Source candidate · 3.0.1 build 897** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-17_R10.md). Existing downloads are unchanged.
 
 **One harness. All models.**
 
@@ -1117,4 +1117,4 @@ published under the MIT License.
 
 ## Continuous quality review
 
-[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 5 findings](.ai-learning/CRUCIBLE_2026-12-17_R9.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 5 findings](.ai-learning/CRUCIBLE_2026-12-17_R10.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

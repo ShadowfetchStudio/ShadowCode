@@ -340,6 +340,132 @@ import Testing
         }
         #expect(!FileManager.default.fileExists(atPath: outsidePath))
     }
+
+    /// A disposable project with two pending, overlapping agent edits on `config.txt`.
+    struct PersistenceFixture {
+        let dir: URL
+        let file: URL
+        let base: String
+        let coordinator: Coordinator
+        let roomID: String
+        let conflict: EditConflict
+    }
+
+    func persistenceFixture(_ name: String = #function) async throws -> PersistenceFixture {
+        let dir = temporaryDirectory(name)
+        let project = dir.appendingPathComponent("repo")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let file = project.appendingPathComponent("config.txt")
+        let base = "header\nkeep\nshared\nfooter\ntail\n"
+        try base.write(to: file, atomically: true, encoding: .utf8)
+        let coordinator = try Coordinator(paths: AppPaths(root: dir.appendingPathComponent("data")),
+                                          secrets: MemorySecretStore(), home: dir, llamaServer: nil, adapters: [:])
+        _ = try await coordinator.bootstrap()
+        let ws = try await coordinator.addWorkspace(name: "Disposable", folder: project)
+        let ok = HealthCheck(outcome: .passed, summary: "ok", steps: [], reply: "ok", duration: .zero)
+        let alpha = try await coordinator.connect(kind: .hermes, name: "Alpha", executable: Fixtures.fakeAgent, modelID: nil, agentID: "p1", check: ok)
+        let beta = try await coordinator.connect(kind: .opencode, name: "Beta", executable: Fixtures.fakeAgent, modelID: nil, agentID: "p2", check: ok)
+        let room = try await coordinator.createRoom(workspaceID: ws.id, title: "Persistence", agentIDs: [alpha.id, beta.id])
+        let options = [ApprovalOption(id: "allow", kind: "allow_once", name: "Allow"),
+                       ApprovalOption(id: "deny", kind: "reject_once", name: "Deny")]
+        for (index, (agent, text)) in [(alpha, "header\nkeep\nAlpha\nfooter\ntail from Alpha\n"),
+                                       (beta, "header from Beta\nkeep\nBeta\nfooter\ntail\n")].enumerated() {
+            let task = TaskRecord(workspaceID: ws.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "p\(index)",
+                                  objective: "Edit config", state: .running)
+            try await coordinator.store.createTask(task, message: nil)
+            try await coordinator.store.openApproval(ApprovalRequest(
+                id: "persist-\(index)", taskID: task.id, agentID: agent.id, roomID: room.id, kind: .edit, title: "Edit config.txt",
+                detail: "", diffs: [FileDiff(path: file.path, oldText: base, newText: text, insideWorkspace: true)],
+                options: options, state: .pending, createdAt: .now.addingTimeInterval(Double(index))))
+        }
+        let conflict = try #require(try await coordinator.detectEditConflicts(roomID: room.id).first)
+        return PersistenceFixture(dir: dir, file: file, base: base, coordinator: coordinator, roomID: room.id, conflict: conflict)
+    }
+
+    /// Round 10: the database refuses to close the approvals after the file was replaced.
+    /// The resolution must fail as a whole: the file, the open review and the Undo history agree.
+    @Test func resolutionWhosePersistenceFailsLeavesFileReviewAndUndoInAgreement() async throws {
+        let fixture = try await persistenceFixture()
+        let coordinator = fixture.coordinator
+        let injector = try SQLiteConnection(path: coordinator.paths.database.path)
+        try injector.execute("""
+            CREATE TRIGGER r10_fail_approvals BEFORE UPDATE ON approvals
+            BEGIN SELECT RAISE(ABORT, 'injected persistence failure'); END;
+            """)
+
+        await #expect(throws: (any Error).self) {
+            try await coordinator.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+        }
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == fixture.base,
+                "A resolution that could not be recorded must not stay on disk")
+        #expect(try await coordinator.approvals(roomID: fixture.roomID, pendingOnly: true).count == 2)
+        #expect(try await coordinator.detectEditConflicts(roomID: fixture.roomID) == [fixture.conflict])
+
+        // Once the database accepts writes again, the same review resolves normally.
+        try injector.execute("DROP TRIGGER r10_fail_approvals")
+        let resolved = try await coordinator.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == resolved.afterResolutionText)
+        #expect(try await coordinator.approvals(roomID: fixture.roomID, pendingOnly: true).isEmpty)
+        #expect(try await coordinator.undoEditConflictResolution(resolved.id) == fixture.base)
+        await coordinator.shutdown()
+    }
+
+    /// Round 10: the app stops right after a successful replacement. On relaunch the review is
+    /// closed and Undo still reverts the change exactly once.
+    @Test func relaunchAfterSuccessfulReplacementKeepsUndoForTheFileOnDisk() async throws {
+        let fixture = try await persistenceFixture()
+        let resolved = try await fixture.coordinator.resolveEditConflict(fixture.conflict, choice: .keepSecond)
+        let afterResolve = try String(contentsOf: fixture.file, encoding: .utf8)
+        #expect(afterResolve == resolved.afterResolutionText)
+
+        // No shutdown: a new coordinator on the same data is what the next launch sees after a crash.
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == afterResolve)
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        let undone = try? await relaunched.undoEditConflictResolution(resolved.id)
+        #expect(undone == fixture.base, "Undo must survive a relaunch while the resolved bytes are on disk")
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == fixture.base)
+        await #expect(throws: (any Error).self) {
+            try await relaunched.undoEditConflictResolution(resolved.id)
+        }
+        await relaunched.shutdown()
+        await fixture.coordinator.shutdown()
+    }
+
+    /// Round 10: a journal entry left `applying` by a stop between the database and the disk.
+    /// Relaunch keeps it undoable when the new bytes landed and drops it when they did not.
+    @Test func relaunchSettlesResolutionsInterruptedBetweenJournalAndFile() async throws {
+        let fixture = try await persistenceFixture()
+        let store = fixture.coordinator.store
+        let landed = ResolvedEditConflict(conflictID: fixture.conflict.id, roomID: fixture.roomID, path: fixture.file.path,
+                                          firstAgentName: "Alpha", secondAgentName: "Beta", choice: .keepBoth,
+                                          beforeResolutionText: fixture.base,
+                                          afterResolutionText: fixture.conflict.resolvedText(for: .keepBoth))
+        let otherFile = fixture.file.deletingLastPathComponent().appendingPathComponent("other.txt")
+        try "untouched\n".write(to: otherFile, atomically: true, encoding: .utf8)
+        let neverWritten = ResolvedEditConflict(conflictID: "other", roomID: fixture.roomID, path: otherFile.path,
+                                                firstAgentName: "Alpha", secondAgentName: "Beta", choice: .keepFirst,
+                                                beforeResolutionText: "untouched\n", afterResolutionText: "changed\n")
+        try await store.beginConflictResolution(landed, approvalIDs: [fixture.conflict.first.approvalID, fixture.conflict.second.approvalID])
+        try await store.beginConflictResolution(neverWritten, approvalIDs: [])
+        try Data(landed.afterResolutionText.utf8).write(to: fixture.file, options: .atomic)
+        #expect(try await fixture.coordinator.undoableConflictResolutions().isEmpty)
+
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try await relaunched.undoableConflictResolutions().map(\.id) == [landed.id])
+        #expect(try await relaunched.store.conflictResolutions(state: .applying).isEmpty)
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        #expect(try await relaunched.undoEditConflictResolution(landed.id) == fixture.base)
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == fixture.base)
+        #expect(try String(contentsOf: otherFile, encoding: .utf8) == "untouched\n")
+        #expect(try await relaunched.undoableConflictResolutions().isEmpty)
+        await relaunched.shutdown()
+        await fixture.coordinator.shutdown()
+    }
 }
 
 // MARK: - 3. Credential Isolation Under Storage Denial (Reconstruction)

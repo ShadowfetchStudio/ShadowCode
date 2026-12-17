@@ -1,5 +1,9 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## Round 10 · Saved conflict resolutions
+
+Write each resolution to SQLite as `applying` before replacing the file, then close its approvals and mark it `applied` in one transaction. If recording fails, restore the original bytes and report the error. Undo reads this saved history, so it survives a relaunch. On launch, an `applying` record is dropped if the file still has its earlier bytes and kept as undoable otherwise. External writes between the final comparison and the replacement still need separate work.
+
 ## Round 9 · Stale review decisions
 
 Reserve each conflict while resolving it, then rerun detection against the current approvals before replacing bytes. A second window can outlive the first decision and Undo. A stale choice now asks the reviewer to refresh. This guard covers one coordinator. External writes and interruption between disk and database operations still require separate recovery work.

@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+**Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). ShadowCode saves each conflict resolution before it replaces the file. Undo now survives a relaunch, and a resolution that cannot be recorded puts the original file back. Concurrent external file writes after the final comparison, reviews of two previously approved edits and spoken conflict navigation still need coverage.
+
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). ShadowCode checks that a conflict still exists before writing. A stale review left open across Undo can no longer replay a closed pair of pending edits. Concurrent external file writes after the final comparison, reviews of two previously approved edits, recovery after a disk write before persistence and spoken conflict navigation still need coverage.
 
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Conflict resolution and Undo now refuse unreadable or conflicting changes and preserve the Undo record on failure. Retrying an older job finds its existing successful retry even after hundreds of later jobs. A noncooperating editor can still write between the final comparison and atomic replacement. Multi-file failure, gateway latency under load, spoken navigation, clean installation and a post-change endurance run remain open.

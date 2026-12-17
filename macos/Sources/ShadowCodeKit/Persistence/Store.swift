@@ -150,6 +150,15 @@ public actor Store {
             occurred_at REAL NOT NULL, received_at REAL NOT NULL, data TEXT NOT NULL);
         CREATE INDEX bridge_events_thread ON bridge_events(thread_id, occurred_at);
         """,
+        // 8: conflict resolution journal (written before the file, so Undo survives a relaunch)
+        """
+        CREATE TABLE conflict_resolutions (
+            id TEXT PRIMARY KEY, conflict_id TEXT NOT NULL, room_id TEXT NOT NULL, path TEXT NOT NULL,
+            first_agent TEXT NOT NULL, second_agent TEXT NOT NULL, choice TEXT NOT NULL,
+            before_text TEXT NOT NULL, after_text TEXT NOT NULL, approval_ids TEXT NOT NULL,
+            state TEXT NOT NULL, resolved_at REAL NOT NULL);
+        CREATE INDEX conflict_resolutions_state ON conflict_resolutions(state, resolved_at);
+        """,
     ]
 
     public init(url: URL) throws {
@@ -846,6 +855,86 @@ public actor Store {
 
     public func approvals(taskID: String) throws -> [ApprovalRequest] {
         try db.query("SELECT * FROM approvals WHERE task_id = ? ORDER BY created_at ASC", [taskID]).compactMap(Self.approval)
+    }
+
+    // MARK: Conflict resolutions
+
+    /// Where a conflict resolution stands. `applying` is written before the file is replaced,
+    /// so a relaunch can tell whether the new bytes reached the disk.
+    public enum ConflictResolutionState: String, Sendable {
+        case applying, applied, undone
+    }
+
+    private static func conflictResolution(_ row: SQLRow) -> ResolvedEditConflict? {
+        guard let id = row.string("id"), let choice = EditConflictResolution(rawValue: row.string("choice") ?? "") else { return nil }
+        return ResolvedEditConflict(id: id, conflictID: row.string("conflict_id") ?? "", roomID: row.string("room_id") ?? "",
+                                    path: row.string("path") ?? "", firstAgentName: row.string("first_agent") ?? "",
+                                    secondAgentName: row.string("second_agent") ?? "", choice: choice,
+                                    beforeResolutionText: row.string("before_text") ?? "",
+                                    afterResolutionText: row.string("after_text") ?? "",
+                                    resolvedAt: row.date("resolved_at") ?? .now)
+    }
+
+    /// Records a resolution as `applying` before its file is written.
+    public func beginConflictResolution(_ record: ResolvedEditConflict, approvalIDs: [String]) throws {
+        try db.run("""
+            INSERT INTO conflict_resolutions(id, conflict_id, room_id, path, first_agent, second_agent, choice,
+                before_text, after_text, approval_ids, state, resolved_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+            """, [record.id, record.conflictID, record.roomID, record.path, record.firstAgentName, record.secondAgentName,
+                  record.choice.rawValue, record.beforeResolutionText, record.afterResolutionText, Self.json(approvalIDs),
+                  ConflictResolutionState.applying.rawValue, record.resolvedAt])
+    }
+
+    /// Closes the conflict's still-pending approvals and marks the resolution applied, together.
+    /// Returns the approvals it closed with the option chosen for each (nil when expired).
+    public func finishConflictResolution(_ id: String) throws -> [(approval: ApprovalRequest, optionID: String?)] {
+        try db.transaction {
+            guard let row = try db.query("SELECT approval_ids, state FROM conflict_resolutions WHERE id = ?", [id]).first,
+                  row.string("state") == ConflictResolutionState.applying.rawValue else {
+                throw ShadowError.conflict("That conflict resolution is not waiting to be recorded.")
+            }
+            var closed: [(approval: ApprovalRequest, optionID: String?)] = []
+            let now = Date.now
+            for approvalID in Self.decode([String].self, row.string("approval_ids"), default: []) {
+                guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(Self.approval),
+                      approval.state == .pending else { continue }
+                let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
+                approval.state = deny == nil ? .expired : .denied
+                approval.decidedAt = now
+                approval.decision = deny?.id
+                try db.run("UPDATE approvals SET state = ?, decided_at = ?, decision = ? WHERE id = ?",
+                           [approval.state.rawValue, now, deny?.id, approvalID])
+                _ = try transitionInTransaction(approval.taskID, to: .running,
+                                                reason: "Denied: \(approval.title)")
+                closed.append((approval, deny?.id))
+            }
+            try db.run("UPDATE conflict_resolutions SET state = ? WHERE id = ?", [ConflictResolutionState.applied.rawValue, id])
+            return closed
+        }
+    }
+
+    /// Removes a resolution whose bytes never reached the disk (or were put back).
+    public func discardConflictResolution(_ id: String) throws {
+        try db.run("DELETE FROM conflict_resolutions WHERE id = ? AND state = ?", [id, ConflictResolutionState.applying.rawValue])
+    }
+
+    /// Marks an `applying` resolution applied without touching approvals (used by restart recovery,
+    /// which has already expired every pending approval).
+    public func markConflictResolutionApplied(_ id: String) throws {
+        try db.run("UPDATE conflict_resolutions SET state = ? WHERE id = ? AND state = ?",
+                   [ConflictResolutionState.applied.rawValue, id, ConflictResolutionState.applying.rawValue])
+    }
+
+    /// Marks an applied resolution undone. Returns false if it was not applied (already undone).
+    @discardableResult
+    public func markConflictResolutionUndone(_ id: String) throws -> Bool {
+        try db.run("UPDATE conflict_resolutions SET state = ? WHERE id = ? AND state = ?",
+                   [ConflictResolutionState.undone.rawValue, id, ConflictResolutionState.applied.rawValue]) == 1
+    }
+
+    public func conflictResolutions(state: ConflictResolutionState, limit: Int = 20) throws -> [ResolvedEditConflict] {
+        try db.query("SELECT * FROM conflict_resolutions WHERE state = ? ORDER BY resolved_at DESC, rowid DESC LIMIT ?",
+                     [state.rawValue, limit]).compactMap(Self.conflictResolution)
     }
 
     // MARK: Memory

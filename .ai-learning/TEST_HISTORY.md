@@ -1,5 +1,7 @@
 # Test history
 
+**Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). All 320 kit and 44 app tests passed. Eight focused tests passed with Thread Sanitizer. The Release test bundle passed ad hoc signature verification and the secret scan found nothing. No endurance run this round.
+
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). All 317 kit and 44 app tests passed. Five focused tests passed with Thread Sanitizer and across 25 fresh profile runs. The ten-minute gateway endurance run used synthetic local clients.
 
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Swift passed 317 kit and 44 app tests. Five focused tests also passed under Thread Sanitizer. The 25 repeat runs covered the conflict grid, file protection, saved approvals, retry history, app-model workflows and light and dark offscreen rendering. The isolated test build passed signature verification. The secret scan reported no findings. No production app, live accounts or paid models were used.

@@ -50,9 +50,6 @@ public actor Coordinator {
     private var stopRequested: Set<String> = []
     /// Tasks currently in the middle of `retry(taskID:)` so concurrent clicks coalesce into one retry.
     private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
-    /// Recent conflict resolutions kept in memory for surgical undo (preserving unrelated edits).
-    private var conflictUndos: [String: ResolvedEditConflict] = [:]
-    private var conflictUndoOrder: [String] = []
     private let log = Log("coordinator")
     public nonisolated let home: URL
     private var pressureWatcher: MemoryPressureWatcher?
@@ -80,6 +77,7 @@ public actor Coordinator {
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
         var report = try await store.recoverAfterRestart()
+        try await reconcileConflictResolutions()
         // "running" is written at launch and cleared by `shutdown`; finding it set means the
         // last run ended some other way.
         report.uncleanExit = try await store.setting(Self.runningKey) == "1"
@@ -1510,30 +1508,28 @@ public actor Coordinator {
         guard try Data(contentsOf: resolvedURL) == original else {
             throw ShadowError.denied("The file changed during review. Refresh the conflict and try again.")
         }
-        try Data(afterText.utf8).write(to: resolvedURL, options: .atomic)
-
-        // Close any still-pending approvals in this conflict so the agents do not clobber the resolved file.
-        let pending = try await store.approvals(roomID: conflict.roomID, pendingOnly: true)
-        let candidateIDs = Set([conflict.first.approvalID, conflict.second.approvalID])
-        for approval in pending where candidateIDs.contains(approval.id) {
-            let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
-            if let deny {
-                _ = try? await store.decide(approvalID: approval.id, optionID: deny.id, approved: false)
-                approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny.id)
-            } else {
-                _ = try? await store.expireApproval(approval.id)
-                approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: nil)
-            }
-        }
-
         let record = ResolvedEditConflict(conflictID: conflict.id, roomID: conflict.roomID, path: resolvedURL.path,
                                           firstAgentName: conflict.first.agentName, secondAgentName: conflict.second.agentName,
                                           choice: choice, beforeResolutionText: beforeText, afterResolutionText: afterText)
-        conflictUndos[record.id] = record
-        conflictUndoOrder.append(record.id)
-        if conflictUndoOrder.count > 20 {
-            let dropped = conflictUndoOrder.removeFirst()
-            conflictUndos.removeValue(forKey: dropped)
+        // Journal first, so a relaunch after the write still knows what Undo should restore.
+        try await store.beginConflictResolution(record, approvalIDs: [conflict.first.approvalID, conflict.second.approvalID])
+        do {
+            try Data(afterText.utf8).write(to: resolvedURL, options: .atomic)
+        } catch {
+            try await store.discardConflictResolution(record.id)
+            throw error
+        }
+        // Close the conflict's pending approvals so neither agent overwrites the resolved file,
+        // in the same transaction that marks the resolution applied.
+        let closed: [(approval: ApprovalRequest, optionID: String?)]
+        do {
+            closed = try await store.finishConflictResolution(record.id)
+        } catch {
+            try await rollBackUnrecordedResolution(record, url: resolvedURL, original: original)
+            throw error
+        }
+        for item in closed {
+            approvalWaiters.removeValue(forKey: item.approval.taskID)?.resume(returning: item.optionID)
         }
         await activity("conflict", "Resolved overlapping edit in \(conflict.fileName) (\(conflict.first.agentName) vs \(conflict.second.agentName)): \(choice.label)",
                        workspaceID: room.workspaceID, roomID: conflict.roomID)
@@ -1542,11 +1538,24 @@ public actor Coordinator {
         return record
     }
 
+    /// The most recent resolutions that Undo can still revert, newest first (saved, so they
+    /// survive a relaunch).
+    public func undoableConflictResolutions() async throws -> [ResolvedEditConflict] {
+        try await store.conflictResolutions(state: .applied, limit: Self.conflictUndoLimit)
+    }
+
+    static let conflictUndoLimit = 20
+    private var undoingConflicts: Set<String> = []
+
     /// Reverts a previous conflict resolution on disk while preserving any unrelated edits
     /// made elsewhere in the file since resolution.
     @discardableResult
     public func undoEditConflictResolution(_ resolutionID: String) async throws -> String {
-        guard let record = conflictUndos[resolutionID] else {
+        guard undoingConflicts.insert(resolutionID).inserted else {
+            throw ShadowError.denied("This conflict resolution is already being undone.")
+        }
+        defer { undoingConflicts.remove(resolutionID) }
+        guard let record = try await undoableConflictResolutions().first(where: { $0.id == resolutionID }) else {
             throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
         }
         guard let room = try await store.room(record.roomID),
@@ -1557,26 +1566,63 @@ public actor Coordinator {
         guard let resolvedURL = guardPath.resolve(record.path) else {
             throw ShadowError.denied("This file is outside the project folder.")
         }
-        guard conflictUndos[resolutionID] == record else {
-            throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
-        }
         let original = try Data(contentsOf: resolvedURL)
         guard let currentDisk = String(data: original, encoding: .utf8) else {
             throw ShadowError.denied("The current file is not readable UTF-8. No changes were written.")
         }
-        try EditConflictMerge.requireDisjoint(base: record.afterResolutionText,
-                                               proposed: record.beforeResolutionText, disk: currentDisk)
-        let restored = record.undoneText(currentDiskText: currentDisk)
-        guard try Data(contentsOf: resolvedURL) == original else {
-            throw ShadowError.denied("The file changed during Undo. Review it and try again.")
+        // An earlier Undo may have written the file and stopped before it was recorded.
+        let alreadyRestored = currentDisk.utf8.elementsEqual(record.beforeResolutionText.utf8)
+        let restored: String
+        if alreadyRestored {
+            restored = currentDisk
+        } else {
+            try EditConflictMerge.requireDisjoint(base: record.afterResolutionText,
+                                                   proposed: record.beforeResolutionText, disk: currentDisk)
+            restored = record.undoneText(currentDiskText: currentDisk)
+            guard try Data(contentsOf: resolvedURL) == original else {
+                throw ShadowError.denied("The file changed during Undo. Review it and try again.")
+            }
+            try Data(restored.utf8).write(to: resolvedURL, options: .atomic)
         }
-        try Data(restored.utf8).write(to: resolvedURL, options: .atomic)
-        conflictUndos.removeValue(forKey: resolutionID)
-        conflictUndoOrder.removeAll { $0 == resolutionID }
+        do {
+            guard try await store.markConflictResolutionUndone(resolutionID) else {
+                throw ShadowError.conflict("That conflict resolution was already undone.")
+            }
+        } catch {
+            // Put the resolved bytes back so the file still matches the saved Undo history.
+            if !alreadyRestored, try Data(contentsOf: resolvedURL) == Data(restored.utf8) {
+                try original.write(to: resolvedURL, options: .atomic)
+            }
+            throw error
+        }
         await activity("conflict", "Undid conflict resolution in \(record.fileName) (\(record.firstAgentName) vs \(record.secondAgentName)), preserving unrelated edits.",
                        workspaceID: room.workspaceID, roomID: record.roomID)
         emit(.approvalsChanged)
         return restored
+    }
+
+    /// Restores the original bytes after the resolution could not be recorded. When the file
+    /// changed again in the meantime the journal entry stays `applying`, and the next launch
+    /// keeps it as an undoable resolution.
+    private func rollBackUnrecordedResolution(_ record: ResolvedEditConflict, url: URL, original: Data) async throws {
+        guard (try? Data(contentsOf: url)) == Data(record.afterResolutionText.utf8) else { return }
+        try original.write(to: url, options: .atomic)
+        try await store.discardConflictResolution(record.id)
+    }
+
+    /// Settles resolutions interrupted between journaling and recording: if the file still has
+    /// its earlier bytes the write never happened, otherwise the resolution stays undoable.
+    private func reconcileConflictResolutions() async throws {
+        for record in try await store.conflictResolutions(state: .applying, limit: Int.max) {
+            let disk = try? Data(contentsOf: URL(fileURLWithPath: record.path))
+            if disk == Data(record.beforeResolutionText.utf8) {
+                try await store.discardConflictResolution(record.id)
+                try await store.log("recovery", "A conflict resolution in \(record.fileName) stopped before writing the file. Nothing changed.")
+            } else {
+                try await store.markConflictResolutionApplied(record.id)
+                try await store.log("recovery", "A conflict resolution in \(record.fileName) was written before ShadowCode stopped. Undo is available.")
+            }
+        }
     }
 
     // MARK: Memory

@@ -1,5 +1,7 @@
 # Improvement backlog (ordered)
 
+**Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Resolve two edits that were both already approved, then relaunch. Confirm the review closes and stays closed until Undo.
+
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Interrupt persistence after a successful replacement in a disposable project. Confirm the review and Undo history agree with the file on relaunch.
 
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Race a separate fixture editor against the final write and test interrupted persistence after a successful file change. Preserve the last independent edit, leave approvals recoverable and verify the next Undo.

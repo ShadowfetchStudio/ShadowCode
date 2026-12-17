@@ -356,6 +356,8 @@ public final class AppModel {
             modelStatus = await coordinator.modelStatus()
             activity = try await coordinator.activityLog()
             benchmarks = try await coordinator.benchmarks()
+            // The saved Undo history outlives a relaunch, so the banner offers it again.
+            lastConflictResolution = try await coordinator.undoableConflictResolutions().first
             if let workspace = currentWorkspace { memories = try await coordinator.memories(workspaceID: workspace.id) }
             if case .room(let id) = selection { await loadRoom(id) }
         } catch {
@@ -814,7 +816,7 @@ public final class AppModel {
         perform {
             _ = try await self.coordinator.undoEditConflictResolution(record.id)
             if self.lastConflictResolution?.id == record.id {
-                self.lastConflictResolution = nil
+                self.lastConflictResolution = try await self.coordinator.undoableConflictResolutions().first
             }
             if let id = self.currentRoom?.id {
                 self.editConflicts = (try? await self.coordinator.detectEditConflicts(roomID: id)) ?? []

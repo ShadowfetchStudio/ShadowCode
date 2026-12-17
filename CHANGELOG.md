@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+ShadowCode saves each conflict resolution before it replaces the file. Undo now survives a relaunch, and a resolution that cannot be recorded puts the original file back. [Round 10 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R10.md).
+
 ShadowCode checks that a conflict still exists before writing. A stale review left open across Undo can no longer replay a closed pair of pending edits. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).
 
 Conflict resolution and Undo now refuse unreadable or conflicting changes and preserve the Undo record on failure. Retrying an older job finds its existing successful retry even after hundreds of later jobs. [Round 8 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R8.md).

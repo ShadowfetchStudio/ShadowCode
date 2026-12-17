@@ -158,6 +158,8 @@ import Testing
         #expect(returningModel.roomTasks.first(where: { $0.id == tB.id })?.state == .succeeded)
         #expect(try String(contentsOf: sharedFile, encoding: .utf8) == afterUndo)
         #expect(try await returningCoord.approvals(roomID: room.id, pendingOnly: true).isEmpty)
+        // The resolution was undone before quitting, so the relaunch offers no Undo for it.
+        #expect(returningModel.lastConflictResolution == nil)
         let retryStart = clock.now
         async let left = returningCoord.retry(taskID: failTask.id)
         async let right = returningCoord.retry(taskID: failTask.id)

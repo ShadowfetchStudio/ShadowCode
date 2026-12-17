@@ -1,5 +1,7 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+**Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Three matched 200-cycle runs per revision: resolve medians 5.48, 5.62, 5.88 ms before and 5.59, 6.64, 5.22 ms after; Undo medians 0.32 ms before and 0.37, 0.53, 0.34 ms after. The saved journal adds little time under concurrent load. No speedup is claimed.
+
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Across 25 new profiles the five job medians were 23.8, 730.2, 71.1, 144.0, 324.6 ms. Returning startup took 2.6 ms. Concurrent retry through a second failure took 372.0 ms. Ten gateway p95 samples ranged from 3.7 to 617.6 ms with no wrong responses. Full-suite p95 was 57.6 and 3.9 ms. These small waves cannot establish a latency guarantee. The ten-minute isolated endurance test reported `ENDURANCE done rounds=16 served=1512 footprintMB first=14.5 last=16.8 slopeMBperHour=9.06 filesFirst=27 filesLast=27 filesPerHour=-24.86`.
 
 **Round 8 · 3.0.1 build 895** · [Review](CRUCIBLE_2026-12-17_R8.md). Across 25 fresh fixture runs, job medians in milliseconds were 23.9, 770.6, 95.0, 178.2, 328.3 for opening, connecting, assigning, resolving with Undo and interrupting one agent. Returning startup took 4.8 ms and reaching a second isolated failure took 396.2 ms. Ten post-burst p95 samples ranged from 9.4 to 612.6 ms. The two full-suite samples reached 610.2 and 617.5 ms under concurrent load. Each percentile uses only ten sequential requests. No speedup is claimed.
