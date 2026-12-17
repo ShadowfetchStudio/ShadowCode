@@ -48,6 +48,11 @@ public actor Coordinator {
     private var activeSessionForTask: [String: any AgentSession] = [:]
     /// Stops asked for while a task's session was still opening; applied once its prompt starts.
     private var stopRequested: Set<String> = []
+    /// Tasks currently in the middle of `retry(taskID:)` so concurrent clicks coalesce into one retry.
+    private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
+    /// Recent conflict resolutions kept in memory for surgical undo (preserving unrelated edits).
+    private var conflictUndos: [String: ResolvedEditConflict] = [:]
+    private var conflictUndoOrder: [String] = []
     private let log = Log("coordinator")
     public nonisolated let home: URL
     private var pressureWatcher: MemoryPressureWatcher?
@@ -425,7 +430,12 @@ public actor Coordinator {
             throw ShadowError.invalidInput("Paste the key Grok Bot showed with the webhook.")
         }
         try secrets.write(trimmed, for: GrokBotAdapter.keyAccount(agentID))
-        try await store.setSetting(GrokBotAdapter.webhookSetting(agentID), url.absoluteString)
+        do {
+            try await store.setSetting(GrokBotAdapter.webhookSetting(agentID), url.absoluteString)
+        } catch {
+            try? secrets.delete(GrokBotAdapter.keyAccount(agentID))
+            throw error
+        }
     }
 
     /// Forgets a Grok Bot setup that was never connected (the person cancelled).
@@ -449,8 +459,9 @@ public actor Coordinator {
             await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed: \(result.summary)")", agentID: agentID)
             return result
         } catch {
-            await activity("agent", "\(kind.displayName) handshake couldn't start: \(error.localizedDescription)", agentID: agentID)
-            return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: [], reply: nil, duration: .zero)
+            let safeError = Redactor.redact(error.localizedDescription)
+            await activity("agent", "\(kind.displayName) handshake couldn't start: \(safeError)", agentID: agentID)
+            return HealthCheck(outcome: .failed, summary: safeError, steps: [], reply: nil, duration: .zero)
         }
     }
 
@@ -473,8 +484,9 @@ public actor Coordinator {
             await activity("agent", "\(kind.displayName) check \(result.outcome == .passed ? "passed" : "failed"): \(result.summary)", agentID: agentID)
             return result
         } catch {
-            await activity("agent", "\(kind.displayName) check couldn't start: \(error.localizedDescription)", agentID: agentID)
-            return HealthCheck(outcome: .failed, summary: error.localizedDescription, steps: [], reply: nil, duration: .zero)
+            let safeError = Redactor.redact(error.localizedDescription)
+            await activity("agent", "\(kind.displayName) check couldn't start: \(safeError)", agentID: agentID)
+            return HealthCheck(outcome: .failed, summary: safeError, steps: [], reply: nil, duration: .zero)
         }
     }
 
@@ -824,9 +836,26 @@ public actor Coordinator {
     }
 
     /// Starts the same objective again as a new task (never automatic).
+    /// Idempotent: if an active or succeeded retry of `taskID` already exists, returns it
+    /// without starting a duplicate run. Concurrent calls for the same task coalesce cleanly.
     @discardableResult
     public func retry(taskID: String) async throws -> TaskRecord {
+        if let pending = inFlightRetries[taskID] {
+            return try await pending.value
+        }
+        let work = Task<TaskRecord, Error> {
+            try await self.performRetry(taskID: taskID)
+        }
+        inFlightRetries[taskID] = work
+        defer { inFlightRetries[taskID] = nil }
+        return try await work.value
+    }
+
+    private func performRetry(taskID: String) async throws -> TaskRecord {
         guard let old = try await store.task(taskID), old.state.isTerminal else { throw ShadowError.conflict("Only finished tasks can be retried.") }
+        if let existing = try await store.existingRetry(for: old.id, roomID: old.roomID, agentID: old.ownerAgentID) {
+            return existing
+        }
         try await store.clearAttention(taskID: taskID)
         var task = TaskRecord(workspaceID: old.workspaceID, roomID: old.roomID, ownerAgentID: old.ownerAgentID, correlationID: old.correlationID,
                               objective: old.objective, constraints: old.constraints, expectedOutput: old.expectedOutput,
@@ -837,6 +866,64 @@ public actor Coordinator {
         start(task)
         emit(.tasksChanged(roomID: task.roomID))
         return task
+    }
+
+    /// Collects completed tool calls and approved actions from predecessor tasks in `task.dependencies`
+    /// so a retried task never repeats an action that already succeeded before an interruption.
+    private func completedPredecessorActions(for task: TaskRecord) async -> (toolCalls: [ToolCallRecord], approvedApprovals: [ApprovalRequest]) {
+        guard !task.dependencies.isEmpty else { return ([], []) }
+        var visited: Set<String> = [task.id]
+        var frontier = task.dependencies
+        var calls: [ToolCallRecord] = []
+        var approved: [ApprovalRequest] = []
+        var depth = 0
+        while !frontier.isEmpty && depth < 8 {
+            depth += 1
+            var next: [String] = []
+            for predID in frontier where visited.insert(predID).inserted {
+                if let predCalls = try? await store.toolCalls(taskID: predID) {
+                    calls += predCalls.filter { $0.status == "completed" }
+                }
+                if let predApprovals = try? await store.approvals(taskID: predID) {
+                    approved += predApprovals.filter { $0.state == .approved }
+                }
+                if let predTask = try? await store.task(predID) {
+                    next += predTask.dependencies
+                }
+            }
+            frontier = next
+        }
+        return (calls, approved)
+    }
+
+    /// Canonical fingerprint for an approval request so retries can detect and block duplicated actions.
+    static func actionFingerprint(kind: ApprovalKind, title: String, detail: String, diffs: [FileDiff]) -> String {
+        if !diffs.isEmpty {
+            let diffKey = diffs
+                .map { "\(URL(fileURLWithPath: $0.path).standardizedFileURL.path)::\($0.newText)" }
+                .sorted()
+                .joined(separator: "\n---\n")
+            return "\(kind.rawValue)|diffs|\(diffKey)"
+        }
+        return "\(kind.rawValue)|\(title.trimmingCharacters(in: .whitespacesAndNewlines))|\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
+    }
+
+    private func retryRecoveryContext(for task: TaskRecord) async -> String {
+        let prior = await completedPredecessorActions(for: task)
+        guard !prior.toolCalls.isEmpty || !prior.approvedApprovals.isEmpty else { return "" }
+        var lines: [String] = ["Recovery note: A previous attempt was interrupted. These actions already completed and must NOT be repeated:"]
+        for approval in prior.approvedApprovals {
+            let paths = approval.diffs.map { URL(fileURLWithPath: $0.path).lastPathComponent }.joined(separator: ", ")
+            if paths.isEmpty {
+                lines.append("- Approved \(approval.kind.label.lowercased()): \(approval.title)")
+            } else {
+                lines.append("- Approved \(approval.kind.label.lowercased()) (\(paths)): \(approval.title)")
+            }
+        }
+        for call in prior.toolCalls {
+            lines.append("- Completed tool call: \(call.title) (\(call.kind))")
+        }
+        return lines.joined(separator: "\n") + "\n\n"
     }
 
     /// Stops a task: the agent is told to cancel, pending approvals expire, and the task
@@ -1080,6 +1167,7 @@ public actor Coordinator {
         var reply = ""
         var assembler = ReplyAssembler()
         var lastSaved = ContinuousClock.now
+        var hasSavedChunk = false
         var lastStreamEmit = ContinuousClock.now - .seconds(1)
         var pendingStreamEmit = false
         var turns = 0
@@ -1125,8 +1213,9 @@ public actor Coordinator {
             // Agents reached over the internet through a webhook (Grok Bot) get only the
             // person's message: no project path, memory or room history leaves this Mac.
             let messageOnly = adapter(agent.kind).profile.transport == .rest
+            let recoveryNote = messageOnly ? "" : await retryRecoveryContext(for: initial)
             let prompt = (isNew && !messageOnly ? await preamble(agent: agent, room: room, workspace: workspace)
-                          + (await history(before: initial, agentID: agent.id)) : "") + initial.objective
+                          + (await history(before: initial, agentID: agent.id)) : "") + recoveryNote + initial.objective
             turns = 1
             let events = await session.prompt(prompt)
             // Stop pressed while the session was opening found no turn to cancel; cancel it now.
@@ -1145,8 +1234,9 @@ public actor Coordinator {
                     } else {
                         pendingStreamEmit = true
                     }
-                    if now - lastSaved > .milliseconds(750) {
+                    if !hasSavedChunk || now - lastSaved > .milliseconds(750) {
                         try await store.updateMessage(id: message.id, body: reply, complete: false)
+                        hasSavedChunk = true
                         lastSaved = now
                     }
                 case .thought:
@@ -1288,6 +1378,27 @@ public actor Coordinator {
             emit(.tasksChanged(roomID: task.roomID))
             return deny.id
         }
+        // On a retry of an interrupted task, never duplicate an action already approved in a predecessor attempt.
+        if !task.dependencies.isEmpty {
+            let candidateKey = Self.actionFingerprint(kind: ask.kind, title: ask.title, detail: ask.detail, diffs: ask.diffs)
+            let prior = await completedPredecessorActions(for: task)
+            let alreadyApproved = prior.approvedApprovals.contains {
+                Self.actionFingerprint(kind: $0.kind, title: $0.title, detail: $0.detail, diffs: $0.diffs) == candidateKey
+            }
+            if alreadyApproved {
+                let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows })
+                if let deny {
+                    _ = try? await store.decide(approvalID: approval.id, optionID: deny.id, approved: false)
+                } else {
+                    _ = try? await store.expireApproval(approval.id)
+                }
+                await activity("approval", "Skipped duplicate action already completed before interruption: \(ask.title)",
+                               roomID: task.roomID, taskID: task.id, agentID: agent.id)
+                emit(.approvalsChanged)
+                emit(.tasksChanged(roomID: task.roomID))
+                return deny?.id
+            }
+        }
         let approvalID = approval.id
         Task { [weak self] in
             try? await Task.sleep(for: expiry)
@@ -1350,6 +1461,88 @@ public actor Coordinator {
         await activity("approval", "\(option.allows ? "Approved" : "Denied"): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
         approvalWaiters.removeValue(forKey: pending.taskID)?.resume(returning: effective)
         emit(.approvalsChanged)
+    }
+
+    // MARK: Multi-agent edit conflicts
+
+    /// Detects overlapping file edits between distinct agents in `roomID`.
+    public func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
+        let approvals = try await store.approvals(roomID: roomID)
+        let agents = Dictionary(uniqueKeysWithValues: try await store.agentDirectory().map { ($0.id, $0) })
+        return EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID)
+    }
+
+    /// Resolves an overlapping multi-agent edit on disk while preserving unrelated edits,
+    /// and saves a surgical undo snapshot. Pending approvals for the conflict are closed so
+    /// neither agent overwrites the resolved file.
+    @discardableResult
+    public func resolveEditConflict(_ conflict: EditConflict, choice: EditConflictResolution) async throws -> ResolvedEditConflict {
+        guard let room = try await store.room(conflict.roomID),
+              let workspace = try await store.workspaces().first(where: { $0.id == room.workspaceID }) else {
+            throw ShadowError.notFound("That room or workspace no longer exists.")
+        }
+        let guardPath = PathGuard(root: URL(fileURLWithPath: workspace.rootPath))
+        guard let resolvedURL = guardPath.resolve(conflict.path) else {
+            throw ShadowError.denied("This file is outside the project folder, so ShadowCode won't write to it.")
+        }
+        let beforeText = (try? String(contentsOf: resolvedURL, encoding: .utf8)) ?? conflict.baseText
+        let afterText = conflict.resolvedText(for: choice, currentDiskText: beforeText)
+        try FileManager.default.createDirectory(at: resolvedURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(afterText.utf8).write(to: resolvedURL, options: .atomic)
+
+        // Close any still-pending approvals in this conflict so the agents do not clobber the resolved file.
+        let pending = try await store.approvals(roomID: conflict.roomID, pendingOnly: true)
+        let candidateIDs = Set([conflict.first.approvalID, conflict.second.approvalID])
+        for approval in pending where candidateIDs.contains(approval.id) {
+            let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
+            if let deny {
+                _ = try? await store.decide(approvalID: approval.id, optionID: deny.id, approved: false)
+                approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny.id)
+            } else {
+                _ = try? await store.expireApproval(approval.id)
+                approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: nil)
+            }
+        }
+
+        let record = ResolvedEditConflict(conflictID: conflict.id, roomID: conflict.roomID, path: resolvedURL.path,
+                                          firstAgentName: conflict.first.agentName, secondAgentName: conflict.second.agentName,
+                                          choice: choice, beforeResolutionText: beforeText, afterResolutionText: afterText)
+        conflictUndos[record.id] = record
+        conflictUndoOrder.append(record.id)
+        if conflictUndoOrder.count > 20 {
+            let dropped = conflictUndoOrder.removeFirst()
+            conflictUndos.removeValue(forKey: dropped)
+        }
+        await activity("conflict", "Resolved overlapping edit in \(conflict.fileName) (\(conflict.first.agentName) vs \(conflict.second.agentName)): \(choice.label)",
+                       workspaceID: room.workspaceID, roomID: conflict.roomID)
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: conflict.roomID))
+        return record
+    }
+
+    /// Reverts a previous conflict resolution on disk while preserving any unrelated edits
+    /// made elsewhere in the file since resolution.
+    @discardableResult
+    public func undoEditConflictResolution(_ resolutionID: String) async throws -> String {
+        guard let record = conflictUndos.removeValue(forKey: resolutionID) else {
+            throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
+        }
+        conflictUndoOrder.removeAll { $0 == resolutionID }
+        guard let room = try await store.room(record.roomID),
+              let workspace = try await store.workspaces().first(where: { $0.id == room.workspaceID }) else {
+            throw ShadowError.notFound("That room or workspace no longer exists.")
+        }
+        let guardPath = PathGuard(root: URL(fileURLWithPath: workspace.rootPath))
+        guard let resolvedURL = guardPath.resolve(record.path) else {
+            throw ShadowError.denied("This file is outside the project folder.")
+        }
+        let currentDisk = (try? String(contentsOf: resolvedURL, encoding: .utf8)) ?? record.afterResolutionText
+        let restored = record.undoneText(currentDiskText: currentDisk)
+        try Data(restored.utf8).write(to: resolvedURL, options: .atomic)
+        await activity("conflict", "Undid conflict resolution in \(record.fileName) (\(record.firstAgentName) vs \(record.secondAgentName)), preserving unrelated edits.",
+                       workspaceID: room.workspaceID, roomID: record.roomID)
+        emit(.approvalsChanged)
+        return restored
     }
 
     // MARK: Memory

@@ -6,9 +6,11 @@ struct RoomView: View {
 
     var body: some View {
         if let room = model.currentRoom {
+            @Bindable var bindableModel = model
             VStack(spacing: 0) {
                 if model.showFind { FindBar() }
                 if room.isArchived { ArchivedBanner(room: room) }
+                ConflictBanner(room: room)
                 PinnedStrip()
                 ConversationView(room: room)
                 TaskStrip()
@@ -18,6 +20,9 @@ struct RoomView: View {
             .navigationSubtitle(model.subtitle)
             .toolbar { RoomToolbar(room: room) }
             .onDisappear { model.showFind = false; model.findMatchID = nil }
+            .sheet(item: $bindableModel.resolvingConflict) { conflict in
+                ConflictResolutionSheet(conflict: conflict)
+            }
         }
     }
 }
@@ -297,6 +302,7 @@ struct MessageRow: View {
                     MarkdownView(text: body)
                 }
                 if message.sender == .user { RoutingLine(message: message) }
+                if interruption != nil { TaskRetryButton(taskID: message.taskID) }
                 if case .agent = message.sender, let taskID = message.taskID { ToolLog(taskID: taskID) }
             }
         }
@@ -492,7 +498,20 @@ struct TaskRetryButton: View {
 
     var body: some View {
         if let task = model.roomTasks.first(where: { $0.id == taskID }), task.state.isTerminal {
-            Button("Retry") { model.retry(task) }.controlSize(.small)
+            let alreadyRetried = model.roomTasks.contains {
+                $0.id != task.id && $0.dependencies.contains(task.id) && $0.state != .cancelled && $0.state != .failed
+            }
+            if alreadyRetried {
+                Label("Retried", systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("This interrupted task was already retried")
+            } else {
+                Button("Retry") { model.retry(task) }
+                    .controlSize(.small)
+                    .accessibilityLabel("Retry interrupted task")
+                    .accessibilityHint("Runs one retry without repeating already-approved actions")
+            }
         }
     }
 }

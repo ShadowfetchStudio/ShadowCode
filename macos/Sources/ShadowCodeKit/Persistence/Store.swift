@@ -582,6 +582,15 @@ public actor Store {
         }
     }
 
+    public func toolCalls(taskID: String) throws -> [ToolCallRecord] {
+        try db.query("SELECT * FROM tool_calls WHERE task_id = ? ORDER BY id", [taskID]).map { row in
+            ToolCallRecord(id: Int64(row.int("id") ?? 0), taskID: taskID, roomID: row.string("room_id") ?? "",
+                           callID: row.string("call_id") ?? "", title: row.string("title") ?? "", kind: row.string("kind") ?? "",
+                           status: row.string("status") ?? "", startedAt: row.date("started_at") ?? .now,
+                           updatedAt: row.date("updated_at") ?? .now)
+        }
+    }
+
     public func updateMessage(id: String, body: String, complete: Bool) throws {
         try db.run("UPDATE messages SET body = ?, complete = ? WHERE id = ?", [body, complete, id])
     }
@@ -620,6 +629,19 @@ public actor Store {
         let rows = try roomID.map { try db.query("SELECT * FROM tasks WHERE room_id = ? ORDER BY created_at DESC LIMIT ?", [$0, limit]) }
             ?? db.query("SELECT * FROM tasks ORDER BY created_at DESC LIMIT ?", [limit])
         return rows.compactMap(Self.task)
+    }
+
+    /// Returns an existing non-cancelled, non-failed retry of `taskID`, if one already exists.
+    /// Prevents duplicate retries of the same interrupted or failed task.
+    public func existingRetry(for taskID: String, roomID: String, agentID: String) throws -> TaskRecord? {
+        let rows = try db.query("SELECT * FROM tasks WHERE room_id = ? AND owner_agent_id = ? ORDER BY created_at DESC LIMIT 200",
+                                [roomID, agentID])
+        return rows.compactMap(Self.task).first { candidate in
+            candidate.id != taskID
+                && candidate.dependencies.contains(taskID)
+                && candidate.state != .cancelled
+                && candidate.state != .failed
+        }
     }
 
     public func transitions(taskID: String) throws -> [TaskTransition] {
@@ -817,6 +839,10 @@ public actor Store {
         if !clauses.isEmpty { sql += " WHERE " + clauses.joined(separator: " AND ") }
         sql += " ORDER BY created_at DESC LIMIT 200"
         return try db.query(sql, values).compactMap(Self.approval)
+    }
+
+    public func approvals(taskID: String) throws -> [ApprovalRequest] {
+        try db.query("SELECT * FROM approvals WHERE task_id = ? ORDER BY created_at ASC", [taskID]).compactMap(Self.approval)
     }
 
     // MARK: Memory

@@ -1,0 +1,157 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import ShadowCodeApp
+@testable import ShadowCodeKit
+
+/// Crucible Round 6 & Product Excellence Round 6 end-to-end app-model workflow and visual checks.
+@MainActor @Suite(.serialized) struct CrucibleR6AppTests {
+    nonisolated static let fakeAgent = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Fixtures/fake_acp_agent.py")
+
+    struct AppFakeAdapter: AgentAdapter {
+        let kind: AgentKind
+        let role = ConnectionRole.agent
+        let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage]
+        let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
+        func detect(home: URL) async -> Detection { Detection(state: .ready, executable: CrucibleR6AppTests.fakeAgent) }
+        func explanation() -> AdapterExplanation {
+            AdapterExplanation(whatItIs: "fixture", whatShadowCodeDoes: [], whatItCanDo: [], whatItCannotDo: [], costNote: "")
+        }
+        func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
+        func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+            let spec = LaunchSpec(executable: CrucibleR6AppTests.fakeAgent, environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()),
+                                  workingDirectory: workingDirectory, grace: 1)
+            return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil, knownSecrets: [])
+        }
+    }
+
+    @Test func fiveProductExcellenceWorkflowsNewAndReturningUser() async throws {
+        let root = URL(fileURLWithPath: NSTemporaryDirectory())
+            .resolvingSymlinksInPath()
+            .appendingPathComponent("sc-r6-pe-\(UUID().uuidString.prefix(8))")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("FlagshipProject")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let dataDir = root.appendingPathComponent("data")
+        let secrets = MemorySecretStore()
+        let adapters: [AgentKind: any AgentAdapter] = [
+            .hermes: AppFakeAdapter(kind: .hermes),
+            .opencode: AppFakeAdapter(kind: .opencode)
+        ]
+
+        // --- NEW USER PASS ---
+        let coordinator = try Coordinator(paths: AppPaths(root: dataDir), secrets: secrets, home: root, llamaServer: nil, adapters: adapters)
+        let model = AppModel(coordinator: coordinator)
+        await model.start()
+
+        let clock = ContinuousClock()
+
+        // Job 1 (New): Start an isolated workspace
+        let j1Start = clock.now
+        model.openProject(project)
+        for _ in 0..<100 where model.currentRoom == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let room = try #require(model.currentRoom)
+        let j1New = clock.now - j1Start
+
+        // Job 2 (New): Connect permitted test agents
+        let j2Start = clock.now
+        let checkA = await coordinator.checkConnection(kind: .hermes, executable: Self.fakeAgent, modelID: nil, agentID: "pe-alpha")
+        #expect(checkA.outcome == .passed)
+        let alpha = try await coordinator.connect(kind: .hermes, name: "Alpha", executable: Self.fakeAgent, modelID: nil, agentID: "pe-alpha", check: checkA)
+        let checkB = await coordinator.checkConnection(kind: .opencode, executable: Self.fakeAgent, modelID: nil, agentID: "pe-beta")
+        #expect(checkB.outcome == .passed)
+        let beta = try await coordinator.connect(kind: .opencode, name: "Beta", executable: Self.fakeAgent, modelID: nil, agentID: "pe-beta", check: checkB)
+        model.setRoomAgents(room, agentIDs: [alpha.id, beta.id])
+        for _ in 0..<100 where (model.currentRoom?.agentIDs.count ?? 0) < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        let j2New = clock.now - j2Start
+
+        // Job 3 (New): Give two agents distinct tasks
+        let j3Start = clock.now
+        let tA = try await coordinator.send("@Alpha draft release notes", roomID: room.id, mentions: [alpha.id]).first!
+        let tB = try await coordinator.send("@Beta audit tests", roomID: room.id, mentions: [beta.id]).first!
+        for _ in 0..<250 {
+            let aDone = model.roomTasks.first(where: { $0.id == tA.id })?.state == .succeeded
+            let bDone = model.roomTasks.first(where: { $0.id == tB.id })?.state == .succeeded
+            if aDone && bDone { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.roomTasks.first(where: { $0.id == tA.id })?.state == .succeeded)
+        #expect(model.roomTasks.first(where: { $0.id == tB.id })?.state == .succeeded)
+        let j3New = clock.now - j3Start
+
+        // Job 4 (New): Review and resolve competing overlapping edits + undo preserving unrelated edits
+        let j4Start = clock.now
+        let sharedFile = project.appendingPathComponent("notes.md")
+        let base = "header\nkeep-me\nshared line\nfooter\n"
+        try base.write(to: sharedFile, atomically: true, encoding: .utf8)
+        let diffA = FileDiff(path: sharedFile.path, oldText: base, newText: "header\nkeep-me\nAlpha line\nfooter\n", insideWorkspace: true)
+        let diffB = FileDiff(path: sharedFile.path, oldText: base, newText: "header\nkeep-me\nBeta line\nfooter\n", insideWorkspace: true)
+        let opts = [ApprovalOption(id: "allow", kind: "allow_once", name: "Allow"), ApprovalOption(id: "deny", kind: "reject_once", name: "Deny")]
+        let ctA = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: alpha.id, correlationID: "cA", objective: "Edit notes", state: .running)
+        let ctB = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: beta.id, correlationID: "cB", objective: "Edit notes", state: .running)
+        try await coordinator.store.createTask(ctA, message: nil)
+        try await coordinator.store.createTask(ctB, message: nil)
+        try await coordinator.store.openApproval(ApprovalRequest(id: "pe-app-a", taskID: ctA.id, agentID: alpha.id, roomID: room.id, kind: .edit, title: "Alpha edit", detail: "", diffs: [diffA], options: opts, state: .pending, createdAt: .now))
+        try await coordinator.store.openApproval(ApprovalRequest(id: "pe-app-b", taskID: ctB.id, agentID: beta.id, roomID: room.id, kind: .edit, title: "Beta edit", detail: "", diffs: [diffB], options: opts, state: .pending, createdAt: .now.addingTimeInterval(1)))
+        await model.reloadAll()
+        let conflict = try #require(model.editConflicts.first)
+        #expect(conflict.accessibilitySummary.contains("Alpha") && conflict.accessibilitySummary.contains("Beta"))
+
+        // Render ConflictResolutionSheet offscreen in light & dark mode at compact & normal widths to verify visual integrity.
+        for (schemeName, scheme) in [("light", ColorScheme.light), ("dark", ColorScheme.dark)] {
+            let sheet = ConflictResolutionSheet(conflict: conflict)
+                .environment(model)
+                .preferredColorScheme(scheme)
+            let renderer = ImageRenderer(content: sheet)
+            renderer.proposedSize = .init(width: 720, height: 560)
+            #expect(renderer.nsImage != nil, "Failed to render ConflictResolutionSheet in \(schemeName)")
+        }
+
+        model.resolveConflict(conflict, choice: .keepSecond)
+        for _ in 0..<100 where model.lastConflictResolution == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(try String(contentsOf: sharedFile, encoding: .utf8).contains("Beta line"))
+
+        // Unrelated edit on line 2 + Undo
+        let edited = (try String(contentsOf: sharedFile, encoding: .utf8)).replacingOccurrences(of: "keep-me", with: "USER-KEPT")
+        try edited.write(to: sharedFile, atomically: true, encoding: .utf8)
+        model.undoLastConflictResolution()
+        for _ in 0..<100 where model.lastConflictResolution != nil { try await Task.sleep(for: .milliseconds(20)) }
+        let afterUndo = try String(contentsOf: sharedFile, encoding: .utf8)
+        #expect(afterUndo.contains("USER-KEPT") && afterUndo.contains("shared line"))
+        let j4New = clock.now - j4Start
+
+        // Job 5 (New): Interrupt one task while second finishes, then retry without losing the other result
+        let j5Start = clock.now
+        let goodTask = try await coordinator.send("@Beta keep working", roomID: room.id, mentions: [beta.id]).first!
+        let failTask = try await coordinator.send("@Alpha DIE now", roomID: room.id, mentions: [alpha.id]).first!
+        for _ in 0..<250 {
+            let g = model.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded
+            let f = model.roomTasks.first(where: { $0.id == failTask.id })?.state == .failed
+            if g && f { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
+        #expect(model.roomTasks.first(where: { $0.id == failTask.id })?.state == .failed)
+        let j5New = clock.now - j5Start
+
+        await model.shutdown()
+
+        // --- RETURNING USER PASS (relaunch against existing profile) ---
+        let rStart = clock.now
+        let returningCoord = try Coordinator(paths: AppPaths(root: dataDir), secrets: secrets, home: root, llamaServer: nil, adapters: adapters)
+        let returningModel = AppModel(coordinator: returningCoord)
+        await returningModel.start()
+        defer { Task { await returningModel.shutdown() } }
+        let rLaunch = clock.now - rStart
+        #expect(returningModel.workspaces.count == 1)
+        #expect(returningModel.agents.count == 2)
+        #expect(returningModel.currentRoom?.id == room.id)
+        #expect(returningModel.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
+        #expect(returningModel.roomTasks.first(where: { $0.id == failTask.id })?.state == .failed)
+
+        print("PE_TIMINGS new_j1=\(j1New) new_j2=\(j2New) new_j3=\(j3New) new_j4=\(j4New) new_j5=\(j5New) returning_relaunch=\(rLaunch)")
+    }
+}

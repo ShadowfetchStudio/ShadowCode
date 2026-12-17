@@ -10,6 +10,21 @@ struct InspectorView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
+                    if !model.editConflicts.isEmpty {
+                        InspectorSection("Overlapping edits", systemImage: "arrow.triangle.merge") {
+                            ForEach(model.editConflicts) { conflict in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(conflict.fileName).font(.callout.weight(.semibold))
+                                    Text("\(conflict.first.agentName) and \(conflict.second.agentName) edited lines \(conflict.overlappingLines.lowerBound)–\(conflict.overlappingLines.upperBound).")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    Button("Resolve Conflict…") { model.resolvingConflict = conflict }
+                                        .controlSize(.small)
+                                        .accessibilityLabel("Resolve overlapping edit in \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
+                                }
+                                .accessibilityElement(children: .contain)
+                            }
+                        }
+                    }
                     if !waiting.isEmpty {
                         InspectorSection("Waiting for you", systemImage: "hand.raised") {
                             ForEach(waiting) { approval in
@@ -134,6 +149,18 @@ struct ApprovalCard: View {
             if outside {
                 Label("This change is outside the project folder, so it can only be denied.", systemImage: "exclamationmark.shield")
                     .font(.callout).foregroundStyle(.orange)
+            }
+            if let conflict = model.editConflicts.first(where: { $0.first.approvalID == approval.id || $0.second.approvalID == approval.id }) {
+                HStack(spacing: 8) {
+                    Label(conflict.accessibilitySummary, systemImage: "arrow.triangle.merge")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                    Spacer(minLength: 4)
+                    Button("Resolve Conflict…") { model.resolvingConflict = conflict }
+                        .controlSize(.small)
+                        .keyboardShortcut(primary ? KeyboardShortcut("c", modifiers: [.command, .shift]) : nil)
+                        .help("Resolve overlapping edits from both agents (⇧⌘C)")
+                }
             }
             HStack {
                 Button("Deny", role: .destructive) { model.decide(approval, allow: false) }
@@ -356,5 +383,117 @@ struct PermissionsSection: View {
                 .font(.caption).foregroundStyle(.secondary)
             SettingsLink { Text("Agent Permissions…") }.controlSize(.small)
         }
+    }
+}
+
+/// Top-of-room banner announcing overlapping agent edits or offering surgical Undo right after resolution.
+struct ConflictBanner: View {
+    @Environment(AppModel.self) private var model
+    let room: Room
+
+    var body: some View {
+        if let conflict = model.editConflicts.first(where: { $0.roomID == room.id }) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.triangle.merge").foregroundStyle(.orange).accessibilityHidden(true)
+                Text(conflict.accessibilitySummary).font(.callout).lineLimit(2)
+                Spacer()
+                Button("Resolve…") { model.resolvingConflict = conflict }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .accessibilityLabel("Resolve conflict between \(conflict.first.agentName) and \(conflict.second.agentName)")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .contain)
+        } else if let resolved = model.lastConflictResolution, resolved.roomID == room.id {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+                Text("Resolved \(resolved.fileName) (\(resolved.firstAgentName) vs \(resolved.secondAgentName)): \(resolved.choice.label).")
+                    .font(.callout).lineLimit(2)
+                Spacer()
+                Button("Undo") { model.undoLastConflictResolution() }
+                    .controlSize(.small)
+                    .keyboardShortcut("z", modifiers: .command)
+                    .accessibilityLabel("Undo conflict resolution in \(resolved.fileName)")
+                    .accessibilityHint("Reverts the resolved conflict while preserving unrelated edits")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
+
+/// Keyboard-driven, VoiceOver-attributed sheet for resolving overlapping edits from two agents.
+struct ConflictResolutionSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let conflict: EditConflict
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Resolve Overlapping Edit", systemImage: "arrow.triangle.merge")
+                    .font(.title3.weight(.semibold))
+                Text(conflict.accessibilitySummary)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                Text("Non-overlapping edits from both agents and any unrelated edits on disk are preserved.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    authorSection(candidate: conflict.first, shortcutLabel: "⌘1")
+                    authorSection(candidate: conflict.second, shortcutLabel: "⌘2")
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Keep Both") { model.resolveConflict(conflict, choice: .keepBoth); dismiss() }
+                    .keyboardShortcut("3", modifiers: .command)
+                    .help("Keep both agents' changes in order (⌘3)")
+                    .accessibilityLabel("Keep both \(conflict.first.agentName) and \(conflict.second.agentName)")
+                Button("Keep \(conflict.second.agentName)") { model.resolveConflict(conflict, choice: .keepSecond); dismiss() }
+                    .keyboardShortcut("2", modifiers: .command)
+                    .help("Keep \(conflict.second.agentName)'s version for the conflicting lines (⌘2)")
+                Button("Keep \(conflict.first.agentName)") { model.resolveConflict(conflict, choice: .keepFirst); dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut("1", modifiers: .command)
+                    .help("Keep \(conflict.first.agentName)'s version for the conflicting lines (⌘1)")
+            }
+        }
+        .padding(20)
+        .frame(width: 720, height: model.sheetHeight(620))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Conflict resolution for \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
+    }
+
+    @ViewBuilder
+    private func authorSection(candidate: EditConflict.Candidate, shortcutLabel: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                if let agent = model.agent(candidate.agentID) { AgentAvatar(agent, size: 18) }
+                Text(candidate.agentName).font(.headline)
+                Text("Lines \(candidate.changedLineRange.lowerBound)–\(candidate.changedLineRange.upperBound)")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Spacer()
+                Text(shortcutLabel).font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(candidate.agentName), lines \(candidate.changedLineRange.lowerBound) to \(candidate.changedLineRange.upperBound)")
+            DiffView(diff: candidate.diff, maxHeight: 200, lineLimit: 500)
+                .accessibilityLabel("Diff from \(candidate.agentName) for \(conflict.fileName)")
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
     }
 }

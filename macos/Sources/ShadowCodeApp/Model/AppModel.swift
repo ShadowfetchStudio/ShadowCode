@@ -78,6 +78,12 @@ public final class AppModel {
     public var allTasks: [TaskRecord] = []
     public var approvals: [ApprovalRequest] = []
     public var pendingApprovals: [ApprovalRequest] = []
+    /// Overlapping file edits between distinct agents in the current room.
+    public var editConflicts: [EditConflict] = []
+    /// Conflict currently open in the resolution sheet.
+    public var resolvingConflict: EditConflict?
+    /// Most recent conflict resolution in this room, available for surgical Undo.
+    public var lastConflictResolution: ResolvedEditConflict?
     public var plans: [String: [PlanStep]] = [:]
     public var toolCalls: [ToolCallRecord] = []
     /// Agents with a session open right now (real process state, for the status line).
@@ -296,6 +302,7 @@ public final class AppModel {
                 if let id = remembered, rooms.contains(where: { $0.id == id && !$0.isArchived }) { selection = .room(id) }
                 else if let first = rooms.first { selection = .room(first.id) }
             }
+            if case .room(let id) = selection { await loadRoom(id) }
             // With no rooms yet, the welcome page shows the next setup step.
             ready = true
             // First launch: the setup sheet, until it is finished or skipped once.
@@ -315,8 +322,8 @@ public final class AppModel {
     /// task that sends that reply needs the main queue to be free.
     public func quit() {
         let sheetOpen = showAddAgent || showOnboarding || roomEditor != nil || editingAgent != nil || showCommandPalette || bridge.showConnect
-            || grokBotSetup != nil
-        showAddAgent = false; showOnboarding = false; grokBotSetup = nil; roomEditor = nil; editingAgent = nil; showCommandPalette = false
+            || grokBotSetup != nil || resolvingConflict != nil
+        showAddAgent = false; showOnboarding = false; grokBotSetup = nil; roomEditor = nil; editingAgent = nil; showCommandPalette = false; resolvingConflict = nil
         if bridge.showConnect { bridge.closeConnect() }
         Timer.scheduledTimer(withTimeInterval: sheetOpen ? 0.35 : 0, repeats: false) { _ in
             MainActor.assumeIsolated { NSApp.terminate(nil) }
@@ -362,11 +369,13 @@ public final class AppModel {
             let tasks = try await coordinator.tasks(roomID: id)
             let calls = try await coordinator.toolCalls(roomID: id)
             let groups = try await coordinator.revisionGroups(roomID: id)
+            let conflicts = try await coordinator.detectEditConflicts(roomID: id)
             guard currentRoom?.id == id else { return }
             messages = loaded
             roomTasks = tasks
             toolCalls = calls
             revisionGroups = groups
+            editConflicts = conflicts
             streaming = streaming.filter { key, _ in !loaded.contains { $0.id == key && $0.complete } }
             if let workspace = currentWorkspace { memories = try await coordinator.memories(workspaceID: workspace.id) }
         } catch {
@@ -403,6 +412,9 @@ public final class AppModel {
         case .approvalsChanged:
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }
+            if let id = currentRoom?.id {
+                editConflicts = (try? await coordinator.detectEditConflicts(roomID: id)) ?? editConflicts
+            }
             noticeChanges()
         case .sessionsChanged:
             liveAgentIDs = await coordinator.liveAgentIDs()
@@ -785,6 +797,30 @@ public final class AppModel {
     public func loadModel(_ id: String) { perform { try await self.coordinator.loadModel(id) } }
 
     public func removeAgent(_ agent: AgentRecord) { perform { try await self.coordinator.removeAgent(agent.id) } }
+
+    public func resolveConflict(_ conflict: EditConflict, choice: EditConflictResolution) {
+        perform {
+            let record = try await self.coordinator.resolveEditConflict(conflict, choice: choice)
+            self.lastConflictResolution = record
+            self.resolvingConflict = nil
+            if let id = self.currentRoom?.id {
+                self.editConflicts = (try? await self.coordinator.detectEditConflicts(roomID: id)) ?? []
+            }
+        }
+    }
+
+    public func undoLastConflictResolution() {
+        guard let record = lastConflictResolution else { return }
+        perform {
+            _ = try await self.coordinator.undoEditConflictResolution(record.id)
+            if self.lastConflictResolution?.id == record.id {
+                self.lastConflictResolution = nil
+            }
+            if let id = self.currentRoom?.id {
+                self.editConflicts = (try? await self.coordinator.detectEditConflicts(roomID: id)) ?? []
+            }
+        }
+    }
 
     /// Visible state for the sidebar's status line, from real process and task state.
     public var statusLine: (text: String, symbol: String) {

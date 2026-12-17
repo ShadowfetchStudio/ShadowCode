@@ -45,6 +45,8 @@ final class HTTPConnection: @unchecked Sendable {
         handler?()
     }
 
+    var isClosed: Bool { lock.withLock { closed } }
+
     func close() {
         lock.withLock {
             closed = true
@@ -59,6 +61,10 @@ final class HTTPConnection: @unchecked Sendable {
     /// last send could reset the socket before the client read the reply (seen as
     /// ECONNRESET / NSURLErrorNetworkConnectionLost in the gateway tests).
     func finish(timeout: Duration = .seconds(2)) async {
+        if isClosed {
+            close()
+            return
+        }
         let connection = self.connection
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             connection.send(content: nil, contentContext: .finalMessage, isComplete: true,

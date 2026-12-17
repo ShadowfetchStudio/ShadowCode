@@ -427,7 +427,9 @@ public actor InferenceGateway {
             deadline.cancel()
         } catch {
             deadline.cancel()
-            await http.sendJSON(status: (error as? GatewayError)?.status ?? 400, Self.error(error))
+            if !http.isClosed {
+                await http.sendJSON(status: (error as? GatewayError)?.status ?? 400, Self.error(error))
+            }
             return
         }
         if request.path == ActionServer.path {
