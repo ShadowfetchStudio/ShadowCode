@@ -1,5 +1,7 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+**Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). One isolated replay took 45.2, 948.5, 87.9, 180.9 and 332.1 ms for the five jobs. Returning launch took 9.0 ms and interrupted retry took 396.3 ms. Gateway p95 measured 56.8 and 61.1 ms under concurrent load. Both waves returned zero incorrect responses. Small samples do not establish a latency improvement.
+
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Three matched 200-cycle runs per revision: resolve medians 5.48, 5.62, 5.88 ms before and 5.59, 6.64, 5.22 ms after; Undo medians 0.32 ms before and 0.37, 0.53, 0.34 ms after. The saved journal adds little time under concurrent load. No speedup is claimed.
 
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Across 25 new profiles the five job medians were 23.8, 730.2, 71.1, 144.0, 324.6 ms. Returning startup took 2.6 ms. Concurrent retry through a second failure took 372.0 ms. Ten gateway p95 samples ranged from 3.7 to 617.6 ms with no wrong responses. Full-suite p95 was 57.6 and 3.9 ms. These small waves cannot establish a latency guarantee. The ten-minute isolated endurance test reported `ENDURANCE done rounds=16 served=1512 footprintMB first=14.5 last=16.8 slopeMBperHour=9.06 filesFirst=27 filesLast=27 filesPerHour=-24.86`.

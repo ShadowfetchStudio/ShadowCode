@@ -875,6 +875,15 @@ public actor Store {
                                     resolvedAt: row.date("resolved_at") ?? .now)
     }
 
+    /// Approval history remains immutable. Suppress only the exact pair
+    /// and path while its decision is active, independent of the Undo list limit.
+    public func activeConflictIDs(roomID: String) throws -> Set<String> {
+        Set(try db.query("""
+            SELECT conflict_id FROM conflict_resolutions WHERE room_id = ? AND state IN (?, ?)
+            """, [roomID, ConflictResolutionState.applying.rawValue, ConflictResolutionState.applied.rawValue])
+            .compactMap { $0.string("conflict_id") })
+    }
+
     /// Records a resolution as `applying` before its file is written.
     public func beginConflictResolution(_ record: ResolvedEditConflict, approvalIDs: [String]) throws {
         try db.run("""

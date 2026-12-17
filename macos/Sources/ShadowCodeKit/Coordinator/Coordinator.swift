@@ -1469,7 +1469,9 @@ public actor Coordinator {
     public func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
         let approvals = try await store.approvals(roomID: roomID)
         let agents = Dictionary(uniqueKeysWithValues: try await store.agentDirectory().map { ($0.id, $0) })
+        let resolved = try await store.activeConflictIDs(roomID: roomID)
         return EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID)
+            .filter { !resolved.contains($0.id) }
     }
 
     /// Resolves an overlapping multi-agent edit on disk while preserving unrelated edits,

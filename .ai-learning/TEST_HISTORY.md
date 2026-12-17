@@ -1,5 +1,7 @@
 # Test history
 
+**Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). 321 kit tests and 44 app tests passed. Focused conflict and recovery suites passed with Thread Sanitizer. Local adapters, synthetic data and an in-memory secret store avoided live accounts.
+
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). All 320 kit and 44 app tests passed. Eight focused tests passed with Thread Sanitizer. The Release test bundle passed ad hoc signature verification and the secret scan found nothing. No endurance run this round.
 
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). All 317 kit and 44 app tests passed. Five focused tests passed with Thread Sanitizer and across 25 fresh profile runs. The ten-minute gateway endurance run used synthetic local clients.

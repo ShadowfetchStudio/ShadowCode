@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A resolved pair of already approved edits stays closed after relaunch. Undo makes that exact review available again. [Round 11 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R11.md).
+
 ShadowCode saves each conflict resolution before it replaces the file. Undo now survives a relaunch, and a resolution that cannot be recorded puts the original file back. [Round 10 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R10.md).
 
 ShadowCode checks that a conflict still exists before writing. A stale review left open across Undo can no longer replay a closed pair of pending edits. [Round 9 results and open checks](.ai-learning/CRUCIBLE_2026-12-17_R9.md).

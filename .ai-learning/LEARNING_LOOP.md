@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+**Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). Race a separate editor against publication on a disposable project. After restart compare the latest disk bytes with the decision history and available Undo actions.
+
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Resolve two edits that were both already approved, then relaunch. Confirm the review closes and stays closed until Undo.
 
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Interrupt persistence after a successful replacement in a disposable project. Confirm the review and Undo history agree with the file on relaunch.

@@ -1,5 +1,9 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## Round 11 · Previously approved decisions
+
+Filter active decisions by room and conflict ID. Preserve approval history and the ability to review after Undo. The display limit for recent Undo actions must never decide whether a conflict is active.
+
 ## Round 10 · Saved conflict resolutions
 
 Write each resolution to SQLite as `applying` before replacing the file, then close its approvals and mark it `applied` in one transaction. If recording fails, restore the original bytes and report the error. Undo reads this saved history, so it survives a relaunch. On launch, an `applying` record is dropped if the file still has its earlier bytes and kept as undoable otherwise. External writes between the final comparison and the replacement still need separate work.

@@ -1,5 +1,7 @@
 # Known issues
 
+**Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). A separate process can still modify the file between the final check and write. Operator testing with spoken descriptions and larger room histories remains open.
+
 **Round 10 · 3.0.1 build 897** · [Review](CRUCIBLE_2026-12-17_R10.md). Concurrent external file writes after the final comparison, reviews of two previously approved edits and spoken conflict navigation still need coverage.
 
 **Round 9 · 3.0.1 build 896** · [Review](CRUCIBLE_2026-12-17_R9.md). Concurrent external file writes after the final comparison, reviews of two previously approved edits, recovery after a disk write before persistence and spoken conflict navigation still need coverage.

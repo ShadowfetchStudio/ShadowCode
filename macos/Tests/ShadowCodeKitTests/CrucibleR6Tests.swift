@@ -351,7 +351,7 @@ import Testing
         let conflict: EditConflict
     }
 
-    func persistenceFixture(_ name: String = #function) async throws -> PersistenceFixture {
+    func persistenceFixture(_ name: String = #function, approved: Bool = false) async throws -> PersistenceFixture {
         let dir = temporaryDirectory(name)
         let project = dir.appendingPathComponent("repo")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -376,10 +376,25 @@ import Testing
             try await coordinator.store.openApproval(ApprovalRequest(
                 id: "persist-\(index)", taskID: task.id, agentID: agent.id, roomID: room.id, kind: .edit, title: "Edit config.txt",
                 detail: "", diffs: [FileDiff(path: file.path, oldText: base, newText: text, insideWorkspace: true)],
-                options: options, state: .pending, createdAt: .now.addingTimeInterval(Double(index))))
+                options: options, state: approved ? .approved : .pending, createdAt: .now.addingTimeInterval(Double(index))))
         }
         let conflict = try #require(try await coordinator.detectEditConflicts(roomID: room.id).first)
         return PersistenceFixture(dir: dir, file: file, base: base, coordinator: coordinator, roomID: room.id, conflict: conflict)
+    }
+
+    @Test func approvedConflictDoesNotReturnAfterRelaunch() async throws {
+        let fixture = try await persistenceFixture(approved: true)
+        let record = try await fixture.coordinator.resolveEditConflict(fixture.conflict, choice: .keepSecond)
+        let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
+                                         llamaServer: nil, adapters: [:])
+        _ = try await relaunched.bootstrap()
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        await #expect(throws: (any Error).self) {
+            try await relaunched.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+        }
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == record.afterResolutionText)
+        #expect(try await relaunched.undoEditConflictResolution(record.id) == fixture.base)
+        #expect(try await relaunched.detectEditConflicts(roomID: fixture.roomID).count == 1)
     }
 
     /// Round 10: the database refuses to close the approvals after the file was replaced.
