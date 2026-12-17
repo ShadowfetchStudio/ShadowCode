@@ -1,5 +1,7 @@
 # Learnings
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 - The engine already supports macOS: Seatbelt shell sandbox, Keychain via
   `security-framework`, kqueue die-with-parent watchers, libproc process
   trees, `openpty` terminals, `F_GETPATH`/`renameatx_np` worktree cleanup,

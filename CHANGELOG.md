@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Added a [continuous review](.ai-learning/LEARNING_LOOP.md) with measured baselines, five prioritized experiments and automated checks for missing evidence and stale updates.
+
 Scheduler tests keep the first streaming client attached until cancellation. The hosted login Keychain integration passed on build 889.
 
 Local tests now use a memory store for the credential lifecycle. A disposable macOS CI runner also exercises the login Keychain. Incomplete staged apps are rejected before replacement. [Verification](.ai-learning/CRUCIBLE_2026-12-16_R4.md).

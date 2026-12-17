@@ -1,6 +1,6 @@
 # ShadowCode
 
-**Source candidate · 3.0.1 build 890** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Existing downloads are unchanged.
+**Last tested candidate · 3.0.1 build 890** · [Crucible review](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Existing downloads are unchanged.
 
 **One harness. All models.**
 
@@ -1114,3 +1114,7 @@ ShadowCode is licensed under the [Apache License 2.0](LICENSE) · Copyright
 creator, and mark the files you changed. The license doesn't grant use of
 the ShadowCode name for other products. Releases up to 0.31.0 were
 published under the MIT License.
+
+## Continuous quality review
+
+[Testing history and next experiments](.ai-learning/LEARNING_LOOP.md) · [Round 4 findings](.ai-learning/CRUCIBLE_2026-12-16_R4.md). Run `python3 -B .ai-learning/loop.py` to review open risks before contributing.

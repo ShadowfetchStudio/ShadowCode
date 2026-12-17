@@ -1,5 +1,7 @@
 # Improvement backlog (ordered)
 
+[Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
+
 0. Roadmap after M2 (owner, 2026-12-15; replaces the ShadowACP-next and Connector-next
    notes): M3 "Real work" = Grok Build fully verified as "Grok"; an Actions toolbox for
    Grok/Hermes/OpenClaw (PDF/document made natively and shown in the room, web research for
