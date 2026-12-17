@@ -1,5 +1,7 @@
 # Test history
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · 34 tests across seven suites passed, including conflict recovery after relaunch, external editor saves and terminating grandchildren that ignore TERM. That last case passed in 1.756 s. The stop-after-EOF median was 13.2 ms. The earlier [failed run](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50159452873) was superseded by [passing checks for build 900](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50162016140). Build 899 predates the watchdog correction.
+
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). 327 kit tests and 44 app tests passed, including six new regression tests. Twenty conflict and process tests passed with Thread Sanitizer. The new external-save and journal tests failed with 14 issues and unbounded growth on unchanged code, and the stop-latency test failed with a 305.3 ms median against the round 11 watchdog.
 
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). 321 kit tests and 44 app tests passed. Focused conflict and recovery suites passed with Thread Sanitizer. Local adapters, synthetic data and an in-memory secret store avoided live accounts.

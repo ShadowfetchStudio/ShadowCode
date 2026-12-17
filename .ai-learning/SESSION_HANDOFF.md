@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+**[Round 13 opening pass](CRUCIBLE_2026-12-17_R13.md)** · 34 tests across seven suites passed, including conflict recovery after relaunch, external editor saves and terminating grandchildren that ignore TERM. That last case passed in 1.756 s. The stop-after-EOF median was 13.2 ms. The earlier [failed run](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50159452873) was superseded by [passing checks for build 900](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50162016140). Build 899 predates the watchdog correction.
+
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). A save by another program during a conflict resolution or Undo is put back instead of overwritten. The conflict journal keeps full text only for the 20 decisions Undo can reach, and closing an agent session no longer waits a fixed 300 ms. An editor that writes in place through a file handle it opened before the exchange can still lose that write. A crash between staging and exchange leaves a hidden `.shadowcode-` file beside the original. Operator testing with spoken descriptions remains open.
 
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). A resolved pair of already approved edits stays closed after relaunch. Undo makes that exact review available again. A separate process can still modify the file between the final check and write. Operator testing with spoken descriptions and larger room histories remains open.
