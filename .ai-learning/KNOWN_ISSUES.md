@@ -1,5 +1,7 @@
 # Known issues
 
+**Round 6 · 3.0.1 build 893 (candidate from `3a337a8`)** · [Review](CRUCIBLE_2026-12-17_R6.md). Multi-agent offline interruption recovery with idempotent retry & duplicate tool-action blocking, overlapping-edit conflict resolution with surgical undo, and local credential-denial isolation are now implemented and verified. Remaining certification gates: Developer ID signing & Apple notarization, hosted disposable-runner login Keychain CI verification, human VoiceOver-by-ear pass, and 4h/8h endurance runs.
+
 **Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). A full agent restart, conflicting edits and offline transcript recovery remain open.
 
 ## ShadowCode 3.0 for Mac (M1)

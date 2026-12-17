@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### ShadowCode for Mac · Flagship multi-agent resilience upgrade (Crucible Round 6)
+
+- **Offline multi-agent interruption recovery & idempotent retry.** When one agent stops or crashes mid-response while another finishes, restarting offline preserves the completed reply and marks the interrupted reply with an inline Retry control. Repeated or concurrent retries coalesce into exactly one retry task (`Coordinator.retry`), include predecessor recovery context, and automatically block duplicated tool actions that were already approved before the interruption.
+- **Overlapping-edit conflict detection, keyboard resolution & surgical undo.** When two agents edit overlapping lines in the same workspace file, ShadowCode detects the conflict (`EditConflictDetector`), announces both authors and line ranges in the room banner, Inspector, and VoiceOver, and opens a keyboard-driven `ConflictResolutionSheet` (`⇧⌘C`, `⌘1`/`⌘2`/`⌘3`, `⌘Z`, `Esc`). Resolution preserves non-overlapping edits from both agents and enforces workspace boundaries (`PathGuard`); Undo reverts only the conflict region while preserving unrelated edits made elsewhere in the file.
+- **Credential denial hardening & gateway responsiveness.** Keychain write denials roll back partial setup state, redact logged errors, and leave zero secrets in SQLite or preferences. Abandoned gateway connections close immediately without a 2-second drain loop, and returning-user room hydration completes eagerly before first frame. See [Crucible Round 6](.ai-learning/CRUCIBLE_2026-12-17_R6.md) and [Product Excellence Round 6](.ai-learning/PRODUCT_EXCELLENCE_R6.md).
+
 The local gateway completed an hour of synthetic concurrent requests and queue checks. [Round 5 results and open checks](.ai-learning/CRUCIBLE_2026-12-16_R5.md).
 
 Added a [continuous review](.ai-learning/LEARNING_LOOP.md) with measured baselines, five prioritized experiments and automated checks for missing evidence and stale updates.

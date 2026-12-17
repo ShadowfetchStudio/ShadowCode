@@ -1,3 +1,10 @@
+# Crucible Round 6 (2026-12-17, main)
+
+**Round 6 · 3.0.1 build 893 (candidate from `3a337a8`) · 77/100** · [Review](CRUCIBLE_2026-12-17_R6.md) · [Product review](PRODUCT_EXCELLENCE_R6.md).
+- Flagship multi-agent resilience upgrade: offline interruption recovery preserving sibling agent results, idempotent coalescing `retry(taskID:)` with engine-level duplicate tool-action blocking (`Coordinator.swift`, `Store.swift`), inline interrupted-reply `Retry`/`Retried` control (`RoomView.swift`), line-level overlapping-edit conflict detection & 3-way merge (`EditConflict.swift`), keyboard-driven VoiceOver-attributed `ConflictResolutionSheet` (`⇧⌘C`, `⌘1–3`, `⌘Z` surgical undo preserving unrelated edits, `Esc`), credential-denial rollback & redaction, abandoned-connection fast-close (`HTTPConnection.swift`, `Gateway.swift`), and eager room hydration on relaunch (`AppModel.swift`).
+- Verification: 315 + 44 = 359 tests passed (Swift 6 warnings-as-errors); TSan clean on R6 concurrency suites (4/4, 0 warnings); matched-wave gateway contention flat FDs (46→46), settled footprint 16.7→16.9 MiB, p50 4.2–4.7 ms, p95 62.8 ms, 0 wrong replies; `ShadowCode Test.app` built, signed, verified (`codesign --verify --deep --strict`), and smoke-tested cleanly; 0 secrets in 1,566 tracked files.
+- Open for certification: Developer ID signing & Apple notarization, hosted disposable-runner login Keychain CI run (awaits push), human VoiceOver/keyboard & comparative product pass, and 4h/8h endurance runs.
+
 # Crucible Round 2 (2026-12-16, branch crucible/2026-12-16-r2)
 
 **Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). The local gateway completed an hour of synthetic concurrent requests and queue checks.
