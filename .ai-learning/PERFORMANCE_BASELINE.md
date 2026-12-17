@@ -1,5 +1,7 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+**Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). See the minute samples, app process scans and action timings under Acceleration and Refinement.
+
 All figures measured on this Mac on 2026-12-15 unless marked otherwise. Tools: `top`,
 `footprint`, `vmmap`, llama-server's own timings, `scratch/shadowcode-build/bench/bench.py`
 (same OpenAI-compatible requests for each backend: load until /health is ok, a ~1,870-token

@@ -13,7 +13,7 @@ Run `python3 -B .ai-learning/loop.py` from the project root to see the next expe
 
 ## How results change the next run
 
-A blocker remains first until a matched pass addresses it. A numerical change in the wrong direction prompts a repeat under matched conditions. It does not prove a regression by itself. A changed metric, unit, direction or fixture suppresses the delta. Use a new fixture label for a different workload, test duration, sample size, host class or profile. Do not remove or rename a case to clear its history. Keep skipped cases pending. Only humans assign product and release scores.
+Each blocked fixture stays visible until a measured pass matches its metric, unit, direction and fixture. A pass on a second fixture cannot clear the first. Use the listed round and note to recover the original conditions. A numerical change in the wrong direction prompts a repeat under matched conditions. It does not prove a regression by itself. A changed metric, unit, direction or fixture suppresses the delta. Use a new fixture label for a different workload, test duration, sample size, host class or profile. Do not remove or rename a case to clear its history. Keep skipped cases pending. Only humans assign product and release scores.
 
 ## Five experiments from round 4
 
@@ -26,3 +26,15 @@ A blocker remains first until a matched pass addresses it. A numerical change in
 | Certification | Restart after a simulated adapter exits during a streamed response. | Verify one visible failure, no duplicate task and a usable retry on a clean install. |
 
 [Round 4 evidence](CRUCIBLE_2026-12-16_R4.md) · [Append-only observations](experiments.jsonl) · [Open work](IMPROVEMENT_BACKLOG.md)
+
+## Five experiments from round 5
+
+[Evidence and remaining risks](CRUCIBLE_2026-12-16_R5.md). Run the ranked plan first to see any earlier blockers.
+
+| Pass | Next experiment | Decision check |
+| --- | --- | --- |
+| Destruction | Mix abandoned requests and slow peers with synthetic agent changes. | Require correct response IDs and bounded wait for a healthy client. |
+| Reconstruction | Repeat storage denial during a synthetic login and retry in a disposable runner. | Verify no credential appears in preferences, logs or connection state after failure. |
+| Acceleration | Separate cache growth from retained gateway objects using equal request counts and idle boundaries. | Compare live allocations and descriptors after quiescence in two matched runs. |
+| Refinement | Have two synthetic agents edit overlapping lines and resolve one conflict from the keyboard. | Check the diff announces both authors and preserves unrelated edits after undo. |
+| Certification | Terminate a test adapter mid-response and relaunch the workspace offline. | Ensure the transcript marks the interruption and retry does not duplicate a tool action. |

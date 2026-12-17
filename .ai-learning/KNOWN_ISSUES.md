@@ -1,5 +1,7 @@
 # Known issues
 
+**Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). A full agent restart, conflicting edits and offline transcript recovery remain open.
+
 ## ShadowCode 3.0 for Mac (M1)
 1. Resolved: the stray `~/.local/state/hermes/gateway-locks` files from an early live
    Hermes test were deleted by the coordinator with the owner's approval (2026-12-15).

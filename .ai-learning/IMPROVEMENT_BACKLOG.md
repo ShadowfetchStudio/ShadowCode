@@ -1,5 +1,7 @@
 # Improvement backlog (ordered)
 
+**Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). [Five follow-up experiments](LEARNING_LOOP.md) include a decision check for each pass. A full agent restart, conflicting edits and offline transcript recovery remain open.
+
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
 
 0. Roadmap after M2 (owner, 2026-12-15; replaces the ShadowACP-next and Connector-next

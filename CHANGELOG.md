@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The local gateway completed an hour of synthetic concurrent requests and queue checks. [Round 5 results and open checks](.ai-learning/CRUCIBLE_2026-12-16_R5.md).
+
 Added a [continuous review](.ai-learning/LEARNING_LOOP.md) with measured baselines, five prioritized experiments and automated checks for missing evidence and stale updates.
 
 Scheduler tests keep the first streaming client attached until cancellation. The hosted login Keychain integration passed on build 889.

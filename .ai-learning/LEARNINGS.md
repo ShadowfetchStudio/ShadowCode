@@ -1,5 +1,7 @@
 # Learnings
 
+**Round 5 · 3.0.1 build 892** · [Review](CRUCIBLE_2026-12-16_R5.md). The local gateway completed an hour of synthetic concurrent requests and queue checks.
+
 [Continuous review](LEARNING_LOOP.md) · Run `python3 -B .ai-learning/loop.py` for the current priorities, evidence and next experiments.
 
 - The engine already supports macOS: Seatbelt shell sandbox, Keychain via
