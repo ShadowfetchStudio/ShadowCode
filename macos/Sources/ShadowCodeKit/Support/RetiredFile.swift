@@ -7,6 +7,7 @@ import Foundation
 final class RetiredFile {
     private let descriptor: Int32
     private var previous: stat
+    private var observing: stat?
     private var fingerprint: SHA256.Digest
     private let directory: Int32
     let original: URL
@@ -28,19 +29,34 @@ final class RetiredFile {
 
     deinit { close(descriptor); close(directory) }
 
-    func rescue() throws -> URL? {
+    func rescue(periodic: Bool = false) throws -> URL? {
         var info = stat()
         guard fstat(descriptor, &info) == 0 else { throw POSIXError(.EIO) }
-        guard !GuardedFileReplace.sameStamp(info, previous) else { return nil }
-        // An external rename must never redirect these bytes to another directory.
-        let data = try GuardedFileReplace.contents(descriptor)
-        // A writer can set the original mtime after an equal-length edit. A metadata
-        // change alone must not generate another saved copy.
-        let updated = SHA256.hash(data: data)
-        guard updated != fingerprint else { previous = info; return nil }
-        let copy = try GuardedFileReplace.keep(data, beside: original, directory: directory)
+        guard !GuardedFileReplace.sameStamp(info, previous) else { observing = nil; return nil }
+        // Periodic checks can land between a truncate and the last write.
+        // Wait for one stable interval. Always flush at eviction, expiry and quit.
+        if periodic, ContinuousClock.now < expires,
+           observing.map({ GuardedFileReplace.sameStamp($0, info) }) != true {
+            observing = info
+            return nil
+        }
+        observing = nil
+        // Only equal lengths need a separate digest check before creating a file.
+        // Hash and copy bounded chunks even if an editor appends a large payload.
+        if info.st_size == previous.st_size {
+            var check = SHA256()
+            try GuardedFileReplace.scan(descriptor, size: info.st_size) { check.update(data: $0) }
+            if check.finalize() == fingerprint { previous = info; return nil }
+        }
+        var digest = SHA256()
+        let copy = try GuardedFileReplace.keep(beside: original, directory: directory) { output in
+            try GuardedFileReplace.scan(descriptor, size: info.st_size) { bytes in
+                try GuardedFileReplace.writeAll(output, bytes)
+                digest.update(data: bytes)
+            }
+        }
         previous = info
-        fingerprint = updated
+        fingerprint = digest.finalize()
         return copy
     }
 }

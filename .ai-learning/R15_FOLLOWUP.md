@@ -96,3 +96,30 @@ These measurements include test helpers in the workflow but per-process resource
 A full run then stalled in the orphan-process test. Sampling showed Foundation waiting in a run loop at HardeningTests.swift after the fixture shell had disappeared. The harness now bounds both its PID handshake and exit check, requires SIGKILL status and checks all descendant PIDs. Twenty consecutive repetitions and the complete rerun passed. No production helper behavior was changed for this test.
 
 Local evidence keys include room-bench, code-910-*, r15-return-first, history-before, r15-history, code6.sample, orphan-repeat and code-full7.
+
+## Three concurrent saves and larger files • build 912
+
+**Conditional readiness.** [The hosted 911 checks passed](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50227000115). The release assessment still needs the extended endurance run, independent distribution check and a repeat of the packaged workflows.
+
+### Destruction and reconstruction
+
+During a compensating exchange, three uncooperative writes left the newest bytes in place and two retained files on disk. Before this change, a fresh coordinator saw one Reveal action. The error from the inner save was lost. The same regression now checks two actionable copies, exact bytes for all three writers and no project path in the activity text. Recovery stops after one compensating swap. If recording the paths fails, the error still lists the copies.
+
+The initial integration stress run also caught two Activity entries for one large write when a background poll landed before the writer finished. Automatic observations now require a stable interval. The final check at quit, eviction or expiry proceeds immediately. A separate test polls after truncation and after every byte, then checks one complete copy on both normal inspection and quit. The watch still covers the last 32 displaced descriptors for up to 30 seconds. Longer holds and writes arriving after the final read remain outside that protection.
+
+### Acceleration and verification
+
+An isolated byte-for-byte benchmark used a disconnected descriptor and 67,109,888 bytes, a warm-up per revision and four A-B-B-A blocks. Each invocation ran in a fresh Swift test process. Measuring the descriptor directly separates copying from the polling race. The 911 source was taken from 268176c with the identical benchmark added. RSS is the difference in the process high-water mark across that call.
+
+| Median across eight runs each | 911 | 912 candidate |
+| --- | ---: | ---: |
+| Incremental peak RSS, bytes | 69,681,152 | 491,520 |
+| Copy and digest, ms | 41.30 | 35.94 |
+
+Reads stop at the length observed for that inspection. File growth is picked up on the next observation. The delayed-write recovery hashes and writes 256 KiB at a time. A metadata-only change yielded no additional copy. The in-memory edit and the exceptional synchronous rollback path still hold file contents. This benchmark covers the delayed writer.
+
+- The first nested-recovery fix passed 24 additional unlocked-writer runs with 68,027 replacement attempts, 27,597 reported copies and the same number observed. The final package run separately counted 2,767 attempts and 1,139 reported and kept copies.
+- The final local suites reported 364 kit and 45 app tests. With 23 skipped, 386 executed and passed, including both paths through the three-writer and periodic-save checks. The app suite rendered 36 snapshots. All five local jobs completed in new and returning sessions. No provider or login Keychain access.
+- The preceding 909 gateway test completed 123 rounds in 4,507.456 seconds, serving 11,801 requests. Open files held at 27. The measured warm RSS slope was +0.58 MiB/hour. This is comparison evidence. The longer 912 run is separate.
+
+Local evidence keys include restoration-before, restoration-after, race-restore, recovery-ab/4-B2, recovery-single, late-memory-final, code-full9 and code-soak3.

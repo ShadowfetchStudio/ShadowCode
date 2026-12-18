@@ -4,7 +4,11 @@ import Foundation
 /// The UI takes an activity id, never a file name parsed from a message.
 public struct RecoveredEdit: LocalizedError, Sendable {
     public let activityID: Int64
-    public var errorDescription: String? { "Another editor saved at the same time. A separate copy is available." }
+    let copies: Int
+    public var errorDescription: String? {
+        copies > 1 ? "Other editors saved at the same time. Review both copies in Activity."
+            : "Another editor saved at the same time. A separate copy is available."
+    }
 }
 
 extension ActivityEvent {

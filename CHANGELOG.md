@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+An editor can save while ShadowCode is already restoring a competing save. Both kept copies now appear in Activity after reopening the project. Late writes through a displaced file are copied in small chunks. Background checks wait for a stable sample, with an immediate final inspection at quit.
+
 When a new session receives earlier room messages, quoted history and retry notes are separated from the individual request. Pasting old prompts or resuming after a crash no longer creates a second current-message marker in context.
 
 If a second editor writes to the old file while ShadowCode checks the replacement, the save now gets a final check before returning. When restoring the other editor's work, the recovery monitor follows both displaced versions. Late writes can appear as separate copies in Activity.

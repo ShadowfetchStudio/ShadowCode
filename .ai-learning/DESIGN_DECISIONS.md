@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 912](R15_FOLLOWUP.md) · Limit recovery to one compensating swap and surface every retained copy. Observe a stable stamp across periodic checks before publishing a late write. Inspect immediately at expiry, quit or eviction. Stream delayed copies in 256 KiB chunks.
+
 [Round 15 · build 911](R15_FOLLOWUP.md) · Quote each historical body separately and bound context before appending the current message. Place recovery notes on the history side. Preserve message-only transports and the original stored text.
 
 [Round 15 · build 910](R15_FOLLOWUP.md) · Establish the displaced-file stamp after unlink and check again after reading the proposal. Transfer each retired descriptor into the bounded room monitor before any await, including compensating exchanges.

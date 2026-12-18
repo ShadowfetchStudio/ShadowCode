@@ -18,19 +18,22 @@ enum GuardedFileReplace {
     /// Never extract paths from human-readable errors. The coordinator records
     /// the exact file when it belongs to the room, and still reports it if logging fails.
     struct Kept: LocalizedError, CustomStringConvertible {
-        let url: URL
-        var description: String { "Another editor saved at the same time. Review the copy at \(url.path)." }
+        let urls: [URL]
+        init(url: URL, also: [URL] = []) { urls = [url] + also }
+        var description: String {
+            "Another editor saved at the same time. Review the saved files:\n" + urls.map(\.path).joined(separator: "\n")
+        }
         var errorDescription: String? { description }
     }
 
     /// Points at which tests can act as an uncooperative writer. The URL is the staging path
     /// beside the file.
-    enum Phase { case exchanged, displacedVerified, swappedBackVerified, proposalVerified, released }
+    enum Phase { case exchanged, displacedVerified, restorationVerified, swappedBackVerified, proposalVerified, released }
 
     /// Returns true when `url` now holds `new`. Returns false, with the file as the other
     /// program left it, when the file no longer held `expected`. Throws on I/O failures and
     /// when a save can only be kept as a separate copy (the message names the copy).
-    static func replace(_ url: URL, expected: Data, with new: Data,
+    static func replace(_ url: URL, expected: Data, with new: Data, restoring: Bool = false,
                         observe: ((Phase, URL) -> Void)? = nil,
                         retired: (Int32, stat, Data) -> Void = { _, _, _ in }) throws -> Bool {
         // Keep a cooperating writer's lock and a hard link intact. An advisory lock
@@ -108,7 +111,10 @@ enum GuardedFileReplace {
             let theirs = try contents(dfd)
             retired(dfd, displaced, theirs)
             observe?(.released, staging)
-            return try putBack(theirs, at: url, replacing: new, retired: retired)
+            // Bound recovery to one compensating exchange. A second writer
+            // during restoration wins their own copy instead of another swap.
+            if restoring { throw Kept(url: try keep(theirs, beside: url)) }
+            return try putBack(theirs, at: url, replacing: new, observe: observe, retired: retired)
         }
         retired(dfd, displaced, expected)
         observe?(.released, staging)
@@ -151,11 +157,20 @@ enum GuardedFileReplace {
     /// An editor wrote to the original file after it was displaced. Its bytes go back into
     /// place if ShadowCode's version is still untouched; otherwise they are kept beside it.
     private static func putBack(_ theirs: Data, at url: URL, replacing new: Data,
-                                retired: (Int32, stat, Data) -> Void) throws -> Bool {
-        // Editors can still have either version open after a compensating swap.
-        if (try? replace(url, expected: new, with: theirs, retired: retired)) == true { return false }
-        let kept = try keep(theirs, beside: url)
-        throw Kept(url: kept)
+                                observe: ((Phase, URL) -> Void)?, retired: (Int32, stat, Data) -> Void) throws -> Bool {
+        // Never hide a copy preserved by the compensating exchange. The editor
+        // that opened the proposal can still be writing while we put it back.
+        var additional: [URL] = []
+        do {
+            if try replace(url, expected: new, with: theirs, restoring: true, observe: { phase, file in
+                if phase == .displacedVerified { observe?(.restorationVerified, file) }
+            }, retired: retired) { return false }
+        } catch let kept as Kept {
+            additional = kept.urls
+        } catch {
+            // If the exchange is unavailable, save beside the current version.
+        }
+        throw Kept(url: try keep(theirs, beside: url), also: additional)
     }
 
     private static func sibling(of url: URL, kept: Bool) -> URL {
@@ -165,12 +180,16 @@ enum GuardedFileReplace {
         return url.deletingLastPathComponent().appendingPathComponent(".\(name)\(suffix)")
     }
 
-    static func keep(_ bytes: Data, beside url: URL, directory: Int32 = AT_FDCWD) throws -> URL {
+    private static func keep(_ bytes: Data, beside url: URL) throws -> URL {
+        try keep(beside: url, directory: AT_FDCWD) { try writeAll($0, bytes) }
+    }
+
+    static func keep(beside url: URL, directory: Int32, writeCopy: (Int32) throws -> Void) throws -> URL {
         let kept = sibling(of: url, kept: true)
         let fd = openat(directory, directory == AT_FDCWD ? kept.path : kept.lastPathComponent, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw posix(errno) }
         defer { close(fd) }
-        try writeAll(fd, bytes)
+        try writeCopy(fd)
         return kept
     }
 
@@ -237,24 +256,33 @@ enum GuardedFileReplace {
         }
     }
 
-    static func contents(_ fd: Int32) throws -> Data {
+    private static func contents(_ fd: Int32) throws -> Data {
+        var info = stat()
+        guard fstat(fd, &info) == 0 else { throw posix(errno) }
         var result = Data()
-        var buffer = [UInt8](repeating: 0, count: chunk)
-        var offset: off_t = 0
-        while true {
-            let read = pread(fd, &buffer, buffer.count, offset)
-            if read == 0 { break }
-            if read < 0 {
-                if errno == EINTR { continue }
-                throw posix(errno)
-            }
-            result.append(contentsOf: buffer.prefix(read))
-            offset += off_t(read)
-        }
+        try scan(fd, size: info.st_size) { result.append($0) }
         return result
     }
 
-    private static func writeAll(_ fd: Int32, _ data: Data) throws {
+    /// Stop at the observed length. A writer appending continuously must not
+    /// keep the coordinator busy indefinitely. Later changes get a fresh poll.
+    static func scan(_ fd: Int32, size: off_t, consume: (Data) throws -> Void) throws {
+        var buffer = Data(count: Int(min(off_t(chunk), max(0, size))))
+        var offset: off_t = 0
+        while offset < size {
+            let wanted = Int(min(off_t(buffer.count), size - offset))
+            let n = buffer.withUnsafeMutableBytes { pread(fd, $0.baseAddress, wanted, offset) }
+            if n == 0 { break }
+            if n < 0 {
+                if errno == EINTR { continue }
+                throw posix(errno)
+            }
+            try consume(buffer.prefix(n))
+            offset += off_t(n)
+        }
+    }
+
+    static func writeAll(_ fd: Int32, _ data: Data) throws {
         try data.withUnsafeBytes { raw in
             var offset = 0
             while offset < raw.count {

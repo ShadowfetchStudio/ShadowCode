@@ -1547,7 +1547,7 @@ public actor Coordinator {
                         while !Task.isCancelled {
                             do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                             guard let self else { return }
-                            await self.checkRetiredFiles()
+                            await self.checkRetiredFiles(periodic: true)
                         }
                     }
                 }
@@ -1557,17 +1557,21 @@ public actor Coordinator {
         do {
             return try result.get()
         } catch let kept as GuardedFileReplace.Kept {
-            guard let id = try? await store.recordRecovery(kept.url, original: url, roomID: roomID) else { throw kept }
-            emit(.activity)
-            throw RecoveredEdit(activityID: id)
+            var ids: [Int64] = []
+            for copy in kept.urls {
+                if let id = try? await store.recordRecovery(copy, original: url, roomID: roomID) { ids.append(id) }
+            }
+            if !ids.isEmpty { emit(.activity) }
+            guard ids.count == kept.urls.count, let first = ids.first else { throw kept }
+            throw RecoveredEdit(activityID: first, copies: ids.count)
         }
     }
 
     private typealias RecoveryReport = (original: URL, roomID: String, result: Result<URL, Error>)
 
-    private func inspect(_ file: RetiredFile) -> RecoveryReport? {
+    private func inspect(_ file: RetiredFile, periodic: Bool = false) -> RecoveryReport? {
         do {
-            guard let copy = try file.rescue() else { return nil }
+            guard let copy = try file.rescue(periodic: periodic) else { return nil }
             return (file.original, file.roomID, .success(copy))
         } catch {
             return (file.original, file.roomID, .failure(error))
@@ -1575,12 +1579,13 @@ public actor Coordinator {
     }
 
     /// Watch only while an editor might finish a save. Inspect before expiry or normal quit.
-    func checkRetiredFiles(closing: Bool = false) async {
+    func checkRetiredFiles(closing: Bool = false, periodic: Bool = false) async {
         var reports: [RecoveryReport] = []
+        let cutoff = ContinuousClock.now
         for file in retiredFiles {
-            if let report = inspect(file) { reports.append(report) }
+            if let report = inspect(file, periodic: periodic && !closing && file.expires > cutoff) { reports.append(report) }
         }
-        retiredFiles.removeAll { closing || $0.expires <= .now }
+        retiredFiles.removeAll { closing || $0.expires <= cutoff }
         if retiredFiles.isEmpty {
             retirementTask?.cancel()
             retirementTask = nil

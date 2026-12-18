@@ -22,6 +22,45 @@ extension EditConflictTests {
         throw ShadowError.conflict("Expected a saved copy.")
     }
 
+    @Test func concurrentSavesDuringRestorationKeepBothRevealActionsAfterRelaunch() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let url = fixture.file
+        let first = Data("first writer".utf8)
+        let second = Data("second writer".utf8)
+        let third = Data("third writer".utf8)
+        var activity: Int64?
+        do {
+            _ = try await fixture.coordinator.replaceInRoom(fixture.roomID, url, expected: Data(fixture.base.utf8),
+                                                          with: Data("proposal".utf8)) { phase, displaced in
+                if phase == .displacedVerified { try? first.write(to: displaced) }
+                if phase == .restorationVerified {
+                    try? second.write(to: displaced)
+                    try? third.write(to: url)
+                }
+            }
+        } catch let recovered as RecoveredEdit {
+            activity = recovered.activityID
+        }
+        await fixture.coordinator.shutdown()
+        let reopened = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(),
+                                       home: fixture.dir, llamaServer: nil, adapters: [:])
+        _ = try await reopened.bootstrap()
+        let events = try await reopened.activityLog().filter(\.hasRecoveryCopy)
+        #expect(events.count == 2)
+        #expect(events.contains { $0.id == activity })
+        var copies = Set<Data>()
+        for event in events {
+            #expect(event.roomID == fixture.roomID)
+            #expect(!event.text.contains(fixture.dir.path))
+            let saved = try await reopened.recoveryURL(for: event.id)
+            copies.insert(try Data(contentsOf: saved))
+        }
+        #expect(copies == Set([first, second]))
+        #expect(try Data(contentsOf: url) == third)
+        await reopened.shutdown()
+    }
+
     @Test func revealAnotherEditorsCopyAfterRelaunch() async throws {
         let fixture = try await persistenceFixture()
         defer { try? FileManager.default.removeItem(at: fixture.dir) }
@@ -153,6 +192,65 @@ extension EditConflictTests {
         #expect(lstat(url.path, &info) == 0)
         #expect(info.st_mode & 0o777 == 0o600)
         if !quit { await c.shutdown() }
+    }
+
+    @Test(arguments: [false, true])
+    func pollingAnUnfinishedSaveDoesNotOfferThePartialCopy(close: Bool) async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let fd = open(fixture.file.path, O_WRONLY | O_CLOEXEC)
+        try #require(fd >= 0)
+        defer { Darwin.close(fd) }
+        let coordinator = fixture.coordinator
+        let record = try await coordinator.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+        try #require(ftruncate(fd, 0) == 0)
+        await coordinator.checkRetiredFiles(periodic: true)
+        let content = Array("complete version".utf8)
+        for byte in content {
+            try #require(write(fd, [byte], 1) == 1)
+            await coordinator.checkRetiredFiles(periodic: true)
+        }
+        #expect(try await coordinator.activityLog().filter(\.hasRecoveryCopy).isEmpty)
+        if !close { await coordinator.checkRetiredFiles(periodic: true) }
+        await coordinator.shutdown()
+        let events = try await coordinator.activityLog().filter(\.hasRecoveryCopy)
+        #expect(events.count == 1)
+        let event = try #require(events.first)
+        let file = try await coordinator.recoveryURL(for: event.id)
+        #expect(try Data(contentsOf: file) == Data(content))
+        #expect(try Data(contentsOf: fixture.file) == Data(record.afterResolutionText.utf8))
+    }
+
+    @Test func largeDelayedWriteIsRecoveredInFullOnce() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        let original = folder.appendingPathComponent("delayed.txt")
+        let fd = open(original.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        try #require(unlink(original.path) == 0)
+        var stamp = stat()
+        try #require(fstat(fd, &stamp) == 0)
+        let file = try #require(RetiredFile(fd, stamp: stamp, baseline: Data(), original: original, roomID: "room"))
+        let blocks = ProcessInfo.processInfo.environment["SHADOWCODE_RECOVERY_STRESS"] == "1" ? 1024 : 20
+        let block = [UInt8](repeating: 0x59, count: 65_537)
+        for _ in 0..<blocks { try #require(write(fd, block, block.count) == block.count) }
+        var before = rusage(), after = rusage()
+        getrusage(RUSAGE_SELF, &before)
+        let start = ContinuousClock.now
+        let copy = try #require(try file.rescue())
+        let elapsed = (ContinuousClock.now - start) / .milliseconds(1)
+        getrusage(RUSAGE_SELF, &after)
+        print("DELAYED_SAVE bytes=\(block.count * blocks) peak_growth=\(after.ru_maxrss - before.ru_maxrss) ms=\(elapsed)")
+        try #require(futimes(fd, nil) == 0)
+        #expect(try file.rescue() == nil)
+        let reader = try FileHandle(forReadingFrom: copy)
+        defer { try? reader.close() }
+        for _ in 0..<blocks { try #require(try reader.read(upToCount: block.count) == Data(block)) }
+        #expect(try reader.read(upToCount: 1) == nil)
+        #expect(try fm.contentsOfDirectory(atPath: folder.path) == [copy.lastPathComponent])
     }
 
     @Test func noSpuriousCopiesWhenEditorsOnlyRead() async throws {

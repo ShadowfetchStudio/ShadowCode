@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 912](R15_FOLLOWUP.md) · 386 local tests passed with 23 skipped. Eight delayed recovery trials per build cut the median incremental peak from 69,681,152 to 491,520 bytes. The initial integration run exposed a partial copy during a slow write.
+
 [Round 15 · build 911](R15_FOLLOWUP.md) · Two interleaved 908/910 blocks completed at 230 queued turns. In 911 the five returning workflows passed after a failure with echoed history. The full local run passed 383 executed tests with 23 skips.
 
 [Round 15 · build 910](R15_FOLLOWUP.md) · The optimized gap replay went from 100 misses in 100 attempts to zero. The two-descriptor case failed on the intermediate implementation and now saves both. The full local suite passed 382 executed tests with 23 skips.

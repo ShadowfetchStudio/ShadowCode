@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 912](R15_FOLLOWUP.md) · Use the isolated descriptor benchmark for memory and the interrupted multi-poll test for Activity. Repeat long room and gateway work in the test bundle. Keep provider and keychain tests opt-in.
+
 [Round 15 · build 911](R15_FOLLOWUP.md) · Continue with the scripted ACP fixture and isolated homes. New and returning runs must each perform fresh work. Never substitute live credentials. Check the test log for the actual skip count.
 
 [Round 15 · build 910](R15_FOLLOWUP.md) · Verify the hosted unlocked writer race and the two held descriptors. Inspect both the saved-copy count and the after-release count. Recheck the performance sweep and long run before assigning scores.
