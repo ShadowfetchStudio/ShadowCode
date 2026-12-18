@@ -68,7 +68,79 @@ import Testing
         for _ in 0..<100 where (model.currentRoom?.agentIDs.count ?? 0) < 2 { try await Task.sleep(for: .milliseconds(20)) }
         let j2New = clock.now - j2Start
 
-        // Job 3 (New): Give two agents distinct tasks
+        let first = try await runJobs(coordinator, model, room, project, alpha, beta, phase: "new")
+
+        await model.shutdown()
+
+        // --- RETURNING USER PASS (relaunch against existing profile) ---
+        let rStart = clock.now
+        let returningCoord = try Coordinator(paths: AppPaths(root: dataDir), secrets: secrets, home: root, llamaServer: nil, adapters: adapters)
+        let returningModel = AppModel(coordinator: returningCoord)
+        await returningModel.start()
+        let rLaunch = clock.now - rStart
+        #expect(returningModel.workspaces.count == 1)
+        #expect(returningModel.agents.count == 2)
+        #expect(returningModel.currentRoom?.id == room.id)
+        #expect(returningModel.roomTasks.first(where: { $0.id == first.good })?.state == .succeeded)
+        #expect(returningModel.roomTasks.first(where: { $0.id == first.failed })?.state == .failed)
+
+        // Verify persisted results before retrying the same deliberately broken agent.
+        // A second crash must remain isolated from the successful sibling task.
+        #expect(returningModel.roomTasks.first(where: { $0.id == first.taskA })?.state == .succeeded)
+        #expect(returningModel.roomTasks.first(where: { $0.id == first.taskB })?.state == .succeeded)
+        #expect(try String(contentsOf: first.file, encoding: .utf8) == first.afterUndo)
+        #expect(try await returningCoord.approvals(roomID: room.id, pendingOnly: true).isEmpty)
+        // The resolution was undone before quitting, so the relaunch offers no Undo for it.
+        #expect(returningModel.lastConflictResolution == nil)
+        let retryStart = clock.now
+        async let left = returningCoord.retry(taskID: first.failed)
+        async let right = returningCoord.retry(taskID: first.failed)
+        let (retry, duplicate) = try await (left, right)
+        #expect(retry.id == duplicate.id && retry.id != first.failed)
+        for _ in 0..<250 {
+            if returningModel.roomTasks.first(where: { $0.id == retry.id })?.state == .failed { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(returningModel.roomTasks.first(where: { $0.id == retry.id })?.state == .failed)
+        #expect(returningModel.roomTasks.first(where: { $0.id == first.good })?.state == .succeeded)
+        #expect(returningModel.roomTasks.filter { $0.dependencies.contains(first.failed) }.count == 1)
+        print("RETURNING interrupted_retry=\(clock.now - retryStart)")
+
+        let reconnect = clock.now
+        let resumedRoom = try #require(returningModel.currentRoom)
+        #expect(Set(resumedRoom.agentIDs) == [alpha.id, beta.id])
+        let restoredA = try #require(returningModel.agents.first { $0.id == alpha.id })
+        let restoredB = try #require(returningModel.agents.first { $0.id == beta.id })
+        for agent in [restoredA, restoredB] {
+            let check = await returningCoord.checkConnection(kind: agent.kind, executable: Self.fakeAgent,
+                                                             modelID: nil, agentID: agent.id)
+            #expect(check.outcome == .passed)
+        }
+        let checked = clock.now - reconnect
+        // Require new successful work from the agent that crashed, not just restored history.
+        let second = try await runJobs(returningCoord, returningModel, resumedRoom, project,
+                                       restoredA, restoredB, phase: "returning")
+        #expect(first.taskA != second.taskA && first.taskB != second.taskB)
+        #expect(try String(contentsOf: first.file, encoding: .utf8) == first.afterUndo)
+        #expect(returningModel.roomTasks.first(where: { $0.id == first.good })?.state == .succeeded)
+        #expect(try await returningCoord.approvals(roomID: room.id, pendingOnly: true).isEmpty)
+        await returningModel.shutdown()
+
+        print("PE_TIMINGS new_j1=\(j1New) new_j2=\(j2New) new_j3=\(first.j3) new_j4=\(first.j4) new_j5=\(first.j5) returning_relaunch=\(rLaunch)")
+        print("PE_RETURNING j1=\(rLaunch) j2=\(checked) j3=\(second.j3) j4=\(second.j4) j5=\(second.j5)")
+    }
+
+    private struct Outcomes {
+        let taskA, taskB, good, failed: String
+        let file: URL
+        let afterUndo: String
+        let j3, j4, j5: Duration
+    }
+
+    private func runJobs(_ coordinator: Coordinator, _ model: AppModel, _ room: Room, _ project: URL,
+                         _ alpha: AgentRecord, _ beta: AgentRecord, phase: String) async throws -> Outcomes {
+        let clock = ContinuousClock()
+        // Job 3: Give two agents distinct tasks
         let j3Start = clock.now
         let tA = try await coordinator.send("@Alpha draft release notes", roomID: room.id, mentions: [alpha.id]).first!
         let tB = try await coordinator.send("@Beta audit tests", roomID: room.id, mentions: [beta.id]).first!
@@ -80,22 +152,22 @@ import Testing
         }
         #expect(model.roomTasks.first(where: { $0.id == tA.id })?.state == .succeeded)
         #expect(model.roomTasks.first(where: { $0.id == tB.id })?.state == .succeeded)
-        let j3New = clock.now - j3Start
+        let j3 = clock.now - j3Start
 
-        // Job 4 (New): Review and resolve competing overlapping edits + undo preserving unrelated edits
+        // Job 4: Review and resolve competing overlapping edits + undo preserving unrelated edits
         let j4Start = clock.now
-        let sharedFile = project.appendingPathComponent("notes.md")
+        let sharedFile = project.appendingPathComponent("notes-\(phase).md")
         let base = "header\nkeep-me\nshared line\nfooter\n"
         try base.write(to: sharedFile, atomically: true, encoding: .utf8)
         let diffA = FileDiff(path: sharedFile.path, oldText: base, newText: "header\nkeep-me\nAlpha line\nfooter\n", insideWorkspace: true)
         let diffB = FileDiff(path: sharedFile.path, oldText: base, newText: "header\nkeep-me\nBeta line\nfooter\n", insideWorkspace: true)
         let opts = [ApprovalOption(id: "allow", kind: "allow_once", name: "Allow"), ApprovalOption(id: "deny", kind: "reject_once", name: "Deny")]
-        let ctA = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: alpha.id, correlationID: "cA", objective: "Edit notes", state: .running)
-        let ctB = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: beta.id, correlationID: "cB", objective: "Edit notes", state: .running)
+        let ctA = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: alpha.id, correlationID: "cA-\(phase)", objective: "Edit notes", state: .running)
+        let ctB = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: beta.id, correlationID: "cB-\(phase)", objective: "Edit notes", state: .running)
         try await coordinator.store.createTask(ctA, message: nil)
         try await coordinator.store.createTask(ctB, message: nil)
-        try await coordinator.store.openApproval(ApprovalRequest(id: "pe-app-a", taskID: ctA.id, agentID: alpha.id, roomID: room.id, kind: .edit, title: "Alpha edit", detail: "", diffs: [diffA], options: opts, state: .pending, createdAt: .now))
-        try await coordinator.store.openApproval(ApprovalRequest(id: "pe-app-b", taskID: ctB.id, agentID: beta.id, roomID: room.id, kind: .edit, title: "Beta edit", detail: "", diffs: [diffB], options: opts, state: .pending, createdAt: .now.addingTimeInterval(1)))
+        try await coordinator.store.openApproval(ApprovalRequest(id: "pe-app-a-\(phase)", taskID: ctA.id, agentID: alpha.id, roomID: room.id, kind: .edit, title: "Alpha edit", detail: "", diffs: [diffA], options: opts, state: .pending, createdAt: .now))
+        try await coordinator.store.openApproval(ApprovalRequest(id: "pe-app-b-\(phase)", taskID: ctB.id, agentID: beta.id, roomID: room.id, kind: .edit, title: "Beta edit", detail: "", diffs: [diffB], options: opts, state: .pending, createdAt: .now.addingTimeInterval(1)))
         await model.reloadAll()
         let conflict = try #require(model.editConflicts.first)
         #expect(conflict.accessibilitySummary.contains("Alpha") && conflict.accessibilitySummary.contains("Beta"))
@@ -106,8 +178,10 @@ import Testing
                 .environment(model)
                 .preferredColorScheme(scheme)
             let renderer = ImageRenderer(content: sheet)
-            renderer.proposedSize = .init(width: 720, height: 560)
-            #expect(renderer.nsImage != nil, "Failed to render ConflictResolutionSheet in \(schemeName)")
+            for width in [540.0, 720.0] {
+                renderer.proposedSize = .init(width: width, height: 560)
+                #expect(renderer.nsImage != nil, "Conflict review failed at \(width) in \(schemeName)")
+            }
         }
 
         model.resolveConflict(conflict, choice: .keepSecond)
@@ -121,9 +195,9 @@ import Testing
         for _ in 0..<100 where model.lastConflictResolution != nil { try await Task.sleep(for: .milliseconds(20)) }
         let afterUndo = try String(contentsOf: sharedFile, encoding: .utf8)
         #expect(afterUndo.contains("USER-KEPT") && afterUndo.contains("shared line"))
-        let j4New = clock.now - j4Start
+        let j4 = clock.now - j4Start
 
-        // Job 5 (New): Interrupt one task while second finishes, then retry without losing the other result
+        // Job 5: Interrupt one task while second finishes, then retry without losing the other result
         let j5Start = clock.now
         let goodTask = try await coordinator.send("@Beta keep working", roomID: room.id, mentions: [beta.id]).first!
         let failTask = try await coordinator.send("@Alpha DIE now", roomID: room.id, mentions: [alpha.id]).first!
@@ -135,45 +209,9 @@ import Testing
         }
         #expect(model.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
         #expect(model.roomTasks.first(where: { $0.id == failTask.id })?.state == .failed)
-        let j5New = clock.now - j5Start
+        let j5 = clock.now - j5Start
 
-        await model.shutdown()
-
-        // --- RETURNING USER PASS (relaunch against existing profile) ---
-        let rStart = clock.now
-        let returningCoord = try Coordinator(paths: AppPaths(root: dataDir), secrets: secrets, home: root, llamaServer: nil, adapters: adapters)
-        let returningModel = AppModel(coordinator: returningCoord)
-        await returningModel.start()
-        defer { Task { await returningModel.shutdown() } }
-        let rLaunch = clock.now - rStart
-        #expect(returningModel.workspaces.count == 1)
-        #expect(returningModel.agents.count == 2)
-        #expect(returningModel.currentRoom?.id == room.id)
-        #expect(returningModel.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
-        #expect(returningModel.roomTasks.first(where: { $0.id == failTask.id })?.state == .failed)
-
-        // Verify persisted results before retrying the same deliberately broken agent.
-        // A second crash must remain isolated from the successful sibling task.
-        #expect(returningModel.roomTasks.first(where: { $0.id == tA.id })?.state == .succeeded)
-        #expect(returningModel.roomTasks.first(where: { $0.id == tB.id })?.state == .succeeded)
-        #expect(try String(contentsOf: sharedFile, encoding: .utf8) == afterUndo)
-        #expect(try await returningCoord.approvals(roomID: room.id, pendingOnly: true).isEmpty)
-        // The resolution was undone before quitting, so the relaunch offers no Undo for it.
-        #expect(returningModel.lastConflictResolution == nil)
-        let retryStart = clock.now
-        async let left = returningCoord.retry(taskID: failTask.id)
-        async let right = returningCoord.retry(taskID: failTask.id)
-        let (retry, duplicate) = try await (left, right)
-        #expect(retry.id == duplicate.id && retry.id != failTask.id)
-        for _ in 0..<250 {
-            if returningModel.roomTasks.first(where: { $0.id == retry.id })?.state == .failed { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(returningModel.roomTasks.first(where: { $0.id == retry.id })?.state == .failed)
-        #expect(returningModel.roomTasks.first(where: { $0.id == goodTask.id })?.state == .succeeded)
-        #expect(returningModel.roomTasks.filter { $0.dependencies.contains(failTask.id) }.count == 1)
-        print("RETURNING interrupted_retry=\(clock.now - retryStart)")
-
-        print("PE_TIMINGS new_j1=\(j1New) new_j2=\(j2New) new_j3=\(j3New) new_j4=\(j4New) new_j5=\(j5New) returning_relaunch=\(rLaunch)")
+        return Outcomes(taskA: tA.id, taskB: tB.id, good: goodTask.id, failed: failTask.id,
+                        file: sharedFile, afterUndo: afterUndo, j3: j3, j4: j4, j5: j5)
     }
 }

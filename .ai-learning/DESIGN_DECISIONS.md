@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 911](R15_FOLLOWUP.md) · Quote each historical body separately and bound context before appending the current message. Place recovery notes on the history side. Preserve message-only transports and the original stored text.
+
 [Round 15 · build 910](R15_FOLLOWUP.md) · Establish the displaced-file stamp after unlink and check again after reading the proposal. Transfer each retired descriptor into the bounded room monitor before any await, including compensating exchanges.
 
 [Round 15 · build 909](R15_FOLLOWUP.md) · Read the transcript and revision groups from a single message list. Combine room refreshes while preserving the most recent request. Keep approval controls at the end with an edge scroll position. A change of file metadata triggers a digest comparison before reporting a recovery.

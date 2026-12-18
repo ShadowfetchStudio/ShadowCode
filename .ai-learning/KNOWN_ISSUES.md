@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 911](R15_FOLLOWUP.md) · The hosted 910 save check passed. Quoting prevents copied history markers from changing the scripted current turn. Live agent interpretation, arbitrary late file handles and spoken accessibility still need verification.
+
 [Round 15 · build 910](R15_FOLLOWUP.md) · Build 909 lost an edit under hosted contention. The last comparison and both retired versions now have regression coverage. Keep certification blocked until repeat verification. The monitoring window remains finite.
 
 [Round 15 · build 909](R15_FOLLOWUP.md) · Equal-size edits that restore mtime now have coverage. Descriptor retention is bounded by count, expiry and process lifetime. A failed disk write can still prevent rescue. Speech output with VoiceOver and live provider behavior remain unverified.

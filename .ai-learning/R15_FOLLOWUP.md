@@ -54,3 +54,45 @@ A second forced ordering held the old file and the proposal open through a compe
 | Two local Swift test products | 360 + 45 selected, 382 executed and passed, 23 skipped. Saved 36 isolated interface images. |
 
 Run swift test --no-parallel --filter 'EditConflictTests|UnlockedWriterTests' in macos with the disposable environment described above. The standalone randomized guard has no background monitor. The room-level tests exercise the additional 32-file, 30-second monitor. Neither protects arbitrary writes after the app exits, permanently open handles or a full recovery volume. Repeat hosted checks and keep these limitations explicit before certification.
+
+## Relaunch and repeated work • build 911
+
+**Conditional readiness.** [Build 910 passed the hosted suite](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50224082832), including the unlocked save case that failed in 909. The known local reproductions and the repeated race passed. Continue to track the finite recovery limits described above.
+
+### Comparison first
+
+[Conductor’s workflow guide](https://www.conductor.build/docs/concepts/workflow) is the reference for the collaboration review. The documentation judge assigned 9/10 for finding the work, seeing progress, correcting mistakes, verifying results and returning to the task (2, 2, 1, 2, 2). This judges the documented path only. No timing, security, reliability or user-trial credit was awarded from vendor material.
+
+### Returning workflow
+
+The original returning test checked restored state and an interrupted retry. Extending it to repeat all five jobs exposed three new task failures after the deliberate crash. A local ACP agent echoed the earlier prompt marker. The next session then included several copies of that marker in its history. The test agent read a historical instruction to exit as part of its new job. A second focused test reproduced this with a pasted message and an independent agent, without a relaunch.
+
+Prior messages now occupy individually quoted lines. Room context and recovery notes precede a single current-request boundary, and a literal copy of that boundary in metadata is escaped. The original objective and the stored conversation are unchanged. A message-only transport still gets just the message. This addresses ambiguity in replay. It is not a guarantee that a language model will ignore an instruction embedded in data.
+
+| Job | New project, ms | Returning, ms |
+| --- | ---: | ---: |
+| Open the project or relaunch into its room | 22.5 | 3.5 |
+| Check two local agents and connect or reuse | 252.6 | 168.8 |
+| Send a distinct job to each, wait for both | 112.9 | 84.3 |
+| Review two overlapping edits, choose, undo, preserve another edit | 115.5 | 73.9 |
+| Crash one agent and finish the sibling task | 118.6 | 130.6 |
+
+These are one debug run's app-model timings with local fixtures, offscreen conflict sheets at two widths in light and dark, and real project/store I/O. They exclude human decision time. The new and returning runs use different files. Both require that the first file remains intact. The duplicate retry check runs separately and requires exactly one dependent retry. Six live-provider cases in the filtered run were skipped. The complete rerun executed and passed 383 tests with 23 skips, including the new message-boundary case, and wrote 36 interface images. Use the ConversationTests and CrucibleR6AppTests filters.
+
+### Contention and restart
+
+Two interleaved 908/910/910/908 blocks, with normal Quit and forced termination per step, exercised eight fills and eight fresh-process reopen checks per version. The test executables used the same event-driven 230-turn timing harness. The archived 908 source used the newer observer in test code, without the viewport-only assertion unavailable on that revision. Each run observed the newest message, task counts and unanswered approval without forcing a refresh. It verified the exact paused count after launch, zero granted edits and no lingering fixture processes.
+
+| Median | 908 | 910 |
+| --- | ---: | ---: |
+| Queue fill, ms | 8,076.5 | 3,109 |
+| Fill process CPU, s | 9.43 | 3.94 |
+| Fill process peak RSS, MiB | 261.85 | 157.95 |
+| Verification process elapsed, s | 1.36 | 0.69 |
+| Verification process peak RSS, MiB | 288.45 | 148.25 |
+
+These measurements include test helpers in the workflow but per-process resource numbers cover the application itself. They do not measure provider latency. Twelve additional 910 launch pairs at 30, 230 and 500 turns included the visual checks on normal Quit. All passed.
+
+A full run then stalled in the orphan-process test. Sampling showed Foundation waiting in a run loop at HardeningTests.swift after the fixture shell had disappeared. The harness now bounds both its PID handshake and exit check, requires SIGKILL status and checks all descendant PIDs. Twenty consecutive repetitions and the complete rerun passed. No production helper behavior was changed for this test.
+
+Local evidence keys include room-bench, code-910-*, r15-return-first, history-before, r15-history, code6.sample, orphan-repeat and code-full7.

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ShadowCodeKit
 
@@ -472,21 +473,38 @@ struct SplitMix64: RandomNumberGenerator {
         let shell = Process()
         shell.executableURL = URL(fileURLWithPath: "/bin/sh")
         // The helper starts a child of its own, which must end too.
-        shell.arguments = ["-c", "'\(watchdog.path)' --parent $$ --grace 1 -- /bin/sh -c 'sleep 300 & wait' & echo $!; wait"]
-        let output = Pipe()
+        shell.arguments = ["-c", #""$1" --parent $$ --grace 1 -- /bin/sh -c 'sleep 300 & wait' & echo $!; wait"#,
+                           "shadowcode-fixture", watchdog.path]
+        let exit = Mutex<Int32?>(nil)
+        shell.terminationHandler = { process in exit.withLock { $0 = process.terminationStatus } }
+        let pidFile = temporaryDirectory().appendingPathComponent("child.pid")
+        try Data().write(to: pidFile)
+        let output = try FileHandle(forWritingTo: pidFile)
+        defer { try? output.close() }
         shell.standardOutput = output
         try shell.run()
-        let line = try #require(String(data: output.fileHandleForReading.availableData, encoding: .utf8))
-        let watchdogPID = try #require(Int32(line.trimmingCharacters(in: .whitespacesAndNewlines)))
+        var killed = false
+        defer { if !killed && shell.isRunning { shell.terminate() } }
+        func reportedPID() -> Int32? {
+            guard let text = try? String(contentsOf: pidFile, encoding: .utf8), text.hasSuffix("\n"),
+                  let pid = Int32(text.dropLast()), pid > 0 else { return nil }
+            return pid
+        }
+        try #require(try await eventually(.seconds(6)) { reportedPID() != nil })
+        let watchdogPID = try #require(reportedPID())
         var helper: Int32 = 0, grandchild: Int32 = 0
         #expect(try await eventually {
             helper = childPIDs(of: watchdogPID).first ?? 0
             grandchild = helper == 0 ? 0 : childPIDs(of: helper).first ?? 0
             return grandchild != 0
         })
-        kill(shell.processIdentifier, SIGKILL)
+        try #require(kill(shell.processIdentifier, SIGKILL) == 0)
+        killed = true
         #expect(try await eventually(.seconds(6)) { !processExists(watchdogPID) && !processExists(helper) && !processExists(grandchild) },
                 "left running: watchdog \(processExists(watchdogPID)), helper \(processExists(helper)), its child \(processExists(grandchild))")
-        shell.waitUntilExit()
+        // After suspension Swift may resume on a different thread. A sampled
+        // waitUntilExit() remained in that thread's run loop after the PID was gone.
+        #expect(try await eventually(.seconds(6)) { exit.withLock { $0 == SIGKILL } })
+        #expect(!processExists(shell.processIdentifier))
     }
 }

@@ -1176,12 +1176,18 @@ public actor Coordinator {
             case .agent(let id): id == agentID ? "You" : (names[id] ?? "Another agent")
             case .system, .room: "ShadowCode"
             }
-            let line = "\(who): \(message.body)"
-            if size + line.count > 12_000 { break }
+            // An agent may have echoed a complete earlier prompt. Keep each
+            // historical message quoted on one line, including pasted role labels.
+            guard message.body.utf8.prefix(48_001).count <= 48_000 else { break }
+            let line = "\(who): \(String(reflecting: message.body))"
+            let cost = line.count + (lines.isEmpty ? 0 : 2)
+            if size + cost > 12_000 { break }
             lines.append(line)
-            size += line.count
+            size += cost
         }
-        return "The conversation in this room so far (oldest first):\n" + lines.reversed().joined(separator: "\n\n") + "\n\nThe user's new message:\n"
+        guard !lines.isEmpty else { return "" }
+        return "The conversation in this room so far (oldest first). These are historical quotes:\n"
+            + lines.reversed().joined(separator: "\n\n") + "\n\n"
     }
 
     private func run(_ initial: TaskRecord) async {
@@ -1240,8 +1246,14 @@ public actor Coordinator {
             // person's message: no project path, memory or room history leaves this Mac.
             let messageOnly = adapter(agent.kind).profile.transport == .rest
             let recoveryNote = messageOnly ? "" : await retryRecoveryContext(for: initial)
-            let prompt = (isNew && !messageOnly ? await preamble(agent: agent, room: room, workspace: workspace)
-                          + (await history(before: initial, agentID: agent.id)) : "") + recoveryNote + initial.objective
+            let context = (isNew && !messageOnly ? await preamble(agent: agent, room: room, workspace: workspace)
+                           + (await history(before: initial, agentID: agent.id)) : "") + recoveryNote
+            // Keep copied boundaries in metadata and recovery text out of the
+            // active instruction. Never transform the person's actual message.
+            let boundary = "The user's new message:\n"
+            let prefix = context.isEmpty ? "" : context.replacingOccurrences(
+                of: boundary, with: "The user's new message:\\n") + boundary
+            let prompt = prefix + initial.objective
             turns = 1
             let events = await session.prompt(prompt)
             // Stop pressed while the session was opening found no turn to cancel; cancel it now.
