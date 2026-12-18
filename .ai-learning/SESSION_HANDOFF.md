@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 919](R15_FOLLOWUP.md) · Hold 918. Use SessionPermissionTests and StoredValuesTests with local fixtures. Recheck a packaged upgrade, immediate Quit, a corrected clock, restarts, the hosted jobs and the archive for this exact revision. The six-hour local gateway soak began on 915 and cannot certify newer coordinator logic.
+
 [Round 15 · build 918](R15_FOLLOWUP.md) · Hold build 917 even though Apple accepted its archive. Use the instrumented test app with macos/scripts/room-quit.py --correct-clock in scratch. The test changes dates in a closed fixture, types into the real composer, quits immediately and checks SQLite and the reopened field. Continue with forced-stop trials separately.
 
 [Round 15 · build 917](R15_FOLLOWUP.md) · Run hosted Swift 6.1.2 and the packaged early-quit checks on 917. Build 916 passed locally but its hosted Swift compiler aborted during composer code generation. Do not ship 915 or 916.

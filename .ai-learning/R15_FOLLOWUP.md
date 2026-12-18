@@ -268,3 +268,40 @@ Sixteen interleaved model workflows compared 917 and 918. All completed, includi
 The two clock inputs, same-tick edits, a delayed clear, a competing save and review all passed. The isolated instrumented candidate completed ten four-launch cycles. Each typed three drafts with immediate Quit, checked each closed store, and reopened the final field. The full local suite registered 375 kit and 52 app tests. 403 passed with 24 skipped. The sanitizer run passed 27 kit and 15 app tests. Historical logs include clockcode-before, check-proof917, clockcode-extra, check-pre918, sc-918-full and tsan918.
 
 Use a release-mode test app built with SHADOWCODE_ROOM_PROBE=1. Pass the test bundle, a disposable directory, --correct-clock and --rounds 10 to macos/scripts/room-quit.py. The script never changes the system clock. Repeat --draft and the separate approval checks. Final hosted and archive results must refer to the committed revision. Keep the product and release judgments separate.
+
+## Command access and startup cancellation · build 919
+
+**Hold build 918.** Its [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50258833497), archive validation, 24 immediate quits, 12 clock cycles, 100 interruptions and 12 larger queue checks passed. The subsequent permission failures override its provisional 93/100 release score. The installed application and public downloads were left alone.
+
+### Destruction
+
+A test adapter paused while opening. A pending message reached it after Stop and after Quit. A warm session also retained its old command grant on a later turn, and reducing access during startup could still deliver the prompt. The adapter logged grants and prompts in memory. It ran no commands. In a disposable database, a fractional override was truncated and damaged text or binary overrides could inherit an enabled global setting. A competing draft could report success for different UTF-8 bytes. The tests used synthetic files and no real agents.
+
+### Reconstruction
+
+Cancel pending dispatch at launch boundaries, close late sessions and verify the active session before sending. Check membership, autonomy and effective command access together after assembling the history. Reconnect on a stale grant. When the grant changes during startup, keep the turn available for review and retry. Already dispatched work requires Stop. Read command overrides as explicit integers, reserve inheritance for NULL and fall back to read-only for unknown autonomy. Use exact integers and finite dates, guard pin order overflow and compare stored draft bytes.
+
+### Acceleration
+
+Eight matched pairs completed five new and five returning tasks per build. First workspace setup took 22.49 ms on 918 and 20.65 ms on 919. Returning connection checks took 112.73 and 113.66 ms. Small changes went in both directions. See [all task medians](PRODUCT_EXCELLENCE_R15.md). This is local simulated work, with no claim about external service latency.
+
+### Refinement
+
+The Mac permission panel explains when a change applies and how to end current work. A startup conflict asks the user to review the message before retrying. No additional action is required on an unchanged turn. A damaged pin order gives recovery guidance.
+
+### Certification
+
+From macos, run swift test --no-parallel. The two targets registered 383 and 52 cases, with 411 passes and 24 skips. The Thread Sanitizer selection passed 84 kit and 15 app cases. It included SessionPermissionTests, StoreTests, CoordinatorTests, ConversationTests and the controlled workflow checks. Reproduce the storage cases explicitly with swift test --filter StoredValuesTests. Historical logs include sql-before, sql-policy-before, sql-stop-before, sql-late-before, sc-919-full and tsan919.
+
+| Crucible | 905 | 919 local | Limit |
+| --- | ---: | ---: | --- |
+| Reliability | 25 | 24 | Local cancellation and storage recovery. Packaged rerun pending. |
+| Performance | 14 | 18 | Eight matched pairs. Recheck the larger packaged queues. |
+| Workflow | 15 | 18 | New and returning fixtures. Independent first use remains open. |
+| Regression | 14 | 14 | New failure reproductions and sanitizer coverage. Skips remain. |
+| Security and data integrity | 10 | 10 | Permission transitions and damaged rows exercised with a simulated adapter. |
+| Distribution | 3 | 3 | Hosted and notarized evidence must match the new commit. |
+| Visual and accessibility | 4 | 4 | Prior keyboard and layout evidence. Spoken review pending. |
+| Total | 85 | 91 | Conditional, pending the packaged, hosted and distribution checks. |
+
+A blocking finding overrides this judgment. Do not use a prior notarization or a gateway soak on an earlier build as proof of this candidate.

@@ -82,3 +82,17 @@ Eight alternating pairs of offline workflow runs compared the builds. Values are
 | Interrupt and continue | 130.12 | 131.34 | 128.54 | 131.90 |
 
 The additional retry took 173.92 ms on 917 and 169.91 ms on 918. First-time tasks were slightly slower. Returning tasks were mixed. The new draft checks restore confidence after a failure in 917, with no additional points for feature count. Retain the 85-point product judgment pending independent first-use and spoken accessibility evidence.
+
+## Build 919 follow-up
+
+Eight alternating pairs used the same local tasks and a test agent. All completed. Median times are milliseconds.
+
+| Task | New 918 | New 919 | Returning 918 | Returning 919 |
+| --- | ---: | ---: | ---: | ---: |
+| Start workspace | 22.49 | 20.65 | 3.37 | 3.52 |
+| Connect a test agent | 133.57 | 134.44 | 112.73 | 113.66 |
+| Assign two tasks | 63.40 | 63.89 | 63.69 | 64.32 |
+| Resolve competing edits | 122.39 | 122.02 | 56.12 | 55.87 |
+| Interrupt and continue | 127.80 | 126.65 | 174.68 | 171.79 |
+
+An additional retry took 170.09 ms on 918 and 169.93 ms on 919. The changes are small and mixed. The engineering review found unsafe permission reuse in 918. A paused adapter now verifies that Stop and Quit prevent delivery during startup. The design review added permission timing and recovery copy. New users still need to understand per-agent overrides. The controlled fixture cannot stand in for an independent first run or a spoken review. Keep the original 70 → 85 product assessment separate from release certification.

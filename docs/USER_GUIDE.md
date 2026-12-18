@@ -352,6 +352,12 @@ Cursor rules and Claude Code skills. See [Subagents](SUBAGENTS.md).
 
 ### Stop, pause and steer
 
+In the native Mac app, use **Stop** to end a running turn before changing access.
+Check **Settings → Permissions** and the agent profile. A profile can override the
+default. Read-only agents cannot use the command grant. The next turn uses the
+new setting. If access changes while the agent starts, review the permission and
+the unsent message before retrying. Stopping during startup cancels delivery.
+
 - **Stop** (`Ctrl+.`) cancels the task. For a vendor CLI, ShadowCode ends the
   vendor's whole process group. A local model stops at the next cancellation
   point.

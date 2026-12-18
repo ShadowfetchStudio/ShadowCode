@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 919](R15_FOLLOWUP.md) · Associate each live adapter with its starting agent and effective command permission. Recheck active membership and permission together after building the context. On change, stop before sending and ask for review. Only a NULL override inherits. Unknown autonomy is read-only. Comparing draft bytes protects visually identical source text.
+
 [Round 15 · build 918](R15_FOLLOWUP.md) · Order explicit edits using the last persisted SQLite timestamp, including clear markers. Advance its representable seconds value on tied or backward clocks. Preserve the revision loaded by the composer. Check an ignored write for the same durable content before discarding anything pending. A different saved draft requires review.
 
 [Round 15 · build 917](R15_FOLLOWUP.md) · Use an explicit setter closure for composer input. It stays synchronous and avoids a failing Swift 6.1.2 code generation path for the direct method reference. Retain the hosted compiler check.

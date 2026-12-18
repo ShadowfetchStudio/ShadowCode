@@ -31,10 +31,18 @@ public struct SQLRow: Sendable {
     public subscript(_ name: String) -> SQLValue { values[name] ?? .null }
     public func string(_ name: String) -> String? { if case .text(let v) = self[name] { return v }; return nil }
     public func int(_ name: String) -> Int? {
-        switch self[name] { case .int(let v): Int(v); case .double(let v): Int(v); default: nil }
+        switch self[name] {
+        case .int(let value): Int(exactly: value)
+        case .double(let value): Int(exactly: value)
+        default: nil
+        }
     }
     public func double(_ name: String) -> Double? {
-        switch self[name] { case .int(let v): Double(v); case .double(let v): v; default: nil }
+        switch self[name] {
+        case .int(let value): Double(value)
+        case .double(let value) where value.isFinite: value
+        default: nil
+        }
     }
     public func bool(_ name: String) -> Bool { int(name) == 1 }
     public func date(_ name: String) -> Date? { double(name).map(Date.init(timeIntervalSince1970:)) }
@@ -107,7 +115,9 @@ final class SQLiteConnection {
                 // silently discard the remaining bytes of a paste.
                 result = sqlite3_bind_text64(statement, index, v, UInt64(v.utf8.count), SQLITE_TRANSIENT, UInt8(SQLITE_UTF8))
             case .blob(let v):
-                result = v.withUnsafeBytes { sqlite3_bind_blob(statement, index, $0.baseAddress, Int32(v.count), SQLITE_TRANSIENT) }
+                result = v.isEmpty ? sqlite3_bind_zeroblob(statement, index, 0) : v.withUnsafeBytes {
+                    sqlite3_bind_blob64(statement, index, $0.baseAddress, UInt64(v.count), SQLITE_TRANSIENT)
+                }
             }
             guard result == SQLITE_OK else { throw ShadowError.storage("Database error: \(lastError)") }
         }

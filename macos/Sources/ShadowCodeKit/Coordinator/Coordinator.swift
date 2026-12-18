@@ -39,7 +39,14 @@ public actor Coordinator {
     private let actionToolbox: ActionToolbox
     private let actionBroker = ActionBroker()
     private var subscribers: [UUID: AsyncStream<CoordinatorEvent>.Continuation] = [:]
-    private var sessions: [String: any AgentSession] = [:]
+    /// Sessions inherit permissions when launched. Compare their actual grant
+    /// before reuse, including after an edit during an earlier turn.
+    private struct CachedSession {
+        let session: any AgentSession
+        let agent: AgentRecord
+        let allowCommands: Bool
+    }
+    private var sessions: [String: CachedSession] = [:]
     private var sessionIdle: [String: Task<Void, Never>] = [:]
     // A session accepts one prompt at a time. The first item owns the session.
     // Subsequent items stay durably queued until that turn has fully unwound.
@@ -51,7 +58,7 @@ public actor Coordinator {
     /// Open cards by the agent's request id, so a request the agent withdraws can be taken down.
     private var approvalsByAsk: [String: String] = [:]
     private var activeSessionForTask: [String: any AgentSession] = [:]
-    /// Stops asked for while a task's session was still opening; applied once its prompt starts.
+    /// A stop requested during launch prevents the pending prompt from being sent.
     private var stopRequested: Set<String> = []
     /// Tasks currently in the middle of `retry(taskID:)` so concurrent clicks coalesce into one retry.
     private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
@@ -145,7 +152,7 @@ public actor Coordinator {
         sessionIdle.removeAll()
         pressureWatcher = nil
         downloader.invalidate()
-        for session in sessions.values { await session.close() }
+        for entry in sessions.values { await entry.session.close() }
         sessions.removeAll()
         for agent in (try? await store.agents()) ?? [] {
             await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
@@ -400,6 +407,12 @@ public actor Coordinator {
 
     public func detect(_ kind: AgentKind) async -> Detection { await adapter(kind).detect(home: home) }
 
+    private func commandsAllowed(for agent: AgentRecord?) async throws -> Bool {
+        if agent?.autonomy == .readOnly { return false }
+        if let override = agent?.allowCommands { return override }
+        return try await store.setting("agents.allow_commands") == "1"
+    }
+
     private func config(agentID: String, kind: AgentKind, executable: URL, modelID: String?) async throws -> ConnectionConfig {
         let token = adapter(kind).capabilities.contains(.localModel) ? try await gateway.token(for: agentID) : nil
         let selected = try await store.setting("local_model_id")
@@ -408,8 +421,7 @@ public actor Coordinator {
         let context = ContextBudget.effective(agentBudget: try await contextBudget(agentID: agentID), modelContext: modelContext)
         // The agent's own setting wins; otherwise Settings › Permissions. Read-only agents never run commands.
         let record = try await store.agents().first { $0.id == agentID }
-        let standing = (try await store.setting("agents.allow_commands")) == "1"
-        let allowCommands = record?.autonomy == .readOnly ? false : (record?.allowCommands ?? standing)
+        let allowCommands = try await commandsAllowed(for: record)
         // Grok Bot: its routine's webhook (settings) and key (Keychain), read per session.
         var credential: String?
         var endpoint: URL?
@@ -1104,8 +1116,14 @@ public actor Coordinator {
     private func session(for task: TaskRecord, agent: AgentRecord, room: Room, workspace: Workspace) async throws -> (any AgentSession, isNew: Bool) {
         let key = Self.key(room.id, agent.id)
         sessionIdle[key]?.cancel()
-        if let existing = sessions[key], await existing.isAlive { return (existing, false) }
-        sessions[key] = nil
+        if let existing = sessions[key] {
+            if existing.agent == agent, try await commandsAllowed(for: agent) == existing.allowCommands,
+               await existing.session.isAlive, sessions[key]?.session === existing.session {
+                return (existing.session, false)
+            }
+            await closeSession(key: key)
+        }
+        try checkDispatch(task.id)
         var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
         configuration.roomTitle = room.title
         // ShadowCode's tools: a token for this room session only, revoked when it closes.
@@ -1118,6 +1136,7 @@ public actor Coordinator {
         }
         var session: any AgentSession
         do {
+            try checkDispatch(task.id)
             session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
         } catch {
             await actionBroker.unregister(token: actionToken)
@@ -1132,14 +1151,24 @@ public actor Coordinator {
         } else {
             await actionBroker.unregister(token: actionToken)
         }
-        sessions[key] = session
+        do {
+            try checkDispatch(task.id)
+        } catch {
+            await session.close()
+            throw error
+        }
+        sessions[key] = CachedSession(session: session, agent: agent, allowCommands: configuration.allowCommands)
         emit(.sessionsChanged)
         return (session, true)
     }
 
+    private func checkDispatch(_ id: String) throws {
+        guard !shuttingDown, !Task.isCancelled, !stopRequested.contains(id) else { throw CancellationError() }
+    }
+
     private func closeSession(key: String) async {
-        sessionIdle[key]?.cancel()
-        guard let session = sessions.removeValue(forKey: key) else { return }
+        sessionIdle.removeValue(forKey: key)?.cancel()
+        guard let session = sessions.removeValue(forKey: key)?.session else { return }
         await session.close()
         emit(.sessionsChanged)
         // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything
@@ -1255,6 +1284,7 @@ public actor Coordinator {
             emit(.tasksChanged(roomID: roomID))
             await activity("task", "\(agent.name) started: \(initial.objective.prefix(120))", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
             let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
+            try checkDispatch(initial.id)
             activeSessionForTask[initial.id] = session
             let message = Message(workspaceID: workspace.id, roomID: roomID, sender: .agent(agent.id), recipient: .user,
                                   correlationID: initial.correlationID, body: "", taskID: initial.id, complete: false,
@@ -1281,12 +1311,14 @@ public actor Coordinator {
                 of: boundary, with: "The user's new message:\\n") + boundary
             let prompt = prefix + initial.objective
             turns = 1
-            guard try await store.isParticipant(initial) else {
-                throw ShadowError.conflict("The selected agent left the room before the message could be sent.")
-            }
+            let key = Self.key(roomID, agent.id)
+            guard let entry = sessions[key], entry.session === session else { throw CancellationError() }
+            try await store.validateDispatch(initial, autonomy: agent.autonomy, allowCommands: entry.allowCommands)
+            try checkDispatch(initial.id)
+            guard sessions[key]?.session === session else { throw CancellationError() }
             let events = await session.prompt(prompt)
-            // Stop pressed while the session was opening found no turn to cancel; cancel it now.
-            if stopRequested.contains(initial.id) { await session.cancel() }
+            // Stop can also arrive during the actor hop into prompt().
+            if shuttingDown || stopRequested.contains(initial.id) { await session.cancel() }
             for try await event in events {
                 try Task.checkCancellation()
                 switch event {
@@ -1397,7 +1429,9 @@ public actor Coordinator {
                     try? await store.insert(notice)
                 }
             }
-            if !cancelled { await closeSession(key: Self.key(roomID, initial.ownerAgentID)) }
+            let key = Self.key(roomID, initial.ownerAgentID)
+            if !cancelled { await closeSession(key: key) }
+            else if !shuttingDown, sessions[key] != nil { scheduleIdleClose(key) }
             await activity("task", "Task ended: \(error.localizedDescription)", roomID: roomID, taskID: initial.id, agentID: initial.ownerAgentID)
         }
         emit(.messagesChanged(roomID: roomID))
@@ -1895,8 +1929,8 @@ public actor Coordinator {
         let total = SystemMemory.totalBytes
         let available = SystemMemory.freePercent.map { total * Int64($0) / 100 } ?? 0
         var agentPIDs: [pid_t] = []
-        for session in sessions.values {
-            if let root = await session.rootProcessID { agentPIDs += SystemMemory.tree(root) }
+        for entry in sessions.values {
+            if let root = await entry.session.rootProcessID { agentPIDs += SystemMemory.tree(root) }
         }
         let agentBytes = Set(agentPIDs).compactMap(SystemMemory.footprint).reduce(0, +)
         let modelID = await provider.loadedModelID
@@ -2087,7 +2121,7 @@ public actor Coordinator {
     /// Agents with a session open right now (started and not yet closed).
     public func liveAgentIDs() async -> Set<String> {
         var live = Set<String>()
-        for (key, session) in sessions where await session.isAlive {
+        for (key, entry) in sessions where await entry.session.isAlive {
             if let agent = key.split(separator: ":").last { live.insert(String(agent)) }
         }
         return live

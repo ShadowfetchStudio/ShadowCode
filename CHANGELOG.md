@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+On Mac, switching an agent to read-only or changing its command access now takes effect on the next turn, even in an open room. Stop and Quit prevent a message from being sent if the agent is still starting. A permission change during startup can require a reviewed retry.
+
+Damaged command settings fail closed. Draft saves distinguish different UTF-8 sequences that look the same. Invalid numeric values in a local database no longer trap integer conversion or pin ordering.
+
 A clock correction no longer causes a fresh draft to lose to an older save or clear. If another edit wins in storage, ShadowCode keeps the local text available and stops Quit for review.
 
 The Mac composer now stages edits through an explicit SwiftUI binding closure for compatibility with Swift 6.1.2.

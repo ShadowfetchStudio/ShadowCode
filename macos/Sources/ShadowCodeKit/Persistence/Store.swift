@@ -250,6 +250,17 @@ public actor Store {
 
     // MARK: Agents
 
+    private static func access(_ row: SQLRow) -> (Autonomy, Bool?) {
+        let mode = Autonomy(rawValue: row.string("autonomy") ?? "") ?? .readOnly
+        // Only a real NULL inherits the global preference. An unreadable override
+        // must never turn into permission through rounding or inheritance.
+        switch row["allow_commands"] {
+        case .null: return (mode, nil)
+        case .int(1): return (mode, true)
+        default: return (mode, false)
+        }
+    }
+
     private static func agent(_ row: SQLRow) -> AgentRecord? {
         guard let kind = AgentKind(rawValue: row.string("kind") ?? "") else { return nil }
         var record = AgentRecord(id: row.string("id") ?? "", kind: kind, name: row.string("name") ?? "",
@@ -261,8 +272,7 @@ public actor Store {
         record.role = row.string("role") ?? ""
         record.instructions = row.string("instructions") ?? ""
         record.accent = row.string("accent")
-        record.autonomy = Autonomy(rawValue: row.string("autonomy") ?? "") ?? .supervised
-        record.allowCommands = row.int("allow_commands").map { $0 == 1 }
+        (record.autonomy, record.allowCommands) = access(row)
         return record
     }
 
@@ -407,7 +417,11 @@ public actor Store {
     public func setPinned(_ pinned: Bool, roomID: String) throws {
         try db.transaction {
             if pinned {
-                let next = (try db.query("SELECT MAX(pin_order) AS m FROM rooms WHERE deleted_at IS NULL").first?.int("m") ?? -1) + 1
+                let top = try db.query("SELECT COALESCE(MAX(pin_order), -1) AS m FROM rooms WHERE deleted_at IS NULL")
+                guard let last = top.first?.int("m"), last < Int.max else {
+                    throw ShadowError.storage("The pinned room order is invalid. Reorder the pinned rooms and try again.")
+                }
+                let next = last + 1
                 _ = try db.run("UPDATE rooms SET pin_order = ?, revision = revision + 1 WHERE id = ? AND pin_order IS NULL", [next, roomID])
             } else {
                 _ = try db.run("UPDATE rooms SET pin_order = NULL, revision = revision + 1 WHERE id = ?", [roomID])
@@ -514,13 +528,19 @@ public actor Store {
 
     /// Include clear markers. A Mac can restart with its clock set earlier than its last edit.
     func latestDraftTime() throws -> Double {
-        try db.query("SELECT MAX(updated_at) AS latest FROM drafts").first?.double("latest") ?? 0
+        try db.query("""
+            SELECT MAX(updated_at) AS latest FROM drafts
+            WHERE typeof(updated_at) IN ('integer','real') AND updated_at < ?
+            """, [Double.greatestFiniteMagnitude]).first?.double("latest") ?? 0
     }
 
     /// Clear the body and mentions but remember when they were cleared. An autosave
     /// already queued before Send (including one with the same timestamp) must lose.
     @discardableResult
     public func saveDraft(_ draft: Draft) throws -> Bool {
+        guard draft.updatedAt.timeIntervalSince1970.nextUp.isFinite else {
+            throw ShadowError.storage("The draft time is invalid. Check the clock and try again.")
+        }
         let clear = draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let writes = try db.run("""
             INSERT INTO drafts(room_id, body, mentions, updated_at) VALUES(?,?,?,?)
@@ -532,7 +552,10 @@ public actor Store {
         // A retry of the same text is already durable. A different, newer edit
         // must win in storage without making the losing editor think it saved.
         let current = try self.draft(roomID: draft.roomID)
-        return clear ? current == nil : current?.body == draft.body && current?.mentions == draft.mentions
+        if clear { return current == nil }
+        guard let current else { return false }
+        // Canonically equivalent strings can encode different source text.
+        return current.body.utf8.elementsEqual(draft.body.utf8) && current.mentions == draft.mentions
     }
 
     // MARK: Messages
@@ -823,7 +846,7 @@ public actor Store {
     /// Queued turns can outlive the agent's membership. Never mark such a turn dispatched.
     func beginTurn(_ task: TaskRecord, agentName: String) throws -> Bool {
         try db.transaction {
-            guard try isParticipant(task) else {
+            guard try participant(task) != nil else {
                 let reason = "The selected agent is no longer in this room. Review participants before retrying."
                 _ = try transitionInTransaction(task.id, to: .failed, reason: reason, failureReason: reason)
                 return false
@@ -833,11 +856,25 @@ public actor Store {
         }
     }
 
-    func isParticipant(_ task: TaskRecord) throws -> Bool {
-        try !db.query("""
-            SELECT 1 FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id
+    private func participant(_ task: TaskRecord) throws -> SQLRow? {
+        try db.query("""
+            SELECT a.autonomy, a.allow_commands, (SELECT value FROM settings WHERE key = 'agents.allow_commands') AS standing
+            FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id
             WHERE ra.room_id = ? AND ra.agent_id = ? AND r.deleted_at IS NULL AND a.removed_at IS NULL
-            """, [task.roomID, task.ownerAgentID]).isEmpty
+            """, [task.roomID, task.ownerAgentID]).first
+    }
+
+    /// Check membership and the effective permission in one snapshot. Either may
+    /// have changed while the adapter was opening or rebuilding room history.
+    func validateDispatch(_ task: TaskRecord, autonomy: Autonomy, allowCommands: Bool) throws {
+        guard let row = try participant(task) else {
+            throw ShadowError.conflict("The selected agent left the room before the message could be sent.")
+        }
+        let (mode, override) = Self.access(row)
+        let allowed = mode != .readOnly && (override ?? (row.string("standing") == "1"))
+        guard mode == autonomy, allowed == allowCommands else {
+            throw ShadowError.conflict("The agent’s permissions changed. Review the message and retry with the new permissions.")
+        }
     }
 
     /// Moves a task to `next` if the state machine allows it, recording why. `dispatch`

@@ -208,7 +208,7 @@ struct PermissionSettings: View {
             Section("Hermes") {
                 Toggle("Allow running commands", isOn: Binding(get: { allowCommands.value == "1" }, set: { allowCommands.value = $0 ? "1" : "0" }))
                     .accessibilityLabel("Allow running commands")
-                Text("Hermes asks before commands it considers dangerous but runs other commands without asking, inside your user account. macOS doesn't sandbox it further in this release. Leave this off unless you need it. Each agent's profile can override this. Applies the next time Hermes starts.")
+                Text("Hermes asks before commands it considers dangerous but runs other commands without asking, inside your user account. macOS doesn't sandbox it further in this release. Leave this off unless you need it. Each agent's profile can override this. Changes apply to the next turn. Stop any work already in progress to end that turn.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
