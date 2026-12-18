@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 924** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md#recognizing-complete-replies--build-924). The local gateway recognizes complete replies when a model switches line endings. Earlier builds can report an interruption after a successful reply. Verification continues. Published downloads are unchanged.
+**3.0.1 build 926** · [Round 16 evidence](.ai-learning/CRUCIBLE_2026-12-18_R16.md). Long bursts of messages no longer pause while the database copies its log; the copy waits for a pause in writes. Build 924 [recognizes complete replies](.ai-learning/R15_FOLLOWUP.md#recognizing-complete-replies--build-924) when a model switches line endings. Verification continues. Published downloads are unchanged.
 
 **One harness. All models.**
 

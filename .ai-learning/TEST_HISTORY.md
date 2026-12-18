@@ -1,5 +1,7 @@
 # Test history
 
+[Round 16](CRUCIBLE_2026-12-18_R16.md) · CheckpointTests failed on 924 (log restarted mid-burst) and pass on R16, 4 of 4. Endurance verdicts checked with SIGTERM, SIGKILL and an undisturbed run. Interleaved queue fills (12 per size and build): 230 messages 111.3 → 29.4 ms median, sends over 50 ms 25 → 0 across 230 and 500. Full run: 438 passed, 28 opt-in skips (466 registered). Thread Sanitizer: 39 tests in 5 suites.
+
 [Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · The local suite passed 440 with 21 skipped. Thread Sanitizer passed selections of 139 and 49. Address Sanitizer passed 171, then the initially skipped benchmark separately. The mixed-ending test failed two cases before the fix and passed all four afterward.
 
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · A synthetic server reproduced a blocked queue and a truncated response counted as success. With the fix, the next request after the delayed close took 2.94 ms at the median. Local tests passed 438 with 21 skipped. Thread Sanitizer passed selections of 139 and 46, and Address Sanitizer passed 170.

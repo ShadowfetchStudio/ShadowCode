@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+/// The write-ahead log is copied into the database when writes pause, not inside the commit
+/// that crosses 1,000 pages. Sends in a burst no longer wait for a checkpoint (R16).
+@Suite(.serialized) struct CheckpointTests {
+    static let page = 4_096
+
+    private func walBytes(_ store: Store) -> Int {
+        let wal = store.url.path + "-wal"
+        return ((try? FileManager.default.attributesOfItem(atPath: wal))?[.size] as? Int) ?? 0
+    }
+
+    /// About 2.3 log pages a commit.
+    private func burst(_ store: Store, commits: Int, tag: String) async throws {
+        let value = String(repeating: "x", count: 12_000)
+        for i in 0..<commits { try await store.setSetting("burst.\(tag).\(i % 50)", value + "\(i)") }
+    }
+
+    /// Fails on build 924: the automatic checkpoint restarted the log at 1,000 pages in the burst.
+    @Test func aBurstOfCommitsIsNotCheckpointedMidway() async throws {
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("shadowcode.sqlite"))
+        try await burst(store, commits: 1_000, tag: "a")
+        #expect(walBytes(store) > 1_500 * Self.page, "log was restarted during the burst: \(walBytes(store)) bytes")
+    }
+
+    @Test func thePausedLogIsCheckpointedAndTruncatedOnTheNextWrite() async throws {
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("shadowcode.sqlite"))
+        try await burst(store, commits: 500, tag: "b")
+        #expect(await store.walState().checkpoints == 0)
+        #expect(try await eventually(.seconds(10)) { await store.walState().pages == 0 })
+        #expect(await store.walState().checkpoints == 1)
+        // The next writer restarts the log and trims the file to journal_size_limit.
+        try await store.setSetting("after", "1")
+        #expect(walBytes(store) <= 4 * 1_048_576 + 64 * 1_024)
+        // Nothing was lost: a second connection reads every value.
+        let reader = try Store(url: store.url)
+        #expect(try await reader.setting("burst.b.49")?.hasSuffix("499") == true)
+        #expect(try await reader.setting("after") == "1")
+    }
+
+    @Test func writesThatNeverPauseStillBoundTheLog() async throws {
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("shadowcode.sqlite"))
+        // Well past the hard limit with no pause long enough for the idle checkpoint.
+        try await burst(store, commits: 9_000, tag: "c")
+        let state = await store.walState()
+        #expect(state.checkpoints >= 1, "pages \(state.pages), log \(walBytes(store)) bytes")
+        #expect(walBytes(store) <= Int(SQLiteConnection.walHardLimit + 200) * Self.page)
+    }
+
+    @Test func aClosedStoreIsNotKeptAliveByAPendingCheckpoint() async throws {
+        let url = temporaryDirectory().appendingPathComponent("shadowcode.sqlite")
+        weak var released: Store?
+        do {
+            let store = try Store(url: url)
+            released = store
+            try await burst(store, commits: 400, tag: "d")
+        }
+        #expect(released == nil)
+    }
+}
+
+extension Store {
+    func walState() -> (pages: Int32, checkpoints: Int) { (db.walPages, db.checkpoints) }
+}

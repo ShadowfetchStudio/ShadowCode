@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 16 · build 926](CRUCIBLE_2026-12-18_R16.md) · The 923/924 endurance runs were stopped from outside at the owner's request, not failed. Run `scripts/endurance.sh` and read its last `verdict:` line; a stop signal is named in test.log. The store now checkpoints its log after 500 ms without writes. Compare queue fills with `SHADOWCODE_BENCH=1 swift test --filter QueueFillBenchmark` (sizes via SHADOWCODE_QUEUE_SIZES) and keep CheckpointTests green. Next: the six-hour verdict on this commit, distribution checks, and the packaged room probe at 230 and 500.
+
 [Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Run GatewayTests with SHADOWCODE_STRESS=1 and SHADOWCODE_BENCH=1 in an isolated home. Compare the controlled next-request delay and the last complete event. Verify the signed archive and hosted revision against the commit. Keep the 915, 923 and 924 endurance results separate.
 
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · From macos run GatewayTests, StressGatewayTests and GatewayAccelerationTests with SHADOWCODE_STRESS=1 and SHADOWCODE_BENCH=1. Keep the local fixture separate from real providers. Check the six-hour results, package and hosted job before recommending distribution. Hold earlier builds.

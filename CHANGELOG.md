@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, a burst of messages no longer stops every 75th or so while the database copies its log. The copy now waits for a half-second pause in writes, and a log that keeps growing is still copied at about 32 MB.
+
 A local model can switch line endings between parts of a reply. ShadowCode now recognizes the final token even in that case. An oversized event stops that reply and releases the waiting queue.
 
 A Mac agent waiting for a local model can start as soon as the previous reply ends, even when the model server keeps the connection open. If the server stops mid-reply, the gateway returns an error and excludes the incomplete reply from its success count.

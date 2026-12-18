@@ -55,6 +55,21 @@ final class SQLiteConnection {
     private var cache: [String: OpaquePointer] = [:]
     private var names: [OpaquePointer: [String]] = [:]
 
+    // Checkpoints. SQLite's automatic checkpoint runs inside the commit that takes the
+    // write-ahead log past 1,000 pages, so in a burst of sends every 75th or so waited
+    // for the copy and its sync (50 ms to 2.4 s on a busy disk, R16). A commit now only
+    // records the log size. The owner checkpoints once writes pause (`onWalGrowth`).
+    // A log that reaches `walHardLimit` is still checkpointed inside the commit, which
+    // bounds the file even if writes never pause.
+    static let walSoftLimit: Int32 = 1_000
+    static let walHardLimit: Int32 = 8_000
+    private(set) var walPages: Int32 = 0
+    private(set) var lastCommit = ContinuousClock.now
+    private(set) var checkpoints = 0
+    private var growthReported = false
+    /// Called once each time the log passes `walSoftLimit` after a checkpoint.
+    var onWalGrowth: (() -> Void)?
+
     init(path: String) throws {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK else {
@@ -67,6 +82,14 @@ final class SQLiteConnection {
         try execute("PRAGMA synchronous = NORMAL")
         try execute("PRAGMA foreign_keys = ON")
         try execute("PRAGMA secure_delete = ON")
+        // After a checkpoint, the next writer truncates a log grown by a burst back to 4 MiB.
+        try execute("PRAGMA journal_size_limit = 4194304")
+        // Replaces the automatic checkpoint (sqlite3_wal_autocheckpoint uses the same hook).
+        sqlite3_wal_hook(handle, { context, _, _, pages in
+            guard let context else { return SQLITE_OK }
+            Unmanaged<SQLiteConnection>.fromOpaque(context).takeUnretainedValue().committed(walPages: pages)
+            return SQLITE_OK
+        }, Unmanaged.passUnretained(self).toOpaque())
         let check = try query("PRAGMA quick_check(1)").first?.string("quick_check") ?? "unknown"
         guard check == "ok" else {
             throw ShadowError.storage("The ShadowCode database is damaged (\(check)).")
@@ -204,6 +227,27 @@ final class SQLiteConnection {
             try? execute("ROLLBACK")
             throw error
         }
+    }
+
+    private func committed(walPages pages: Int32) {
+        walPages = pages
+        lastCommit = .now
+        if pages >= Self.walHardLimit {
+            checkpoint()
+        } else if pages >= Self.walSoftLimit && !growthReported {
+            growthReported = true
+            onWalGrowth?()
+        }
+    }
+
+    /// Copies committed pages into the database without waiting for readers or writers.
+    /// Durability is unchanged: a commit in the log survives a crash either way.
+    func checkpoint() {
+        var log: Int32 = 0, copied: Int32 = 0
+        guard sqlite3_wal_checkpoint_v2(handle, nil, SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK else { return }
+        checkpoints += 1
+        growthReported = false
+        if log >= 0 && copied >= log { walPages = 0 }
     }
 
     func userVersion() throws -> Int { try query("PRAGMA user_version").first?.int("user_version") ?? 0 }

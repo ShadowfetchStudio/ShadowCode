@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 16](CRUCIBLE_2026-12-18_R16.md) · Checkpoint the database log when writes pause, not inside the commit that crosses 1,000 pages. Commits only record the log size; the store checkpoints (passive) after 500 ms without a commit, and a commit still checkpoints at 8,000 pages so the log stays bounded. The next writer trims the log file to 4 MiB. Durability is unchanged. An endurance run that ends early must name its cause: the test reports stop signals and the script prints a verdict.
+
 [Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Interpret a carriage return immediately and consume a following line feed once. Otherwise a server that holds the connection open can delay the final result. Keep the event bound after conversion.
 
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · The gateway waits for a complete event with exactly one data field containing [DONE]. It marks completion before the final write, ends the upstream read and releases the slot. A closed socket alone cannot prove that the agent received the whole reply.

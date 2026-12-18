@@ -165,12 +165,26 @@ public actor Store {
         self.url = url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        db = try SQLiteConnection(path: url.path)
+        let connection = try SQLiteConnection(path: url.path)
+        // Checkpoint once writes pause, never in the middle of a burst of sends.
+        let checkpointer = IdleCheckpointer()
+        connection.onWalGrowth = { checkpointer.schedule() }
+        db = connection
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         try Self.migrate(db)
         // Optional lookup index only. Existing version 8 clients can still
         // open the store. SQLite includes the integer primary key in it.
         try db.execute("CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)")
+        checkpointer.attach(self)
+    }
+
+    static let checkpointDelay = Duration.milliseconds(500)
+
+    /// Checkpoints when nothing has been committed for `checkpointDelay`.
+    func checkpointIfIdle() -> Bool {
+        guard db.lastCommit.duration(to: .now) >= Self.checkpointDelay else { return false }
+        db.checkpoint()
+        return true
     }
 
     static func migrate(_ db: SQLiteConnection) throws {
@@ -1439,5 +1453,24 @@ public struct RoomContents: Sendable, Equatable {
     public init(messages: Int, tasks: Int, activeTasks: Int, queuedTasks: Int = 0, approvals: Int = 0) {
         self.messages = messages; self.tasks = tasks; self.activeTasks = activeTasks; self.queuedTasks = queuedTasks
         self.approvals = approvals
+    }
+}
+
+/// Waits for a pause in writes, then checkpoints. Holds the store only while checking,
+/// so closing it is never delayed by a pending checkpoint.
+final class IdleCheckpointer: @unchecked Sendable {
+    private let lock = NSLock()
+    private weak var store: Store?
+
+    func attach(_ store: Store) { lock.withLock { self.store = store } }
+
+    func schedule() {
+        Task.detached(priority: .utility) { [self] in
+            while true {
+                try? await Task.sleep(for: Store.checkpointDelay)
+                guard let store = lock.withLock({ self.store }) else { return }
+                if await store.checkpointIfIdle() { return }
+            }
+        }
     }
 }
