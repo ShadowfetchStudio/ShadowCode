@@ -347,6 +347,27 @@ public actor Store {
         }
     }
 
+    /// Change only the pause flag. All waiting tasks follow it in the same transaction,
+    /// so launch code never sees the first half of a failed resume.
+    func setRoomPaused(_ paused: Bool, roomID: String) throws -> (Room, [TaskRecord])? {
+        try db.transaction {
+            guard var current = try room(roomID) else { return nil }
+            if current.paused != paused {
+                try db.run("UPDATE rooms SET paused = ?, revision = revision + 1 WHERE id = ?", [paused, roomID])
+                current.paused = paused
+                current.revision += 1
+            }
+            var ready: [TaskRecord] = []
+            let waiting: TaskState = paused ? .queued : .paused
+            for task in try openTasks(roomID: roomID).reversed() where task.state == waiting {
+                let moved = try transitionInTransaction(task.id, to: paused ? .paused : .queued,
+                                                        reason: paused ? "The room was paused." : "Resumed by you.")
+                if !paused { ready.append(moved) }
+            }
+            return (current, ready)
+        }
+    }
+
     /// A toggle edits one membership against the latest room in the same
     /// transaction. Another toggle or a rename must survive a stale menu.
     func setParticipant(_ included: Bool, agentID: String, roomID: String) throws -> Bool {
@@ -485,22 +506,22 @@ public actor Store {
     // MARK: Drafts
 
     public func draft(roomID: String) throws -> Draft? {
-        try db.query("SELECT * FROM drafts WHERE room_id = ?", [roomID]).first.map { row in
+        try db.query("SELECT * FROM drafts WHERE room_id = ? AND body <> ''", [roomID]).first.map { row in
             Draft(roomID: roomID, body: row.string("body") ?? "", mentions: Self.decode([String].self, row.string("mentions"), default: []),
                   updatedAt: row.date("updated_at") ?? .now)
         }
     }
 
-    /// Stores a draft, or removes it when the text is empty.
+    /// Clear the body and mentions but remember when they were cleared. An autosave
+    /// already queued before Send (including one with the same timestamp) must lose.
     public func saveDraft(_ draft: Draft) throws {
-        if draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            try db.run("DELETE FROM drafts WHERE room_id = ?", [draft.roomID])
-        } else {
-            try db.run("""
-                INSERT INTO drafts(room_id, body, mentions, updated_at) VALUES(?,?,?,?)
-                ON CONFLICT(room_id) DO UPDATE SET body = excluded.body, mentions = excluded.mentions, updated_at = excluded.updated_at
-                """, [draft.roomID, draft.body, Self.json(draft.mentions), draft.updatedAt])
-        }
+        let clear = draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        try db.run("""
+            INSERT INTO drafts(room_id, body, mentions, updated_at) VALUES(?,?,?,?)
+            ON CONFLICT(room_id) DO UPDATE SET body = excluded.body, mentions = excluded.mentions, updated_at = excluded.updated_at
+            WHERE drafts.updated_at < excluded.updated_at
+               OR (drafts.updated_at = excluded.updated_at AND excluded.body = '')
+            """, [draft.roomID, clear ? "" : draft.body, clear ? "[]" : Self.json(draft.mentions), draft.updatedAt])
     }
 
     // MARK: Messages
@@ -570,11 +591,13 @@ public actor Store {
 
     /// Creates a branch and makes it the room's active one, in one transaction.
     public func createBranch(_ branch: Branch) throws {
-        try db.transaction {
-            try db.run("INSERT INTO branches(id, room_id, parent_id, fork_after_message_id, created_at, reason) VALUES(?,?,?,?,?,?)",
-                       [branch.id, branch.roomID, branch.parentID, branch.forkAfterMessageID, branch.createdAt, branch.reason])
-            try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ?", [branch.id, branch.roomID])
-        }
+        try db.transaction { try insertBranch(branch) }
+    }
+
+    private func insertBranch(_ branch: Branch) throws {
+        try db.run("INSERT INTO branches(id, room_id, parent_id, fork_after_message_id, created_at, reason) VALUES(?,?,?,?,?,?)",
+                   [branch.id, branch.roomID, branch.parentID, branch.forkAfterMessageID, branch.createdAt, branch.reason])
+        try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ?", [branch.id, branch.roomID])
     }
 
     public func setActiveBranch(_ branchID: String, roomID: String) throws {
@@ -735,20 +758,75 @@ public actor Store {
         }
     }
 
-    /// Stores a new task, its first transition and the user's message in one transaction.
+    /// The message, its complete audience, initial states and any new branch are one user action.
+    /// Recheck the room inside the write transaction, after the caller's asynchronous preparation.
+    func commitTurn(_ tasks: [TaskRecord], message: Message?, in expected: Room, branch: Branch?,
+                    clearDraftThrough: Date? = nil) throws -> [TaskRecord] {
+        try db.transaction {
+            guard let current = try room(expected.id), !current.isArchived,
+                  current.revision == expected.revision, current.activeBranchID == expected.activeBranchID,
+                  current.agentIDs == expected.agentIDs, !tasks.isEmpty,
+                  tasks.allSatisfy({ $0.roomID == current.id && current.agentIDs.contains($0.ownerAgentID)
+                                    && $0.branchID == (branch?.id ?? current.activeBranchID) }) else {
+                throw ShadowError.conflict("The room changed. Review the participants and try again.")
+            }
+            if let branch {
+                guard branch.roomID == current.id, branch.parentID == current.activeBranchID,
+                      try openTasks(roomID: current.id).allSatisfy({ $0.state == .paused }) else {
+                    throw ShadowError.conflict("The conversation changed. Wait for pending replies before revising it.")
+                }
+                try insertBranch(branch)
+            }
+            if let message { try insert(message) }
+            if let cutoff = clearDraftThrough {
+                try saveDraft(Draft(roomID: current.id, body: "", updatedAt: cutoff))
+            }
+            return try tasks.map { task in
+                try insertTask(task)
+                return current.paused
+                    ? try transitionInTransaction(task.id, to: .paused, reason: "The room is paused.")
+                    : task
+            }
+        }
+    }
+
     public func createTask(_ task: TaskRecord, message: Message?) throws {
         try db.transaction {
             if let message { try insert(message) }
-            try db.run("""
-                INSERT INTO tasks(id, workspace_id, room_id, owner_agent_id, correlation_id, objective, constraints,
-                  expected_output, dependencies, budget, completion_condition, state, created_at, updated_at, branch_id, revision_of)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """, [task.id, task.workspaceID, task.roomID, task.ownerAgentID, task.correlationID, task.objective,
-                      task.constraints, task.expectedOutput, Self.json(task.dependencies), Self.json(task.budget),
-                      task.completionCondition, task.state.rawValue, task.createdAt, task.updatedAt, task.branchID, task.revisionOf])
-            try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
-                       [task.id, SQLValue.null, task.state.rawValue, task.createdAt, "Created"])
+            try insertTask(task)
         }
+    }
+
+    private func insertTask(_ task: TaskRecord) throws {
+        try db.run("""
+            INSERT INTO tasks(id, workspace_id, room_id, owner_agent_id, correlation_id, objective, constraints,
+              expected_output, dependencies, budget, completion_condition, state, created_at, updated_at, branch_id, revision_of)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """, [task.id, task.workspaceID, task.roomID, task.ownerAgentID, task.correlationID, task.objective,
+                  task.constraints, task.expectedOutput, Self.json(task.dependencies), Self.json(task.budget),
+                  task.completionCondition, task.state.rawValue, task.createdAt, task.updatedAt, task.branchID, task.revisionOf])
+        try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
+                   [task.id, SQLValue.null, task.state.rawValue, task.createdAt, "Created"])
+    }
+
+    /// Queued turns can outlive the agent's membership. Never mark such a turn dispatched.
+    func beginTurn(_ task: TaskRecord, agentName: String) throws -> Bool {
+        try db.transaction {
+            guard try isParticipant(task) else {
+                let reason = "The selected agent is no longer in this room. Review participants before retrying."
+                _ = try transitionInTransaction(task.id, to: .failed, reason: reason, failureReason: reason)
+                return false
+            }
+            _ = try transitionInTransaction(task.id, to: .running, reason: "Sent to \(agentName).", dispatch: true)
+            return true
+        }
+    }
+
+    func isParticipant(_ task: TaskRecord) throws -> Bool {
+        try !db.query("""
+            SELECT 1 FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id
+            WHERE ra.room_id = ? AND ra.agent_id = ? AND r.deleted_at IS NULL AND a.removed_at IS NULL
+            """, [task.roomID, task.ownerAgentID]).isEmpty
     }
 
     /// Moves a task to `next` if the state machine allows it, recording why. `dispatch`

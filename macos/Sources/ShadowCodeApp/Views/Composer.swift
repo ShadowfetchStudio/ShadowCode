@@ -148,10 +148,11 @@ public enum MentionQuery {
 
     /// Agents whose "@Name" is still in the text (picked mentions the user deleted drop out).
     public static func stillMentioned(_ ids: [String], in text: String, agents: [AgentRecord]) -> [String] {
-        ids.filter { id in
-            guard let agent = agents.first(where: { $0.id == id }) else { return false }
-            return text.range(of: "@\(agent.name)", options: .caseInsensitive) != nil
-        }
+        guard !ids.isEmpty, text.contains("@") else { return [] }
+        let named = Set(Coordinator.addressed(text, mentions: [], agents: agents).map(\.id))
+        // Retain unresolved IDs for validation instead of silently broadcasting the draft.
+        let known = Set(agents.map(\.id))
+        return ids.filter { named.contains($0) || !known.contains($0) }
     }
 }
 
@@ -171,6 +172,7 @@ struct ComposerView: View {
     @State private var highlighted = 0
     @State private var dismissedQuery: String?
     @State private var loadedDraft = false
+    @State private var submitting: Draft?
 
     var mention: (query: String, range: NSRange)? {
         guard let found = MentionQuery.find(in: text, caret: caret), found.query != dismissedQuery else { return nil }
@@ -189,7 +191,7 @@ struct ComposerView: View {
     }
 
     var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
+        submitting == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
     }
 
     var body: some View {
@@ -243,7 +245,7 @@ struct ComposerView: View {
         }
         .onChange(of: mention?.query) { highlighted = 0 }
         .onDisappear {
-            guard !quickChat else { return }
+            guard !quickChat, (loadedDraft || !text.isEmpty), submitting?.body != text else { return }
             let draft = currentDraft
             Task { try? await model.coordinator.saveDraft(draft) }
         }
@@ -337,11 +339,11 @@ struct ComposerView: View {
     }
 
     var currentDraft: Draft {
-        Draft(roomID: room.id, body: text, mentions: MentionQuery.stillMentioned(mentions, in: text, agents: model.agents), updatedAt: .now)
+        Draft(roomID: room.id, body: text, mentions: MentionQuery.stillMentioned(mentions, in: text, agents: Array(model.agentDirectory.values)), updatedAt: .now)
     }
 
     func loadDraft() async {
-        if let draft = try? await model.coordinator.draft(roomID: room.id) {
+        if let draft = try? await model.coordinator.draft(roomID: room.id), !Task.isCancelled, text.isEmpty, submitting == nil {
             text = draft.body
             mentions = draft.mentions
             requestedCaret = (draft.body as NSString).length
@@ -349,27 +351,28 @@ struct ComposerView: View {
         loadedDraft = true
     }
 
-    func saveDraft() async { try? await model.coordinator.saveDraft(currentDraft) }
+    func saveDraft() async {
+        guard submitting?.body != text else { return }
+        try? await model.coordinator.saveDraft(currentDraft)
+    }
 
     func send() {
         guard canSend else { return }
-        var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !attachments.isEmpty {
-            let root = model.currentWorkspace.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }
-            let lines = attachments.map { url in
-                root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder; the agent may not be able to read it)"
-            }
-            body += "\n\nAttached files:\n" + lines.joined(separator: "\n")
-        }
-        let mentioned = MentionQuery.stillMentioned(mentions, in: text, agents: model.agents)
-        text = ""
-        mentions = []
-        attachments = []
-        if quickChat {
-            model.sendQuickChat(body, mentions: mentioned)
-        } else {
-            model.send(body, mentions: mentioned)
-            Task { try? await model.coordinator.saveDraft(Draft(roomID: room.id, body: "", mentions: [], updatedAt: .now)) }
+        let draft = currentDraft
+        let files = attachments
+        let root = model.workspaces.first { $0.id == room.workspaceID }.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }
+        let list = files.map { url in
+            root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder)"
+        }.joined(separator: "\n")
+        submitting = draft
+        Task {
+            defer { submitting = nil }
+            guard await model.deliver(draft, attachmentList: list, quickChat: quickChat) else { return }
+            // Keep any next message that was typed while the database was committing the first.
+            guard text == draft.body, files == attachments else { return }
+            text = ""
+            mentions = []
+            attachments = []
         }
     }
 }

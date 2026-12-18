@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+A failed send to several participants now leaves the turn unsent for everyone. Editing and regenerating keep the original conversation visible if saving fails. Pausing and resuming also keep the whole queue together.
+
+A removed participant no longer causes a targeted message to go to everyone. Overlapping names, email addresses and attachment paths no longer select extra agents in the tested cases. A failed send keeps your text, and a delayed autosave cannot bring back a cleared draft.
+
 Empty rooms offer a direct action to connect or select participants. Selecting two agents quickly now saves both choices. Renaming the room during selection keeps the new name. The toolbar exposes Participants to assistive technology, and the packaged test exercises Command-R and Escape without changing an approval.
 
 An editor can save while ShadowCode is already restoring a competing save. Both kept copies now appear in Activity after reopening the project. Late writes through a displaced file are copied in small chunks. Background checks wait for a stable sample, with an immediate final inspection at quit.

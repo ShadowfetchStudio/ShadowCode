@@ -122,6 +122,15 @@ import ShadowCodeKit
         #expect(MentionQuery.stillMentioned([a.id, b.id], in: "hi @fake", agents: [a, b]) == [a.id])
     }
 
+    @Test func selectedMentionCannotExpandToANamePrefix() {
+        let names = ["A", "Ada", "Ada Two"]
+        let people = names.map { AgentRecord(kind: .hermes, name: $0, executablePath: "/fixture",
+                                             modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "") }
+        let all = people.map(\.id)
+        #expect(MentionQuery.stillMentioned(all, in: "hi @Ada Two", agents: people) == [all[2]])
+        #expect(MentionQuery.stillMentioned(all, in: "@Ada3", agents: people).isEmpty)
+    }
+
     @Test func refusesWhileAgentsWork() {
         let text = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 3, tasks: 2, activeTasks: 2))
         #expect(text.contains("2 agents are working"))

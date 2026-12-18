@@ -45,6 +45,7 @@ public actor Coordinator {
     // Subsequent items stay durably queued until that turn has fully unwound.
     private var turnsBySession: [String: [TaskRecord]] = [:]
     private var shuttingDown = false
+    private var revisingRooms: Set<String> = []
     private var runs: [String: Task<Void, Never>] = [:]
     private var approvalWaiters: [String: CheckedContinuation<String?, Never>] = [:]
     /// Open cards by the agent's request id, so a request the agent withdraws can be taken down.
@@ -376,18 +377,8 @@ public actor Coordinator {
     /// Pausing a room holds queued work; nothing new starts until it is resumed.
     /// Work already running continues until it finishes or is stopped.
     public func setPaused(_ paused: Bool, roomID: String) async throws {
-        guard var room = try await store.rooms().first(where: { $0.id == roomID }) else { return }
-        room.paused = paused
-        try await store.save(room)
-        if paused {
-            for task in try await store.openTasks(roomID: roomID) where task.state == .queued {
-                try await store.transition(task.id, to: .paused, reason: "The room was paused.")
-            }
-        } else {
-            for task in try await store.openTasks(roomID: roomID).reversed() where task.state == .paused {
-                try await resume(taskID: task.id)
-            }
-        }
+        guard let (room, ready) = try await store.setRoomPaused(paused, roomID: roomID) else { return }
+        for task in ready { start(task) }
         await activity("room", paused ? "Paused room \(room.title)" : "Resumed room \(room.title)", workspaceID: room.workspaceID, roomID: roomID)
         emit(.roomsChanged)
         emit(.tasksChanged(roomID: roomID))
@@ -622,13 +613,27 @@ public actor Coordinator {
     @discardableResult
     public func send(_ text: String, roomID: String, mentions: [String] = [], budget: Budget? = nil) async throws -> [TaskRecord] {
         guard let room = try await store.room(roomID) else { throw ShadowError.notFound("That room no longer exists.") }
-        return try await dispatch(text, room: room, mentions: mentions, budget: budget, branchID: room.activeBranchID, revisionOf: nil)
+        return try await dispatch(text, room: room, mentions: mentions, budget: budget, branch: nil, revisionOf: nil)
+    }
+
+    /// Resolve mentions from the user's text only. An attached filename is never an instruction
+    /// to copy another agent. Quick Chat does not own the regular window's draft.
+    @discardableResult
+    public func sendDraft(_ draft: Draft, attachmentList: String, quickChat: Bool) async throws -> [TaskRecord] {
+        guard let room = try await store.room(draft.roomID) else { throw ShadowError.notFound("That room no longer exists.") }
+        if !quickChat { try await saveDraft(draft) }
+        return try await dispatch(draft.body, room: room, mentions: draft.mentions, budget: nil,
+                                  branch: nil, revisionOf: nil, attachmentList: attachmentList,
+                                  clearDraftThrough: quickChat ? nil : draft.updatedAt)
     }
 
     /// Which room agents a message addresses: picked mentions plus typed `@Name` (whole name,
-    /// case-insensitive, not followed by a letter or digit). Longer names win, so "@Fake Two"
+    /// case-insensitive and distinct from an email or a file path). Longer names win, so "@Fake Two"
     /// doesn't also address an agent called "Fake". Empty means "everyone".
     public static func addressed(_ text: String, mentions: [String], agents: [AgentRecord]) -> [AgentRecord] {
+        guard text.contains("@") else {
+            return mentions.isEmpty ? [] : agents.filter { mentions.contains($0.id) }
+        }
         var claimed: [Range<String.Index>] = []
         var typed = Set<String>()
         for agent in agents.sorted(by: { $0.name.count > $1.name.count }) {
@@ -636,7 +641,14 @@ public actor Coordinator {
             while let range = text.range(of: "@\(agent.name)", options: [.caseInsensitive], range: search) {
                 let after = range.upperBound
                 let wholeName = after == text.endIndex || !(text[after].isLetter || text[after].isNumber)
-                if wholeName && !claimed.contains(where: { $0.overlaps(range) }) {
+                let startsName: Bool
+                if range.lowerBound == text.startIndex {
+                    startsName = true
+                } else {
+                    let before = text[text.index(before: range.lowerBound)]
+                    startsName = before.isWhitespace || "([{<,;:‘“'\"".contains(before)
+                }
+                if startsName && wholeName && !claimed.contains(where: { $0.overlaps(range) }) {
                     claimed.append(range)
                     typed.insert(agent.id)
                 }
@@ -646,9 +658,11 @@ public actor Coordinator {
         return agents.filter { mentions.contains($0.id) || typed.contains($0.id) }
     }
 
-    private func dispatch(_ text: String, room: Room, mentions: [String], budget: Budget?, branchID: String,
-                          revisionOf: String?) async throws -> [TaskRecord] {
-        let body = try Limits.message(text)
+    private func dispatch(_ text: String, room: Room, mentions: [String], budget: Budget?, branch: Branch?,
+                          revisionOf: String?, attachmentList: String = "",
+                          clearDraftThrough: Date? = nil) async throws -> [TaskRecord] {
+        let prompt = try Limits.message(text)
+        let body = attachmentList.isEmpty ? prompt : try Limits.message(prompt + "\n\nAttached files:\n" + attachmentList)
         let roomID = room.id
         guard !room.isArchived else {
             throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it from the room's menu to continue the conversation.")
@@ -657,36 +671,48 @@ public actor Coordinator {
         guard !agents.isEmpty else {
             throw ShadowError.unavailable(reason: "This room has no agents yet.", nextStep: "Add an agent to the room, then send your message.")
         }
-        let mentioned = Self.addressed(body, mentions: mentions, agents: agents)
+        guard Set(mentions).isSubset(of: agents.map(\.id)) else {
+            throw ShadowError.conflict("A selected agent left this room. Review the recipients before sending again.")
+        }
+        let branchID = branch?.id ?? room.activeBranchID
+        let mentioned = Self.addressed(prompt, mentions: mentions, agents: agents)
         let targets = mentioned.isEmpty ? agents : mentioned
         let correlation = newID()
         let standing: Budget
         if let roomBudget = room.budget { standing = roomBudget } else { standing = try await budgetSetting() }
-        var created: [TaskRecord] = []
-        for (index, agent) in targets.enumerated() {
+        let tasks = targets.map { agent in
             var task = TaskRecord(workspaceID: room.workspaceID, roomID: roomID, ownerAgentID: agent.id, correlationID: correlation,
                                   objective: body, constraints: "Work only inside the room's project folder. Ask before changing files.",
                                   expectedOutput: "A reply in the room.", budget: budget ?? standing,
                                   completionCondition: "The agent ends its turn.")
             task.branchID = branchID
-            let message = index == 0 ? Message(workspaceID: room.workspaceID, roomID: roomID, sender: .user,
-                                               recipient: targets.count == 1 ? .agent(agent.id) : .room(roomID),
-                                               correlationID: correlation, body: body, taskID: task.id, branchID: branchID,
-                                               revisionOf: revisionOf, mentions: mentioned.map(\.id)) : nil
-            guard !shuttingDown else { throw CancellationError() }
-            try await store.createTask(task, message: message)
-            created.append(task)
+            return task
         }
-        emit(.messagesChanged(roomID: roomID))
-        for task in created {
-            if room.paused {
-                try await store.transition(task.id, to: .paused, reason: "The room is paused.")
-            } else {
-                start(task)
-            }
+        let message = Message(workspaceID: room.workspaceID, roomID: roomID, sender: .user,
+                              recipient: targets.count == 1 ? .agent(targets[0].id) : .room(roomID),
+                              correlationID: correlation, body: body, taskID: tasks[0].id, branchID: branchID,
+                              revisionOf: revisionOf, mentions: mentioned.map(\.id))
+        return try await submit(tasks, message: message, in: room, branch: branch, clearDraftThrough: clearDraftThrough)
+    }
+
+    private func submit(_ tasks: [TaskRecord], message: Message?, in room: Room, branch: Branch?,
+                        clearDraftThrough: Date? = nil) async throws -> [TaskRecord] {
+        guard !shuttingDown else { throw CancellationError() }
+        guard !revisingRooms.contains(room.id) else {
+            throw ShadowError.conflict("The conversation is changing. Check the active version and try again.")
         }
-        emit(.tasksChanged(roomID: roomID))
-        return created
+        if branch != nil { revisingRooms.insert(room.id) }
+        defer { if branch != nil { revisingRooms.remove(room.id) } }
+        let committed = try await store.commitTurn(tasks, message: message, in: room, branch: branch,
+                                                   clearDraftThrough: clearDraftThrough)
+        if branch != nil {
+            await closeSessions(roomID: room.id)
+            emit(.roomsChanged)
+        }
+        emit(.messagesChanged(roomID: room.id))
+        for task in committed where task.state == .queued { start(task) }
+        emit(.tasksChanged(roomID: room.id))
+        return committed
     }
 
     /// Edits a prompt the user sent: the conversation splits at that point into a new branch
@@ -701,14 +727,8 @@ public actor Coordinator {
         }
         let branch = Branch(roomID: room.id, parentID: room.activeBranchID, forkAfterMessageID: position > 0 ? view[position - 1].id : nil,
                             reason: "Edited a message")
-        try await store.createBranch(branch)
-        await closeSessions(roomID: room.id)
-        var updated = room
-        updated.activeBranchID = branch.id
-        let tasks = try await dispatch(newText, room: updated, mentions: mentions, budget: nil, branchID: branch.id,
-                                       revisionOf: view[position].revisionRoot)
-        emit(.roomsChanged)
-        return tasks
+        return try await dispatch(newText, room: room, mentions: mentions, budget: nil, branch: branch,
+                                  revisionOf: view[position].revisionRoot)
     }
 
     /// Asks the same agent the same thing again. The new reply goes on a new branch next to
@@ -727,19 +747,12 @@ public actor Coordinator {
         guard !room.isArchived else { throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it first.") }
         let branch = Branch(roomID: room.id, parentID: room.activeBranchID, forkAfterMessageID: position > 0 ? view[position - 1].id : nil,
                             reason: "Regenerated a reply")
-        try await store.createBranch(branch)
-        await closeSessions(roomID: room.id)
         var task = TaskRecord(workspaceID: old.workspaceID, roomID: old.roomID, ownerAgentID: old.ownerAgentID, correlationID: old.correlationID,
                               objective: old.objective, constraints: old.constraints, expectedOutput: old.expectedOutput,
                               dependencies: [old.id], budget: old.budget, completionCondition: old.completionCondition)
         task.branchID = branch.id
         task.revisionOf = reply.revisionRoot
-        try await store.createTask(task, message: nil)
-        if room.paused { try await store.transition(task.id, to: .paused, reason: "The room is paused.") } else { start(task) }
-        emit(.roomsChanged)
-        emit(.messagesChanged(roomID: room.id))
-        emit(.tasksChanged(roomID: room.id))
-        return task
+        return try await submit([task], message: nil, in: room, branch: branch)[0]
     }
 
     /// Shows the branch a given version of a message is on.
@@ -1224,7 +1237,10 @@ public actor Coordinator {
             // The store refuses the move if the user paused or stopped the task first; then
             // nothing is sent.
             do {
-                try await store.transition(initial.id, to: .running, reason: "Sent to \(agent.name).", dispatch: true)
+                guard try await store.beginTurn(initial, agentName: agent.name) else {
+                    emit(.tasksChanged(roomID: roomID))
+                    return
+                }
             } catch {
                 if let current = try? await store.task(initial.id), current.state == .paused || current.state.isTerminal {
                     emit(.tasksChanged(roomID: roomID))
@@ -1261,6 +1277,9 @@ public actor Coordinator {
                 of: boundary, with: "The user's new message:\\n") + boundary
             let prompt = prefix + initial.objective
             turns = 1
+            guard try await store.isParticipant(initial) else {
+                throw ShadowError.conflict("The selected agent left the room before the message could be sent.")
+            }
             let events = await session.prompt(prompt)
             // Stop pressed while the session was opening found no turn to cancel; cancel it now.
             if stopRequested.contains(initial.id) { await session.cancel() }

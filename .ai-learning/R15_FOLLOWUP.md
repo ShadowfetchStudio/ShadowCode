@@ -168,3 +168,29 @@ This is a local, provisional engineering judgment. The previous full rubric was 
 | Total | 85 | 90 | Conditional candidate. The extended load result and distribution receipt will be recorded separately. |
 
 Repeat with isolated HOME, CFFIXED_USER_HOME, TMPDIR and SHADOWCODE_HOME. Build the test app using SHADOWCODE_ROOM_PROBE=1 and scripts/build-app.sh --test from macos. Run scripts/room-quit.py with the test app, a separate temporary parent and --count 30, 230 or 500. SHADOWCODE_PROBE_SHOT=1 adds window-only screenshots and keyboard checks. SHADOWCODE_PROBE_PASSIVE=1 checks delivery without a manual reload. Local evidence includes participant-before, participant-after, code-full10, tsan913, route-compare, abba/sc-axreport, code-axreport-230 and code-axkey-30.
+
+## Build 914 · December 18, 2026
+
+### Destruction
+
+The [913 hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50235835025) passed. Apple accepted the 913 archive. Signature, ticket and extracted bundle checks passed locally. The SHA-256 of that ZIP started with `1b4f69e68d9f84a8`. Further testing blocked that archive. It was never promoted in this run.
+
+- Three cases produced 18 failed expectations. Removing a selected agent rerouted a request to the rest of the room. Refusing the second task in SQLite committed part of a group request. A failed edit or regeneration switched the visible branch.
+- Removing a paused recipient still allowed dispatch on resume. Refusing the second resume left an inconsistent room and queue. Both failed separately.
+- Delayed autosave could overwrite a newer draft. A second round of testing reproduced resurrection after explicit deletion and after sending, even at equal timestamps. Overlapping names, paths and email addresses could select other responders.
+
+### Reconstruction
+
+Validate the revision, active branch and membership inside the write transaction. Commit a branch, message, all requested tasks, their initial states and the matching draft clear together. Start work only after commit. Apply the same all-or-nothing rule to the pause flag and waiting queue. Recheck the selected recipient at dispatch. This cannot undo a request a provider has already received.
+
+The composer binds a send to its room. The responder parser sees the typed message separately from the attachment list. On failure the edit sheet stays open and an ordinary composer keeps the text and mentions. File references remain in memory only. The room history is shared. A mention directs replies and does not make a message private. Quick Chat does not own a persisted draft.
+
+The clear removes the body and mentions while retaining the timestamp in the existing row. The two extra tests first failed when deleting the entire row allowed an earlier write to recreate it. A new draft with a later timestamp wins. System clock changes are untested.
+
+### Regression and refinement
+
+The final focused run passed 31 checks. All 32 cases passed under Thread Sanitizer including the five new and returning workflows. Earlier in this change the opt-in snapshot suite exercised 36 appearance and size combinations. Keep the keyboard, spoken review and clean-machine checks separate. Reproduce the storage failures with the triggers scoped to the temporary databases in ConversationTests. The normal test run uses synthetic providers.
+
+Local log keys include sc-txn-before, sc-paused-before, sc-resume-before, sc-draft-before, sc-word-boundary-before, sc-autosave-before, sc-autosave-after, sc-914-clearfull and tsan914clear.
+
+The full local rerun registered 373 kit and 48 app tests. Of these, 397 executed and passed, and 24 were skipped. The earlier 90-point assessment describes the prior candidate before discovery of the delivery failures. Hold certification for the revised bundle and its distribution evidence.

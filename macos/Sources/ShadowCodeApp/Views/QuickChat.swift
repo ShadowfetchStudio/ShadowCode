@@ -113,7 +113,7 @@ struct QuickChatView: View {
                     .defaultScrollAnchor(.bottom)
                     .onChange(of: model.quickChatMessages.last?.id) { _, id in if let id { proxy.scrollTo(id, anchor: .bottom) } }
                 }
-                ComposerView(room: room, quickChat: true, focusToken: focusToken)
+                ComposerView(room: room, quickChat: true, focusToken: focusToken).id(room.id)
             } else {
                 ContentUnavailableView("No room yet", systemImage: "bubble.left.and.bubble.right",
                                        description: Text("Open ShadowCode to create a room, then come back here."))

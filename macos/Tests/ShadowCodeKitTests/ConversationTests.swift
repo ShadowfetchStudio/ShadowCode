@@ -59,6 +59,10 @@ import Testing
         #expect(Coordinator.addressed("hi @Fake, and you", mentions: [], agents: [s.agent, s.other]).map(\.id) == [s.agent.id])
         #expect(Coordinator.addressed("hi @Fakers", mentions: [], agents: [s.agent, s.other]).isEmpty)
         #expect(Coordinator.addressed("@fake two please", mentions: [], agents: [s.agent, s.other]).map(\.id) == [s.other.id])
+        for path in ["contact@Fake Two", "project/@Fake Two/file", "home\\@Fake Two", "x_@Fake Two"] {
+            let selected = Coordinator.addressed("hi @Fake, see \(path)", mentions: [], agents: [s.agent, s.other])
+            #expect(selected.map(\.id) == [s.agent.id])
+        }
         let tasks = try await s.c.send("check this", roomID: s.room.id, mentions: [s.other.id])
         #expect(tasks.map(\.ownerAgentID) == [s.other.id])
         try await settle(s)
@@ -68,6 +72,155 @@ import Testing
         // No mention: everyone.
         #expect(try await s.c.send("all of you", roomID: s.room.id).count == 2)
         try await settle(s)
+        await s.c.shutdown()
+    }
+
+    @Test func removedExplicitRecipientNeverFallsBackToTheRestOfTheRoom() async throws {
+        let s = try await make()
+        try await s.c.setPaused(true, roomID: s.room.id)
+        try await s.c.setParticipant(false, agentID: s.other.id, roomID: s.room.id)
+        for recipients in [[s.other.id], [s.agent.id, s.other.id]] {
+            await #expect(throws: (any Error).self) {
+                try await s.c.send("Only for selected agents", roomID: s.room.id, mentions: recipients)
+            }
+        }
+        #expect(try await s.c.messages(roomID: s.room.id).isEmpty)
+        #expect(try await s.c.tasks(roomID: s.room.id).isEmpty)
+        await s.c.shutdown()
+    }
+
+    @Test func pausedTurnForRemovedParticipantIsNeverDispatched() async throws {
+        let s = try await make()
+        try await s.c.setPaused(true, roomID: s.room.id)
+        try await s.c.send("Wait for my approval", roomID: s.room.id, mentions: [s.agent.id])
+        try await s.c.setParticipant(false, agentID: s.agent.id, roomID: s.room.id)
+        try await s.c.setPaused(false, roomID: s.room.id)
+        try await settle(s)
+        let turn = try #require(try await s.c.tasks(roomID: s.room.id).first)
+        #expect(turn.state == .failed)
+        #expect(turn.dispatchedAt == nil)
+        #expect(try await s.c.messages(roomID: s.room.id).count == 1)
+        await s.c.shutdown()
+    }
+
+    @Test func partialBroadcastRollsBackMessageTasksAndTransitions() async throws {
+        let s = try await make()
+        try await s.c.setPaused(true, roomID: s.room.id)
+        let db = try SQLiteConnection(path: s.c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER fail_second BEFORE INSERT ON tasks
+            WHEN (SELECT count(*) FROM tasks) > 0
+            BEGIN SELECT RAISE(ABORT, 'refuse second task'); END;
+            """)
+        await #expect(throws: (any Error).self) {
+            try await s.c.send("Two recipients or none", roomID: s.room.id)
+        }
+        #expect(try await s.c.tasks(roomID: s.room.id).isEmpty)
+        #expect(try await s.c.messages(roomID: s.room.id).isEmpty)
+        #expect(try db.query("SELECT count(*) AS n FROM task_transitions").first?.int("n") == 0)
+        try db.execute("DROP TRIGGER fail_second")
+        let retry = try await s.c.send("Try again", roomID: s.room.id)
+        #expect(retry.count == 2)
+        #expect(try await s.c.tasks(roomID: s.room.id).map(\.state) == [.paused, .paused])
+        #expect(try await s.c.messages(roomID: s.room.id).count == 1)
+        await s.c.shutdown()
+    }
+
+    @Test func rejectedRoomResumeLeavesTheWholeQueuePaused() async throws {
+        let s = try await make()
+        try await s.c.setPaused(true, roomID: s.room.id)
+        try await s.c.send("Resume together", roomID: s.room.id)
+        let db = try SQLiteConnection(path: s.c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER refuse_second_resume BEFORE UPDATE OF state ON tasks
+            WHEN OLD.state = 'paused' AND EXISTS(SELECT 1 FROM tasks WHERE state != 'paused')
+            BEGIN SELECT RAISE(ABORT, 'refuse second resume'); END;
+            """)
+        await #expect(throws: (any Error).self) {
+            try await s.c.setPaused(false, roomID: s.room.id)
+        }
+        let turns = try await s.c.tasks(roomID: s.room.id)
+        #expect(turns.count == 2)
+        #expect(turns.allSatisfy { $0.state == .paused && $0.dispatchedAt == nil })
+        #expect(try await s.c.store.room(s.room.id)?.paused == true)
+        try db.execute("DROP TRIGGER refuse_second_resume")
+        try await s.c.setPaused(false, roomID: s.room.id)
+        try await settle(s)
+        #expect(try await s.c.tasks(roomID: s.room.id).filter { $0.state == .succeeded }.count == 2)
+        await s.c.shutdown()
+    }
+
+    @Test func composerPreservesFailedDraftAndNeverTreatsFilesAsRecipients() async throws {
+        let s = try await make()
+        try await s.c.setPaused(true, roomID: s.room.id)
+        let draft = Draft(roomID: s.room.id, body: "@Fake please review", mentions: [s.agent.id])
+        let list = "- project/@Fake Two/document.txt"
+        let db = try SQLiteConnection(path: s.c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER refuse_draft BEFORE INSERT ON tasks
+            BEGIN SELECT RAISE(ABORT, 'refuse message'); END;
+            """)
+        await #expect(throws: (any Error).self) {
+            try await s.c.sendDraft(draft, attachmentList: list, quickChat: false)
+        }
+        #expect(try await s.c.draft(roomID: s.room.id)?.body == draft.body)
+        #expect(try await s.c.draft(roomID: s.room.id)?.mentions == [s.agent.id])
+        #expect(try await s.c.messages(roomID: s.room.id).isEmpty)
+        try db.execute("DROP TRIGGER refuse_draft")
+        let sent = try await s.c.sendDraft(draft, attachmentList: list, quickChat: false)
+        #expect(sent.map(\.ownerAgentID) == [s.agent.id])
+        #expect(sent.first?.objective.hasSuffix(list) == true)
+        #expect(try await s.c.draft(roomID: s.room.id) == nil)
+        // Autosave queued before Send must not resurrect the delivered prompt.
+        try await s.c.saveDraft(draft)
+        #expect(try await s.c.draft(roomID: s.room.id) == nil)
+        let newer = Draft(roomID: s.room.id, body: "Next prompt", updatedAt: draft.updatedAt.addingTimeInterval(1))
+        try await s.c.saveDraft(newer)
+        try await s.c.sendDraft(draft, attachmentList: "", quickChat: false)
+        try await s.c.sendDraft(Draft(roomID: s.room.id, body: "Separate chat"), attachmentList: "", quickChat: true)
+        #expect(try await s.c.draft(roomID: s.room.id)?.body == newer.body)
+        await s.c.shutdown()
+    }
+
+    @Test func audienceChangeBeforeCommitRejectsPreparedTasks() async throws {
+        let s = try await make()
+        let stale = try #require(try await s.c.room(s.room.id))
+        let task = TaskRecord(workspaceID: stale.workspaceID, roomID: stale.id, ownerAgentID: s.agent.id,
+                              correlationID: newID(), objective: "Previously prepared", constraints: "",
+                              expectedOutput: "", budget: Budget(), completionCondition: "")
+        try await s.c.setParticipant(false, agentID: s.other.id, roomID: stale.id)
+        await #expect(throws: ShadowError.self) {
+            try await s.c.store.commitTurn([task], message: nil, in: stale, branch: nil)
+        }
+        #expect(try await s.c.tasks(roomID: stale.id).isEmpty)
+        await s.c.shutdown()
+    }
+
+    @Test func failedRevisionKeepsVisibleConversationAndOriginalBranch() async throws {
+        let s = try await make()
+        try await s.c.send("Keep visible", roomID: s.room.id, mentions: [s.agent.id])
+        try await settle(s)
+        let before = try await s.c.messages(roomID: s.room.id)
+        let first = try #require(before.first)
+        let reply = try #require(before.last)
+        let oldBranches = try await s.c.store.branches(roomID: s.room.id)
+        let db = try SQLiteConnection(path: s.c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER refuse_revision BEFORE INSERT ON tasks
+            BEGIN SELECT RAISE(ABORT, 'refuse new branch work'); END;
+            """)
+        for task in 0..<3 {
+            await #expect(throws: (any Error).self) {
+                switch task {
+                case 0: _ = try await s.c.regenerate(reply.id)
+                case 1: _ = try await s.c.editMessage(first.id, newText: "   ")
+                default: _ = try await s.c.editMessage(first.id, newText: "Replacement")
+                }
+            }
+            #expect(try await s.c.messages(roomID: s.room.id) == before)
+            #expect(try await s.c.store.branches(roomID: s.room.id).map(\.id) == oldBranches.map(\.id))
+            #expect(try await s.c.store.room(s.room.id)?.activeBranchID == s.room.activeBranchID)
+        }
         await s.c.shutdown()
     }
 

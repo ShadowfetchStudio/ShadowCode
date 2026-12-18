@@ -574,23 +574,25 @@ public final class AppModel {
         clearFinishedStreams(in: loaded)
     }
 
-    public func sendQuickChat(_ text: String, mentions: [String] = []) {
-        guard let room = quickChatRoom else { return }
-        perform {
-            _ = try await self.coordinator.send(text, roomID: room.id, mentions: mentions)
-            await self.loadQuickChat()
+    // MARK: Actions
+
+    /// A late selection change must never route a draft to the newly selected room.
+    func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
+        do {
+            guard (quickChat ? quickChatRoom : currentRoom)?.id == draft.roomID else {
+                throw ShadowError.conflict("The selected room changed. Review your draft before sending.")
+            }
+            try await coordinator.sendDraft(draft, attachmentList: attachmentList, quickChat: quickChat)
+            if quickChat { await loadQuickChat() }
+            return true
+        } catch {
+            self.error = UserFacingError(error)
+            return false
         }
     }
 
-    // MARK: Actions
-
-    public func send(_ text: String, mentions: [String] = []) {
-        guard let room = currentRoom else { return }
-        perform { _ = try await self.coordinator.send(text, roomID: room.id, mentions: mentions) }
-    }
-
-    public func editMessage(_ message: Message, newText: String) {
-        perform { _ = try await self.coordinator.editMessage(message.id, newText: newText, mentions: message.mentions) }
+    func editMessage(_ message: Message, newText: String) async throws {
+        try await coordinator.editMessage(message.id, newText: newText, mentions: message.mentions)
     }
 
     public func regenerate(_ message: Message) { perform { _ = try await self.coordinator.regenerate(message.id) } }

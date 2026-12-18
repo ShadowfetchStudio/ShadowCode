@@ -492,11 +492,13 @@ struct EditMessageSheet: View {
     @Environment(\.dismiss) private var dismiss
     let message: Message
     @State private var text = ""
+    @State private var saving = false
+    @State private var failure: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit Message").font(.title3.weight(.semibold))
-            Text("The conversation continues from the edited message on a new branch. The original and its replies stay; switch between them with the arrows next to the message.")
+            Text("Editing starts a new branch. Use the arrows beside the message to return to the original conversation.")
                 .font(.callout).foregroundStyle(.secondary)
             TextEditor(text: $text)
                 .font(.body)
@@ -504,15 +506,27 @@ struct EditMessageSheet: View {
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
                 .accessibilityLabel("Message")
+            if let failure { Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Send Edited Message") { model.editMessage(message, newText: text); dismiss() }
+                Button("Send Edited Message") {
+                    saving = true
+                    Task {
+                        defer { saving = false }
+                        do {
+                            try await model.editMessage(message, newText: text)
+                            dismiss()
+                        } catch { failure = error.localizedDescription }
+                    }
+                }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || text == message.body)
             }
         }
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
         .padding(20)
         .frame(width: 520)
         .onAppear { text = message.body }

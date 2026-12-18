@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 914](R15_FOLLOWUP.md) · Do not ship the signed 913 archive. Recipient changes, a failed second task and a late draft write exposed defects after signing. Retest 914. A mention chooses responders within shared history. File references in an unsent draft do not persist across room closure. Real-provider delivery and spoken review still need evidence.
+
 [Round 15 · build 913](R15_FOLLOWUP.md) · Fast participant changes no longer lose the second choice. VoiceOver speech, real providers and independent first use remain unverified. The paired short restart measurements were 12–53 ms slower.
 
 [Round 15 · build 912](R15_FOLLOWUP.md) · The second saved copy is now discoverable after a three-way collision. The 32-file, 30-second watch remains bounded. A write after final inspection can still go unobserved.

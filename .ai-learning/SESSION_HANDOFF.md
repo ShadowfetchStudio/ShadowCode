@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 914](R15_FOLLOWUP.md) · Start with ConversationTests, RoomLifecycleTests, ParticipantTests and MentionQueryTests. Exercise stale selection, failed edits, paused recipients, the second SQLite write and late autosave. Use isolated test bundles only. Previous signing receipts do not transfer to this revision.
+
 [Round 15 · build 913](R15_FOLLOWUP.md) · Room membership is now a single transaction. Run the packaged probe with screenshots to cover first use, command shortcuts and approval visibility. Recheck extended load and exact distribution receipts.
 
 [Round 15 · build 912](R15_FOLLOWUP.md) · Use the isolated descriptor benchmark for memory and the interrupted multi-poll test for Activity. Repeat long room and gateway work in the test bundle. Keep provider and keychain tests opt-in.

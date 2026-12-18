@@ -147,6 +147,23 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("main.py").path))
     }
 
+    @Test func olderAutosaveOrClearCannotOverwriteANewerDraft() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Draft", agentIDs: [agent.id])
+        let now = Date.now
+        try await c.saveDraft(Draft(roomID: room.id, body: "Next", updatedAt: now))
+        for previous in ["Previous", ""] {
+            try await c.saveDraft(Draft(roomID: room.id, body: previous, updatedAt: now.addingTimeInterval(-1)))
+            #expect(try await c.draft(roomID: room.id)?.body == "Next")
+        }
+        try await c.saveDraft(Draft(roomID: room.id, body: " ", updatedAt: now.addingTimeInterval(1)))
+        try await c.saveDraft(Draft(roomID: room.id, body: "Previous", updatedAt: now))
+        #expect(try await c.draft(roomID: room.id) == nil)
+        try await c.saveDraft(Draft(roomID: room.id, body: "Write again", updatedAt: now.addingTimeInterval(2)))
+        #expect(try await c.draft(roomID: room.id)?.body == "Write again")
+        await c.shutdown()
+    }
+
     @Test func draftsAreKeptPerRoomAndClearedWhenEmpty() async throws {
         let (c, w, agent, _) = try await make()
         let a = try await c.createRoom(workspaceID: w.id, title: "A", agentIDs: [agent.id])

@@ -46,3 +46,7 @@ Feature count earns 0 points. Give each score a reason and a reproducible refere
 - The alternative review is above. Each perspective is a separate judgment on the same evidence.
 - Certification, limitations of the timed recovery watch and untested live providers are tracked in the engineering log. These product scores provide no distribution clearance.
 - Retaining a full stale room to apply a single toggle failed the two-click fixture. Keep revision checks for full edits. Measure participant setup with independent first-time users and continue through a spoken approval review.
+
+## Build 914 follow-up
+
+A repeat of the engineering review found that removing a participant, rejecting a database write and sending during a late autosave could change who responded or what the composer showed. These failures invalidate release clearance for 913. The [follow-up](R15_FOLLOWUP.md) records the failing tests, the transaction changes and repeat evidence. Keep the historical scores above until the packaged workflows are repeated.
