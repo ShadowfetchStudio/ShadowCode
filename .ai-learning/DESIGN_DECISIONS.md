@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 917](R15_FOLLOWUP.md) · Use an explicit setter closure for composer input. It stays synchronous and avoids a failing Swift 6.1.2 code generation path for the direct method reference. Retain the hosted compiler check.
+
 [Round 15 · build 916](R15_FOLLOWUP.md) · Stage unsaved text per room on input, outside observation. Keep the original edit timestamp through the 600 ms debounce, disappearance and Quit. Only discard the revision that was saved or sent. Flush before shutdown and cancel termination on failure. The dispatch limit belongs at Send. Preserve UTF-8 bytes through SQLite and reject embedded nulls before dispatch. Quick Chat remains separate.
 
 

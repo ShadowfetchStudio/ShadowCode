@@ -240,3 +240,9 @@ The previous 150-minute gateway test used the build 912 gateway implementation. 
 5. The full local run registered 375 kit and 50 app cases. 401 passed, 24 skipped. Thread Sanitizer passed 27 kit and 13 app cases. Logs include draft-916-before, check-draftbefore, check-draftafter, draft-916-retry, sc-916-full and tsan916. The final signed archive and fresh hosted results require a committed source revision. Keep readiness conditional pending those checks and independent workflow and accessibility trials.
 
 To repeat the early Quit test, build a release-mode test bundle with SHADOWCODE_ROOM_PROBE=1 and scripts/build-app.sh --test in the isolated Mac environment. Run scripts/room-quit.py with that bundle, a disposable scratch parent, --draft and --rounds 8. Run again without --draft for the separate approval, forced-exit and recovery checks.
+
+## Hosted compatibility · build 917
+
+The locally packaged 916 test app upgraded a staged copy of 915 and installed in a second, empty directory. Both signatures verified. All 24 immediate Quit trials restored the typed draft. Both exit modes restored the expected paused count, one interrupted operation, zero approvals and zero writes in all 12 trials across 30, 230 and 500 queued messages and another 100 trials at 30.
+
+The [Swift 6.1.2 job](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50253351825/job/154993842908) crashed before it could run those unit tests. Its IR generator requested an impossible SmallVector capacity while emitting a generated String setter conversion for Composer.swift. Build 917 passes an explicit closure to Binding.set, preserving synchronous editing and all quit behavior. Require a fresh hosted build and rerun the packaged checks before distribution.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The Mac composer now stages edits through an explicit SwiftUI binding closure for compatibility with Swift 6.1.2.
+
 Quitting immediately after typing now saves pending room drafts. If a write fails, ShadowCode keeps the draft and stays open. A blocked send after a room change retains the text in its original room. Long drafts survive a rejected send. A pasted null character no longer cuts off the rest of a draft. Remove it before sending.
 
 Switching rooms clears the previous messages, search result and task list before the new transcript loads. Quick Chat checks the room attached to the message before displaying it. Busy conversations group repeated screen updates while keeping streamed replies and approval events separate.

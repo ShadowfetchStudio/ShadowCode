@@ -213,7 +213,8 @@ struct ComposerView: View {
                             .accessibilityHidden(true)
                             .allowsHitTesting(false)
                     }
-                    ComposerTextView(text: Binding(get: { text }, set: updateText), caret: $caret,
+                    // Passing the actor-isolated method directly crashes Swift 6.1.2 during IR generation.
+                    ComposerTextView(text: Binding(get: { text }, set: { updateText($0) }), caret: $caret,
                                      height: $textHeight, requestedCaret: $requestedCaret,
                                      placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken, onKey: handle)
                         .frame(height: textHeight)
