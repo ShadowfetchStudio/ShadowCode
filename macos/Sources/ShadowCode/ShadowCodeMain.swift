@@ -8,7 +8,11 @@ struct ShadowCodeApp: App {
     @State private var model: AppModel
 
     init() {
+#if SHADOWCODE_ROOM_PROBE
+        let model = RoomProbe.model()
+#else
         let model = AppBootstrap.makeModel()
+#endif
         _model = State(initialValue: model)
     }
 
@@ -22,6 +26,9 @@ struct ShadowCodeApp: App {
                     await model.start()
                     QuickChatSettings.apply(model: model)
                     MenuBarController.shared.update(model: model)
+#if SHADOWCODE_ROOM_PROBE
+                    await RoomProbe.run(model)
+#endif
                 }
         }
         .defaultSize(width: 1180, height: 760)

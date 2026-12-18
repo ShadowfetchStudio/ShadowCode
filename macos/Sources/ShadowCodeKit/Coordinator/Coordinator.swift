@@ -132,18 +132,9 @@ public actor Coordinator {
         await checkRetiredFiles(closing: true)
         turnsBySession.removeAll()
         await bridge.stop()
-        for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
-            switch task.state {
-            case .queued where task.dispatchedAt == nil:
-                _ = try? await store.transition(task.id, to: .paused, reason: "ShadowCode quit before this was sent. Resume it when you're ready.")
-            case .awaitingApproval, .running, .queued:
-                _ = try? await store.expireApprovals(taskID: task.id)
-                if task.state == .awaitingApproval { _ = try? await store.transition(task.id, to: .running, reason: "Approval withdrawn: ShadowCode quit.") }
-                let reason = "Stopped because ShadowCode quit. It isn't re-sent automatically, because the agent may already have acted."
-                _ = try? await store.transition(task.id, to: .failed, reason: reason, failureReason: reason)
-            default: break
-            }
-        }
+        let settled = try? await store.settleInterruptedWork(quitting: true)
+        for waiter in approvalWaiters.values { waiter.resume(returning: nil) }
+        approvalWaiters.removeAll()
         for task in runs.values { task.cancel() }
         for idle in sessionIdle.values { idle.cancel() }
         sessionIdle.removeAll()
@@ -156,7 +147,7 @@ public actor Coordinator {
         }
         await OpenClawRuntime.shared.stopAll()
         await gateway.stop()
-        try? await store.setSetting(Self.runningKey, "0")
+        if settled != nil { try? await store.setSetting(Self.runningKey, "0") }
     }
 
     public func events() -> AsyncStream<CoordinatorEvent> {
@@ -306,7 +297,7 @@ public actor Coordinator {
         guard contents.activeTasks == 0 else {
             throw ShadowError.conflict("An agent is still working in this room. Stop its work first, then delete the room.")
         }
-        for task in try await store.tasks(roomID: id) where task.state == .queued || task.state == .paused {
+        for task in try await store.openTasks(roomID: id) where task.state == .queued || task.state == .paused {
             try await store.transition(task.id, to: .cancelled, reason: "The room was deleted.")
         }
         await closeSessions(roomID: id)
@@ -378,11 +369,11 @@ public actor Coordinator {
         room.paused = paused
         try await store.save(room)
         if paused {
-            for task in try await store.tasks(roomID: roomID) where task.state == .queued {
+            for task in try await store.openTasks(roomID: roomID) where task.state == .queued {
                 try await store.transition(task.id, to: .paused, reason: "The room was paused.")
             }
         } else {
-            for task in try await store.tasks(roomID: roomID).reversed() where task.state == .paused {
+            for task in try await store.openTasks(roomID: roomID).reversed() where task.state == .paused {
                 try await resume(taskID: task.id)
             }
         }
@@ -551,7 +542,7 @@ public actor Coordinator {
         }
         try await store.save(stored)
         // Instructions, permissions and model are given when a session starts.
-        if try await !store.tasks().contains(where: { $0.ownerAgentID == agent.id && $0.state.isActive }) {
+        if try await !store.openTasks().contains(where: { $0.ownerAgentID == agent.id && $0.state.isActive }) {
             await closeSessionsForAgent(agent.id)
         }
         await activity("agent", "Updated \(stored.name)'s profile", agentID: agent.id)
@@ -606,7 +597,7 @@ public actor Coordinator {
     public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
         Dictionary(grouping: try await store.allMessages(roomID: roomID), by: \.revisionRoot).filter { $0.value.count > 1 }
     }
-    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await store.tasks(roomID: roomID) }
+    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await store.openTasks(roomID: roomID, includeHistory: true) }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
         try await store.approvals(roomID: roomID, pendingOnly: pendingOnly)
@@ -670,6 +661,7 @@ public actor Coordinator {
                                                recipient: targets.count == 1 ? .agent(agent.id) : .room(roomID),
                                                correlationID: correlation, body: body, taskID: task.id, branchID: branchID,
                                                revisionOf: revisionOf, mentions: mentioned.map(\.id)) : nil
+            guard !shuttingDown else { throw CancellationError() }
             try await store.createTask(task, message: message)
             created.append(task)
         }
@@ -762,7 +754,7 @@ public actor Coordinator {
     }
 
     private func roomHasOpenWork(_ roomID: String) async throws -> Bool {
-        try await store.tasks(roomID: roomID).contains { !$0.state.isTerminal && $0.state != .paused }
+        try await store.openTasks(roomID: roomID).contains { $0.state != .paused }
     }
 
     private func locate(_ messageID: String) async throws -> (Room, [Message], Int) {
@@ -964,7 +956,7 @@ public actor Coordinator {
     /// Frees the model slot for an agent whose last task was stopped: a request still waiting
     /// in line (or generating) for it is dropped even if the agent doesn't drop it itself.
     private func releaseModel(ifIdle agentID: String) async {
-        let busy = ((try? await store.tasks()) ?? []).contains { $0.ownerAgentID == agentID && $0.state.isActive && !stopRequested.contains($0.id) }
+        let busy = ((try? await store.openTasks()) ?? []).contains { $0.ownerAgentID == agentID && $0.state.isActive && !stopRequested.contains($0.id) }
         if !busy { await gateway.cancel(agentID: agentID) }
     }
 
@@ -978,7 +970,7 @@ public actor Coordinator {
         }
         if let last = lastNotice[key], notice.at.timeIntervalSince(last) < 30 { return }
         lastNotice[key] = notice.at
-        let task = ((try? await store.tasks()) ?? []).filter { $0.ownerAgentID == notice.agentID && $0.state.isActive }
+        let task = ((try? await store.openTasks()) ?? []).filter { $0.ownerAgentID == notice.agentID && $0.state.isActive }
             .max { ($0.dispatchedAt ?? $0.createdAt) < ($1.dispatchedAt ?? $1.createdAt) }
         if let task, notice.kind != .busy {
             let message = Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
@@ -1043,7 +1035,7 @@ public actor Coordinator {
     public func cancelRuntimeInstall(_ kind: AgentKind) { downloader.cancel("runtime-\(kind.rawValue)") }
 
     public func stopAll() async {
-        for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
+        for task in (try? await store.openTasks()) ?? [] {
             try? await stop(taskID: task.id)
         }
         await gateway.cancelAll()
@@ -1391,6 +1383,7 @@ public actor Coordinator {
     }
 
     private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
+        guard !shuttingDown else { return nil }
         let configured = await approvalExpiry()
         let expiry = ask.expiresIn.map { min($0, configured) } ?? configured
         let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
@@ -1438,7 +1431,7 @@ public actor Coordinator {
         let askKey = "\(task.id):\(ask.requestID)"
         approvalsByAsk[askKey] = approvalID
         let option: String?
-        if stopRequested.contains(task.id) {
+        if shuttingDown || stopRequested.contains(task.id) {
             _ = try? await store.expireApproval(approvalID)
             option = nil
         } else {

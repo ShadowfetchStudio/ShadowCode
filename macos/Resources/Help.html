@@ -19,6 +19,8 @@ kbd { font: 13px ui-monospace, monospace; padding: 1px 5px; border: 1px solid #8
 <p>Agents ask before changing files. The request appears as a card with the exact change, and the Inbox lists every request that waits. <b>Approve Once</b> (<kbd>⌘Y</kbd>) allows that one action, <b>Review…</b> (<kbd>⌘R</kbd>) shows the whole change, <b>Deny</b> (<kbd>⌘⌫</kbd>) refuses it. Changes outside the project folder can only be denied. A request nobody answers is denied after 15 minutes (Settings › Permissions).</p>
 <h2>Stopping, pausing and limits</h2>
 <p><kbd>⌘.</kbd> stops the work in the current room. <b>Pause Room</b> (<kbd>⇧⌘P</kbd>) holds new messages until you resume. Every task has limits for turns, tokens and time (Settings › Agents); a task that reaches one stops with the reason.</p>
+<p>Pause and Stop All cover unfinished turns even if the recent history list is full. Quit holds unsent work for Resume, stops dispatched work and expires unanswered approvals. Review what the agent did before retrying a stopped turn.</p>
+<p>If another editor saves during a resolution or Undo, look for <b>Reveal in Finder</b> in the warning or Activity log. Compare the separate copy with the project file before deciding which to keep. The last 32 replacements are watched for up to 30 seconds while ShadowCode is open.</p>
 <p>If ShadowCode quits while an agent is working, that task is marked as interrupted and is not repeated automatically, because the agent may already have acted. Use <b>Retry</b> when you want it run again.</p>
 <h2>Memory</h2>
 <p>Choose <b>Remember This…</b> from a reply's <b>…</b> menu, or add a note in <b>Memory</b>. Every record shows its source, kind, confidence and date. Agents see only records you approve.</p>

@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Run only the instrumented .test bundle against disposable, offline ACP rooms."""
+import argparse
+import os
+import plistlib
+import signal
+import sqlite3
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from contextlib import closing
+
+
+def check_store(root, mode, count):
+    """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
+    url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(url)) as db:
+        states = {s: (n, d) for s, n, d in db.execute(
+            "SELECT state,count(*),count(dispatched_at) FROM tasks GROUP BY state")}
+        cards = dict(db.execute("SELECT state,count(*) FROM approvals GROUP BY state"))
+        marker = db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone()
+    expected = ({"queued": (count, 0), "awaiting_approval": (1, 1)}, {"pending": 1}, ("1",)) if mode == "kill" else (
+        {"paused": (count, 0), "failed": (1, 1)}, {"expired": 1}, ("0",))
+    if (states, cards, marker) != expected or (root / "project/note.txt").exists():
+        raise RuntimeError(f"Unexpected store after {mode}: {states}, {cards}, running={marker}")
+
+
+def trial(app, root, mode, count):
+    env = {k: os.environ[k] for k in ["PATH", "LANG", "LC_ALL", "USER", "LOGNAME"] if k in os.environ}
+    env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
+               SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
+               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_SKIP_ONBOARDING="1", PYTHONDONTWRITEBYTECODE="1")
+    logfile = root / (mode + ".log")
+    with logfile.open("wb") as out:
+        start = time.monotonic()
+        proc = subprocess.Popen([app / "Contents/MacOS/ShadowCode"], env=env, stdout=out, stderr=subprocess.STDOUT)
+        while True:
+            pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
+            if pid:
+                code = proc.returncode = os.waitstatus_to_exitcode(status)
+                break
+            if time.monotonic() - start > 90:
+                proc.kill()
+                proc.wait()
+                raise subprocess.TimeoutExpired(proc.args, 90)
+            time.sleep(0.02)
+    log = logfile.read_text(errors="replace")
+    markers = [line for line in log.splitlines() if line.startswith("ROOM-PROBE ")]
+    print(mode, code, f"{time.monotonic() - start:.3f}s", f"peak_mib={usage.ru_maxrss/2**20:.1f} cpu={usage.ru_utime + usage.ru_stime:.3f}", *markers, sep="\n", flush=True)
+    required = {"quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
+                "kill": [f"ready queued={count} "],
+                "verify": [f"verified paused={count} interrupted=1 approvals=0 writes=0"]}[mode]
+    if code != (-signal.SIGKILL if mode == "kill" else 0) or "ROOM-PROBE FAILED" in log or any(
+            not any(marker in line for line in markers) for marker in required):
+        raise RuntimeError(f"Unexpected exit or incomplete check. See {logfile}")
+    check_store(root, mode, count)
+    # The fixture inherits an isolated HOME, but its command line only contains
+    # the bundled script. The watchdog identifies this trial by its parent PID.
+    fixture = str(app / "Contents/Resources/fake_acp_agent.py")
+    watchdog = f"{app}/Contents/Helpers/shadowcode-watchdog --parent {proc.pid} "
+    for _ in range(30):
+        processes = subprocess.check_output(["ps", "-axww", "-o", "command="], text=True)
+        if not any(line.endswith(fixture) or line.startswith(watchdog) for line in processes.splitlines()):
+            return
+        time.sleep(0.1)
+    raise RuntimeError("Scripted agent left running")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("app", type=Path)
+    parser.add_argument("scratch", type=Path)
+    parser.add_argument("--rounds", type=int, default=2)
+    parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
+    args = parser.parse_args()
+    if not 1 <= args.count <= 500 or args.rounds < 1:
+        parser.error("Choose 1–500 turns and at least one round")
+    app = args.app.resolve()
+    with (app / "Contents/Info.plist").open("rb") as f:
+        identifier = plistlib.load(f)["CFBundleIdentifier"]
+    if identifier != "com.shadowfetch.shadowcode.test" or not (app / "Contents/Resources/fake_acp_agent.py").is_file():
+        parser.error("Requires SHADOWCODE_ROOM_PROBE=1 scripts/build-app.sh --test")
+    args.scratch.mkdir(parents=True, exist_ok=True)
+    for _ in range(args.rounds):
+        for mode in ("quit", "kill"):
+            root = Path(tempfile.mkdtemp(prefix="room-", dir=args.scratch.resolve()))
+            print(root, flush=True)
+            for name in ("home", "tmp", "project"):
+                (root / name).mkdir(mode=0o700)
+            trial(app, root, mode, args.count)
+            trial(app, root, "verify", args.count)
+
+
+if __name__ == "__main__":
+    main()

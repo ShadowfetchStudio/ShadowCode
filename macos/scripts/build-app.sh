@@ -20,9 +20,14 @@ if [[ "$(git -C "$PACKAGE" rev-parse --is-shallow-repository)" == true ]]; then
     echo "Build numbers require full history. Run git fetch --unshallow first." >&2
     exit 1
 fi
+set --
+if [[ "${SHADOWCODE_ROOM_PROBE:-0}" == 1 ]]; then
+    [[ "$BUNDLE_ID" == com.shadowfetch.shadowcode.test ]] || { echo "Probe requires --test." >&2; exit 2; }
+    set -- -Xswiftc -DSHADOWCODE_ROOM_PROBE
+fi
 echo "==> Swift build (release, arm64)"
 swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
-    --product ShadowCode >&2
+    --product ShadowCode "$@" >&2
 swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
     --product shadowcode-watchdog >&2
 swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
@@ -55,6 +60,7 @@ mkdir -p "$APP/Contents/Resources/AgentArt"
 cp "$PACKAGE"/Resources/AgentArt/*.svg "$APP/Contents/Resources/AgentArt/"
 cp "$PACKAGE"/Resources/AgentArt/*-LICENSE.txt "$APP/Contents/Resources/Licenses/"
 cp "$PACKAGE/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
+if [[ "${SHADOWCODE_ROOM_PROBE:-0}" == 1 ]]; then cp "$PACKAGE/Tests/Fixtures/fake_acp_agent.py" "$APP/Contents/Resources/"; fi
 cp "$PACKAGE/../LICENSE" "$APP/Contents/Resources/Licenses/ShadowCode-LICENSE.txt"
 cp "$(dirname "$LLAMA")/../../LICENSE" "$APP/Contents/Resources/Licenses/llama.cpp-LICENSE.txt"
 BUILD_NUMBER="$(git -C "$PACKAGE" rev-list --count HEAD 2>/dev/null || echo 1)"

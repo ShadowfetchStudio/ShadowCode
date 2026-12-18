@@ -646,6 +646,39 @@ public actor Store {
         return rows.compactMap(Self.task)
     }
 
+    private enum Work: String {
+        case tasks, approvals
+
+        var outstanding: String {
+            switch self {
+            case .tasks: "state IN ('queued','running','paused','awaiting_approval')"
+            case .approvals: "state = 'pending'"
+            }
+        }
+    }
+
+    /// The history limit never applies to live work. A single snapshot also prevents
+    /// a task finishing between two reads from disappearing or showing up twice.
+    private func openRows(_ work: Work, roomID: String?, includeHistory: Bool) throws -> [SQLRow] {
+        let scope = roomID == nil ? "" : "room_id = ?1 AND "
+        let select = "SELECT rowid AS seq, * FROM \(work.rawValue) WHERE \(scope)"
+        let history = includeHistory ? """
+            UNION ALL SELECT * FROM (
+                \(select)NOT (\(work.outstanding))
+                ORDER BY created_at DESC, seq DESC LIMIT 200
+            )
+            """ : ""
+        return try db.query("""
+            \(select)\(work.outstanding)
+            \(history)
+            ORDER BY created_at DESC, seq DESC
+            """, roomID.map { [$0] } ?? [])
+    }
+
+    func openTasks(roomID: String? = nil, includeHistory: Bool = false) throws -> [TaskRecord] {
+        try openRows(.tasks, roomID: roomID, includeHistory: includeHistory).compactMap(Self.task)
+    }
+
     /// Returns an existing non-cancelled, non-failed retry of `taskID`, if one already exists.
     /// Prevents duplicate retries of the same interrupted or failed task.
     public func existingRetry(for taskID: String, roomID: String, agentID: String) throws -> TaskRecord? {
@@ -754,7 +787,19 @@ public actor Store {
     /// not finished is marked failed and never re-sent automatically (the agent may have
     /// acted already); work that was never sent is paused for the user to resume.
     public func recoverAfterRestart() throws -> RecoveryReport {
-        try db.transaction {
+        try settleInterruptedWork(quitting: false)
+    }
+
+    /// Settle all turns, approval cards and partial replies in the same transaction.
+    /// A failed commit must leave the running marker set so launch can repair it.
+    func settleInterruptedWork(quitting: Bool) throws -> RecoveryReport {
+        let hold = quitting
+            ? "ShadowCode quit before this was sent. Resume it when you're ready."
+            : "ShadowCode restarted before this was sent. Resume it when you're ready."
+        let reason = quitting
+            ? "Stopped because ShadowCode quit. It isn't re-sent automatically, because the agent may already have acted."
+            : "Interrupted: ShadowCode stopped unexpectedly while this was running. It was not retried automatically, because the agent may already have acted."
+        return try db.transaction {
             var report = RecoveryReport()
             let now = Date.now
             for row in try db.query("SELECT id, state, dispatched_at FROM tasks WHERE state IN ('queued','running','awaiting_approval')") {
@@ -762,10 +807,9 @@ public actor Store {
                 if state == .queued && row.date("dispatched_at") == nil {
                     try db.run("UPDATE tasks SET state = 'paused', updated_at = ? WHERE id = ?", [now, id])
                     try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
-                               [id, state.rawValue, "paused", now, "ShadowCode restarted before this was sent. Resume it when you're ready."])
+                               [id, state.rawValue, "paused", now, hold])
                     report.held.append(id)
                 } else {
-                    let reason = "Interrupted: ShadowCode stopped unexpectedly while this was running. It was not retried automatically, because the agent may already have acted."
                     try db.run("UPDATE tasks SET state = 'failed', updated_at = ?, finished_at = ?, failure_reason = ? WHERE id = ?",
                                [now, now, reason, id])
                     try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
@@ -849,14 +893,7 @@ public actor Store {
     }
 
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) throws -> [ApprovalRequest] {
-        var sql = "SELECT * FROM approvals"
-        var values: [SQLBindable] = []
-        var clauses: [String] = []
-        if let roomID { clauses.append("room_id = ?"); values.append(roomID) }
-        if pendingOnly { clauses.append("state = 'pending'") }
-        if !clauses.isEmpty { sql += " WHERE " + clauses.joined(separator: " AND ") }
-        sql += " ORDER BY created_at DESC LIMIT 200"
-        return try db.query(sql, values).compactMap(Self.approval)
+        try openRows(.approvals, roomID: roomID, includeHistory: !pendingOnly).compactMap(Self.approval)
     }
 
     public func approvals(taskID: String) throws -> [ApprovalRequest] {

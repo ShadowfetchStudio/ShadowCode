@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-An editor that ignores file locks can no longer lose a save while ShadowCode resolves a conflict or applies Undo. Its version is put back, or kept beside the file and named in the message. A save is reported only if ShadowCode's version is still on disk, and access control lists and extended attributes are kept. [Round 15](.ai-learning/CRUCIBLE_2026-12-17_R15.md).
+Pause, Stop All, Quit and pending approval lists now include older unfinished work even with more than 200 records. Quit pauses unsent turns and expires unanswered approvals in one transaction.
+
+When an editor writes during conflict resolution or Undo, a recovered copy can be opened with Reveal in Finder from the warning or Activity log. Folder aliases are supported. The last 32 displaced files are watched for up to 30 seconds while the app runs. Review both versions if another editor was writing at the same time.
 
 A busy agent now processes one turn at a time in each room. Later turns stay queued through approval, so Pause still works before dispatch. Shutdown prevents the queue from advancing.
 
