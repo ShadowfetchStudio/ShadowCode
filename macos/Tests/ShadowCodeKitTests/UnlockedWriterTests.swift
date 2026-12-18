@@ -87,6 +87,26 @@ import Testing
         }
     }
 
+    @Test func writeToOldDescriptorDuringProposalVerificationSurvives() throws {
+        try folder { dir in
+            let fd = open(dir.file.path, O_RDWR | O_CLOEXEC)
+            try #require(fd >= 0)
+            defer { close(fd) }
+            let saved = try GuardedFileReplace.replace(dir.file, expected: Data("first".utf8),
+                                                       with: Data("proposal".utf8)) { phase, _ in
+                guard phase == .proposalVerified else { return }
+                var info = stat()
+                precondition(fstat(fd, &info) == 0)
+                let bytes = Array("other".utf8)
+                precondition(pwrite(fd, bytes, bytes.count, 0) == bytes.count)
+                precondition(futimens(fd, [info.st_atimespec, info.st_mtimespec]) == 0)
+            }
+            #expect(!saved)
+            #expect(try Data(contentsOf: dir.file) == Data("other".utf8))
+            #expect(dir.extras.isEmpty)
+        }
+    }
+
     @Test func inPlaceWriteAfterTheDisplacedCheckIsPutBack() throws {
         try folder { dir in
             let editor = open(dir.file.path, O_WRONLY | O_CLOEXEC)

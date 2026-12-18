@@ -221,6 +221,44 @@ extension EditConflictTests {
         await next.shutdown()
     }
 
+    @Test func restorationKeepsWritersOfBothDisplacedVersions() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let url = fixture.file
+        let c = fixture.coordinator
+        let first = open(url.path, O_RDWR | O_CLOEXEC)
+        try #require(first >= 0)
+        defer { close(first) }
+        let second = dup(first)
+        try #require(second >= 0)
+        defer { close(second) }
+        let concurrent = Array("concurrent change".utf8)
+        let saved = try await c.replaceInRoom(fixture.roomID, url, expected: Data(fixture.base.utf8),
+                                              with: Data("proposal".utf8)) { phase, _ in
+            guard phase == .proposalVerified else { return }
+            let proposed = open(url.path, O_RDWR | O_CLOEXEC)
+            precondition(proposed >= 0 && dup2(proposed, second) == second)
+            close(proposed)
+            precondition(ftruncate(first, 0) == 0)
+            precondition(pwrite(first, concurrent, concurrent.count, 0) == concurrent.count)
+        }
+        try #require(!saved)
+        let versions = ["late original", "late proposal"]
+        for (fd, text) in zip([first, second], versions) {
+            let bytes = Array(text.utf8)
+            try #require(ftruncate(fd, 0) == 0)
+            try #require(pwrite(fd, bytes, bytes.count, 0) == bytes.count)
+        }
+        await c.shutdown()
+        var found = Set<String>()
+        for event in try await c.activityLog().filter(\.hasRecoveryCopy) {
+            let copy = try await c.recoveryURL(for: event.id)
+            found.insert(try String(contentsOf: copy, encoding: .utf8))
+        }
+        #expect(found == Set(versions))
+        #expect(try Data(contentsOf: url) == Data(concurrent))
+    }
+
     @Test func burstDrainsEachDisplacedFileOnceAndReleasesDirectoryHandles() async throws {
         let fixture = try await persistenceFixture()
         defer { try? FileManager.default.removeItem(at: fixture.dir) }

@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 910](R15_FOLLOWUP.md) · Build 909 lost an edit under hosted contention. The last comparison and both retired versions now have regression coverage. Keep certification blocked until repeat verification. The monitoring window remains finite.
+
 [Round 15 · build 909](R15_FOLLOWUP.md) · Equal-size edits that restore mtime now have coverage. Descriptor retention is bounded by count, expiry and process lifetime. A failed disk write can still prevent rescue. Speech output with VoiceOver and live provider behavior remain unverified.
 
 [Round 15 · build 907](R15_FOLLOWUP.md) · The post-save monitor covers the last 32 replacements for 30 seconds while the process lives. A late write outside this window, or a crash before the next inspection, can still escape detection.

@@ -37,3 +37,20 @@ Sampling includes other work on this Mac. Queue fills are elapsed time to submit
 An equal-length write with the original mtime restored escaped detection. The proposed bytes are now rechecked before reporting success. After unlink, the monitor checks size, mtime and ctime and uses a content digest to distinguish real edits from metadata changes. Ninety-six sequential saves with outstanding writers yielded exactly 96 recoveries, at most 32 extra directory handles, and zero remaining handles after shutdown. A quit requested at the file-replacement boundary left a matching journal and file. Reopening and undoing restored the original bytes. This protection is bounded. A full disk or loss of access can still prevent a recovery copy.
 
 Run the two Mac test products serially. The local run selected 403 tests, executed 380, skipped 23 and saved 36 visual samples. Review skips separately. For the packaged check, add SHADOWCODE_PROBE_SHOT=1 and SHADOWCODE_PROBE_PASSIVE=1 to the room-quit invocation above and repeat at counts 30, 230 and 500. A manual reload would conceal a missed event.
+
+## Writes during the last comparison • build 910
+
+[Hosted checks on build 909](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50220463774) caught a lost token in the unlocked writer test. The run attempted 1,853 exchanges, acknowledged 121 and reported 673 saved copies. Four writes happened after release and one earlier write was unaccounted for. Treat this as a release blocker. The random test alone had passed locally.
+
+The old file was checked before reading the proposed file. A writer could use its earlier descriptor during that second read. An optimized replay at precisely that boundary reproduced a missed or misreported edit in 100 of 100 attempts on the previous algorithm. The candidate rechecks the displaced file after the proposal check, using size and both modification and change time to decide when to reread. All 100 replays preserved the other edit. This reproduces a real gap in the algorithm. The hosted trace cannot identify the precise instruction where the token changed.
+
+A second forced ordering held the old file and the proposal open through a compensating exchange. Initially only one late write was recoverable. Now both are recoverable, each in its own copy. Recovery inspects the oldest descriptor before eviction even if one operation retired multiple versions. Report generation no longer suspends the coordinator between descriptor handoffs.
+
+| Check | Local result |
+| --- | --- |
+| Original randomized race, unchanged assertions, after final comparison fix | 30 runs, 86,581 attempts, 3,630 acknowledged, 34,114 reported copies matched 34,114 on disk |
+| After also monitoring the compensating exchange | 15 runs, 42,581 attempts, 1,815 acknowledged, 16,600 reported copies matched 16,600 on disk. Five writes arrived after the standalone guard released its file. Zero unexplained losses under the test's definition. |
+| Room-level burst and cleanup | 96 distinct recoveries, peak 32 monitored folders, zero retained after drain |
+| Two local Swift test products | 360 + 45 selected, 382 executed and passed, 23 skipped. Saved 36 isolated interface images. |
+
+Run swift test --no-parallel --filter 'EditConflictTests|UnlockedWriterTests' in macos with the disposable environment described above. The standalone randomized guard has no background monitor. The room-level tests exercise the additional 32-file, 30-second monitor. Neither protects arbitrary writes after the app exits, permanently open handles or a full recovery volume. Repeat hosted checks and keep these limitations explicit before certification.

@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 909** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Certification is conditional. Existing downloads are unchanged.
+**3.0.1 build 910** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Certification is blocked pending repeat checks of concurrent saves. Existing downloads are unchanged.
 
 **One harness. All models.**
 

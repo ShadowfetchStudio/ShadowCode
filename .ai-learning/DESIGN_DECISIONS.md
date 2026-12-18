@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 910](R15_FOLLOWUP.md) · Establish the displaced-file stamp after unlink and check again after reading the proposal. Transfer each retired descriptor into the bounded room monitor before any await, including compensating exchanges.
+
 [Round 15 · build 909](R15_FOLLOWUP.md) · Read the transcript and revision groups from a single message list. Combine room refreshes while preserving the most recent request. Keep approval controls at the end with an edge scroll position. A change of file metadata triggers a digest comparison before reporting a recovery.
 
 [Round 15 · build 907](R15_FOLLOWUP.md) · Resolve aliases on the way to a project, while requiring an unlinked regular file with the saved identity at the leaf. Keep a relative path and the activity under one transaction.

@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 910](R15_FOLLOWUP.md) · The optimized gap replay went from 100 misses in 100 attempts to zero. The two-descriptor case failed on the intermediate implementation and now saves both. The full local suite passed 382 executed tests with 23 skips.
+
 [Round 15 · build 909](R15_FOLLOWUP.md) · 380 local tests executed and 23 skipped. Sixteen packaged restart checks passed at 30, 230 and 500 waiting turns. The coordinated quit-during-resolution fixture reopened and undid exactly the recorded bytes.
 
 [Round 15 · build 907](R15_FOLLOWUP.md) · The two hosted failures on build 906 prompted a parent-alias reproduction. It failed locally before the fix. The 23 focused cases passed after it.

@@ -1515,13 +1515,20 @@ public actor Coordinator {
 
     func replaceInRoom(_ roomID: String, _ url: URL, expected: Data, with new: Data,
                        observe: (@Sendable (GuardedFileReplace.Phase, URL) -> Void)? = nil) async throws -> Bool {
-        do {
-            // Persisting a recovery can suspend this actor. Another save may take
-            // the freed slot while we wait, so recheck before installing a monitor.
-            while retiredFiles.count >= 32 { await checkRetiredFiles(makeRoom: true) }
-            guard !shuttingDown || !resolvingConflicts.isEmpty || !undoingConflicts.isEmpty else { throw CancellationError() }
-            return try GuardedFileReplace.replace(url, expected: expected, with: new, observe: observe, retired: { [self] fd, stamp, baseline in
-                guard let file = RetiredFile(fd, stamp: stamp, baseline: baseline, original: url, roomID: roomID) else { return }
+        guard !shuttingDown || !resolvingConflicts.isEmpty || !undoingConflicts.isEmpty else { throw CancellationError() }
+        var reports: [RecoveryReport] = []
+        let result = Result {
+            try GuardedFileReplace.replace(url, expected: expected, with: new, observe: observe, retired: { [self] fd, stamp, baseline in
+                // Restoring a concurrent edit can retire two versions in one call.
+                // Inspect each evicted descriptor before closing it. Do not suspend
+                // this actor until every new descriptor is owned by the monitor.
+                if retiredFiles.count == 32, let report = inspect(retiredFiles.removeFirst()) {
+                    reports.append(report)
+                }
+                guard let file = RetiredFile(fd, stamp: stamp, baseline: baseline, original: url, roomID: roomID) else {
+                    reports.append((url, roomID, .failure(ShadowError.storage("Could not monitor a displaced file."))))
+                    return
+                }
                 retiredFiles.append(file)
                 if retirementTask == nil {
                     retirementTask = Task { [weak self] in
@@ -1533,6 +1540,10 @@ public actor Coordinator {
                     }
                 }
             })
+        }
+        if !reports.isEmpty { await reportRecoveries(reports) }
+        do {
+            return try result.get()
         } catch let kept as GuardedFileReplace.Kept {
             guard let id = try? await store.recordRecovery(kept.url, original: url, roomID: roomID) else { throw kept }
             emit(.activity)
@@ -1540,35 +1551,40 @@ public actor Coordinator {
         }
     }
 
-    /// Only while an editor might still finish a save. No idle timer outside
-    /// this window. Drain on normal quit, including edits written just before it.
-    func checkRetiredFiles(closing: Bool = false, makeRoom: Bool = false) async {
-        let excess = max(0, retiredFiles.count - (makeRoom ? 31 : 32))
-        var recoveries: [(file: RetiredFile, result: Result<URL, Error>)] = []
+    private typealias RecoveryReport = (original: URL, roomID: String, result: Result<URL, Error>)
+
+    private func inspect(_ file: RetiredFile) -> RecoveryReport? {
+        do {
+            guard let copy = try file.rescue() else { return nil }
+            return (file.original, file.roomID, .success(copy))
+        } catch {
+            return (file.original, file.roomID, .failure(error))
+        }
+    }
+
+    /// Watch only while an editor might finish a save. Inspect before expiry or normal quit.
+    func checkRetiredFiles(closing: Bool = false) async {
+        var reports: [RecoveryReport] = []
         for file in retiredFiles {
-            do {
-                if let copy = try file.rescue() { recoveries.append((file, .success(copy))) }
-            } catch {
-                recoveries.append((file, .failure(error)))
-            }
+            if let report = inspect(file) { reports.append(report) }
         }
-        if closing { retiredFiles.removeAll() }
-        else {
-            retiredFiles.removeFirst(excess)
-            retiredFiles.removeAll { $0.expires <= .now }
-        }
+        retiredFiles.removeAll { closing || $0.expires <= .now }
         if retiredFiles.isEmpty {
             retirementTask?.cancel()
             retirementTask = nil
         }
-        for (file, result) in recoveries {
+        if !reports.isEmpty { await reportRecoveries(reports) }
+    }
+
+    private func reportRecoveries(_ reports: [RecoveryReport]) async {
+        for (original, roomID, result) in reports {
             do {
                 let url = try result.get()
-                _ = try await store.recordRecovery(url, original: file.original, roomID: file.roomID)
+                _ = try await store.recordRecovery(url, original: original, roomID: roomID)
                 emit(.activity)
             } catch {
-                await activity("recovery", "A late save for \(file.original.lastPathComponent) needs attention. Check the project folder.",
-                               roomID: file.roomID)
+                await activity("recovery", "A late save for \(original.lastPathComponent) needs attention. Check the project folder.",
+                               roomID: roomID)
             }
         }
     }

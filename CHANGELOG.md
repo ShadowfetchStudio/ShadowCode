@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+If a second editor writes to the old file while ShadowCode checks the replacement, the save now gets a final check before returning. When restoring the other editor's work, the recovery monitor follows both displaced versions. Late writes can appear as separate copies in Activity.
+
 Busy rooms show active work first, followed by the oldest queued messages. Scroll through the compact list to see more. Approvals stay in view through a window resize at the end of a conversation. Looking back through history no longer starts a scroll animation on every streamed update.
 
 Quit lets a conflict resolution or Undo already in progress finish recording its outcome. Late-save recovery now catches equal-length edits even if another editor resets the modification date. A permission change or an identical rewrite alone creates no extra copy.

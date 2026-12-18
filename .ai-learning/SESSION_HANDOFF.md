@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 910](R15_FOLLOWUP.md) · Verify the hosted unlocked writer race and the two held descriptors. Inspect both the saved-copy count and the after-release count. Recheck the performance sweep and long run before assigning scores.
+
 [Round 15 · build 909](R15_FOLLOWUP.md) · Run the room probe with passive updates and screenshot checks. Verify both widths, then navigate into history before resizing. Keep the timestamp-restoration, identical rewrite and 96-save tests together. Hosted builds 907 and 908 passed.
 
 [Round 15 · build 907](R15_FOLLOWUP.md) · Verify the hosted Reveal tests on a Mac with aliased temporary folders. Preserve the time and count bounds in the review.
