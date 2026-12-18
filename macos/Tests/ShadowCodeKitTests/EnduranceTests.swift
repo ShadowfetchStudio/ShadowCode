@@ -21,6 +21,9 @@ import Testing
         defer { Task { await harness.gateway.stop() } }
         let clients = try await StressGatewayTests.clients(8, gateway: harness.gateway)
         let started = Date()
+        let progress = EnduranceStop.Progress()
+        let stop = EnduranceStop.install(progress)
+        defer { stop.remove() }
         var round = 0, served = 0, wrong: [String] = [], leftOpen: [Int] = []
         var samples: [(minutes: Double, footprintMB: Double, files: Int)] = []
         while Date().timeIntervalSince(started) < duration {
@@ -50,6 +53,8 @@ import Testing
             samples.append((minutes, footprint, files))
             print(String(format: "ENDURANCE round=%d t=%.2fmin footprintMB=%.1f files=%d open=%d ok=%d busy=%d other=%d wrong=%d served=%d",
                          round, minutes, footprint, files, open, outcome.ok, outcome.busy, outcome.other.count, outcome.wrong.count, served))
+            fflush(nil) // A piped stdout is block-buffered; a SIGKILL would drop the last rounds.
+            progress.set(round: round, served: served, wrong: wrong.count)
         }
         // Growth after warm-up (the first quarter of the rounds), as a least-squares slope.
         let settled = Array(samples.dropFirst(max(1, samples.count / 4)))
@@ -71,5 +76,47 @@ import Testing
         let numerator = points.reduce(0) { $0 + ($1.0 - meanX) * ($1.1 - meanY) }
         let denominator = points.reduce(0) { $0 + ($1.0 - meanX) * ($1.0 - meanX) }
         return denominator == 0 ? 0 : numerator / denominator
+    }
+}
+
+/// An endurance run that ends early must say why. A stop or quit signal from outside (an owner
+/// ending the run, a logout, a terminal closing) prints one line naming the signal and the last
+/// completed round, then exits with status 128 + the signal number. Without it `swift test` prints
+/// only "Some test targets reported failures", the same as a crash (KNOWN_ISSUES 63). SIGKILL
+/// can't be caught; `scripts/endurance.sh` reports that case as ending without a result.
+enum EnduranceStop {
+    final class Progress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var round = 0, served = 0, wrong = 0
+        func set(round: Int, served: Int, wrong: Int) { lock.withLock { (self.round, self.served, self.wrong) = (round, served, wrong) } }
+        var summary: String { lock.withLock { "round=\(round) served=\(served) wrong=\(wrong)" } }
+    }
+
+    struct Installed {
+        let sources: [DispatchSourceSignal]
+        func remove() {
+            for source in sources { source.cancel(); signal(Int32(source.handle), SIG_DFL) }
+        }
+    }
+
+    static let names: [Int32: String] = [SIGTERM: "SIGTERM", SIGINT: "SIGINT", SIGHUP: "SIGHUP"]
+
+    static func install(_ progress: Progress) -> Installed {
+        let started = Date()
+        return Installed(sources: names.keys.sorted().map { number in
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+            source.setEventHandler {
+                let minutes = Date().timeIntervalSince(started) / 60
+                print("ENDURANCE stopped by \(names[number] ?? "signal \(number)") (external) t=\(String(format: "%.2f", minutes))min after \(progress.summary)")
+                fflush(nil)
+                // Re-raising was unreliable here: test threads can hold the signal blocked,
+                // and the source fired 52 times in 27 s before the process ended. Exit at once
+                // with the shell's code for that signal instead.
+                _exit(128 + number)
+            }
+            source.resume()
+            return source
+        })
     }
 }

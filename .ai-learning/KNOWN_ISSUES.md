@@ -392,6 +392,11 @@
     ran sent a signal (the machine was shared with other agents). The 30-minute rerun and a
     60-minute run passed. If it happens again, run the endurance test under `lldb` or with
     core dumps on to get the signal.
+    R16: the 923 and 924 six-hour runs ended the same way at 11:01 on 2026-12-18, when the
+    coordinator stopped them at the owner's request (CRUCIBLE_2026-12-18_R16.md). The test now
+    prints `ENDURANCE stopped by SIGTERM|SIGINT|SIGHUP` with the last round and exits 128+n,
+    flushes each round line, and `scripts/endurance.sh` ends with a verdict (passed, failed,
+    stopped from outside, or interrupted without a result for SIGKILL or a crash).
 64. Fixed (1b04f1f): ShadowCodeKitTests never removed the folders `temporaryDirectory()`
     made; every full run left about 300 `sc-tests-*` folders in the user's temporary
     folder (15,440, 2.8 GB, on 2026-12-16; with the owner's OK they were moved to the
