@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+An editor that ignores file locks can no longer lose a save while ShadowCode resolves a conflict or applies Undo. Its version is put back, or kept beside the file and named in the message. A save is reported only if ShadowCode's version is still on disk, and access control lists and extended attributes are kept. [Round 15](.ai-learning/CRUCIBLE_2026-12-17_R15.md).
+
 A busy agent now processes one turn at a time in each room. Later turns stay queued through approval, so Pause still works before dispatch. Shutdown prevents the queue from advancing.
 
 Conflict resolution and Undo decline locked or multiply linked files. Filesystems without atomic exchange require a separate copy. The guard also checks for another edit during rollback. [Round 14](.ai-learning/CRUCIBLE_2026-12-17_R14.md).

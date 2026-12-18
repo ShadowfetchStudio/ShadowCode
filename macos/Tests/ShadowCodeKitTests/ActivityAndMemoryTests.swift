@@ -45,6 +45,64 @@ import Testing
         await coordinator.shutdown()
     }
 
+    /// A long queue behind a busy agent: held, stopped and resumed turns mid-queue, then a
+    /// quit with work still waiting. Order holds, nothing is sent twice and nothing sticks.
+    @Test func longQueueKeepsOrderThroughPauseStopAndQuit() async throws {
+        let setup = try await base.make()
+        let coordinator = setup.coordinator
+        let first = try #require(try await coordinator.send("EDIT first.txt", roomID: setup.room.id).first)
+        try #require(try await eventually { try await base.state(setup, first.id) == .awaitingApproval })
+        var queue: [TaskRecord] = []
+        for index in 1...30 {
+            queue.append(try #require(try await coordinator.send("turn \(index)", roomID: setup.room.id).first))
+        }
+        let paused = [queue[2], queue[8], queue[14], queue[29]].map(\.id)
+        let stopped = [queue[0], queue[4], queue[11], queue[19]].map(\.id)
+        for id in paused { try await coordinator.pause(taskID: id) }
+        for id in stopped { try await coordinator.stop(taskID: id) }
+        let before = try await coordinator.tasks(roomID: setup.room.id).filter { $0.id != first.id }
+        #expect(before.allSatisfy { $0.dispatchedAt == nil })
+        try await coordinator.stop(taskID: first.id)
+        let runnable = queue.map(\.id).filter { !paused.contains($0) && !stopped.contains($0) }
+        let settled = try await eventually(.seconds(120)) {
+            let tasks = try await coordinator.tasks(roomID: setup.room.id)
+            return runnable.allSatisfy { id in tasks.first { $0.id == id }?.state == .succeeded }
+        }
+        #expect(settled, "every unpaused, unstopped turn should finish")
+        var tasks = try await coordinator.tasks(roomID: setup.room.id)
+        func record(_ id: String) -> TaskRecord? { tasks.first { $0.id == id } }
+        for (earlier, later) in zip(runnable, runnable.dropFirst()) {
+            let done = try #require(record(earlier)?.finishedAt)
+            let sent = try #require(record(later)?.dispatchedAt)
+            #expect(done <= sent, "turns must run one at a time in the order they were sent")
+        }
+        for id in paused { #expect(record(id)?.state == .paused && record(id)?.dispatchedAt == nil) }
+        for id in stopped { #expect(record(id)?.state == .cancelled && record(id)?.dispatchedAt == nil) }
+        // Resumed turns join the back of the queue in the order they were resumed.
+        try await coordinator.resume(taskID: paused[1])
+        try await coordinator.resume(taskID: paused[0])
+        #expect(try await eventually(.seconds(60)) { try await base.state(setup, paused[0]) == .succeeded })
+        tasks = try await coordinator.tasks(roomID: setup.room.id)
+        #expect(try #require(record(paused[1])?.finishedAt) <= #require(record(paused[0])?.dispatchedAt))
+
+        // Quit while a turn runs and ten more wait: the waiting ones are held, never sent.
+        let hang = try #require(try await coordinator.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, hang.id) == .running })
+        var waiting: [String] = []
+        for index in 1...10 {
+            waiting.append(try #require(try await coordinator.send("after quit \(index)", roomID: setup.room.id).first).id)
+        }
+        await coordinator.shutdown()
+        let afterQuit = try await coordinator.tasks(roomID: setup.room.id)
+        let snapshot = waiting.map { id in afterQuit.first { $0.id == id } }
+        #expect(snapshot.allSatisfy { $0?.state == .paused && $0?.dispatchedAt == nil })
+        #expect(afterQuit.first { $0.id == hang.id }?.state == .failed)
+        #expect(afterQuit.filter { !$0.state.isTerminal && $0.state != .paused }.isEmpty, "no turn may stay active after quit")
+        try await Task.sleep(for: .milliseconds(500))
+        let later = try await coordinator.tasks(roomID: setup.room.id)
+        #expect(waiting.allSatisfy { id in later.first { $0.id == id }?.dispatchedAt == nil })
+    }
+
     @Test func onlyUnsentWorkCanBePaused() async throws {
         let setup = try await base.make()
         let hang = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)

@@ -1,5 +1,7 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+[Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Guarded save, five ABCCBA rounds: build 904 219.2, 230.7, 450.9, 5129.9 µs at 4 KiB, 64 KiB, 1 MiB, 16 MiB; first fix with `fcopyfile` 272.5, 279.0, 528.9, 4743.2; final 237.1, 245.2, 488.8, 4813.2. Direct metadata calls save 8–13% below 16 MiB; the safety checks cost 15–38 µs against build 904.
+
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). In five interleaved runs per watchdog on a busy machine, the new-user "connect a permitted test agent" job took a median 1211.8 ms with the round 11 watchdog and 337.8 ms with the new one; interrupting one task took 335.4 and 132.8 ms, and the returning retry 440.0 and 267.8 ms. Stopping `/bin/cat` after end of input under the watchdog fell from 305.3 to 11.5 ms (median of five). Other jobs varied with load and are not compared.
 
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). One isolated replay took 45.2, 948.5, 87.9, 180.9 and 332.1 ms for the five jobs. Returning launch took 9.0 ms and interrupted retry took 396.3 ms. Gateway p95 measured 56.8 and 61.1 ms under concurrent load. Both waves returned zero incorrect responses. Small samples do not establish a latency improvement.

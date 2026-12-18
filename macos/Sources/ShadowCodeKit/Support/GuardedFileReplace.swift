@@ -8,10 +8,22 @@ import Foundation
 /// to the file and the two are exchanged in one step (`renamex_np` with `RENAME_SWAP`). The
 /// bytes that were displaced are then exactly the ones that were replaced: if they are not the
 /// expected bytes, another program saved in between, and its file is swapped straight back.
+///
+/// Editors that ignore advisory locks can still write through a descriptor they opened
+/// earlier. ShadowCode keeps every file it removes open until it has read it once more after
+/// removing it, so a write that lands before that read is put back or kept, never dropped.
+/// A write that arrives later goes to a file no longer in the folder; no exchange can prevent
+/// that, because the editor is writing to a file it opened before ShadowCode's save.
 enum GuardedFileReplace {
+    /// Points at which tests can act as an uncooperative writer. The URL is the staging path
+    /// beside the file.
+    enum Phase { case exchanged, displacedVerified, swappedBackVerified, released }
+
     /// Returns true when `url` now holds `new`. Returns false, with the file as the other
-    /// program left it, when the file no longer held `expected`. Throws on I/O failures.
-    static func replace(_ url: URL, expected: Data, with new: Data) throws -> Bool {
+    /// program left it, when the file no longer held `expected`. Throws on I/O failures and
+    /// when a save can only be kept as a separate copy (the message names the copy).
+    static func replace(_ url: URL, expected: Data, with new: Data,
+                        observe: ((Phase, URL) -> Void)? = nil) throws -> Bool {
         // Keep a cooperating writer's lock and a hard link intact. An advisory lock
         // cannot stop an uncooperative writer that has already opened the old inode.
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -27,58 +39,198 @@ enum GuardedFileReplace {
             if errno == EWOULDBLOCK { return false }
             throw posix(errno)
         }
-        func matches(_ path: URL, inode: stat, bytes: Data) -> Bool {
-            var info = stat()
-            return lstat(path.path, &info) == 0 && info.st_dev == inode.st_dev
-                && info.st_ino == inode.st_ino && info.st_nlink == 1
-                && (try? Data(contentsOf: path)) == bytes
-        }
-        guard matches(url, inode: original, bytes: expected) else { return false }
+        guard isLinked(url, as: original), equals(fd, expected) else { return false }
+
         let staging = url.deletingLastPathComponent()
             .appendingPathComponent(".\(url.lastPathComponent).shadowcode-\(UUID().uuidString.prefix(8))")
-        try new.write(to: staging, options: .withoutOverwriting)
-        guard chmod(staging.path, original.st_mode & 0o777) == 0 else {
-            let code = errno
-            unlink(staging.path)
-            throw posix(code)
-        }
+        let sfd = open(staging.path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard sfd >= 0 else { throw posix(errno) }
+        defer { close(sfd) }
         var proposed = stat()
-        guard lstat(staging.path, &proposed) == 0 else { throw posix(errno) }
+        do {
+            try writeAll(sfd, new)
+            // Same permissions, access control list and extended attributes as the file it
+            // replaces; the modification time stays new.
+            guard fchmod(sfd, original.st_mode & 0o777) == 0 else { throw posix(errno) }
+            try copyMetadata(from: fd, to: sfd)
+            guard fstat(sfd, &proposed) == 0 else { throw posix(errno) }
+        } catch {
+            unlink(staging.path)
+            throw error
+        }
         guard renamex_np(staging.path, url.path, UInt32(RENAME_SWAP)) == 0 else {
             let code = errno
+            unlink(staging.path)
             switch code {
             case ENOENT:
                 // The file was removed or renamed away since it was read.
-                unlink(staging.path)
                 return false
             case ENOTSUP, EINVAL, EXDEV:
-                unlink(staging.path)
                 throw ShadowError.storage("This volume cannot safely exchange files. Save a separate copy and review it manually.")
             default:
-                unlink(staging.path)
                 throw posix(code)
             }
         }
-        // `staging` now holds what `url` held at the moment of the exchange.
-        guard matches(staging, inode: original, bytes: expected) else {
-            // A third save can arrive while checking the displaced file. Never
-            // knowingly exchange it back or discard it during rollback.
-            guard matches(url, inode: proposed, bytes: new) else {
-                throw ShadowError.storage("Multiple saves detected. Review the additional copy at \(staging.path).")
-            }
-            guard renamex_np(staging.path, url.path, UInt32(RENAME_SWAP)) == 0 else {
-                // Keep the other program's save where it is rather than lose it.
-                throw ShadowError.storage("Another program saved \(url.lastPathComponent) while ShadowCode was writing it. "
-                                          + "Its version is kept at \(staging.path).")
-            }
-            guard matches(staging, inode: proposed, bytes: new) else {
-                throw ShadowError.storage("Another edit arrived during recovery. Review the copy at \(staging.path).")
-            }
-            unlink(staging.path)
+        observe?(.exchanged, staging)
+
+        // `staging` now holds what `url` held at the moment of the exchange. Hold it open,
+        // so bytes written to it after it is removed can still be read and put back.
+        let dfd = open(staging.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        defer { if dfd >= 0 { close(dfd) } }
+        var displaced = stat()
+        let displacedIsOriginal = dfd >= 0 && fstat(dfd, &displaced) == 0
+            && displaced.st_dev == original.st_dev && displaced.st_ino == original.st_ino
+            && displaced.st_nlink == 1 && isLinked(staging, as: original) && equals(dfd, expected)
+        guard displacedIsOriginal else {
+            try swapBack(url, staging: staging, proposedFD: sfd, proposed: proposed, new: new, observe: observe)
             return false
         }
+        observe?(.displacedVerified, staging)
         unlink(staging.path)
-        return true
+        // Anything an editor wrote through an older descriptor before this read is caught.
+        guard equals(dfd, expected) else {
+            let theirs = contents(dfd)
+            observe?(.released, staging)
+            return try putBack(theirs, at: url, replacing: new)
+        }
+        // Another program may have renamed over, or rewritten, ShadowCode's file since the
+        // exchange. Then the file is theirs and the save is not reported.
+        let stillOurs = isLinked(url, as: proposed) && sameContentStamp(url, as: proposed)
+        observe?(.released, staging)
+        return stillOurs
+    }
+
+    /// The displaced file was not the one ShadowCode read: another program saved just before
+    /// the exchange. Put its file back and discard ShadowCode's proposal.
+    private static func swapBack(_ url: URL, staging: URL, proposedFD: Int32, proposed: stat, new: Data,
+                                 observe: ((Phase, URL) -> Void)?) throws {
+        // A third save can arrive while checking the displaced file. Never
+        // knowingly exchange it back or discard it during rollback.
+        guard isLinked(url, as: proposed), equals(proposedFD, new) else {
+            throw ShadowError.storage("Multiple saves detected. Review the additional copy at \(staging.path).")
+        }
+        guard renamex_np(staging.path, url.path, UInt32(RENAME_SWAP)) == 0 else {
+            // Keep the other program's save where it is rather than lose it.
+            throw ShadowError.storage("Another program saved \(url.lastPathComponent) while ShadowCode was writing it. "
+                                      + "Its version is kept at \(staging.path).")
+        }
+        guard isLinked(staging, as: proposed), equals(proposedFD, new) else {
+            throw ShadowError.storage("Another edit arrived during recovery. Review the copy at \(staging.path).")
+        }
+        observe?(.swappedBackVerified, staging)
+        unlink(staging.path)
+        // An editor that opened the file while ShadowCode's version was in place wrote here.
+        if !equals(proposedFD, new) {
+            let kept = try keep(contents(proposedFD), beside: url)
+            observe?(.released, staging)
+            throw ShadowError.storage("Another edit arrived during recovery. Review the copy at \(kept.path).")
+        }
+        observe?(.released, staging)
+    }
+
+    /// An editor wrote to the original file after it was displaced. Its bytes go back into
+    /// place if ShadowCode's version is still untouched; otherwise they are kept beside it.
+    private static func putBack(_ theirs: Data, at url: URL, replacing new: Data) throws -> Bool {
+        if (try? replace(url, expected: new, with: theirs)) == true { return false }
+        let kept = try keep(theirs, beside: url)
+        throw ShadowError.storage("Another program saved \(url.lastPathComponent) while ShadowCode was writing it. "
+                                  + "Its version is kept at \(kept.path).")
+    }
+
+    private static func keep(_ bytes: Data, beside url: URL) throws -> URL {
+        let kept = url.deletingLastPathComponent()
+            .appendingPathComponent(".\(url.lastPathComponent).shadowcode-kept-\(UUID().uuidString.prefix(8))")
+        try bytes.write(to: kept, options: .withoutOverwriting)
+        return kept
+    }
+
+    /// Copies the access control list and extended attributes. Most files have neither, so
+    /// this costs two system calls; `fcopyfile` took about 65 µs per save even then.
+    private static func copyMetadata(from source: Int32, to target: Int32) throws {
+        if let acl = acl_get_fd_np(source, ACL_TYPE_EXTENDED) {
+            defer { acl_free(UnsafeMutableRawPointer(acl)) }
+            guard acl_set_fd_np(target, acl, ACL_TYPE_EXTENDED) == 0 else { throw posix(errno) }
+        }
+        let size = flistxattr(source, nil, 0, 0)
+        guard size > 0 else { return }
+        var names = [CChar](repeating: 0, count: size)
+        let listed = flistxattr(source, &names, size, 0)
+        guard listed > 0 else { return }
+        var start = 0
+        for end in 0..<listed where names[end] == 0 {
+            defer { start = end + 1 }
+            let name = String(decoding: names[start..<end].map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            let length = fgetxattr(source, name, nil, 0, 0, 0)
+            guard length >= 0 else { continue }
+            var value = [UInt8](repeating: 0, count: length)
+            let read = fgetxattr(source, name, &value, length, 0, 0)
+            guard read >= 0 else { continue }
+            guard fsetxattr(target, name, value, read, 0, 0) == 0 else { throw posix(errno) }
+        }
+    }
+
+    private static func isLinked(_ path: URL, as inode: stat) -> Bool {
+        var info = stat()
+        return lstat(path.path, &info) == 0 && info.st_dev == inode.st_dev
+            && info.st_ino == inode.st_ino && info.st_nlink == 1
+    }
+
+    /// Size and modification time unchanged since ShadowCode wrote the file. Any write
+    /// through a descriptor moves the modification time.
+    private static func sameContentStamp(_ path: URL, as inode: stat) -> Bool {
+        var info = stat()
+        return lstat(path.path, &info) == 0 && info.st_size == inode.st_size
+            && info.st_mtimespec.tv_sec == inode.st_mtimespec.tv_sec
+            && info.st_mtimespec.tv_nsec == inode.st_mtimespec.tv_nsec
+    }
+
+    private static let chunk = 1 << 18
+
+    /// Compares a file's bytes with `data` in fixed-size chunks, without loading the file.
+    static func equals(_ fd: Int32, _ data: Data) -> Bool {
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_size == off_t(data.count) else { return false }
+        let buffer = UnsafeMutableRawPointer.allocate(byteCount: chunk, alignment: 16)
+        defer { buffer.deallocate() }
+        return data.withUnsafeBytes { raw in
+            var offset = 0
+            while offset < raw.count {
+                let wanted = min(chunk, raw.count - offset)
+                let read = pread(fd, buffer, wanted, off_t(offset))
+                guard read == wanted, memcmp(buffer, raw.baseAddress! + offset, wanted) == 0 else { return false }
+                offset += wanted
+            }
+            // Nothing beyond the expected end.
+            var extra: UInt8 = 0
+            return pread(fd, &extra, 1, off_t(raw.count)) == 0
+        }
+    }
+
+    private static func contents(_ fd: Int32) -> Data {
+        var result = Data()
+        var buffer = [UInt8](repeating: 0, count: chunk)
+        var offset: off_t = 0
+        while true {
+            let read = pread(fd, &buffer, buffer.count, offset)
+            guard read > 0 else { break }
+            result.append(contentsOf: buffer.prefix(read))
+            offset += off_t(read)
+        }
+        return result
+    }
+
+    private static func writeAll(_ fd: Int32, _ data: Data) throws {
+        try data.withUnsafeBytes { raw in
+            var offset = 0
+            while offset < raw.count {
+                let written = write(fd, raw.baseAddress! + offset, raw.count - offset)
+                if written < 0 {
+                    if errno == EINTR { continue }
+                    throw posix(errno)
+                }
+                offset += written
+            }
+        }
     }
 
     private static func posix(_ code: Int32) -> Error {

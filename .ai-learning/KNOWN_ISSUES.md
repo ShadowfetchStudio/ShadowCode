@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Resolved: four uncooperative-writer losses and dropped ACLs and extended attributes. Open: a write through an old descriptor after ShadowCode's final read lands in a removed file. Kept copies (`.<name>.shadowcode-kept-<id>`) are hidden and named only in the error; a two-writer storm made about one per 2.6 replaces.
+
 [Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · CI exposed a race between sending another turn and pausing it. The session now serializes turns. Stress very long queues and quit during approval next.
 
 [Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Advisory locks depend on cooperation. An already-open writer can still change an old inode. Extended attributes, access control lists and rollback during a third simultaneous save need separate verification.

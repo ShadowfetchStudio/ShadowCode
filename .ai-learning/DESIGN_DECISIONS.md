@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Hold every displaced file open, remove it, then read it once more; put late bytes back or keep them beside the file. Report a save only while the file keeps ShadowCode's inode, size and modification time. Copy ACL and extended attributes with direct calls rather than `fcopyfile`.
+
 [Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · Reserve one turn per room and agent until the run unwinds. Consult persisted state before dispatch and stop draining on shutdown.
 
 [Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Require a single-link regular file, a nonblocking exclusive advisory lock and atomic exchange. Check identity and bytes before publication and during rollback. Stop with a recovery path on an ambiguous rollback.
