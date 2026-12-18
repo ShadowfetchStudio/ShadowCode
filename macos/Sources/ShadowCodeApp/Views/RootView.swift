@@ -81,7 +81,12 @@ public struct RootView: View {
             if !connected && model.selection == .missionControl { model.selection = nil }
         }
         .alert(item: $model.error) { error in
-            Alert(title: Text(error.message), message: error.nextStep.map(Text.init), dismissButton: .default(Text("OK")))
+            if let id = error.recoveryID {
+                return Alert(title: Text(error.message), message: Text("You can also find this copy in Activity → Log."),
+                             primaryButton: .default(Text("Reveal in Finder")) { model.revealRecovery(id) },
+                             secondaryButton: .cancel(Text("Later")))
+            }
+            return Alert(title: Text(error.message), message: error.nextStep.map(Text.init), dismissButton: .default(Text("OK")))
         }
         .overlay {
             if let failure = model.startupFailure {

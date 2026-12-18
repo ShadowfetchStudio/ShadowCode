@@ -38,9 +38,11 @@ public struct UserFacingError: Identifiable, Equatable {
     public let id = UUID()
     public var message: String
     public var nextStep: String?
+    public var recoveryID: Int64?
 
     init(_ error: Error) {
         message = error.localizedDescription
+        recoveryID = (error as? RecoveredEdit)?.activityID
         nextStep = (error as? ShadowError)?.nextStep
     }
 
@@ -333,6 +335,13 @@ public final class AppModel {
     public func shutdown() async {
         listener?.cancel()
         await coordinator.shutdown()
+    }
+
+    func revealRecovery(_ id: Int64) {
+        perform {
+            let url = try await self.coordinator.recoveryURL(for: id)
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
     }
 
     func perform(_ work: @escaping () async throws -> Void) {

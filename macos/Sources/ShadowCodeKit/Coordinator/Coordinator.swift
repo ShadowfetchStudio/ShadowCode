@@ -129,6 +129,7 @@ public actor Coordinator {
     /// happened.
     public func shutdown() async {
         shuttingDown = true
+        await checkRetiredFiles(closing: true)
         turnsBySession.removeAll()
         await bridge.stop()
         for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
@@ -1493,11 +1494,74 @@ public actor Coordinator {
     // MARK: Multi-agent edit conflicts
 
     private var resolvingConflicts: Set<String> = []
+    private var retiredFiles: [RetiredFile] = []
+    private var retirementTask: Task<Void, Never>?
 
     /// Test seam: runs just before a conflict resolution or its Undo replaces the file. Tests use
     /// it to stand in for another program that saves the same file at that moment.
     var beforeConflictFileReplace: (@Sendable (URL) -> Void)?
     func setBeforeConflictFileReplace(_ hook: (@Sendable (URL) -> Void)?) { beforeConflictFileReplace = hook }
+
+    public func recoveryURL(for activityID: Int64) async throws -> URL {
+        try await store.recoveryURL(activityID)
+    }
+
+    func replaceInRoom(_ roomID: String, _ url: URL, expected: Data, with new: Data,
+                       observe: (@Sendable (GuardedFileReplace.Phase, URL) -> Void)? = nil) async throws -> Bool {
+        do {
+            if retiredFiles.count >= 32 { await checkRetiredFiles(makeRoom: true) }
+            return try GuardedFileReplace.replace(url, expected: expected, with: new, observe: observe, retired: { [self] fd, stamp in
+                guard let file = RetiredFile(fd, stamp: stamp, original: url, roomID: roomID) else { return }
+                retiredFiles.append(file)
+                if retirementTask == nil {
+                    retirementTask = Task { [weak self] in
+                        while !Task.isCancelled {
+                            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                            guard let self else { return }
+                            await self.checkRetiredFiles()
+                        }
+                    }
+                }
+            })
+        } catch let kept as GuardedFileReplace.Kept {
+            guard let id = try? await store.recordRecovery(kept.url, original: url, roomID: roomID) else { throw kept }
+            emit(.activity)
+            throw RecoveredEdit(activityID: id)
+        }
+    }
+
+    /// Only while an editor might still finish a save. No idle timer outside
+    /// this window. Drain on normal quit, including edits written just before it.
+    func checkRetiredFiles(closing: Bool = false, makeRoom: Bool = false) async {
+        let excess = max(0, retiredFiles.count - (makeRoom ? 31 : 32))
+        var recoveries: [(file: RetiredFile, result: Result<URL, Error>)] = []
+        for file in retiredFiles {
+            do {
+                if let copy = try file.rescue() { recoveries.append((file, .success(copy))) }
+            } catch {
+                recoveries.append((file, .failure(error)))
+            }
+        }
+        if closing { retiredFiles.removeAll() }
+        else {
+            retiredFiles.removeFirst(excess)
+            retiredFiles.removeAll { $0.expires <= .now }
+        }
+        if retiredFiles.isEmpty {
+            retirementTask?.cancel()
+            retirementTask = nil
+        }
+        for (file, result) in recoveries {
+            do {
+                let url = try result.get()
+                _ = try await store.recordRecovery(url, original: file.original, roomID: file.roomID)
+                emit(.activity)
+            } catch {
+                await activity("recovery", "A late save for \(file.original.lastPathComponent) needs attention. Check the project folder.",
+                               roomID: file.roomID)
+            }
+        }
+    }
 
     /// Detects overlapping file edits between distinct agents in `roomID`.
     public func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
@@ -1553,7 +1617,7 @@ public actor Coordinator {
         // comparison above is put back instead of being overwritten.
         do {
             beforeConflictFileReplace?(resolvedURL)
-            guard try GuardedFileReplace.replace(resolvedURL, expected: original, with: Data(afterText.utf8)) else {
+            guard try await replaceInRoom(record.roomID, resolvedURL, expected: original, with: Data(afterText.utf8)) else {
                 throw ShadowError.denied("The file changed during review, is locked or has multiple links. Check it before retrying.")
             }
         } catch {
@@ -1624,7 +1688,7 @@ public actor Coordinator {
                 throw ShadowError.denied("The file changed during Undo, is locked or has multiple links. Check it before retrying.")
             }
             beforeConflictFileReplace?(resolvedURL)
-            guard try GuardedFileReplace.replace(resolvedURL, expected: original, with: Data(restored.utf8)) else {
+            guard try await replaceInRoom(record.roomID, resolvedURL, expected: original, with: Data(restored.utf8)) else {
                 throw ShadowError.denied("The file changed during Undo, is locked or has multiple links. Check it before retrying.")
             }
         }
@@ -1635,7 +1699,7 @@ public actor Coordinator {
         } catch {
             // Put the resolved bytes back so the file still matches the saved Undo history.
             if !alreadyRestored, try Data(contentsOf: resolvedURL) == Data(restored.utf8) {
-                _ = try GuardedFileReplace.replace(resolvedURL, expected: Data(restored.utf8), with: original)
+                _ = try await replaceInRoom(record.roomID, resolvedURL, expected: Data(restored.utf8), with: original)
             }
             throw error
         }
@@ -1649,7 +1713,7 @@ public actor Coordinator {
     /// changed again in the meantime the journal entry stays `applying`, and the next launch
     /// keeps it as an undoable resolution.
     private func rollBackUnrecordedResolution(_ record: ResolvedEditConflict, url: URL, original: Data) async throws {
-        guard try GuardedFileReplace.replace(url, expected: Data(record.afterResolutionText.utf8), with: original) else { return }
+        guard try await replaceInRoom(record.roomID, url, expected: Data(record.afterResolutionText.utf8), with: original) else { return }
         try await store.discardConflictResolution(record.id)
     }
 

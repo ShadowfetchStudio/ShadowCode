@@ -12,9 +12,17 @@ import Foundation
 /// Editors that ignore advisory locks can still write through a descriptor they opened
 /// earlier. ShadowCode keeps every file it removes open until it has read it once more after
 /// removing it, so a write that lands before that read is put back or kept, never dropped.
-/// A write that arrives later goes to a file no longer in the folder; no exchange can prevent
-/// that, because the editor is writing to a file it opened before ShadowCode's save.
+/// Room saves also retain displaced descriptors briefly so a delayed write can be recovered
+/// without overwriting newer work. No exchange can prevent a writer keeping its old descriptor.
 enum GuardedFileReplace {
+    /// Never extract paths from human-readable errors. The coordinator records
+    /// the exact file when it belongs to the room, and still reports it if logging fails.
+    struct Kept: LocalizedError, CustomStringConvertible {
+        let url: URL
+        var description: String { "Another editor saved at the same time. Review the copy at \(url.path)." }
+        var errorDescription: String? { description }
+    }
+
     /// Points at which tests can act as an uncooperative writer. The URL is the staging path
     /// beside the file.
     enum Phase { case exchanged, displacedVerified, swappedBackVerified, released }
@@ -23,7 +31,8 @@ enum GuardedFileReplace {
     /// program left it, when the file no longer held `expected`. Throws on I/O failures and
     /// when a save can only be kept as a separate copy (the message names the copy).
     static func replace(_ url: URL, expected: Data, with new: Data,
-                        observe: ((Phase, URL) -> Void)? = nil) throws -> Bool {
+                        observe: ((Phase, URL) -> Void)? = nil,
+                        retired: ((Int32, stat) -> Void)? = nil) throws -> Bool {
         // Keep a cooperating writer's lock and a hard link intact. An advisory lock
         // cannot stop an uncooperative writer that has already opened the old inode.
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -41,8 +50,7 @@ enum GuardedFileReplace {
         }
         guard isLinked(url, as: original), equals(fd, expected) else { return false }
 
-        let staging = url.deletingLastPathComponent()
-            .appendingPathComponent(".\(url.lastPathComponent).shadowcode-\(UUID().uuidString.prefix(8))")
+        let staging = sibling(of: url, kept: false)
         let sfd = open(staging.path, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard sfd >= 0 else { throw posix(errno) }
         defer { close(sfd) }
@@ -82,19 +90,21 @@ enum GuardedFileReplace {
             && displaced.st_dev == original.st_dev && displaced.st_ino == original.st_ino
             && displaced.st_nlink == 1 && isLinked(staging, as: original) && equals(dfd, expected)
         guard displacedIsOriginal else {
-            try swapBack(url, staging: staging, proposedFD: sfd, proposed: proposed, new: new, observe: observe)
+            try swapBack(url, staging: staging, proposedFD: sfd, proposed: proposed, new: new, retired: retired, observe: observe)
             return false
         }
         observe?(.displacedVerified, staging)
-        unlink(staging.path)
+        guard isLinked(staging, as: displaced) else { throw Kept(url: staging) }
+        guard unlink(staging.path) == 0 else { throw Kept(url: staging) }
         // Anything an editor wrote through an older descriptor before this read is caught.
         guard equals(dfd, expected) else {
-            let theirs = contents(dfd)
+            let theirs = try contents(dfd)
             observe?(.released, staging)
             return try putBack(theirs, at: url, replacing: new)
         }
         // Another program may have renamed over, or rewritten, ShadowCode's file since the
         // exchange. Then the file is theirs and the save is not reported.
+        retired?(dfd, displaced)
         let stillOurs = isLinked(url, as: proposed) && sameContentStamp(url, as: proposed)
         observe?(.released, staging)
         return stillOurs
@@ -103,28 +113,29 @@ enum GuardedFileReplace {
     /// The displaced file was not the one ShadowCode read: another program saved just before
     /// the exchange. Put its file back and discard ShadowCode's proposal.
     private static func swapBack(_ url: URL, staging: URL, proposedFD: Int32, proposed: stat, new: Data,
-                                 observe: ((Phase, URL) -> Void)?) throws {
+                                 retired: ((Int32, stat) -> Void)?, observe: ((Phase, URL) -> Void)?) throws {
         // A third save can arrive while checking the displaced file. Never
         // knowingly exchange it back or discard it during rollback.
         guard isLinked(url, as: proposed), equals(proposedFD, new) else {
-            throw ShadowError.storage("Multiple saves detected. Review the additional copy at \(staging.path).")
+            throw Kept(url: staging)
         }
         guard renamex_np(staging.path, url.path, UInt32(RENAME_SWAP)) == 0 else {
             // Keep the other program's save where it is rather than lose it.
-            throw ShadowError.storage("Another program saved \(url.lastPathComponent) while ShadowCode was writing it. "
-                                      + "Its version is kept at \(staging.path).")
+            throw Kept(url: staging)
         }
         guard isLinked(staging, as: proposed), equals(proposedFD, new) else {
-            throw ShadowError.storage("Another edit arrived during recovery. Review the copy at \(staging.path).")
+            throw Kept(url: staging)
         }
         observe?(.swappedBackVerified, staging)
-        unlink(staging.path)
+        guard isLinked(staging, as: proposed) else { throw Kept(url: staging) }
+        guard unlink(staging.path) == 0 else { throw Kept(url: staging) }
         // An editor that opened the file while ShadowCode's version was in place wrote here.
         if !equals(proposedFD, new) {
             let kept = try keep(contents(proposedFD), beside: url)
             observe?(.released, staging)
-            throw ShadowError.storage("Another edit arrived during recovery. Review the copy at \(kept.path).")
+            throw Kept(url: kept)
         }
+        retired?(proposedFD, proposed)
         observe?(.released, staging)
     }
 
@@ -133,14 +144,22 @@ enum GuardedFileReplace {
     private static func putBack(_ theirs: Data, at url: URL, replacing new: Data) throws -> Bool {
         if (try? replace(url, expected: new, with: theirs)) == true { return false }
         let kept = try keep(theirs, beside: url)
-        throw ShadowError.storage("Another program saved \(url.lastPathComponent) while ShadowCode was writing it. "
-                                  + "Its version is kept at \(kept.path).")
+        throw Kept(url: kept)
     }
 
-    private static func keep(_ bytes: Data, beside url: URL) throws -> URL {
-        let kept = url.deletingLastPathComponent()
-            .appendingPathComponent(".\(url.lastPathComponent).shadowcode-kept-\(UUID().uuidString.prefix(8))")
-        try bytes.write(to: kept, options: .withoutOverwriting)
+    private static func sibling(of url: URL, kept: Bool) -> URL {
+        var name = url.lastPathComponent
+        let suffix = ".shadowcode-" + (kept ? "kept-" : "") + UUID().uuidString.prefix(12)
+        while name.utf8.count + suffix.utf8.count > 254 { name.removeLast() }
+        return url.deletingLastPathComponent().appendingPathComponent(".\(name)\(suffix)")
+    }
+
+    static func keep(_ bytes: Data, beside url: URL, directory: Int32 = AT_FDCWD) throws -> URL {
+        let kept = sibling(of: url, kept: true)
+        let fd = openat(directory, directory == AT_FDCWD ? kept.path : kept.lastPathComponent, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw posix(errno) }
+        defer { close(fd) }
+        try writeAll(fd, bytes)
         return kept
     }
 
@@ -152,19 +171,20 @@ enum GuardedFileReplace {
             guard acl_set_fd_np(target, acl, ACL_TYPE_EXTENDED) == 0 else { throw posix(errno) }
         }
         let size = flistxattr(source, nil, 0, 0)
-        guard size > 0 else { return }
+        guard size >= 0 else { throw posix(errno) }
+        if size == 0 { return }
         var names = [CChar](repeating: 0, count: size)
         let listed = flistxattr(source, &names, size, 0)
-        guard listed > 0 else { return }
+        guard listed >= 0 else { throw posix(errno) }
         var start = 0
         for end in 0..<listed where names[end] == 0 {
             defer { start = end + 1 }
             let name = String(decoding: names[start..<end].map { UInt8(bitPattern: $0) }, as: UTF8.self)
             let length = fgetxattr(source, name, nil, 0, 0, 0)
-            guard length >= 0 else { continue }
+            guard length >= 0 else { throw posix(errno) }
             var value = [UInt8](repeating: 0, count: length)
             let read = fgetxattr(source, name, &value, length, 0, 0)
-            guard read >= 0 else { continue }
+            guard read >= 0 else { throw posix(errno) }
             guard fsetxattr(target, name, value, read, 0, 0) == 0 else { throw posix(errno) }
         }
     }
@@ -206,13 +226,17 @@ enum GuardedFileReplace {
         }
     }
 
-    private static func contents(_ fd: Int32) -> Data {
+    static func contents(_ fd: Int32) throws -> Data {
         var result = Data()
         var buffer = [UInt8](repeating: 0, count: chunk)
         var offset: off_t = 0
         while true {
             let read = pread(fd, &buffer, buffer.count, offset)
-            guard read > 0 else { break }
+            if read == 0 { break }
+            if read < 0 {
+                if errno == EINTR { continue }
+                throw posix(errno)
+            }
             result.append(contentsOf: buffer.prefix(read))
             offset += off_t(read)
         }
@@ -224,6 +248,7 @@ enum GuardedFileReplace {
             var offset = 0
             while offset < raw.count {
                 let written = write(fd, raw.baseAddress! + offset, raw.count - offset)
+                if written == 0 { throw posix(EIO) }
                 if written < 0 {
                     if errno == EINTR { continue }
                     throw posix(errno)

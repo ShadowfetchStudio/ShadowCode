@@ -106,7 +106,17 @@ struct ActivityView: View {
             Table(events) {
                 TableColumn("Time") { Text($0.at.formatted(date: .abbreviated, time: .standard)).monospacedDigit() }.width(min: 150, ideal: 180, max: 220)
                 TableColumn("Kind") { Text($0.kind.capitalized) }.width(min: 70, ideal: 90, max: 120)
-                TableColumn("What happened") { Text($0.text).lineLimit(3).textSelection(.enabled) }
+                TableColumn("What happened") { event in
+                    HStack {
+                        Text(event.text).lineLimit(3).textSelection(.enabled)
+                        if event.hasRecoveryCopy {
+                            Button("Reveal in Finder") { model.revealRecovery(event.id) }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Reveal saved copy in Finder")
+                                .accessibilityHint(event.text)
+                        }
+                    }
+                }
             }
         }
     }
