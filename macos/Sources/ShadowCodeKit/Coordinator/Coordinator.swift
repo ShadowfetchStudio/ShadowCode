@@ -41,6 +41,10 @@ public actor Coordinator {
     private var subscribers: [UUID: AsyncStream<CoordinatorEvent>.Continuation] = [:]
     private var sessions: [String: any AgentSession] = [:]
     private var sessionIdle: [String: Task<Void, Never>] = [:]
+    // A session accepts one prompt at a time. The first item owns the session.
+    // Subsequent items stay durably queued until that turn has fully unwound.
+    private var turnsBySession: [String: [TaskRecord]] = [:]
+    private var shuttingDown = false
     private var runs: [String: Task<Void, Never>] = [:]
     private var approvalWaiters: [String: CheckedContinuation<String?, Never>] = [:]
     /// Open cards by the agent's request id, so a request the agent withdraws can be taken down.
@@ -124,6 +128,8 @@ public actor Coordinator {
     /// it is never re-sent), unsent work as paused, so the next launch shows exactly what
     /// happened.
     public func shutdown() async {
+        shuttingDown = true
+        turnsBySession.removeAll()
         await bridge.stop()
         for task in (try? await store.tasks()) ?? [] where !task.state.isTerminal {
             switch task.state {
@@ -1045,13 +1051,33 @@ public actor Coordinator {
     private static func key(_ roomID: String, _ agentID: String) -> String { "\(roomID):\(agentID)" }
 
     private func start(_ task: TaskRecord) {
+        guard !shuttingDown else { return }
+        let key = Self.key(task.roomID, task.ownerAgentID)
+        // A paused turn may still be waiting behind a busy agent when resumed.
+        guard turnsBySession[key]?.dropFirst().contains(where: { $0.id == task.id }) != true else { return }
+        turnsBySession[key, default: []].append(task)
+        if turnsBySession[key]?.count == 1 { launchTurn(task, key: key) }
+    }
+
+    private func launchTurn(_ task: TaskRecord, key: String) {
         runs[task.id] = Task { [weak self] in
             await self?.run(task)
-            await self?.runFinished(task.id)
+            await self?.runFinished(task.id, key: key)
         }
     }
 
-    private func runFinished(_ id: String) { runs[id] = nil; activeSessionForTask[id] = nil; stopRequested.remove(id) }
+    private func runFinished(_ id: String, key: String) {
+        runs[id] = nil
+        activeSessionForTask[id] = nil
+        stopRequested.remove(id)
+        guard !shuttingDown, turnsBySession[key]?.first?.id == id else { return }
+        turnsBySession[key]?.removeFirst()
+        if let next = turnsBySession[key]?.first {
+            launchTurn(next, key: key)
+        } else {
+            turnsBySession[key] = nil
+        }
+    }
 
     private func session(for task: TaskRecord, agent: AgentRecord, room: Room, workspace: Workspace) async throws -> (any AgentSession, isNew: Bool) {
         let key = Self.key(room.id, agent.id)
@@ -1160,6 +1186,9 @@ public actor Coordinator {
     }
 
     private func run(_ initial: TaskRecord) async {
+        // Stop and Pause can win while we wait. The store also checks the
+        // transition atomically in case the state changes during setup.
+        guard !shuttingDown, let current = try? await store.task(initial.id), current.state == .queued else { return }
         let roomID = initial.roomID
         var replyID: String?
         var reply = ""

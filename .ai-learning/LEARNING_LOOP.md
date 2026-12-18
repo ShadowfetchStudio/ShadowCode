@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · Keep approval pending while adding multiple turns. Observe dispatch timestamps, cancellation and queue order instead of sampling queued state only once.
+
 [Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Hold an external lock, attempt resolution and check the original bytes and both link names. Repeat with a writer ignoring the lock. Inspect displaced files independently of the app.
 
 [Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · Repeat approval and immediate disconnect with both a stalled reader and a reader closing mid-line. Run the full Mac suite even if the isolated adapter checks pass.

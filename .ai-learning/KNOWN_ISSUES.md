@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · CI exposed a race between sending another turn and pausing it. The session now serializes turns. Stress very long queues and quit during approval next.
+
 [Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Advisory locks depend on cooperation. An already-open writer can still change an old inode. Extended attributes, access control lists and rollback during a third simultaneous save need separate verification.
 
 [Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · The CI crash in the input writer has a fix and regression coverage. A completed shutdown still discards queued data that has not started writing. An open external file handle can still race conflict publication.

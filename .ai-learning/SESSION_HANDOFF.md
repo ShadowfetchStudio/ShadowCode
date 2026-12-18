@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · Check the completed Mac and UI jobs for the latest push. Re-run ActivityCenterTests first if the CI agent timing changes.
+
 [Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · Keep ShadowCode independent of Shadow Studio. Start the next pass with a three-writer save and Undo test. Use a temporary home and the test bundle.
 
 [Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · During shutdown, helper input now closes on the serial writer queue. New writes fail immediately and Stop can still signal a program blocked on a full pipe.

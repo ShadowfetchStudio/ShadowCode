@@ -24,6 +24,27 @@ import Testing
         await setup.coordinator.shutdown()
     }
 
+    @Test func waitingForApprovalKeepsLaterTurnsUnsent() async throws {
+        let setup = try await base.make()
+        let coordinator = setup.coordinator
+        let first = try #require(try await coordinator.send("EDIT first.txt", roomID: setup.room.id).first)
+        try #require(try await eventually { try await base.state(setup, first.id) == .awaitingApproval })
+        let second = try #require(try await coordinator.send("second", roomID: setup.room.id).first)
+        let third = try #require(try await coordinator.send("third", roomID: setup.room.id).first)
+        try await Task.sleep(for: .milliseconds(300))
+        let waiting = try await coordinator.tasks(roomID: setup.room.id).filter { $0.id != first.id }
+        #expect(waiting.count == 2)
+        #expect(waiting.allSatisfy { $0.state == .queued && $0.dispatchedAt == nil })
+        try await coordinator.stop(taskID: first.id)
+        #expect(try await eventually { try await base.state(setup, third.id) == .succeeded })
+        let tasks = try await coordinator.tasks(roomID: setup.room.id)
+        let two = try #require(tasks.first { $0.id == second.id })
+        let three = try #require(tasks.first { $0.id == third.id })
+        #expect(two.state == .succeeded)
+        #expect(try #require(two.finishedAt) <= #require(three.dispatchedAt))
+        await coordinator.shutdown()
+    }
+
     @Test func onlyUnsentWorkCanBePaused() async throws {
         let setup = try await base.make()
         let hang = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)

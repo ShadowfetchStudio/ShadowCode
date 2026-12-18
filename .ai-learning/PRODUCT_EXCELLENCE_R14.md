@@ -2,7 +2,7 @@
 
 **Hypothesis** — Can independent agents work together without manual coordination?
 
-Build 902 to 903. Mac mini M6, 24 GB, macOS 27.2.1. [Engineering evidence](CRUCIBLE_2026-12-17_R14.md). Timed human trials remain pending.
+Build 902 to 904. Mac mini M6, 24 GB, macOS 27.2.1. [Engineering evidence](CRUCIBLE_2026-12-17_R14.md). Timed human trials remain pending.
 
 ## Five workflows
 

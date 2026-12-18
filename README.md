@@ -1,8 +1,10 @@
 # ShadowCode
 
-**3.0.1 build 903** · [Round 14 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R14.md). Certification remains blocked. Existing downloads are unchanged.
+**3.0.1 build 904** · [Round 14 comparison and tests](.ai-learning/CRUCIBLE_2026-12-17_R14.md). Certification remains blocked. Existing downloads are unchanged.
 
 **One harness. All models.**
+
+**Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently.
 
 **Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use Undo in that row (Command-Z) to revisit the decision. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely.
 

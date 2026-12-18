@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A busy agent now processes one turn at a time in each room. Later turns stay queued through approval, so Pause still works before dispatch. Shutdown prevents the queue from advancing.
+
 Conflict resolution and Undo decline locked or multiply linked files. Filesystems without atomic exchange require a separate copy. The guard also checks for another edit during rollback. [Round 14](.ai-learning/CRUCIBLE_2026-12-17_R14.md).
 
 During shutdown, helper input now closes on the serial writer queue. New writes fail immediately and Stop can still signal a program blocked on a full pipe. [Round 13](.ai-learning/CRUCIBLE_2026-12-17_R13.md).

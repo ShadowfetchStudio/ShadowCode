@@ -1,5 +1,7 @@
 # Test history
 
+[Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · A held approval with two more prompts failed four assertions before the fix. The corrected behavior passed 45 selected tests and the 20-test Thread Sanitizer run.
+
 [Round 14 · build 903](CRUCIBLE_2026-12-17_R14.md) · The locked writer and hard link tests failed on the original implementation. Both now pass along with permission and stale-byte checks. See the run record for sanitizer results and skips.
 
 [Round 13 · build 902](CRUCIBLE_2026-12-17_R13.md) · Both full local runs reported 330 kit tests and 44 app tests with passing suite results. The final log lists 23 skipped test entries, including live integrations and snapshots. The final 15-case Thread Sanitizer selection passed, including the approval case, the blocked helper and broken pipes. Five additional sanitized runs of the three new tests and two OpenClaw session cases passed. Each run raced close against 32 queued writes in 24 subprocesses, exercised a full pipe and rejected both write paths after close. No sanitizer report appeared. The original crash occurred on GitHub and was not reproduced locally.
