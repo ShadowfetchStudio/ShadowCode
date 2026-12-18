@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Run GatewayTests with SHADOWCODE_STRESS=1 and SHADOWCODE_BENCH=1 in an isolated home. Compare the controlled next-request delay and the last complete event. Verify the signed archive and hosted revision against the commit. Keep the 915, 923 and 924 endurance results separate.
+
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · From macos run GatewayTests, StressGatewayTests and GatewayAccelerationTests with SHADOWCODE_STRESS=1 and SHADOWCODE_BENCH=1. Keep the local fixture separate from real providers. Check the six-hour results, package and hosted job before recommending distribution. Hold earlier builds.
 
 [Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · From macos, run the SessionPermissionTests, StoreTests and GatewayAccelerationTests with isolated fixtures. Check individual and bulk Resume while the adapter is suspended. Recheck the delay following an upstream end marker. Repeat packaged upgrade, restart, accessibility and archive verification before release. Hold 921.

@@ -294,6 +294,46 @@ import Testing
         #expect(stats.cancelled == 0)
     }
 
+    @Test(arguments: ["LF_CR", "CRLF_CR", "CR_CRLF", "CR_CR"])
+    func streamMayChangeLineEndingsBetweenEvents(_ format: String) async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let body: JSONValue = ["model": "fake-model", "stream": true,
+                               "messages": [["role": "user", "content": .string("MIXED_END " + format)]]]
+        let (bytes, response) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: body))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        let text = String(decoding: bytes, as: UTF8.self)
+            .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        #expect(text.hasSuffix("data: final-token\n\ndata: [DONE]\n\n"))
+        #expect(!text.contains("error"))
+        #expect(await harness.gateway.stats.served == 1)
+    }
+
+    @Test(.enabled(if: StressGatewayTests.stormEnabled), .timeLimit(.minutes(5)))
+    func eventLimitAppliesToOneEventAndReleasesQueueAfterOverflow() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        for overflow in [true, false] {
+            let prompt = overflow ? "EVENT_LIMIT PLUS_ONE" : "EVENT_LIMIT"
+            let body: JSONValue = ["model": "fake-model", "stream": true,
+                                   "messages": [["role": "user", "content": .string(prompt)]]]
+            let (data, response) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: body))
+            #expect((response as? HTTPURLResponse)?.statusCode == 200)
+            let end = Data("data: [DONE]\n\n".utf8)
+            if overflow {
+                try #require(data.count < 4096)
+                #expect(String(decoding: data, as: UTF8.self).contains("oversized event"))
+                #expect(!data.contains(end))
+            } else {
+                try #require(data.count > Limits.gatewayBodyBytes)
+                #expect(data.suffix(end.count) == end)
+                #expect(data[Limits.gatewayBodyBytes - 2 ..< Limits.gatewayBodyBytes] == Data([10, 10]))
+            }
+            #expect(try await eventually { await harness.gateway.openConnections == 0 })
+            #expect(await harness.gateway.stats.served == (overflow ? 0 : 1))
+        }
+    }
+
     @Test func incompleteEventStreamCannotBeCountedAsServed() async throws {
         let harness = try await makeHarness()
         defer { Task { await harness.gateway.stop() } }

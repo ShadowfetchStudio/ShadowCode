@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Hold 923. A complete answer may look interrupted when the local server changes its line endings. Review any work already done before resending. Build 924 passed the fixture. Endurance and release verification remain separate.
+
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · Hold 922 and earlier candidates. A prematurely closed streamed reply could appear complete at the gateway. Check the last answer and any work already done before trying again. A live model, independent screen reader review and distribution checks remain open for this candidate.
 
 [Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · Hold build 921. Work resumed individually while another turn was starting could run sooner than requested. Review earlier results before resending dependent steps. A separate local gateway test observed a 623 ms delay after a completed stream. Recheck with a controlled end marker and a waiting request.

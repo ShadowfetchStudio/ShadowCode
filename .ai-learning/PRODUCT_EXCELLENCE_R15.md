@@ -190,3 +190,25 @@ The separate retry measured 197.81 / 200.45 ms in this last run. All 24 measured
 **Additional judge, recovery.** Count complete events at the receiving client and compare them with the server's success count. A gateway can look idle after silently cutting off the last token. Require the incomplete case to surface an error and the next request to succeed.
 
 Keep 85/100 before and after. Workflow 21, usability 17, reliability 14, performance 13, visual 8, distinctive value 8 and accessibility 4. The controlled delay supports the gateway change. There is no new spoken or external usability evidence.
+
+## Build 924 follow-up
+
+Eight alternating pairs used the same five scripted jobs in each profile after a separate warmup. Each entry is median milliseconds for 923 / 924. The requests use fixture agents. A separate retry took 172.36 / 167.64 ms.
+
+| Job | New | Returning |
+| --- | ---: | ---: |
+| Start workspace | 25.65 / 23.82 | 2.27 / 2.58 |
+| Connect | 146.16 / 139.83 | 112.20 / 112.58 |
+| Assign two tasks | 67.22 / 67.25 | 65.83 / 68.70 |
+| Resolve competing edits | 119.46 / 126.40 | 64.23 / 65.16 |
+| Interrupt and continue | 122.35 / 126.16 | 174.75 / 173.12 |
+
+**Engineering.** Both revisions completed all jobs. The gateway now keeps the final event when line endings change. A valid reply can arrive immediately after an oversized event is refused.
+
+**Design.** No additional steps or switches. The user guide explains how to check the previous work before sending a request again.
+
+**First use.** Both fresh and returning fixture projects passed. The scripted tests cannot establish how a new user interprets an agent-specific warning.
+
+**Additional judge, recovery.** Inspect the final token and success count together. Either alone can hide a problem. The two originally failing sequences now pass as well as the two controls.
+
+Keep 85/100 before and after. Workflow 21, usability 17, reliability 14, performance 13, visual 8, distinctive value 8 and accessibility 4. The paired medians are mixed. No general speedup or additional spoken review is claimed.

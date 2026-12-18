@@ -489,3 +489,47 @@ Local tests passed 438 with 21 skipped. Two Thread Sanitizer selections passed 1
 | Distribution | 3 | 3 | Package and hosted results pending. |
 | Visual and accessibility | 4 | 4 | No new UI. Spoken review pending. |
 | Total | 91 superseded, blocked | 91 conditional | No distribution recommendation. |
+
+## Recognizing complete replies · build 924
+
+### Destruction
+
+**Hold 923.** The [checks for 923](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50301593866) passed. Its signed and stapled archive matched the source revision, passed Gatekeeper and raised the earlier local judgment to 93. The packaged debug app reopened in 50 normal and 50 forced exits, plus 12 larger checks. Draft, clock and queue checks passed. These results predate a newly reproduced defect.
+
+Two of four local gateway cases lost a valid final event. A line ending in LF or CRLF followed by an empty line ending in a lone CR could leave the completed reply waiting for more bytes. The client saw an interruption and the gateway missed a success. A separate fixture exercised the extracted parser with 240 constructed streams. It missed 16 valid markers and reported no false successes.
+
+### Reconstruction
+
+Follow the [event-stream line rules](https://html.spec.whatwg.org/multipage/server-sent-events.html#parsing-an-event-stream). A carriage return ends a line immediately. Forward it as CRLF and consume a following LF only once. Ordinary LF and CRLF output is unchanged. The bound applies to the converted event. All four local gateway cases passed. The separate parser check found zero discrepancies after accounting for CR conversion.
+
+### Acceleration
+
+Eight alternating groups covered 16 requests per case and revision. Medians in milliseconds include the time to fetch the first reply and then the next agent's response.
+
+| Loopback fixture | 923 first | 924 first | 923 next | 924 next |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary close | 286.55 | 287.00 | 3.02 | 3.00 |
+| Connection held 600 ms | 285.85 | 292.30 | 3.31 | 3.08 |
+
+The second agent still starts promptly. The first result under delayed close was 6.45 ms slower in this sample. Two other waves served 64 requests apiece with p95 latencies of 4.2 and 5.6 ms. [Five paired workflows](PRODUCT_EXCELLENCE_R15.md#build-924-follow-up) were mixed. No real model or network service participated.
+
+### Refinement
+
+The guide distinguishes a misleading interruption from an oversized event. One 4 MiB event plus further complete events succeeded. One extra byte inside a single event failed without forwarding the oversized payload. The next request succeeded on the same gateway. All tests used isolated homes and local fixture programs.
+
+### Certification
+
+Local tests passed 440 with 21 skipped. Thread Sanitizer passed selections of 139 and 49. Address Sanitizer passed 171 with one benchmark skipped, then all eight timing measurements in that benchmark passed separately under Address Sanitizer. Selections overlap. A short coordinator check completed 126 rooms, 378 turns and 32 undos. All three ownership paths released their stores. A separate storm served 147 replies with 48 cancellations and ended with no wrong replies and an empty queue.
+
+The older 915 baseline completed 536 rounds over 360.26 minutes, with 51,517 successful replies and no residual connections. After warmup the footprint slope was +0.03 MB/hour. This cannot clear its draft issue or establish 924 endurance.
+
+| Crucible | 923 before discovery | 924 local | Evidence or limit |
+| --- | ---: | ---: | --- |
+| Reliability | 24 | 24 | Valid final events retained. Candidate endurance in progress. |
+| Performance | 18 | 18 | Matched replies and five jobs. Mixed medians. |
+| Workflow | 18 | 18 | Existing paths preserved. A real agent can display errors differently. |
+| Regression | 14 | 14 | Size boundary, mixed terminators, cancellation, both sanitizers. |
+| Security and data integrity | 10 | 10 | Limits checked after conversion. No retransmission of started replies. |
+| Distribution | 5 | 3 | Candidate packaging and hosted checks pending. |
+| Visual and accessibility | 4 | 4 | Light and dark test views. Spoken review pending. |
+| Total | 93 superseded, hold | 91 conditional | No public release or installed-app change. |

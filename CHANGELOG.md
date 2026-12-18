@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A local model can switch line endings between parts of a reply. ShadowCode now recognizes the final token even in that case. An oversized event stops that reply and releases the waiting queue.
+
 A Mac agent waiting for a local model can start as soon as the previous reply ends, even when the model server keeps the connection open. If the server stops mid-reply, the gateway returns an error and excludes the incomplete reply from its success count.
 
 On Mac, resuming a paused message puts it at the end of the waiting list, including when the agent is still starting. A late response from the earlier request cannot send it again.

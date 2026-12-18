@@ -29,21 +29,24 @@ public actor InferenceGateway {
         private static let prefix = Data("data:".utf8)
         private static let bareData = Data("data".utf8)
         private var buffer = Data()
-        private var last: UInt8 = 0
-        private var prior: UInt8 = 0
+        private var afterCR = false
+        private var lineEnded = false
 
         mutating func append(_ byte: UInt8) throws -> Data? {
-            guard buffer.count < Limits.gatewayBodyBytes else {
+            // A CR ends the line immediately, even on a socket that stays open.
+            // Send it as CRLF, consuming an optional LF that arrives later.
+            // This preserves LF and CRLF streams and supports mixed separators.
+            if afterCR && byte == 10 { afterCR = false; return nil }
+            afterCR = byte == 13
+            guard buffer.count <= Limits.gatewayBodyBytes - (afterCR ? 2 : 1) else {
                 throw GatewayError.unavailable("The local model sent an oversized event.")
             }
             buffer.append(byte)
-            // Empty lines in LF, CRLF or CR streams. Preserve original bytes.
-            let boundary = (byte == 10 && (last == 10 || (last == 13 && prior == 10)))
-                || (byte == 13 && last == 13)
-            prior = last
-            last = byte
-            guard boundary else { return nil }
-            defer { buffer = Data(); last = 0; prior = 0 }
+            if afterCR { buffer.append(10) }
+            let wasEnd = lineEnded
+            lineEnded = afterCR || byte == 10
+            guard wasEnd && lineEnded else { return nil }
+            defer { buffer = Data(); lineEnded = false }
             return buffer
         }
 

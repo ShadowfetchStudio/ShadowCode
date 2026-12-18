@@ -71,6 +71,12 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         n = 200 if "SLOW" in text else 5
         try:
+            if "EVENT_LIMIT" in text:
+                # A single full event, followed by more valid events, is fine.
+                # One extra byte inside the same event must be rejected.
+                size = (4 << 20) + int("PLUS_ONE" in text)
+                self.wfile.write(b"data: " + (b"x" * (size - 8)) + b"\n\n")
+                self.wfile.flush()
             if "MARKER_LIKE" in text:
                 # A prefix and a multi-line event both look like a marker
                 # to a line-based proxy. Neither means the reply is finished.
@@ -84,6 +90,13 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(b"data: incomplete-token\n"); self.wfile.flush()
                 return
             ending = b"data:[DONE]\r\n\r\n" if "MARKER_LIKE" in text else b"data: [DONE]\n\n"
+            if "MIXED_END" in text:
+                # A CR by itself is a complete line break. The empty line
+                # between events does not have to use the preceding style.
+                sep = {"LF_CR": b"\n\r", "CRLF_CR": b"\r\n\r",
+                        "CR_CRLF": b"\r\r\n", "CR_CR": b"\r\r"}[text.split()[-1]]
+                self.wfile.write(b"data: final-token" + sep)
+                ending = b"data: [DONE]" + sep
             self.wfile.write(ending); self.wfile.flush()
             if "HOLD_AFTER_DONE" in text and marker:
                 # Hold the HTTP connection after the last event. The next

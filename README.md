@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 923** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md#local-model-completion--build-923). The local gateway now releases the model at the end of a streamed reply and flags interrupted replies. Hold earlier candidates. Published downloads are unchanged.
+**3.0.1 build 924** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md#recognizing-complete-replies--build-924). The local gateway recognizes complete replies when a model switches line endings. Earlier builds can report an interruption after a successful reply. Verification continues. Published downloads are unchanged.
 
 **One harness. All models.**
 

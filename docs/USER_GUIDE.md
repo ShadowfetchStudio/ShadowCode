@@ -1258,6 +1258,8 @@ Subscription CLIs use their own sandboxes, not this one.
 
 ## Troubleshooting
 
+**I see a complete answer followed by an interruption warning.** Check the conversation and any file changes before trying again. On Mac, builds through 923 can misread a change in line endings from the local server. Build 924 handles mixed line endings. If an agent instead reports an oversized event, ask for a shorter response or a smaller tool result. The limit applies to each event in a stream.
+
 **A local model stopped partway through a reply.** Check the partial answer and any actions already taken before retrying. The gateway keeps complete events and reports the interruption to the agent. It does not resend the prompt automatically once the reply has started. An agent may show the error in its own words.
 
 When a task fails for a common reason (the provider didn't accept the key,

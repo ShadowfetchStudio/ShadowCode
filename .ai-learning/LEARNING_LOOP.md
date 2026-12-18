@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Test each pair of consecutive line terminators, including a change in style. Check the client’s final token, server accounting and next request. Run one event at the size bound and another one byte larger. A skipped case earns no credit.
+
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · Measure both the final token and the next agent’s wait. Keep the upstream connection open after the final event, cut another response in the middle of a token, and verify the actual client identity used for cancellation. A fast first answer concealed a blocked queue.
 
 [Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · Hold the first agent at startup, move two waiting tasks, and compare the prompts that actually reached the adapter. Include both individual Resume and bulk recovery. A correct final task count missed the ordering error. Measure how long the next agent waits after a stream reports completion.
