@@ -370,9 +370,7 @@ struct AddAgentWizard: View {
                 record.allowCommands = kind == .hermes && autonomy == .supervised ? allowCommands : nil
                 try await model.coordinator.updateAgent(record)
                 for room in rooms {
-                    guard var current = try await model.coordinator.room(room.id), !current.agentIDs.contains(id) else { continue }
-                    current.agentIDs.append(id)
-                    try await model.coordinator.updateRoom(current)
+                    try await model.coordinator.setParticipant(true, agentID: id, roomID: room.id)
                 }
                 await model.reloadAll()
                 dismiss()

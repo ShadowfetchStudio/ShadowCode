@@ -1,8 +1,10 @@
 # ShadowCode
 
-**3.0.1 build 912** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Readiness is conditional. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
+**3.0.1 build 913** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Readiness is conditional. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
 
 **One harness. All models.**
+
+**Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.
 
 **Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
 

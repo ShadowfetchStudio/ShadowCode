@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 913](R15_FOLLOWUP.md) · Fast participant changes no longer lose the second choice. VoiceOver speech, real providers and independent first use remain unverified. The paired short restart measurements were 12–53 ms slower.
+
 [Round 15 · build 912](R15_FOLLOWUP.md) · The second saved copy is now discoverable after a three-way collision. The 32-file, 30-second watch remains bounded. A write after final inspection can still go unobserved.
 
 [Round 15 · build 911](R15_FOLLOWUP.md) · The hosted 910 save check passed. Quoting prevents copied history markers from changing the scripted current turn. Live agent interpretation, arbitrary late file handles and spoken accessibility still need verification.

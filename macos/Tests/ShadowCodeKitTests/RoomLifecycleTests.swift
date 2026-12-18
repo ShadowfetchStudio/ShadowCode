@@ -35,6 +35,34 @@ import Testing
         #expect(stored.budget?.maxTurns == 5)
     }
 
+    @Test func concurrentParticipantChangesAreIdempotentAndKeepOtherChoices() async throws {
+        let (c, w, original, project) = try await make()
+        defer { try? FileManager.default.removeItem(at: project.deletingLastPathComponent()) }
+        let room = try await c.createRoom(workspaceID: w.id, title: "Group", agentIDs: [original.id])
+        let agents = (0..<16).map {
+            AgentRecord(kind: .hermes, name: "Local \($0)", executablePath: "/bin/true", modelID: nil,
+                        state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        }
+        for agent in agents { try await c.store.save(agent) }
+        for include in [true, false] {
+            try await withThrowingTaskGroup(of: Void.self) { tasks in
+                for agent in agents + agents {
+                    tasks.addTask { try await c.setParticipant(include, agentID: agent.id, roomID: room.id) }
+                }
+                try await tasks.waitForAll()
+            }
+            let saved = try #require(try await c.room(room.id))
+            #expect(saved.agentIDs.first == original.id)
+            #expect(saved.agentIDs.count == (include ? 17 : 1))
+            #expect(saved.revision == (include ? 16 : 32))
+        }
+        try await c.removeAgent(agents[0].id)
+        await #expect(throws: ShadowError.self) {
+            try await c.setParticipant(true, agentID: agents[0].id, roomID: room.id)
+        }
+        await c.shutdown()
+    }
+
     @Test func editsFromStaleDataAreRefused() async throws {
         let (c, w, _, _) = try await make()
         let room = try await c.createRoom(workspaceID: w.id, title: "A", agentIDs: [])

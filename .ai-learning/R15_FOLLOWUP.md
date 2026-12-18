@@ -123,3 +123,48 @@ Reads stop at the length observed for that inspection. File growth is picked up 
 - The preceding 909 gateway test completed 123 rounds in 4,507.456 seconds, serving 11,801 requests. Open files held at 27. The measured warm RSS slope was +0.58 MiB/hour. This is comparison evidence. The longer 912 run is separate.
 
 Local evidence keys include restoration-before, restoration-after, race-restore, recovery-ab/4-B2, recovery-single, late-memory-final, code-full9 and code-soak3.
+
+## Room membership and keyboard review • build 913
+
+**Conditional readiness.** [Build 912 passed on GitHub](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50230237760). The [product review](PRODUCT_EXCELLENCE_R15.md) grades the documented Conductor workflow first, then compares builds 910 and 913 on the five jobs. Its score moved from 70 to 85. This is independent of the engineering rubric.
+
+### Destruction and reconstruction
+
+Two participant selections made before the menu refreshed could both start with the same room revision. The second change failed with a stale edit error and only one selection persisted. The regression reproduced all three symptoms, including the wrong revision count. A single membership change now reads and updates the current room in one store transaction. The wizard, toolbar and sidebar share this operation. Duplicate requests do nothing. A renamed room keeps its title. The full editor still refuses stale edits. Unknown or removed agents cannot be added.
+
+The new concurrent test added 16 agents twice and removed each twice. The original participant stayed first. Exactly 32 changes committed across 64 requests. All 12 participant, lifecycle and workflow tests passed under Thread Sanitizer. The full local Swift run reported 365 kit and 46 app tests. Excluding 23 skipped, 388 executed and passed. The snapshot suite generated 36 images.
+
+### Acceleration
+
+Four runs of each workflow per build used a private store and local agents. Returning jobs 3 and 5 failed in all four runs of 910. Both passed all four times on 912 and all four on the 913 candidate. The original failures took about 5.9 seconds to surface. Job 3 took 66.49 ms and job 5 took 126.10 ms on the candidate. See the product review for the other medians and the scope of the timings.
+
+Two old/new/new/old blocks at each size compared release-optimized test bundles with screenshots disabled. Each of 24 rounds included a normal quit, a forced kill and verification after each restart. The new setup also forms an empty room and attaches its participant. Times span process startup, fixture work and exit. Verification below measures the separate restart process. This is a stress comparison on a shared machine.
+
+| Queued | Normal total seconds, 912 → 913 | Peak MiB, 912 → 913 | Kill total seconds, 912 → 913 | Restart seconds, 912 → 913 |
+| ---: | ---: | ---: | ---: | ---: |
+| 30 | 1.670 → 1.706 | 156.50 → 156.95 | 1.026 → 1.009 | 0.492 → 0.545 |
+| 230 | 3.703 → 3.592 | 160.75 → 161.10 | 2.923 → 2.932 | 0.487 → 0.512 |
+| 500 | 6.322 → 6.329 | 165.85 → 165.55 | 5.652 → 5.666 | 0.496 → 0.508 |
+
+In all 48 restarts, the existing request expired, the interrupted work stayed failed and every unsent turn was paused. No file was written. Peak memory stayed within one MiB on these medians. The short restart samples were 12 to 53 ms slower, so these data cannot support a general speedup.
+
+### Refinement
+
+The live test app exposed the toolbar menu as “Person With A Plus Badge” even with a label on the menu. Naming the image fixed the actual accessibility title. In an empty room, the first agent setup is now one action away. When agents exist the same space offers Choose Participants. In the 230-turn run the test found 14 controls in each empty state, 34 in the light room and 30 in compact dark. No required action was missing and no app button lacked a name. Standard macOS window and scroll controls were excluded by subrole. The test only queries its own window. The 30-turn keyboard check opened the full review with Command-R, returned with Escape and verified the original pending request. No event went to another application.
+
+### Certification checkpoints
+
+This is a local, provisional engineering judgment. The previous full rubric was [build 905](CRUCIBLE_2026-12-17_R15.md). No points for the second distribution step have been assumed.
+
+| Crucible | 905 | 913 candidate | Evidence or remaining limit |
+| --- | ---: | ---: | --- |
+| Reliability | 25 | 24 | New checks for concurrent recovery and forced restarts. The recovery watch is bounded to 32 files and 30 seconds. |
+| Performance | 14 | 17 | Lower temporary memory during the 64 MiB copy, measured queue cost and repeated room workflows. Some small jobs took longer. |
+| Workflow | 15 | 18 | Direct first action, retained copies in Activity, ten timed app-model scenarios. Independent first use remains open. |
+| Regression | 14 | 14 | Reproduction, 388 executed and 12 sanitizer cases. Live-provider skips remain. |
+| Security | 10 | 10 | The earlier access control, metadata and denied-write checks are retained. The isolated fixture wrote nothing across forced exits. |
+| Distribution | 3 | 3 | Release-mode test bundles exercised. Exact Developer ID archive and clean verification still pending. |
+| Visual and accessibility | 4 | 4 | Native tree and keyboard checks in the package. Spoken verification remains open. |
+| Total | 85 | 90 | Conditional candidate. The extended load result and distribution receipt will be recorded separately. |
+
+Repeat with isolated HOME, CFFIXED_USER_HOME, TMPDIR and SHADOWCODE_HOME. Build the test app using SHADOWCODE_ROOM_PROBE=1 and scripts/build-app.sh --test from macos. Run scripts/room-quit.py with the test app, a separate temporary parent and --count 30, 230 or 500. SHADOWCODE_PROBE_SHOT=1 adds window-only screenshots and keyboard checks. SHADOWCODE_PROBE_PASSIVE=1 checks delivery without a manual reload. Local evidence includes participant-before, participant-after, code-full10, tsan913, route-compare, abba/sc-axreport, code-axreport-230 and code-axkey-30.

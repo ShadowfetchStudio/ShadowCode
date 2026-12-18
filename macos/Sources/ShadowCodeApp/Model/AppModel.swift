@@ -722,6 +722,10 @@ public final class AppModel {
         }
     }
 
+    func setParticipant(_ included: Bool, agentID: String, roomID: String) {
+        perform { try await self.coordinator.setParticipant(included, agentID: agentID, roomID: roomID) }
+    }
+
     public func setRoomAgents(_ room: Room, agentIDs: [String]) {
         var updated = room
         updated.agentIDs = agentIDs

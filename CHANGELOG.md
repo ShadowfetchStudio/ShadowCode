@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Empty rooms offer a direct action to connect or select participants. Selecting two agents quickly now saves both choices. Renaming the room during selection keeps the new name. The toolbar exposes Participants to assistive technology, and the packaged test exercises Command-R and Escape without changing an approval.
+
 An editor can save while ShadowCode is already restoring a competing save. Both kept copies now appear in Activity after reopening the project. Late writes through a displaced file are copied in small chunks. Background checks wait for a stable sample, with an immediate final inspection at quit.
 
 When a new session receives earlier room messages, quoted history and retry notes are separated from the individual request. Pasting old prompts or resuming after a crash no longer creates a second current-message marker in context.

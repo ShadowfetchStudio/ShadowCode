@@ -106,14 +106,7 @@ struct SidebarView: View {
     @ViewBuilder func roomMenu(_ room: Room) -> some View {
         Button("Rename…") { renaming = room; newTitle = room.title }
         Button("Edit Room…") { model.roomEditor = .edit(room) }
-        Menu("Participants") {
-            ForEach(model.agents) { agent in
-                Toggle(agent.name, isOn: Binding(get: { room.agentIDs.contains(agent.id) }, set: { on in
-                    model.setRoomAgents(room, agentIDs: on ? room.agentIDs + [agent.id] : room.agentIDs.filter { $0 != agent.id })
-                }))
-            }
-            if model.agents.isEmpty { Text("No agents connected") }
-        }
+        Menu("Participants") { ParticipantChoices(room: room) }
         Divider()
         Button(room.isPinned ? "Unpin" : "Pin") { model.setPinned(!room.isPinned, room: room) }
         if room.isPinned {

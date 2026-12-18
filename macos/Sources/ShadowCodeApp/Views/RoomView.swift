@@ -43,6 +43,25 @@ struct ArchivedBanner: View {
     }
 }
 
+struct ParticipantChoices: View {
+    @Environment(AppModel.self) private var model
+    let room: Room
+
+    var body: some View {
+        ForEach(model.agents) { agent in
+            Toggle(agent.name, isOn: Binding(
+                get: { room.agentIDs.contains(agent.id) },
+                set: { model.setParticipant($0, agentID: agent.id, roomID: room.id) }))
+        }
+        if model.currentRoom?.id == room.id {
+            if !model.agents.isEmpty { Divider() }
+            Button("Add an Agent…") { model.showAddAgent = true }
+        } else if model.agents.isEmpty {
+            Text("No agents connected")
+        }
+    }
+}
+
 struct RoomToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
     let room: Room
@@ -59,16 +78,12 @@ struct RoomToolbar: ToolbarContent {
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                ForEach(model.agents) { agent in
-                    Toggle(isOn: Binding(get: { room.agentIDs.contains(agent.id) }, set: { on in
-                        model.setRoomAgents(room, agentIDs: on ? room.agentIDs + [agent.id] : room.agentIDs.filter { $0 != agent.id })
-                    })) { Text(agent.name) }
-                }
-                Divider()
-                Button("Add an Agent…") { model.showAddAgent = true }
+                ParticipantChoices(room: room)
                 Button("Edit Room…") { model.roomEditor = .edit(room) }
             } label: {
-                Label("Participants", systemImage: "person.badge.plus")
+                Label { Text("Participants") } icon: {
+                    Image(systemName: "person.badge.plus").accessibilityLabel("Participants")
+                }
             }
             // A toolbar Menu's AX name falls back to the symbol description; name it.
             .accessibilityLabel("Participants")
@@ -190,10 +205,22 @@ struct ConversationView: View {
             ContentUnavailableView {
                 Label("Start the conversation", systemImage: "bubble.left.and.text.bubble.right")
             } description: {
-                Text(room.agentIDs.isEmpty
-                     ? "This room has no agents yet. Add one with the Participants button."
-                     : room.objective.isEmpty ? "Write a message below. Mention an agent with @ to ask just that agent."
-                     : "Purpose: \(room.objective)\nWrite a message below. Mention an agent with @ to ask just that agent.")
+                if room.isArchived {
+                    Text("Restore this room to start a conversation.")
+                } else if room.agentIDs.isEmpty {
+                    Text(model.agents.isEmpty ? "Connect an agent to get started." : "Choose who should reply in this room.")
+                } else {
+                    Text(room.objective.isEmpty ? "Write a message below. Mention an agent with @ to ask just that agent."
+                         : "Purpose: \(room.objective)\nWrite a message below. Mention an agent with @ to ask just that agent.")
+                }
+            } actions: {
+                if room.agentIDs.isEmpty && !room.isArchived {
+                    if model.agents.isEmpty {
+                        Button("Add an Agent…") { model.showAddAgent = true }
+                    } else {
+                        Menu("Choose Participants") { ParticipantChoices(room: room) }.fixedSize()
+                    }
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -346,7 +373,7 @@ struct MessageRow: View {
             // Selectable text shows the system text menu on right-click, so the message's own
             // actions also live in this visible menu (and are reachable with VoiceOver).
             if message.complete || interruption != nil {
-                Menu { menu(liveBody ?? message.body) } label: { Image(systemName: "ellipsis.circle") }
+                Menu { menu(liveBody ?? message.body) } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Message actions") }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()

@@ -347,6 +347,25 @@ public actor Store {
         }
     }
 
+    /// A toggle edits one membership against the latest room in the same
+    /// transaction. Another toggle or a rename must survive a stale menu.
+    func setParticipant(_ included: Bool, agentID: String, roomID: String) throws -> Bool {
+        try db.transaction {
+            guard var current = try room(roomID) else { throw ShadowError.notFound("That room no longer exists.") }
+            guard current.agentIDs.contains(agentID) != included else { return false }
+            if included {
+                guard try !db.query("SELECT id FROM agents WHERE id = ? AND removed_at IS NULL", [agentID]).isEmpty else {
+                    throw ShadowError.notFound("That agent is no longer connected.")
+                }
+                current.agentIDs.append(agentID)
+            } else {
+                current.agentIDs.removeAll { $0 == agentID }
+            }
+            try write(current)
+            return true
+        }
+    }
+
     private func write(_ room: Room) throws {
         let budget: String? = room.budget.map { Self.json($0) }
         try db.run("""

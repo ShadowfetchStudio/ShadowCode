@@ -54,10 +54,14 @@ enum RoomProbe {
             }
             guard model.rooms.isEmpty, ["quit", "kill"].contains(mode ?? "") else { throw CocoaError(.fileWriteFileExists) }
             let w = try await c.addWorkspace(name: "Studio", folder: project)
+            let room = try await c.createRoom(workspaceID: w.id, title: "Review", agentIDs: [])
+            let inspect = mode == "quit" && environment["SHADOWCODE_PROBE_SHOT"] == "1"
+            if inspect { try await inspectEmptyRoom(room, model: model, expected: "Add an Agent…") }
             let id = UUID().uuidString
             let check = await c.checkConnection(kind: .hermes, executable: fixture, modelID: nil, agentID: id)
             let agent = try await c.connect(kind: .hermes, name: "Fixture", executable: fixture, modelID: nil, agentID: id, check: check)
-            let room = try await c.createRoom(workspaceID: w.id, title: "Review", agentIDs: [agent.id])
+            if inspect { try await inspectEmptyRoom(room, model: model, expected: "Choose Participants") }
+            try await c.setParticipant(true, agentID: agent.id, roomID: room.id)
             model.selection = .room(room.id)
             _ = try await c.send("EDIT note.txt", roomID: room.id)
             let deadline = ContinuousClock.now + .seconds(15)
@@ -101,6 +105,100 @@ enum RoomProbe {
         }
     }
 
+    static func inspectEmptyRoom(_ room: Room, model: AppModel, expected: String) async throws {
+        await model.reloadAll()
+        model.selection = .room(room.id)
+        try await Task.sleep(for: .milliseconds(400))
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let name = model.agents.isEmpty ? "first-agent" : "choose-agents"
+        try auditWindow(window, at: name, expecting: [expected, "Participants"])
+        try await saveWindow(window, as: name)
+    }
+
+    /// Walk only the fixture's window, on the actor that owns the SwiftUI graph.
+    /// Avoid system menus and never request Accessibility access to other apps.
+    static func auditWindow(_ window: NSWindow, at size: String, expecting required: [String]) throws {
+        func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+            var result: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, key as CFString, &result) == .success else { return nil }
+            return result
+        }
+        func text(_ element: AXUIElement, _ key: String) -> String? {
+            guard let value = attribute(element, key) as? String,
+                  !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return value
+        }
+        var names: [String] = []
+        var unnamed = 0
+        func visit(_ element: AXUIElement, depth: Int) {
+            guard depth < 48, let role = text(element, kAXRoleAttribute), role != kAXMenuBarRole else { return }
+            let title = text(element, kAXTitleAttribute) ?? text(element, kAXDescriptionAttribute)
+            let subrole = text(element, kAXSubroleAttribute) ?? ""
+            if [kAXButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXCheckBoxRole].contains(role),
+               !["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
+                 "AXDecrementArrow", "AXIncrementArrow", "AXDecrementPage", "AXIncrementPage"].contains(subrole) {
+                if let title { names.append(title) } else { unnamed += 1 }
+            }
+            let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            for child in children { visit(child, depth: depth + 1) }
+        }
+        let app = AXUIElementCreateApplication(getpid())
+        let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        for item in windows where text(item, kAXTitleAttribute) == window.title || windows.count == 1 {
+            visit(item, depth: 0)
+        }
+        let missing = required.filter { !names.contains($0) }
+        report("AX \(size) controls=\(names.count) unnamed=\(unnamed) missing=\(missing)")
+        guard unnamed == 0, missing.isEmpty else {
+            throw ShadowError.conflict("Accessibility check failed in \(size)")
+        }
+    }
+
+    static func saveWindow(_ window: NSWindow, as name: String) async throws {
+        let own = try await SCShareableContent.currentProcess
+        guard let target = own.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let config = SCStreamConfiguration()
+        config.width = Int(target.frame.width.rounded())
+        config.height = Int(target.frame.height.rounded())
+        config.ignoreShadowsSingleWindow = true
+        config.showsCursor = false
+        let frame = try await SCScreenshotManager.captureImage(
+            contentFilter: SCContentFilter(desktopIndependentWindow: target), configuration: config)
+        guard let png = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try png.write(to: root.appendingPathComponent(name + ".png"))
+    }
+
+    /// Dispatch only inside the fixture window. No global events or permission dialogs.
+    static func reviewAndReturn(_ window: NSWindow, model: AppModel) async throws {
+        func press(in target: NSWindow, key: String, code: UInt16, modifiers: NSEvent.ModifierFlags) throws {
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code),
+                target.performKeyEquivalent(with: event) else {
+                throw ShadowError.conflict("Shortcut \(code) was not handled by the test window")
+            }
+        }
+        guard let pending = model.pendingApprovals.first?.id, window.attachedSheet == nil else {
+            throw ShadowError.conflict("Expected one pending review")
+        }
+        try press(in: window, key: "r", code: 15, modifiers: .command)
+        try await Task.sleep(for: .milliseconds(450))
+        guard let sheet = window.attachedSheet else { throw ShadowError.conflict("Review did not open") }
+        try await saveWindow(sheet, as: "approval-review")
+        try press(in: sheet, key: "\u{1b}", code: 53, modifiers: [])
+        try await Task.sleep(for: .milliseconds(450))
+        guard window.attachedSheet == nil, model.pendingApprovals.map(\.id) == [pending] else {
+            throw ShadowError.conflict("Closing the review changed the approval")
+        }
+        report("Command-R opened review. Escape returned to the same pending approval.")
+    }
+
     static func snapshots(_ model: AppModel) async throws {
         guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }) else {
             throw CocoaError(.fileReadUnknown)
@@ -110,25 +208,14 @@ enum RoomProbe {
             NSApp.appearance = NSAppearance(named: appearance)
             window.setContentSize(size)
             try await Task.sleep(for: .milliseconds(400))
-            let own = try await SCShareableContent.currentProcess
-            guard let target = own.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
-                throw CocoaError(.fileReadUnknown)
-            }
-            let config = SCStreamConfiguration()
-            config.width = Int(target.frame.width.rounded())
-            config.height = Int(target.frame.height.rounded())
-            config.ignoreShadowsSingleWindow = true
-            config.showsCursor = false
-            let frame = try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(desktopIndependentWindow: target), configuration: config)
-            guard let png = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            try png.write(to: root.appendingPathComponent(name + ".png"))
+            try auditWindow(window, at: name, expecting: ["Participants", "Deny", "Review…", "Approve Once",
+                                                         "Pause", "Send", "Stop", "Attach files", "Message actions"])
+            try await saveWindow(window, as: name)
             guard model.transcriptAtEnd else {
                 throw ShadowError.conflict("Approval controls are below the visible transcript in \(name)")
             }
         }
+        try await reviewAndReturn(window, model: model)
         if model.messages.count >= 20 {
             model.scrollTarget = model.messages.first?.id
             try await Task.sleep(for: .milliseconds(400))

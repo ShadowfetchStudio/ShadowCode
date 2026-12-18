@@ -1,0 +1,48 @@
+# ShadowCode · ShadowCode Product Excellence Score
+
+**Hypothesis** — Can independent agents work together without manual coordination?
+
+On December 18, 2026, we compared 3.0.1 build 910 (4857f2e) with the build 913 candidate. This Mac mini has an Apple M6, 24 GB of memory and macOS 27.2.1. Four fresh processes per revision ran the same five-job test with isolated stores, local scripted agents and in-memory secrets. Build 912 was an intermediate control.
+
+### Comparison first
+
+The documentation review gave [Conductor](https://www.conductor.build/docs/concepts/workflow) 9/10 for finding work, seeing progress, correcting mistakes, verifying results and returning to work. The respective marks were 2, 2, 1, 2 and 2. This assesses the documented workflow only. There was no hands-on comparison of speed or reliability.
+
+## Five workflows
+
+Median elapsed milliseconds in the app model. Each pass used one room and zero manual app switches. Counts below describe fixture actions. Human click counts and time spent reading the screen remain unknown. A time to failure is marked explicitly. Each successful cell represents four of four runs.
+
+| Task | New before | New after | Returning before | Returning after |
+| --- | --- | --- | --- | --- |
+| Start an isolated workspace | 22.07 | 24.67 | 2.17 | 3.56 |
+| Connect a permitted test agent | 147.16 | 141.39 | 118.71 | 123.44 |
+| Give two agents distinct tasks | 90.43 | 65.52 | 5,893.75 failed 4/4 | 66.49 |
+| Review and resolve competing edits | 135.93 | 127.71 | 59.60 | 56.93 |
+| Interrupt one task and resume without losing the other result | 124.80 | 128.26 | 5,921.96 failed 4/4 | 126.10 |
+
+The five jobs used one project open or relaunch, two connection checks, two distinct sends, a choice and undo across two conflicting edits, and a deliberate agent exit beside a successful task. Both concurrent retry requests referred to one retry and kept the independent result. The retry itself replays the deliberate exit. Its separate returning median moved from 174.15 to 173.39 ms.
+
+The old returning path let text from an earlier failed task reach a new request as if it were current. Both assigned tasks and the independent task then failed. The old number measures the bounded wait for the expected state. No speedup ratio is meaningful. The new run preserved the undo result, both assignments and the independent work.
+
+## Evidence and points
+
+Feature count earns 0 points. Give each score a reason and a reproducible reference.
+
+| Category | Cap | Before | Before evidence | After | After evidence |
+| --- | ---: | ---: | --- | ---: | --- |
+| Workflow efficiency | 25 | 15 | The returning fixture missed two goals on every run. | 21 | All ten states finished on four passes. The first agent action is one activation from the empty room. Independent timing remains open. |
+| Usability | 20 | 14 | The empty room directed people to a symbol in the toolbar. A changed room could reject a second selection. | 17 | In-window actions address both kinds of empty room. The store applies an individual membership change without replacing other choices. |
+| Reliability | 15 | 11 | The earlier prompt could break fresh work after a restart. | 14 | Replayed messages are separated from new work. Concurrent toggles, cancellation, quit, forced termination and restored approvals have regression tests. |
+| Performance | 15 | 12 | Opening was fast but two returning jobs exhausted their expected-state waits. | 13 | New and returning runs finish without those waits. Initial open and relaunch medians increased slightly. See the separate queue and file-copy measurements. |
+| Visual craftsmanship | 10 | 8 | Compact and wide captures kept approval controls in view. The empty screen relied on prose. | 8 | The actual test app shows a centered action in both empty states. Light and compact dark approval checks retain scroll position. |
+| Distinctive value | 10 | 7 | Two independent agents shared one workspace and a reversible decision. | 8 | Independent work now survives a repeated session. Activity exposes the retained copies from competing editors. No general provider comparison was performed. |
+| Accessibility | 5 | 3 | The unchanged toolbar through 912 announced the symbol name in the live accessibility tree. | 4 | The packaged test reports Participants, all three approval actions and zero unnamed app buttons in both tested layouts. A spoken walkthrough remains open. |
+
+## Review record
+
+- Engineering used [the five-job test](../macos/Tests/ShadowCodeAppTests/CrucibleR6AppTests.swift), [participant changes](../macos/Tests/ShadowCodeAppTests/ParticipantTests.swift), the room lifecycle suite and [the engineering log](R15_FOLLOWUP.md). Apply the same expanded fixture to the older revision to exercise the returning path.
+- The design review used the shipping view code in the isolated test app. Two launch states, two window sizes and an approval at the end of the transcript were checked through the app’s own accessibility tree. The older toolbar was measured at 912 and is unchanged from 910.
+- The clean-profile review used fresh stores and then reopened them. No external participants, real credentials or privileged inputs were involved. Approval cards were checked with synthetic files. Command-R opened the complete diff and Escape returned to the same pending request without a file write.
+- The alternative review is above. Each perspective is a separate judgment on the same evidence.
+- Certification, limitations of the timed recovery watch and untested live providers are tracked in the engineering log. These product scores provide no distribution clearance.
+- Retaining a full stale room to apply a single toggle failed the two-click fixture. Keep revision checks for full edits. Measure participant setup with independent first-time users and continue through a spoken approval review.

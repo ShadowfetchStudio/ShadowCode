@@ -246,6 +246,12 @@ public actor Coordinator {
 
     public func room(_ id: String) async throws -> Room? { try await store.room(id) }
 
+    public func setParticipant(_ included: Bool, agentID: String, roomID: String) async throws {
+        guard try await store.setParticipant(included, agentID: agentID, roomID: roomID) else { return }
+        if !included { await closeSession(key: Self.key(roomID, agentID)) }
+        emit(.roomsChanged)
+    }
+
     public func setPinned(_ pinned: Bool, roomID: String) async throws {
         try await store.setPinned(pinned, roomID: roomID)
         emit(.roomsChanged)

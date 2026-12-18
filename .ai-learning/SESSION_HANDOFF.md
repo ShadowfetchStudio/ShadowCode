@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 913](R15_FOLLOWUP.md) · Room membership is now a single transaction. Run the packaged probe with screenshots to cover first use, command shortcuts and approval visibility. Recheck extended load and exact distribution receipts.
+
 [Round 15 · build 912](R15_FOLLOWUP.md) · Use the isolated descriptor benchmark for memory and the interrupted multi-poll test for Activity. Repeat long room and gateway work in the test bundle. Keep provider and keychain tests opt-in.
 
 [Round 15 · build 911](R15_FOLLOWUP.md) · Continue with the scripted ACP fixture and isolated homes. New and returning runs must each perform fresh work. Never substitute live credentials. Check the test log for the actual skip count.
