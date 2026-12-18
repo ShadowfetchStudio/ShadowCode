@@ -40,8 +40,14 @@ struct SidebarView: View {
             }
             Section("Rooms") {
                 if visibleRooms.isEmpty {
-                    Text(model.workspaces.isEmpty ? "Open a project to start." : "No rooms yet.")
-                        .foregroundStyle(.secondary).font(.callout)
+                    if model.workspaces.isEmpty {
+                        Button { model.chooseProjectFolder() } label: {
+                            Label("Open a Project Folder…", systemImage: "folder.badge.plus")
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text("No rooms yet.").foregroundStyle(.secondary).font(.callout)
+                    }
                 }
                 ForEach(visibleRooms) { room in
                     RoomRow(room: room)
@@ -60,7 +66,7 @@ struct SidebarView: View {
             Section("Workspace", isExpanded: $workspaceExpanded) {
                 Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
                 Label("Models", systemImage: "cpu")
-                    .badge(model.installedModels.isEmpty ? Text("Set up") : nil)
+                    .badge(model.workspaceSetup == .download ? Text("Set up") : nil)
                     .tag(SidebarItem.models)
                 if !model.workspaces.isEmpty {
                     Label("Projects", systemImage: "folder").tag(SidebarItem.projects)

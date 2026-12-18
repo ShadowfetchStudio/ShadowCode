@@ -953,7 +953,7 @@ public final class AppModel {
 
     /// Visible state for the sidebar's status line, from real process and task state.
     public var statusLine: (text: String, symbol: String) {
-        let working = Set(allTasks.filter { $0.state == .running }.map(\.ownerAgentID)).count
+        let working = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
         let waiting = pendingApprovals.count
         var parts: [String] = []
         if waiting > 0 { parts.append("\(waiting) waiting for you") }
@@ -963,7 +963,7 @@ public final class AppModel {
         case .loading: parts.append("Loading model")
         case .restarting: parts.append("Restarting model")
         case .failed: parts.append("Model problem")
-        case .stopped: if parts.isEmpty { parts.append(installedModels.isEmpty ? "No local model" : "Idle") }
+        case .stopped: if parts.isEmpty { parts.append(workspaceSetup == .download ? "No local model" : "Idle") }
         }
         let symbol = waiting > 0 ? "hand.raised.fill" : working > 0 ? "circle.dotted" : {
             if case .failed = modelStatus { return "exclamationmark.triangle.fill" }

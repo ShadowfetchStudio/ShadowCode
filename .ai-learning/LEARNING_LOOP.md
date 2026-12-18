@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 15 · build 920](R15_FOLLOWUP.md) · Measure retained bindings separately from resident memory. Force failed writes, reuse the statement and alter the schema. Measure whole tasks after tuning a query. A faster batch read is insufficient evidence of faster setup or agent connection. Test agent discovery after Continue as well as before it. Verify skipped setup through actual accessibility actions.
+
 [Round 15 · build 909](R15_FOLLOWUP.md) · A test-only reload hid missed room updates. Use passive observation, assert both the queue and transcript, then resize at the end and again while reviewing earlier work. A passing normal-width screenshot alone missed this defect.
 
 [Round 15 · build 907](R15_FOLLOWUP.md) · The same directory can have different paths locally and on a hosted runner. Keep the alias retargeting test alongside removal, replacement and symlink cases.

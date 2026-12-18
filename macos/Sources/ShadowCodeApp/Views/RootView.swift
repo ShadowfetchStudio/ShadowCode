@@ -188,34 +188,36 @@ struct DetailView: View {
     }
 }
 
-/// First run and "nothing selected": one clear next step at a time.
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let step = model.workspaceSetup
         ContentUnavailableView {
             Label("Different agents. One workspace.", systemImage: "person.3.sequence")
         } description: {
-            Text(stepText)
+            Text(step.guidance)
         } actions: {
-            if model.installedModels.isEmpty {
-                Button("Get a Local Model…") { model.selection = .models }.buttonStyle(.borderedProminent)
-            } else if model.agents.isEmpty {
-                Button("Add an Agent…") { model.showAddAgent = true }.buttonStyle(.borderedProminent)
-            } else if model.workspaces.isEmpty {
-                Button("Open a Project Folder…") { model.chooseProjectFolder() }.buttonStyle(.borderedProminent)
-            } else {
-                Button("New Conversation…") { model.roomEditor = .create(workspaceID: nil) }.buttonStyle(.borderedProminent)
+            Group {
+                switch step {
+                case .choose:
+                    Button("Choose Agents…") { model.showOnboarding = true }
+                case .add:
+                    Button("Add an Agent…") { model.showAddAgent = true }
+                case .download:
+                    Button("Get a Local Model…") { model.selection = .models }
+                case .reconnect:
+                    Button("Review Agents") { model.selection = .agents }
+                case .project:
+                    Button("Open a Project Folder…") { model.chooseProjectFolder() }
+                case .conversation:
+                    Button("New Conversation…") { model.roomEditor = .create(workspaceID: nil) }
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            if step == .choose {
+                Button("Get a Local Model…") { model.selection = .models }
             }
         }
-    }
-
-    var stepText: String {
-        if model.installedModels.isEmpty {
-            return "Step 1 of 3: download a free model that runs on this Mac. Agents share it, and nothing is sent to the cloud."
-        }
-        if model.agents.isEmpty { return "Step 2 of 3: connect an agent such as Hermes." }
-        if model.workspaces.isEmpty { return "Step 3 of 3: open the project folder your agents will work in." }
-        return "Choose a room in the sidebar, or start a new conversation."
     }
 }

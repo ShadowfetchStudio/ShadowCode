@@ -54,6 +54,7 @@ public final class OnboardingModel {
     public var grokBotSetup: GrokBotSetupModel?
     public private(set) var states: [String: SetupState] = [:]
     public private(set) var located = false
+    private var madeChoice = false
     public var roomWorkspaceID: String?
     public var starterPrompt = "Say hello, and tell me in one sentence how you can help with this project."
     public private(set) var working = false
@@ -86,7 +87,9 @@ public final class OnboardingModel {
             found[entry.id] = detection.state == .ready ? detection.executable : nil
         }
         installed = found
-        if !located {
+        // A late result must not reselect a dismissed agent or add an
+        // unstarted connection after Continue Without Agents.
+        if !located, !madeChoice, step == .welcome || step == .choose {
             for entry in AgentDirectory.entries where entry.support.kind != nil {
                 if (AgentDirectory.preselected.contains(entry.id) && found[entry.id] != nil) || connectedAgent(entry) != nil {
                     selection.insert(entry.id)
@@ -105,6 +108,7 @@ public final class OnboardingModel {
 
     public func toggle(_ entry: DirectoryEntry) {
         guard isSelectable(entry) else { return }
+        madeChoice = true
         if selection.contains(entry.id) { selection.remove(entry.id) } else { selection.insert(entry.id) }
     }
 
@@ -128,6 +132,7 @@ public final class OnboardingModel {
         switch step {
         case .welcome: step = .choose
         case .choose:
+            madeChoice = true
             step = modelStepNeeded ? .model : .connect
             if step == .connect { connectAll() }
         case .model:

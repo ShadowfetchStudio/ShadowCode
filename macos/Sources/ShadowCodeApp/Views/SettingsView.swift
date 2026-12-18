@@ -227,9 +227,9 @@ struct PrivacySettings: View {
     var body: some View {
         Form {
             Section("What leaves this Mac") {
-                Label("Model downloads you agree to, from the source shown before downloading.", systemImage: "arrow.down.circle")
-                Label("Messages to agents that use their own cloud provider (for example Grok Build), and only when you send them.", systemImage: "cloud")
-                Label("Nothing else. Hermes with a local model runs entirely on this Mac.", systemImage: "lock")
+                Label("Model and agent downloads contact their publishers.", systemImage: "arrow.down.circle")
+                Label("Agents using online services can send prompts, room history and file context to their provider.", systemImage: "cloud")
+                Label("Local models process prompts on this Mac. Tools, web requests and connected services can still send data over the network.", systemImage: "network")
             }
             Section {
                 if let report {

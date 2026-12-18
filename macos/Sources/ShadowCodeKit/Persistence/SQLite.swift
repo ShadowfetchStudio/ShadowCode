@@ -53,6 +53,7 @@ public struct SQLRow: Sendable {
 final class SQLiteConnection {
     private var handle: OpaquePointer?
     private var cache: [String: OpaquePointer] = [:]
+    private var names: [OpaquePointer: [String]] = [:]
 
     init(path: String) throws {
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
@@ -89,11 +90,7 @@ final class SQLiteConnection {
     }
 
     private func statement(_ sql: String) throws -> OpaquePointer {
-        if let cached = cache[sql] {
-            sqlite3_reset(cached)
-            sqlite3_clear_bindings(cached)
-            return cached
-        }
+        if let cached = cache[sql] { return cached }
         var statement: OpaquePointer?
         guard sqlite3_prepare_v3(handle, sql, -1, UInt32(SQLITE_PREPARE_PERSISTENT), &statement, nil) == SQLITE_OK, let statement else {
             throw ShadowError.storage("Database error: \(lastError)")
@@ -102,7 +99,17 @@ final class SQLiteConnection {
         return statement
     }
 
+    /// Cached statements keep bound values across reset. Release potentially
+    /// large or sensitive parameters on every exit, including a partial bind.
+    private func finish(_ statement: OpaquePointer) {
+        sqlite3_reset(statement)
+        sqlite3_clear_bindings(statement)
+    }
+
     private func bind(_ statement: OpaquePointer, _ values: [SQLBindable]) throws {
+        guard sqlite3_bind_parameter_count(statement) == values.count else {
+            throw ShadowError.storage("Database statement and values do not match.")
+        }
         for (offset, value) in values.enumerated() {
             let index = Int32(offset + 1)
             let result: Int32
@@ -126,7 +133,7 @@ final class SQLiteConnection {
     @discardableResult
     func run(_ sql: String, _ values: [SQLBindable] = []) throws -> Int {
         let statement = try statement(sql)
-        defer { sqlite3_reset(statement) }
+        defer { finish(statement) }
         try bind(statement, values)
         let result = sqlite3_step(statement)
         guard result == SQLITE_DONE || result == SQLITE_ROW else { throw ShadowError.storage("Database error: \(lastError)") }
@@ -135,16 +142,28 @@ final class SQLiteConnection {
 
     func query(_ sql: String, _ values: [SQLBindable] = []) throws -> [SQLRow] {
         let statement = try statement(sql)
-        defer { sqlite3_reset(statement) }
+        defer { finish(statement) }
         try bind(statement, values)
         var rows: [SQLRow] = []
+        var columns: [String] = []
         while true {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { break }
             guard result == SQLITE_ROW else { throw ShadowError.storage("Database error: \(lastError)") }
-            var row: [String: SQLValue] = [:]
-            for column in 0..<sqlite3_column_count(statement) {
-                let name = String(cString: sqlite3_column_name(statement, column))
+            if rows.isEmpty {
+                // SQLite can recompile SELECT * during the first step after a
+                // schema change. Only reuse metadata for the same compiled query.
+                if sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_REPREPARE, 1) == 0,
+                   let saved = names[statement] {
+                    columns = saved
+                } else {
+                    columns = (0..<sqlite3_column_count(statement)).map { String(cString: sqlite3_column_name(statement, $0)) }
+                    names[statement] = columns
+                }
+            }
+            var row = Dictionary<String, SQLValue>(minimumCapacity: columns.count)
+            for (index, name) in columns.enumerated() {
+                let column = Int32(index)
                 switch sqlite3_column_type(statement, column) {
                 case SQLITE_INTEGER: row[name] = .int(sqlite3_column_int64(statement, column))
                 case SQLITE_FLOAT: row[name] = .double(sqlite3_column_double(statement, column))
@@ -163,6 +182,13 @@ final class SQLiteConnection {
             rows.append(SQLRow(values: row))
         }
         return rows
+    }
+
+    /// Includes storage SQLite retains for compiled statements and their bindings.
+    var statementBytes: Int? {
+        var current: Int32 = 0, peak: Int32 = 0
+        guard sqlite3_db_status(handle, SQLITE_DBSTATUS_STMT_USED, &current, &peak, 0) == SQLITE_OK else { return nil }
+        return Int(current)
     }
 
     var lastInsertRowID: Int64 { sqlite3_last_insert_rowid(handle) }

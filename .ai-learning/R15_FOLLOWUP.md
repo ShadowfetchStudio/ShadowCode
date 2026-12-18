@@ -305,3 +305,49 @@ From macos, run swift test --no-parallel. The two targets registered 383 and 52 
 | Total | 85 | 91 | Conditional, pending the packaged, hosted and distribution checks. |
 
 A blocking finding overrides this judgment. Do not use a prior notarization or a gateway soak on an earlier build as proof of this candidate.
+
+## Setup and statement lifetime · build 920
+
+Build 919 reached **93/100 conditional**. Its [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50266842784) passed. Apple accepted the signed archive and the extracted application passed local signature and distribution checks. Build 919 survived 24 immediate quits, 12 clock corrections, 100 restarts and 12 larger queue interruptions. It passed 24 accessibility checks including six keyboard review cycles. In a second set of 40 runs per build with 230 queued turns, median fill took 323 ms on 918 and 332.5 ms on 919. The older permission blocker still rules out distributing 918.
+
+### Destruction
+
+On 919, cached statements retained the previous bound values after a read or failed insert. A missing argument could insert a partial row into nullable columns. A fresh workspace directed users to a model download even for agents with a provider account. After skipping setup the welcome screen had no direct way back. Setup also overstated what a local model keeps on this Mac. A late search result could restore a deselected agent or leave Continue blocked after proceeding without agents. Both symptoms reproduced in a local test with scripted adapters.
+
+### Reconstruction
+
+Reset the prepared statement and clear its parameters on every exit. Require the exact number of parameters before binding. Cache column names per statement and refresh them when SQLite recompiles it. [Storage tests](../macos/Tests/ShadowCodeKitTests/StatementLifetimeTests.swift) cover retention, reuse after a failed insert, missing and extra values, a renamed column and an added column. [Setup tests](../macos/Tests/ShadowCodeAppTests/WorkspaceSetupActionTests.swift) check fresh, removed, disconnected, local and provider configurations.
+
+[Setup regression tests](../macos/Tests/ShadowCodeAppTests/OnboardingTests.swift) check that results arriving after an explicit choice leave that choice alone. Begin discovery only on opening the list. A first-run test app used its own accessibility controls to open Choose Agents and press Skip Setup. The start, welcome and returned screens exposed 8, 10 and 8 named controls. The sheet opened before discovery and skipping added no agents or models.
+
+### Acceleration
+
+A release-mode in-memory test read 10,000 rows per workload. Four balanced runs per build gave these medians. Four additional statements each received an 8 MiB value for a length query. The memory delta measures SQLite statement storage only. It does not measure the app's entire memory use.
+
+| Measurement | 919 | 920 |
+| --- | ---: | ---: |
+| Single-row batches | 48.002 ms | 45.923 ms |
+| 100-row batches | 8.568 ms | 5.486 ms |
+| 500-row batches | 8.249 ms | 5.154 ms |
+| Extra prepared statement bytes after four large inputs | 33,563,968 | 9,536 |
+
+The [two sets of whole-job comparisons](PRODUCT_EXCELLENCE_R15.md) were mixed. In both, the new agent connection was slower. Concurrent tests varied the load. Do not infer an end-to-end speedup from the database results.
+
+### Refinement
+
+Choose Agents returns to setup. Get a Local Model remains available. A disconnected provider can be reviewed directly. The sidebar opens the project folder picker without a trip to another pane. Setup describes provider use and possible tool traffic. Offscreen checks generated 36 views in light and dark at two sizes. The compact welcome view showed both setup buttons and Open a Project Folder. The instrumented app rendered its own views with AppKit. Its first queue and compact checks found no unnamed buttons. Command-R and Escape kept the request pending. Offscreen rendering cannot establish the active-window appearance or spoken output.
+
+### Certification
+
+The local build ran 419 passing tests with 23 skipped. A separate Thread Sanitizer pass completed 111 selected cases with no reported races. Test agents were local fixtures. A separate 45-second trial kept one coordinator open through 335 rooms, 1,005 synthetic agent turns and 84 undo operations. It changed the command grant between turns, restored drafts, exported each transcript and checked session closure. The six-hour gateway run began on 915 and cannot certify the 920 database or coordinator.
+
+| Crucible | 919 verified evidence | 920 local | Limit |
+| --- | ---: | ---: | --- |
+| Reliability | 24 | 24 | Storage and cancellation regressions passed. Repeat packaged interruption checks. |
+| Performance | 18 | 18 | Lower statement retention. Agent timings mixed. |
+| Workflow | 18 | 18 | Direct setup paths and ten measured task states. Independent use remains open. |
+| Regression | 14 | 14 | Live providers and the login Keychain remain outside this isolated run. |
+| Security and data integrity | 10 | 10 | Failed writes, permissions and schema changes covered. |
+| Distribution | 5 | 3 | Verify a fresh hosted run and matching archive. |
+| Visual and accessibility | 4 | 4 | Keyboard, layout and accessibility checks. Spoken review pending. |
+| Total | 93 | 91 | Conditional pending packaged, hosted and archive results. |

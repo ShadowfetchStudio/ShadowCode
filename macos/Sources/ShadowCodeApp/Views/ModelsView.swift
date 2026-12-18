@@ -189,7 +189,7 @@ struct DownloadConsentSheet: View {
                 GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL) }
                 GridRow { Text("Saved in").foregroundStyle(.secondary); Text(model.coordinator.paths.models.path).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
             }
-            Text("The file is checked against its published SHA-256 before ShadowCode uses it. Your prompts never leave this Mac; only the download contacts the internet.")
+            Text("ShadowCode checks the file against its published SHA-256 before use. This model processes prompts on your Mac. Agent tools may contact other services.")
                 .font(.callout).foregroundStyle(.secondary)
             Toggle("I accept the \(entry.license) for this model", isOn: $agreed)
             HStack {

@@ -1,6 +1,5 @@
 #if SHADOWCODE_ROOM_PROBE
 import AppKit
-@preconcurrency import ScreenCaptureKit
 import ShadowCodeKit
 import ShadowCodeApp
 
@@ -57,9 +56,10 @@ enum RoomProbe {
                 return
             }
             guard model.rooms.isEmpty, ["quit", "kill"].contains(mode ?? "") else { throw CocoaError(.fileWriteFileExists) }
+            let inspect = mode == "quit" && environment["SHADOWCODE_PROBE_SHOT"] == "1"
+            if inspect { try await inspectSetup(model) }
             let w = try await c.addWorkspace(name: "Studio", folder: project)
             let room = try await c.createRoom(workspaceID: w.id, title: "Review", agentIDs: [])
-            let inspect = mode == "quit" && environment["SHADOWCODE_PROBE_SHOT"] == "1"
             if inspect { try await inspectEmptyRoom(room, model: model, expected: "Add an Agent…") }
             let id = UUID().uuidString
             let check = await c.checkConnection(kind: .hermes, executable: fixture, modelID: nil, agentID: id)
@@ -155,6 +155,27 @@ enum RoomProbe {
         throw ShadowError.timeout("The expected draft was missing from the composer.")
     }
 
+    static func inspectSetup(_ model: AppModel) async throws {
+        guard model.agents.isEmpty, model.workspaces.isEmpty,
+              let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }) else {
+            throw ShadowError.conflict("Setup requires a clean test workspace.")
+        }
+        let choices = ["Choose Agents…", "Get a Local Model…", "Open a Project Folder…"]
+        try await Task.sleep(for: .milliseconds(400))
+        try saveWindow(window, as: "start")
+        try auditWindow(window, at: "start", expecting: choices, press: "Choose Agents…")
+        try await Task.sleep(for: .milliseconds(600))
+        guard model.showOnboarding, model.onboarding?.step == .welcome, model.onboarding?.located == false else {
+            throw ShadowError.conflict("Setup did not open on Welcome before agent discovery.")
+        }
+        try auditWindow(window, at: "welcome", expecting: ["Skip Setup", "Get Started"], press: "Skip Setup")
+        try await Task.sleep(for: .milliseconds(600))
+        guard !model.showOnboarding, model.agents.isEmpty, model.installedModels.isEmpty else {
+            throw ShadowError.conflict("Skip Setup did not return to an empty workspace.")
+        }
+        try auditWindow(window, at: "skipped", expecting: choices)
+    }
+
     static func inspectEmptyRoom(_ room: Room, model: AppModel, expected: String) async throws {
         await model.reloadAll()
         model.selection = .room(room.id)
@@ -164,12 +185,12 @@ enum RoomProbe {
         }
         let name = model.agents.isEmpty ? "first-agent" : "choose-agents"
         try auditWindow(window, at: name, expecting: [expected, "Participants"])
-        try await saveWindow(window, as: name)
+        try saveWindow(window, as: name)
     }
 
     /// Walk only the fixture's window, on the actor that owns the SwiftUI graph.
     /// Avoid system menus and never request Accessibility access to other apps.
-    static func auditWindow(_ window: NSWindow, at size: String, expecting required: [String]) throws {
+    static func auditWindow(_ window: NSWindow, at size: String, expecting required: [String], press: String? = nil) throws {
         func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
             var result: CFTypeRef?
             guard AXUIElementCopyAttributeValue(element, key as CFString, &result) == .success else { return nil }
@@ -180,6 +201,7 @@ enum RoomProbe {
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return value
         }
+        var targets: [AXUIElement] = []
         var names: [String] = []
         var unnamed = 0
         func visit(_ element: AXUIElement, depth: Int) {
@@ -189,7 +211,10 @@ enum RoomProbe {
             if [kAXButtonRole, kAXPopUpButtonRole, kAXMenuButtonRole, kAXCheckBoxRole].contains(role),
                !["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton",
                  "AXDecrementArrow", "AXIncrementArrow", "AXDecrementPage", "AXIncrementPage"].contains(subrole) {
-                if let title { names.append(title) } else { unnamed += 1 }
+                if let title {
+                    names.append(title)
+                    if title == press && role == kAXButtonRole { targets.append(element) }
+                } else { unnamed += 1 }
             }
             let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
             for child in children { visit(child, depth: depth + 1) }
@@ -204,21 +229,26 @@ enum RoomProbe {
         guard unnamed == 0, missing.isEmpty else {
             throw ShadowError.conflict("Accessibility check failed in \(size)")
         }
+        if let press {
+            guard targets.count == 1,
+                  AXUIElementPerformAction(targets[0], kAXPressAction as CFString) == .success else {
+                throw ShadowError.conflict("Could not activate \(press) in \(size)")
+            }
+        }
     }
 
-    static func saveWindow(_ window: NSWindow, as name: String) async throws {
-        let own = try await SCShareableContent.currentProcess
-        guard let target = own.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
-            throw CocoaError(.fileReadUnknown)
+    /// Render only the fixture view. The accessibility tree is checked separately
+    /// because native window decorations need not appear in a view cache.
+    static func saveWindow(_ window: NSWindow, as name: String) throws {
+        guard let content = window.contentView else { throw CocoaError(.fileReadUnknown) }
+        let view = content.superview ?? content
+        view.layoutSubtreeIfNeeded()
+        let rect = view.bounds
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: rect) else {
+            throw CocoaError(.fileWriteUnknown)
         }
-        let config = SCStreamConfiguration()
-        config.width = Int(target.frame.width.rounded())
-        config.height = Int(target.frame.height.rounded())
-        config.ignoreShadowsSingleWindow = true
-        config.showsCursor = false
-        let frame = try await SCScreenshotManager.captureImage(
-            contentFilter: SCContentFilter(desktopIndependentWindow: target), configuration: config)
-        guard let png = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
+        view.cacheDisplay(in: rect, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
             throw CocoaError(.fileWriteUnknown)
         }
         try png.write(to: root.appendingPathComponent(name + ".png"))
@@ -240,7 +270,7 @@ enum RoomProbe {
         try press(in: window, key: "r", code: 15, modifiers: .command)
         try await Task.sleep(for: .milliseconds(450))
         guard let sheet = window.attachedSheet else { throw ShadowError.conflict("Review did not open") }
-        try await saveWindow(sheet, as: "approval-review")
+        try saveWindow(sheet, as: "approval-review")
         try press(in: sheet, key: "\u{1b}", code: 53, modifiers: [])
         try await Task.sleep(for: .milliseconds(450))
         guard window.attachedSheet == nil, model.pendingApprovals.map(\.id) == [pending] else {
@@ -260,7 +290,7 @@ enum RoomProbe {
             try await Task.sleep(for: .milliseconds(400))
             try auditWindow(window, at: name, expecting: ["Participants", "Deny", "Review…", "Approve Once",
                                                          "Pause", "Send", "Stop", "Attach files", "Message actions"])
-            try await saveWindow(window, as: name)
+            try saveWindow(window, as: name)
             guard model.transcriptAtEnd else {
                 throw ShadowError.conflict("Approval controls are below the visible transcript in \(name)")
             }

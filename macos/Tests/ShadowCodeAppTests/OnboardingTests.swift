@@ -53,6 +53,26 @@ import ShadowCodeKit
         return condition()
     }
 
+    @Test func aLateSearchCannotChangeAnExplicitChoiceOrAnEmptyConnectionStep() async throws {
+        let (model, _) = try await makeModel([.hermes: ScriptedAdapter(kind: .hermes)])
+        let entry = try #require(AgentDirectory.entries.first { $0.id == "hermes" })
+        for continueImmediately in [false, true] {
+            let setup = OnboardingModel(app: model)
+            setup.next()
+            if continueImmediately {
+                setup.next()
+                #expect(setup.step == .connect)
+            } else {
+                setup.toggle(entry)
+                setup.toggle(entry)
+            }
+            await setup.locate()
+            #expect(setup.located)
+            #expect(setup.selection.isEmpty)
+            #expect(setup.canContinue)
+        }
+    }
+
     @Test func firstLaunchOpensSetupAndPreselectsInstalledHermesAndOpenClawOnly() async throws {
         let (model, _) = try await makeModel([.hermes: ScriptedAdapter(kind: .hermes), .grok: ScriptedAdapter(kind: .grok),
                                               .openclaw: ScriptedAdapter(kind: .openclaw, ready: false)])

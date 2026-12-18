@@ -1,9 +1,20 @@
 # ShadowCode user guide
 
-This guide describes the 2.3.0 workflow: open a
-project, pick a model, describe the task, watch the agent work, then review
-what changed. Installation and a feature overview are in the
-[README](../README.md).
+## Start on Mac
+
+In ShadowCode 3.0 for Mac, **Choose Agents** opens setup again after you skip it. Select **Get Started** to look for installed agents. Pick the connection you intend to use.
+
+- For an agent that uses your account, follow its sign-in instructions. That agent can send prompts and project context to its provider.
+- For a local agent, choose **Get a Local Model**. Model inference runs on this Mac. An agent's tools can still use the network.
+- If setup shows **Review Agents**, open the agent list and check the disconnected agent before retrying.
+
+Use **Open a Project Folder** in the sidebar to choose your folder. Start a **New Conversation**, choose the agents who should reply and review their access in **Settings → Permissions** and each agent’s profile. Press ⌘R on an approval card to inspect a change. Escape returns to the pending request.
+
+See the [Mac installation and room guide](../README.md) for more detail.
+
+## Earlier desktop workflow
+
+The following sections describe the 2.3.0 desktop workflow. Instructions specific to the native Mac app are labeled separately.
 
 ## Open a project
 

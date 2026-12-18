@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+On Mac, you can return to agent setup from an empty workspace, open a folder from the sidebar and connect an account without downloading a model. The Models badge appears when a local model is required. Setup explains which work can leave the Mac. A late search for installed agents now respects your choices.
+
+The Mac database releases input values when each operation finishes, including failed writes. It reuses column names while the query plan is current. Calls with the wrong number of values fail before a write starts.
+
 On Mac, switching an agent to read-only or changing its command access now takes effect on the next turn, even in an open room. Stop and Quit prevent a message from being sent if the agent is still starting. A permission change during startup can require a reviewed retry.
 
 Damaged command settings fail closed. Draft saves distinguish different UTF-8 sequences that look the same. Invalid numeric values in a local database no longer trap integer conversion or pin ordering.

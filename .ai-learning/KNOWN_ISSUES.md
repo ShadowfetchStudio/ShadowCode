@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 920](R15_FOLLOWUP.md) · Local fixtures exercise account-backed setup decisions without signing into external services. Independent first use and a spoken accessibility review remain open. A local model does not prevent tools from sending requests to other services.
+
 [Round 15 · build 919](R15_FOLLOWUP.md) · Build 918 could reuse earlier command access, deliver a prompt after Stop during startup or misread a damaged setting. Do not distribute it. In 919, changing the setting does not terminate an active turn. Stop that work first. Independent assistive use and real vendor sessions remain open.
 
 [Round 15 · build 918](R15_FOLLOWUP.md) · Build 917 can silently discard draft edits if a Mac previously saved or cleared the draft with a later clock. Do not distribute it. Build 918 addresses both cases. Forced termination before autosave, attachment selection, Quick Chat and previously lost text remain outside this recovery guarantee.

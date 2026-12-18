@@ -1,8 +1,10 @@
 # ShadowCode
 
-**3.0.1 build 919** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Release checks are in progress. Hold build 918 because of a permission failure in testing. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
+**3.0.1 build 920** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Release checks are in progress. Hold build 918 because of a permission failure in testing. If several saves collide, check Activity for each retained copy. Existing downloads are unchanged.
 
 **One harness. All models.**
+
+**Start on Mac.** Use **Choose Agents** to pick a connection, even if you skipped setup earlier. A provider account can work without a local download. **Get a Local Model** is available for agents that use one. Choose **Open a Project Folder** in the sidebar and then **New Conversation**. [See setup and data handling](docs/USER_GUIDE.md#start-on-mac).
 
 **Change command access on Mac.** Use Settings → Permissions and review the agent’s own override. Stop an active turn before changing access if you need it to end now. The next turn uses the new permissions. If access changes while an agent opens, review the message and retry if prompted.
 

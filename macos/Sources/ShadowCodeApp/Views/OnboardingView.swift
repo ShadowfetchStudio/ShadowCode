@@ -17,7 +17,9 @@ struct OnboardingView: View {
             Group {
                 switch onboarding.step {
                 case .welcome: WelcomeStep()
-                case .choose: ChooseAgentsStep(onboarding: onboarding)
+                case .choose:
+                    ChooseAgentsStep(onboarding: onboarding)
+                        .task { if !onboarding.located { await onboarding.locate() } }
                 case .model: LocalModelStep(onboarding: onboarding)
                 case .connect: OnboardingConnectStep(onboarding: onboarding)
                 case .room: FirstRoomStep(onboarding: onboarding)
@@ -28,7 +30,6 @@ struct OnboardingView: View {
             footer
         }
         .frame(width: 760, height: app.sheetHeight(680))
-        .task { await onboarding.locate() }
         .sheet(isPresented: Binding(get: { onboarding.grokBotSetup != nil }, set: { if !$0 { onboarding.grokBotSetup = nil } })) {
             if let setup = onboarding.grokBotSetup { GrokBotSetupView(setup: setup) }
         }
@@ -53,7 +54,7 @@ struct OnboardingView: View {
     var footer: some View {
         HStack {
             Button("Skip Setup") { Task { await onboarding.finish() } }
-                .help("Close setup. Settings › Agents › Set Up Agents… opens it again.")
+                .help("Close setup. To return, choose Agents in the sidebar, then Set Up Agents.")
             Spacer()
             if onboarding.step != .welcome {
                 Button("Back") { onboarding.back() }
@@ -223,7 +224,7 @@ private struct LocalModelStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("\(onboarding.chosen.filter { onboarding.needsLocalModel($0) }.map(\.name).formatted()) think with a model that runs on this Mac. Nothing is sent to the cloud.")
+            Text("A model on this Mac processes prompts for \(onboarding.chosen.filter { onboarding.needsLocalModel($0) }.map(\.name).formatted()). Tools and connected services can still use the network.")
                 .font(.title3).fixedSize(horizontal: false, vertical: true)
             if let model = onboarding.recommendedModel {
                 GroupBox {

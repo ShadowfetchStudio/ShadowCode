@@ -96,3 +96,17 @@ Eight alternating pairs used the same local tasks and a test agent. All complete
 | Interrupt and continue | 127.80 | 126.65 | 174.68 | 171.79 |
 
 An additional retry took 170.09 ms on 918 and 169.93 ms on 919. The changes are small and mixed. The engineering review found unsafe permission reuse in 918. A paused adapter now verifies that Stop and Quit prevent delivery during startup. The design review added permission timing and recovery copy. New users still need to understand per-agent overrides. The controlled fixture cannot stand in for an independent first run or a spoken review. Keep the original 70 → 85 product assessment separate from release certification.
+
+## Build 920 follow-up
+
+The same scripted local agent and disposable projects ran in eight alternating pairs, then another eight pairs during other test activity. All jobs reached their expected states. Medians are milliseconds. Each pair of values lists 919 first and 920 second.
+
+| Task | New | Returning | Repeat new | Repeat returning |
+| --- | ---: | ---: | ---: | ---: |
+| Start workspace | 24.07 / 22.35 | 3.50 / 3.18 | 24.81 / 24.68 | 5.07 / 4.50 |
+| Connect | 145.05 / 148.68 | 118.34 / 129.16 | 234.07 / 256.79 | 195.60 / 220.26 |
+| Assign two tasks | 69.54 / 78.66 | 67.89 / 81.18 | 128.69 / 127.90 | 116.89 / 117.62 |
+| Resolve competing edits | 138.26 / 144.15 | 61.06 / 67.18 | 203.67 / 209.87 | 77.56 / 80.24 |
+| Interrupt and continue | 126.82 / 121.46 | 168.05 / 155.71 | 134.22 / 129.81 | 130.14 / 123.54 |
+
+Retry took 174.26 / 175.00 ms and 212.85 / 210.64 ms. The fixture exercises two connections and excludes time spent choosing a real provider. The engineering review found reduced memory retention but mixed latency. The design review found the project picker and both setup choices visible together at 820 × 560. The clean-profile review activated Choose Agents and Skip Setup in the test app. The three original setup actions returned. A separate fixture checked the difference between a missing local model and a disconnected account. Independent user and spoken walkthroughs remain pending. Retain the earlier 70 → 85 product review.
