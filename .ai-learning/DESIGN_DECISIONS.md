@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 915](R15_FOLLOWUP.md) · Clear visible room state synchronously on selection. Recheck the scope after asynchronous reads. During a sustained burst, group room refreshes up to 80 ms apart. Preserve direct token and approval handling.
+
 [Round 15 · build 914](R15_FOLLOWUP.md) · Store the new branch, message, tasks and draft clear in one write transaction. Verify membership again before dispatch. Keep only an empty body and a timestamp after a clear so a delayed autosave cannot restore sent text.
 
 [Round 15 · build 913](R15_FOLLOWUP.md) · Use a transaction for one membership change and keep revision checks for whole-room edits. Verify the effective accessibility name of the toolbar icon in a running package.

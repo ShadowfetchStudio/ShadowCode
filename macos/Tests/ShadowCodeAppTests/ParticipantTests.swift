@@ -73,4 +73,63 @@ import Testing
         }
         await model.shutdown()
     }
+
+    @Test func changingRoomsHidesThePreviousTranscriptBeforeTheNextRead() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "selection-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let model = AppModel(coordinator: c)
+        await model.start()
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let agent = AgentRecord(kind: .hermes, name: "Reviewer", executablePath: "/fixture", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await c.store.save(agent)
+        let a = try await c.createRoom(workspaceID: workspace.id, title: "A", agentIDs: [agent.id])
+        let b = try await c.createRoom(workspaceID: workspace.id, title: "B", agentIDs: [agent.id])
+        for room in [a, b] {
+            try await c.setPaused(true, roomID: room.id)
+            try await c.send(room.title, roomID: room.id)
+        }
+        await model.reloadAll()
+        model.selection = .room(a.id)
+        model.quickChatRoomID = nil
+        await model.loadRoom(a.id)
+        await model.loadQuickChat()
+        #expect(model.messages.map(\.body) == ["A"])
+        #expect(model.quickChatMessages.map(\.body) == ["A"])
+        model.findMatchID = model.messages.first?.id
+        model.selection = .room(b.id)
+        // MainActor has not yielded yet. Even a slow or failed read must not relabel A as B.
+        #expect(model.messages.isEmpty)
+        #expect(model.quickChatMessages.isEmpty)
+        #expect(model.roomTasks.isEmpty)
+        #expect(model.findMatchID == nil)
+        await model.loadQuickChat()
+        #expect(model.quickChatMessages.map(\.body) == ["B"])
+        model.quickChatRoomID = a.id
+        #expect(model.quickChatMessages.isEmpty)
+        await model.loadQuickChat()
+        #expect(model.quickChatMessages.map(\.body) == ["A"])
+        // A pinned chat should stay put while the main window changes rooms in a burst.
+        for i in 1...96 {
+            let room = i.isMultiple(of: 2) ? b : a
+            model.selection = .room(room.id)
+            try await c.send("Item \(i)", roomID: room.id)
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while (model.allTasks.count != 98 || model.roomTasks.count != 49 || model.messages.last?.body != "Item 96"),
+              ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.roomTasks.count == 49)
+        #expect(model.roomTasks.allSatisfy { $0.roomID == b.id })
+        #expect(model.allTasks.count == 98)
+        #expect(model.messages.last?.body == "Item 96")
+        #expect(model.messages.allSatisfy { $0.roomID == b.id })
+        #expect(model.quickChatMessages.allSatisfy { $0.roomID == a.id })
+        await model.shutdown()
+    }
 }

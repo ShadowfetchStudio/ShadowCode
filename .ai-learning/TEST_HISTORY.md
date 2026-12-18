@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 915](R15_FOLLOWUP.md) · 398 executed local tests passed and 24 were skipped. 37 targeted tests passed under Thread Sanitizer. The two-room test reproduced five bad states before the fix, then passed after switching between 96 sends.
+
 [Round 15 · build 914](R15_FOLLOWUP.md) · The injected second-write failures, stale recipients, failed revisions, overlapping names and delayed draft writes now have regression cases. See the linked report for executed, skipped and sanitizer counts.
 
 [Round 15 · build 913](R15_FOLLOWUP.md) · 388 local tests passed, 23 skipped. Twelve passed under Thread Sanitizer. The paired 30, 230 and 500 turn stress runs verified all 48 restarts with no writes.

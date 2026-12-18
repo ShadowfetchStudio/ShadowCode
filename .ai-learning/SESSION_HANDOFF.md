@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 915](R15_FOLLOWUP.md) · Use the two-room switching test and the isolated room probe. The latter now times the final display update separately. Keep 913 and 914 out of distribution. Their notarization receipts apply only to the superseded builds.
+
 [Round 15 · build 914](R15_FOLLOWUP.md) · Start with ConversationTests, RoomLifecycleTests, ParticipantTests and MentionQueryTests. Exercise stale selection, failed edits, paused recipients, the second SQLite write and late autosave. Use isolated test bundles only. Previous signing receipts do not transfer to this revision.
 
 [Round 15 · build 913](R15_FOLLOWUP.md) · Room membership is now a single transaction. Run the packaged probe with screenshots to cover first use, command shortcuts and approval visibility. Recheck extended load and exact distribution receipts.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Switching rooms clears the previous messages, search result and task list before the new transcript loads. Quick Chat checks the room attached to the message before displaying it. Busy conversations group repeated screen updates while keeping streamed replies and approval events separate.
+
 A failed send to several participants now leaves the turn unsent for everyone. Editing and regenerating keep the original conversation visible if saving fails. Pausing and resuming also keep the whole queue together.
 
 A removed participant no longer causes a targeted message to go to everyone. Overlapping names, email addresses and attachment paths no longer select extra agents in the tested cases. A failed send keeps your text, and a delayed autosave cannot bring back a cleared draft.

@@ -66,7 +66,19 @@ public final class AppModel {
     public var agentDirectory: [String: AgentRecord] = [:]
     public var selection: SidebarItem? {
         didSet {
-            guard selection != oldValue, case .room(let id) = selection else { return }
+            guard selection != oldValue else { return }
+            // SwiftUI can draw the new title before an asynchronous fetch completes.
+            // Invalidate outstanding loads and remove the old room's content now.
+            appliedRoomLoad = roomLoad
+            messages = []
+            roomTasks = []
+            toolCalls = []
+            revisionGroups = [:]
+            editConflicts = []
+            findMatchID = nil
+            showFind = false
+            if let previous = memories.first, previous.workspaceID != currentWorkspace?.id { memories = [] }
+            guard case .room(let id) = selection else { return }
             // Remembered so a relaunch (or recovery after a crash) reopens the same room.
             if UserDefaults.standard.string(forKey: "selection.room") != id { UserDefaults.standard.set(id, forKey: "selection.room") }
             // Startup awaits its own initial read before announcing readiness.
@@ -375,7 +387,10 @@ public final class AppModel {
             benchmarks = try await coordinator.benchmarks()
             // The saved Undo history outlives a relaunch, so the banner offers it again.
             lastConflictResolution = try await coordinator.undoableConflictResolutions().first
-            if let workspace = currentWorkspace { memories = try await coordinator.memories(workspaceID: workspace.id) }
+            if let id = currentWorkspace?.id {
+                let latest = try await coordinator.memories(workspaceID: id)
+                if currentWorkspace?.id == id { memories = latest }
+            }
             if case .room(let id) = selection { await loadRoom(id) }
         } catch {
             self.error = UserFacingError(error)
@@ -383,6 +398,7 @@ public final class AppModel {
     }
 
     func loadRoom(_ id: String) async {
+        guard currentRoom?.id == id else { return }
         roomLoad &+= 1
         let request = roomLoad
         do {
@@ -423,8 +439,12 @@ public final class AppModel {
         refresh = Task { [weak self] in
             guard let self else { return }
             defer { refresh = nil }
+            // Show the first change immediately. During a continuous burst leave time
+            // for drawing and for the separate approval and token events.
+            var interval = 16
             while !changedRooms.isEmpty && !Task.isCancelled {
-                let next = ContinuousClock.now + .milliseconds(16)
+                let next = ContinuousClock.now + .milliseconds(interval)
+                interval = min(80, interval * 2)
                 let changed = changedRooms
                 changedRooms.removeAll()
                 allTasks = (try? await coordinator.tasks()) ?? allTasks
@@ -460,18 +480,19 @@ public final class AppModel {
         case .approvalsChanged:
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }
-            if let id = currentRoom?.id {
-                editConflicts = (try? await coordinator.detectEditConflicts(roomID: id)) ?? editConflicts
-            }
+            if let id = currentRoom?.id, let latest = try? await coordinator.detectEditConflicts(roomID: id),
+               currentRoom?.id == id { editConflicts = latest }
             noticeChanges()
         case .sessionsChanged:
             liveAgentIDs = await coordinator.liveAgentIDs()
         case .toolCalls(let roomID):
-            if currentRoom?.id == roomID { toolCalls = (try? await coordinator.toolCalls(roomID: roomID)) ?? toolCalls }
+            if currentRoom?.id == roomID, let latest = try? await coordinator.toolCalls(roomID: roomID),
+               currentRoom?.id == roomID { toolCalls = latest }
         case .plan(let roomID, let agentID, let steps):
             plans["\(roomID):\(agentID)"] = steps
         case .memoryChanged(let workspaceID):
-            if currentWorkspace?.id == workspaceID { memories = (try? await coordinator.memories(workspaceID: workspaceID)) ?? memories }
+            if currentWorkspace?.id == workspaceID, let latest = try? await coordinator.memories(workspaceID: workspaceID),
+               currentWorkspace?.id == workspaceID { memories = latest }
         case .modelsChanged:
             installedModels = (try? await coordinator.installedModels()) ?? installedModels
             selectedModelID = try? await coordinator.selectedModelID()
@@ -555,10 +576,14 @@ public final class AppModel {
     public var quickChatRoomID: String? = UserDefaults.standard.string(forKey: "quickChat.room") {
         didSet {
             UserDefaults.standard.set(quickChatRoomID, forKey: "quickChat.room")
-            Task { await loadQuickChat() }
         }
     }
-    public var quickChatMessages: [Message] = []
+    private var quickTranscript: [Message] = []
+    public var quickChatMessages: [Message] {
+        // The panel can follow the window when a pin is missing or archived.
+        guard let id = quickChatRoom?.id, quickTranscript.first?.roomID == id else { return [] }
+        return quickTranscript
+    }
     private var streamingRooms: [String: String] = [:]
 
     public var quickChatRoom: Room? {
@@ -567,10 +592,10 @@ public final class AppModel {
     }
 
     public func loadQuickChat() async {
-        guard let room = quickChatRoom else { quickChatMessages = []; return }
+        guard let room = quickChatRoom else { quickTranscript = []; return }
         let loaded = Array(((try? await coordinator.messages(roomID: room.id)) ?? []).suffix(6))
         guard room.id == quickChatRoom?.id else { return }
-        quickChatMessages = loaded
+        quickTranscript = loaded
         clearFinishedStreams(in: loaded)
     }
 

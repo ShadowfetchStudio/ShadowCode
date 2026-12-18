@@ -50,3 +50,7 @@ Feature count earns 0 points. Give each score a reason and a reproducible refere
 ## Build 914 follow-up
 
 A repeat of the engineering review found that removing a participant, rejecting a database write and sending during a late autosave could change who responded or what the composer showed. These failures invalidate release clearance for 913. The [follow-up](R15_FOLLOWUP.md) records the failing tests, the transaction changes and repeat evidence. Keep the historical scores above until the packaged workflows are repeated.
+
+## Build 915 follow-up
+
+Five failures during a room change put the 914 archive on hold. A two-room fixture now covers both the main window and Quick Chat. The [follow-up report](R15_FOLLOWUP.md) includes the paired queue comparison, its memory cost and the untested workflows. Preserve the 910 and 913 observations above as historical evidence.

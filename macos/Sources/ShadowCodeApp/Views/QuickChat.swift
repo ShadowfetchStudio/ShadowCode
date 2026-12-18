@@ -120,6 +120,7 @@ struct QuickChatView: View {
             }
         }
         .frame(minWidth: 420, minHeight: 300)
+        .onChange(of: model.quickChatRoom?.id) { Task { await model.loadQuickChat() } }
     }
 }
 

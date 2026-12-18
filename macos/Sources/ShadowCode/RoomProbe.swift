@@ -71,6 +71,7 @@ enum RoomProbe {
             }
             let start = ContinuousClock.now
             for i in 1...count { _ = try await c.send("Waiting \(i)", roomID: room.id) }
+            let committed = ContinuousClock.now
             if environment["SHADOWCODE_PROBE_PASSIVE"] == "1" {
                 // Exercise the event listener without a manual reload masking a lost update.
                 let limit = ContinuousClock.now + .seconds(8)
@@ -86,7 +87,7 @@ enum RoomProbe {
                   model.allTasks.filter({ $0.state == .queued && $0.dispatchedAt == nil }).count == count else {
                 throw ShadowError.conflict("Premature dispatch")
             }
-            report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: .now) / .milliseconds(1)))")
+            report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: .now) / .milliseconds(1))) settle_ms=\(Int(committed.duration(to: .now) / .milliseconds(1)))")
             if mode == "kill" { kill(getpid(), SIGKILL); return }
             if environment["SHADOWCODE_PROBE_SHOT"] == "1" {
                 try await snapshots(model)

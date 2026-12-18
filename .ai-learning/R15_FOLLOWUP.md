@@ -194,3 +194,29 @@ The final focused run passed 31 checks. All 32 cases passed under Thread Sanitiz
 Local log keys include sc-txn-before, sc-paused-before, sc-resume-before, sc-draft-before, sc-word-boundary-before, sc-autosave-before, sc-autosave-after, sc-914-clearfull and tsan914clear.
 
 The full local rerun registered 373 kit and 48 app tests. Of these, 397 executed and passed, and 24 were skipped. The earlier 90-point assessment describes the prior candidate before discovery of the delivery failures. Hold certification for the revised bundle and its distribution evidence.
+
+## Build 915 · December 18, 2026
+
+### What changed the decision on 914
+
+[GitHub checks for 914](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50243966738) passed. The package installed and replaced an isolated test copy. A modified property list failed signature verification without disturbing the installed test copy. The packaged probe recovered after all 12 exits with screenshots, all 48 paired exits across 913 and 914 and an additional 100 exits on the installed test build. Every test project retained the pending work and reported zero writes. Apple accepted the production archive. Its extracted bundle passed signature, ticket and Gatekeeper checks. ZIP SHA-256 `ab9fe4310ec4586a5678d3b5e125e44ff5cd345f82165958e6e2efa216454226`.
+
+Moving to the next room before its read completed left the previous transcript, task list and search match available under a different title. Quick Chat showed the same problem when following the main window and when changing its own selection. All five checks failed on 914. Hold that archive despite the receipt. No evidence here establishes a cross-user disclosure or a request to an unintended recipient.
+
+### Room selection and burst handling
+
+Clear room state immediately, invalidate earlier reads and recheck the identity of the room or workspace after asynchronous reads. Quick Chat checks the actual room even when its pinned room no longer exists. The new test sends 96 prompts while switching rooms, waits for the final queue and checks both rooms without manually reloading.
+
+A profile during a 500-turn burst showed repeated SwiftUI layout and database reads. Keep the first refresh immediate, then space repeated snapshots by 16, 32, 64 and at most 80 ms until the burst subsides. Incoming tokens and approval cards take separate paths. The release-optimized test comparison below covers only this scheduling change against 914. Two interleaved A-B-B-A blocks per size used eight fills and eight recoveries per version and size. The larger tests ran alongside other workloads.
+
+| Waiting turns | 914 median fill | Trial median fill | 914 process CPU | Trial process CPU | 914 / trial peak memory, median |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 | 509.5 ms | 477.0 ms | 1.397 s | 1.268 s | 155.5 / 157.2 MiB |
+| 230 | 4,291.0 ms | 879.5 ms | 5.303 s | 1.838 s | 158.25 / 160.3 MiB |
+| 500 | 9,668.0 ms | 1,939.0 ms | 11.248 s | 2.882 s | 160.4 / 163.4 MiB |
+
+All 48 recoveries passed. The small increase in memory needs to be weighed against lower CPU use. Reopen medians changed by +44, −45 and +19 ms. Recheck the final candidate and record the settling time after commit separately. Do not extrapolate this burst result to individual sends.
+
+### Verification
+
+The final local suite registered 373 kit and 49 app cases, with 398 executed successfully and 24 skipped. 37 targeted cases passed under Thread Sanitizer. Local evidence includes sc-room-before, sc-room-after, sc-915-full, tsan915, 914queue.sample, abba/sc-batch, sc914-restarts and artifact-sc914. The release score remains conditional pending the final package. Real providers, independent participants and a spoken accessibility review are still open.
