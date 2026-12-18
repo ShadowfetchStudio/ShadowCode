@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, resuming a paused message puts it at the end of the waiting list, including when the agent is still starting. A late response from the earlier request cannot send it again.
+
 On Mac, closing the workspace releases its database and update listeners. Repeated starts in a single process no longer keep the earlier gateways alive.
 
 Mac build 921 fixes two ways that recovery could send the wrong work. A room no longer submits both the original and edited prompts when it resumes. **Resume Paused** uses submission order within each room and agent. **Open Version** lets you inspect an earlier version before deciding whether to send it.

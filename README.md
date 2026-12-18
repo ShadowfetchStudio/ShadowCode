@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 921** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md). This is a release candidate. Hold builds 919 and 920 because a paused message from an earlier conversation version could be sent. Build 918 also has a permission defect. Published downloads have not changed.
+**3.0.1 build 922** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md#live-queue-order--build-922). This candidate corrects the order of resumed messages while an agent is starting. Hold 921 and earlier candidates. Distribution checks remain open. Published downloads have not changed.
 
 **One harness. All models.**
 

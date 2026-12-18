@@ -144,3 +144,24 @@ import Testing
         #expect(try await store.messages(roomID: room.id).isEmpty)
     }
 }
+
+extension StoreTests {
+    @Test func openingAStoreWithoutTheLookupIndexPreservesQueuedHistory() async throws {
+        let (store, workspace, original, agent, url) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var room = original
+        try await seed(store, workspace, &room, agent)
+        let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id,
+                              correlationID: "history", objective: "Pending")
+        try await store.createTask(task, message: nil)
+        let connection = try SQLiteConnection(path: url.path)
+        try connection.execute("DROP INDEX transitions_by_task")
+        let version = try await store.schemaVersion()
+        let reopened = try Store(url: url)
+        #expect(try await reopened.schemaVersion() == version)
+        #expect(try await reopened.task(task.id)?.state == .queued)
+        #expect(try await reopened.transitions(taskID: task.id).count == 1)
+        let columns = try SQLiteConnection(path: url.path).query("PRAGMA index_info(transitions_by_task)")
+        #expect(columns.compactMap { $0.string("name") } == ["task_id"])
+    }
+}

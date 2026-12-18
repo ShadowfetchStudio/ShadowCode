@@ -168,6 +168,9 @@ public actor Store {
         db = try SQLiteConnection(path: url.path)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         try Self.migrate(db)
+        // Optional lookup index only. Existing version 8 clients can still
+        // open the store. SQLite includes the integer primary key in it.
+        try db.execute("CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)")
     }
 
     static func migrate(_ db: SQLiteConnection) throws {
@@ -367,9 +370,19 @@ public actor Store {
         }
     }
 
+    struct Admission: Sendable {
+        let task: TaskRecord
+        let ticket: TurnTicket
+    }
+
+    /// Read immediately after inserting the transition on this connection.
+    private func admission(_ task: TaskRecord) -> Admission {
+        Admission(task: task, ticket: TurnTicket(id: task.id, transition: db.lastInsertRowID))
+    }
+
     /// Change only the pause flag. All waiting tasks follow it in the same transaction,
     /// so launch code never sees the first half of a failed resume.
-    func setRoomPaused(_ paused: Bool, roomID: String) throws -> (Room, [TaskRecord])? {
+    func setRoomPaused(_ paused: Bool, roomID: String) throws -> (Room, [Admission])? {
         try db.transaction {
             guard var current = try room(roomID) else { return nil }
             if current.paused != paused {
@@ -384,12 +397,12 @@ public actor Store {
                 SELECT id FROM tasks WHERE room_id = ? AND state = ?
                   AND (? = 1 OR branch_id = ?) ORDER BY rowid
                 """, [roomID, waiting.rawValue, paused ? 1 : 0, current.activeBranchID])
-            var ready: [TaskRecord] = []
+            var ready: [Admission] = []
             for row in ids {
                 guard let id = row.string("id") else { throw ShadowError.storage("Invalid waiting task.") }
                 let moved = try transitionInTransaction(id, to: paused ? .paused : .queued,
                                                         reason: paused ? "The room was paused." : "Resumed by you.")
-                if !paused { ready.append(moved) }
+                if !paused { ready.append(admission(moved)) }
             }
             return (current, ready)
         }
@@ -826,7 +839,7 @@ public actor Store {
     /// The message, its complete audience, initial states and any new branch are one user action.
     /// Recheck the room inside the write transaction, after the caller's asynchronous preparation.
     func commitTurn(_ tasks: [TaskRecord], message: Message?, in expected: Room, branch: Branch?,
-                    clearDraftThrough: Date? = nil) throws -> [TaskRecord] {
+                    clearDraftThrough: Date? = nil) throws -> [Admission] {
         try db.transaction {
             guard let current = try room(expected.id), !current.isArchived,
                   current.revision == expected.revision, current.activeBranchID == expected.activeBranchID,
@@ -848,9 +861,9 @@ public actor Store {
             }
             return try tasks.map { task in
                 try insertTask(task)
-                return current.paused
+                return admission(current.paused
                     ? try transitionInTransaction(task.id, to: .paused, reason: "The room is paused.")
-                    : task
+                    : task)
             }
         }
     }
@@ -867,28 +880,28 @@ public actor Store {
         return room
     }
 
-    func resumeTask(_ id: String) throws -> TaskRecord? {
+    func resumeTask(_ id: String) throws -> Admission? {
         try db.transaction {
             guard let task = try task(id), task.state == .paused else { return nil }
             _ = try activeRoom(for: task)
-            return try transitionInTransaction(id, to: .queued, reason: "Resumed by you.")
+            return admission(try transitionInTransaction(id, to: .queued, reason: "Resumed by you."))
         }
     }
 
-    func queueRetry(_ task: TaskRecord, originalID: String) throws -> TaskRecord {
+    func queueRetry(_ task: TaskRecord, originalID: String) throws -> Admission {
         try db.transaction {
             let room = try activeRoom(for: task)
-            try insertTask(task)
             try clearAttention(taskID: originalID)
-            return room.paused
+            try insertTask(task)
+            return admission(room.paused
                 ? try transitionInTransaction(task.id, to: .paused, reason: "The room is paused.")
-                : task
+                : task)
         }
     }
 
     /// The activity list is newest first. Recover selected work in submission
     /// order, without also restarting unrelated manual pauses or other versions.
-    func resumeHeld(_ ids: Set<String>) throws -> [TaskRecord] {
+    func resumeHeld(_ ids: Set<String>) throws -> [Admission] {
         guard !ids.isEmpty else { return [] }
         return try db.transaction {
             try db.query("""
@@ -898,7 +911,7 @@ public actor Store {
                 ORDER BY t.rowid
                 """).compactMap { row in
                     guard let id = row.string("id"), ids.contains(id) else { return nil }
-                    return try transitionInTransaction(id, to: .queued, reason: "Resumed after reopening.")
+                    return admission(try transitionInTransaction(id, to: .queued, reason: "Resumed after reopening."))
                 }
         }
     }
@@ -923,8 +936,13 @@ public actor Store {
     }
 
     /// Queued turns can outlive the agent's membership. Never mark such a turn dispatched.
-    func beginTurn(_ task: TaskRecord, agentName: String) throws -> Bool {
+    func beginTurn(_ task: TaskRecord, ticket: TurnTicket, agentName: String) throws -> Bool {
         try db.transaction {
+            // A Pause followed by Resume can leave the state queued again.
+            // Only the new ticket may dispatch, at its new place in line.
+            guard ticket.id == task.id, try db.query("""
+                SELECT id FROM task_transitions WHERE task_id = ? ORDER BY id DESC LIMIT 1
+                """, [task.id]).first?.int("id") == Int(ticket.transition) else { return false }
             guard try participant(task) != nil else {
                 let reason = "The selected agent is no longer in this room. Review participants before retrying."
                 _ = try transitionInTransaction(task.id, to: .failed, reason: reason, failureReason: reason)

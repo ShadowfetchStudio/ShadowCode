@@ -203,20 +203,24 @@ private struct PolicyAdapter: AgentAdapter {
 
     @Test func busyQueueDropsDuplicateResumesAndDrainsInOrder() {
         var queue = TurnQueue()
-        let startsNow = queue.enqueue("active")
+        let first = TurnTicket(id: "active", transition: 1)
+        let startsNow = queue.enqueue(first)
+        let sameTurn = queue.enqueue(first)
+        #expect(!sameTurn)
         #expect(startsNow)
         let ids = (0..<4096).map(String.init)
         for id in ids + ["active"] {
-            let started = queue.enqueue(id)
-            let duplicate = queue.enqueue(id)
+            let ticket = TurnTicket(id: id, transition: 2)
+            let started = queue.enqueue(ticket)
+            let duplicate = queue.enqueue(ticket)
             #expect(!started && !duplicate)
         }
         var order: [String] = []
-        while let next = queue.advance() { order.append(next) }
+        while let next = queue.advance() { order.append(next.id) }
         #expect(order == ids + ["active"])
-        let reusable = queue.enqueue("new")
+        let reusable = queue.enqueue(TurnTicket(id: "new", transition: 3))
         #expect(reusable)
-        #expect(queue.active == "new")
+        #expect(queue.active?.id == "new")
     }
 
     @Test func switchingCannotMoveAnActiveTurnIntoAnotherVersion() async throws {
@@ -419,5 +423,88 @@ extension SessionPermissionTests {
         #expect(gone == nil)
         await c.shutdown()
         print("LIFE completed rooms=\(index) turns=\(turns) undo=\(undo)")
+    }
+}
+
+extension SessionPermissionTests {
+    /// A single Resume joins the back of the live queue. A slow first turn
+    /// must not let a previous place in line survive.
+    @Test(arguments: [false, true])
+    func individuallyResumedTurnsGoLastWhileTheAgentIsStillStarting(bulk: Bool) async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, room, _) = try await fixture(root, adapter)
+        await adapter.trace.pause()
+        let labels = ["Q-001", "Q-002", "Q-003", "Q-004"]
+        do {
+            var tasks: [TaskRecord] = []
+            for text in labels {
+                let result = try await c.send(text, roomID: room.id)
+                tasks.append(try #require(result.first))
+            }
+            try #require(try await eventually { await adapter.trace.sessions.count == 1 })
+            try await c.pause(taskID: tasks[1].id)
+            try await c.pause(taskID: tasks[2].id)
+            if bulk {
+                let count = try await c.resumeHeld([tasks[2].id, tasks[1].id])
+                #expect(count == 2)
+            } else {
+                try await c.resume(taskID: tasks[2].id)
+                try await c.resume(taskID: tasks[1].id)
+            }
+        } catch {
+            await adapter.trace.resume()
+            await c.shutdown()
+            throw error
+        }
+        await adapter.trace.resume()
+        let settled = try await eventually {
+            let rows = try await c.tasks(roomID: room.id)
+            return rows.count == 4 && rows.allSatisfy { $0.state == .succeeded }
+        }
+        var delivered: [String] = []
+        for session in await adapter.trace.sessions {
+            for prompt in await session.delivered {
+                delivered.append(labels.first { prompt.hasSuffix($0) } ?? "unrecognized")
+            }
+        }
+        await c.shutdown()
+        #expect(settled)
+        let suffix = bulk ? ["Q-002", "Q-003"] : ["Q-003", "Q-002"]
+        #expect(delivered == ["Q-001", "Q-004"] + suffix)
+    }
+
+    @Test func delayedDispatchCannotClaimAResumedTurn() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (c, room, agent) = try await fixture(root, PolicyAdapter())
+        try await c.setPaused(true, roomID: room.id)
+        let held = try #require(try await c.send("Wait", roomID: room.id).first)
+        let old = try #require(try await c.store.resumeTask(held.id))
+        try await c.pause(taskID: held.id)
+        let current = try #require(try await c.store.resumeTask(held.id))
+        let stale = try await c.store.beginTurn(old.task, ticket: old.ticket, agentName: agent.name)
+        #expect(!stale)
+        #expect(try await c.store.task(held.id)?.dispatchedAt == nil)
+        let fresh = try await c.store.beginTurn(current.task, ticket: current.ticket, agentName: agent.name)
+        #expect(fresh)
+        let duplicate = try await c.store.beginTurn(current.task, ticket: current.ticket, agentName: agent.name)
+        #expect(!duplicate)
+        await c.shutdown()
+    }
+
+    @Test func rapidResumesKeepOnlyTheLastPlaceInLine() {
+        var queue = TurnQueue()
+        _ = queue.enqueue(TurnTicket(id: "first", transition: 1))
+        for i in 2...10_000 {
+            _ = queue.enqueue(TurnTicket(id: "waiting", transition: Int64(i)))
+            if i == 500 { _ = queue.enqueue(TurnTicket(id: "other", transition: 501)) }
+        }
+        // A delayed callback for an older admission must not displace a newer one.
+        _ = queue.enqueue(TurnTicket(id: "waiting", transition: 2))
+        let drained = [queue.advance(), queue.advance(), queue.advance()]
+        #expect(drained == [TurnTicket(id: "other", transition: 501),
+                            TurnTicket(id: "waiting", transition: 10_000), nil])
     }
 }

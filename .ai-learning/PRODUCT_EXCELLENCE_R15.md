@@ -132,3 +132,25 @@ The separate returning retry took 169.36 / 173.07 ms. The biggest everyday delay
 **Clean-profile review.** The instrumented app started with fresh settings and a local agent, stopped with a pending edit request, then reopened. Pressing Resume Paused through accessibility dispatched only the waiting items. No provider credentials were involved.
 
 **Additional judge, recovery.** The earlier restart checks passed even when the next action was wrong. Compare the ordered stream of deliveries with the work that should have been sent, including a withdrawn edit. The new tests pass locally. The last product judgment stays at 70 before and 85 after. Spoken output, real sign-in and independent discovery remain pending.
+
+## Build 922 follow-up
+
+Eight alternating pairs ran the same five local jobs twice, once with a new profile and once after reopening. All 160 intended outcomes succeeded. The medians below are in milliseconds for 921 / 922. One warm-up per build is excluded. Other synthetic workloads were active.
+
+| Job | New | Returning |
+| --- | ---: | ---: |
+| Start workspace | 20.96 / 21.27 | 2.20 / 2.59 |
+| Connect | 141.97 / 140.19 | 119.02 / 117.08 |
+| Assign two tasks | 65.93 / 75.90 | 64.83 / 66.75 |
+| Resolve competing edits | 124.38 / 130.12 | 56.58 / 55.63 |
+| Interrupt and continue | 126.90 / 126.80 | 168.64 / 168.81 |
+
+Returning retry took 167.01 / 170.01 ms. Starting two new tasks was 9.97 ms slower in this run. There is no general speedup claim.
+
+**Engineering.** The previous version could send waiting messages in a different order from the user's selection. Verify both order and exact delivery count while holding agent startup. An indexed check protects dispatch without changing the stored schema version.
+
+**Design.** The existing commands keep their meanings. Resume on one task takes one action. The group command preserves submission order. No additional confirmation or app switch is needed.
+
+**First use.** Both profiles completed every scripted job with isolated accounts. An independent operator, spoken feedback and a real provider were not exercised.
+
+**Additional judge, recovery.** A test that only inspects the final state gives the defective version full credit. Compare the order at the adapter and check that the old request cannot mark a newer one dispatched. No extra product points for test count. The prior 85/100 is provisional. Workflow 21, usability 17, reliability 14, performance 13, visual 8, distinctive value 8 and accessibility 4.

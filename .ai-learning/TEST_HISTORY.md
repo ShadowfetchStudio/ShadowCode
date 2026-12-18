@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · A paused adapter received 1, 2, 3, 4 when 1, 4, 3, 2 was required. Individual and group actions now match their respective expected orders. Local suites passed 435 with 21 skipped. A separate Thread Sanitizer selection passed 139.
+
 [Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · On 920 a local adapter received a withdrawn version. Twelve resumed tasks also arrived in reverse order. On 921 the instrumented Mac app recovered 12, 230 and 500 messages with deliberately stale quit lists. A further ten natural runs passed, with transitions checked independently from SQLite. Extended local pass with the listener repair included 431 passes and 21 skips. Thread Sanitizer passed 135 selected tests. No lifetime probe retained its store.
 
 [Round 15 · build 920](R15_FOLLOWUP.md) · Cached SELECT and failed INSERT statements retained bound values. Four 8 MiB inputs left 33,563,968 extra bytes in prepared statements on 919. After releasing inputs, 9,536 extra bytes remained. The 920 local suites recorded 419 passes and 23 skips. All 111 selected cases passed under Thread Sanitizer.

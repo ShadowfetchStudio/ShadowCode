@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · Hold the first agent at startup, move two waiting tasks, and compare the prompts that actually reached the adapter. Include both individual Resume and bulk recovery. A correct final task count missed the ordering error. Measure how long the next agent waits after a stream reports completion.
+
 [Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Restoring a paused list was insufficient. Press the actual recovery control and compare every transition with the original order, including the first, interrupted task. Test both stale-idle and stale-busy views. Delay an agent while changing versions and compare the actual prompts, including forbidden older text. Run repeated startup and shutdown as well as a single long session. Count open databases and check weak owners. A stable file count in a warm room can miss an entire retained gateway.
 
 [Round 15 · build 920](R15_FOLLOWUP.md) · Measure retained bindings separately from resident memory. Force failed writes, reuse the statement and alter the schema. Measure whole tasks after tuning a query. A faster batch read is insufficient evidence of faster setup or agent connection. Test agent discovery after Continue as well as before it. Verify skipped setup through actual accessibility actions.

@@ -395,8 +395,8 @@ On the isolated lifetime check the descriptor count went from 12 to 109 before r
 - Local suite with the optional mixed-traffic, guarded-save, 64 MiB recovery and short session fixtures enabled passed **431** and skipped **21**. The separate Thread Sanitizer run passed **135** selected tests without a report. The short run completed 128 rooms, 384 turns and 32 undos. Real account, login Keychain and external service tests remain outside this run.
 - An injected failure at the third recovery transition preserved the entire selected set. Other cases exercised inactive versions, a change during agent startup, a failed retry, cancellation, 4,096 waiting IDs and unloading a coordinator with observers.
 - Before the final listener change, a release-mode test app passed the real recovery button at 12, 230 and 500 items with deliberately stale lists. Seven natural runs at 230 and three at 500 checked every dispatch transition, including the interrupted first task. The harness checked zero pending cards or unintended file writes. One natural run still showed 56 items in the view just before Quit. The decision used the committed count.
-- Reproduce the longer local test with \`SHADOWCODE_SESSION_SECONDS=21600 swift test --no-parallel --filter keepOneCoordinatorAliveAcrossRooms\` from \`macos\`. It alternates ordinary and paused starts, changes command access on a warm session and checks draft, export, delete and undo behavior. The initial long run began before the listener fix. A completed run against an earlier build cannot certify this build.
-- For restart checks, build the separate \`.test\` app using \`SHADOWCODE_ROOM_PROBE=1 bash scripts/build-app.sh --test\`. Run \`python3 -B scripts/room-quit.py "$TEST_APP" "$SCRATCH" --resume --count 230\` with the test app path and a disposable directory. Repeat with \`--stale-quit\` to simulate both stale states. The production build excludes the probe.
+- Reproduce the longer local test with `SHADOWCODE_SESSION_SECONDS=21600 swift test --no-parallel --filter keepOneCoordinatorAliveAcrossRooms` from `macos`. It alternates ordinary and paused starts, changes command access on a warm session and checks draft, export, delete and undo behavior. The initial long run began before the listener fix. A completed run against an earlier build cannot certify this build.
+- For restart checks, build the separate `.test` app using `SHADOWCODE_ROOM_PROBE=1 bash scripts/build-app.sh --test`. Run `python3 -B scripts/room-quit.py "$TEST_APP" "$SCRATCH" --resume --count 230` with the test app path and a disposable directory. Repeat with `--stale-quit` to simulate both stale states. The production build excludes the probe.
 
 | Crucible | 920 before follow-up | 921 local | Limits |
 | --- | ---: | ---: | --- |
@@ -408,3 +408,42 @@ On the isolated lifetime check the descriptor count went from 12 to 109 before r
 | Distribution | 3 | 3 | Repeat packaged checks, hosted CI and signed archive verification. |
 | Visual and accessibility | 4 | 4 | Keyboard and in-process accessibility evidence. Spoken review remains open. |
 | Total | 91 superseded, blocked | 91 conditional | No general-release recommendation from this score. |
+
+## Live queue order · build 922
+
+### Destruction
+
+**Hold build 921.** An agent was still starting when the user paused 2 and 3, then resumed 3 before 2. The adapter received 1, 2, 3, 4. Every message succeeded. The wrong order matters when later instructions depend on earlier ones.
+
+The [hosted checks for 921](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50287106182) passed before this failure was found. Its isolated test app passed fresh install, upgrade, 100 restarts, 12 larger queue interruptions, 42 accessibility inspections, six keyboard reviews, 24 immediate draft exits and 12 clock changes. The real recovery control restored 12, 50, 230 and 500 held messages. These results apply to 921 only.
+
+### Reconstruction
+
+The former queue stored a task ID once, even when Resume gave that task a different place in line. Use its committed transition number as well. Discard older positions as the queue advances and compact obsolete entries while the agent is busy. Check the latest transition in the same transaction as dispatch. This closes the gap between reading a waiting message and sending it.
+
+The optional lookup index on task transitions does not change schema version 8. A pre-index database kept its queued message and transition history when reopened. A separate query plan check used the covering index. The application still refuses a newer unsupported schema.
+
+### Acceleration
+
+See the [paired workflow measurements](PRODUCT_EXCELLENCE_R15.md#build-922-follow-up). The biggest median delay in the five jobs was 9.97 ms. A separate adapter run covered 4,096 distinct waiting IDs, repeated resumes and an obsolete callback. The suite registered 36 offscreen images. Offscreen sidebar selection and color artifacts prevent using these alone to certify visual contrast.
+
+A mixed local gateway run served 148 correct responses, recorded 46 cancellations and drained the queue. Its recovery check succeeded 0.26 seconds after a simulated server exit. In a separate process the first ten requests after contention had median 3.1 ms and maximum 623.4 ms. The second set had median 3.4 ms and maximum 4.3 ms. Both sets held 23 open files after settling. The slowest observation is also the reported p95 for ten samples. Investigate the delayed end of a test stream before claiming a performance improvement.
+
+### Refinement
+
+The guide distinguishes the two commands. With the same first turn held, individual Resume now gives 1, 4, 3, 2. Bulk recovery gives 1, 4, 2, 3. Each prompt arrived once. An obsolete dispatch could neither start the new turn nor set its dispatch date. The current turn succeeded and its duplicate claim failed.
+
+### Certification
+
+Local tests passed 435 with 21 skipped. Thread Sanitizer passed 139 selected cases without a report. The short lifecycle check finished 133 rooms, 399 turns and 34 undos. No store remained retained in the three ownership paths. A six-hour run began from the same source. Do not count it until completion. Packaged behavior, hosted checks, signing and notarization are separate gates.
+
+| Crucible | 921 before discovery | 922 local | Evidence or limit |
+| --- | ---: | ---: | --- |
+| Reliability | 24 | 24 | Account for both queue orders. Long run pending. |
+| Performance | 18 | 18 | Paired timings mixed. Investigate the 623 ms tail. |
+| Workflow | 18 | 18 | Existing actions and five scripted jobs. |
+| Regression | 14 | 14 | Stale callbacks, rapid resumes, old database, Thread Sanitizer. |
+| Security and data integrity | 10 | 10 | Transactional dispatch, version and permission checks. |
+| Distribution | 3 | 3 | Hosted and signed package checks pending. |
+| Visual and accessibility | 4 | 4 | No new controls. Spoken use pending. |
+| Total | 91 superseded, blocked | 91 conditional | No distribution recommendation. |

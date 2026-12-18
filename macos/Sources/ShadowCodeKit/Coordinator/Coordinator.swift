@@ -739,9 +739,9 @@ public actor Coordinator {
             emit(.roomsChanged)
         }
         emit(.messagesChanged(roomID: room.id))
-        for task in committed where task.state == .queued { start(task) }
+        for turn in committed { start(turn) }
         emit(.tasksChanged(roomID: room.id))
-        return committed
+        return committed.map(\.task)
     }
 
     /// Edits a prompt the user sent: the conversation splits at that point into a new branch
@@ -878,7 +878,7 @@ public actor Coordinator {
         guard !shuttingDown else { throw CancellationError() }
         guard let queued = try await store.resumeTask(taskID) else { return }
         start(queued)
-        emit(.tasksChanged(roomID: queued.roomID))
+        emit(.tasksChanged(roomID: queued.task.roomID))
     }
 
     @discardableResult
@@ -886,7 +886,7 @@ public actor Coordinator {
         guard !shuttingDown else { throw CancellationError() }
         let queued = try await store.resumeHeld(ids)
         for task in queued { start(task) }
-        for room in Set(queued.map(\.roomID)) { emit(.tasksChanged(roomID: room)) }
+        for room in Set(queued.map(\.task.roomID)) { emit(.tasksChanged(roomID: room)) }
         return queued.count
     }
 
@@ -936,9 +936,9 @@ public actor Coordinator {
         task.branchID = old.branchID
         task.revisionOf = old.revisionOf
         let retry = try await store.queueRetry(task, originalID: old.id)
-        if retry.state == .queued { start(retry) }
-        emit(.tasksChanged(roomID: retry.roomID))
-        return retry
+        start(retry)
+        emit(.tasksChanged(roomID: retry.task.roomID))
+        return retry.task
     }
 
     /// Collects completed tool calls and approved actions from predecessor tasks in `task.dependencies`
@@ -1119,18 +1119,18 @@ public actor Coordinator {
 
     private static func key(_ roomID: String, _ agentID: String) -> String { "\(roomID):\(agentID)" }
 
-    private func start(_ task: TaskRecord) {
-        guard !shuttingDown else { return }
-        let key = Self.key(task.roomID, task.ownerAgentID)
-        if turnsBySession[key, default: TurnQueue()].enqueue(task.id) {
-            launchTurn(task.id, key: key)
+    private func start(_ turn: Store.Admission) {
+        guard !shuttingDown, turn.task.state == .queued else { return }
+        let key = Self.key(turn.task.roomID, turn.task.ownerAgentID)
+        if turnsBySession[key, default: TurnQueue()].enqueue(turn.ticket) {
+            launchTurn(turn.ticket, key: key)
         }
     }
 
-    private func launchTurn(_ id: String, key: String) {
-        runs[id] = Task { [weak self] in
-            await self?.run(id, key: key)
-            await self?.runFinished(id, key: key)
+    private func launchTurn(_ ticket: TurnTicket, key: String) {
+        runs[ticket.id] = Task { [weak self] in
+            await self?.run(ticket, key: key)
+            await self?.runFinished(ticket.id, key: key)
         }
     }
 
@@ -1138,7 +1138,7 @@ public actor Coordinator {
         runs[id] = nil
         activeSessionForTask[id] = nil
         stopRequested.remove(id)
-        guard !shuttingDown, turnsBySession[key]?.active == id else { return }
+        guard !shuttingDown, turnsBySession[key]?.active?.id == id else { return }
         if let next = turnsBySession[key]?.advance() {
             launchTurn(next, key: key)
         } else {
@@ -1276,7 +1276,8 @@ public actor Coordinator {
             + lines.reversed().joined(separator: "\n\n") + "\n\n"
     }
 
-    private func run(_ id: String, key: String) async {
+    private func run(_ ticket: TurnTicket, key: String) async {
+        let id = ticket.id
         // Stop and Pause can win while we wait. The store also checks the
         // transition atomically in case the state changes during setup.
         guard !shuttingDown, let initial = try? await store.task(id), initial.state == .queued,
@@ -1305,7 +1306,7 @@ public actor Coordinator {
             // The store refuses the move if the user paused or stopped the task first; then
             // nothing is sent.
             do {
-                guard try await store.beginTurn(initial, agentName: agent.name) else {
+                guard try await store.beginTurn(initial, ticket: ticket, agentName: agent.name) else {
                     emit(.tasksChanged(roomID: roomID))
                     return
                 }

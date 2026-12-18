@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · Hold build 921. Work resumed individually while another turn was starting could run sooner than requested. Review earlier results before resending dependent steps. A separate local gateway test observed a 623 ms delay after a completed stream. Recheck with a controlled end marker and a waiting request.
+
 [Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Do not ship 919 or 920. Both use the affected version and queue paths. If you used one, review waiting messages and file changes before resuming or retrying. Build 921 cannot undo a message already delivered to an agent. Build 918 remains on hold for permissions. Live-provider, spoken and independent user checks remain open. Repeated setup and shutdown in one process retained databases before the stream fix. The repair passed 48 isolated ownership checks. Quit does not remove a user’s database or recovery files.
 
 [Round 15 · build 920](R15_FOLLOWUP.md) · Local fixtures exercise account-backed setup decisions without signing into external services. Independent first use and a spoken accessibility review remain open. A local model does not prevent tools from sending requests to other services.
