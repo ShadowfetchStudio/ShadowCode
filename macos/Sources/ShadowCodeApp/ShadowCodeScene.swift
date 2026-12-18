@@ -33,6 +33,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
         }
         Task { @MainActor in
+            do {
+                try await model.prepareToQuit()
+            } catch {
+                sender.reply(toApplicationShouldTerminate: false)
+                model.error = UserFacingError(message: "Could not save a draft. ShadowCode stayed open.",
+                                              nextStep: error.localizedDescription)
+                return
+            }
             await model.shutdown()
             sender.reply(toApplicationShouldTerminate: true)
         }

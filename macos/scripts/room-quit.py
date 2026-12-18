@@ -16,6 +16,12 @@ def check_store(root, mode, count):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
+        if mode in ("draft", "draft-reopen"):
+            bodies = db.execute("SELECT body FROM drafts").fetchall()
+            tasks = db.execute("SELECT count(*) FROM tasks").fetchone()
+            if bodies != [("Unsent draft 🦉",)] or tasks != (0,):
+                raise RuntimeError(f"Draft missing or sent after {mode} in {root}")
+            return
         states = {s: (n, d) for s, n, d in db.execute(
             "SELECT state,count(*),count(dispatched_at) FROM tasks GROUP BY state")}
         cards = dict(db.execute("SELECT state,count(*) FROM approvals GROUP BY state"))
@@ -51,7 +57,8 @@ def trial(app, root, mode, count):
     log = logfile.read_text(errors="replace")
     markers = [line for line in log.splitlines() if line.startswith("ROOM-PROBE ")]
     print(mode, code, f"{time.monotonic() - start:.3f}s", f"peak_mib={usage.ru_maxrss/2**20:.1f} cpu={usage.ru_utime + usage.ru_stime:.3f}", *markers, sep="\n", flush=True)
-    required = {"quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
+    required = {"draft": ["draft typed"], "draft-reopen": ["draft reopened"],
+                "quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
                 "kill": [f"ready queued={count} "],
                 "verify": [f"verified paused={count} interrupted=1 approvals=0 writes=0"]}[mode]
     if code != (-signal.SIGKILL if mode == "kill" else 0) or "ROOM-PROBE FAILED" in log or any(
@@ -76,6 +83,7 @@ def main():
     parser.add_argument("scratch", type=Path)
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
+    parser.add_argument("--draft", action="store_true", help="Quit with new composer text before autosave, then reopen")
     args = parser.parse_args()
     if not 1 <= args.count <= 500 or args.rounds < 1:
         parser.error("Choose 1–500 turns and at least one round")
@@ -86,13 +94,13 @@ def main():
         parser.error("Requires SHADOWCODE_ROOM_PROBE=1 scripts/build-app.sh --test")
     args.scratch.mkdir(parents=True, exist_ok=True)
     for _ in range(args.rounds):
-        for mode in ("quit", "kill"):
+        for mode in (("draft",) if args.draft else ("quit", "kill")):
             root = Path(tempfile.mkdtemp(prefix="room-", dir=args.scratch.resolve()))
             print(root, flush=True)
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
             trial(app, root, mode, args.count)
-            trial(app, root, "verify", args.count)
+            trial(app, root, "draft-reopen" if args.draft else "verify", args.count)
 
 
 if __name__ == "__main__":

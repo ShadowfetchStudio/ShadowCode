@@ -25,11 +25,61 @@ import Testing
         let draft = Draft(roomID: first.id, body: "Only for A")
         #expect(await model.deliver(draft, attachmentList: "", quickChat: false) == false)
         #expect(model.error != nil)
+        // The disappearing composer skips autosave while Send owns its text.
+        // A blocked send must leave it in the originating room for review.
+        #expect(try await c.draft(roomID: first.id)?.body == draft.body)
+        #expect(try await c.draft(roomID: other.id) == nil)
+        model.quickChatRoomID = other.id
+        let quick = Draft(roomID: first.id, body: "Quick chat stays separate")
+        #expect(await model.deliver(quick, attachmentList: "", quickChat: true) == false)
+        #expect(try await c.draft(roomID: first.id)?.body == draft.body)
         for room in [first, other] { #expect(try await c.messages(roomID: room.id).isEmpty) }
         model.selection = .room(first.id)
         #expect(await model.deliver(draft, attachmentList: "", quickChat: false))
+        #expect(try await c.draft(roomID: first.id) == nil)
         #expect(try await c.messages(roomID: first.id).count == 1)
         #expect(try await c.messages(roomID: other.id).isEmpty)
+        // The user can start typing the same words again while Send is awaiting storage.
+        let newer = Draft(roomID: first.id, body: draft.body, updatedAt: draft.updatedAt.addingTimeInterval(1))
+        model.stageDraft(newer)
+        #expect(await model.deliver(draft, attachmentList: "", quickChat: false))
+        try await model.prepareToQuit()
+        #expect(try await c.draft(roomID: first.id)?.body == newer.body)
+        await model.shutdown()
+    }
+
+    @Test func quitRequiresBothDraftsToBeDurableAndCanRetryAFailedWrite() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "pending-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let model = AppModel(coordinator: c)
+        await model.start()
+        let w = try await c.addWorkspace(name: "Local", folder: project)
+        let a = try await c.createRoom(workspaceID: w.id, title: "First", agentIDs: [])
+        let b = try await c.createRoom(workspaceID: w.id, title: "Second", agentIDs: [])
+        let db = try SQLiteConnection(path: c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER refuse_draft BEFORE INSERT ON drafts WHEN NEW.body = 'First draft'
+            BEGIN SELECT RAISE(ABORT, 'retry draft'); END;
+            """)
+        model.stageDraft(Draft(roomID: a.id, body: "First draft"))
+        model.stageDraft(Draft(roomID: b.id, body: "Second draft"))
+        await #expect(throws: ShadowError.self) { try await model.prepareToQuit() }
+        #expect(try await c.draft(roomID: a.id) == nil)
+        #expect(try await model.roomDraft(a.id)?.body == "First draft")
+        #expect(try await model.roomDraft(b.id)?.body == "Second draft")
+        try db.execute("DROP TRIGGER refuse_draft")
+        try await model.prepareToQuit()
+        #expect(try await c.draft(roomID: a.id)?.body == "First draft")
+        #expect(try await c.draft(roomID: b.id)?.body == "Second draft")
+        model.stageDraft(Draft(roomID: a.id, body: ""))
+        try await model.prepareToQuit()
+        #expect(try await c.draft(roomID: a.id) == nil)
+        #expect(try await c.draft(roomID: b.id)?.body == "Second draft")
+        #expect(try await c.tasks().isEmpty)
         await model.shutdown()
     }
 

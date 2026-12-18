@@ -39,6 +39,10 @@ enum RoomProbe {
             let mode = environment["SHADOWCODE_PROBE_MODE"]
             guard let count = environment["SHADOWCODE_PROBE_COUNT"].flatMap(Int.init),
                   (1...500).contains(count) else { throw ShadowError.invalidInput("Invalid queue size.") }
+            if mode == "draft" || mode == "draft-reopen" {
+                try await checkDraft(model, project: project, reopen: mode == "draft-reopen")
+                return
+            }
             if mode == "verify" {
                 let tasks = try await c.tasks()
                 let paused = tasks.filter { $0.state == .paused && $0.dispatchedAt == nil }
@@ -104,6 +108,49 @@ enum RoomProbe {
             await model.shutdown()
             exit(1)
         }
+    }
+
+    /// Insert text into our own editor and quit in the same turn of the run loop.
+    /// Do not give the ordinary delayed autosave a chance to mask a lost edit.
+    static func checkDraft(_ model: AppModel, project: URL, reopen: Bool) async throws {
+        let expected = "Unsent draft 🦉"
+        let c = model.coordinator
+        let room: Room
+        if reopen {
+            guard let first = model.rooms.first, model.rooms.count == 1,
+                  try await c.draft(roomID: first.id)?.body == expected,
+                  try await c.messages(roomID: first.id).isEmpty,
+                  model.allTasks.isEmpty else { throw ShadowError.conflict("Draft did not survive Quit.") }
+            room = first
+        } else {
+            guard model.rooms.isEmpty else { throw CocoaError(.fileWriteFileExists) }
+            let w = try await c.addWorkspace(name: "Studio", folder: project)
+            room = try await c.createRoom(workspaceID: w.id, title: "Unsent", agentIDs: [])
+            await model.reloadAll()
+        }
+        model.selection = .room(room.id)
+        func field(_ view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView, text.isEditable, text.accessibilityLabel() == "Message" { return text }
+            for child in view.subviews {
+                if let found = field(child) { return found }
+            }
+            return nil
+        }
+        let limit = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < limit {
+            if let view = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible })?.contentView,
+               let text = field(view), text.string == (reopen ? expected : "") {
+                if !reopen {
+                    text.insertText(expected, replacementRange: NSRange(location: 0, length: 0))
+                    guard text.string == expected else { throw ShadowError.conflict("Could not type into the composer.") }
+                }
+                report(reopen ? "draft reopened" : "draft typed")
+                model.quit()
+                return
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        throw ShadowError.timeout("The expected draft was missing from the composer.")
     }
 
     static func inspectEmptyRoom(_ room: Room, model: AppModel, expected: String) async throws {

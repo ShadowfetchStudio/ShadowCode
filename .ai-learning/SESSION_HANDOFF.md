@@ -1,5 +1,8 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 916](R15_FOLLOWUP.md) · Use build 916 for the next distribution checks. Hold 915 despite its valid notarization. Add --draft to macos/scripts/room-quit.py on an instrumented test bundle. It types into the native composer, quits before autosave, reads the closed database and verifies the reopened field. Continue the quit and force-stop queue checks separately.
+
+
 [Round 15 · build 915](R15_FOLLOWUP.md) · Use the two-room switching test and the isolated room probe. The latter now times the final display update separately. Keep 913 and 914 out of distribution. Their notarization receipts apply only to the superseded builds.
 
 [Round 15 · build 914](R15_FOLLOWUP.md) · Start with ConversationTests, RoomLifecycleTests, ParticipantTests and MentionQueryTests. Exercise stale selection, failed edits, paused recipients, the second SQLite write and late autosave. Use isolated test bundles only. Previous signing receipts do not transfer to this revision.

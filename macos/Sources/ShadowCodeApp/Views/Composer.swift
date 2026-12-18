@@ -171,7 +171,7 @@ struct ComposerView: View {
     @State private var attachments: [URL] = []
     @State private var highlighted = 0
     @State private var dismissedQuery: String?
-    @State private var loadedDraft = false
+    @State private var editedAt: Date?
     @State private var submitting: Draft?
 
     var mention: (query: String, range: NSRange)? {
@@ -213,7 +213,8 @@ struct ComposerView: View {
                             .accessibilityHidden(true)
                             .allowsHitTesting(false)
                     }
-                    ComposerTextView(text: $text, caret: $caret, height: $textHeight, requestedCaret: $requestedCaret,
+                    ComposerTextView(text: Binding(get: { text }, set: updateText), caret: $caret,
+                                     height: $textHeight, requestedCaret: $requestedCaret,
                                      placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken, onKey: handle)
                         .frame(height: textHeight)
                 }
@@ -237,17 +238,20 @@ struct ComposerView: View {
         .frame(maxHeight: Layout.composerHeight.max + (suggestions.isEmpty ? 0 : 120))
         .task { if !quickChat { await loadDraft() } }
         // Saved a moment after typing stops, per room.
-        .task(id: text) {
-            guard loadedDraft, !quickChat else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            await saveDraft()
+        .task(id: editedAt) {
+            guard editedAt != nil, !quickChat else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(600))
+                try await model.flushDraft(room.id)
+            } catch {
+                if !Task.isCancelled { model.error = UserFacingError(error) }
+            }
         }
         .onChange(of: mention?.query) { highlighted = 0 }
         .onDisappear {
-            guard !quickChat, (loadedDraft || !text.isEmpty), submitting?.body != text else { return }
-            let draft = currentDraft
-            Task { try? await model.coordinator.saveDraft(draft) }
+            guard !quickChat, editedAt != nil else { return }
+            let id = room.id
+            model.perform { try await model.flushDraft(id) }
         }
     }
 
@@ -317,9 +321,9 @@ struct ComposerView: View {
     func insert(_ agent: AgentRecord) {
         guard let mention else { return }
         let replacement = "@\(agent.name) "
-        text = (text as NSString).replacingCharacters(in: mention.range, with: replacement)
-        requestedCaret = mention.range.location + (replacement as NSString).length
         if !mentions.contains(agent.id) { mentions.append(agent.id) }
+        updateText((text as NSString).replacingCharacters(in: mention.range, with: replacement))
+        requestedCaret = mention.range.location + (replacement as NSString).length
         dismissedQuery = nil
     }
 
@@ -339,26 +343,32 @@ struct ComposerView: View {
     }
 
     var currentDraft: Draft {
-        Draft(roomID: room.id, body: text, mentions: MentionQuery.stillMentioned(mentions, in: text, agents: Array(model.agentDirectory.values)), updatedAt: .now)
+        let ids = mentions.isEmpty ? [] : MentionQuery.stillMentioned(mentions, in: text, agents: Array(model.agentDirectory.values))
+        return Draft(roomID: room.id, body: text, mentions: ids, updatedAt: editedAt ?? .now)
+    }
+
+    func updateText(_ value: String) {
+        text = value
+        editedAt = .now
+        if !quickChat { model.stageDraft(currentDraft) }
     }
 
     func loadDraft() async {
-        if let draft = try? await model.coordinator.draft(roomID: room.id), !Task.isCancelled, text.isEmpty, submitting == nil {
+        do {
+            guard let draft = try await model.roomDraft(room.id), !Task.isCancelled,
+                  editedAt == nil, submitting == nil else { return }
             text = draft.body
             mentions = draft.mentions
             requestedCaret = (draft.body as NSString).length
+        } catch {
+            if !Task.isCancelled { model.error = UserFacingError(error) }
         }
-        loadedDraft = true
-    }
-
-    func saveDraft() async {
-        guard submitting?.body != text else { return }
-        try? await model.coordinator.saveDraft(currentDraft)
     }
 
     func send() {
         guard canSend else { return }
         let draft = currentDraft
+        let revision = editedAt
         let files = attachments
         let root = model.workspaces.first { $0.id == room.workspaceID }.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }
         let list = files.map { url in
@@ -369,7 +379,7 @@ struct ComposerView: View {
             defer { submitting = nil }
             guard await model.deliver(draft, attachmentList: list, quickChat: quickChat) else { return }
             // Keep any next message that was typed while the database was committing the first.
-            guard text == draft.body, files == attachments else { return }
+            guard editedAt == revision, text == draft.body, files == attachments else { return }
             text = ""
             mentions = []
             attachments = []

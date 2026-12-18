@@ -76,6 +76,9 @@ public enum Limits {
     public static func message(_ raw: String) throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ShadowError.invalidInput("Write a message first.") }
+        guard !trimmed.utf8.contains(0) else {
+            throw ShadowError.invalidInput("The message contains a null character. Remove it before sending.")
+        }
         guard trimmed.count <= messageCharacters else {
             throw ShadowError.invalidInput("Messages can be up to \(messageCharacters.formatted()) characters.")
         }

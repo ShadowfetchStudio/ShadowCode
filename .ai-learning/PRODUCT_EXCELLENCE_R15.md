@@ -54,3 +54,17 @@ A repeat of the engineering review found that removing a participant, rejecting 
 ## Build 915 follow-up
 
 Five failures during a room change put the 914 archive on hold. A two-room fixture now covers both the main window and Quick Chat. The [follow-up report](R15_FOLLOWUP.md) includes the paired queue comparison, its memory cost and the untested workflows. Preserve the 910 and 913 observations above as historical evidence.
+
+## Build 916 follow-up
+
+Eight interleaved runs per revision used the same five jobs and synthetic agents. Values are medians in milliseconds, rounded to two decimals. The ten job paths all completed in every run. The measurements do not establish a general speedup.
+
+| Job | New 915 | New 916 | Returning 915 | Returning 916 |
+| --- | ---: | ---: | ---: | ---: |
+| Isolated workspace | 20.74 | 21.76 | 2.49 | 2.71 |
+| Connect a test agent | 149.55 | 155.84 | 123.07 | 131.79 |
+| Distinct tasks | 85.35 | 85.41 | 84.23 | 87.95 |
+| Resolve competing edits | 135.87 | 137.37 | 63.97 | 62.23 |
+| Interrupt and continue | 128.79 | 132.01 | 135.52 | 128.89 |
+
+The separate interrupted retry took 170.78 ms on 915 and 172.01 ms on 916. First-time runs each took slightly longer. Returning results were mixed. The added immediate-Quit journey caught a failure outside those five jobs. Recovery now requires no extra action on a normal exit. On failure, the user can retry with the original text intact. Spoken review and independent first use remain open. The original product scores are preserved above.

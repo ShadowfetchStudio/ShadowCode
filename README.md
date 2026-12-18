@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 915** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Readiness is conditional. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
+**3.0.1 build 916** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Readiness is conditional. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
 
 **One harness. All models.**
 
@@ -9,6 +9,8 @@
 **Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. A failed send keeps the draft text. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
 
 **Switch rooms.** ShadowCode clears the previous room’s transcript as soon as the selection changes. Quick Chat can follow the main window or keep a different room selected. When a burst of work arrives, the room list updates in groups. Approval requests still have their own event path.
+
+**Keep an unsent draft.** A room saves typed text locally after a short pause. Switching rooms or quitting normally also saves pending text. If the save fails on Quit, ShadowCode stays open. Fix the storage issue and try again. Messages over 32,000 characters or containing a null character stay in the draft until you correct them. Quick Chat is temporary. Reattach files after reopening.
 
 **Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
 

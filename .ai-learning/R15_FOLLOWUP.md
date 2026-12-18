@@ -220,3 +220,23 @@ All 48 recoveries passed. The small increase in memory needs to be weighed again
 ### Verification
 
 The final local suite registered 373 kit and 49 app cases, with 398 executed successfully and 24 skipped. 37 targeted cases passed under Thread Sanitizer. Local evidence includes sc-room-before, sc-room-after, sc-915-full, tsan915, 914queue.sample, abba/sc-batch, sc914-restarts and artifact-sc914. The release score remains conditional pending the final package. Real providers, independent participants and a spoken accessibility review are still open.
+
+## Build 916 · December 18, 2026
+
+### Revisit the decision on 915
+
+[The hosted run for 915](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50248188854) passed. Xcode notarized the archive, the stapled ticket validated and Gatekeeper accepted a fresh extraction. Nevertheless **hold 915**. The initial 93/100 conditional judgment predates the unsent text failures below. Data loss overrides that number.
+
+The build 915 test package completed 50 normal quits and 50 forced exits. Each reopened with 30 paused turns, one interrupted turn, no approvals and no file edits. The final queue comparison used eight runs per size per build in alternating order. The median fill at 30, 230 and 500 turns changed from 611, 3,289 and 6,469 ms on 914 to 573.5, 783 and 1,063 ms on 915. At 500 turns the median sampled peak rose from 162.45 to 165.65 MiB. All 48 restores passed. Separate keyboard trials kept approval review reversible.
+
+The previous 150-minute gateway test used the build 912 gateway implementation. It served 20,943 requests in 218 rounds, with zero wrong replies or round-end open connections. Descriptors started and finished at 27. Physical footprint rose from 14.3 to 17.6 MiB with a 0.30 MiB/hour slope after warm-up. This run cannot verify the later composer changes.
+
+### Protect text that has not reached the queue
+
+1. The original selection guard prevented a send to the wrong room. The disappearing composer also skipped its own save because Send held the draft. The original room had no text to recover. A 32,001-character message and a paste containing a null and two emoji exposed two further failures. The former was rejected without saving. The latter lost every byte from the first null onward.
+2. The first native field test inserted text and quit in the same turn of the run loop. Exit status was zero. A read before relaunch found zero draft rows, zero messages and zero tasks. Looking only for unintended work had missed this failure.
+3. Capture the edit timestamp and latest unsaved draft when the field changes. Save on idle, before deleting a room and before normal termination. Retry a failed save without discarding the in-memory copy. Clearing an earlier send cannot remove the same words typed again later. Store and retrieve SQLite text by byte count. Apply the message limit when dispatching.
+4. The retest passed eight immediate exits. Every database check and every reopened field matched. An injected SQLite failure refused to save one of two rooms. The quit preparation threw, both drafts remained available and retry saved both after the failure was removed. Clearing one preserved the other. The blocked-send, stale-room, same-body and Quick Chat isolation tests passed.
+5. The full local run registered 375 kit and 50 app cases. 401 passed, 24 skipped. Thread Sanitizer passed 27 kit and 13 app cases. Logs include draft-916-before, check-draftbefore, check-draftafter, draft-916-retry, sc-916-full and tsan916. The final signed archive and fresh hosted results require a committed source revision. Keep readiness conditional pending those checks and independent workflow and accessibility trials.
+
+To repeat the early Quit test, build a release-mode test bundle with SHADOWCODE_ROOM_PROBE=1 and scripts/build-app.sh --test in the isolated Mac environment. Run scripts/room-quit.py with that bundle, a disposable scratch parent, --draft and --rounds 8. Run again without --draft for the separate approval, forced-exit and recovery checks.

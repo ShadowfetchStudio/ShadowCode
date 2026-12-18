@@ -1,5 +1,8 @@
 # Test history
 
+[Round 15 · build 916](R15_FOLLOWUP.md) · The three focused failures and the packaged immediate-Quit failure reproduced before the fixes. Afterward the packaged check passed 8/8. The full suite passed 401 tests with 24 skips and 40 focused cases passed under Thread Sanitizer. Sixteen matched workflow runs completed with no reported issues.
+
+
 [Round 15 · build 915](R15_FOLLOWUP.md) · 398 executed local tests passed and 24 were skipped. 37 targeted tests passed under Thread Sanitizer. The two-room test reproduced five bad states before the fix, then passed after switching between 96 sends.
 
 [Round 15 · build 914](R15_FOLLOWUP.md) · The injected second-write failures, stale recipients, failed revisions, overlapping names and delayed draft writes now have regression cases. See the linked report for executed, skipped and sanitizer counts.

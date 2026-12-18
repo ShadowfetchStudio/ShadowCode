@@ -1,5 +1,8 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 916](R15_FOLLOWUP.md) · Stage unsaved text per room on input, outside observation. Keep the original edit timestamp through the 600 ms debounce, disappearance and Quit. Only discard the revision that was saved or sent. Flush before shutdown and cancel termination on failure. The dispatch limit belongs at Send. Preserve UTF-8 bytes through SQLite and reject embedded nulls before dispatch. Quick Chat remains separate.
+
+
 [Round 15 · build 915](R15_FOLLOWUP.md) · Clear visible room state synchronously on selection. Recheck the scope after asynchronous reads. During a sustained burst, group room refreshes up to 80 ms apart. Preserve direct token and approval handling.
 
 [Round 15 · build 914](R15_FOLLOWUP.md) · Store the new branch, message, tasks and draft clear in one write transaction. Verify membership again before dispatch. Keep only an empty body and a timestamp after a clear so a delayed autosave cannot restore sent text.

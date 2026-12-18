@@ -147,6 +147,36 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: project.appendingPathComponent("main.py").path))
     }
 
+    @Test func aRejectedLongMessageKeepsItsUnsentDraft() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Draft", agentIDs: [agent.id])
+        let long = String(repeating: "x", count: Limits.messageCharacters) + "🦉"
+        let draft = Draft(roomID: room.id, body: long, mentions: [agent.id])
+        await #expect(throws: ShadowError.self) {
+            try await c.sendDraft(draft, attachmentList: "", quickChat: false)
+        }
+        let restored = try await c.draft(roomID: room.id)
+        let complete = restored?.body == long && restored?.mentions == [agent.id]
+        #expect(complete)
+        #expect(try await c.messages(roomID: room.id).isEmpty)
+        #expect(try await c.tasks(roomID: room.id).isEmpty)
+        await c.shutdown()
+    }
+
+    @Test func savedTextPreservesEveryUTF8Byte() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Draft", agentIDs: [agent.id])
+        let text = "one 🦉\u{0}two 🌳"
+        let draft = Draft(roomID: room.id, body: text)
+        await #expect(throws: ShadowError.self) {
+            try await c.sendDraft(draft, attachmentList: "", quickChat: false)
+        }
+        #expect(try await c.draft(roomID: room.id)?.body == text)
+        #expect(try await c.messages(roomID: room.id).isEmpty)
+        #expect(try await c.tasks(roomID: room.id).isEmpty)
+        await c.shutdown()
+    }
+
     @Test func olderAutosaveOrClearCannotOverwriteANewerDraft() async throws {
         let (c, w, agent, _) = try await make()
         let room = try await c.createRoom(workspaceID: w.id, title: "Draft", agentIDs: [agent.id])

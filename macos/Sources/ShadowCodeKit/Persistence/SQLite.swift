@@ -102,7 +102,10 @@ final class SQLiteConnection {
             case .null: result = sqlite3_bind_null(statement, index)
             case .int(let v): result = sqlite3_bind_int64(statement, index, v)
             case .double(let v): result = sqlite3_bind_double(statement, index, v)
-            case .text(let v): result = sqlite3_bind_text(statement, index, v, -1, SQLITE_TRANSIENT)
+            case .text(let v):
+                // An embedded zero is part of the value. A C-string length would
+                // silently discard the remaining bytes of a paste.
+                result = sqlite3_bind_text64(statement, index, v, UInt64(v.utf8.count), SQLITE_TRANSIENT, UInt8(SQLITE_UTF8))
             case .blob(let v):
                 result = v.withUnsafeBytes { sqlite3_bind_blob(statement, index, $0.baseAddress, Int32(v.count), SQLITE_TRANSIENT) }
             }
@@ -135,7 +138,12 @@ final class SQLiteConnection {
                 switch sqlite3_column_type(statement, column) {
                 case SQLITE_INTEGER: row[name] = .int(sqlite3_column_int64(statement, column))
                 case SQLITE_FLOAT: row[name] = .double(sqlite3_column_double(statement, column))
-                case SQLITE_TEXT: row[name] = .text(String(cString: sqlite3_column_text(statement, column)))
+                case SQLITE_TEXT:
+                    guard let bytes = sqlite3_column_text(statement, column) else {
+                        throw ShadowError.storage("Could not read text from the database.")
+                    }
+                    let count = Int(sqlite3_column_bytes(statement, column))
+                    row[name] = .text(String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self))
                 case SQLITE_BLOB:
                     let count = Int(sqlite3_column_bytes(statement, column))
                     row[name] = .blob(count > 0 ? Data(bytes: sqlite3_column_blob(statement, column), count: count) : Data())

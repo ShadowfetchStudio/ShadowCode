@@ -601,14 +601,44 @@ public final class AppModel {
 
     // MARK: Actions
 
+    // Track changes at the time of input. The view may disappear, or Quit may
+    // arrive, before the delayed autosave runs. Typing must not redraw the room.
+    @ObservationIgnored private var pendingDrafts: [String: Draft] = [:]
+
+    func stageDraft(_ draft: Draft) {
+        pendingDrafts[draft.roomID] = draft
+    }
+
+    func roomDraft(_ id: String) async throws -> Draft? {
+        if let draft = pendingDrafts[id] { return draft }
+        let saved = try await coordinator.draft(roomID: id)
+        return pendingDrafts[id] ?? saved
+    }
+
+    func flushDraft(_ id: String) async throws {
+        guard let draft = pendingDrafts[id] else { return }
+        try await coordinator.saveDraft(draft)
+        if pendingDrafts[id] == draft { pendingDrafts[id] = nil }
+    }
+
+    func prepareToQuit() async throws {
+        while let id = pendingDrafts.keys.first { try await flushDraft(id) }
+    }
+
     /// A late selection change must never route a draft to the newly selected room.
     func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
         do {
             guard (quickChat ? quickChatRoom : currentRoom)?.id == draft.roomID else {
+                // Send owns this draft while the disappearing composer skips its
+                // autosave. Quick Chat must never replace a room's saved draft.
+                if !quickChat { try await coordinator.saveDraft(draft) }
                 throw ShadowError.conflict("The selected room changed. Review your draft before sending.")
             }
             try await coordinator.sendDraft(draft, attachmentList: attachmentList, quickChat: quickChat)
             if quickChat { await loadQuickChat() }
+            else if let staged = pendingDrafts[draft.roomID], staged.updatedAt <= draft.updatedAt {
+                pendingDrafts[draft.roomID] = nil
+            }
             return true
         } catch {
             self.error = UserFacingError(error)
@@ -767,6 +797,7 @@ public final class AppModel {
 
     public func deleteRoom(_ room: Room) {
         perform {
+            try await self.flushDraft(room.id)
             try await self.coordinator.deleteRoom(room.id)
             if self.currentRoom?.id == room.id { self.selection = nil }
             let deletion = PendingDeletion(room: room, deadline: .now.addingTimeInterval(Double(Coordinator.deleteUndoWindow.components.seconds)))
