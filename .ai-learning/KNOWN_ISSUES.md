@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 918](R15_FOLLOWUP.md) · Build 917 can silently discard draft edits if a Mac previously saved or cleared the draft with a later clock. Do not distribute it. Build 918 addresses both cases. Forced termination before autosave, attachment selection, Quick Chat and previously lost text remain outside this recovery guarantee.
+
 [Round 15 · build 917](R15_FOLLOWUP.md) · Keep 916 out of distribution. Its GitHub Mac job crashed in the compiler before tests began. Build 917 avoids the implicated actor-isolated method conversion. Continue to treat forced termination before autosave as a risk.
 
 [Round 15 · build 916](R15_FOLLOWUP.md) · Do not distribute 915. A room switch during Send or an immediate Quit could lose unsaved draft text. Rejected long messages and embedded nulls exposed two more cases. Build 916 covers these paths. The interval before an ordinary autosave remains vulnerable to forced termination. Quick Chat and attachment selections are temporary. Previously lost text cannot be recovered by this update.

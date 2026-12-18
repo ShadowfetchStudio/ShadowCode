@@ -1,12 +1,14 @@
 # ShadowCode
 
-**3.0.1 build 917** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Readiness is conditional. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
+**3.0.1 build 918** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Readiness is conditional. If several saves collide, check Activity for each retained copy. The new history, memory and recovery measurements are in the Round 15 report. Existing downloads are unchanged.
 
 **One harness. All models.**
 
 **Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.
 
 **Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. A failed send keeps the draft text. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
+
+**If a draft cannot be saved**, copy your text before changing it. A conflicting save keeps your version in the composer and stops Quit. Review the text, then edit it to save a new version. This build also handles a clock moving backward. It cannot recover text already lost on an earlier build.
 
 **Switch rooms.** ShadowCode clears the previous room’s transcript as soon as the selection changes. Quick Chat can follow the main window or keep a different room selected. When a burst of work arrives, the room list updates in groups. Approval requests still have their own event path.
 

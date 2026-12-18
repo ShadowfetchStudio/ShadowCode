@@ -246,3 +246,25 @@ To repeat the early Quit test, build a release-mode test bundle with SHADOWCODE_
 The locally packaged 916 test app upgraded a staged copy of 915 and installed in a second, empty directory. Both signatures verified. All 24 immediate Quit trials restored the typed draft. Both exit modes restored the expected paused count, one interrupted operation, zero approvals and zero writes in all 12 trials across 30, 230 and 500 queued messages and another 100 trials at 30.
 
 The [Swift 6.1.2 job](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50253351825/job/154993842908) crashed before it could run those unit tests. Its IR generator requested an impossible SmallVector capacity while emitting a generated String setter conversion for Composer.swift. Build 917 passes an explicit closure to Binding.set, preserving synchronous editing and all quit behavior. Require a fresh hosted build and rerun the packaged checks before distribution.
+
+## Clock correction and competing drafts · build 918
+
+**Do not distribute 917.** Its [hosted jobs](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50254776695) passed, and the notarized archive verified after extraction. The 24 immediate draft quits, 112 interruption cases and 24 matched queue trials passed. The next adversarial case found a different loss. A successful signature or test run cannot override it.
+
+### Destruction
+
+A disposable database had either a previous text or a clear marker dated one hour ahead of the next edit. This simulates a clock correction without changing the Mac. Both model trials lost the fresh text on Quit, with four failed checks across the store and app. Rebuilding the 917 app with only the new probe reproduced the cleared-draft failure. The native field accepted the replacement and the process quit normally. The closed database lacked the new text.
+
+### Reconstruction
+
+The SQL condition correctly rejects a late autosave after a Send. The app incorrectly treated a zero-row update as success and released its pending copy. Keep the stale-write protection. Read the latest stored edit or clear when starting, then assign increasing SQLite seconds values to genuine edits. The native field uses that exact revision. A send of restored text uses the saved revision. An ignored, different write keeps the pending copy available and prevents Quit. After review another edit can save a new version.
+
+### Acceleration and refinement
+
+Sixteen interleaved model workflows compared 917 and 918. All completed, including the interrupted retries. See [product measurements](PRODUCT_EXCELLENCE_R15.md). A separate 917 study of 30, 230 and 500 queued turns measured median reopen times of 412, 425 and 473 ms. The matching 915 medians were 409, 422 and 477 ms. Concurrent work and small samples preclude a speed claim.
+
+### Certification
+
+The two clock inputs, same-tick edits, a delayed clear, a competing save and review all passed. The isolated instrumented candidate completed ten four-launch cycles. Each typed three drafts with immediate Quit, checked each closed store, and reopened the final field. The full local suite registered 375 kit and 52 app tests. 403 passed with 24 skipped. The sanitizer run passed 27 kit and 15 app tests. Historical logs include clockcode-before, check-proof917, clockcode-extra, check-pre918, sc-918-full and tsan918.
+
+Use a release-mode test app built with SHADOWCODE_ROOM_PROBE=1. Pass the test bundle, a disposable directory, --correct-clock and --rounds 10 to macos/scripts/room-quit.py. The script never changes the system clock. Repeat --draft and the separate approval checks. Final hosted and archive results must refer to the committed revision. Keep the product and release judgments separate.

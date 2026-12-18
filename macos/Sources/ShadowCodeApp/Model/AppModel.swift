@@ -314,6 +314,8 @@ public final class AppModel {
         await bridge.start()
         do {
             recovery = try await coordinator.bootstrap()
+            let latest = try await coordinator.latestDraftTime()
+            lastDraftTime = max(lastDraftTime, latest)
             await reloadAll()
             knownTaskStates = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.state) })
             knownApprovalIDs = Set(pendingApprovals.map(\.id))
@@ -605,8 +607,17 @@ public final class AppModel {
     // arrive, before the delayed autosave runs. Typing must not redraw the room.
     @ObservationIgnored private var pendingDrafts: [String: Draft] = [:]
 
-    func stageDraft(_ draft: Draft) {
+    @ObservationIgnored private var lastDraftTime: Double = 0
+
+    /// Order keystrokes even across a wall-clock correction. Advance the exact
+    /// seconds value bound to SQLite, including edits during an outstanding Send.
+    @discardableResult
+    func stageDraft(_ input: Draft) -> Date {
+        var draft = input
+        lastDraftTime = max(lastDraftTime.nextUp, input.updatedAt.timeIntervalSince1970)
+        draft.updatedAt = Date(timeIntervalSince1970: lastDraftTime)
         pendingDrafts[draft.roomID] = draft
+        return draft.updatedAt
     }
 
     func roomDraft(_ id: String) async throws -> Draft? {
@@ -617,8 +628,15 @@ public final class AppModel {
 
     func flushDraft(_ id: String) async throws {
         guard let draft = pendingDrafts[id] else { return }
-        try await coordinator.saveDraft(draft)
-        if pendingDrafts[id] == draft { pendingDrafts[id] = nil }
+        let saved = try await coordinator.saveDraft(draft)
+        guard pendingDrafts[id] == draft else { return }
+        guard saved else {
+            let latest = try await coordinator.latestDraftTime()
+            lastDraftTime = max(lastDraftTime, latest)
+            guard pendingDrafts[id] == draft else { return }
+            throw ShadowError.conflict("A newer draft is already saved. Your text is still here. Copy it or edit it again to save a new version.")
+        }
+        pendingDrafts[id] = nil
     }
 
     func prepareToQuit() async throws {
@@ -629,8 +647,8 @@ public final class AppModel {
     func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
         do {
             guard (quickChat ? quickChatRoom : currentRoom)?.id == draft.roomID else {
-                // Send owns this draft while the disappearing composer skips its
-                // autosave. Quick Chat must never replace a room's saved draft.
+                // Keep the original room's text even if the composer has already
+                // disappeared. Quick Chat must never replace a room's saved draft.
                 if !quickChat { try await coordinator.saveDraft(draft) }
                 throw ShadowError.conflict("The selected room changed. Review your draft before sending.")
             }

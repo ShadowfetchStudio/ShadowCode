@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 918](R15_FOLLOWUP.md) · The 917 model lost fresh text after both a cleared and a nonempty draft dated one hour ahead. The packaged control lost text after the cleared draft. On 918 the two cases passed, as did conflict recovery, ten packaged cycles, 403 local tests and 42 Thread Sanitizer cases. There were 24 explicit skips.
+
 [Round 15 · build 917](R15_FOLLOWUP.md) · On 916 the staged upgrade and clean installation passed. All 24 immediate draft quits, 12 approval interruptions across three sizes and 100 additional restarts passed. GitHub’s macOS runner failed during compilation. See the follow-up for the exact job and the 917 retest.
 
 [Round 15 · build 916](R15_FOLLOWUP.md) · The three focused failures and the packaged immediate-Quit failure reproduced before the fixes. Afterward the packaged check passed 8/8. The full suite passed 401 tests with 24 skips and 40 focused cases passed under Thread Sanitizer. Sixteen matched workflow runs completed with no reported issues.

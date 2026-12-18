@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 918](R15_FOLLOWUP.md) · Hold build 917 even though Apple accepted its archive. Use the instrumented test app with macos/scripts/room-quit.py --correct-clock in scratch. The test changes dates in a closed fixture, types into the real composer, quits immediately and checks SQLite and the reopened field. Continue with forced-stop trials separately.
+
 [Round 15 · build 917](R15_FOLLOWUP.md) · Run hosted Swift 6.1.2 and the packaged early-quit checks on 917. Build 916 passed locally but its hosted Swift compiler aborted during composer code generation. Do not ship 915 or 916.
 
 [Round 15 · build 916](R15_FOLLOWUP.md) · Use build 916 for the next distribution checks. Hold 915 despite its valid notarization. Add --draft to macos/scripts/room-quit.py on an instrumented test bundle. It types into the native composer, quits before autosave, reads the closed database and verifies the reopened field. Continue the quit and force-stop queue checks separately.

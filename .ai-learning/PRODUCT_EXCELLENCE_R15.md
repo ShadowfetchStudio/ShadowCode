@@ -68,3 +68,17 @@ Eight interleaved runs per revision used the same five jobs and synthetic agents
 | Interrupt and continue | 128.79 | 132.01 | 135.52 | 128.89 |
 
 The separate interrupted retry took 170.78 ms on 915 and 172.01 ms on 916. First-time runs each took slightly longer. Returning results were mixed. The added immediate-Quit journey caught a failure outside those five jobs. Recovery now requires no extra action on a normal exit. On failure, the user can retry with the original text intact. Spoken review and independent first use remain open. The original product scores are preserved above.
+
+## Build 918 follow-up
+
+Eight alternating pairs of offline workflow runs compared the builds. Values are median milliseconds from each task’s instrumentation. Every goal completed in every run.
+
+| Job | New 917 | New 918 | Returning 917 | Returning 918 |
+| --- | ---: | ---: | ---: | ---: |
+| Start workspace | 22.23 | 22.64 | 2.45 | 2.47 |
+| Connect a test agent | 153.82 | 154.18 | 129.67 | 129.58 |
+| Assign two tasks | 84.71 | 88.33 | 85.33 | 85.89 |
+| Resolve competing edits | 142.68 | 143.82 | 63.73 | 60.15 |
+| Interrupt and continue | 130.12 | 131.34 | 128.54 | 131.90 |
+
+The additional retry took 173.92 ms on 917 and 169.91 ms on 918. First-time tasks were slightly slower. Returning tasks were mixed. The new draft checks restore confidence after a failure in 917, with no additional points for feature count. Retain the 85-point product judgment pending independent first-use and spoken accessibility evidence.

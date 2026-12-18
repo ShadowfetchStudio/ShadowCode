@@ -39,8 +39,8 @@ enum RoomProbe {
             let mode = environment["SHADOWCODE_PROBE_MODE"]
             guard let count = environment["SHADOWCODE_PROBE_COUNT"].flatMap(Int.init),
                   (1...500).contains(count) else { throw ShadowError.invalidInput("Invalid queue size.") }
-            if mode == "draft" || mode == "draft-reopen" {
-                try await checkDraft(model, project: project, reopen: mode == "draft-reopen")
+            if let mode, ["draft", "draft-reopen", "draft-clear", "draft-older"].contains(mode) {
+                try await checkDraft(model, project: project, mode: mode)
                 return
             }
             if mode == "verify" {
@@ -112,13 +112,15 @@ enum RoomProbe {
 
     /// Insert text into our own editor and quit in the same turn of the run loop.
     /// Do not give the ordinary delayed autosave a chance to mask a lost edit.
-    static func checkDraft(_ model: AppModel, project: URL, reopen: Bool) async throws {
+    static func checkDraft(_ model: AppModel, project: URL, mode: String) async throws {
+        let reopen = mode == "draft-reopen"
         let expected = "Unsent draft 🦉"
         let c = model.coordinator
         let room: Room
-        if reopen {
+        let initial = reopen ? expected : (mode == "draft-older" ? "Older text" : "")
+        if mode != "draft" {
             guard let first = model.rooms.first, model.rooms.count == 1,
-                  try await c.draft(roomID: first.id)?.body == expected,
+                  try await c.draft(roomID: first.id)?.body ?? "" == initial,
                   try await c.messages(roomID: first.id).isEmpty,
                   model.allTasks.isEmpty else { throw ShadowError.conflict("Draft did not survive Quit.") }
             room = first
@@ -139,9 +141,9 @@ enum RoomProbe {
         let limit = ContinuousClock.now + .seconds(8)
         while ContinuousClock.now < limit {
             if let view = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible })?.contentView,
-               let text = field(view), text.string == (reopen ? expected : "") {
+               let text = field(view), text.string == initial {
                 if !reopen {
-                    text.insertText(expected, replacementRange: NSRange(location: 0, length: 0))
+                    text.insertText(expected, replacementRange: NSRange(location: 0, length: (initial as NSString).length))
                     guard text.string == expected else { throw ShadowError.conflict("Could not type into the composer.") }
                 }
                 report(reopen ? "draft reopened" : "draft typed")

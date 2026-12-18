@@ -343,15 +343,14 @@ struct ComposerView: View {
         attachments += panel.urls.filter { !attachments.contains($0) }
     }
 
-    var currentDraft: Draft {
+    func draft(at date: Date) -> Draft {
         let ids = mentions.isEmpty ? [] : MentionQuery.stillMentioned(mentions, in: text, agents: Array(model.agentDirectory.values))
-        return Draft(roomID: room.id, body: text, mentions: ids, updatedAt: editedAt ?? .now)
+        return Draft(roomID: room.id, body: text, mentions: ids, updatedAt: date)
     }
 
     func updateText(_ value: String) {
         text = value
-        editedAt = .now
-        if !quickChat { model.stageDraft(currentDraft) }
+        editedAt = quickChat ? .now : model.stageDraft(draft(at: .now))
     }
 
     func loadDraft() async {
@@ -360,6 +359,7 @@ struct ComposerView: View {
                   editedAt == nil, submitting == nil else { return }
             text = draft.body
             mentions = draft.mentions
+            editedAt = draft.updatedAt
             requestedCaret = (draft.body as NSString).length
         } catch {
             if !Task.isCancelled { model.error = UserFacingError(error) }
@@ -368,7 +368,7 @@ struct ComposerView: View {
 
     func send() {
         guard canSend else { return }
-        let draft = currentDraft
+        let draft = draft(at: editedAt ?? .now)
         let revision = editedAt
         let files = attachments
         let root = model.workspaces.first { $0.id == room.workspaceID }.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }

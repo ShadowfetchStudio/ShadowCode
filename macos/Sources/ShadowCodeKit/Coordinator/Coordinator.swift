@@ -357,7 +357,10 @@ public actor Coordinator {
 
     public func draft(roomID: String) async throws -> Draft? { try await store.draft(roomID: roomID) }
 
-    public func saveDraft(_ draft: Draft) async throws {
+    public func latestDraftTime() async throws -> Double { try await store.latestDraftTime() }
+
+    @discardableResult
+    public func saveDraft(_ draft: Draft) async throws -> Bool {
         // The send limit applies to the final prompt. Preserve local text even
         // when the user still needs to shorten it before it can be sent.
         try await store.saveDraft(draft)

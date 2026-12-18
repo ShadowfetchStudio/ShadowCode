@@ -16,7 +16,7 @@ def check_store(root, mode, count):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
-        if mode in ("draft", "draft-reopen"):
+        if mode.startswith("draft"):
             bodies = db.execute("SELECT body FROM drafts").fetchall()
             tasks = db.execute("SELECT count(*) FROM tasks").fetchone()
             if bodies != [("Unsent draft 🦉",)] or tasks != (0,):
@@ -57,7 +57,7 @@ def trial(app, root, mode, count):
     log = logfile.read_text(errors="replace")
     markers = [line for line in log.splitlines() if line.startswith("ROOM-PROBE ")]
     print(mode, code, f"{time.monotonic() - start:.3f}s", f"peak_mib={usage.ru_maxrss/2**20:.1f} cpu={usage.ru_utime + usage.ru_stime:.3f}", *markers, sep="\n", flush=True)
-    required = {"draft": ["draft typed"], "draft-reopen": ["draft reopened"],
+    required = {"draft": ["draft typed"], "draft-clear": ["draft typed"], "draft-older": ["draft typed"], "draft-reopen": ["draft reopened"],
                 "quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
                 "kill": [f"ready queued={count} "],
                 "verify": [f"verified paused={count} interrupted=1 approvals=0 writes=0"]}[mode]
@@ -84,7 +84,10 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
     parser.add_argument("--draft", action="store_true", help="Quit with new composer text before autosave, then reopen")
+    parser.add_argument("--correct-clock", action="store_true", help="Repeat the draft check after a synthetic clock correction")
     args = parser.parse_args()
+    if args.correct_clock:
+        args.draft = True
     if not 1 <= args.count <= 500 or args.rounds < 1:
         parser.error("Choose 1–500 turns and at least one round")
     app = args.app.resolve()
@@ -100,6 +103,14 @@ def main():
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
             trial(app, root, mode, args.count)
+            if args.correct_clock:
+                # Change only this probe's closed, disposable database. Never touch the Mac clock.
+                for reason, prior in (("clear", ""), ("older", "Older text")):
+                    with closing(sqlite3.connect(root / "data/shadowcode.sqlite")) as db, db:
+                        changed = db.execute("UPDATE drafts SET body=?, updated_at=updated_at+3600", (prior,)).rowcount
+                        if changed != 1:
+                            raise RuntimeError("Expected one synthetic draft")
+                    trial(app, root, "draft-" + reason, args.count)
             trial(app, root, "draft-reopen" if args.draft else "verify", args.count)
 
 

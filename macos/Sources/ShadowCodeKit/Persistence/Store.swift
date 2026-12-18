@@ -512,16 +512,27 @@ public actor Store {
         }
     }
 
+    /// Include clear markers. A Mac can restart with its clock set earlier than its last edit.
+    func latestDraftTime() throws -> Double {
+        try db.query("SELECT MAX(updated_at) AS latest FROM drafts").first?.double("latest") ?? 0
+    }
+
     /// Clear the body and mentions but remember when they were cleared. An autosave
     /// already queued before Send (including one with the same timestamp) must lose.
-    public func saveDraft(_ draft: Draft) throws {
+    @discardableResult
+    public func saveDraft(_ draft: Draft) throws -> Bool {
         let clear = draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        try db.run("""
+        let writes = try db.run("""
             INSERT INTO drafts(room_id, body, mentions, updated_at) VALUES(?,?,?,?)
             ON CONFLICT(room_id) DO UPDATE SET body = excluded.body, mentions = excluded.mentions, updated_at = excluded.updated_at
             WHERE drafts.updated_at < excluded.updated_at
                OR (drafts.updated_at = excluded.updated_at AND excluded.body = '')
             """, [draft.roomID, clear ? "" : draft.body, clear ? "[]" : Self.json(draft.mentions), draft.updatedAt])
+        guard writes == 0 else { return true }
+        // A retry of the same text is already durable. A different, newer edit
+        // must win in storage without making the losing editor think it saved.
+        let current = try self.draft(roomID: draft.roomID)
+        return clear ? current == nil : current?.body == draft.body && current?.mentions == draft.mentions
     }
 
     // MARK: Messages
