@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 909](R15_FOLLOWUP.md) · Run the room probe with passive updates and screenshot checks. Verify both widths, then navigate into history before resizing. Keep the timestamp-restoration, identical rewrite and 96-save tests together. Hosted builds 907 and 908 passed.
+
 [Round 15 · build 907](R15_FOLLOWUP.md) · Verify the hosted Reveal tests on a Mac with aliased temporary folders. Preserve the time and count bounds in the review.
 
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Guarded saves now put back, keep or report writes from editors that ignore locks, including writes through old descriptors and rename saves right after the exchange. ACLs and extended attributes survive the replace. A 30-turn queue with pause, stop, resume and quit kept order. Next: surface kept copies in the app and test quit during approval on a real test bundle launch.

@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 909](R15_FOLLOWUP.md) · 380 local tests executed and 23 skipped. Sixteen packaged restart checks passed at 30, 230 and 500 waiting turns. The coordinated quit-during-resolution fixture reopened and undid exactly the recorded bytes.
+
 [Round 15 · build 907](R15_FOLLOWUP.md) · The two hosted failures on build 906 prompted a parent-alias reproduction. It failed locally before the fix. The 23 focused cases passed after it.
 
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Four new unlocked-writer cases failed with seven issues on build 904 logic. With the fix, 342 kit and 44 app tests passed (24 skipped entries, including the opt-in benchmark) and 27 tests passed under Thread Sanitizer. The race and 30-turn queue tests passed five extra times.

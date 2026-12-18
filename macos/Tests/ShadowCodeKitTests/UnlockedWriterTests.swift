@@ -70,6 +70,23 @@ import Testing
         }
     }
 
+    @Test func equalLengthRewriteOfProposalWithRestoredModifiedTimeIsNotReportedAsSaved() throws {
+        try folder { dir in
+            let saved = try GuardedFileReplace.replace(dir.file, expected: Data("first".utf8), with: Data("second".utf8)) { phase, _ in
+                guard phase == .displacedVerified else { return }
+                let writer = open(dir.file.path, O_RDWR | O_CLOEXEC)
+                defer { close(writer) }
+                var info = stat()
+                precondition(writer >= 0 && fstat(writer, &info) == 0)
+                overwrite(writer, "theirs")
+                precondition(futimens(writer, [info.st_atimespec, info.st_mtimespec]) == 0)
+            }
+            #expect(!saved)
+            #expect(try Data(contentsOf: dir.file) == Data("theirs".utf8))
+            #expect(dir.extras.isEmpty)
+        }
+    }
+
     @Test func inPlaceWriteAfterTheDisplacedCheckIsPutBack() throws {
         try folder { dir in
             let editor = open(dir.file.path, O_WRONLY | O_CLOEXEC)

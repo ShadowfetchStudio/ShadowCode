@@ -129,9 +129,13 @@ public actor Coordinator {
     /// happened.
     public func shutdown() async {
         shuttingDown = true
-        await checkRetiredFiles(closing: true)
         turnsBySession.removeAll()
         await bridge.stop()
+        // An admitted edit can still be recording its decision or rolling it back.
+        // Let both the bytes and the journal settle before closing approval requests.
+        if !resolvingConflicts.isEmpty || !undoingConflicts.isEmpty {
+            await withCheckedContinuation { editDrains.append($0) }
+        }
         let settled = try? await store.settleInterruptedWork(quitting: true)
         for waiter in approvalWaiters.values { waiter.resume(returning: nil) }
         approvalWaiters.removeAll()
@@ -147,6 +151,7 @@ public actor Coordinator {
         }
         await OpenClawRuntime.shared.stopAll()
         await gateway.stop()
+        await checkRetiredFiles(closing: true)
         if settled != nil { try? await store.setSetting(Self.runningKey, "0") }
     }
 
@@ -592,10 +597,11 @@ public actor Coordinator {
         guard let message = try await store.message(messageID) else { return [] }
         return try await store.revisions(of: message.revisionRoot)
     }
-    /// Messages that have more than one version (edits, regenerations), by their first
-    /// version's ID, oldest first. Used for the "‹ 2 of 3 ›" switcher.
+    public func conversation(roomID: String) async throws -> (messages: [Message], revisions: [String: [Message]]) {
+        try await store.conversation(roomID: roomID)
+    }
     public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
-        Dictionary(grouping: try await store.allMessages(roomID: roomID), by: \.revisionRoot).filter { $0.value.count > 1 }
+        try await conversation(roomID: roomID).revisions
     }
     public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await store.openTasks(roomID: roomID, includeHistory: true) }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
@@ -1487,6 +1493,14 @@ public actor Coordinator {
     // MARK: Multi-agent edit conflicts
 
     private var resolvingConflicts: Set<String> = []
+    private var editDrains: [CheckedContinuation<Void, Never>] = []
+
+    private func finishFileEdit() {
+        guard resolvingConflicts.isEmpty, undoingConflicts.isEmpty else { return }
+        for waiter in editDrains { waiter.resume() }
+        editDrains.removeAll()
+    }
+
     private var retiredFiles: [RetiredFile] = []
     private var retirementTask: Task<Void, Never>?
 
@@ -1502,9 +1516,12 @@ public actor Coordinator {
     func replaceInRoom(_ roomID: String, _ url: URL, expected: Data, with new: Data,
                        observe: (@Sendable (GuardedFileReplace.Phase, URL) -> Void)? = nil) async throws -> Bool {
         do {
-            if retiredFiles.count >= 32 { await checkRetiredFiles(makeRoom: true) }
-            return try GuardedFileReplace.replace(url, expected: expected, with: new, observe: observe, retired: { [self] fd, stamp in
-                guard let file = RetiredFile(fd, stamp: stamp, original: url, roomID: roomID) else { return }
+            // Persisting a recovery can suspend this actor. Another save may take
+            // the freed slot while we wait, so recheck before installing a monitor.
+            while retiredFiles.count >= 32 { await checkRetiredFiles(makeRoom: true) }
+            guard !shuttingDown || !resolvingConflicts.isEmpty || !undoingConflicts.isEmpty else { throw CancellationError() }
+            return try GuardedFileReplace.replace(url, expected: expected, with: new, observe: observe, retired: { [self] fd, stamp, baseline in
+                guard let file = RetiredFile(fd, stamp: stamp, baseline: baseline, original: url, roomID: roomID) else { return }
                 retiredFiles.append(file)
                 if retirementTask == nil {
                     retirementTask = Task { [weak self] in
@@ -1579,10 +1596,11 @@ public actor Coordinator {
             throw ShadowError.denied("This file is outside the project folder, so ShadowCode won't write to it.")
         }
         // Two review windows can submit the same decision across actor suspensions.
+        guard !shuttingDown else { throw CancellationError() }
         guard resolvingConflicts.insert(conflict.id).inserted else {
             throw ShadowError.denied("This conflict is already being resolved.")
         }
-        defer { resolvingConflicts.remove(conflict.id) }
+        defer { resolvingConflicts.remove(conflict.id); finishFileEdit() }
         guard try await detectEditConflicts(roomID: conflict.roomID).contains(conflict) else {
             throw ShadowError.denied("This review is out of date. Refresh the conflict before writing.")
         }
@@ -1649,10 +1667,11 @@ public actor Coordinator {
     /// made elsewhere in the file since resolution.
     @discardableResult
     public func undoEditConflictResolution(_ resolutionID: String) async throws -> String {
+        guard !shuttingDown else { throw CancellationError() }
         guard undoingConflicts.insert(resolutionID).inserted else {
             throw ShadowError.denied("This conflict resolution is already being undone.")
         }
-        defer { undoingConflicts.remove(resolutionID) }
+        defer { undoingConflicts.remove(resolutionID); finishFileEdit() }
         guard let record = try await undoableConflictResolutions().first(where: { $0.id == resolutionID }) else {
             throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
         }

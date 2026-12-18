@@ -69,13 +69,12 @@ public final class AppModel {
             guard selection != oldValue, case .room(let id) = selection else { return }
             // Remembered so a relaunch (or recovery after a crash) reopens the same room.
             if UserDefaults.standard.string(forKey: "selection.room") != id { UserDefaults.standard.set(id, forKey: "selection.room") }
-            Task { await loadRoom(id) }
+            // Startup awaits its own initial read before announcing readiness.
+            if ready { Task { await loadRoom(id) } }
         }
     }
     public var messages: [Message] = []
     public var streaming: [String: String] = [:]
-    /// Monotonic counter incremented when `streaming` updates, for O(1) SwiftUI change observation.
-    public var streamingRevision = 0
     public var roomTasks: [TaskRecord] = []
     public var allTasks: [TaskRecord] = []
     public var approvals: [ApprovalRequest] = []
@@ -134,6 +133,9 @@ public final class AppModel {
     public var findMatchID: String?
     /// A message to bring into view (search result, pinned list).
     public var scrollTarget: String?
+    #if SHADOWCODE_ROOM_PROBE
+    @ObservationIgnored public var transcriptAtEnd = false
+    #endif
     /// Messages with several versions in the current room, by first version.
     public var revisionGroups: [String: [Message]] = [:]
     public var benchmarks: [ModelBenchmark] = []
@@ -163,6 +165,10 @@ public final class AppModel {
     public var dataDirectoryURL: URL?
     public var quarantineResult: String?
     private var listener: Task<Void, Never>?
+    @ObservationIgnored private var changedRooms = Set<String>()
+    @ObservationIgnored private var refresh: Task<Void, Never>?
+    @ObservationIgnored private var roomLoad = 0
+    @ObservationIgnored private var appliedRoomLoad = 0
 
     /// ShadowBridge (T3 Code): connection, Mission Control's data and the connect sheet.
     public let bridge: BridgeModel
@@ -334,6 +340,8 @@ public final class AppModel {
 
     public func shutdown() async {
         listener?.cancel()
+        refresh?.cancel()
+        changedRooms.removeAll()
         await coordinator.shutdown()
     }
 
@@ -375,22 +383,61 @@ public final class AppModel {
     }
 
     func loadRoom(_ id: String) async {
+        roomLoad &+= 1
+        let request = roomLoad
         do {
-            let loaded = try await coordinator.messages(roomID: id)
+            let (loaded, groups) = try await coordinator.conversation(roomID: id)
             let tasks = try await coordinator.tasks(roomID: id)
             let calls = try await coordinator.toolCalls(roomID: id)
-            let groups = try await coordinator.revisionGroups(roomID: id)
             let conflicts = try await coordinator.detectEditConflicts(roomID: id)
-            guard currentRoom?.id == id else { return }
+            guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
+            appliedRoomLoad = request
             messages = loaded
             roomTasks = tasks
             toolCalls = calls
             revisionGroups = groups
             editConflicts = conflicts
-            streaming = streaming.filter { key, _ in !loaded.contains { $0.id == key && $0.complete } }
-            if let workspace = currentWorkspace { memories = try await coordinator.memories(workspaceID: workspace.id) }
+            clearFinishedStreams(in: loaded)
+            if let workspace = currentWorkspace {
+                let saved = try await coordinator.memories(workspaceID: workspace.id)
+                if request == appliedRoomLoad, currentWorkspace?.id == workspace.id { memories = saved }
+            }
         } catch {
             self.error = UserFacingError(error)
+        }
+    }
+
+    private func clearFinishedStreams(in loaded: [Message]) {
+        guard !streamingRooms.isEmpty else { return }
+        for message in loaded where message.complete && streamingRooms[message.id] != nil {
+            streaming[message.id] = nil
+            streamingRooms[message.id] = nil
+        }
+    }
+
+    /// A send announces both a message and a task. Read the latest snapshot once
+    /// per burst, leaving the event listener free for tokens and approval cards.
+    private func refreshRoom(_ id: String) {
+        changedRooms.insert(id)
+        guard refresh == nil else { return }
+        refresh = Task { [weak self] in
+            guard let self else { return }
+            defer { refresh = nil }
+            while !changedRooms.isEmpty && !Task.isCancelled {
+                let next = ContinuousClock.now + .milliseconds(16)
+                let changed = changedRooms
+                changedRooms.removeAll()
+                allTasks = (try? await coordinator.tasks()) ?? allTasks
+                noticeChanges()
+                if let room = currentRoom, changed.contains(room.id) { await loadRoom(room.id) }
+                let quick = QuickChatController.shared.isVisible ? quickChatRoom?.id : nil
+                if let quick, changed.contains(quick) { await loadQuickChat() }
+                for (key, room) in streamingRooms where changed.contains(room) && room != currentRoom?.id && room != quick {
+                    streaming[key] = nil
+                    streamingRooms[key] = nil
+                }
+                try? await Task.sleep(until: next, clock: .continuous)
+            }
         }
     }
 
@@ -405,21 +452,11 @@ public final class AppModel {
             try? await reloadAgents()
             rooms = (try? await coordinator.rooms()) ?? rooms
         case .messagesChanged(let roomID), .tasksChanged(let roomID):
-            allTasks = (try? await coordinator.tasks()) ?? allTasks
-            noticeChanges()
-            if currentRoom?.id == roomID { await loadRoom(roomID) }
-            let quickChatShows = QuickChatController.shared.isVisible && quickChatRoom?.id == roomID
-            if quickChatShows { await loadQuickChat() }
-            if currentRoom?.id != roomID && !quickChatShows {
-                // Nobody shows this room: drop its partial text (each streaming event carries
-                // the whole text so far, so nothing is lost if it continues).
-                for (id, room) in streamingRooms where room == roomID { streaming[id] = nil; streamingRooms[id] = nil }
-            }
+            refreshRoom(roomID)
         case .streaming(let roomID, let messageID, let body):
             // Kept for any room: the quick chat panel may show a room the window doesn't.
             streaming[messageID] = body
             streamingRooms[messageID] = roomID
-            streamingRevision &+= 1
         case .approvalsChanged:
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }
@@ -532,8 +569,9 @@ public final class AppModel {
     public func loadQuickChat() async {
         guard let room = quickChatRoom else { quickChatMessages = []; return }
         let loaded = Array(((try? await coordinator.messages(roomID: room.id)) ?? []).suffix(6))
+        guard room.id == quickChatRoom?.id else { return }
         quickChatMessages = loaded
-        streaming = streaming.filter { key, _ in !loaded.contains { $0.id == key && $0.complete } }
+        clearFinishedStreams(in: loaded)
     }
 
     public func sendQuickChat(_ text: String, mentions: [String] = []) {

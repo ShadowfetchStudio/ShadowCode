@@ -181,6 +181,7 @@ struct ConversationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let room: Room
+    @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var width: CGFloat = 800
 
     var body: some View {
@@ -196,43 +197,42 @@ struct ConversationView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 18) {
-                        ForEach(model.messages) { message in
-                            MessageRow(message: message, liveBody: model.streaming[message.id],
-                                       highlighted: model.findMatchID == message.id)
-                                .id(message.id)
-                        }
-                        ForEach(Array(waiting.enumerated()), id: \.element.id) { index, approval in
-                            ApprovalCard(approval: approval, primary: index == 0).id(approval.id)
-                        }
-                        Color.clear.frame(height: 1).id("bottom")
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    ForEach(model.messages) { message in
+                        MessageRow(message: message, liveBody: model.streaming[message.id],
+                                   highlighted: model.findMatchID == message.id)
+                            .id(message.id)
                     }
-                    .padding(.horizontal, Layout.transcriptInset(compact: width < 600))
-                    .padding(.vertical, 20)
-                    .frame(maxWidth: Layout.transcriptMaxWidth, alignment: .leading)
-                    .frame(maxWidth: .infinity)
+                    ForEach(Array(waiting.enumerated()), id: \.element.id) { index, approval in
+                        ApprovalCard(approval: approval, primary: index == 0).id(approval.id)
+                    }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .onChange(of: model.messages.count) { scroll(proxy, to: "bottom") }
-                .onChange(of: model.streamingRevision) { if model.findMatchID == nil { scroll(proxy, to: "bottom") } }
-                .onChange(of: waiting.count) { scroll(proxy, to: "bottom") }
-                .onChange(of: model.findMatchID) { if let id = model.findMatchID { scroll(proxy, to: id, anchor: .center) } }
-                .onChange(of: model.scrollTarget) {
-                    if let id = model.scrollTarget { scroll(proxy, to: id, anchor: .top); model.scrollTarget = nil }
-                }
-                .onAppear {
-                    if let target = model.scrollTarget { proxy.scrollTo(target, anchor: .top); model.scrollTarget = nil }
-                    else { proxy.scrollTo("bottom", anchor: .bottom) }
-                }
+                .scrollTargetLayout()
+                .padding(.horizontal, Layout.transcriptInset(compact: width < 600))
+                .padding(.vertical, 20)
+                .frame(maxWidth: Layout.transcriptMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            // A bottom edge follows a growing reply and a resize without racing
+            // one animation per token. An explicit history target keeps its own anchor.
+            .scrollPosition($position)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            #if SHADOWCODE_ROOM_PROBE
+            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }
+                action: { _, atEnd in model.transcriptAtEnd = atEnd }
+            #endif
+            .onChange(of: model.messages.count) { if model.findMatchID == nil { position.scrollTo(edge: .bottom) } }
+            .onChange(of: waiting.count) { if model.findMatchID == nil { position.scrollTo(edge: .bottom) } }
+            .onChange(of: model.findMatchID) { if let id = model.findMatchID { scroll(to: id, anchor: .center) } }
+            .onChange(of: model.scrollTarget, initial: true) {
+                if let id = model.scrollTarget { scroll(to: id, anchor: .top); model.scrollTarget = nil }
             }
         }
     }
 
-    func scroll(_ proxy: ScrollViewProxy, to id: String, anchor: UnitPoint = .bottom) {
-        if reduceMotion { proxy.scrollTo(id, anchor: anchor) }
-        else { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id, anchor: anchor) } }
+    func scroll(to id: String, anchor: UnitPoint) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { position.scrollTo(id: id, anchor: anchor) }
     }
 }
 
@@ -516,35 +516,56 @@ struct TaskRetryButton: View {
     }
 }
 
-/// Work in progress for the room, with Stop.
+/// Keep the composer and conversation reachable even when hundreds of turns are held.
 struct TaskStrip: View {
     @Environment(AppModel.self) private var model
+    @ScaledMetric private var queueHeight: CGFloat = 82
+
+    /// Store results arrive newest first. Show work needing attention, then unsent
+    /// turns in dispatch order. A new arrival must not move the next turn offscreen.
+    static func ordered(_ tasks: [TaskRecord]) -> [TaskRecord] {
+        let oldest = tasks.reversed()
+        return oldest.filter { $0.state.isActive } + oldest.filter { $0.state == .queued || $0.state == .paused }
+    }
 
     var body: some View {
-        let open = model.roomTasks.filter { !$0.state.isTerminal }
+        let open = Self.ordered(model.roomTasks)
         if !open.isEmpty {
-            VStack(spacing: 6) {
-                ForEach(open) { task in
-                    HStack(spacing: 8) {
-                        if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 16) }
-                        TaskStateLabel(state: task.state)
-                        Text(task.objective).lineLimit(1).truncationMode(.tail).foregroundStyle(.secondary)
-                        Spacer()
-                        if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID, short: true) }
-                        Text("\(task.turnsUsed)/\(task.budget.maxTurns) turns").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                        if task.state == .paused {
-                            Button("Resume") { model.resume(task) }.controlSize(.small)
-                        }
-                        Button { model.stop(task) } label: { Label("Stop", systemImage: "stop.fill") }
-                            .labelStyle(.iconOnly).controlSize(.small)
-                            .help("Stop this task")
-                            .accessibilityLabel("Stop \(model.agent(task.ownerAgentID)?.name ?? "the agent")'s task")
+            VStack(alignment: .leading, spacing: 6) {
+                if open.count > 3 {
+                    Text("\(open.count) open tasks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(spacing: 6) { ForEach(open) { row($0) } }
                     }
+                    .frame(height: queueHeight)
+                    .accessibilityLabel("Open tasks")
+                } else {
+                    ForEach(open) { row($0) }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)
+        }
+    }
+
+    private func row(_ task: TaskRecord) -> some View {
+        let agent = model.agent(task.ownerAgentID)
+        let name = agent?.name ?? "agent"
+        return HStack(spacing: 8) {
+            if let agent { AgentAvatar(agent, size: 16) }
+            TaskStateLabel(state: task.state)
+            Text(task.objective).lineLimit(1).foregroundStyle(.secondary)
+            Spacer()
+            if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID, short: true) }
+            Text("\(task.turnsUsed)/\(task.budget.maxTurns) turns").font(.caption).monospacedDigit().foregroundStyle(.secondary)
+            if task.state == .paused {
+                Button("Resume") { model.resume(task) }.controlSize(.small)
+                    .accessibilityLabel("Resume \(name)’s task, \(task.objective)")
+            }
+            Button { model.stop(task) } label: { Label("Stop", systemImage: "stop.fill") }
+                .labelStyle(.iconOnly).controlSize(.small)
+                .help("Stop this task")
+                .accessibilityLabel("Stop \(name)’s task, \(task.objective)")
         }
     }
 }

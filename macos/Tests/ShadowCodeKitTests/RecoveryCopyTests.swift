@@ -166,3 +166,122 @@ extension EditConflictTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.file.deletingLastPathComponent().path) == [fixture.file.lastPathComponent])
     }
 }
+
+extension EditConflictTests {
+    @Test func equalLengthLateWriteWithRestoredModifiedTime() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let c = fixture.coordinator
+        let fd = open(fixture.file.path, O_RDWR | O_CLOEXEC)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var original = stat()
+        try #require(fstat(fd, &original) == 0)
+        let reviewed = Data("reviewed".utf8)
+        let bytes = [UInt8](repeating: 65, count: Int(original.st_size))
+        let saved = try await c.replaceInRoom(fixture.roomID, fixture.file, expected: Data(fixture.base.utf8), with: reviewed)
+        try #require(saved)
+        try #require(pwrite(fd, bytes, bytes.count, 0) == bytes.count)
+        let times = [original.st_atimespec, original.st_mtimespec]
+        try #require(futimens(fd, times) == 0)
+        var changed = stat()
+        try #require(fstat(fd, &changed) == 0)
+        #expect(changed.st_mtimespec.tv_nsec == original.st_mtimespec.tv_nsec)
+        #expect(changed.st_size == original.st_size)
+        await c.shutdown()
+        let events = try await c.activityLog().filter(\.hasRecoveryCopy)
+        let event = try #require(events.first)
+        #expect(events.count == 1)
+        let kept = try await c.recoveryURL(for: event.id)
+        #expect(try Data(contentsOf: kept) == Data(bytes))
+        #expect(try Data(contentsOf: fixture.file) == reviewed)
+    }
+
+    @Test func quitDuringResolutionFinishesTheAdmittedEditAndRejectsLaterUndo() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let c = fixture.coordinator
+        let (done, signal) = AsyncStream<Void>.makeStream()
+        await c.setBeforeConflictFileReplace { _ in
+            Task { await c.shutdown(); signal.finish() }
+        }
+        let resolution = try await c.resolveEditConflict(fixture.conflict, choice: .keepSecond)
+        for await _ in done {}
+        await c.setBeforeConflictFileReplace(nil)
+        await #expect(throws: CancellationError.self) {
+            try await c.undoEditConflictResolution(resolution.id)
+        }
+        #expect(try Data(contentsOf: fixture.file) == Data(resolution.afterResolutionText.utf8))
+        let next = try Coordinator(paths: c.paths, secrets: MemorySecretStore(), home: fixture.dir, llamaServer: nil, adapters: [:])
+        _ = try await next.bootstrap()
+        #expect(try await next.undoableConflictResolutions().first?.id == resolution.id)
+        #expect(try await next.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        _ = try await next.undoEditConflictResolution(resolution.id)
+        #expect(try Data(contentsOf: fixture.file) == Data(resolution.beforeResolutionText.utf8))
+        await next.shutdown()
+    }
+
+    @Test func burstDrainsEachDisplacedFileOnceAndReleasesDirectoryHandles() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let c = fixture.coordinator
+        var directory = stat()
+        try #require(lstat(fixture.file.deletingLastPathComponent().path, &directory) == 0)
+        func folderHandles() -> Int {
+            var file = stat()
+            return (0..<min(getdtablesize(), 4096)).reduce(0) { total, fd in
+                total + (fstat(fd, &file) == 0 && file.st_ino == directory.st_ino && file.st_dev == directory.st_dev ? 1 : 0)
+            }
+        }
+        let baseline = folderHandles()
+        var current = Data(fixture.base.utf8)
+        var expected = Set<Data>()
+        var peak = 0
+        for index in 0..<96 {
+            let fd = open(fixture.file.path, O_RDWR | O_CLOEXEC)
+            try #require(fd >= 0)
+            defer { close(fd) }
+            let next = Data("Review \(index)".utf8)
+            let saved = try await c.replaceInRoom(fixture.roomID, fixture.file, expected: current, with: next)
+            try #require(saved)
+            current = next
+            let bytes = Array("Other editor save \(index)".utf8)
+            try #require(ftruncate(fd, 0) == 0)
+            try #require(pwrite(fd, bytes, bytes.count, 0) == bytes.count)
+            expected.insert(Data(bytes))
+            if index % 8 == 7 { peak = max(peak, folderHandles() - baseline) }
+        }
+        await c.shutdown()
+        let remaining = folderHandles() - baseline
+        let events = try await c.activityLog().filter(\.hasRecoveryCopy)
+        var observed = Set<Data>()
+        for event in events {
+            let copy = try await c.recoveryURL(for: event.id)
+            observed.insert(try Data(contentsOf: copy))
+        }
+        print("RECOVERY-BURST events=\(events.count) unique=\(observed.count) peakFolders=\(peak) remaining=\(remaining)")
+        #expect(peak > 0 && peak <= 32)
+        #expect(remaining == 0)
+        #expect(events.count == expected.count)
+        #expect(observed == expected)
+        #expect(try Data(contentsOf: fixture.file) == current)
+    }
+}
+
+extension EditConflictTests {
+    @Test func metadataOrIdenticalRewritesDoNotAddRecoveryCopies() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let c = fixture.coordinator
+        let fd = open(fixture.file.path, O_RDWR | O_CLOEXEC)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        let bytes = Array(fixture.base.utf8)
+        _ = try await c.replaceInRoom(fixture.roomID, fixture.file, expected: Data(bytes), with: Data("reviewed".utf8))
+        try #require(fchmod(fd, 0o600) == 0)
+        await c.checkRetiredFiles()
+        try #require(pwrite(fd, bytes, bytes.count, 0) == bytes.count)
+        await c.shutdown()
+        #expect(try await c.activityLog().filter(\.hasRecoveryCopy).isEmpty)
+    }
+}

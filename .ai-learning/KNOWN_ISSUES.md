@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 909](R15_FOLLOWUP.md) · Equal-size edits that restore mtime now have coverage. Descriptor retention is bounded by count, expiry and process lifetime. A failed disk write can still prevent rescue. Speech output with VoiceOver and live provider behavior remain unverified.
+
 [Round 15 · build 907](R15_FOLLOWUP.md) · The post-save monitor covers the last 32 replacements for 30 seconds while the process lives. A late write outside this window, or a crash before the next inspection, can still escape detection.
 
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Resolved: four uncooperative-writer losses and dropped ACLs and extended attributes. Open: a write through an old descriptor after ShadowCode's final read lands in a removed file. Kept copies (`.<name>.shadowcode-kept-<id>`) are hidden and named only in the error; a two-writer storm made about one per 2.6 replaces.

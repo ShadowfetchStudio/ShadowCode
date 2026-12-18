@@ -85,3 +85,22 @@ import ShadowCodeKit
         #expect(ReplyInterruption(message: user, task: failedTask) == nil)
     }
 }
+
+extension ModelQueuePresentationTests {
+    @Test func largeQueueKeepsThePendingApprovalAndNextTurnInView() {
+        var tasks = (0...500).map { index in
+            TaskRecord(workspaceID: "w", roomID: "r", ownerAgentID: "a", correlationID: "\(index)",
+                       objective: "Turn \(index)", state: index == 0 ? .queued : .paused)
+        }
+        tasks[2].state = .awaitingApproval
+        tasks[15].state = .running
+        tasks[25].state = .succeeded
+        tasks[26].state = .failed
+        tasks[27].state = .cancelled
+        let rows = TaskStrip.ordered(tasks.reversed())
+        #expect(rows.prefix(4).map(\.id) == [tasks[2], tasks[15], tasks[0], tasks[1]].map(\.id))
+        #expect(rows.count == 498)
+        #expect(Set(rows.map(\.id)) == Set(tasks.filter { !$0.state.isTerminal }.map(\.id)))
+        #expect(rows.last?.id == tasks.last?.id)
+    }
+}

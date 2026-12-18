@@ -530,9 +530,22 @@ public actor Store {
 
     /// The messages of the room's active branch (or `branchID`), in order.
     public func transcript(roomID: String, branchID: String? = nil) throws -> [Message] {
-        let branch = try branchID ?? room(roomID)?.activeBranchID ?? Branch.main
+        try transcript(roomID: roomID, branchID: branchID, all: allMessages(roomID: roomID))
+    }
+
+    /// One read for the current branch and the revision switchers. In a busy room a
+    /// second read can include a different set of messages, as well as double the work.
+    func conversation(roomID: String) throws -> (messages: [Message], revisions: [String: [Message]]) {
         let all = try allMessages(roomID: roomID)
+        let visible = try transcript(roomID: roomID, branchID: nil, all: all)
+        let revisions = Dictionary(grouping: all, by: \.revisionRoot).filter { $0.value.count > 1 }
+        return (visible, revisions)
+    }
+
+    private func transcript(roomID: String, branchID: String?, all: [Message]) throws -> [Message] {
+        let branch = try branchID ?? room(roomID)?.activeBranchID ?? Branch.main
         let branches = Dictionary(uniqueKeysWithValues: try self.branches(roomID: roomID).map { ($0.id, $0) })
+        if branches.isEmpty && branch == Branch.main { return all.filter { $0.branchID == branch } }
         return Branch.transcript(branch, branches: branches, all: all)
     }
 

@@ -1,5 +1,6 @@
 #if SHADOWCODE_ROOM_PROBE
 import AppKit
+@preconcurrency import ScreenCaptureKit
 import ShadowCodeKit
 import ShadowCodeApp
 
@@ -66,13 +67,26 @@ enum RoomProbe {
             }
             let start = ContinuousClock.now
             for i in 1...count { _ = try await c.send("Waiting \(i)", roomID: room.id) }
-            await model.reloadAll()
+            if environment["SHADOWCODE_PROBE_PASSIVE"] == "1" {
+                // Exercise the event listener without a manual reload masking a lost update.
+                let limit = ContinuousClock.now + .seconds(8)
+                while model.roomTasks.count != count + 1 || model.allTasks.count != count + 1 ||
+                      !model.messages.contains(where: { $0.body == "Waiting \(count)" }) || model.pendingApprovals.count != 1 {
+                    guard ContinuousClock.now < limit else { throw ShadowError.timeout("Stale room after queue fill") }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+            } else {
+                await model.reloadAll()
+            }
             guard model.pendingApprovals.count == 1, model.allTasks.count == count + 1,
                   model.allTasks.filter({ $0.state == .queued && $0.dispatchedAt == nil }).count == count else {
                 throw ShadowError.conflict("Premature dispatch")
             }
             report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: .now) / .milliseconds(1)))")
             if mode == "kill" { kill(getpid(), SIGKILL); return }
+            if environment["SHADOWCODE_PROBE_SHOT"] == "1" {
+                try await snapshots(model)
+            }
             // Exercise both real buttons in this process's own quit alert.
             answerQuit("Cancel") {
                 report("cancelled, requesting quit again")
@@ -87,10 +101,49 @@ enum RoomProbe {
         }
     }
 
+    static func snapshots(_ model: AppModel) async throws {
+        guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }) else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        for (name, appearance, size) in [("queue", NSAppearance.Name.aqua, NSSize(width: 1180, height: 760)),
+                                        ("compact", .darkAqua, NSSize(width: 820, height: 560))] {
+            NSApp.appearance = NSAppearance(named: appearance)
+            window.setContentSize(size)
+            try await Task.sleep(for: .milliseconds(400))
+            let own = try await SCShareableContent.currentProcess
+            guard let target = own.windows.first(where: { Int($0.windowID) == window.windowNumber }) else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            let config = SCStreamConfiguration()
+            config.width = Int(target.frame.width.rounded())
+            config.height = Int(target.frame.height.rounded())
+            config.ignoreShadowsSingleWindow = true
+            config.showsCursor = false
+            let frame = try await SCScreenshotManager.captureImage(
+                contentFilter: SCContentFilter(desktopIndependentWindow: target), configuration: config)
+            guard let png = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try png.write(to: root.appendingPathComponent(name + ".png"))
+            guard model.transcriptAtEnd else {
+                throw ShadowError.conflict("Approval controls are below the visible transcript in \(name)")
+            }
+        }
+        if model.messages.count >= 20 {
+            model.scrollTarget = model.messages.first?.id
+            try await Task.sleep(for: .milliseconds(400))
+            guard !model.transcriptAtEnd else { throw ShadowError.conflict("Could not navigate to first message") }
+            window.setContentSize(NSSize(width: 1040, height: 720))
+            try await Task.sleep(for: .milliseconds(400))
+            guard !model.transcriptAtEnd else { throw ShadowError.conflict("Resize lost reading position") }
+            report("Approval visible at both sizes. Earlier messages stayed in view after resize.")
+        }
+    }
+
     static func answerQuit(_ title: String, then: @escaping @MainActor @Sendable () -> Void) {
         let timer = Timer(timeInterval: 0.08, repeats: true) { timer in
             let clicked = MainActor.assumeIsolated {
-                func find(_ view: NSView) -> NSButton? {
+                @MainActor func find(_ view: NSView) -> NSButton? {
                     if let button = view as? NSButton, button.title == title { return button }
                     for child in view.subviews { if let hit = find(child) { return hit } }
                     return nil

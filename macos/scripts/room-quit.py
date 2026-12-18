@@ -31,6 +31,9 @@ def trial(app, root, mode, count):
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
                SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
                SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_SKIP_ONBOARDING="1", PYTHONDONTWRITEBYTECODE="1")
+    for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE"):
+        if os.getenv(flag) == "1":
+            env[flag] = "1"
     logfile = root / (mode + ".log")
     with logfile.open("wb") as out:
         start = time.monotonic()

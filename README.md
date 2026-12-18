@@ -1,12 +1,12 @@
 # ShadowCode
 
-**3.0.1 build 908** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Certification is conditional. Existing downloads are unchanged.
+**3.0.1 build 909** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Certification is conditional. Existing downloads are unchanged.
 
 **One harness. All models.**
 
 **Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
 
-**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use Undo in that row (Command-Z) to revisit the decision. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
+**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use Undo in that row (Command-Z) to revisit the decision. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. A pending approval stays in view when you resize at the end of a room. Scroll back to check an earlier message without following each new token. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
 
 **Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 

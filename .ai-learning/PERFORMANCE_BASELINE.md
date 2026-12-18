@@ -1,5 +1,7 @@
 # Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
 
+[Round 15 · build 909](R15_FOLLOWUP.md) · 230 queued messages, median 8,890 ms before and 2,918.5 ms after. Peak sampled resident memory went from 281.2 to 186.3 MiB. Workload and concurrency caveats accompany the measurements.
+
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Guarded save, five ABCCBA rounds: build 904 219.2, 230.7, 450.9, 5129.9 µs at 4 KiB, 64 KiB, 1 MiB, 16 MiB; first fix with `fcopyfile` 272.5, 279.0, 528.9, 4743.2; final 237.1, 245.2, 488.8, 4813.2. Direct metadata calls save 8–13% below 16 MiB; the safety checks cost 15–38 µs against build 904.
 
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). In five interleaved runs per watchdog on a busy machine, the new-user "connect a permitted test agent" job took a median 1211.8 ms with the round 11 watchdog and 337.8 ms with the new one; interrupting one task took 335.4 and 132.8 ms, and the returning retry 440.0 and 267.8 ms. Stopping `/bin/cat` after end of input under the watchdog fell from 305.3 to 11.5 ms (median of five). Other jobs varied with load and are not compared.

@@ -32,7 +32,7 @@ enum GuardedFileReplace {
     /// when a save can only be kept as a separate copy (the message names the copy).
     static func replace(_ url: URL, expected: Data, with new: Data,
                         observe: ((Phase, URL) -> Void)? = nil,
-                        retired: ((Int32, stat) -> Void)? = nil) throws -> Bool {
+                        retired: ((Int32, stat, Data) -> Void)? = nil) throws -> Bool {
         // Keep a cooperating writer's lock and a hard link intact. An advisory lock
         // cannot stop an uncooperative writer that has already opened the old inode.
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -96,7 +96,9 @@ enum GuardedFileReplace {
         observe?(.displacedVerified, staging)
         guard isLinked(staging, as: displaced) else { throw Kept(url: staging) }
         guard unlink(staging.path) == 0 else { throw Kept(url: staging) }
-        // Anything an editor wrote through an older descriptor before this read is caught.
+        // Unlink changes ctime. Capture the new stamp before the final comparison
+        // so a concurrent write lands either in that comparison or in the monitor.
+        if retired != nil { _ = fstat(dfd, &displaced) }
         guard equals(dfd, expected) else {
             let theirs = try contents(dfd)
             observe?(.released, staging)
@@ -104,8 +106,10 @@ enum GuardedFileReplace {
         }
         // Another program may have renamed over, or rewritten, ShadowCode's file since the
         // exchange. Then the file is theirs and the save is not reported.
-        retired?(dfd, displaced)
-        let stillOurs = isLinked(url, as: proposed) && sameContentStamp(url, as: proposed)
+        retired?(dfd, displaced, expected)
+        // A writer may restore mtime after an equal-length edit. Read the bytes and
+        // check the link last, in case another editor renamed over it during that read.
+        let stillOurs = equals(sfd, new) && isLinked(url, as: proposed, matchingTime: true)
         observe?(.released, staging)
         return stillOurs
     }
@@ -113,7 +117,7 @@ enum GuardedFileReplace {
     /// The displaced file was not the one ShadowCode read: another program saved just before
     /// the exchange. Put its file back and discard ShadowCode's proposal.
     private static func swapBack(_ url: URL, staging: URL, proposedFD: Int32, proposed: stat, new: Data,
-                                 retired: ((Int32, stat) -> Void)?, observe: ((Phase, URL) -> Void)?) throws {
+                                 retired: ((Int32, stat, Data) -> Void)?, observe: ((Phase, URL) -> Void)?) throws {
         // A third save can arrive while checking the displaced file. Never
         // knowingly exchange it back or discard it during rollback.
         guard isLinked(url, as: proposed), equals(proposedFD, new) else {
@@ -130,12 +134,14 @@ enum GuardedFileReplace {
         guard isLinked(staging, as: proposed) else { throw Kept(url: staging) }
         guard unlink(staging.path) == 0 else { throw Kept(url: staging) }
         // An editor that opened the file while ShadowCode's version was in place wrote here.
+        var retiredStamp = proposed
+        if retired != nil { _ = fstat(proposedFD, &retiredStamp) }
         if !equals(proposedFD, new) {
             let kept = try keep(contents(proposedFD), beside: url)
             observe?(.released, staging)
             throw Kept(url: kept)
         }
-        retired?(proposedFD, proposed)
+        retired?(proposedFD, retiredStamp, new)
         observe?(.released, staging)
     }
 
@@ -189,19 +195,12 @@ enum GuardedFileReplace {
         }
     }
 
-    private static func isLinked(_ path: URL, as inode: stat) -> Bool {
+    private static func isLinked(_ path: URL, as inode: stat, matchingTime: Bool = false) -> Bool {
         var info = stat()
-        return lstat(path.path, &info) == 0 && info.st_dev == inode.st_dev
-            && info.st_ino == inode.st_ino && info.st_nlink == 1
-    }
-
-    /// Size and modification time unchanged since ShadowCode wrote the file. Any write
-    /// through a descriptor moves the modification time.
-    private static func sameContentStamp(_ path: URL, as inode: stat) -> Bool {
-        var info = stat()
-        return lstat(path.path, &info) == 0 && info.st_size == inode.st_size
-            && info.st_mtimespec.tv_sec == inode.st_mtimespec.tv_sec
-            && info.st_mtimespec.tv_nsec == inode.st_mtimespec.tv_nsec
+        guard lstat(path.path, &info) == 0, info.st_dev == inode.st_dev, info.st_ino == inode.st_ino,
+              info.st_nlink == 1 else { return false }
+        return !matchingTime || (info.st_size == inode.st_size &&
+            info.st_mtimespec.tv_sec == inode.st_mtimespec.tv_sec && info.st_mtimespec.tv_nsec == inode.st_mtimespec.tv_nsec)
     }
 
     private static let chunk = 1 << 18

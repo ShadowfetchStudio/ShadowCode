@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Busy rooms show active work first, followed by the oldest queued messages. Scroll through the compact list to see more. Approvals stay in view through a window resize at the end of a conversation. Looking back through history no longer starts a scroll animation on every streamed update.
+
+Quit lets a conflict resolution or Undo already in progress finish recording its outcome. Late-save recovery now catches equal-length edits even if another editor resets the modification date. A permission change or an identical rewrite alone creates no extra copy.
+
 Pause, Stop All, Quit and pending approval lists now include older unfinished work even with more than 200 records. Quit pauses unsent turns and expires unanswered approvals in one transaction.
 
 When an editor writes during conflict resolution or Undo, a recovered copy can be opened with Reveal in Finder from the warning or Activity log. Folder aliases are supported. The last 32 displaced files are watched for up to 30 seconds while the app runs. Review both versions if another editor was writing at the same time.
