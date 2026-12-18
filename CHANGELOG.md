@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A Mac agent waiting for a local model can start as soon as the previous reply ends, even when the model server keeps the connection open. If the server stops mid-reply, the gateway returns an error and excludes the incomplete reply from its success count.
+
 On Mac, resuming a paused message puts it at the end of the waiting list, including when the agent is still starting. A late response from the earlier request cannot send it again.
 
 On Mac, closing the workspace releases its database and update listeners. Repeated starts in a single process no longer keep the earlier gateways alive.

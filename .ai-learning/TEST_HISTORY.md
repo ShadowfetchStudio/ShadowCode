@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · A synthetic server reproduced a blocked queue and a truncated response counted as success. With the fix, the next request after the delayed close took 2.94 ms at the median. Local tests passed 438 with 21 skipped. Thread Sanitizer passed selections of 139 and 46, and Address Sanitizer passed 170.
+
 [Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · A paused adapter received 1, 2, 3, 4 when 1, 4, 3, 2 was required. Individual and group actions now match their respective expected orders. Local suites passed 435 with 21 skipped. A separate Thread Sanitizer selection passed 139.
 
 [Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · On 920 a local adapter received a withdrawn version. Twelve resumed tasks also arrived in reverse order. On 921 the instrumented Mac app recovered 12, 230 and 500 messages with deliberately stale quit lists. A further ten natural runs passed, with transitions checked independently from SQLite. Extended local pass with the listener repair included 431 passes and 21 skips. Thread Sanitizer passed 135 selected tests. No lifetime probe retained its store.

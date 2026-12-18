@@ -1258,6 +1258,8 @@ Subscription CLIs use their own sandboxes, not this one.
 
 ## Troubleshooting
 
+**A local model stopped partway through a reply.** Check the partial answer and any actions already taken before retrying. The gateway keeps complete events and reports the interruption to the agent. It does not resend the prompt automatically once the reply has started. An agent may show the error in its own words.
+
 When a task fails for a common reason (the provider didn't accept the key,
 the account is out of credits or has used up its allowance, the
 conversation is too long for the model, the model doesn't exist, the

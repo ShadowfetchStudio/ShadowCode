@@ -723,11 +723,10 @@ final class DeniableSecretStore: SecretStore, @unchecked Sendable {
         let harness = try await base.makeHarness(maxWaiting: 12)
         defer { Task { await harness.gateway.stop() } }
 
-        var tokens: [String] = []
-        for i in 0..<6 { tokens.append(try await harness.gateway.token(for: "accel-\(i)")) }
+        let clients = try await StressGatewayTests.clients(6, gateway: harness.gateway)
 
         func runMatchedWave(label: String) async throws -> (served: Int, wrong: Int, p50Ms: Double, p95Ms: Double, footprintMB: Double, files: Int) {
-            let outcome = await StressGatewayTests.storm(base: base, harness: harness, tokens: tokens, perAgent: 15)
+            let outcome = await StressGatewayTests.storm(base: base, harness: harness, clients: clients, perAgent: 15, repeatable: true)
             // Also measure 10 healthy requests sequentially right after the storm burst to confirm bounded latency.
             var latenciesMs: [Double] = []
             let clock = ContinuousClock()
@@ -737,8 +736,8 @@ final class DeniableSecretStore: SecretStore, @unchecked Sendable {
                 let t0 = clock.now
                 let reqBody: JSONValue = ["model": "fake-model", "stream": false,
                                           "messages": [["role": "user", "content": .string("wave-\(label)-\(i)")]]]
-                var req = base.request(harness, path: "chat/completions", body: reqBody)
-                req.setValue("Bearer \(tokens[i % tokens.count])", forHTTPHeaderField: "Authorization")
+                let req = base.request(harness, path: "chat/completions", body: reqBody,
+                                       token: clients[i % clients.count].token)
                 let (body, response) = try await checkSession.data(for: req)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 let ms = (clock.now - t0).seconds * 1000
@@ -747,6 +746,7 @@ final class DeniableSecretStore: SecretStore, @unchecked Sendable {
                 let reply = (try? JSONValue.decode(body)["choices"][0]["message"]["content"].string) ?? ""
                 #expect(reply.contains("fake reply"))
             }
+            #expect(outcome.other.isEmpty)
             latenciesMs.sort()
             let p50 = latenciesMs[latenciesMs.count / 2]
             let p95 = latenciesMs[min(latenciesMs.count - 1, Int(Double(latenciesMs.count) * 0.95))]
@@ -772,6 +772,8 @@ final class DeniableSecretStore: SecretStore, @unchecked Sendable {
         #expect(wave1.wrong == 0 && wave2.wrong == 0)
         #expect(wave1.served > 0 && wave2.served > 0)
         #expect(wave2.files <= wave1.files + 4, "File descriptors grew between matched waves: \(wave1.files) -> \(wave2.files)")
-        #expect(wave2.p95Ms < 2000, "Healthy client p95 latency exceeded bound: \(wave2.p95Ms) ms")
+        for wave in [wave1, wave2] {
+            #expect(wave.p95Ms < 2000, "Healthy client p95 latency exceeded bound: \(wave.p95Ms) ms")
+        }
     }
 }

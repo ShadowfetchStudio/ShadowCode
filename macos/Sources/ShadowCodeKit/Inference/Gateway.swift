@@ -22,8 +22,46 @@ import Network
 public actor InferenceGateway {
     /// A model id agents may use for "the model selected in Models" (resolved when served).
     public static let selectedModelAlias = "shadowcode-selected"
-    /// The server-sent-events line that ends an OpenAI-style stream.
-    static let doneLine = Data("data: [DONE]".utf8)
+    /// A complete server-sent event is the unit of delivery. A socket can
+    /// close halfway through a token or stay open long after the last one.
+    private struct CompletionEvents {
+        private static let marker = Data("[DONE]".utf8)
+        private static let prefix = Data("data:".utf8)
+        private static let bareData = Data("data".utf8)
+        private var buffer = Data()
+        private var last: UInt8 = 0
+        private var prior: UInt8 = 0
+
+        mutating func append(_ byte: UInt8) throws -> Data? {
+            guard buffer.count < Limits.gatewayBodyBytes else {
+                throw GatewayError.unavailable("The local model sent an oversized event.")
+            }
+            buffer.append(byte)
+            // Empty lines in LF, CRLF or CR streams. Preserve original bytes.
+            let boundary = (byte == 10 && (last == 10 || (last == 13 && prior == 10)))
+                || (byte == 13 && last == 13)
+            prior = last
+            last = byte
+            guard boundary else { return nil }
+            defer { buffer = Data(); last = 0; prior = 0 }
+            return buffer
+        }
+
+        static func isDone(_ event: Data) -> Bool {
+            guard event.range(of: marker) != nil else { return false }
+            var found = false
+            for line in event.split(whereSeparator: { $0 == 10 || $0 == 13 }) {
+                if line == bareData { return false }
+                guard line.starts(with: prefix) else { continue }
+                // A second data field adds another line to this event.
+                let value = line.dropFirst(prefix.count)
+                let payload = value.first == 32 ? value.dropFirst() : value
+                guard !found, payload == marker else { return false }
+                found = true
+            }
+            return found
+        }
+    }
 
     public struct Configuration: Sendable {
         public var port: UInt16 = 0
@@ -642,18 +680,18 @@ public actor InferenceGateway {
                 if stream && status == 200 {
                     try await http.startChunked(status: 200, contentType: "text/event-stream")
                     responseStarted = true
-                    var line = Data()
+                    var events = CompletionEvents()
+                    defer { bytes.task.cancel() }
                     for try await byte in bytes {
-                        line.append(byte)
-                        if byte == 0x0A {
-                            // The end-of-stream line completes the reply (see markDelivered).
-                            if line.starts(with: Self.doneLine) { markDelivered(connection) }
-                            try await http.sendChunk(line)
-                            line.removeAll(keepingCapacity: true)
-                        }
+                        guard let event = try events.append(byte) else { continue }
+                        let done = CompletionEvents.isDone(event)
+                        if done { markDelivered(connection) }
+                        try await http.sendChunk(event)
+                        if done { break }
                     }
-                    markDelivered(connection)
-                    if !line.isEmpty { try await http.sendChunk(line) }
+                    guard delivered.contains(connection) else {
+                        throw GatewayError.unavailable("The local model stopped before the reply was complete. Check the partial text before retrying.")
+                    }
                     try await http.endChunked()
                 } else {
                     var data = Data()
@@ -700,7 +738,8 @@ public actor InferenceGateway {
                         extraHeaders: ["Retry-After": "1"])
                 } else if responseStarted {
                     // Mid-stream: the status has gone out, so end the stream with an error event.
-                    let event = (try? JSONValue.object(["error": Self.error(GatewayError.unavailable(error.localizedDescription))["error"]]).encoded()) ?? Data()
+                    let failure = error as? GatewayError ?? .unavailable(error.localizedDescription)
+                    let event = (try? Self.error(failure).encoded()) ?? Data()
                     try? await http.sendChunk(Data("data: ".utf8) + event + Data("\n\n".utf8))
                     try? await http.endChunked()
                 } else {

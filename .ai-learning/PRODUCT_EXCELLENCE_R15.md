@@ -154,3 +154,39 @@ Returning retry took 167.01 / 170.01 ms. Starting two new tasks was 9.97 ms slow
 **First use.** Both profiles completed every scripted job with isolated accounts. An independent operator, spoken feedback and a real provider were not exercised.
 
 **Additional judge, recovery.** A test that only inspects the final state gives the defective version full credit. Compare the order at the adapter and check that the old request cannot mark a newer one dispatched. No extra product points for test count. The prior 85/100 is provisional. Workflow 21, usability 17, reliability 14, performance 13, visual 8, distinctive value 8 and accessibility 4.
+
+## Build 923 follow-up
+
+Eight alternating pairs compared 922 / 923. Each pair used the same five scripted jobs on a fresh project and on return, after a warmup for each build. Times are medians in milliseconds. Jobs ran during other low-priority tests on the Mac.
+
+| Job | New | Returning |
+| --- | ---: | ---: |
+| Start workspace | 22.32 / 22.19 | 2.93 / 3.06 |
+| Connect | 161.54 / 168.68 | 134.82 / 137.14 |
+| Assign two tasks | 82.35 / 94.62 | 90.38 / 96.46 |
+| Resolve competing edits | 133.53 / 151.23 | 67.50 / 65.28 |
+| Interrupt and continue | 132.03 / 121.99 | 121.39 / 133.97 |
+
+The additional retry after interruption took 178.58 / 180.21 ms. No trial reached five seconds. These scripted jobs do not establish a real model speedup.
+
+Two more sets of eight pairs checked the higher time to resolve competing edits. Reversing the start order gave 161.27 / 177.04 ms for this job in a new project. Both sets used a clean build of 922 and the working build of 923. A third set used matching clean builds. Its medians are below. System load varied during the runs. The original increase reversed in the matched builds. These jobs use adapter fixtures and do not exercise the changed event parser.
+
+| Job with matching build paths | New | Returning |
+| --- | ---: | ---: |
+| Start workspace | 23.99 / 23.00 | 5.15 / 5.22 |
+| Connect | 199.40 / 203.22 | 178.78 / 183.57 |
+| Assign two tasks | 115.46 / 115.42 | 114.84 / 118.25 |
+| Resolve competing edits | 182.15 / 164.15 | 75.32 / 73.75 |
+| Interrupt and continue | 131.35 / 122.87 | 133.63 / 134.38 |
+
+The separate retry measured 197.81 / 200.45 ms in this last run. All 24 measured pairs completed both profiles.
+
+**Engineering.** One reply can complete even when the server keeps the connection open. The next request should then start immediately. A separate run compared 16 requests per case and build. With a delayed close, the next reply took 621.50 / 2.94 ms at the median.
+
+**Design.** The normal path adds no new steps, switches or decisions. Recovery guidance asks people to check completed work before resending. Actual error presentation can vary by agent.
+
+**First use.** Both profiles completed all jobs. An independent user and a live local model have yet to repeat the interruption.
+
+**Additional judge, recovery.** Count complete events at the receiving client and compare them with the server's success count. A gateway can look idle after silently cutting off the last token. Require the incomplete case to surface an error and the next request to succeed.
+
+Keep 85/100 before and after. Workflow 21, usability 17, reliability 14, performance 13, visual 8, distinctive value 8 and accessibility 4. The controlled delay supports the gateway change. There is no new spoken or external usability evidence.

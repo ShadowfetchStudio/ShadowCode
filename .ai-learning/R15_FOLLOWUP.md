@@ -447,3 +447,45 @@ Local tests passed 435 with 21 skipped. Thread Sanitizer passed 139 selected cas
 | Distribution | 3 | 3 | Hosted and signed package checks pending. |
 | Visual and accessibility | 4 | 4 | No new controls. Spoken use pending. |
 | Total | 91 superseded, blocked | 91 conditional | No distribution recommendation. |
+
+## Local model completion · build 923
+
+### Destruction
+
+**Hold 922.** The [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50297360571) and isolated fresh and upgrade installs passed. The test app reopened after 50 normal exits, 50 forced exits and 12 larger interruptions. Checks covered 24 immediate draft exits, 12 clock changes, 42 accessibility inspections, six keyboard reviews and explicit recovery of 12, 50, 230 and 500 held messages with no pending approvals. These covered recovery from app exit. They missed an error between live agents sharing a model.
+
+The reproduction kept the upstream connection open after its last event. The next agent was still waiting one second later. In the opposite case a server closed halfway through a token. The gateway sent incomplete bytes and recorded success. Both tests failed on the original code.
+
+### Reconstruction
+
+Recognize the [Chat Completions end marker](https://developers.openai.com/api/reference/resources/chat) on a complete [server-sent event](https://html.spec.whatwg.org/multipage/server-sent-events.html#event-stream-interpretation). Bound the buffer for each event. Forward complete events unchanged. A prefix, comment or one field of a multiline answer cannot finish a turn. Mark delivery before writing the final event to avoid a disconnect race. Cancel the upstream read when done. On premature connection loss, omit the unfinished event, send an error and leave the success count unchanged.
+
+### Acceleration
+
+Four alternating pairs used a synthetic loopback server and a second request immediately after the marker. Each run included a warmup and eight measured replies. The gateway source was identical in builds 921 and 922. Every run checked five streamed tokens, eight follow-up responses and 17 total successes including warmup.
+
+| Server behavior | Samples per version | Stream median before / after | Next median before / after | Next maximum before / after |
+| --- | ---: | ---: | ---: | ---: |
+| Normal close | 16 | 290.31 / 287.19 ms | 2.91 / 2.87 ms | 3.37 / 3.60 ms |
+| Hold 600 ms after completion | 16 | 288.38 / 287.89 ms | 621.50 / 2.94 ms | 622.93 / 3.33 ms |
+
+The improvement applies to time spent waiting for a completed stream to close. No model was loaded. See the [separate paired workflows](PRODUCT_EXCELLENCE_R15.md#build-923-follow-up).
+
+### Refinement
+
+Match the cancellation identity to the token actually in use. Rotate through the same five request types and enforce the same latency bound on both waves. Each served 64 with no wrong replies. The maximum of ten immediate follow-ups in each wave was 3.0 and 6.5 ms. Another run served 125 with 62 cancellations, no wrong or unexpected responses and zero waiting, active or open connections after draining. The first successful response after a simulated provider crash came at 0.28 seconds.
+
+### Certification
+
+Local tests passed 438 with 21 skipped. Two Thread Sanitizer selections passed 139 and 46 cases. Address Sanitizer passed 170. These selections overlap. A short session completed 121 rooms, 363 turns and 31 undos. No store survived the three repeated ownership tests. The six-hour gateway run is in progress. A live model, signed artifact and independent spoken navigation remain separate checks.
+
+| Crucible | 922 before discovery | 923 local | Evidence or limit |
+| --- | ---: | ---: | --- |
+| Reliability | 24 | 24 | Interrupted replies fail visibly at the protocol boundary. Endurance pending. |
+| Performance | 18 | 18 | Removed a controlled queue delay. Whole-app variation remains. |
+| Workflow | 18 | 18 | No new action, five paired jobs. |
+| Regression | 14 | 14 | Truncated and lingering streams, matched cancellation and both sanitizers. |
+| Security and data integrity | 10 | 10 | Per-event bound, no replay after a partial reply. |
+| Distribution | 3 | 3 | Package and hosted results pending. |
+| Visual and accessibility | 4 | 4 | No new UI. Spoken review pending. |
+| Total | 91 superseded, blocked | 91 conditional | No distribution recommendation. |

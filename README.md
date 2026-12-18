@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 922** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md#live-queue-order--build-922). This candidate corrects the order of resumed messages while an agent is starting. Hold 921 and earlier candidates. Distribution checks remain open. Published downloads have not changed.
+**3.0.1 build 923** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md#local-model-completion--build-923). The local gateway now releases the model at the end of a streamed reply and flags interrupted replies. Hold earlier candidates. Published downloads are unchanged.
 
 **One harness. All models.**
 

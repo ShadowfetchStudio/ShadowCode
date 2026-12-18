@@ -71,11 +71,26 @@ class H(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
         n = 200 if "SLOW" in text else 5
         try:
+            if "MARKER_LIKE" in text:
+                # A prefix and a multi-line event both look like a marker
+                # to a line-based proxy. Neither means the reply is finished.
+                self.wfile.write(b"data: [DONE] later\n\ndata: [DONE]\ndata: continuation\n\n")
             for i in range(n):
                 ev = {"choices": [{"index": 0, "delta": {"content": "tok%d " % i}}]}
                 self.wfile.write(("data: " + json.dumps(ev) + "\n\n").encode()); self.wfile.flush()
                 time.sleep(0.05)
-            self.wfile.write(b"data: [DONE]\n\n"); self.wfile.flush()
+            if "CUT_SHORT" in text:
+                # An incomplete event must never merge with a later error.
+                self.wfile.write(b"data: incomplete-token\n"); self.wfile.flush()
+                return
+            ending = b"data:[DONE]\r\n\r\n" if "MARKER_LIKE" in text else b"data: [DONE]\n\n"
+            self.wfile.write(ending); self.wfile.flush()
+            if "HOLD_AFTER_DONE" in text and marker:
+                # Hold the HTTP connection after the last event. The next
+                # request must be able to finish before the client releases us.
+                deadline = time.monotonic() + 8
+                while not os.path.exists(marker + ".release") and time.monotonic() < deadline:
+                    time.sleep(0.02)
             # "LINGER": keep the stream open a while after [DONE], as a real server may, so a
             # client that hangs up on [DONE] does so before the upstream stream has ended.
             # A keep-alive comment then follows, so the gateway writes to a client that has

@@ -19,16 +19,16 @@ import Testing
         let base = GatewayTests()
         let harness = try await base.makeHarness(maxWaiting: 12)
         defer { Task { await harness.gateway.stop() } }
-        var tokens: [String] = []
-        for index in 0..<8 { tokens.append(try await harness.gateway.token(for: "stress-\(index)")) }
+        let clients = try await StressGatewayTests.clients(8, gateway: harness.gateway)
         let started = Date()
         var round = 0, served = 0, wrong: [String] = [], leftOpen: [Int] = []
         var samples: [(minutes: Double, footprintMB: Double, files: Int)] = []
         while Date().timeIntervalSince(started) < duration {
             round += 1
-            let outcome = await StressGatewayTests.storm(base: base, harness: harness, tokens: tokens, perAgent: 20)
+            let outcome = await StressGatewayTests.storm(base: base, harness: harness, clients: clients, perAgent: 20)
             served += outcome.ok
             wrong += outcome.wrong
+            #expect(outcome.other.isEmpty)
             var open = await harness.gateway.openConnections
             let deadline = Date().addingTimeInterval(20)
             while open > 0 && Date() < deadline { try await Task.sleep(for: .milliseconds(100)); open = await harness.gateway.openConnections }

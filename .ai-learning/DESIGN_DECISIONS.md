@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · The gateway waits for a complete event with exactly one data field containing [DONE]. It marks completion before the final write, ends the upstream read and releases the slot. A closed socket alone cannot prove that the agent received the whole reply.
+
 [Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · Use the committed transition number to distinguish successive admissions of a message. An ID alone cannot distinguish the old place in line from the new one. Check the current number and start the turn in one transaction. Keep the lookup index compatible with schema 8.
 
 [Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Keep queued IDs in FIFO order per room and agent. Validate the task version during admission and again at delivery. Switch versions separately from dispatch. Use one transaction for recovery and read committed work on Quit because visible tasks can lag. Async stream callbacks must not retain the owner that stores their continuations. End coordinator subscriptions during shutdown. Keep provider status subscriptions during idle model unloading.

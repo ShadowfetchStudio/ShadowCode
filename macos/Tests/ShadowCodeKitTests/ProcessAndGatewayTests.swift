@@ -229,10 +229,9 @@ import Testing
 
     /// A client that hangs up the moment its reply is complete is not a cancellation, and
     /// nothing is cancelled for it (the 1.6 live run reported 10 "cancelled" for 5 served).
-    /// "LINGER" makes the fake server keep its stream open 0.5 s after `[DONE]`, so each
-    /// client hangs up while the gateway is still waiting for the upstream stream to end:
-    /// the exact window of the old race, every time. No sleeps: the test waits for the
-    /// gateway to report every connection closed.
+    /// "LINGER" makes the fake server keep its stream open 0.6 s after `[DONE]`, so each
+    /// client can disconnect as soon as the final event arrives. The gateway must
+    /// count each reply once and release its slot without waiting for upstream EOF.
     @Test func aClientClosingAfterItsReplyIsNotACancellation() async throws {
         let harness = try await makeHarness()
         defer { Task { await harness.gateway.stop() } }
@@ -256,6 +255,65 @@ import Testing
         let stats = await harness.gateway.stats
         #expect(stats.served == 6)
         #expect(stats.cancelled == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func completedStreamReleasesTheModelBeforeUpstreamEOF(markerLike: Bool) async throws {
+        let harness = try await makeHarness()
+        let release = URL(fileURLWithPath: harness.marker.path + ".release")
+        defer {
+            try? Data().write(to: release)
+            Task { await harness.gateway.stop() }
+        }
+        let prompt = markerLike ? "MARKER_LIKE HOLD_AFTER_DONE" : "HOLD_AFTER_DONE"
+        let streaming: JSONValue = ["model": "fake-model", "stream": true,
+                                    "messages": [["role": "user", "content": .string(prompt)]]]
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(for: request(harness, path: "chat/completions", body: streaming))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        var received = Data()
+        let end = Data((markerLike ? "data:[DONE]\r\n\r\n" : "data: [DONE]\n\n").utf8)
+        for try await byte in bytes {
+            received.append(byte)
+            if received.suffix(end.count) == end { break }
+        }
+        let text = String(decoding: received, as: UTF8.self)
+        #expect(received.suffix(end.count) == end)
+        #expect(text.contains("tok4"))
+        if markerLike {
+            #expect(text.hasPrefix("data: [DONE] later\n\ndata: [DONE]\ndata: continuation\n\n"))
+        }
+        let free = try await eventually(.seconds(1)) { await harness.gateway.stats.active == 0 }
+        try #require(free, "The model was still reserved after the reply ended")
+        let next: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "next"]]]
+        let (_, second) = try await session.data(for: request(harness, path: "chat/completions", body: next))
+        #expect((second as? HTTPURLResponse)?.statusCode == 200)
+        let stats = await harness.gateway.stats
+        #expect(stats.served == 2)
+        #expect(stats.cancelled == 0)
+    }
+
+    @Test func incompleteEventStreamCannotBeCountedAsServed() async throws {
+        let harness = try await makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let body: JSONValue = ["model": "fake-model", "stream": true,
+                               "messages": [["role": "user", "content": "CUT_SHORT"]]]
+        let (data, response) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: body))
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("tok4"))
+        #expect(!text.contains("[DONE]"))
+        #expect(!text.contains("incomplete-token"))
+        let last = try #require(text.split(separator: "\n").last)
+        let event = try JSONValue.decode(Data(last.dropFirst("data: ".count).utf8))
+        #expect(event["error"]["message"].string?.contains("partial text") == true)
+        #expect(await harness.gateway.stats.served == 0)
+        #expect(try await eventually { await harness.gateway.openConnections == 0 })
+        let next: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "retry"]]]
+        let (_, second) = try await URLSession.shared.data(for: request(harness, path: "chat/completions", body: next))
+        #expect((second as? HTTPURLResponse)?.statusCode == 200)
+        #expect(await harness.gateway.stats.served == 1)
     }
 
     @Test func streamsServerSentEvents() async throws {
@@ -378,5 +436,46 @@ import Testing
         #expect(ContinuousClock.now - started < .seconds(3))
         client.cancel()
         listener.cancel()
+    }
+}
+
+extension GatewayTests {
+    /// Measure a second agent immediately after the first receives its final
+    /// token. The delayed endpoint holds the connection for another 600 ms.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_BENCH"] == "1"))
+    func timeNextAgentAfterMarker() async throws {
+        let harness = try await makeHarness(maxWaiting: 12)
+        defer { Task { await harness.gateway.stop() } }
+        let plain: JSONValue = ["model": "fake-model", "messages": [["role": "user", "content": "probe"]]]
+        let other = try await harness.gateway.token(for: "other")
+        let next = request(harness, path: "chat/completions", body: plain, token: other)
+        let client = URLSession(configuration: .ephemeral)
+        defer { client.invalidateAndCancel() }
+        _ = try await client.data(for: next)
+        let clock = ContinuousClock()
+        for (index, label) in ["hi", "LINGER", "LINGER", "hi", "LINGER", "hi", "hi", "LINGER"].enumerated() {
+            let stream: JSONValue = ["model": "fake-model", "stream": true,
+                                     "messages": [["role": "user", "content": .string(label)]]]
+            let started = clock.now
+            let (bytes, _) = try await client.bytes(for: request(harness, path: "chat/completions", body: stream))
+            var complete = false
+            var tokens = 0
+            for try await line in bytes.lines {
+                if line == "data: [DONE]" { complete = true; break }
+                if line.contains("tok") { tokens += 1 }
+            }
+            let sent = clock.now
+            let (data, response) = try await client.data(for: next)
+            let received = clock.now
+            try #require(tokens == 5 && complete)
+            try #require((response as? HTTPURLResponse)?.statusCode == 200)
+            try #require(String(decoding: data, as: UTF8.self).contains("fake reply"))
+            print(String(format: "NEXT %@ %d %.3f %.3f", label, index,
+                         (sent - started).seconds * 1000, (received - sent).seconds * 1000))
+        }
+        let idle = try await eventually { await harness.gateway.openConnections == 0 }
+        #expect(idle)
+        let stats = await harness.gateway.stats
+        #expect(stats.cancelled == 0 && stats.served == 17)
     }
 }

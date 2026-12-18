@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · From macos run GatewayTests, StressGatewayTests and GatewayAccelerationTests with SHADOWCODE_STRESS=1 and SHADOWCODE_BENCH=1. Keep the local fixture separate from real providers. Check the six-hour results, package and hosted job before recommending distribution. Hold earlier builds.
+
 [Round 15 · build 922](R15_FOLLOWUP.md#live-queue-order--build-922) · From macos, run the SessionPermissionTests, StoreTests and GatewayAccelerationTests with isolated fixtures. Check individual and bulk Resume while the adapter is suspended. Recheck the delay following an upstream end marker. Repeat packaged upgrade, restart, accessibility and archive verification before release. Hold 921.
 
 [Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Hold 918–920. Compare the release commit with hosted checks and the signed archive before distributing 921. The 915 gateway and 920 coordinator soaks do not certify 921. The revised test also exercises two paused turns on alternate cycles. Run the packaged checks in a disposable .test profile. The initial six-hour session run predates listener teardown. Do not attribute it to the final listener fix. Recheck the exact source with CoordinatorLifetimeTests and the standalone endurance commands.

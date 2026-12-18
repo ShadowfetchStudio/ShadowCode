@@ -19,10 +19,9 @@ import Testing
         let harness = try await base.makeHarness(maxWaiting: 12)
         defer { Task { await harness.gateway.stop() } }
         let agents = 8, perAgent = 30
-        var tokens: [String] = []
-        for index in 0..<agents { tokens.append(try await harness.gateway.token(for: "stress-\(index)")) }
+        let clients = try await Self.clients(agents, gateway: harness.gateway)
         let started = Date()
-        let outcome = await Self.storm(base: base, harness: harness, tokens: tokens, perAgent: perAgent)
+        let outcome = await Self.storm(base: base, harness: harness, clients: clients, perAgent: perAgent)
         let elapsed = Date().timeIntervalSince(started)
         // Drain: every connection and queue slot must clear.
         var open = await harness.gateway.openConnections
@@ -33,6 +32,7 @@ import Testing
         for line in Set(outcome.other).prefix(15) { print("STRESS other: \(line)") }
         for line in outcome.wrong.prefix(15) { print("STRESS wrong: \(line)") }
         #expect(outcome.wrong.isEmpty)
+        #expect(outcome.other.isEmpty)
         #expect(open == 0)
         #expect(stats.active == 0)
         #expect(stats.waiting == 0)
@@ -43,17 +43,33 @@ import Testing
         #expect((response as? HTTPURLResponse)?.statusCode == 200)
     }
 
-    /// Mixed traffic from every agent in `tokens`: plain, streamed, abandoned mid-stream,
+    struct Client: Sendable {
+        let id: String
+        let token: String
+    }
+
+    static func clients(_ count: Int, gateway: InferenceGateway) async throws -> [Client] {
+        var result = [Client]()
+        for index in 0..<count {
+            let id = "stress-\(index)"
+            result.append(Client(id: id, token: try await gateway.token(for: id)))
+        }
+        return result
+    }
+
+    /// Mixed traffic from every agent: plain, streamed, abandoned mid-stream,
     /// lingering and cancelled requests in random order.
-    static func storm(base: GatewayTests, harness: GatewayTests.Harness, tokens: [String], perAgent: Int) async -> Outcome {
+    static func storm(base: GatewayTests, harness: GatewayTests.Harness, clients: [Client],
+                      perAgent: Int, repeatable: Bool = false) async -> Outcome {
         await withTaskGroup(of: Outcome.self) { group -> Outcome in
-            for agent in tokens.indices {
-                let token = tokens[agent]
+            for (agent, client) in clients.enumerated() {
+                let token = client.token
                 group.addTask {
                     var result = Outcome()
                     var rng = SystemRandomNumberGenerator()
                     for step in 0..<perAgent {
-                        let kind = Kind.allCases.randomElement(using: &rng)!
+                        let kind = repeatable ? Kind.allCases[(step + agent) % Kind.allCases.count]
+                                              : Kind.allCases.randomElement(using: &rng)!
                         let session = URLSession(configuration: .ephemeral)
                         defer { session.invalidateAndCancel() }
                         do {
@@ -81,7 +97,7 @@ import Testing
                                 }
                                 if kind != .abandon { if done { result.ok += 1 } else { result.wrong.append("\(kind) ended without [DONE] after \(lines) lines") } }
                             case .cancelAgent:
-                                await harness.gateway.cancel(agentID: "stress-\(agent)")
+                                await harness.gateway.cancel(agentID: client.id)
                             }
                         } catch {
                             // A cancelled agent's own in-flight request may fail; anything else is noted.
