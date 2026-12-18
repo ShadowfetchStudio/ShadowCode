@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 920** · [Round 15 tests and measurements](.ai-learning/R15_FOLLOWUP.md). Release checks are in progress. Hold build 918 because of a permission failure in testing. If several saves collide, check Activity for each retained copy. Existing downloads are unchanged.
+**3.0.1 build 921** · [Round 15 evidence](.ai-learning/R15_FOLLOWUP.md). This is a release candidate. Hold builds 919 and 920 because a paused message from an earlier conversation version could be sent. Build 918 also has a permission defect. Published downloads have not changed.
 
 **One harness. All models.**
 
@@ -19,6 +19,8 @@
 **Keep an unsent draft.** A room saves typed text locally after a short pause. Switching rooms or quitting normally also saves pending text. If the save fails on Quit, ShadowCode stays open. Fix the storage issue and try again. Messages over 32,000 characters or containing a null character stay in the draft until you correct them. Quick Chat is temporary. Reattach files after reopening.
 
 **Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
+
+**Recover a conversation.** After an unexpected exit, **Resume Paused** restarts eligible messages in submission order for each agent in its room. A paused room or an earlier version can still have messages waiting. In Activity, use **Open Version** to inspect a different version. Opening it does not send anything. [Read the recovery steps](docs/USER_GUIDE.md#review-paused-messages-on-mac).
 
 **Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use Undo in that row (Command-Z) to revisit the decision. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. A pending approval stays in view when you resize at the end of a room. Scroll back to check an earlier message without following each new token. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
 

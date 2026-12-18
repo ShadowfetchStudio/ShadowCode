@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Hold 918–920. Compare the release commit with hosted checks and the signed archive before distributing 921. The 915 gateway and 920 coordinator soaks do not certify 921. The revised test also exercises two paused turns on alternate cycles. Run the packaged checks in a disposable .test profile. The initial six-hour session run predates listener teardown. Do not attribute it to the final listener fix. Recheck the exact source with CoordinatorLifetimeTests and the standalone endurance commands.
+
 [Round 15 · build 920](R15_FOLLOWUP.md) · Build 919 cleared hosted and archive checks. Hold 918. For 920, validate the clean install and upgrade, render the test app’s own views, repeat draft, clock, queue and accessibility checks, then verify CI and a newly signed archive. Keep the 915 gateway run separate from coordinator and storage results.
 
 [Round 15 · build 919](R15_FOLLOWUP.md) · Hold 918. Use SessionPermissionTests and StoredValuesTests with local fixtures. Recheck a packaged upgrade, immediate Quit, a corrected clock, restarts, the hosted jobs and the archive for this exact revision. The six-hour local gateway soak began on 915 and cannot certify newer coordinator logic.

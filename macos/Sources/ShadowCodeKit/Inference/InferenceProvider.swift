@@ -102,12 +102,16 @@ public actor LlamaServerProvider: InferenceProvider {
         self.idleUnloadAfter = idleUnloadAfter
     }
 
+    deinit {
+        for stream in watchers.values { stream.finish() }
+    }
+
     public func statusUpdates() -> AsyncStream<ProviderStatus> {
         let (stream, continuation) = AsyncStream.makeStream(of: ProviderStatus.self, bufferingPolicy: .bufferingNewest(1))
         let id = UUID()
         watchers[id] = continuation
         continuation.yield(status)
-        continuation.onTermination = { _ in Task { await self.removeWatcher(id) } }
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeWatcher(id) } }
         return stream
     }
 

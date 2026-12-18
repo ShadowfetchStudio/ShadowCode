@@ -686,6 +686,30 @@ public final class AppModel {
         perform { for task in active { try await self.coordinator.stop(taskID: task.id) } }
     }
 
+    func onOtherVersion(_ task: TaskRecord) -> Bool {
+        guard let room = rooms.first(where: { $0.id == task.roomID }) else { return false }
+        return room.activeBranchID != task.branchID
+    }
+
+    func openVersion(_ task: TaskRecord) {
+        perform {
+            try await self.coordinator.showTaskVersion(task.id)
+            self.rooms = try await self.coordinator.rooms()
+            self.selection = .room(task.roomID)
+        }
+    }
+
+    func resumeRecovered(_ report: Store.RecoveryReport) {
+        perform {
+            let count = try await self.coordinator.resumeHeld(Set(report.held))
+            if count < report.held.count {
+                self.error = UserFacingError(ShadowError.conflict(
+                    "Some messages were no longer eligible. Review paused rooms and earlier versions in Activity."))
+            }
+            self.recoveryDismissed = true
+        }
+    }
+
     public func retry(_ task: TaskRecord) { perform { _ = try await self.coordinator.retry(taskID: task.id) } }
     public func pause(_ task: TaskRecord) { perform { try await self.coordinator.pause(taskID: task.id) } }
     public func dismissAttention(_ task: TaskRecord) { perform { try await self.coordinator.dismissAttention(taskID: task.id) } }

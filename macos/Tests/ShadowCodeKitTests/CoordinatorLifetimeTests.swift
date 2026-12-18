@@ -1,0 +1,54 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+@Suite(.serialized) struct CoordinatorLifetimeTests {
+    enum Path: CaseIterable, Sendable { case initialized, started, observed }
+
+    /// No strong references to the services being checked.
+    private final class Probe {
+        weak var store: Store?
+        weak var coordinator: Coordinator?
+        weak var gateway: InferenceGateway?
+        weak var bridge: ShadowBridge?
+
+        init(_ c: Coordinator, gateway: InferenceGateway) {
+            coordinator = c
+            store = c.store
+            bridge = c.bridge
+            self.gateway = gateway
+        }
+        var released: Bool { store == nil && coordinator == nil && gateway == nil && bridge == nil }
+    }
+
+    private func open(_ index: Int, in root: URL, path: Path) async throws -> Probe {
+        let paths = AppPaths(root: root.appending(path: "session-\(index)"))
+        let c = try Coordinator(paths: paths, secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let probe = Probe(c, gateway: await c.gateway)
+        guard path != .initialized else { return probe }
+        try await c.bootstrap()
+        if path == .observed {
+            let stream = await c.events()
+            let listener = Task { for await _ in stream {} }
+            await c.shutdown()
+            await listener.value
+            // A late subscriber must not wait forever after shutdown either.
+            for await _ in await c.events() { Issue.record("Unexpected event after shutdown") }
+        } else {
+            await c.shutdown()
+        }
+        return probe
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: Path.allCases)
+    func closedCoordinatorsReleaseTheirStores(path: Path) async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let initial = EnduranceTests.openFiles
+        var probes: [Probe] = []
+        for index in 0..<16 { probes.append(try await open(index, in: root, path: path)) }
+        let released = try await eventually(.seconds(3)) { probes.allSatisfy(\.released) }
+        print("RETAIN path=\(path) openStores=\(probes.filter { $0.store != nil }.count) fd=\(initial)->\(EnduranceTests.openFiles)")
+        #expect(released)
+    }
+}

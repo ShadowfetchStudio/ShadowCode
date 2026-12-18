@@ -232,11 +232,17 @@ public actor Store {
 
     // MARK: Workspaces
 
+    private static func workspace(_ row: SQLRow) -> Workspace {
+        Workspace(id: row.string("id") ?? "", name: row.string("name") ?? "", rootPath: row.string("root_path") ?? "",
+                  createdAt: row.date("created_at") ?? .now)
+    }
+
     public func workspaces() throws -> [Workspace] {
-        try db.query("SELECT * FROM workspaces ORDER BY created_at").map {
-            Workspace(id: $0.string("id") ?? "", name: $0.string("name") ?? "", rootPath: $0.string("root_path") ?? "",
-                      createdAt: $0.date("created_at") ?? .now)
-        }
+        try db.query("SELECT * FROM workspaces ORDER BY created_at").map(Self.workspace)
+    }
+
+    func workspace(_ id: String) throws -> Workspace? {
+        try db.query("SELECT * FROM workspaces WHERE id = ?", [id]).first.map(Self.workspace)
     }
 
     public func insert(_ workspace: Workspace) throws {
@@ -279,6 +285,10 @@ public actor Store {
     /// Agents the user has (not removed ones).
     public func agents() throws -> [AgentRecord] {
         try db.query("SELECT * FROM agents WHERE removed_at IS NULL ORDER BY created_at").compactMap(Self.agent)
+    }
+
+    func agent(_ id: String) throws -> AgentRecord? {
+        try db.query("SELECT * FROM agents WHERE id = ? AND removed_at IS NULL", [id]).first.flatMap(Self.agent)
     }
 
     /// Every agent that ever wrote in a room, removed ones included, for showing history.
@@ -367,10 +377,17 @@ public actor Store {
                 current.paused = paused
                 current.revision += 1
             }
-            var ready: [TaskRecord] = []
+            // An edit can leave unsent work on a previous version. Only
+            // resume the visible conversation, in durable insertion order.
             let waiting: TaskState = paused ? .queued : .paused
-            for task in try openTasks(roomID: roomID).reversed() where task.state == waiting {
-                let moved = try transitionInTransaction(task.id, to: paused ? .paused : .queued,
+            let ids = try db.query("""
+                SELECT id FROM tasks WHERE room_id = ? AND state = ?
+                  AND (? = 1 OR branch_id = ?) ORDER BY rowid
+                """, [roomID, waiting.rawValue, paused ? 1 : 0, current.activeBranchID])
+            var ready: [TaskRecord] = []
+            for row in ids {
+                guard let id = row.string("id") else { throw ShadowError.storage("Invalid waiting task.") }
+                let moved = try transitionInTransaction(id, to: paused ? .paused : .queued,
                                                         reason: paused ? "The room was paused." : "Resumed by you.")
                 if !paused { ready.append(moved) }
             }
@@ -635,11 +652,18 @@ public actor Store {
     }
 
     public func setActiveBranch(_ branchID: String, roomID: String) throws {
-        let known = try branches(roomID: roomID).contains { $0.id == branchID }
-        guard branchID == Branch.main || known else {
-            throw ShadowError.notFound("That version of the conversation no longer exists.")
+        try db.transaction {
+            guard try branchID == Branch.main || branches(roomID: roomID).contains(where: { $0.id == branchID }) else {
+                throw ShadowError.notFound("That version of the conversation no longer exists.")
+            }
+            guard try db.query("""
+                SELECT 1 FROM tasks WHERE room_id = ? AND state IN ('queued','running','awaiting_approval') LIMIT 1
+                """, [roomID]).isEmpty else {
+                throw ShadowError.unavailable(reason: "Agents are still working in this room.",
+                                              nextStep: "Wait for them to finish or stop them before switching versions.")
+            }
+            try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ? AND deleted_at IS NULL", [branchID, roomID])
         }
-        try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ?", [branchID, roomID])
     }
 
     /// All versions of a message (the first and its revisions), oldest first.
@@ -735,6 +759,13 @@ public actor Store {
         return rows.compactMap(Self.task)
     }
 
+    /// A quit decision must not depend on the last UI refresh or the history limit.
+    func inProgressCount() throws -> Int {
+        try db.query("""
+            SELECT COUNT(*) AS n FROM tasks WHERE state IN ('queued','running','awaiting_approval')
+            """).first?.int("n") ?? 0
+    }
+
     private enum Work: String {
         case tasks, approvals
 
@@ -776,7 +807,7 @@ public actor Store {
         let rows = try db.query("""
             SELECT candidate.* FROM tasks AS candidate
             JOIN tasks AS original ON original.id = ? AND candidate.correlation_id = original.correlation_id
-            WHERE candidate.room_id = ? AND candidate.owner_agent_id = ?
+            WHERE candidate.room_id = ? AND candidate.owner_agent_id = ? AND candidate.branch_id = original.branch_id
               AND candidate.id != original.id AND candidate.state NOT IN (?, ?)
               AND EXISTS (SELECT 1 FROM json_each(candidate.dependencies) WHERE value = original.id)
             ORDER BY candidate.created_at DESC, candidate.id DESC LIMIT 1
@@ -824,6 +855,54 @@ public actor Store {
         }
     }
 
+    /// Both the version check and the write must see the same room, even
+    /// if switching versions races a Resume or Retry click.
+    private func activeRoom(for task: TaskRecord) throws -> Room {
+        guard let room = try room(task.roomID), room.workspaceID == task.workspaceID, !room.isArchived else {
+            throw ShadowError.conflict("Restore this room before sending work.")
+        }
+        guard room.activeBranchID == task.branchID else {
+            throw ShadowError.conflict("This task belongs to another conversation version. Open its version first.")
+        }
+        return room
+    }
+
+    func resumeTask(_ id: String) throws -> TaskRecord? {
+        try db.transaction {
+            guard let task = try task(id), task.state == .paused else { return nil }
+            _ = try activeRoom(for: task)
+            return try transitionInTransaction(id, to: .queued, reason: "Resumed by you.")
+        }
+    }
+
+    func queueRetry(_ task: TaskRecord, originalID: String) throws -> TaskRecord {
+        try db.transaction {
+            let room = try activeRoom(for: task)
+            try insertTask(task)
+            try clearAttention(taskID: originalID)
+            return room.paused
+                ? try transitionInTransaction(task.id, to: .paused, reason: "The room is paused.")
+                : task
+        }
+    }
+
+    /// The activity list is newest first. Recover selected work in submission
+    /// order, without also restarting unrelated manual pauses or other versions.
+    func resumeHeld(_ ids: Set<String>) throws -> [TaskRecord] {
+        guard !ids.isEmpty else { return [] }
+        return try db.transaction {
+            try db.query("""
+                SELECT t.id FROM tasks t JOIN rooms r ON r.id = t.room_id AND r.workspace_id = t.workspace_id
+                WHERE t.state = 'paused' AND t.dispatched_at IS NULL AND t.branch_id = r.active_branch_id
+                  AND r.deleted_at IS NULL AND r.archived_at IS NULL AND r.paused = 0
+                ORDER BY t.rowid
+                """).compactMap { row in
+                    guard let id = row.string("id"), ids.contains(id) else { return nil }
+                    return try transitionInTransaction(id, to: .queued, reason: "Resumed after reopening.")
+                }
+        }
+    }
+
     public func createTask(_ task: TaskRecord, message: Message?) throws {
         try db.transaction {
             if let message { try insert(message) }
@@ -861,7 +940,8 @@ public actor Store {
             SELECT a.autonomy, a.allow_commands, (SELECT value FROM settings WHERE key = 'agents.allow_commands') AS standing
             FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id
             WHERE ra.room_id = ? AND ra.agent_id = ? AND r.deleted_at IS NULL AND a.removed_at IS NULL
-            """, [task.roomID, task.ownerAgentID]).first
+              AND r.workspace_id = ? AND r.active_branch_id = ? AND r.archived_at IS NULL
+            """, [task.roomID, task.ownerAgentID, task.workspaceID, task.branchID]).first
     }
 
     /// Check membership and the effective permission in one snapshot. Either may

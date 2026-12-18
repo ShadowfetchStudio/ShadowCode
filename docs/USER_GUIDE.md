@@ -12,6 +12,15 @@ Use **Open a Project Folder** in the sidebar to choose your folder. Start a **Ne
 
 See the [Mac installation and room guide](../README.md) for more detail.
 
+## Review paused messages on Mac
+
+1. Open **Activity** to check what was interrupted. A message already sent to an agent may have produced changes before the interruption. Check those files before choosing **Retry**. Pending approval requests from a stopped session expire.
+2. Review the selected version in each room. To inspect a waiting message from another version, choose **Open Version**. If an agent is still working there, let it finish or stop it before switching. Merely opening a version never sends its messages.
+3. Choose **Resume Paused** on the recovery banner to send eligible, previously unsent messages. ShadowCode follows the original order for each agent within its room. Other agents can work independently. Paused rooms, archived rooms and inactive versions are left alone.
+4. For a paused room, resume the room to continue its current version. **Resume** on one task is an explicit instruction to send that task. **Retry** in a paused room creates another paused task.
+
+Quit checks the saved queue. If it reports work in progress, choose **Cancel** to leave it running. Choosing **Quit** stops active work and pauses unsent messages. If another copy changes a draft while you quit, keep both versions and resolve the warning before trying again.
+
 ## Earlier desktop workflow
 
 The following sections describe the 2.3.0 desktop workflow. Instructions specific to the native Mac app are labeled separately.

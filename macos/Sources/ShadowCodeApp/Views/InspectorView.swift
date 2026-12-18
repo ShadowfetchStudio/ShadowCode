@@ -298,9 +298,10 @@ struct TaskCard: View {
                 LabeledContent("Time limit", value: Duration.seconds(task.budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds])))
                 if let reason = task.failureReason { Text(reason).foregroundStyle(.red).font(.caption) }
                 HStack {
-                    if task.state == .paused { Button("Resume") { model.resume(task) } }
+                    if model.onOtherVersion(task) { OpenTaskVersionButton(task: task) }
+                    else if task.state == .paused { Button("Resume") { model.resume(task) } }
+                    else if task.state.isTerminal { Button("Retry") { model.retry(task) } }
                     if !task.state.isTerminal { Button("Stop") { model.stop(task) } }
-                    if task.state.isTerminal { Button("Retry") { model.retry(task) } }
                 }
                 .controlSize(.small)
             }

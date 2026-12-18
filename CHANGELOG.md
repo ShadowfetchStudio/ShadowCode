@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+On Mac, closing the workspace releases its database and update listeners. Repeated starts in a single process no longer keep the earlier gateways alive.
+
+Mac build 921 fixes two ways that recovery could send the wrong work. A room no longer submits both the original and edited prompts when it resumes. **Resume Paused** uses submission order within each room and agent. **Open Version** lets you inspect an earlier version before deciding whether to send it.
+
+An unsuccessful retry leaves the original task in the Inbox. Retrying in a paused room keeps the new task paused. Quit checks saved work even if the visible list is still catching up. Large rooms also avoid repeated searches through unrelated rooms and agents.
+
 On Mac, you can return to agent setup from an empty workspace, open a folder from the sidebar and connect an account without downloading a model. The Models badge appears when a local model is required. Setup explains which work can leave the Mac. A late search for installed agents now respects your choices.
 
 The Mac database releases input values when each operation finishes, including failed writes. It reuses column names while the query plan is current. Calls with the wrong number of values fail before a write starts.

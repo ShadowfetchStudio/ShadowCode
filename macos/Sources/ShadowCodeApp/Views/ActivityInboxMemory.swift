@@ -131,6 +131,19 @@ private struct LogSearch: ViewModifier {
     }
 }
 
+/// Switching to the original version is a review step. It never sends the task.
+struct OpenTaskVersionButton: View {
+    @Environment(AppModel.self) private var model
+    let task: TaskRecord
+
+    var body: some View {
+        Button("Open Version") { model.openVersion(task) }
+            .help("Review the version this task belongs to before sending it.")
+            .accessibilityLabel("Open conversation version for \(task.objective)")
+            .accessibilityHint("Switches versions without sending anything")
+    }
+}
+
 /// A task with its agent, room, real state, agent-reported progress and what you can do.
 struct ActivityTaskRow: View {
     @Environment(AppModel.self) private var model
@@ -178,7 +191,7 @@ struct ActivityTaskRow: View {
                 }
             }
         case .queued: Text("Waiting to be sent")
-        case .paused: Text("Paused. Not sent yet.")
+        case .paused: Text(model.onOtherVersion(task) ? "Paused in another version." : "Paused. Not sent yet.")
         case .awaitingApproval: Text("Waiting for your approval")
         case .succeeded:
             Text("Finished \((task.finishedAt ?? task.updatedAt).formatted(date: .omitted, time: .shortened)) · \(task.turnsUsed) \(task.turnsUsed == 1 ? "turn" : "turns"), \(task.tokensUsed.formatted()) tokens")
@@ -190,18 +203,20 @@ struct ActivityTaskRow: View {
     @ViewBuilder
     var actions: some View {
         HStack(spacing: 8) {
-            Button("Open Room") { model.selection = .room(task.roomID) }
+            let elsewhere = model.onOtherVersion(task)
+            if elsewhere { OpenTaskVersionButton(task: task) }
+            else { Button("Open Room") { model.selection = .room(task.roomID) } }
             switch task.state {
             case .queued:
                 Button("Pause") { model.pause(task) }
                 Button("Cancel") { model.stop(task) }
             case .paused:
-                Button("Resume") { model.resume(task) }
+                if !elsewhere { Button("Resume") { model.resume(task) } }
                 Button("Cancel") { model.stop(task) }
             case .running, .awaitingApproval:
                 Button("Stop") { model.stop(task) }
             case .failed, .cancelled:
-                Button("Retry") { model.retry(task) }
+                if !elsewhere { Button("Retry") { model.retry(task) } }
                 if task.needsAttention { Button("Dismiss") { model.dismissAttention(task) } }
             case .succeeded:
                 EmptyView()
@@ -596,10 +611,8 @@ struct RecoveryBanner: View {
             Text(text).font(.callout).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
             if !report.interrupted.isEmpty { Button("Review in Inbox") { model.selection = .inbox; model.recoveryDismissed = true } }
             if !report.held.isEmpty {
-                Button("Resume Paused") {
-                    for task in model.allTasks where report.held.contains(task.id) && task.state == .paused { model.resume(task) }
-                    model.recoveryDismissed = true
-                }
+                Button("Resume Paused") { model.resumeRecovered(report) }
+                    .help("Resume recovered messages in order. Paused rooms and other versions stay on hold.")
             }
             Button("Dismiss") { model.recoveryDismissed = true }
         }

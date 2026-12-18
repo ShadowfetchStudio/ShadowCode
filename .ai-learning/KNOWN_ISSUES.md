@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Do not ship 919 or 920. Both use the affected version and queue paths. If you used one, review waiting messages and file changes before resuming or retrying. Build 921 cannot undo a message already delivered to an agent. Build 918 remains on hold for permissions. Live-provider, spoken and independent user checks remain open. Repeated setup and shutdown in one process retained databases before the stream fix. The repair passed 48 isolated ownership checks. Quit does not remove a user’s database or recovery files.
+
 [Round 15 · build 920](R15_FOLLOWUP.md) · Local fixtures exercise account-backed setup decisions without signing into external services. Independent first use and a spoken accessibility review remain open. A local model does not prevent tools from sending requests to other services.
 
 [Round 15 · build 919](R15_FOLLOWUP.md) · Build 918 could reuse earlier command access, deliver a prompt after Stop during startup or misread a damaged setting. Do not distribute it. In 919, changing the setting does not terminate an active turn. Stop that work first. Independent assistive use and real vendor sessions remain open.

@@ -351,3 +351,60 @@ The local build ran 419 passing tests with 23 skipped. A separate Thread Sanitiz
 | Distribution | 5 | 3 | Verify a fresh hosted run and matching archive. |
 | Visual and accessibility | 4 | 4 | Keyboard, layout and accessibility checks. Spoken review pending. |
 | Total | 93 | 91 | Conditional pending packaged, hosted and archive results. |
+
+## Queue order and version recovery · build 921
+
+**Hold 919 and 920.** Build 920 passed [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50275458192), 24 immediate draft exits, 12 clock cases, 100 restarts and 12 larger interrupted queues. Those checks stopped at reopening. The next action exposed an unintended delivery. The same paths exist in 919. Neither build is suitable for distribution. The earlier 91/100 on 920 is superseded.
+
+### Destruction
+
+- Pause a room, edit an unsent prompt and resume the room. The local adapter received both versions, including text the editor had withdrawn. A separate restart sent 12 messages from newest to oldest. The adapter did not execute a command or contact a provider.
+- After all 230 messages completed, the first instrumented app stayed open until the harness timed out at 90 seconds. One of seven follow-ups detected a stale quit confirmation after completion. A visible list can also be stale in the other direction.
+- At a later point in the same process, the pre-fix full suite retained 135 database files, 119 write-ahead logs and 104 shared-memory files. Isolating the cause took three batches of 16. Initialization alone released everything. Starting and shutting down left 16 gateways and stores alive, and another 16 remained after running with an event subscriber.
+
+### Reconstruction
+
+A turn queue stores waiting IDs in submission order per room and agent. A membership set prevents duplicate waiting entries while a paused active turn unwinds. The app checks the version before dispatch, validates the session again before delivery and never carries a warm agent conversation into another version. Recovery checks the selected IDs against committed state inside a transaction. It preserves other pauses. A retry and Inbox change commit together. A rejected retry leaves the original available for review.
+
+Quit checks the committed count instead of a display snapshot. A failed check asks before ending work. Stream termination callbacks use weak references, subscriptions finish with their owners and the coordinator cancels its observers on shutdown. An observer joining after shutdown also finishes.
+
+### Acceleration
+
+Six alternating comparisons used local adapters, a debug test build and one warm-up per room count. Each room result is the median across runs of the 20 measured turns. The queue cases append batches while a first turn is held. Queue times exclude execution.
+
+| Work | 920 median ms | 921 median ms |
+| --- | ---: | ---: |
+| One turn with 1 room | 2.187 | 2.171 |
+| One turn with 101 rooms | 2.175 | 2.162 |
+| One turn with 1,001 rooms | 9.018 | 2.188 |
+| Append 100 | 56.49 | 50.78 |
+| Append 500 | 398.24 | 300.72 |
+| Append 1,000 | 604.38 | 589.80 |
+| Append 2,000 | 1,684.30 | 1,323.54 |
+
+The slowest 2,000 item batch increased from 2.83 to 3.14 seconds. These comparisons preceded the listener fix. See the [eight paired workflow runs](PRODUCT_EXCELLENCE_R15.md#build-921-follow-up) for mixed everyday results. The direct lookups mainly benefit large workspaces.
+
+On the isolated lifetime check the descriptor count went from 12 to 109 before repair and from 12 to 13 after repair. All 48 probes released their owners after repair. At the first lifecycle sample in the broader suite, the runner held 384 descriptors at 85.564 MiB before repair and 28 at 28.657 MiB after. The runner also contains unrelated fixtures. This is a process-lifetime result, not a claim that an installed app saves the same memory.
+
+### Refinement
+
+**Open Version** in Activity and the inspector lets the user check earlier text before choosing Resume. While another version is working, the app asks the user to let it finish or stop it. The recovery banner reports skipped messages. The Mac guide distinguishes room resumption from an explicit single-task resume.
+
+### Certification
+
+- Local suite with the optional mixed-traffic, guarded-save, 64 MiB recovery and short session fixtures enabled passed **431** and skipped **21**. The separate Thread Sanitizer run passed **135** selected tests without a report. The short run completed 128 rooms, 384 turns and 32 undos. Real account, login Keychain and external service tests remain outside this run.
+- An injected failure at the third recovery transition preserved the entire selected set. Other cases exercised inactive versions, a change during agent startup, a failed retry, cancellation, 4,096 waiting IDs and unloading a coordinator with observers.
+- Before the final listener change, a release-mode test app passed the real recovery button at 12, 230 and 500 items with deliberately stale lists. Seven natural runs at 230 and three at 500 checked every dispatch transition, including the interrupted first task. The harness checked zero pending cards or unintended file writes. One natural run still showed 56 items in the view just before Quit. The decision used the committed count.
+- Reproduce the longer local test with \`SHADOWCODE_SESSION_SECONDS=21600 swift test --no-parallel --filter keepOneCoordinatorAliveAcrossRooms\` from \`macos\`. It alternates ordinary and paused starts, changes command access on a warm session and checks draft, export, delete and undo behavior. The initial long run began before the listener fix. A completed run against an earlier build cannot certify this build.
+- For restart checks, build the separate \`.test\` app using \`SHADOWCODE_ROOM_PROBE=1 bash scripts/build-app.sh --test\`. Run \`python3 -B scripts/room-quit.py "$TEST_APP" "$SCRATCH" --resume --count 230\` with the test app path and a disposable directory. Repeat with \`--stale-quit\` to simulate both stale states. The production build excludes the probe.
+
+| Crucible | 920 before follow-up | 921 local | Limits |
+| --- | ---: | ---: | --- |
+| Reliability | 24 | 24 | Regression and restart checks passed. Longer current-source checks remain open. |
+| Performance | 18 | 18 | Better large-room median and lifetime. Mixed short jobs. |
+| Workflow | 18 | 18 | Both user profiles measured. Independent use still pending. |
+| Regression | 14 | 14 | Local fixtures include rollback, permissions, observers and queue order. |
+| Security and data integrity | 10 | 10 | Version selection, cancellation and expiry checked in isolation. |
+| Distribution | 3 | 3 | Repeat packaged checks, hosted CI and signed archive verification. |
+| Visual and accessibility | 4 | 4 | Keyboard and in-process accessibility evidence. Spoken review remains open. |
+| Total | 91 superseded, blocked | 91 conditional | No general-release recommendation from this score. |

@@ -26,8 +26,19 @@ def check_store(root, mode, count):
             "SELECT state,count(*),count(dispatched_at) FROM tasks GROUP BY state")}
         cards = dict(db.execute("SELECT state,count(*) FROM approvals GROUP BY state"))
         marker = db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone()
-    expected = ({"queued": (count, 0), "awaiting_approval": (1, 1)}, {"pending": 1}, ("1",)) if mode == "kill" else (
-        {"paused": (count, 0), "failed": (1, 1)}, {"expired": 1}, ("0",))
+        if mode == "resume":
+            dispatched = db.execute("""
+                SELECT t.objective FROM task_transitions tr JOIN tasks t ON t.id = tr.task_id
+                WHERE tr.to_state = 'running' ORDER BY tr.id
+            """).fetchall()
+            wanted = [("EDIT note.txt",)] + [(f"Waiting {i}",) for i in range(1, count + 1)]
+            if dispatched != wanted:
+                raise RuntimeError(f"Unexpected replay, loss or reordering in {root}")
+    if mode == "resume":
+        expected = ({"succeeded": (count, count), "failed": (1, 1)}, {"expired": 1}, ("0",))
+    else:
+        expected = ({"queued": (count, 0), "awaiting_approval": (1, 1)}, {"pending": 1}, ("1",)) if mode == "kill" else (
+            {"paused": (count, 0), "failed": (1, 1)}, {"expired": 1}, ("0",))
     if (states, cards, marker) != expected or (root / "project/note.txt").exists():
         raise RuntimeError(f"Unexpected store after {mode}: {states}, {cards}, running={marker}")
 
@@ -37,7 +48,7 @@ def trial(app, root, mode, count):
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
                SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
                SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_SKIP_ONBOARDING="1", PYTHONDONTWRITEBYTECODE="1")
-    for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE"):
+    for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE", "SHADOWCODE_STALE_QUIT"):
         if os.getenv(flag) == "1":
             env[flag] = "1"
     logfile = root / (mode + ".log")
@@ -60,10 +71,14 @@ def trial(app, root, mode, count):
     required = {"draft": ["draft typed"], "draft-clear": ["draft typed"], "draft-older": ["draft typed"], "draft-reopen": ["draft reopened"],
                 "quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
                 "kill": [f"ready queued={count} "],
+                "resume": [f"verified paused={count} interrupted=1 approvals=0 writes=0", "AX recovery controls=",
+                           f"resumed {count} approval-free"],
                 "verify": [f"verified paused={count} interrupted=1 approvals=0 writes=0"]}[mode]
     if code != (-signal.SIGKILL if mode == "kill" else 0) or "ROOM-PROBE FAILED" in log or any(
             not any(marker in line for line in markers) for marker in required):
         raise RuntimeError(f"Unexpected exit or incomplete check. See {logfile}")
+    if mode == "resume" and any("clicked Quit" in line for line in markers):
+        raise RuntimeError(f"Obsolete quit warning after all work finished. See {logfile}")
     check_store(root, mode, count)
     # The fixture inherits an isolated HOME, but its command line only contains
     # the bundled script. The watchdog identifies this trial by its parent PID.
@@ -85,9 +100,16 @@ def main():
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
     parser.add_argument("--draft", action="store_true", help="Quit with new composer text before autosave, then reopen")
     parser.add_argument("--correct-clock", action="store_true", help="Repeat the draft check after a synthetic clock correction")
+    parser.add_argument("--resume", action="store_true", help="Press Resume Paused after a crash and verify dispatch order")
+    parser.add_argument("--stale-quit", action="store_true", help="Simulate stale idle and busy lists during recovery")
     args = parser.parse_args()
+    if args.stale_quit:
+        args.resume = True
+        os.environ["SHADOWCODE_STALE_QUIT"] = "1"
     if args.correct_clock:
         args.draft = True
+    if args.resume and args.draft:
+        parser.error("--resume requires a queue")
     if not 1 <= args.count <= 500 or args.rounds < 1:
         parser.error("Choose 1–500 turns and at least one round")
     app = args.app.resolve()
@@ -111,7 +133,10 @@ def main():
                         if changed != 1:
                             raise RuntimeError("Expected one synthetic draft")
                     trial(app, root, "draft-" + reason, args.count)
-            trial(app, root, "draft-reopen" if args.draft else "verify", args.count)
+            if args.resume and mode == "kill":
+                trial(app, root, "resume", args.count)
+            else:
+                trial(app, root, "draft-reopen" if args.draft else "verify", args.count)
 
 
 if __name__ == "__main__":

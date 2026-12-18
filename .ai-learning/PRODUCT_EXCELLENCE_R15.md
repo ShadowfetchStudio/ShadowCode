@@ -110,3 +110,25 @@ The same scripted local agent and disposable projects ran in eight alternating p
 | Interrupt and continue | 126.82 / 121.46 | 168.05 / 155.71 | 134.22 / 129.81 | 130.14 / 123.54 |
 
 Retry took 174.26 / 175.00 ms and 212.85 / 210.64 ms. The fixture exercises two connections and excludes time spent choosing a real provider. The engineering review found reduced memory retention but mixed latency. The design review found the project picker and both setup choices visible together at 820 × 560. The clean-profile review activated Choose Agents and Skip Setup in the test app. The three original setup actions returned. A separate fixture checked the difference between a missing local model and a disconnected account. Independent user and spoken walkthroughs remain pending. Retain the earlier 70 → 85 product review.
+
+## Build 921 follow-up
+
+The comparison used the same local adapters in eight alternating pairs per build. Both new and returning profiles reached all five intended states in every run. Medians in milliseconds show 920 followed by 921. Startup in this fixture means workspace initialization, not cold GUI launch.
+
+| Job | New | Returning |
+| --- | ---: | ---: |
+| Start workspace | 22.10 / 23.22 | 2.67 / 2.95 |
+| Connect | 138.33 / 136.59 | 112.98 / 113.00 |
+| Assign two tasks | 65.06 / 65.34 | 66.27 / 64.87 |
+| Resolve competing edits | 126.53 / 129.07 | 57.30 / 57.92 |
+| Interrupt and continue | 116.08 / 129.28 | 172.15 / 175.62 |
+
+The separate returning retry took 169.36 / 173.07 ms. The biggest everyday delay was 13.20 ms in a new profile. Timings varied with the other work on this Mac. Do not promise a gain across all jobs.
+
+**Engineering review.** Delivery order and version isolation now have positive and negative controls. Test the next release with concurrent pause and retry operations as well as the six-hour fixture.
+
+**Design review.** Open Version separates inspection from sending. The recovery button has one job. When some messages remain paused the app points to Activity. A user test is needed to establish whether people can tell that a single explicit Resume can send from a paused room.
+
+**Clean-profile review.** The instrumented app started with fresh settings and a local agent, stopped with a pending edit request, then reopened. Pressing Resume Paused through accessibility dispatched only the waiting items. No provider credentials were involved.
+
+**Additional judge, recovery.** The earlier restart checks passed even when the next action was wrong. Compare the ordered stream of deliveries with the work that should have been sent, including a withdrawn edit. The new tests pass locally. The last product judgment stays at 70 before and 85 after. Spoken output, real sign-in and independent discovery remain pending.

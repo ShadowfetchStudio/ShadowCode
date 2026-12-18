@@ -198,8 +198,13 @@ public actor InferenceGateway {
         let id = UUID()
         queueWatchers[id] = continuation
         continuation.yield(queueSnapshot())
-        continuation.onTermination = { _ in Task { await self.removeQueueWatcher(id) } }
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeQueueWatcher(id) } }
         return stream
+    }
+
+    deinit {
+        for stream in queueWatchers.values { stream.finish() }
+        for stream in noticeWatchers.values { stream.finish() }
     }
 
     private func removeQueueWatcher(_ id: UUID) { queueWatchers[id] = nil }
@@ -209,7 +214,7 @@ public actor InferenceGateway {
         let (stream, continuation) = AsyncStream.makeStream(of: GatewayNotice.self, bufferingPolicy: .bufferingNewest(32))
         let id = UUID()
         noticeWatchers[id] = continuation
-        continuation.onTermination = { _ in Task { await self.removeNoticeWatcher(id) } }
+        continuation.onTermination = { [weak self] _ in Task { await self?.removeNoticeWatcher(id) } }
         return stream
     }
 

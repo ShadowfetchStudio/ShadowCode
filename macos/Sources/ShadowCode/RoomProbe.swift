@@ -42,7 +42,7 @@ enum RoomProbe {
                 try await checkDraft(model, project: project, mode: mode)
                 return
             }
-            if mode == "verify" {
+            if mode == "verify" || mode == "resume" {
                 let tasks = try await c.tasks()
                 let paused = tasks.filter { $0.state == .paused && $0.dispatchedAt == nil }
                 guard paused.count == count, tasks.count == count + 1,
@@ -52,6 +52,37 @@ enum RoomProbe {
                     throw ShadowError.conflict("Queue did not recover. States \(tasks.map(\.state))")
                 }
                 report("verified paused=\(count) interrupted=1 approvals=0 writes=0")
+                if mode == "resume" {
+                    guard let recovery = model.recovery, Set(recovery.held) == Set(paused.map(\.id)),
+                          recovery.interrupted.count == 1 else { throw ShadowError.conflict("Wrong recovery selection") }
+                    // Exercise the actual banner, not a coordinator shortcut.
+                    try await Task.sleep(for: .milliseconds(250))
+                    guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }) else {
+                        throw ShadowError.conflict("Recovery window not visible")
+                    }
+                    try auditWindow(window, at: "recovery", expecting: ["Resume Paused"], press: "Resume Paused")
+                    let end = ContinuousClock.now + .seconds(65)
+                    let ordered = paused.reversed()
+                    guard let last = ordered.last else { throw ShadowError.conflict("No recovered tasks") }
+                    while try await c.store.task(last.id)?.state != .succeeded {
+                        guard ContinuousClock.now < end, model.error == nil else {
+                            throw ShadowError.timeout("Recovery did not finish")
+                        }
+                        try await Task.sleep(for: .milliseconds(40))
+                    }
+                    // The full dispatch sequence is checked from transitions after exit.
+                    guard model.recoveryDismissed, !FileManager.default.fileExists(atPath: project.appendingPathComponent("note.txt").path),
+                          model.pendingApprovals.isEmpty else { throw ShadowError.conflict("Unexpected side effect during resume") }
+                    report("resumed \(count) approval-free")
+                    if environment["SHADOWCODE_STALE_QUIT"] == "1" {
+                        var outdated = last
+                        outdated.state = .running
+                        model.allTasks = [outdated]
+                    }
+                    let busy = model.allTasks.filter { [.running, .queued, .awaitingApproval].contains($0.state) }.count
+                    report("before quit visible=\(busy)")
+                    answerQuit("Quit") {}
+                }
                 model.quit()
                 return
             }
@@ -95,6 +126,10 @@ enum RoomProbe {
             if mode == "kill" { kill(getpid(), SIGKILL); return }
             if environment["SHADOWCODE_PROBE_SHOT"] == "1" {
                 try await snapshots(model)
+            }
+            if environment["SHADOWCODE_STALE_QUIT"] == "1" {
+                model.allTasks = []
+                report("simulated stale idle list")
             }
             // Exercise both real buttons in this process's own quit alert.
             answerQuit("Cancel") {

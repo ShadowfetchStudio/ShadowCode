@@ -176,6 +176,10 @@ public actor ShadowBridge {
         return stream
     }
 
+    deinit {
+        for stream in subscribers.values { stream.finish() }
+    }
+
     private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
 
     public func current() -> BridgeSnapshot { snapshot }

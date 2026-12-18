@@ -7,9 +7,11 @@ private actor PolicySession: AgentSession {
     nonisolated let commands: Bool
     private(set) var isAlive = true
     private(set) var prompts = 0
+    private(set) var delivered: [String] = []
     init(commands: Bool) { self.commands = commands }
     func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         prompts += 1
+        delivered.append(text)
         return AsyncThrowingStream { stream in
             stream.yield(.text("Ready"))
             stream.yield(.finished(stopReason: "end_turn", inputTokens: 1, outputTokens: 1))
@@ -75,6 +77,167 @@ private struct PolicyAdapter: AgentAdapter {
         let task = try #require(work.first)
         let done = try await eventually { try await c.store.task(task.id)?.state == .succeeded }
         try #require(done)
+    }
+
+    @Test func resumingRoomAfterAnEditOnlySendsTheVisibleVersion() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, room, _) = try await fixture(root, adapter)
+        try await c.setPaused(true, roomID: room.id)
+        let old = try #require(try await c.send("WITHDRAWN-72", roomID: room.id).first)
+        let original = try #require(try await c.messages(roomID: room.id).first)
+        let revised = try #require(try await c.editMessage(original.id, newText: "Reviewed version").first)
+        let replacement = try #require(try await c.messages(roomID: room.id).first)
+        try #require(revised.state == .paused && old.state == .paused && revised.branchID != old.branchID)
+        try await c.setPaused(false, roomID: room.id)
+        let done = try await eventually { try await c.store.task(revised.id)?.state == .succeeded }
+        try #require(done)
+        let untouched = try #require(try await c.store.task(old.id))
+        #expect(untouched.state == .paused && untouched.dispatchedAt == nil)
+        for session in await adapter.trace.sessions {
+            let deliveries = await session.delivered
+            #expect(deliveries.count == 1 && deliveries[0].contains("Reviewed version"))
+            #expect(!deliveries.contains { $0.contains("WITHDRAWN-72") })
+        }
+        do {
+            try await c.resume(taskID: old.id)
+            Issue.record("Opened a paused task in a different version")
+        } catch ShadowError.conflict { }
+        try await c.showRevision(original.id)
+        try await c.resume(taskID: old.id)
+        let explicitlySent = try await eventually { try await c.store.task(old.id)?.state == .succeeded }
+        #expect(explicitlySent)
+        try await c.showRevision(replacement.id)
+        #expect(try await c.messages(roomID: room.id).allSatisfy { !$0.body.contains("WITHDRAWN-72") })
+        await c.shutdown()
+    }
+
+    @Test func retryInAPausedRoomWaitsForResume() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, room, _) = try await fixture(root, adapter)
+        try await c.setPaused(true, roomID: room.id)
+        let old = try #require(try await c.send("Cancelled", roomID: room.id).first)
+        try await c.stop(taskID: old.id)
+        let retried = try await c.retry(taskID: old.id)
+        #expect(retried.state == .paused)
+        let sent = try await eventually(.milliseconds(300)) { await !adapter.trace.sessions.isEmpty }
+        #expect(!sent)
+        let stored = try #require(try await c.store.task(retried.id))
+        #expect(stored.state == .paused && stored.dispatchedAt == nil)
+        try await c.setPaused(false, roomID: room.id)
+        let done = try await eventually { try await c.store.task(retried.id)?.state == .succeeded }
+        #expect(done)
+        await c.shutdown()
+    }
+
+    @Test func anOldVersionCannotRetryIntoADifferentConversation() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, room, _) = try await fixture(root, adapter)
+        try await c.setPaused(true, roomID: room.id)
+        let old = try #require(try await c.send("Old request", roomID: room.id).first)
+        try await c.stop(taskID: old.id)
+        let original = try #require(try await c.messages(roomID: room.id).first)
+        let revised = try #require(try await c.editMessage(original.id, newText: "Replacement").first)
+        do {
+            _ = try await c.retry(taskID: old.id)
+            Issue.record("Retried an inactive version")
+        } catch ShadowError.conflict { }
+        let work = try await c.tasks(roomID: room.id)
+        #expect(Set(work.map(\.id)) == [old.id, revised.id])
+        await c.shutdown()
+    }
+
+    @Test func interruptedRecoveryLeavesEverySelectedTurnPaused() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, room, agent) = try await fixture(root, adapter)
+        var ids: [String] = []
+        for i in 1...5 {
+            let turn = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id,
+                                  correlationID: newID(), objective: "Review \(i)", state: .paused)
+            try await c.store.createTask(turn, message: nil)
+            ids.append(turn.id)
+        }
+        let selected = Set(ids.dropLast())
+        let db = try SQLiteConnection(path: c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER fail_resume BEFORE UPDATE OF state ON tasks
+            WHEN NEW.state = 'queued' AND (SELECT count(*) FROM tasks WHERE state = 'queued') = 2
+            BEGIN SELECT RAISE(ABORT, 'simulated third write failure'); END;
+            """)
+        await #expect(throws: (any Error).self) { _ = try await c.resumeHeld(selected) }
+        let afterFailure = try await c.tasks(roomID: room.id)
+        #expect(afterFailure.count == 5)
+        #expect(afterFailure.allSatisfy { $0.state == .paused && $0.dispatchedAt == nil })
+        #expect(await adapter.trace.sessions.isEmpty)
+        try db.execute("DROP TRIGGER fail_resume")
+        try await c.setPaused(true, roomID: room.id)
+        #expect(try await c.resumeHeld(selected) == 0)
+        #expect(await adapter.trace.sessions.isEmpty)
+        await c.shutdown()
+    }
+
+    @Test func rejectionOfARetryKeepsTheOriginalInTheInbox() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (c, room, agent) = try await fixture(root, PolicyAdapter())
+        let item = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id,
+                              correlationID: newID(), objective: "Failed test", state: .failed)
+        try await c.store.createTask(item, message: nil)
+        let db = try SQLiteConnection(path: c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER fail_retry BEFORE INSERT ON tasks
+            BEGIN SELECT RAISE(ABORT, 'refused retry'); END;
+            """)
+        await #expect(throws: (any Error).self) { _ = try await c.retry(taskID: item.id) }
+        #expect(try await c.store.task(item.id)?.needsAttention == true)
+        #expect(try await c.tasks(roomID: room.id).map(\.id) == [item.id])
+        await c.shutdown()
+    }
+
+    @Test func busyQueueDropsDuplicateResumesAndDrainsInOrder() {
+        var queue = TurnQueue()
+        let startsNow = queue.enqueue("active")
+        #expect(startsNow)
+        let ids = (0..<4096).map(String.init)
+        for id in ids + ["active"] {
+            let started = queue.enqueue(id)
+            let duplicate = queue.enqueue(id)
+            #expect(!started && !duplicate)
+        }
+        var order: [String] = []
+        while let next = queue.advance() { order.append(next) }
+        #expect(order == ids + ["active"])
+        let reusable = queue.enqueue("new")
+        #expect(reusable)
+        #expect(queue.active == "new")
+    }
+
+    @Test func switchingCannotMoveAnActiveTurnIntoAnotherVersion() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, room, _) = try await fixture(root, adapter)
+        try await c.setPaused(true, roomID: room.id)
+        let old = try #require(try await c.send("Hidden", roomID: room.id).first)
+        let message = try #require(try await c.messages(roomID: room.id).first)
+        let edited = try #require(try await c.editMessage(message.id, newText: "Active").first)
+        await adapter.trace.pause()
+        try await c.setPaused(false, roomID: room.id)
+        try #require(try await eventually { await adapter.trace.sessions.count == 1 })
+        await #expect(throws: ShadowError.self) { try await c.showTaskVersion(old.id) }
+        #expect(try await c.store.room(room.id)?.activeBranchID == edited.branchID)
+        #expect(try await c.resumeHeld([old.id, edited.id]) == 0)
+        await adapter.trace.resume()
+        try #require(try await eventually { try await c.store.task(edited.id)?.state == .succeeded })
+        #expect(try await c.store.task(old.id)?.state == .paused)
+        await c.shutdown()
     }
 
     @Test func nextTurnUsesChangedCommandPermission() async throws {
@@ -159,5 +322,102 @@ private struct PolicyAdapter: AgentAdapter {
         #expect(await adapter.trace.grants == [true, false])
         #expect(await !first.isAlive)
         await c.shutdown()
+    }
+}
+
+private extension PolicyTrace {
+    func clearAfterEnd() async throws {
+        for item in sessions {
+            guard !(await item.isAlive) else { throw ShadowError.conflict("Idle test session retained after delete") }
+        }
+        sessions.removeAll(keepingCapacity: true)
+    }
+}
+
+extension SessionPermissionTests {
+    /// One coordinator for the entire run. No shell, network, login account or installed agents.
+    /// Keep the sample size fixed and release the fixture's closed sessions between rooms.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_SESSION_SECONDS"] != nil),
+          .timeLimit(.minutes(780)))
+    func keepOneCoordinatorAliveAcrossRooms() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, initial, _) = try await fixture(root, adapter)
+        let env = ProcessInfo.processInfo.environment
+        let seconds = try #require(env["SHADOWCODE_SESSION_SECONDS"].flatMap(Int.init))
+        try #require((1...43_200).contains(seconds))
+        let pause = seconds >= 600 ? 1800 : 0
+        let start = ProcessInfo.processInfo.systemUptime
+        var index = 0
+        var turns = 0, undo = 0
+        let began = ContinuousClock.now
+        var durations = [Double]()
+        repeat {
+            let begin = ProcessInfo.processInfo.systemUptime
+            let room: Room
+            if index == 0 { room = initial }
+            else { room = try await c.createRoom(workspaceID: initial.workspaceID, title: "Cycle \(index)", agentIDs: initial.agentIDs) }
+            let first = index.isMultiple(of: 2)
+            try await c.setSetting("agents.allow_commands", first ? "1" : "0")
+            if first {
+                try await c.setPaused(true, roomID: room.id)
+                let a = try #require(try await c.send("First \(index)", roomID: room.id).first)
+                let b = try #require(try await c.send("Second \(index)", roomID: room.id).first)
+                try #require(a.state == .paused && b.state == .paused)
+                try await c.setPaused(false, roomID: room.id)
+                let done = try await eventually { try await c.store.task(b.id)?.state == .succeeded }
+                try #require(done)
+                let session = try #require(await adapter.trace.sessions.first)
+                let deliveries = await session.delivered
+                try #require(deliveries.count == 2 && deliveries[0].contains("First \(index)") &&
+                             deliveries[1].contains("Second \(index)"))
+            } else {
+                try await turn(c, room)
+                try await turn(c, room)
+            }
+            try await c.setSetting("agents.allow_commands", first ? "0" : "1")
+            try await turn(c, room)
+            guard await adapter.trace.grants == [first, !first] else { throw ShadowError.conflict("Unexpected grant at \(index)") }
+            let sessions = await adapter.trace.sessions
+            guard await sessions[0].prompts == 2, await sessions[1].prompts == 1 else { throw ShadowError.conflict("Unexpected delivery") }
+            turns += 3
+            let body = "cycle \(index) " + String(repeating: "éか x", count: index.isMultiple(of: 30) ? 18724 : 230)
+            guard try await c.saveDraft(Draft(roomID: room.id, body: body)),
+                  try await c.draft(roomID: room.id)?.body.utf8.elementsEqual(body.utf8) == true else {
+                throw ShadowError.conflict("Draft round trip at \(index)")
+            }
+            let messages = try await c.messages(roomID: room.id)
+            guard messages.count >= 6 else { throw ShadowError.conflict("Missing transcript") }
+            let data = try await c.exportRoom(room.id, format: .json)
+            guard !data.isEmpty else { throw ShadowError.conflict("Empty export") }
+            try await c.deleteRoom(room.id)
+            if index.isMultiple(of: 4) {
+                guard try await c.undoDeleteRoom(room.id), try await c.draft(roomID: room.id)?.body == body,
+                      try await c.messages(roomID: room.id).count == messages.count else {
+                    throw ShadowError.conflict("Undo mismatch")
+                }
+                try await c.deleteRoom(room.id)
+                undo += 1
+            }
+            guard try await c.rooms().isEmpty else { throw ShadowError.conflict("Room visible after deletion") }
+            try await adapter.trace.clearAfterEnd()
+            index += 1
+            let end = ProcessInfo.processInfo.systemUptime
+            durations.append(end - begin)
+            if index <= 2 || index.isMultiple(of: 10) || end-start >= Double(seconds) {
+                durations.sort()
+                print(String(format: "LIFE round=%d t=%.2f turns=%d undo=%d footprintMB=%.3f descriptors=%d p50=%.2fms max=%.2fms",
+                      index, end - start, turns, undo, Double(SystemMemory.ownFootprint) / 1_048_576, EnduranceTests.openFiles,
+                      durations[durations.count / 2] * 1000, (durations.last ?? 0) * 1000))
+                durations.removeAll(keepingCapacity: true)
+            }
+            if pause > 0 { try await Task.sleep(for: .milliseconds(pause)) }
+        } while ContinuousClock.now - began < .seconds(seconds)
+        await c.purgeDeletedRooms(everything: true)
+        let gone = try await c.store.room(initial.id)
+        #expect(gone == nil)
+        await c.shutdown()
+        print("LIFE completed rooms=\(index) turns=\(turns) undo=\(undo)")
     }
 }

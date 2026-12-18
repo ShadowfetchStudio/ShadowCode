@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 921](R15_FOLLOWUP.md#queue-order-and-version-recovery--build-921) · Keep queued IDs in FIFO order per room and agent. Validate the task version during admission and again at delivery. Switch versions separately from dispatch. Use one transaction for recovery and read committed work on Quit because visible tasks can lag. Async stream callbacks must not retain the owner that stores their continuations. End coordinator subscriptions during shutdown. Keep provider status subscriptions during idle model unloading.
+
 [Round 15 · build 920](R15_FOLLOWUP.md) · When no agents are configured, show the agent picker and keep a local download optional. With a connected provider, proceed to the project or conversation. Show a model badge only if the active agents need that download.
 
 [Round 15 · build 919](R15_FOLLOWUP.md) · Associate each live adapter with its starting agent and effective command permission. Recheck active membership and permission together after building the context. On change, stop before sending and ask for review. Only a NULL override inherits. Unknown autonomy is read-only. Comparing draft bytes protects visually identical source text.

@@ -92,7 +92,7 @@ struct RoomToolbar: ToolbarContent {
             Button { model.togglePause() } label: {
                 Label(room.paused ? "Resume" : "Pause", systemImage: room.paused ? "play.circle" : "pause.circle")
             }
-            .help(room.paused ? "Resume: waiting messages start" : "Pause: new messages wait until you resume")
+            .help(room.paused ? "Resume waiting messages in this version" : "Pause new messages until you resume")
             Button(role: .destructive) { model.stopCurrentRoom() } label: {
                 Label("Stop", systemImage: "stop.circle")
             }
@@ -540,9 +540,12 @@ struct TaskRetryButton: View {
     var body: some View {
         if let task = model.roomTasks.first(where: { $0.id == taskID }), task.state.isTerminal {
             let alreadyRetried = model.roomTasks.contains {
-                $0.id != task.id && $0.dependencies.contains(task.id) && $0.state != .cancelled && $0.state != .failed
+                $0.id != task.id && $0.branchID == task.branchID && $0.dependencies.contains(task.id)
+                    && $0.state != .cancelled && $0.state != .failed
             }
-            if alreadyRetried {
+            if model.onOtherVersion(task) {
+                OpenTaskVersionButton(task: task).controlSize(.small)
+            } else if alreadyRetried {
                 Label("Retried", systemImage: "checkmark.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -599,7 +602,9 @@ struct TaskStrip: View {
             Spacer()
             if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID, short: true) }
             Text("\(task.turnsUsed)/\(task.budget.maxTurns) turns").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            if task.state == .paused {
+            if model.onOtherVersion(task) {
+                OpenTaskVersionButton(task: task).controlSize(.small)
+            } else if task.state == .paused {
                 Button("Resume") { model.resume(task) }.controlSize(.small)
                     .accessibilityLabel("Resume \(name)’s task, \(task.objective)")
             }

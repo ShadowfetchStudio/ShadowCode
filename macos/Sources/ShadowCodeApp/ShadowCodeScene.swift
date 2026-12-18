@@ -22,17 +22,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
-        // Work in progress is recorded on quit and not re-sent; say so before it happens.
-        let open = model.allTasks.filter { [.running, .awaitingApproval, .queued].contains($0.state) }
-        if !open.isEmpty {
-            let alert = NSAlert()
-            alert.messageText = "Quit while \(open.count) \(open.count == 1 ? "task is" : "tasks are") in progress?"
-            alert.informativeText = "Running work stops and is marked as interrupted; unsent messages are paused. Nothing is re-sent automatically when you open ShadowCode again."
-            alert.addButton(withTitle: "Quit")
-            alert.addButton(withTitle: "Cancel")
-            if alert.runModal() != .alertFirstButtonReturn { return .terminateCancel }
-        }
+        // A room refresh can trail a dispatch or completion. Check committed work at quit.
         Task { @MainActor in
+            let count = try? await model.coordinator.inProgressCount()
+            if count != 0, !confirmQuit(count) {
+                sender.reply(toApplicationShouldTerminate: false)
+                return
+            }
             do {
                 try await model.prepareToQuit()
             } catch {
@@ -45,6 +41,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    private func confirmQuit(_ count: Int?) -> Bool {
+        let alert = NSAlert()
+        if let count {
+            alert.messageText = "Quit while \(count) \(count == 1 ? "task is" : "tasks are") in progress?"
+        } else {
+            alert.messageText = "ShadowCode couldn’t check for work in progress. Quit anyway?"
+        }
+        alert.informativeText = "Running work stops and is marked as interrupted. Unsent messages are paused. Nothing is re-sent automatically when you open ShadowCode again."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
 
