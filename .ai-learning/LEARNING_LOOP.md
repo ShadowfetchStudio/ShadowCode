@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 15 · build 907](R15_FOLLOWUP.md) · The same directory can have different paths locally and on a hosted runner. Keep the alias retargeting test alongside removal, replacement and symlink cases.
+
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Use a phase hook to act at exact points around a file exchange; a timed race alone missed microsecond windows on unchanged code. Audit each removed file through a descriptor held from the exchange.
 
 [Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · Keep approval pending while adding multiple turns. Observe dispatch timestamps, cancellation and queue order instead of sampling queued state only once.

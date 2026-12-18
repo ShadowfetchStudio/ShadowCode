@@ -1,5 +1,7 @@
 # Test history
 
+[Round 15 · build 907](R15_FOLLOWUP.md) · The two hosted failures on build 906 prompted a parent-alias reproduction. It failed locally before the fix. The 23 focused cases passed after it.
+
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Four new unlocked-writer cases failed with seven issues on build 904 logic. With the fix, 342 kit and 44 app tests passed (24 skipped entries, including the opt-in benchmark) and 27 tests passed under Thread Sanitizer. The race and 30-turn queue tests passed five extra times.
 
 [Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · A held approval with two more prompts failed four assertions before the fix. The corrected behavior passed 45 selected tests and the 20-test Thread Sanitizer run.

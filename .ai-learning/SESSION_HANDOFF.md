@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 15 · build 907](R15_FOLLOWUP.md) · Verify the hosted Reveal tests on a Mac with aliased temporary folders. Preserve the time and count bounds in the review.
+
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Guarded saves now put back, keep or report writes from editors that ignore locks, including writes through old descriptors and rename saves right after the exchange. ACLs and extended attributes survive the replace. A 30-turn queue with pause, stop, resume and quit kept order. Next: surface kept copies in the app and test quit during approval on a real test bundle launch.
 
 [Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · Check the completed Mac and UI jobs for the latest push. Re-run ActivityCenterTests first if the CI agent timing changes.

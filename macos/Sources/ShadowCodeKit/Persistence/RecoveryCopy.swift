@@ -32,12 +32,18 @@ extension Store {
             throw ShadowError.notFound("The project for this copy is unavailable.")
         }
         let scope = PathGuard(root: URL(fileURLWithPath: workspace.rootPath))
-        guard copy.deletingLastPathComponent() == original.deletingLastPathComponent(),
-              scope.resolve(copy.path)?.path == copy.path,
-              let identity = RecoveryCopy.identity(of: copy) else {
+        // An ancestor of the project can have two names (for example a mounted
+        // volume or a temporary folder). Only the parent may resolve through a link.
+        let parent = copy.deletingLastPathComponent()
+        guard parent.path == original.deletingLastPathComponent().path,
+              let identity = RecoveryCopy.identity(of: copy),
+              let directory = scope.resolve(parent.path),
+              let resolved = scope.resolve(copy.path),
+              resolved.path == directory.appendingPathComponent(copy.lastPathComponent).path,
+              RecoveryCopy.identity(of: resolved) == identity else {
             throw ShadowError.denied("The saved copy changed or is outside this project.")
         }
-        let relative = String(copy.path.dropFirst(scope.root.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let relative = String(resolved.path.dropFirst(scope.root.path.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let link = RecoveryCopy(path: relative, identity: identity)
         let value = String(decoding: try JSONEncoder().encode(link), as: UTF8.self)
         // Keep existing schema-8 databases compatible. The two records commit together.

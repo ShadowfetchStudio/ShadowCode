@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 15 · build 907](R15_FOLLOWUP.md) · Resolve aliases on the way to a project, while requiring an unlinked regular file with the saved identity at the leaf. Keep a relative path and the activity under one transaction.
+
 [Round 15 · build 905](CRUCIBLE_2026-12-17_R15.md) · Hold every displaced file open, remove it, then read it once more; put late bytes back or keep them beside the file. Report a save only while the file keeps ShadowCode's inode, size and modification time. Copy ACL and extended attributes with direct calls rather than `fcopyfile`.
 
 [Round 14 · build 904](CRUCIBLE_2026-12-17_R14.md) · Reserve one turn per room and agent until the run unwinds. Consult persisted state before dispatch and stop draining on shutdown.

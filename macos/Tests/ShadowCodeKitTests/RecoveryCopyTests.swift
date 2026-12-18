@@ -62,6 +62,35 @@ extension EditConflictTests {
         await c.shutdown()
     }
 
+    @Test func aliasedParentResolvesInsideTheProjectButTheCopyItselfCannotBeALink() async throws {
+        let fixture = try await persistenceFixture()
+        defer { try? FileManager.default.removeItem(at: fixture.dir) }
+        let fm = FileManager.default
+        let alias = fixture.dir.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: alias, withDestinationURL: fixture.file.deletingLastPathComponent())
+        let copy = alias.appendingPathComponent(".config.txt.shadowcode-kept-123")
+        let original = alias.appendingPathComponent(fixture.file.lastPathComponent)
+        let bytes = Data("saved by a concurrent editor".utf8)
+        try bytes.write(to: copy)
+        let store = try Store(url: fixture.coordinator.paths.database)
+        let id = try await store.recordRecovery(copy, original: original, roomID: fixture.roomID)
+        try fm.removeItem(at: alias)
+        try fm.createSymbolicLink(at: alias, withDestinationURL: fixture.dir)
+        let kept = try await store.recoveryURL(id)
+        #expect(try Data(contentsOf: kept) == bytes)
+        let link = kept.deletingLastPathComponent().appendingPathComponent(".config.txt.shadowcode-kept-456")
+        try fm.createSymbolicLink(at: link, withDestinationURL: kept)
+        await #expect(throws: ShadowError.self) {
+            try await store.recordRecovery(link, original: fixture.file, roomID: fixture.roomID)
+        }
+        let other = alias.appendingPathComponent(".outside.shadowcode-kept-789")
+        try bytes.write(to: other)
+        await #expect(throws: ShadowError.self) {
+            try await store.recordRecovery(other, original: original, roomID: fixture.roomID)
+        }
+        await fixture.coordinator.shutdown()
+    }
+
     @Test func sameNameOutsideRoomCannotCreateARecoveryLink() async throws {
         let fixture = try await persistenceFixture()
         defer { try? FileManager.default.removeItem(at: fixture.dir) }
