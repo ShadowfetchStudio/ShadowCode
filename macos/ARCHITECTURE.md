@@ -32,7 +32,7 @@ A [shared alarm](Sources/ShadowCodeKit/Coordinator/DeadlineScheduler.swift) wake
 
 ## Reading and exporting a room
 
-The composer reads its last committed draft from the display connection. An edit staged in memory takes precedence. Check the current room and task cancellation before issuing a read and check cancellation and edits again before applying it.
+The composer reads its last committed draft on a dedicated lazy reader. This keeps that short lookup off both the writer and the actor decoding a long transcript. Short histories normally use just the writer and the draft reader. If opening a draft reader fails, fall back to the display path. Propagate query errors. An edit staged in memory takes precedence. Check the current room and task cancellation before issuing a read and check cancellation and edits again before applying it.
 
 Each export opens a temporary read-only Store. Its transaction reads the room, project, sender names and message fields from one snapshot. The cursor visits every saved row in timestamp and insertion order, independent of the display limit. A memory export reads the project name, selected notes and their review state together. Both paths release the snapshot before encoding. The file and its projected records still require memory proportional to the exported content.
 

@@ -58,6 +58,17 @@ The opt-in test writes 100,001 messages with the same timestamp and compares eve
 
 Run `swift test --scratch-path "$run/debug" --filter FileExportTests` to hold a writer, queue a second save, simulate a missing parent folder and check an export from a removed room. In the test app, check **Settings → Privacy & Storage → Export Diagnostics**. A failed write must leave the preview available. Retry to another scratch file and compare its contents with the preview. Verify progress labels on the macOS busy indicator.
 
+## Switch rooms during a transcript read
+
+```bash
+swift test --scratch-path "$run/debug" --no-parallel \
+    --filter 'draftDoesNotShareALongDisplaySnapshot|readOnlyExportAndDraftSeeCommittedRoomWhileWriterIsBusy'
+```
+
+Keep the display reader on an earlier snapshot in the fixture. Save a new draft, including a recipient, on the writer. The composer must see the newly committed text and recipient while the display reader still sees the earlier version. Also hold an unfinished write and check that the editor sees only committed changes.
+
+For the timing comparison, populate a conversation with 50,000 messages. Save a draft in another room. Warm both reads and record the first draft cost separately. Start a conversation read and request the other draft after 8 ms. Record actual overlap, completion order, both durations and the change in open file count. Repeat with the revisions interleaved in both orders.
+
 ## Send while the library is busy
 
 Run `swift test --scratch-path "$run/debug" --filter CheckpointTests`. Hold the idle copy, commit another change and release the copy. Require the next commit to keep growing the same log, then verify a fresh idle checkpoint, a second connection, a pinned reader and the hard threshold under uninterrupted writes. A separate check passes a missing library to the worker and requires that it leave no files behind. The lock has an eight-second escape in the test. Do not treat that induced delay as a latency sample.

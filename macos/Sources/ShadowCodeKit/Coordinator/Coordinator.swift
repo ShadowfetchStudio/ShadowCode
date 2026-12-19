@@ -32,7 +32,11 @@ public actor Coordinator {
     // Keep large display reads off the actor admitting turns. If a
     // second handle cannot be opened, the writer can still serve the view.
     // Errors reading the snapshot itself always propagate to the caller.
-    private lazy var displayStore = (try? Store(reading: store)) ?? store
+    private(set) lazy var displayStore = (try? Store(reading: store)) ?? store
+
+    // Restoring a short draft should not queue behind a long transcript.
+    // Small rooms use the writer for display, so only the draft reader opens.
+    private lazy var draftStore = (try? Store(reading: store)) ?? displayStore
 
     private func display(historyIn roomID: String? = nil) async throws -> Store {
         try await store.needsSnapshot(historyIn: roomID) ? displayStore : store
@@ -388,7 +392,7 @@ public actor Coordinator {
 
     /// Opening the editor needs the last committed draft, even while the writer
     /// is checkpointing. Pending keystrokes stay with the composer.
-    public func draft(roomID: String) async throws -> Draft? { try await displayStore.draft(roomID: roomID) }
+    public func draft(roomID: String) async throws -> Draft? { try await draftStore.draft(roomID: roomID) }
 
     public func latestDraftTime() async throws -> Double { try await store.latestDraftTime() }
 

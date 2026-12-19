@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#short-drafts-and-long-transcripts) · Use a lazy read-only connection for the editor. A reader that protects sends from history work can still delay short reads behind a long one. Retain the display fallback if opening the connection fails.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-the-library-cannot-grow-or-open) · Represent a failed open as a separate scene with no fallback database. Only an unreadable closed library is eligible for a confirmed move. Rename the main file last and retain enough information to restore its companions or identify the remaining backup.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Register exports before suspending. Serialize generation and file replacement so two requests for one name finish in order. The diagnostics sheet owns its error and dismisses only after success.

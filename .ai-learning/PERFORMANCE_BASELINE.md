@@ -1,5 +1,7 @@
 # Performance baseline
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#short-drafts-and-long-transcripts) · In 72 matched Release reads per build, 68 → 0 draft waits exceeded 50 ms during a 50,000-message conversation read. The extra reader used two descriptors in these large rooms. History p95 increased in two of three comparisons. This is a draft lookup measurement, separate from window rendering.
+
 [Round 20, window observations](CRUCIBLE_2026-12-19_R20.md#sidebar-responsiveness) · An instrumented low-priority test window eventually responded after 84.8 seconds during extreme system load. Record this as a failure against the five-second limit. Compare input, time to resume on the main actor, the reverse action and layout separately at normal priority.
 
 [Round 20, idle maintenance](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · Under a forced wait, the original store was unavailable for eight seconds. A separate worker allowed reads and writes to complete. In the repeated Debug comparison, 16 → 1 of 48 sends exceeded 50 ms. Keep the cost of later cleanup, the shared Mac and the different build drivers visible. Recheck with equivalent Release binaries.

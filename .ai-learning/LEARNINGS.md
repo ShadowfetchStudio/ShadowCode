@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#short-drafts-and-long-transcripts) · Measure short reads behind long reads as well as behind writes. Pin a read snapshot for a deterministic check. For timing, reverse both build order and the starting build, verify actual overlap and include the first open cost.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-the-library-cannot-grow-or-open) · Force the storage engine to reject a write with a tiny test-only page limit. Distinguish transaction rollback from visible recovery guidance. Test each failed rename and a second failure during restoration. Keep free-space guards on build tools even when all requested output paths are external.
 
 [Idle work in Round 20](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · A late operation may do real work even when its result is discarded. Test a second write after releasing the blocked maintenance task. Check the actual log growth as well as the stored values.

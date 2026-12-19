@@ -99,6 +99,35 @@ extension StoreTests {
         await c.shutdown()
     }
 
+    /// Pin the display connection across calls in the fixture only. A normal
+    /// transcript read occupies its actor until the whole history is decoded.
+    /// A separate composer reader can see later commits immediately.
+    @Test func draftDoesNotShareALongDisplaySnapshot() async throws {
+        let home = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")),
+                                secrets: MemorySecretStore(), home: home, llamaServer: nil, adapters: [:])
+        let w = Workspace(name: "Project", rootPath: home.path)
+        var room = Room(workspaceID: w.id, title: "Draft")
+        let agent = AgentRecord(kind: .hermes, name: "Fixture", executablePath: "/bin/true", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await seed(c.store, w, &room, agent)
+        let earlier = Draft(roomID: room.id, body: "Earlier")
+        let later = Draft(roomID: room.id, body: "Latest 🌲", mentions: [agent.id],
+                          updatedAt: earlier.updatedAt.addingTimeInterval(1))
+        _ = try await c.saveDraft(earlier)
+        let display = await c.displayStore
+        try await display.beginFixtureRead()
+        #expect(try await display.draft(roomID: room.id)?.body == earlier.body)
+        _ = try await c.saveDraft(later)
+        #expect(try await display.draft(roomID: room.id)?.body == earlier.body)
+        let fresh = try await c.draft(roomID: room.id)
+        #expect(fresh?.body == later.body)
+        #expect(fresh?.mentions == later.mentions)
+        try await display.endFixtureRead()
+        #expect(try await display.draft(roomID: room.id)?.body == later.body)
+        await c.shutdown()
+    }
+
     @Test func snapshotStaysConsistentWhileAnotherConnectionCommits() throws {
         let url = temporaryDirectory().appendingPathComponent("snapshot.sqlite")
         let writer = try SQLiteConnection(path: url.path)
@@ -243,6 +272,8 @@ private extension Store {
         try db.execute("UPDATE memory_records SET body = 'Reviewed text', review_state = 'reviewed' WHERE title = 'Draft'")
     }
     func stagePause() throws { try db.execute("UPDATE tasks SET state = 'paused'") }
+    func beginFixtureRead() throws { try db.execute("BEGIN DEFERRED") }
+    func endFixtureRead() throws { try db.execute("ROLLBACK") }
     func beginFixtureWrite() throws { try db.execute("BEGIN IMMEDIATE") }
     func endFixtureWrite(commit: Bool) throws { try db.execute(commit ? "COMMIT" : "ROLLBACK") }
 }
