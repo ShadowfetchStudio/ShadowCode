@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · A separate reader can add two open descriptors and about 5 MiB of peak resident memory with 50,000 calls. Full histories still take time to read. Under load a send or a window action can still stall. Verify both the saved result and the time until the user sees it.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#measuring-long-session-delays) · [Hosted build 963](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50550796621) fixed the 962 compiler break. Database maintenance can still overlap a commit and delay a message. Keep timing both operations.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#compact-library-recovery) · [Checks for 962](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50549626716) rejected the draft reader initializer. The replacement caches its fallback inside a coordinator property. Require a new hosted run. Human VoiceOver review and sidebar latency remain open.

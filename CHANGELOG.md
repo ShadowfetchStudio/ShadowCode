@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, you can send while ShadowCode loads a long tool history. Replies show the number of calls without rescanning the whole room each time a status changes.
+
 On Mac, the recovery window keeps the library path and next steps readable at small sizes. You can cancel a move with Escape. After a successful move, ShadowCode shows the backup name and how to start again.
 
 On Mac, switching rooms can restore the saved draft and its recipients while a long conversation is still loading. The extra reader opens only on demand.

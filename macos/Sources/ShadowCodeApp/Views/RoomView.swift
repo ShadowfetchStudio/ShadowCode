@@ -460,11 +460,12 @@ struct ToolLog: View {
     @State private var expanded = false
 
     var body: some View {
-        let calls = model.toolCalls.filter { $0.taskID == taskID }
-        if !calls.isEmpty {
+        let log = model.roomTools
+        let count = log.count(for: taskID)
+        if count > 0 {
             DisclosureGroup(isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(calls) { call in
+                    ForEach(expanded ? log.calls(for: taskID) : []) { call in
                         HStack(spacing: 6) {
                             Image(systemName: Self.symbol(call.status)).foregroundStyle(call.status == "failed" ? .red : .secondary)
                             Text(call.title.isEmpty ? call.kind : call.title).lineLimit(2).textSelection(.enabled)
@@ -477,7 +478,7 @@ struct ToolLog: View {
                 }
                 .padding(.top, 2)
             } label: {
-                Text("\(calls.count) tool \(calls.count == 1 ? "call" : "calls")").font(.caption).foregroundStyle(.secondary)
+                Text("\(count) tool \(count == 1 ? "call" : "calls")").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

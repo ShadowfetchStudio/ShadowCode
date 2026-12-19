@@ -76,7 +76,9 @@ public final class AppModel {
             appliedRoomLoad = roomLoad
             messages = []
             roomTasks = []
-            toolCalls = []
+            pendingToolRoom = nil
+            toolLoad &+= 1
+            roomTools = ToolHistory()
             revisionGroups = [:]
             editConflicts = []
             findMatchID = nil
@@ -112,7 +114,11 @@ public final class AppModel {
     /// Most recent conflict resolution in this room, available for surgical Undo.
     public var lastConflictResolution: ResolvedEditConflict?
     public var plans: [String: [PlanStep]] = [:]
-    public var toolCalls: [ToolCallRecord] = []
+    private(set) var roomTools = ToolHistory()
+    public var toolCalls: [ToolCallRecord] {
+        get { roomTools.records }
+        set { roomTools = ToolHistory(newValue) }
+    }
     /// Agents with a session open right now (real process state, for the status line).
     public var liveAgentIDs: Set<String> = []
     public var memories: [MemoryRecord] = []
@@ -218,6 +224,8 @@ public final class AppModel {
     private var listener: Task<Void, Never>?
     @ObservationIgnored private var changedRooms = Set<String>()
     @ObservationIgnored private var refresh: Task<Void, Never>?
+    @ObservationIgnored private var pendingToolRoom: String?
+    @ObservationIgnored private var toolLoad = 0
     @ObservationIgnored private var roomLoad = 0
     @ObservationIgnored private var appliedRoomLoad = 0
 
@@ -394,6 +402,8 @@ public final class AppModel {
     public func shutdown() async {
         listener?.cancel()
         refresh?.cancel()
+        pendingToolRoom = nil
+        toolLoad &+= 1
         changedRooms.removeAll()
         await coordinator.shutdown()
     }
@@ -445,13 +455,12 @@ public final class AppModel {
         do {
             let (loaded, groups) = try await coordinator.conversation(roomID: id)
             let tasks = try await coordinator.tasks(roomID: id)
-            let calls = try await coordinator.toolCalls(roomID: id)
+            try await loadTools(id)
             let conflicts = try await coordinator.detectEditConflicts(roomID: id)
             guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
             appliedRoomLoad = request
             messages = loaded
             roomTasks = tasks
-            toolCalls = calls
             revisionGroups = groups
             editConflicts = conflicts
             clearFinishedStreams(in: loaded)
@@ -472,10 +481,33 @@ public final class AppModel {
         }
     }
 
+    private func loadTools(_ id: String) async throws {
+        guard currentRoom?.id == id else { return }
+        toolLoad &+= 1
+        let ticket = toolLoad
+        let log = try await ToolHistory.read(id, from: coordinator)
+        guard ticket == toolLoad, currentRoom?.id == id, !Task.isCancelled else { return }
+        if !log.records.isEmpty || !roomTools.records.isEmpty {
+            roomTools = log
+        }
+    }
+
     /// A send announces both a message and a task. Read the latest snapshot once
     /// per burst, leaving the event listener free for tokens and approval cards.
     private func refreshRoom(_ id: String) {
         changedRooms.insert(id)
+        scheduleRefresh()
+    }
+
+    /// A tool may send many status changes before its reply is complete.
+    /// Keep one pending read and do not delay approvals in the event listener.
+    func refreshTools(_ id: String) {
+        guard currentRoom?.id == id else { return }
+        pendingToolRoom = id
+        scheduleRefresh()
+    }
+
+    private func scheduleRefresh() {
         guard refresh == nil else { return }
         refresh = Task { [weak self] in
             guard let self else { return }
@@ -483,23 +515,30 @@ public final class AppModel {
             // Show the first change immediately. During a continuous burst leave time
             // for drawing and for the separate approval and token events.
             var interval = 16
-            while !changedRooms.isEmpty && !Task.isCancelled {
+            while (!changedRooms.isEmpty || pendingToolRoom != nil) && !Task.isCancelled {
                 let changed = changedRooms
+                let tools = pendingToolRoom
                 changedRooms.removeAll()
-                allTasks = (try? await coordinator.tasks()) ?? allTasks
-                noticeChanges()
-                if let room = currentRoom, changed.contains(room.id) { await loadRoom(room.id) }
-                let quick = QuickChatController.shared.isVisible ? quickChatRoom?.id : nil
-                if let quick, changed.contains(quick) { await loadQuickChat() }
-                for (key, room) in streamingRooms where changed.contains(room) && room != currentRoom?.id && room != quick {
-                    streaming[key] = nil
-                    streamingRooms[key] = nil
-                }
+                pendingToolRoom = nil
+                if !changed.isEmpty { await updateRooms(changed) }
+                if let tools, !changed.contains(tools) { try? await loadTools(tools) }
                 // A long history can take longer to load than the interval.
                 // Start the pause after publishing so we never run back to back.
                 try? await Task.sleep(for: .milliseconds(interval))
                 interval = min(80, interval * 2)
             }
+        }
+    }
+
+    private func updateRooms(_ changed: Set<String>) async {
+        allTasks = (try? await coordinator.tasks()) ?? allTasks
+        noticeChanges()
+        if let room = currentRoom, changed.contains(room.id) { await loadRoom(room.id) }
+        let quick = QuickChatController.shared.isVisible ? quickChatRoom?.id : nil
+        if let quick, changed.contains(quick) { await loadQuickChat() }
+        for (key, room) in streamingRooms where changed.contains(room) && room != currentRoom?.id && room != quick {
+            streaming[key] = nil
+            streamingRooms[key] = nil
         }
     }
 
@@ -528,8 +567,7 @@ public final class AppModel {
         case .sessionsChanged:
             liveAgentIDs = await coordinator.liveAgentIDs()
         case .toolCalls(let roomID):
-            if currentRoom?.id == roomID, let latest = try? await coordinator.toolCalls(roomID: roomID),
-               currentRoom?.id == roomID { toolCalls = latest }
+            refreshTools(roomID)
         case .plan(let roomID, let agentID, let steps):
             plans["\(roomID):\(agentID)"] = steps
         case .memoryChanged(let workspaceID):

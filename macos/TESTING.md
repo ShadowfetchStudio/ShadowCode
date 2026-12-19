@@ -69,6 +69,17 @@ Keep the display reader on an earlier snapshot in the fixture. Save a new draft,
 
 For the timing comparison, populate a conversation with 50,000 messages. Save a draft in another room. Warm both reads and record the first draft cost separately. Start a conversation read and request the other draft after 8 ms. Record actual overlap, completion order, both durations and the change in open file count. Repeat with the revisions interleaved in both orders.
 
+## Send during a tool history read
+
+```bash
+SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --no-parallel \
+    --filter 'ToolHistoryBenchmark|ToolHistoryTests|toolLogNeverPublishesAPartialStatusChange|longToolLogChangesReaderWithoutMixingReplies'
+```
+
+The [benchmark](Tests/ShadowCodeKitTests/ToolHistoryBenchmark.swift) changes six statuses among 50,000 calls while sending into a second paused room. Record the actual overlap, read and send durations, completion order and hardware load. A timing comparison requires overlapping samples. The correctness checks apply to every sample. The small fixtures cover the reader boundary, commit and rollback, late notifications and switching rooms.
+
+In an isolated window, leave the log collapsed for a burst of tool activity. Expand two replies with different numbers of tools. Compare counts, titles, order and final statuses with the saved calls for those tasks. Switch to another room and back during an update. Keep drafts intact. Confirm that a tool event in an inactive room never replaces the active log. Check the final visible state separately from event handling time.
+
 ## Send while the library is busy
 
 Run `swift test --scratch-path "$run/debug" --filter CheckpointTests`. Hold the idle copy, commit another change and release the copy. Require the next commit to keep growing the same log, then verify a fresh idle checkpoint, a second connection, a pinned reader and the hard threshold under uninterrupted writes. A separate check passes a missing library to the worker and requires that it leave no files behind. The lock has an eight-second escape in the test. Do not treat that induced delay as a latency sample.

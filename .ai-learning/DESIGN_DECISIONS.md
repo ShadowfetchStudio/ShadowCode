@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · Use the existing display reader for long tool histories. Keep a single scheduled refresh for progress bursts and index calls by task off the main actor. Keep the 500 ms checkpoint gap. Two longer deferrals traded better draft medians for slower sends or more work left at shutdown.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#compact-library-recovery) · Use a scrollable recovery view with a selectable location. Offer a separate confirmation sheet only for an unreadable database. Neither pressing Return by default nor dismissing the sheet should move a file.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#short-drafts-and-long-transcripts) · Use a lazy read-only connection for the editor. A reader that protects sends from history work can still delay short reads behind a long one. Retain the display fallback if opening the connection fails.

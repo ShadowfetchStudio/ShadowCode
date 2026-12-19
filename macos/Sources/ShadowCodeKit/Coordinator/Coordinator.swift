@@ -640,7 +640,10 @@ public actor Coordinator {
     public func messages(roomID: String) async throws -> [Message] {
         try await display(historyIn: roomID).transcript(roomID: roomID)
     }
-    public func toolCalls(roomID: String) async throws -> [ToolCallRecord] { try await store.toolCalls(roomID: roomID) }
+    public func toolCalls(roomID: String) async throws -> [ToolCallRecord] {
+        if let calls = try await store.shortToolLog(roomID: roomID) { return calls }
+        return try await displayStore.toolCalls(roomID: roomID)
+    }
     public func branches(roomID: String) async throws -> [Branch] { try await store.branches(roomID: roomID) }
     /// Every version of a message (first, then edits or regenerations), oldest first.
     public func revisions(of messageID: String) async throws -> [Message] {

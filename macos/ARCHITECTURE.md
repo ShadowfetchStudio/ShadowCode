@@ -22,7 +22,9 @@ When debugging a missing message, check the submitted revision, the visible draf
 | Memory grows across many short rooms | Inspect completed sessions and deadline waits. Measure a rapid replay and a paced session separately. |
 | A restart changes what runs | Compare every objective, message order, task link, approval state and dispatch transition before and after reopening. |
 
-The primary Store owns writes and migrations. For larger display reads the coordinator can use a separate read-only Store. It checks for a 513th message in the selected room or a 513th task across the library. A writer with an open transaction also triggers the separate reader. Short reads reuse the primary page cache. The conversation query groups related reads in one transaction.
+The primary Store owns writes and migrations. For larger display reads the coordinator can use a separate read-only Store. It checks for a 513th message or tool call in the selected room, or a 513th task across the library. A writer with an open transaction also triggers the separate reader. Short reads reuse the primary page cache. The conversation query groups related reads in one transaction.
+
+A burst of tool status notifications leaves a single pending room ID on the paced refresh task. Full room reads also include tools. A room switch invalidates older loads. [ToolHistory](Sources/ShadowCodeApp/Model/ToolHistory.swift) groups row offsets by task off the main actor, so collapsed replies can display counts without scanning other replies. Expanded replies keep the original call order.
 
 [SQLiteConnection](Sources/ShadowCodeKit/Persistence/SQLite.swift) schedules checkpoint work after growth reaches 1,000 WAL pages. After a 500 ms gap between commits, a utility worker tries a passive checkpoint on a separate, short-lived connection. It can open only an existing library. It receives the path, a maintenance lock and a cancellation flag. The actor retains exclusive ownership of the writer.
 

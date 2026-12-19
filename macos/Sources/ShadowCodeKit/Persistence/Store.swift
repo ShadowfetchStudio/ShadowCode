@@ -854,22 +854,33 @@ public actor Store {
             """, [taskID, roomID, callID, title ?? "Tool", kind ?? "other", status, now, now, title, kind])
     }
 
+    /// Keep empty and small logs on the writer. The room index makes the
+    /// probe bounded even after years of tool activity.
+    func shortToolLog(roomID: String) throws -> [ToolCallRecord]? {
+        guard !db.hasOpenTransaction,
+              try db.query("SELECT 1 FROM tool_calls WHERE room_id = ? LIMIT 1 OFFSET 512", [roomID]).isEmpty
+        else { return nil }
+        return try toolCalls(roomID: roomID)
+    }
+
     public func toolCalls(roomID: String) throws -> [ToolCallRecord] {
-        try db.query("SELECT * FROM tool_calls WHERE room_id = ? ORDER BY id", [roomID]).map { row in
-            ToolCallRecord(id: Int64(row.int("id") ?? 0), taskID: row.string("task_id") ?? "", roomID: roomID,
-                           callID: row.string("call_id") ?? "", title: row.string("title") ?? "", kind: row.string("kind") ?? "",
-                           status: row.string("status") ?? "", startedAt: row.date("started_at") ?? .now,
-                           updatedAt: row.date("updated_at") ?? .now)
-        }
+        try toolLog("SELECT * FROM tool_calls WHERE room_id = ? ORDER BY id", roomID)
     }
 
     public func toolCalls(taskID: String) throws -> [ToolCallRecord] {
-        try db.query("SELECT * FROM tool_calls WHERE task_id = ? ORDER BY id", [taskID]).map { row in
-            ToolCallRecord(id: Int64(row.int("id") ?? 0), taskID: taskID, roomID: row.string("room_id") ?? "",
-                           callID: row.string("call_id") ?? "", title: row.string("title") ?? "", kind: row.string("kind") ?? "",
-                           status: row.string("status") ?? "", startedAt: row.date("started_at") ?? .now,
-                           updatedAt: row.date("updated_at") ?? .now)
+        try toolLog("SELECT * FROM tool_calls WHERE task_id = ? ORDER BY id", taskID)
+    }
+
+    private func toolLog(_ query: String, _ id: String) throws -> [ToolCallRecord] {
+        var calls: [ToolCallRecord] = []
+        try db.forEachRow(query, [id]) { row in
+            calls.append(ToolCallRecord(
+                id: Int64(row.int("id") ?? 0), taskID: row.string("task_id") ?? "", roomID: row.string("room_id") ?? "",
+                callID: row.string("call_id") ?? "", title: row.string("title") ?? "", kind: row.string("kind") ?? "",
+                status: row.string("status") ?? "", startedAt: row.date("started_at") ?? .now,
+                updatedAt: row.date("updated_at") ?? .now))
         }
+        return calls
     }
 
     public func updateMessage(id: String, body: String, complete: Bool) throws {

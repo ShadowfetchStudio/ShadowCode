@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · For a long tool log, start a send partway through a read and verify actual overlap. Separate the cost of building the per-reply index from recurring lookups. Repeat on small rooms to measure the price of the extra query.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#measuring-long-session-delays) · Batch medians hide waits. Keep the last partial batch, distinguish the send from the time to drain maintenance and require agreement between elapsed time, phases and final counts. Compare both orders on the same disk.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#compact-library-recovery) · An accessibility action can return an error even when a system dialog closes. Verify resulting window state and original bytes as separate checks. Validate both a live window and a compact rendering.

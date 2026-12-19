@@ -165,6 +165,75 @@ extension StoreTests {
         #expect(try await display.messages(roomID: room.id, limit: 0).isEmpty)
     }
 
+    @Test func toolLogNeverPublishesAPartialStatusChange() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let room = setup.room.id
+        let task = try #require(try await c.send("Preview", roomID: room).first)
+        try await c.store.recordToolCall(taskID: task.id, roomID: room, callID: "read",
+                                         title: "Read 🌲", kind: "read", status: "running")
+        let saved = try await c.toolCalls(roomID: room)
+        #expect(saved.map(\.status) == ["running"])
+
+        try await c.store.beginFixtureWrite()
+        try await c.store.recordToolCall(taskID: task.id, roomID: room, callID: "read",
+                                         title: nil, kind: nil, status: "completed")
+        try await c.store.recordToolCall(taskID: task.id, roomID: room, callID: "write",
+                                         title: "Save", kind: "edit", status: "pending")
+        let during = try await c.toolCalls(roomID: room)
+        try await c.store.endFixtureWrite(commit: true)
+        #expect(during == saved)
+        let after = try await c.toolCalls(roomID: room)
+        #expect(after.map(\.title) == ["Read 🌲", "Save"])
+        #expect(after.map(\.status) == ["completed", "pending"])
+        #expect(after.first?.id == saved.first?.id)
+        #expect(try await c.store.toolCalls(taskID: task.id) == after)
+
+        try await c.store.beginFixtureWrite()
+        try await c.store.recordToolCall(taskID: task.id, roomID: room, callID: "write",
+                                         title: nil, kind: nil, status: "failed")
+        let transient = try await c.toolCalls(roomID: room)
+        try await c.store.endFixtureWrite(commit: false)
+        #expect(transient == after)
+        #expect(try await c.toolCalls(roomID: room) == after)
+        await c.shutdown()
+    }
+
+    @Test func longToolLogChangesReaderWithoutMixingReplies() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let room = setup.room.id
+        let first = try #require(try await c.send("One", roomID: room).first)
+        let second = try #require(try await c.send("Two", roomID: room).first)
+        for i in 0..<512 {
+            try await c.store.recordToolCall(taskID: i.isMultiple(of: 2) ? first.id : second.id,
+                                             roomID: room, callID: String(i / 2),
+                                             title: "Read \(i)", kind: "read", status: "completed")
+        }
+        let initial = try await c.toolCalls(roomID: room)
+        #expect(initial.count == 512)
+        #expect(try await c.store.shortToolLog(roomID: room) == initial)
+        let reader = await c.displayStore
+        try await reader.beginFixtureRead()
+        let pinned = try await reader.toolCalls(roomID: room)
+        try await c.store.recordToolCall(taskID: second.id, roomID: room, callID: "last",
+                                         title: "Summary", kind: "report", status: "running")
+        let during = try await c.toolCalls(roomID: room)
+        try await reader.endFixtureRead()
+        #expect(pinned == initial)
+        #expect(during.count == 512)
+        #expect(try await c.store.shortToolLog(roomID: room) == nil)
+        let final = try await c.toolCalls(roomID: room)
+        #expect(final.count == 513)
+        #expect(final.dropLast().elementsEqual(initial))
+        #expect(final.last?.callID == "last")
+        #expect(final.last?.taskID == second.id)
+        #expect(try await c.store.toolCalls(taskID: first.id) == final.filter { $0.taskID == first.id })
+        #expect(try await c.store.toolCalls(taskID: second.id) == final.filter { $0.taskID == second.id })
+        #expect(try await c.toolCalls(roomID: "another room").isEmpty)
+        await c.shutdown()
+    }
+
     @Test func largeTaskListsSwitchReadersWithoutDroppingLiveWork() async throws {
         let setup = try await CoordinatorTests().make(paused: true)
         let c = setup.coordinator
