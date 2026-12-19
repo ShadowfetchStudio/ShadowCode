@@ -445,8 +445,6 @@ public final class AppModel {
             // for drawing and for the separate approval and token events.
             var interval = 16
             while !changedRooms.isEmpty && !Task.isCancelled {
-                let next = ContinuousClock.now + .milliseconds(interval)
-                interval = min(80, interval * 2)
                 let changed = changedRooms
                 changedRooms.removeAll()
                 allTasks = (try? await coordinator.tasks()) ?? allTasks
@@ -458,7 +456,10 @@ public final class AppModel {
                     streaming[key] = nil
                     streamingRooms[key] = nil
                 }
-                try? await Task.sleep(until: next, clock: .continuous)
+                // A long history can take longer to load than the interval.
+                // Start the pause after publishing so we never run back to back.
+                try? await Task.sleep(for: .milliseconds(interval))
+                interval = min(80, interval * 2)
             }
         }
     }

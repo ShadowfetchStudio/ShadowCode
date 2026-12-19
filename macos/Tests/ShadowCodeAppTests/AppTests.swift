@@ -3,7 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import ShadowCodeApp
-import ShadowCodeKit
+@testable import ShadowCodeKit
 
 /// Foundation can ignore TMPDIR on macOS. Give this run a private root
 /// on the configured volume and remove only that root at normal exit.
@@ -51,6 +51,39 @@ private func removeAppTestScratch() {
         #expect(model.ready)
         #expect(model.selection == nil)
         #expect(model.startupFailure == nil)
+        await model.shutdown()
+    }
+
+    @Test func aBurstCatchesUpAfterSwitchingRoomsWithoutAnExplicitReload() async throws {
+        let (model, project) = try await makeModel()
+        let c = model.coordinator
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let agent = AgentRecord(kind: .hermes, name: "Fixture", executablePath: "/fixture", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await c.store.save(agent)
+        let first = try await c.createRoom(workspaceID: workspace.id, title: "First", agentIDs: [agent.id])
+        let second = try await c.createRoom(workspaceID: workspace.id, title: "Second", agentIDs: [agent.id])
+        for room in [first, second] { try await c.setPaused(true, roomID: room.id) }
+        await model.reloadAll()
+        model.selection = .room(first.id)
+
+        // Cross both display thresholds. Keep publishing in the background room
+        // after switching, including the very last event in the burst.
+        for i in 1...514 {
+            if i == 512 { model.selection = .room(second.id) }
+            _ = try await c.send("First \(i)", roomID: first.id)
+            if i == 513 { _ = try await c.send("Second only", roomID: second.id) }
+        }
+        #expect(await eventually {
+            model.allTasks.count == 515 && model.roomTasks.count == 1 &&
+                model.messages.map(\.body) == ["Second only"]
+        })
+        #expect(model.roomTasks.first?.roomID == second.id)
+        #expect(model.allTasks.allSatisfy { $0.state == .paused && $0.dispatchedAt == nil })
+        model.selection = .room(first.id)
+        #expect(await eventually { model.roomTasks.count == 514 && model.messages.count == 514 })
+        #expect(model.messages.map(\.body) == (1...514).map { "First \($0)" })
+        #expect(model.error == nil)
         await model.shutdown()
     }
 

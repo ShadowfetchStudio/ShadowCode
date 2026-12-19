@@ -1,6 +1,6 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
-[Round 20](CRUCIBLE_2026-12-19_R20.md) · Use a lazy read-only WAL connection for task and conversation display. The single writer still owns admission, permissions, mutations and checkpointing. Retry a blocked hard checkpoint after 128 pages of growth or through the idle loop.
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Use a lazy read-only WAL connection for task and conversation display. The single writer still owns admission, permissions, mutations and checkpointing. Retry a blocked hard checkpoint after 128 pages of growth or through the idle loop. Count the next refresh interval from publication. Starting that clock before a long query left the main thread with no interval between updates. The first event, tokens and approvals remain immediate.
 
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Recovery tests compare ordered objectives and running transitions at every stage. Counts alone missed six altered stores.
 
