@@ -20,6 +20,10 @@ jobs:
           python3 -B .ai-learning/test_loop.py
       - name: Check quit and recovery assertions on synthetic rooms
         run: python3 -B macos/scripts/test_room_quit.py
+      - name: Check atomic app replacement and backup rotation
+        run: |
+          swift macos/scripts/promote.swift --test
+          bash macos/scripts/test_install.sh
       - name: Build and test Mac app packages
         working-directory: macos
         # Keep independent suites from exhausting the runner's pool while

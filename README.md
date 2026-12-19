@@ -278,8 +278,12 @@ INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
 scripts/endurance.sh 30         # 30-minute endurance run of the shared-gateway stress test
 ```
 
-`install.sh` refuses while ShadowCode is running (`--force` overrides) and swaps the new
-copy in atomically. Signing uses your Apple Development identity
+`install.sh` refuses while ShadowCode is running (`--force` overrides). It stages the
+replacement and a copy of the current app on the destination volume. Allow room for
+both. It checks the bundle identifiers before replacing a matching `.previous` backup,
+then exchanges the staged and installed apps atomically. An unrelated folder in
+either location or a volume without atomic exchange support stops the update.
+Signing uses your Apple Development identity
 (`scripts/signing-identity.sh`), or ad hoc if you have none. The build number is the
 repository's commit count at the commit you build.
 

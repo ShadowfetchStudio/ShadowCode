@@ -39,23 +39,28 @@ codesign --verify --deep --strict "$SOURCE"
     || { echo "Unexpected bundle identifier in $SOURCE" >&2; exit 1; }
 
 mkdir -p "$INSTALL_DIR"
-STAGE="$INSTALL_DIR/.$NAME.app.staging.$$"
-trap 'rm -rf "$STAGE"' EXIT
+WORK="$(mktemp -d "$INSTALL_DIR/.$NAME.install.XXXXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+STAGE="$WORK/$NAME.app"
 echo "==> Stage at $STAGE"
 ditto "$SOURCE" "$STAGE"
 codesign --verify --deep --strict "$STAGE"
 
-echo "==> Swap into $DEST"
-if [[ -e "$DEST" ]]; then
-    rm -rf "$DEST.previous"
-    mv "$DEST" "$DEST.previous"
+# Keep the live path intact even if copying the backup or activating the
+# new build is interrupted. Only retire matching bundles into our work area.
+if [[ -e "$DEST" || -L "$DEST" ]]; then
+    [[ -d "$DEST" && ! -L "$DEST" ]] || { echo "Unexpected destination at $DEST" >&2; exit 1; }
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$DEST/Contents/Info.plist")" == "$BUNDLE_ID" ]] \
+        || { echo "Different app at $DEST" >&2; exit 1; }
+    ditto "$DEST" "$WORK/Previous.app"
+    swift "$HERE/promote.swift" "$WORK/Previous.app" "$DEST.previous"
 fi
-if ! mv "$STAGE" "$DEST"; then
-    echo "Install failed; restoring the previous copy." >&2
-    [[ -e "$DEST.previous" ]] && mv "$DEST.previous" "$DEST"
+if running && [[ $FORCE -eq 0 ]]; then
+    echo "$NAME started during installation. Quit it and try again." >&2
     exit 1
 fi
-trap - EXIT
+echo "==> Swap into $DEST"
+swift "$HERE/promote.swift" "$STAGE" "$DEST"
 codesign --verify --deep --strict "$DEST"
 echo "Installed $DEST"
 # (An `[[ … ]] && echo` last line would make a first install exit 1.)

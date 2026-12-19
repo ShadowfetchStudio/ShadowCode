@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The Mac source installer keeps the current app in place while it prepares the previous copy. It refuses to replace an unrelated folder in the backup location. An interrupted update before the final swap leaves the current app available.
+
 Ordinary Mac messages now skip an unnecessary database index entry. Existing libraries keep their messages and edit history.
 
 On Mac, refreshing a long conversation can now run alongside saving a new message. ShadowCode also spaces out database maintenance retries when an older reader is still active. See [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md).
