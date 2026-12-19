@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 952 could replace one failed submission’s recovery alert with another. Keep the original alerts in completion order. The clipboard holds only the most recently copied text. Paste each message before copying the next.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Through build 950, Quit could get ahead of a send. If its write timed out, the window could close with only the later draft saved. The fix waits for accepted messages and cancels Quit on failure. The original text remains available until the alert is dismissed. As before, Quick Chat is temporary.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 948 could submit the next draft during a pending save after a room switch. Fixed in 949. Recheck with the slow-send fixture, including the closed database and the other room. The delayed symbol and accessible name signal a pending save. Copy Unsent Text is available on a storage failure while the alert is open. It copies the message body only. Long histories improved materially under matched load. Fresh rooms still have sporadic delays, including waits in SQLite COMMIT and waits for the main actor after a successful commit. No fixed maximum is guaranteed.

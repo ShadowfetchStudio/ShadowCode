@@ -100,7 +100,7 @@ enum RoomProbe {
                 model.quit()
                 return
             }
-            let delayed = ["slow-send", "failed-send", "saving-quit", "active-quit", "failed-quit"]
+            let delayed = ["slow-send", "failed-send", "saving-quit", "active-quit", "failed-quit", "pair-quit"]
             guard model.rooms.isEmpty, let mode, delayed.contains(mode) || mode == "quit" || mode == "kill" else {
                 throw CocoaError(.fileWriteFileExists)
             }
@@ -234,6 +234,11 @@ enum RoomProbe {
     static func delayedSend(_ model: AppModel, room: Room, mode: String) async throws {
         let c = model.coordinator
         let other = try await c.createRoom(workspaceID: room.workspaceID, title: "Other", agentIDs: [])
+        if mode == "pair-quit" {
+            guard let agent = try await c.agents().first else { throw ShadowError.conflict("Fixture agent missing") }
+            try await c.setParticipant(true, agentID: agent.id, roomID: other.id)
+            try await c.setPaused(true, roomID: other.id)
+        }
         if mode != "active-quit" { try await c.setPaused(true, roomID: room.id) }
         await model.reloadAll()
         model.selection = .room(room.id)
@@ -251,6 +256,15 @@ enum RoomProbe {
             var db: OpaquePointer?
             let result = sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
             defer { sqlite3_close(db) }
+            if mode == "pair-quit" {
+                let sql = """
+                    CREATE TRIGGER refuse_pair BEFORE INSERT ON drafts WHEN NEW.body IN ('One delivery 🦉', 'Two deliveries 🐦')
+                    BEGIN SELECT RAISE(ABORT, 'cannot save'); END;
+                    """
+                guard result == SQLITE_OK, sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+                    throw ShadowError.conflict("Cannot arrange two failures")
+                }
+            }
             guard result == SQLITE_OK, sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
                 throw ShadowError.conflict("Cannot hold the fixture writer")
             }
@@ -302,6 +316,44 @@ enum RoomProbe {
             guard editor.string == next,
                   editor.delegate?.textView?(editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true else {
                 throw ShadowError.conflict("Cannot type during a slow save")
+            }
+            if mode == "pair-quit" {
+                // Both editors have a submitted revision and a separate new draft.
+                let later = "Other draft 🌊"
+                let second = try await switchEditor(model, window, from: editor, to: other, expecting: "")
+                second.insertText("Two deliveries 🐦", replacementRange: NSRange(location: 0, length: 0))
+                try await Task.sleep(for: .milliseconds(150))
+                try auditWindow(window, at: "pair-send", expecting: ["Send"], press: "Send")
+                try await Task.sleep(for: .milliseconds(400))
+                try auditWindow(window, at: "pair-busy", expecting: ["Saving message"])
+                second.insertText(later, replacementRange: NSRange(location: 0, length: (second.string as NSString).length))
+                report("requesting Quit while both rooms are saving")
+                model.quit()
+                try await Task.sleep(for: .milliseconds(300))
+                guard sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK else {
+                    throw ShadowError.conflict("Cannot release writer")
+                }
+                var alerts = Set<UUID>()
+                for i in 1...2 {
+                    let deadline = ContinuousClock.now + .seconds(6)
+                    while model.error.map({ alerts.contains($0.id) }) ?? true, ContinuousClock.now < deadline {
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
+                    try await Task.sleep(for: .milliseconds(600))
+                    guard let error = model.error, error.message == "Message not sent", alerts.insert(error.id).inserted,
+                          second.string == later else {
+                        throw ShadowError.conflict("Missing distinct recovery action \(i) after simultaneous failed sends")
+                    }
+                    let alert = window.attachedSheet ?? NSApp.modalWindow ?? window
+                    try auditWindow(alert, at: "pair-recovery-\(i)", expecting: ["Copy Unsent Text", "OK"], press: "OK")
+                }
+                try await Task.sleep(for: .milliseconds(500))
+                guard model.error == nil, try await c.tasks(roomID: room.id).isEmpty, try await c.tasks(roomID: other.id).isEmpty else {
+                    throw ShadowError.conflict("Unexpected tasks after failed sends")
+                }
+                report("both recoveries dismissed, quitting")
+                model.quit()
+                return
             }
             if mode.hasSuffix("-quit") {
                 report("requesting Quit with a blocked send and a new draft")

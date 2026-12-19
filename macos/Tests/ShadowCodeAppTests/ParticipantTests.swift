@@ -142,6 +142,66 @@ import Testing
         await model.shutdown()
     }
 
+    @Test func simultaneousFailedSendsStayRecoverableUntilBothAreReviewed() async throws {
+        let root = try appTestScratch.get().appending(path: "failed-pair-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let model = AppModel(coordinator: c)
+        await model.start()
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let a = try await c.createRoom(workspaceID: workspace.id, title: "Notes", agentIDs: [])
+        let b = try await c.createRoom(workspaceID: workspace.id, title: "Plan", agentIDs: [])
+        await model.reloadAll()
+        let writer = try SQLiteConnection(path: c.paths.database.path)
+        try writer.execute("""
+            CREATE TRIGGER refuse_both BEFORE INSERT ON drafts WHEN NEW.body LIKE 'Original %'
+            BEGIN SELECT RAISE(ABORT, 'cannot save'); END;
+            """)
+        try writer.execute("BEGIN IMMEDIATE")
+        defer { if writer.hasOpenTransaction { try? writer.execute("ROLLBACK") } }
+        var tasks: [Task<Bool, Never>] = []
+        for room in [a, b] {
+            model.selection = .room(room.id)
+            let message = Draft(roomID: room.id, body: "Original \(room.title)")
+            tasks.append(try #require(model.submit(message, attachmentList: "", quickChat: false)))
+            let deadline = ContinuousClock.now + .seconds(2)
+            while model.submission(in: room.id)?.delayed != true, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(model.submission(in: room.id)?.delayed == true)
+            model.stageDraft(Draft(roomID: room.id, body: "New \(room.title)"))
+        }
+        try writer.execute("ROLLBACK")
+        for task in tasks { #expect(await task.value == false) }
+        // An unrelated error must not displace either copy action.
+        model.error = UserFacingError(message: "Refresh failed", nextStep: nil)
+        var recovered = Set<String>()
+        for _ in tasks {
+            #expect(await model.settleSubmissions() == false)
+            if let text = model.error?.unsentText {
+                recovered.insert(text)
+                let title = text == "Original Notes" ? a.title : b.title
+                #expect(model.error?.nextStep?.hasPrefix(title) == true)
+                #expect(model.error?.nextStep?.contains(text) == false)
+            }
+            model.error = nil
+        }
+        #expect(recovered == ["Original Notes", "Original Plan"])
+        #expect(model.error?.message == "Refresh failed")
+        model.error = nil
+        #expect(model.error == nil)
+        #expect(await model.settleSubmissions())
+        try await model.prepareToQuit()
+        for room in [a, b] {
+            #expect(try await c.draft(roomID: room.id)?.body == "New \(room.title)")
+            #expect(try await c.messages(roomID: room.id).isEmpty)
+        }
+        await model.shutdown()
+    }
+
     @Test func quitRequiresBothDraftsToBeDurableAndCanRetryAFailedWrite() async throws {
         let root = try appTestScratch.get().appending(path: "pending-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

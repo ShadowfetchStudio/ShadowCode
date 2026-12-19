@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · The app retains failed submissions only while their alerts await review. Subsequent ordinary errors retain the latest notice behind them. The alert names the room or Quick Chat. Neither original text is sent, persisted to a new location or copied without a user action.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Register delivery synchronously in the model. Use the same task handle to block a duplicate and wait for the result before asking the store how much work Quit would stop. Keep the error alert available on a failed save. Nothing resends automatically.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · The main-actor model tracks in-flight revisions by room and composer. The editor blocks repeated Return before its delivery task starts. Typing stays available. A storage failure holds the original text for an explicit copy action only while the alert exists. Use one result layout per prepared statement and rebuild it on recompile. Preserve full branching and edit history on any revision. Keep the installed application in place while preparing its previous copy. Pass identical compiler options to all test bundle products.

@@ -12,13 +12,20 @@ from pathlib import Path
 from contextlib import closing
 
 
-DELAYED = ("failed-send", "slow-send", "saving-quit", "active-quit", "failed-quit")
+DELAYED = ("failed-send", "slow-send", "saving-quit", "active-quit", "failed-quit", "pair-quit")
 
 
 def check_store(root, mode, count, history=0):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
+        if mode == "pair-quit":
+            drafts = db.execute("SELECT title, body FROM drafts JOIN rooms ON rooms.id=drafts.room_id ORDER BY title").fetchall()
+            if (drafts != [("Other", "Other draft 🌊"), ("Review", "Keep this draft 🌲")]
+                    or db.execute("SELECT 1 FROM tasks").fetchone() or db.execute("SELECT 1 FROM messages WHERE sender='user'").fetchone()
+                    or db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone() != ("0",)):
+                raise RuntimeError(f"Unexpected drafts or delivery after simultaneous failures in {root}")
+            return
         if mode in DELAYED:
             tasks = db.execute("SELECT id, objective, state, dispatched_at FROM tasks").fetchall()
             prompts = db.execute("SELECT body, task_id FROM messages WHERE sender='user'").fetchall()
@@ -98,7 +105,9 @@ def trial(app, root, mode, count, history=0):
     log = logfile.read_text(errors="replace")
     markers = [line for line in log.splitlines() if line.startswith("ROOM-PROBE ")]
     print(mode, code, f"{time.monotonic() - start:.3f}s", f"peak_mib={usage.ru_maxrss/2**20:.1f} cpu={usage.ru_utime + usage.ru_stime:.3f}", *markers, sep="\n", flush=True)
-    required = {"active-quit": ["AX busy controls=", "requesting Quit with a blocked send", "writer released after Quit request",
+    required = {"pair-quit": ["AX pair-busy controls=", "requesting Quit while both rooms", "AX pair-recovery-1 controls=",
+                              "AX pair-recovery-2 controls=", "both recoveries dismissed"],
+                "active-quit": ["AX busy controls=", "requesting Quit with a blocked send", "writer released after Quit request",
                                  "clicked Cancel", "clicked Quit"],
                 "failed-quit": ["AX busy controls=", "requesting Quit with a blocked send", "AX failed-quit controls=",
                                  "quit cancelled, recovery control and next draft available"],

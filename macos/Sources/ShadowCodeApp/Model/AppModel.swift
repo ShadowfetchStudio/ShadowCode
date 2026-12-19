@@ -123,7 +123,26 @@ public final class AppModel {
     public var modelFootprint: Int64?
     public var downloads: [String: DownloadProgress] = [:]
     public var activity: [ActivityEvent] = []
-    public var error: UserFacingError?
+    // A failed message can be the only remaining copy of its submitted text.
+    // Present these in completion order. Retain the latest ordinary alert too.
+    private var presentedError: UserFacingError?
+    @ObservationIgnored private var pendingSendErrors: [UserFacingError] = []
+    @ObservationIgnored private var deferredError: UserFacingError?
+    public var error: UserFacingError? {
+        get { presentedError }
+        set {
+            if let next = newValue {
+                if presentedError?.unsentText == nil { presentedError = next }
+                else if next.unsentText != nil { pendingSendErrors.append(next) }
+                else { deferredError = next }
+            } else if !pendingSendErrors.isEmpty {
+                presentedError = pendingSendErrors.removeFirst()
+            } else {
+                presentedError = deferredError
+                deferredError = nil
+            }
+        }
+    }
     public var recovery: Store.RecoveryReport?
     /// Hidden by default (kit: one primary content area); the choice is remembered.
     public var showInspector = UserDefaults.standard.bool(forKey: "inspector.visible") {
@@ -740,8 +759,10 @@ public final class AppModel {
             }
             return true
         } catch ShadowError.storage(let reason) {
+            let origin = quickChat ? "Quick Chat" : rooms.first(where: { $0.id == draft.roomID })?.title
+            let heading = origin.map { "\($0)\n\n" } ?? ""
             var failure = UserFacingError(message: "Message not sent",
-                nextStep: "\(reason)\n\nYou can copy the original text even if you kept typing. Check the draft before trying again.")
+                nextStep: "\(heading)\(reason)\n\nYou can copy the original text even if you kept typing. Check the draft before trying again.")
             failure.unsentText = draft.body
             self.error = failure
             return false

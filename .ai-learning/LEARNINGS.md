@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · A clean shutdown and intact next drafts can hide loss of a failed submission. Match each failed message against its own recovery action. Compare startup both outside and inside the app. The process interval includes work before the first app marker.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Do not infer a disk stall from the elapsed time of a window action alone. Of 35 delayed sends in one packaged trace, 33 spent the most time returning to the main actor. All five in a separate heavy-load kit trace spent over 99% of the delay in COMMIT. The display and the writer need separate evidence. Moving to the longest refresh interval sooner made the window slower. A progress overlay that looked correct removed the button from accessibility. Keep the native button, its label and the negative test.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Use both rapid turnover and long sessions. One coordinator with a pause stayed small while a faster replay accumulated scheduling storage. Check retained blocks after the original deadline and vary the deadline itself before calling growth a leak. Measure saving, waiting to draw, and final visibility separately. A responsive queue in a library test can still leave the interface behind.

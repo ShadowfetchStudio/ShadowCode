@@ -1,6 +1,6 @@
 # ShadowCode engineering handoff
 
-[Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 950 passed its packaged queue and recovery checks but failed two new quit cases. Test all five slow-send scenarios before accepting the fix. The hosted and signed archive checks must name the revision they cover. See [Mac verification](../macos/TESTING.md) for reproduction. Use only the isolated test bundle and a synthetic library. Keep passing and failing traces under `scratch/crucible-r20/shadowcode/logs/` in the workspace. The public Mac download remains build 885.
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 952 passed its hosted and packaged checks. A further two-room replay showed one recovery action could be lost. Rerun all six slow-send cases after changing the model or composer. The hosted and signed archive checks must name the revision they cover. See [Mac verification](../macos/TESTING.md) for reproduction. Use only the isolated test bundle and a synthetic library. Keep passing and failing traces under `scratch/crucible-r20/shadowcode/logs/` in the workspace. The public Mac download remains build 885.
 
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Build 929 reached 95 with hosted Checks and a verified notarized archive. Recheck future archives independently. Investigate latency under controlled load and schedule independent onboarding and VoiceOver.
 

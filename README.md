@@ -14,7 +14,7 @@
 
 **While a message is saving**, the Send arrow changes to circular arrows after a short delay. You can keep typing. Return won’t submit another message until the first save finishes, even if you leave the room and come back. If storage fails, choose **Copy Unsent Text** before dismissing the alert to keep the original text. Check what’s in the composer before retrying. The copy excludes attachments.
 
-**Quitting during a save.** ShadowCode waits for the message before checking what Quit would interrupt. If the save fails, the app stays open so you can copy the original message. After reviewing it, you can quit again.
+**Quitting during a save.** ShadowCode waits for the message before checking what Quit would interrupt. If the save fails, the app stays open so you can copy the original message. If several sends fail together, review each room’s alert. Paste any text you want to keep before copying the next message. Then you can quit again.
 
 **If a draft cannot be saved**, copy your text before changing it. A conflicting save keeps your version in the composer and stops Quit. Review the text, then edit it to save a new version. This build also handles a clock moving backward. It cannot recover text already lost on an earlier build.
 

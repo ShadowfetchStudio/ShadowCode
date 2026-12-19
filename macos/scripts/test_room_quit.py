@@ -131,6 +131,22 @@ class RoomRecoveryChecks(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "delivery"):
             check_store(self.root, "failed-quit", 30)
 
+    def test_simultaneous_failures_keep_drafts_in_their_own_rooms(self):
+        self.db.executescript("""
+            DELETE FROM approvals;
+            DELETE FROM messages;
+            DELETE FROM tasks;
+            DELETE FROM task_transitions;
+            CREATE TABLE rooms(id INTEGER, title TEXT);
+            CREATE TABLE drafts(room_id INTEGER, body TEXT);
+            INSERT INTO rooms VALUES (1, 'Review'), (2, 'Other');
+            INSERT INTO drafts VALUES (1, 'Keep this draft 🌲'), (2, 'Other draft 🌊');
+        """)
+        check_store(self.root, "pair-quit", 30)
+        self.db.executescript("UPDATE drafts SET room_id = 3 - room_id;")
+        with self.assertRaisesRegex(RuntimeError, "simultaneous"):
+            check_store(self.root, "pair-quit", 30)
+
     def test_resume_exactly_once(self):
         self.db.executescript("""
             UPDATE tasks SET state='succeeded', dispatched_at=20 WHERE id>1;

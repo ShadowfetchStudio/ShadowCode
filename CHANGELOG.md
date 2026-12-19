@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Quit waits for pending sends before counting work in progress. A failed send cancels that quit so you can recover the original text and keep a newer draft.
+Quit waits for pending sends before counting work in progress. A failed send cancels that quit so you can recover the original text and keep a newer draft. When several saves fail together, each message has its own recovery alert.
 
 Leaving a room during a slow save and coming back no longer re-enables Send early. The pending message and any newer draft stay separate. Quick Chat keeps its own state.
 

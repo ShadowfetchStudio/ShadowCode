@@ -83,13 +83,14 @@ python3 -B scripts/room-quit.py "$app" "$run/clock" --correct-clock --rounds 1
 
 One queue round tests Cancel then Quit, forced termination and a fresh process after each. The checker reads the store before reopening, including the exact task links, earlier messages and dispatch history. The stale-quit option requests explicit Resume Paused after a crash. The clock test adjusts only a synthetic database. The screenshot option interacts only with the test app's own controls.
 
-The slow-send option holds a local writer in five disposable libraries. While a save is pending, the fixture enters a second Unicode draft and presses Return again. Each trial checks the exact draft, task links, dispatch history and clean shutdown marker on disk. It never presses Copy or reads the clipboard.
+The slow-send option holds a local writer in six disposable libraries. While a save is pending, the fixture enters a second Unicode draft and presses Return again. Each trial checks the exact draft, task links, dispatch history and clean shutdown marker on disk. It never presses Copy or reads the clipboard.
 
 1. Force a timeout. Verify the editor, empty queue and recovery controls, press OK, then retry once.
 2. Switch to another room and back before and after typing. The first save must stay busy and the other room must stay empty.
 3. Request Quit while saving to a paused room, then release the writer. The first three trials each leave exactly one paused task and no dispatch.
 4. Repeat with an active room. Cancel the first warning and confirm the next. Require one interrupted task, one expired approval and no file write.
 5. Keep the writer blocked until the send fails. Require Quit to be cancelled, the original recovery action to remain available and the next draft to survive a second quit with an empty queue.
+6. Block both room submissions and refuse only their original writes. Verify two distinct recovery alerts, two later drafts in the right rooms and no task or message created by either failure.
 
 - `enqueue_ms` is elapsed time from first send until the window model shows the expected queue. `settle_ms` is its final portion, from return of the last send until the display state catches up. Passive mode requires the event listener to finish without a manual reload.
 - For each send over 50 ms, `enter_ms`, `coordinator_ms` and `return_ms` separate the two scheduling waits from the coordinator's work. The latter includes storage and other waits.
@@ -101,8 +102,10 @@ The slow-send option holds a local writer in five disposable libraries. While a 
 ```bash
 SHADOWCODE_SESSION_SECONDS=21600 swift test --scratch-path "$run/debug" \
     --skip-build --filter keepOneCoordinatorAliveAcrossRooms
+SHADOWCODE_SESSION_SECONDS=28800 swift test -c release --scratch-path "$run/release" \
+    --skip-build --filter keepOneCoordinatorAliveAcrossRooms
 SHADOWCODE_ENDURANCE_MINUTES=240 swift test --scratch-path "$run/debug" \
     --skip-build --filter EnduranceTests
 ```
 
-Record the final test exit, completion marker, post-warmup footprint, open file count, helper cleanup and any wrong replies. A partial progress line cannot certify endurance. Run address and thread sanitizers separately with distinct scratch paths. Match the commit in hosted Checks. Independently verify the signed archive's receipt, digest, fresh extraction, helpers, hardened runtime, stapled ticket and Gatekeeper result. See [Crucible 20](../.ai-learning/CRUCIBLE_2026-12-19_R20.md) for observations and limits. After all processes exit, retain the evidence and clear only the disposable run's build files and synthetic profiles.
+The two room tests run for six hours in Debug and eight in Release. The gateway test runs for four hours. Keep them separate from timing comparisons. Record the final test exit, completion marker, post-warmup footprint, open file count, helper cleanup and any wrong replies. A partial progress line cannot certify endurance. Run address and thread sanitizers separately with distinct scratch paths. Match the commit in hosted Checks. Independently verify the signed archive's receipt, digest, fresh extraction, helpers, hardened runtime, stapled ticket and Gatekeeper result. See [Crucible 20](../.ai-learning/CRUCIBLE_2026-12-19_R20.md) for observations and limits. After all processes exit, retain the evidence and clear only the disposable run's build files and synthetic profiles.
