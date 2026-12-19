@@ -88,7 +88,16 @@ public final class AppModel {
     public var messages: [Message] = []
     public var streaming: [String: String] = [:]
     public var roomTasks: [TaskRecord] = []
-    public var allTasks: [TaskRecord] = []
+    // Sidebar and status item depend only on work that needs attention and
+    // the number of active agents. A queued turn changes neither value.
+    public var allTasks: [TaskRecord] = [] {
+        didSet {
+            let attention = allTasks.filter(\.needsAttention)
+            if attentionTasks != attention { attentionTasks = attention }
+            workingAgentCount = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
+        }
+    }
+    private(set) var workingAgentCount = 0
     public var approvals: [ApprovalRequest] = []
     public var pendingApprovals: [ApprovalRequest] = []
     /// Overlapping file edits between distinct agents in the current room.
@@ -725,7 +734,7 @@ public final class AppModel {
     public func dismissAttention(_ task: TaskRecord) { perform { try await self.coordinator.dismissAttention(taskID: task.id) } }
 
     /// Failed tasks the user hasn't seen to (Inbox "Needs attention").
-    public var attentionTasks: [TaskRecord] { allTasks.filter(\.needsAttention) }
+    public private(set) var attentionTasks: [TaskRecord] = []
     /// What the Inbox badge counts.
     public var inboxCount: Int { pendingApprovals.count + attentionTasks.count }
     public func resume(_ task: TaskRecord) { perform { try await self.coordinator.resume(taskID: task.id) } }
@@ -987,7 +996,7 @@ public final class AppModel {
 
     /// Visible state for the sidebar's status line, from real process and task state.
     public var statusLine: (text: String, symbol: String) {
-        let working = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
+        let working = workingAgentCount
         let waiting = pendingApprovals.count
         var parts: [String] = []
         if waiting > 0 { parts.append("\(waiting) waiting for you") }

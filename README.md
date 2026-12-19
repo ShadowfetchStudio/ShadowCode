@@ -153,8 +153,10 @@ with ShadowCode from the Finder.
 On the current Mac source build, click a supported agent in **Agents** to go straight to its
 connection step. **Back** opens the full list. **Add Agent…** (⇧⌘A) opens that list directly.
 If discovery misses a copy, use **Locate** where available, then **Check Connection**.
-Changing the program clears the previous checks. A successful test reply is still required
-before adding an agent.
+On the **Discover** step, **Command-Return** runs **Check Connection** or **Check Again**.
+It starts the selected program for a handshake without sending a prompt. Changing the
+program clears previous checks. Adding an agent requires a successful test reply and
+your final confirmation. Escape cancels setup.
 
 **Supported** means ShadowCode has an adapter for the agent and it passed a live,
 end-to-end test on a Mac: the real agent, at the version shown, working through

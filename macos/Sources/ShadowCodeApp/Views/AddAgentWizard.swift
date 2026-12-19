@@ -230,6 +230,9 @@ struct AddAgentWizard: View {
                         } label: {
                             Label(probe == nil ? "Check Connection" : "Check Again", systemImage: "bolt.horizontal.circle")
                         }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Check the connection (⌘↩)")
+                        .accessibilityHint("Press Command-Return to check the connection without sending a prompt.")
                         .disabled(working || executable == nil)
                         if working { ProgressView("Starting \(kind.displayName)…").controlSize(.small) }
                         if let probe { CheckResultView(check: probe) }

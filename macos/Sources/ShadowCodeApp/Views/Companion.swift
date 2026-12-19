@@ -264,7 +264,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private func refreshLabel() {
         guard let model, let button = item?.button else { return }
         let (busy, waiting) = withObservationTracking {
-            (model.allTasks.contains { $0.state == .running }, model.inboxCount)
+            (model.workingAgentCount > 0, model.inboxCount)
         } onChange: { [weak self] in
             Task { @MainActor in self?.refreshLabel() }
         }

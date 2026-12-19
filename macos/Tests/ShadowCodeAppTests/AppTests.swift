@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import Synchronization
 import Testing
 @testable import ShadowCodeApp
 @testable import ShadowCodeKit
@@ -36,6 +37,36 @@ private func removeAppTestScratch() {
         let model = AppModel(coordinator: coordinator)
         await model.start()
         return (model, project)
+    }
+
+    @Test func queuedWorkDoesNotRedrawUnchangedSidebarIndicators() async throws {
+        let (model, _) = try await makeModel()
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = model.inboxCount
+            _ = model.statusLine
+        } onChange: { changed.withLock { $0 = true } }
+        var task = TaskRecord(workspaceID: "w", roomID: "r", ownerAgentID: "a",
+                              correlationID: "g", objective: "Prepare review", state: .queued)
+        model.allTasks = [task]
+        #expect(!changed.withLock { $0 })
+        #expect(model.inboxCount == 0)
+        task.state = .running
+        model.allTasks = [task]
+        #expect(changed.withLock { $0 })
+        #expect(model.statusLine.text.contains("1 agent working"))
+        let sibling = TaskRecord(workspaceID: "w", roomID: "other", ownerAgentID: "a",
+                                 correlationID: "h", objective: "Review", state: .running)
+        model.allTasks.append(sibling)
+        #expect(model.statusLine.text.contains("1 agent working"))
+        model.allTasks[0].state = .failed
+        #expect(model.attentionTasks.map(\.id) == [task.id])
+        #expect(model.inboxCount == 1)
+        model.allTasks[0].attentionClearedAt = .now
+        #expect(model.inboxCount == 0)
+        model.allTasks = []
+        #expect(!model.statusLine.text.contains("working"))
+        await model.coordinator.shutdown()
     }
 
     func eventually(_ condition: () -> Bool) async -> Bool {

@@ -3,6 +3,16 @@ import AppKit
 import ShadowCodeKit
 import ShadowCodeApp
 
+// Put timestamps on the coordinator side of both actor hops. The panel may
+// be waiting to draw again after all database work has already finished.
+private extension Coordinator {
+    func timedEnqueue(_ text: String, roomID: String) async throws -> (ContinuousClock.Instant, ContinuousClock.Instant) {
+        let entered = ContinuousClock.now
+        _ = try await send(text, roomID: roomID)
+        return (entered, .now)
+    }
+}
+
 /// Only compiled into the explicitly instrumented .test bundle. All traffic is
 /// to the project's local scripted ACP fixture, with a private disposable profile.
 @MainActor
@@ -116,6 +126,7 @@ enum RoomProbe {
             }
             var sends: [Duration] = []
             sends.reserveCapacity(count)
+            var slowSends: [(Int, Duration, Duration, Duration)] = []
             let start = ContinuousClock.now
             // Include time waiting to resume on the main actor. A separate
             // sampling task distinguishes delayed UI scheduling from a slow send.
@@ -132,8 +143,13 @@ enum RoomProbe {
             defer { pulse.cancel() }
             for i in 1...count {
                 let begin = ContinuousClock.now
-                _ = try await c.send("Waiting \(i)", roomID: room.id)
-                sends.append(begin.duration(to: .now))
+                let (entered, done) = try await c.timedEnqueue("Waiting \(i)", roomID: room.id)
+                let returned = ContinuousClock.now
+                let elapsed = begin.duration(to: returned)
+                sends.append(elapsed)
+                if elapsed > .milliseconds(50) {
+                    slowSends.append((i, begin.duration(to: entered), entered.duration(to: done), done.duration(to: returned)))
+                }
             }
             let committed = ContinuousClock.now
             if environment["SHADOWCODE_PROBE_PASSIVE"] == "1" {
@@ -157,6 +173,10 @@ enum RoomProbe {
             sends.sort()
             report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: ready) / .milliseconds(1))) settle_ms=\(Int(committed.duration(to: ready) / .milliseconds(1)))")
             report("history=\(history) p99_ms=\(sends[(count * 99 - 1) / 100] / .milliseconds(1)) max_ms=\(sends[count - 1] / .milliseconds(1)) over50=\(sends.filter { $0 > .milliseconds(50) }.count) tick_gap_ms=\(longestGap / .milliseconds(1))")
+            for (i, before, inside, after) in slowSends {
+                let ms = Duration.milliseconds(1)
+                report("slow_send=\(i) enter_ms=\(before / ms) coordinator_ms=\(inside / ms) return_ms=\(after / ms)")
+            }
             if mode == "kill" { kill(getpid(), SIGKILL); return }
             if environment["SHADOWCODE_PROBE_SHOT"] == "1" {
                 try await snapshots(model)
@@ -262,7 +282,17 @@ enum RoomProbe {
             try await Task.sleep(for: .milliseconds(50))
         }
         try await Task.sleep(for: .milliseconds(250))
-        try auditWindow(window, at: "connection", expecting: ["Check Again", "Back", "Continue"], press: "Back")
+        try auditWindow(window, at: "connection", expecting: ["Check Again", "Back", "Continue"])
+        guard let sheet = window.attachedSheet else { throw ShadowError.conflict("No agent setup sheet") }
+        try press(in: sheet, key: "\r", code: 36, modifiers: .command)
+        let retryDeadline = ContinuousClock.now + .seconds(15)
+        while try await model.coordinator.activityLog().filter({ $0.text == "Hermes handshake passed" }).count < 2 {
+            guard ContinuousClock.now < retryDeadline else { throw ShadowError.timeout("Keyboard check did not finish") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(250))
+        try auditWindow(window, at: "checked-again", expecting: ["Check Again", "Back", "Continue"], press: "Back")
+        report("Command-Return repeated the fixture check. No agent saved.")
         try await Task.sleep(for: .milliseconds(450))
         try auditWindow(window, at: "choose-again", expecting: ["Cancel", "Hermes, Found on this Mac"], press: "Cancel")
         try await Task.sleep(for: .milliseconds(500))
@@ -271,7 +301,9 @@ enum RoomProbe {
         }
         try auditWindow(window, at: "directory-return", expecting: ["Add Agent"], press: "Add Agent")
         try await Task.sleep(for: .milliseconds(600))
-        try auditWindow(window, at: "all-agents", expecting: ["Cancel", "Hermes, Found on this Mac"], press: "Cancel")
+        try auditWindow(window, at: "all-agents", expecting: ["Cancel", "Hermes, Found on this Mac"])
+        guard let gallery = window.attachedSheet else { throw ShadowError.conflict("No gallery sheet") }
+        try press(in: gallery, key: "\u{1b}", code: 53, modifiers: [])
         try await Task.sleep(for: .milliseconds(500))
         guard !model.showAddAgent, model.agents.isEmpty else {
             throw ShadowError.conflict("Generic Add Agent reused the last selection")
@@ -358,15 +390,16 @@ enum RoomProbe {
     }
 
     /// Dispatch only inside the fixture window. No global events or permission dialogs.
-    static func reviewAndReturn(_ window: NSWindow, model: AppModel) async throws {
-        func press(in target: NSWindow, key: String, code: UInt16, modifiers: NSEvent.ModifierFlags) throws {
-            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber, context: nil,
-                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code),
-                target.performKeyEquivalent(with: event) else {
-                throw ShadowError.conflict("Shortcut \(code) was not handled by the test window")
-            }
+    static func press(in target: NSWindow, key: String, code: UInt16, modifiers: NSEvent.ModifierFlags) throws {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: target.windowNumber, context: nil,
+            characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code),
+            target.performKeyEquivalent(with: event) else {
+            throw ShadowError.conflict("Shortcut \(code) was not handled by the test window")
         }
+    }
+
+    static func reviewAndReturn(_ window: NSWindow, model: AppModel) async throws {
         guard let pending = model.pendingApprovals.first?.id, window.attachedSheet == nil else {
             throw ShadowError.conflict("Expected one pending review")
         }

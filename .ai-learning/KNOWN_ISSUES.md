@@ -1,6 +1,6 @@
 # Known issues
 
-[Round 20](CRUCIBLE_2026-12-19_R20.md) · Long histories reproduced send delays during display reads. The first snapshot candidate eliminated those outliers in the comparison. Fresh-room tail latency is variable and remains under review.
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Long histories reproduced send delays during display reads. The first snapshot candidate eliminated those outliers in the comparison. Fresh-room tail latency is variable and remains under review. Splitting the send into phases showed 33 of 35 slow sends spent most of their time returning to the main actor in one 6,000-send run. Some other runs contain stalls in the coordinator. Shared deadlines cut the process footprint at room 6,000 from 35.204 to 14.173 MiB. Recheck the worst cycles separately from memory.
 
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Six sends exceeded 50 ms during five release rounds. None did in 15 separate rounds. Cause unknown. Keep both results and repeat under controlled load.
 

@@ -300,7 +300,8 @@ struct MessageRow: View {
     var author: SenderLabel { SenderLabel(message.sender, directory: model.agentDirectory) }
 
     var interruption: ReplyInterruption? {
-        ReplyInterruption(message: message, task: message.taskID.flatMap { id in model.allTasks.first { $0.id == id } })
+        guard case .agent = message.sender, let id = message.taskID else { return nil }
+        return ReplyInterruption(message: message, task: model.allTasks.first { $0.id == id })
     }
 
     /// Still arriving (not cut off).
