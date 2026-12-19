@@ -5,7 +5,47 @@ import tempfile
 import unittest
 from pathlib import Path
 
-check_store = runpy.run_path(str(Path(__file__).with_name("room-quit.py")))["check_store"]
+probe = runpy.run_path(str(Path(__file__).with_name("room-quit.py")))
+check_store = probe["check_store"]
+
+
+class WindowMeasurements(unittest.TestCase):
+    rows = [
+        "ROOM-PROBE ready queued=230 approvals=1 enqueue_ms=614 settle_ms=80",
+        "ROOM-PROBE history=0 p99_ms=39.5 max_ms=90 over50=2 tick_gap_ms=112.5",
+        "ROOM-PROBE slow_send=25 enter_ms=0.5 coordinator_ms=4.5 return_ms=85",
+        "ROOM-PROBE slow_send=26 enter_ms=0.2 coordinator_ms=55 return_ms=1.8",
+    ]
+
+    def test_checks_phases_and_positions(self):
+        summary = probe["window_measurement"](self.rows, 230, 0)
+        self.assertIn("over50ms=2 first25=1 enter=0 coordinator=1 return=1", summary)
+        fast = self.rows[1].replace("max_ms=90 over50=2", "max_ms=42 over50=0")
+        self.assertIn("over50ms=0", probe["window_measurement"]([self.rows[0], fast], 230, 0))
+
+    def test_checks_window_percentile_against_slow_sends(self):
+        # In 100 sends, two over 50 ms make the second slowest the 99th percentile.
+        records = [s.replace("queued=230", "queued=100").replace("p99_ms=39.5", "p99_ms=57") for s in self.rows]
+        self.assertIn("p99Ms=57", probe["window_measurement"](records, 100, 0))
+        for value in ("42", "58", "90"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                wrong = [s.replace("p99_ms=57", "p99_ms=" + value) for s in records]
+                probe["window_measurement"](wrong, 100, 0)
+        with self.assertRaises(ValueError):
+            wrong = [s.replace("p99_ms=39.5", "p99_ms=57") for s in self.rows]
+            probe["window_measurement"](wrong, 230, 0)
+
+    def test_rejects_missing_mixed_or_duplicated_records(self):
+        log = "\n".join(self.rows)
+        for old, new in [
+            ("history=0", "history=10000"), ("queued=230", "queued=30"), ("max_ms=90", "max_ms=91"),
+            ("settle_ms=80", "settle_ms=900"), ("return_ms=85", "return_ms=nan"),
+            ("over50=2", "over50=1"), ("send=26", "send=25"), ("send=26", "send=231"),
+            ("coordinator_ms=55", "coordinator_ms=4"), (self.rows[2], ""),
+            (self.rows[0], self.rows[0] + "\n" + self.rows[0]),
+        ]:
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                probe["window_measurement"](log.replace(old, new).splitlines(), 230, 0)
 
 
 class RoomRecoveryChecks(unittest.TestCase):

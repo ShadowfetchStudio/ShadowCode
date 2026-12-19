@@ -1,10 +1,33 @@
 from contextlib import redirect_stdout
 import io
 from pathlib import Path
+from unittest.mock import patch
 import runpy
 import unittest
 
-summarize = runpy.run_path(str(Path(__file__).with_name("queue-load.py")))["summarize"]
+queue = runpy.run_path(str(Path(__file__).with_name("queue-load.py")))
+summarize = queue["summarize"]
+
+
+class PressureControls(unittest.TestCase):
+    def test_declines_added_load_on_a_busy_host(self):
+        with patch("os.getloadavg", return_value=(23, 0, 0)), self.assertRaisesRegex(RuntimeError, "already high"):
+            with queue["pressure"](None):
+                self.fail("Test started on an overloaded host")
+
+    def test_failed_trial_releases_every_worker(self):
+        stopped = []
+
+        def worker(stop, *_):
+            stopped.append(stop.wait(timeout=5))
+            return 1
+
+        with patch("os.getloadavg", return_value=(1, 0, 0)), patch.dict(
+                queue["pressure"].__wrapped__.__globals__, compress=worker, write_ring=worker):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                with queue["pressure"](None):
+                    raise RuntimeError("interrupted")
+        self.assertEqual(stopped, [True] * 4)
 
 
 class QueueTraceChecks(unittest.TestCase):

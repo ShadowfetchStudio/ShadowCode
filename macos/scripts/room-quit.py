@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """Run only the instrumented .test bundle against disposable, offline ACP rooms."""
 import argparse
+import math
 import os
 import plistlib
+import re
+import runpy
 import signal
 import sqlite3
 import subprocess
 import tempfile
 import time
 from pathlib import Path
-from contextlib import closing
+from contextlib import closing, nullcontext
 
 
-DELAYED = ("failed-send", "slow-send", "saving-quit", "active-quit", "failed-quit", "pair-quit")
+DELAYED = ("failed-send", "slow-send", "saving-quit", "active-quit", "failed-quit", "pair-quit", "recipient-quit")
 
 
 def check_store(root, mode, count, history=0):
@@ -36,7 +39,7 @@ def check_store(root, mode, count, history=0):
                 cards = db.execute("SELECT state FROM approvals").fetchall()
                 correct = (len(tasks) == 1 and tasks[0][1:3] == ("EDIT note.txt", "failed") and tasks[0][3] is not None
                            and runs == [(tasks[0][0],)] and cards == [("expired",)] and not (root / "project/note.txt").exists())
-            elif mode == "failed-quit":
+            elif mode in ("failed-quit", "recipient-quit"):
                 correct = not runs and not tasks
             else:
                 correct = not runs and len(tasks) == 1 and tasks[0][1:] == ("One delivery 🦉", "paused", None)
@@ -80,7 +83,55 @@ def check_store(root, mode, count, history=0):
         raise RuntimeError(f"Unexpected store after {mode}: {states}, {cards}, running={marker}")
 
 
-def trial(app, root, mode, count, history=0):
+def window_measurement(markers, count, history):
+    """Check every delayed send before attributing it to a phase."""
+    def one(prefix, pattern):
+        lines = [line for line in markers if line.startswith("ROOM-PROBE " + prefix)]
+        match = re.fullmatch("ROOM-PROBE " + pattern, lines[0]) if len(lines) == 1 else None
+        if match is None:
+            raise ValueError(f"Missing, repeated or incomplete {prefix} measurement")
+        return match.groups()
+
+    ready, settle = one("ready ", rf"ready queued={count} approvals=1 enqueue_ms=([0-9]+) settle_ms=([0-9]+)")
+    number = r"([0-9.]+(?:[eE][-+]?[0-9]+)?)"
+    tail, peak, n, gap = one("history=", rf"history={history} p99_ms={number} max_ms={number} over50=([0-9]+) tick_gap_ms={number}")
+    if (int(settle) > int(ready) or int(n) > count or float(tail) > float(peak)
+            or not all(math.isfinite(float(x)) for x in (tail, peak, gap))
+            or (float(peak) > 50) != (int(n) > 0)):
+        raise ValueError("Inconsistent window measurement")
+    phases = [0, 0, 0]
+    early = 0
+    last = 0
+    slow = []
+    for line in markers:
+        if not line.startswith("ROOM-PROBE slow_send="):
+            continue
+        match = re.fullmatch(rf"ROOM-PROBE slow_send=([0-9]+) enter_ms={number} coordinator_ms={number} return_ms={number}", line)
+        if not match:
+            raise ValueError("Incomplete slow send")
+        index = int(match[1])
+        times = [float(x) for x in match.groups()[1:]]
+        elapsed = sum(times)
+        if not last < index <= count or not math.isfinite(elapsed) or elapsed <= 50:
+            raise ValueError("Inconsistent slow send")
+        early += index <= 25
+        last = index
+        slow.append(elapsed)
+        phases[times.index(max(times))] += 1
+    if len(slow) != int(n) or (slow and not math.isclose(max(slow), float(peak), rel_tol=0.00001)):
+        raise ValueError("Missing or inconsistent slow sends")
+    # The probe uses nearest rank. If p99 falls inside the recorded tail,
+    # we know its exact value even though faster sends are omitted.
+    offset = (count * 99 - 1) // 100 - (count - len(slow))
+    if ((offset >= 0) != (float(tail) > 50)
+            or (offset >= 0 and not math.isclose(sorted(slow)[offset], float(tail), rel_tol=0.00001))):
+        raise ValueError("Inconsistent window percentile")
+    return (f"WINDOW-FILL size={count} history={history} readyMs={ready} settleMs={settle} "
+            f"p99Ms={tail} worstMs={peak} tickGapMs={gap} over50ms={n} first25={early} "
+            f"enter={phases[0]} coordinator={phases[1]} return={phases[2]}")
+
+
+def trial(app, root, mode, count, history=0, *, measure=False):
     env = {k: os.environ[k] for k in ["PATH", "LANG", "LC_ALL", "USER", "LOGNAME"] if k in os.environ}
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
                SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
@@ -109,6 +160,8 @@ def trial(app, root, mode, count, history=0):
                               "AX pair-recovery-2 controls=", "both recoveries dismissed"],
                 "active-quit": ["AX busy controls=", "requesting Quit with a blocked send", "writer released after Quit request",
                                  "clicked Cancel", "clicked Quit"],
+                "recipient-quit": ["AX busy controls=", "requesting Quit with a blocked send", "stale recipient rejected",
+                                   "AX recipient-quit controls=", "quit cancelled, recovery control and next draft available"],
                 "failed-quit": ["AX busy controls=", "requesting Quit with a blocked send", "AX failed-quit controls=",
                                  "quit cancelled, recovery control and next draft available"],
                 "saving-quit": ["AX busy controls=", "requesting Quit with a blocked send", "writer released after Quit request"],
@@ -128,6 +181,8 @@ def trial(app, root, mode, count, history=0):
     if mode == "resume" and any("clicked Quit" in line for line in markers):
         raise RuntimeError(f"Obsolete quit warning after all work finished. See {logfile}")
     check_store(root, mode, count, history)
+    if measure and mode in ("quit", "kill"):
+        print(window_measurement(markers, count, history), flush=True)
     # The fixture inherits an isolated HOME, but its command line only contains
     # the bundled script. The watchdog identifies this trial by its parent PID.
     fixture = str(app / "Contents/Resources/fake_acp_agent.py")
@@ -147,6 +202,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
     parser.add_argument("--history", type=int, default=0, help="Prior messages in each queue fixture (0–10000)")
+    parser.add_argument("--measure", action="store_true", help="Measure and validate the queue in the window without a forced reload")
+    parser.add_argument("--pressure", action="store_true", help="Apply bounded CPU and disk work during each queue fill")
     parser.add_argument("--slow-send", action="store_true", help="Exercise typing, recovery and Quit while a send is blocked")
     parser.add_argument("--draft", action="store_true", help="Quit with new composer text before autosave, then reopen")
     parser.add_argument("--correct-clock", action="store_true", help="Repeat the draft check after a synthetic clock correction")
@@ -160,6 +217,13 @@ def main():
         args.draft = True
     if not 0 <= args.history <= 10000 or (args.draft and args.history):
         parser.error("Use 0–10000 prior messages with a queue fixture")
+    if args.pressure:
+        args.measure = True
+        pressure = runpy.run_path(str(Path(__file__).with_name("queue-load.py")))["pressure"]
+    if args.measure:
+        if args.draft or args.slow_send:
+            parser.error("--pressure and --measure require a queue fixture")
+        os.environ["SHADOWCODE_PROBE_PASSIVE"] = "1"
     if args.slow_send and (args.resume or args.draft or args.history):
         parser.error("--slow-send needs a fresh room without other recovery modes")
     if args.resume and args.draft:
@@ -179,7 +243,8 @@ def main():
             print(root, flush=True)
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
-            trial(app, root, mode, args.count, args.history)
+            with pressure(root / "tmp") if args.pressure else nullcontext():
+                trial(app, root, mode, args.count, args.history, measure=args.measure)
             if args.slow_send:
                 continue
             if args.correct_clock:

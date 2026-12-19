@@ -100,7 +100,7 @@ enum RoomProbe {
                 model.quit()
                 return
             }
-            let delayed = ["slow-send", "failed-send", "saving-quit", "active-quit", "failed-quit", "pair-quit"]
+            let delayed = ["slow-send", "failed-send", "saving-quit", "active-quit", "failed-quit", "pair-quit", "recipient-quit"]
             guard model.rooms.isEmpty, let mode, delayed.contains(mode) || mode == "quit" || mode == "kill" else {
                 throw CocoaError(.fileWriteFileExists)
             }
@@ -240,9 +240,18 @@ enum RoomProbe {
             try await c.setPaused(true, roomID: other.id)
         }
         if mode != "active-quit" { try await c.setPaused(true, roomID: room.id) }
+        let changed = mode == "recipient-quit"
+        let first = changed ? "@Leaving Only for you 🦉" : (mode == "active-quit" ? "EDIT note.txt" : "One delivery 🦉")
+        if changed {
+            let id = UUID().uuidString
+            let check = await c.checkConnection(kind: .hermes, executable: fixture, modelID: nil, agentID: id)
+            let agent = try await c.connect(kind: .hermes, name: "Leaving", executable: fixture, modelID: nil, agentID: id, check: check)
+            try await c.setParticipant(true, agentID: agent.id, roomID: room.id)
+            _ = try await c.saveDraft(Draft(roomID: room.id, body: first, mentions: [agent.id]))
+            try await c.setParticipant(false, agentID: agent.id, roomID: room.id)
+        }
         await model.reloadAll()
         model.selection = .room(room.id)
-        let first = mode == "active-quit" ? "EDIT note.txt" : "One delivery 🦉"
         let next = "Keep this draft 🌲"
         let wait = ContinuousClock.now + .seconds(8)
         while ContinuousClock.now < wait {
@@ -251,7 +260,14 @@ enum RoomProbe {
                 try await Task.sleep(for: .milliseconds(30))
                 continue
             }
-            text.insertText(first, replacementRange: NSRange(location: 0, length: 0))
+            if changed {
+                if text.string != first {
+                    try await Task.sleep(for: .milliseconds(40))
+                    continue
+                }
+            } else {
+                text.insertText(first, replacementRange: NSRange(location: 0, length: 0))
+            }
             try await Task.sleep(for: .milliseconds(100))
             var db: OpaquePointer?
             let result = sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
@@ -376,8 +392,14 @@ enum RoomProbe {
             guard sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK else {
                 throw ShadowError.conflict("Could not release fixture writer")
             }
-            if mode == "failed-quit" {
+            if mode == "failed-quit" || changed {
                 try await Task.sleep(for: .milliseconds(600))
+                if changed {
+                    guard model.error?.nextStep?.contains("selected agent left") == true else {
+                        throw ShadowError.conflict("Recipient rejection did not preserve the reason")
+                    }
+                    report("stale recipient rejected without fallback")
+                }
                 guard model.error?.message == "Message not sent", editor.string == next,
                       try await c.tasks(roomID: room.id).isEmpty,
                       try await c.messages(roomID: room.id).isEmpty else {
@@ -385,7 +407,7 @@ enum RoomProbe {
                 }
                 let alert = window.attachedSheet ?? NSApp.modalWindow ?? window
                 if environment["SHADOWCODE_PROBE_SHOT"] == "1" { try saveWindow(alert, as: "quit-error") }
-                try auditWindow(alert, at: "failed-quit", expecting: ["Copy Unsent Text", "OK"], press: "OK")
+                try auditWindow(alert, at: mode, expecting: ["Copy Unsent Text", "OK"], press: "OK")
                 try await Task.sleep(for: .milliseconds(500))
                 guard model.error == nil, editor.string == next else {
                     throw ShadowError.conflict("Cannot dismiss the failed send")

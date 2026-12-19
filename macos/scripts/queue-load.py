@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Repeat one prebuilt Release queue measurement, optionally under fixed added load."""
 import argparse
+from contextlib import contextmanager, nullcontext
 from concurrent.futures import ThreadPoolExecutor
 import math
 import os
@@ -43,6 +44,27 @@ def write_ring(stop, folder):
             writes += 1
             stop.wait(max(0, end - time.monotonic()))
     return writes
+
+
+@contextmanager
+def pressure(folder):
+    """Use the same bounded load in the kit and the isolated test window."""
+    load = os.getloadavg()[0]
+    if load > 22:
+        raise RuntimeError(f"Host load is already high ({load:.2f}). Wait before adding workers.")
+    stop = Event()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        try:
+            workers = [pool.submit(compress, stop) for _ in range(3)]
+            writer = pool.submit(write_ring, stop, folder)
+            yield
+        finally:
+            stop.set()
+    cycles = [job.result() for job in workers]
+    writes = writer.result()
+    print(f"QUEUE-LOAD oneMinuteLoad={load:.2f} cycles={cycles} writes={writes}", flush=True)
+    if not writes or not all(cycles):
+        raise RuntimeError("Incomplete pressure run")
 
 
 def summarize(output, rounds, history):
@@ -92,8 +114,6 @@ def main():
     if not all((root / d).is_dir() for d in ("release", "home", "tmp")):
         parser.error("Prepare an isolated Release run first using macos/TESTING.md")
     load = os.getloadavg()[0]
-    if args.pressure and load > 22:
-        parser.error(f"Host load is already high ({load:.2f}). Wait before adding workers.")
     env = dict(os.environ, HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"),
                TMPDIR=str(root / "tmp") + "/", SHADOWCODE_HOME=str(root / "home/data"),
                SHADOWCODE_BENCH="1", SHADOWCODE_QUEUE_READER="1", SHADOWCODE_QUEUE_HISTORY=str(args.history),
@@ -101,25 +121,12 @@ def main():
     command = ["swift", "test", "-c", "release", "--scratch-path", str(root / "release"),
                "--skip-build", "--no-parallel", "--filter", "QueueFillBenchmark"]
     print(f"QUEUE-START oneMinuteLoad={load:.2f} pressure={args.pressure}", flush=True)
-    stop = Event()
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        if args.pressure:
-            workers = [pool.submit(compress, stop) for _ in range(3)]
-            writer = pool.submit(write_ring, stop, root / "tmp")
-        try:
-            run = subprocess.run(command, cwd=Path(__file__).resolve().parents[1], env=env,
-                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        finally:
-            stop.set()
+    with pressure(root / "tmp") if args.pressure else nullcontext():
+        run = subprocess.run(command, cwd=Path(__file__).resolve().parents[1], env=env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     print(run.stdout, end="")
     if run.returncode:
         return run.returncode
-    if args.pressure:
-        cycles = [job.result() for job in workers]
-        writes = writer.result()
-        print(f"QUEUE-LOAD cycles={cycles} writes={writes}")
-        if not writes or not all(cycles):
-            raise RuntimeError("Incomplete pressure run")
     summarize(run.stdout, args.rounds, args.history)
     return 0
 

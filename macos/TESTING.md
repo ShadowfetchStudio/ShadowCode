@@ -84,19 +84,23 @@ A machine with Xcode, CMake and the pinned llama.cpp checkout can build the prob
 ```bash
 SHADOWCODE_ROOM_PROBE=1 SIGNING_IDENTITY=- scripts/build-app.sh --test
 app="$SHADOWCODE_BUILD_ROOT/dist/ShadowCode Test.app"
-export SHADOWCODE_PROBE_PASSIVE=1
-python3 -B scripts/room-quit.py "$app" "$run/fresh" --count 230 --rounds 1
-python3 -B scripts/room-quit.py "$app" "$run/long" --count 500 --history 10000 --rounds 1
-SHADOWCODE_PROBE_SHOT=1 python3 -B scripts/room-quit.py "$app" "$run/window" --count 500 --stale-quit --rounds 1
+python3 -B scripts/room-quit.py "$app" "$run/fresh" --count 230 --measure --rounds 1
+python3 -B scripts/room-quit.py "$app" "$run/long" --count 500 --history 10000 --measure --rounds 1
+python3 -B scripts/room-quit.py "$app" "$run/busy" --count 500 --history 10000 --pressure --rounds 1
+SHADOWCODE_PROBE_SHOT=1 python3 -B scripts/room-quit.py "$app" "$run/window" --count 500 --measure --stale-quit --rounds 1
 SHADOWCODE_PROBE_SHOT=1 python3 -B scripts/room-quit.py "$app" "$run/write" --slow-send --rounds 1
 python3 -B scripts/room-quit.py "$app" "$run/clock" --correct-clock --rounds 1
 ```
 
 One queue round tests Cancel then Quit, forced termination and a fresh process after each. The checker reads the store before reopening, including the exact task links, earlier messages and dispatch history. The stale-quit option requests explicit Resume Paused after a crash. The clock test adjusts only a synthetic database. The screenshot option interacts only with the test app's own controls.
 
+Use `--measure` to time the window with its ordinary refresh listener. After each fill, `WINDOW-FILL` gives the number of sends over 50 ms, how many fell in the first 25, and how often each phase was the longest part of a slow send. The checker compares the count, maximum and nearest-rank p99 with the individual slow sends. If p99 is below the recorded tail, it can only check that it is at most 50 ms. Verify the subsequent reopen too. Compare the same count, history and quit mode in both orders.
+
+The optional `--pressure` run includes `--measure`. It uses the same bounded workers and load limit as the command-line test. It adds work during the first process, including startup and quit, then stops the workers before reopening. Keep the `QUEUE-LOAD` lines with the results. Omit the busy run when the Mac is already under heavy load. Both options require a queue fixture.
+
 Also run `swift test --filter rejectedRecipientLeavesOriginalRecoverableBesideNewDraft` in the isolated environment above. The test removes a selected recipient before delivery, edits the next draft and checks that the user can still recover both the room submission and a separate Quick Chat attempt. It requires zero messages or tasks addressed to the remaining agent.
 
-The slow-send option holds a local writer in six disposable libraries. While a save is pending, the fixture enters a second Unicode draft and presses Return again. Each trial checks the exact draft, task links, dispatch history and clean shutdown marker on disk. It never presses Copy or reads the clipboard.
+The slow-send option holds a local writer in seven disposable libraries. While a save is pending, the fixture enters a second Unicode draft and presses Return again. Each trial checks the exact draft, task links, dispatch history and clean shutdown marker on disk. It never presses Copy or reads the clipboard.
 
 1. Force a timeout. Verify the editor, empty queue and recovery controls, press OK, then retry once.
 2. Switch to another room and back before and after typing. The first save must stay busy and the other room must stay empty.
@@ -104,6 +108,7 @@ The slow-send option holds a local writer in six disposable libraries. While a s
 4. Repeat with an active room. Cancel the first warning and confirm the next. Require one interrupted task, one expired approval and no file write.
 5. Keep the writer blocked until the send fails. Require Quit to be cancelled, the original recovery action to remain available and the next draft to survive a second quit with an empty queue.
 6. Block both room submissions and refuse only their original writes. Verify two distinct recovery alerts, two later drafts in the right rooms and no task or message created by either failure.
+7. Remove the selected recipient before a blocked send completes. Request Quit. Verify the specific error, both recovery controls and the new draft. Require an empty queue and zero deliveries to the other agent.
 
 - `enqueue_ms` is elapsed time from first send until the window model shows the expected queue. `settle_ms` is its final portion, from return of the last send until the display state catches up. Passive mode requires the event listener to finish without a manual reload.
 - For each send over 50 ms, `enter_ms`, `coordinator_ms` and `return_ms` separate the two scheduling waits from the coordinator's work. The latter includes storage and other waits.
