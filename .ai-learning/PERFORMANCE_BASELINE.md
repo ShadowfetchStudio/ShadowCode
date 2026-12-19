@@ -1,6 +1,6 @@
-# Performance baseline (Apple M6, 12 cores, 24 GB unified memory, macOS 27.2.1)
+# Performance baseline
 
-[Round 20](CRUCIBLE_2026-12-19_R20.md) · macOS 27.3 on the same 12-core M6 with 24 GiB. Compare 230 and 500 turns behind an approval at zero and 10,000 prior messages. Keep elapsed time until the last visible turn separate from each transaction. See the review for machine load, rejected trials, measured tails and the rapid session replay. The diagnostic returns three intervals for sends over 50 ms. A long return to the main actor can include time spent on other work or time the process did not run.
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · macOS 27.3, Apple M6, 12 cores and 24 GiB. Builds 930 → 947, Release kit, external APFS, scripted approval, three competing compute workers and a writer. In 20 fills per cell the 10,000-message median batches fell from 140.95 to 35.50 ms at 230 turns and from 344.60 to 75.50 ms at 500. Across both histories and sizes, 58 → 1 sends exceeded 50 ms in 29,200 sends per build. With no added workers a larger repeat measured 103 → 4 in 58,400. In a fresh-only reversed repeat the count rose from 1 to 6 in 46,720. These times exclude the Mac window. At 6,000 rapidly replaced rooms the shared scheduler used 14.173 MiB versus 35.204 MiB. See the report for host load, maximums and display catch-up.
 
 [Round 15 · build 909](R15_FOLLOWUP.md) · 230 queued messages, median 8,890 ms before and 2,918.5 ms after. Peak sampled resident memory went from 281.2 to 186.3 MiB. Workload and concurrency caveats accompany the measurements.
 

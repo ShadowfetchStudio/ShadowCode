@@ -50,6 +50,22 @@ The scripted agent holds one decision open. Each `QUEUE-FILL` line measures sequ
 
 For a comparison, compile both revisions before timing. Use identical test source, volume, queue sizes, history, runtime flags and optimization. Give each revision a separate build directory. Alternate A/B/B/A and B/A/A/B and log background load before each block. Report both medians and tails with the sample sizes. Separate a quiet run, a run during other work and a run with intentionally added load. Retain slow and failed trials.
 
+### Repeat with bounded competing work
+
+After the optimized build above, use the same run directory. Prebuild a separate checkout and run directory for each revision. Keep their logs separate. This command runs the existing Release test without rebuilding it. Recompile after any source or compiler change.
+
+```bash
+for prior in 0 10000; do
+    nice -n 10 python3 -B scripts/queue-load.py "$run" --history "$prior" --rounds 5
+    nice -n 10 python3 -B scripts/queue-load.py "$run" --history "$prior" --rounds 5 --pressure
+done
+python3 -B scripts/test_queue_load.py
+```
+
+Only `--pressure` adds work. Three threads compress data for about 30 ms then pause for 20 ms. A writer reuses a temporary file of up to 16 MiB, writing 256 KiB and requesting a flush every 40 ms. The command declines to add work above a one-minute load of 22. Check the recorded cycles and writes. A slower run can overlap more of them. The test ends the workers on exit.
+
+`QUEUE-SUMMARY` reports median and nearest-rank p95 for batch time, the median of individual fills’ send p99s, the largest send, and the total above 50 ms. The summary rejects missing, duplicate and mixed-history measurements. Keep the raw lines. Five repeats give a useful smoke check but their p95 is the maximum. Use more observations to assess variability. The runner never adds load in CI.
+
 ## Exercise the actual test window
 
 A machine with Xcode, CMake and the pinned llama.cpp checkout can build the probe locally. The build script fetches the pinned dependency on first use if `LLAMA_SRC` is unset. The test bundle uses a separate identifier, a local scripted connection and an in-memory secret store. It never starts the model server. Keep these test bundles out of distribution.

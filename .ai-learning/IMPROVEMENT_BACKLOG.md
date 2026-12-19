@@ -1,5 +1,7 @@
 # Improvement backlog (ordered)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Repeat the capture of sends over 50 ms on a less busy Mac and an older supported system. Separate the first 25 sends, the steady stream and the final repaint. Keep the old writer durability, ordered transcript and closed-store checks as controls. Have a new user find an agent, correct a stale path and recover a delayed draft. Listen to VoiceOver in both appearances and verify Reduce Motion with a user. Run live-agent recovery only with the appropriate user and provider permissions.
+
 **Round 12 · 3.0.1 build 899** · [Review](CRUCIBLE_2026-12-17_R12.md). Run the 4-hour gateway soak with concurrent conflict reviews and an external editor. Time the five jobs on an idle machine with the same interleaved method.
 
 **Round 11 · 3.0.1 build 898** · [Review](CRUCIBLE_2026-12-17_R11.md). Race a separate editor against publication on a disposable project. After restart compare the latest disk bytes with the decision history and available Undo actions.
