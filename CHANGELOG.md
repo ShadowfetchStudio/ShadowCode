@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, if another reader holds a database snapshot when an idle log copy runs, ShadowCode now retries with bounded backoff once the reader finishes instead of leaving the log uncopied, and keeps idle checkpointing single-flight across write bursts ([Round 17](.ai-learning/CRUCIBLE_2026-12-18_R17.md)).
+
 On Mac, a burst of messages no longer stops every 75th or so while the database copies its log. The copy now waits for a half-second pause in writes, and a log that keeps growing is still copied at about 32 MB.
 
 A local model can switch line endings between parts of a reply. ShadowCode now recognizes the final token even in that case. An oversized event stops that reply and releases the waiting queue.

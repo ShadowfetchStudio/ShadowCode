@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 926** · [Round 16 evidence](.ai-learning/CRUCIBLE_2026-12-18_R16.md). Long bursts of messages no longer pause while the database copies its log; the copy waits for a pause in writes. Build 924 [recognizes complete replies](.ai-learning/R15_FOLLOWUP.md#recognizing-complete-replies--build-924) when a model switches line endings. Verification continues. Published downloads are unchanged.
+**3.0.1 build 928** · [Round 17 evidence](.ai-learning/CRUCIBLE_2026-12-18_R17.md) ([Round 16](.ai-learning/CRUCIBLE_2026-12-18_R16.md)). Long bursts of messages no longer pause while the database copies its log; the copy waits for a pause in writes and retries with bounded backoff if a concurrent reader briefly holds a snapshot. Build 926 completed its six-hour endurance soak cleanly. Verification continues. Published downloads are unchanged.
 
 **One harness. All models.**
 
