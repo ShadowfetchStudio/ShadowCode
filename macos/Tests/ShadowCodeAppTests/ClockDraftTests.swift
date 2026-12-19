@@ -33,7 +33,7 @@ import Testing
         #expect(try await model.roomDraft(a.id)?.body == latest.body)
         let first = try #require(try await c.draft(roomID: a.id))
         model.selection = .room(a.id)
-        #expect(await model.deliver(first, attachmentList: "", quickChat: false))
+        #expect(await model.submit(first, attachmentList: "", quickChat: false)?.value == true)
         #expect(try await c.draft(roomID: a.id) == nil)
         // The same clock tick and text after Send still count as a new edit.
         let next = model.stageDraft(latest)

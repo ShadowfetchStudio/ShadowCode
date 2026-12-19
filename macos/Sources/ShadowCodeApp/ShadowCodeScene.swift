@@ -24,6 +24,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let model else { return .terminateNow }
         // A room refresh can trail a dispatch or completion. Check committed work at quit.
         Task { @MainActor in
+            guard await model.settleSubmissions() else {
+                sender.reply(toApplicationShouldTerminate: false)
+                return
+            }
             let count = try? await model.coordinator.inProgressCount()
             if count != 0, !confirmQuit(count) {
                 sender.reply(toApplicationShouldTerminate: false)

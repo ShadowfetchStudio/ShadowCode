@@ -172,7 +172,6 @@ struct ComposerView: View {
     @State private var highlighted = 0
     @State private var dismissedQuery: String?
     @State private var editedAt: Date?
-    @State private var sending = false
     private var submission: AppModel.Submission? { model.submission(in: room.id, quickChat: quickChat) }
     private var delayed: Bool { submission?.delayed == true }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -194,7 +193,7 @@ struct ComposerView: View {
     }
 
     var canSend: Bool {
-        !sending && submission == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
+        submission == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
     }
 
     var body: some View {
@@ -384,11 +383,7 @@ struct ComposerView: View {
         let list = files.map { url in
             root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder)"
         }.joined(separator: "\n")
-        // Cover repeated key events before the main-actor task starts.
-        sending = true
-        Task {
-            defer { sending = false }
-            guard await model.deliver(draft, attachmentList: list, quickChat: quickChat) else { return }
+        model.submit(draft, attachmentList: list, quickChat: quickChat) {
             // Keep any next message that was typed while the database was committing the first.
             guard editedAt == revision, text == draft.body, files == attachments else { return }
             text = ""

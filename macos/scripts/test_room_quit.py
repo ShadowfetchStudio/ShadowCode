@@ -92,7 +92,7 @@ class RoomRecoveryChecks(unittest.TestCase):
             INSERT INTO tasks VALUES (7, 'paused', NULL, 'One delivery 🦉');
             INSERT INTO messages VALUES ('user', 'One delivery 🦉', 7);
         """
-        for mode in ("slow-send", "failed-send"):
+        for mode in ("slow-send", "failed-send", "saving-quit"):
             self.db.executescript(fixture)
             check_store(self.root, mode, 30)
             for change in (
@@ -108,6 +108,28 @@ class RoomRecoveryChecks(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, "delivery"):
                         check_store(self.root, mode, 30)
                     self.db.executescript(fixture)
+
+    def test_quit_waits_for_active_or_failed_send(self):
+        self.db.executescript("""
+            CREATE TABLE drafts(body TEXT);
+            INSERT INTO drafts VALUES ('Keep this draft 🌲');
+            DELETE FROM messages WHERE task_id>1;
+            DELETE FROM tasks WHERE id>1;
+        """)
+        check_store(self.root, "active-quit", 30)
+        with self.assertRaisesRegex(RuntimeError, "delivery"):
+            check_store(self.root, "failed-quit", 30)
+        self.db.executescript("UPDATE approvals SET state='pending';")
+        with self.assertRaisesRegex(RuntimeError, "delivery"):
+            check_store(self.root, "active-quit", 30)
+        self.db.executescript("DELETE FROM approvals; DELETE FROM tasks; DELETE FROM task_transitions;")
+        with self.assertRaisesRegex(RuntimeError, "delivery"):
+            check_store(self.root, "failed-quit", 30)
+        self.db.executescript("DELETE FROM messages;")
+        check_store(self.root, "failed-quit", 30)
+        self.db.executescript("DELETE FROM drafts;")
+        with self.assertRaisesRegex(RuntimeError, "delivery"):
+            check_store(self.root, "failed-quit", 30)
 
     def test_resume_exactly_once(self):
         self.db.executescript("""

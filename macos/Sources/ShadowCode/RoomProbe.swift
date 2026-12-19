@@ -100,7 +100,10 @@ enum RoomProbe {
                 model.quit()
                 return
             }
-            guard model.rooms.isEmpty, ["quit", "kill", "slow-send", "failed-send"].contains(mode ?? "") else { throw CocoaError(.fileWriteFileExists) }
+            let delayed = ["slow-send", "failed-send", "saving-quit", "active-quit", "failed-quit"]
+            guard model.rooms.isEmpty, let mode, delayed.contains(mode) || mode == "quit" || mode == "kill" else {
+                throw CocoaError(.fileWriteFileExists)
+            }
             let inspect = mode == "quit" && environment["SHADOWCODE_PROBE_SHOT"] == "1"
             if inspect { try await inspectSetup(model) }
             let w = try await c.addWorkspace(name: "Studio", folder: project)
@@ -111,8 +114,8 @@ enum RoomProbe {
             let agent = try await c.connect(kind: .hermes, name: "Fixture", executable: fixture, modelID: nil, agentID: id, check: check)
             if inspect { try await inspectEmptyRoom(room, model: model, expected: "Choose Participants") }
             try await c.setParticipant(true, agentID: agent.id, roomID: room.id)
-            if mode == "slow-send" || mode == "failed-send" {
-                try await delayedSend(model, room: room, timeout: mode == "failed-send")
+            if delayed.contains(mode) {
+                try await delayedSend(model, room: room, mode: mode)
                 return
             }
             let history = Int(environment["SHADOWCODE_PROBE_HISTORY"] ?? "0") ?? -1
@@ -228,13 +231,13 @@ enum RoomProbe {
 
     /// Hold the writer in this disposable profile long enough to operate the
     /// real composer a second time while its first submission is still pending.
-    static func delayedSend(_ model: AppModel, room: Room, timeout: Bool) async throws {
+    static func delayedSend(_ model: AppModel, room: Room, mode: String) async throws {
         let c = model.coordinator
         let other = try await c.createRoom(workspaceID: room.workspaceID, title: "Other", agentIDs: [])
-        try await c.setPaused(true, roomID: room.id)
+        if mode != "active-quit" { try await c.setPaused(true, roomID: room.id) }
         await model.reloadAll()
         model.selection = .room(room.id)
-        let first = "One delivery 🦉"
+        let first = mode == "active-quit" ? "EDIT note.txt" : "One delivery 🦉"
         let next = "Keep this draft 🌲"
         let wait = ContinuousClock.now + .seconds(8)
         while ContinuousClock.now < wait {
@@ -255,7 +258,7 @@ enum RoomProbe {
             try await Task.sleep(for: .milliseconds(550))
             if environment["SHADOWCODE_PROBE_SHOT"] == "1" { try saveWindow(window, as: "saving") }
             try auditWindow(window, at: "busy", expecting: ["Saving message"])
-            if timeout {
+            if mode == "failed-send" {
                 let deadline = ContinuousClock.now + .seconds(12)
                 while model.error == nil && ContinuousClock.now < deadline {
                     try await Task.sleep(for: .milliseconds(40))
@@ -284,22 +287,65 @@ enum RoomProbe {
                 try auditWindow(window, at: "retrying", expecting: ["Saving message"])
             }
             var editor = text
-            if !timeout {
+            if mode == "slow-send" {
                 let second = try await switchEditor(model, window, from: editor, to: other, expecting: "")
                 try auditWindow(window, at: "other-room", expecting: ["Send"])
                 editor = try await switchEditor(model, window, from: second, to: room, expecting: "")
                 try auditWindow(window, at: "pending-return", expecting: ["Saving message"])
             }
             editor.insertText(next, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
-            if !timeout {
+            if mode == "slow-send" {
                 let second = try await switchEditor(model, window, from: editor, to: other, expecting: "")
                 editor = try await switchEditor(model, window, from: second, to: room, expecting: next)
                 try auditWindow(window, at: "draft-return", expecting: ["Saving message"])
             }
             guard editor.string == next,
-                  editor.delegate?.textView?(editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true,
-                  sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK else {
+                  editor.delegate?.textView?(editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true else {
                 throw ShadowError.conflict("Cannot type during a slow save")
+            }
+            if mode.hasSuffix("-quit") {
+                report("requesting Quit with a blocked send and a new draft")
+                if mode == "active-quit" {
+                    answerQuit("Cancel") {
+                        answerQuit("Quit") {}
+                        model.quit()
+                    }
+                }
+                model.quit()
+                if mode == "failed-quit" {
+                    let limit = ContinuousClock.now + .seconds(12)
+                    while model.error == nil && ContinuousClock.now < limit {
+                        try await Task.sleep(for: .milliseconds(40))
+                    }
+                } else {
+                    try await Task.sleep(for: .milliseconds(400))
+                }
+            }
+            guard sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK else {
+                throw ShadowError.conflict("Could not release fixture writer")
+            }
+            if mode == "failed-quit" {
+                try await Task.sleep(for: .milliseconds(600))
+                guard model.error?.message == "Message not sent", editor.string == next,
+                      try await c.tasks(roomID: room.id).isEmpty,
+                      try await c.messages(roomID: room.id).isEmpty else {
+                    throw ShadowError.conflict("Quit hid the failed save or lost one of the drafts")
+                }
+                let alert = window.attachedSheet ?? NSApp.modalWindow ?? window
+                if environment["SHADOWCODE_PROBE_SHOT"] == "1" { try saveWindow(alert, as: "quit-error") }
+                try auditWindow(alert, at: "failed-quit", expecting: ["Copy Unsent Text", "OK"], press: "OK")
+                try await Task.sleep(for: .milliseconds(500))
+                guard model.error == nil, editor.string == next else {
+                    throw ShadowError.conflict("Cannot dismiss the failed send")
+                }
+                report("quit cancelled, recovery control and next draft available, requesting Quit again")
+                model.quit()
+                return
+            }
+            if mode.hasSuffix("-quit") {
+                report("writer released after Quit request")
+                try await Task.sleep(for: .seconds(12))
+                throw ShadowError.timeout("Quit did not complete after the save")
             }
             let end = ContinuousClock.now + .seconds(10)
             while try await c.draft(roomID: room.id)?.body != next || model.messages.isEmpty {

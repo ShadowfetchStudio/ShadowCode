@@ -23,7 +23,7 @@ import Testing
         await model.reloadAll()
         model.selection = .room(other.id)
         let draft = Draft(roomID: first.id, body: "Only for A")
-        #expect(await model.deliver(draft, attachmentList: "", quickChat: false) == false)
+        #expect(await model.submit(draft, attachmentList: "", quickChat: false)?.value == false)
         #expect(model.error != nil)
         // The disappearing composer skips autosave while Send owns its text.
         // A blocked send must leave it in the originating room for review.
@@ -31,18 +31,18 @@ import Testing
         #expect(try await c.draft(roomID: other.id) == nil)
         model.quickChatRoomID = other.id
         let quick = Draft(roomID: first.id, body: "Quick chat stays separate")
-        #expect(await model.deliver(quick, attachmentList: "", quickChat: true) == false)
+        #expect(await model.submit(quick, attachmentList: "", quickChat: true)?.value == false)
         #expect(try await c.draft(roomID: first.id)?.body == draft.body)
         for room in [first, other] { #expect(try await c.messages(roomID: room.id).isEmpty) }
         model.selection = .room(first.id)
-        #expect(await model.deliver(draft, attachmentList: "", quickChat: false))
+        #expect(await model.submit(draft, attachmentList: "", quickChat: false)?.value == true)
         #expect(try await c.draft(roomID: first.id) == nil)
         #expect(try await c.messages(roomID: first.id).count == 1)
         #expect(try await c.messages(roomID: other.id).isEmpty)
         // The user can start typing the same words again while Send is awaiting storage.
         let newer = Draft(roomID: first.id, body: draft.body, updatedAt: draft.updatedAt.addingTimeInterval(1))
         model.stageDraft(newer)
-        #expect(await model.deliver(draft, attachmentList: "", quickChat: false))
+        #expect(await model.submit(draft, attachmentList: "", quickChat: false)?.value == true)
         try await model.prepareToQuit()
         #expect(try await c.draft(roomID: first.id)?.body == newer.body)
         await model.shutdown()
@@ -71,7 +71,9 @@ import Testing
         let writer = try SQLiteConnection(path: c.paths.database.path)
         try writer.execute("BEGIN IMMEDIATE")
         defer { if writer.hasOpenTransaction { try? writer.execute("ROLLBACK") } }
-        let delivery = Task { await model.deliver(original, attachmentList: "", quickChat: false) }
+        let delivery = try #require(model.submit(original, attachmentList: "", quickChat: false))
+        #expect(model.submission(in: a.id)?.revision == original.updatedAt)
+        #expect(model.submit(original, attachmentList: "", quickChat: false) == nil)
         let deadline = ContinuousClock.now + .seconds(3)
         while model.submission(in: a.id)?.delayed != true, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
@@ -85,8 +87,11 @@ import Testing
         let newer = Draft(roomID: a.id, body: "Hold this for review", updatedAt: original.updatedAt.addingTimeInterval(1))
         model.stageDraft(newer)
         #expect(try await model.roomDraft(a.id)?.body == newer.body)
-        #expect(await model.deliver(newer, attachmentList: "", quickChat: false) == false)
+        #expect(model.submit(newer, attachmentList: "", quickChat: false) == nil)
+        let quit = Task { await model.settleSubmissions() }
+        try await Task.sleep(for: .milliseconds(40))
         try writer.execute("ROLLBACK")
+        #expect(await quit.value)
         #expect(await delivery.value)
         #expect(model.submission(in: a.id) == nil)
         try await model.prepareToQuit()
@@ -119,13 +124,17 @@ import Testing
             CREATE TRIGGER block_first BEFORE INSERT ON drafts WHEN NEW.body = 'One delivery 🦉'
             BEGIN SELECT RAISE(ABORT, 'retry write'); END;
             """)
-        #expect(await model.deliver(first, attachmentList: "", quickChat: false) == false)
+        let failed = try #require(model.submit(first, attachmentList: "", quickChat: false))
+        #expect(await model.settleSubmissions() == false)
+        #expect(await failed.value == false)
+        #expect(await model.settleSubmissions() == false)
         let alert = try #require(model.error)
         #expect(alert.unsentText == first.body)
         #expect(alert.message == "Message not sent")
         #expect(alert.nextStep?.contains("retry write") == true)
         #expect(alert.nextStep?.contains(first.body) == false)
         model.error = nil
+        #expect(await model.settleSubmissions())
         try await model.prepareToQuit()
         #expect(try await c.draft(roomID: room.id)?.body == next.body)
         #expect(try await c.messages(roomID: room.id).isEmpty)

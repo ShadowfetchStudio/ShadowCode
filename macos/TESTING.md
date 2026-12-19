@@ -83,7 +83,13 @@ python3 -B scripts/room-quit.py "$app" "$run/clock" --correct-clock --rounds 1
 
 One queue round tests Cancel then Quit, forced termination and a fresh process after each. The checker reads the store before reopening, including the exact task links, earlier messages and dispatch history. The stale-quit option requests explicit Resume Paused after a crash. The clock test adjusts only a synthetic database. The screenshot option interacts only with the test app's own controls.
 
-The slow-send option runs two paused rooms. One writer lock outlasts the SQLite busy timeout. The test checks the original editor text, an empty queue and an accessible recovery action. It dismisses the alert with OK to preserve the system clipboard and retries once. The second run holds the writer for a shorter time. It switches to another room and back before typing the next draft and again after typing it. The original submission must stay busy across both returns, with no draft leaking to the other room. During each pending save the test replaces the editor contents with a new Unicode draft and presses Return again. Each closed database must contain exactly one paused task, its linked message and the exact new draft, with no dispatch.
+The slow-send option holds a local writer in five disposable libraries. While a save is pending, the fixture enters a second Unicode draft and presses Return again. Each trial checks the exact draft, task links, dispatch history and clean shutdown marker on disk. It never presses Copy or reads the clipboard.
+
+1. Force a timeout. Verify the editor, empty queue and recovery controls, press OK, then retry once.
+2. Switch to another room and back before and after typing. The first save must stay busy and the other room must stay empty.
+3. Request Quit while saving to a paused room, then release the writer. The first three trials each leave exactly one paused task and no dispatch.
+4. Repeat with an active room. Cancel the first warning and confirm the next. Require one interrupted task, one expired approval and no file write.
+5. Keep the writer blocked until the send fails. Require Quit to be cancelled, the original recovery action to remain available and the next draft to survive a second quit with an empty queue.
 
 - `enqueue_ms` is elapsed time from first send until the window model shows the expected queue. `settle_ms` is its final portion, from return of the last send until the display state catches up. Passive mode requires the event listener to finish without a manual reload.
 - For each send over 50 ms, `enter_ms`, `coordinator_ms` and `return_ms` separate the two scheduling waits from the coordinator's work. The latter includes storage and other waits.

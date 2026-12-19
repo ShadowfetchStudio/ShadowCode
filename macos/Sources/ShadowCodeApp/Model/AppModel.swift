@@ -651,6 +651,7 @@ public final class AppModel {
     }
     struct Submission {
         let revision: Date
+        let delivery: Task<Bool, Never>
         var delayed = false
     }
     private var submissions: [ComposerID: Submission] = [:]
@@ -686,20 +687,45 @@ public final class AppModel {
         while let id = pendingDrafts.keys.first { try await flushDraft(id) }
     }
 
-    /// A late selection change must never route a draft to the newly selected room.
-    func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
+    /// A send can be waiting for the writer without a task row yet. Let each
+    /// accepted submission settle before asking the store what Quit will stop.
+    func settleSubmissions() async -> Bool {
+        while !submissions.isEmpty {
+            for submission in submissions.values {
+                guard await submission.delivery.value else { return false }
+            }
+        }
+        // Give the user the chance to copy the failed message before closing.
+        return error?.unsentText == nil
+    }
+
+    /// Register synchronously so repeated Return, a room switch and Quit all
+    /// observe the submission even before its first turn on the main actor.
+    @discardableResult
+    func submit(_ draft: Draft, attachmentList: String, quickChat: Bool,
+                onSuccess: @escaping @MainActor () -> Void = {}) -> Task<Bool, Never>? {
         let key = ComposerID(roomID: draft.roomID, quickChat: quickChat)
-        guard submissions[key] == nil else { return false }
-        submissions[key] = Submission(revision: draft.updatedAt)
-        // Short commits should not flash a busy indicator.
-        let indicator = Task {
-            try await Task.sleep(for: .milliseconds(200))
-            if !Task.isCancelled { submissions[key]?.delayed = true }
+        guard submissions[key] == nil else { return nil }
+        let delivery = Task {
+            // Short commits should not flash a busy indicator.
+            let indicator = Task {
+                try await Task.sleep(for: .milliseconds(200))
+                if !Task.isCancelled { submissions[key]?.delayed = true }
+            }
+            defer {
+                indicator.cancel()
+                submissions[key] = nil
+            }
+            guard await deliver(draft, attachmentList: attachmentList, quickChat: quickChat) else { return false }
+            onSuccess()
+            return true
         }
-        defer {
-            indicator.cancel()
-            submissions[key] = nil
-        }
+        submissions[key] = Submission(revision: draft.updatedAt, delivery: delivery)
+        return delivery
+    }
+
+    /// A late selection change must never route a draft to the newly selected room.
+    private func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
         do {
             guard (quickChat ? quickChatRoom : currentRoom)?.id == draft.roomID else {
                 // Keep the original room's text even if the composer has already
