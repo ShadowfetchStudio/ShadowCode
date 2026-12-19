@@ -61,6 +61,7 @@ public struct UserFacingError: Identifiable, Equatable {
 @MainActor @Observable
 public final class AppModel {
     public let coordinator: Coordinator
+    let exports = FileExports()
     public var workspaces: [Workspace] = []
     public var rooms: [Room] = []
     /// Agents the user has now.
@@ -891,9 +892,10 @@ public final class AppModel {
         panel.allowedContentTypes = [format == .markdown ? .init(filenameExtension: "md") ?? .plainText : .json]
         panel.message = "The conversation only: no keys, settings or agent files."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        perform {
-            let data = try await self.coordinator.exportRoom(room.id, format: format)
-            try data.write(to: url, options: .atomic)
+        exports.save(to: url) { [coordinator] in
+            try await coordinator.exportRoom(room.id, format: format)
+        } onFailure: { [weak self] error in
+            self?.error = error
         }
     }
 
@@ -991,9 +993,10 @@ public final class AppModel {
         panel.allowedContentTypes = [format == .markdown ? .init(filenameExtension: "md") ?? .plainText : .json]
         panel.message = "Each record with its review state and where it came from."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        perform {
-            let data = try await self.coordinator.exportMemories(workspaceID: workspace.id, ids: ids, format: format)
-            try data.write(to: url, options: .atomic)
+        exports.save(to: url) { [coordinator] in
+            try await coordinator.exportMemories(workspaceID: workspace.id, ids: ids, format: format)
+        } onFailure: { [weak self] error in
+            self?.error = error
         }
     }
 

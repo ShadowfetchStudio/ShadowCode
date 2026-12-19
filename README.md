@@ -10,6 +10,8 @@
 
 **Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.
 
+**Save a conversation.** Choose **Room → Export** for Markdown or JSON. You can keep working while the file saves. [What the export includes](docs/USER_GUIDE.md#save-a-conversation-on-mac).
+
 **Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
 
 **While a message is saving**, the Send arrow changes to circular arrows after a short delay. You can keep typing. Return won’t submit another message until the first save finishes, even if you leave the room and come back. If the send fails, including when the selected recipient has left, choose **Copy Unsent Text** before dismissing the alert to keep the original text. Check what’s in the composer before retrying. The copy excludes attachments.

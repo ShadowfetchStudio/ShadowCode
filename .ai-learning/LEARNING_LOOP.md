@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · For slow files, insert a delay in the file operation itself. Test typing, progress, Quit, failure and an actual retry. Keep cancellation of the file dialog separate from write failure.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Use histories one row beyond display limits. Compare every exported row and both ends of a timestamp tie. Include a pending review-state change. Put timing events in memory and flush after the measured work.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · When testing a failed send, vary the reason as well as the delay. Simulate an unavailable participant after composing, change the next draft, flush it and verify the original remains recoverable while the newer text stays saved.

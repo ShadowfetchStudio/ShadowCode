@@ -34,6 +34,8 @@ The composer reads its last committed draft from the display connection. An edit
 
 Each export opens a temporary read-only Store. Its transaction reads the room, project, sender names and message fields from one snapshot. The cursor visits every saved row in timestamp and insertion order, independent of the display limit. A memory export reads the project name, selected notes and their review state together. Both paths release the snapshot before encoding. The file and its projected records still require memory proportional to the exported content.
 
+[FileExports](Sources/ShadowCodeApp/Model/FileExports.swift) registers each job synchronously. Each job waits for the preceding save before generating its data. Blocking file writes run on a dispatch queue. The app can accept further edits and show progress. Quit waits for outstanding saves before checking pending sends.
+
 ## Data and build boundaries
 
 [AppPaths](Sources/ShadowCodeKit/Coordinator/AppPaths.swift) selects the data root. The default is `~/Library/Application Support/ShadowCode`, with `shadowcode.sqlite` and its SQLite side files. The test bundle uses `ShadowCode.test` by default. The test instructions set a disposable absolute `SHADOWCODE_HOME` and isolated home folders. Keep project files and agent profiles outside any cleanup of build products.

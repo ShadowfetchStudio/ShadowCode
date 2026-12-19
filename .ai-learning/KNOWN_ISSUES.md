@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Through 956, diagnostics could close after an unsuccessful save. The preview now stays open and allows retry. Blocking file writes moved off the main actor. The generated export still uses memory proportional to its contents.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Builds through 955 can silently truncate exports above 100,000 messages. The source fix needs a fresh release check. Re-export from the library. A two-second editor deadline was missed during a shared-machine test. Preserve the failed window trace and verify a clean repeat.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · Through 954, a rejected recipient could leave the original text unavailable once the next draft saved. Fixed for room and Quick Chat submissions. Text recovery lasts only until dismissal. Check the intended agent again before retrying.

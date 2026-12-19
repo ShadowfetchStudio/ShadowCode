@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, you can keep typing while an export finishes. Quit waits for pending saves. If saving diagnostics fails, the preview stays open so you can choose another destination.
+
 Mac room exports now include the full conversation, even beyond 100,000 messages. If you exported a larger room from an earlier build, export it again from the original library. Room and memory exports use a consistent view of saved changes. A busy writer no longer has to finish before the editor can fetch a saved draft.
 
 When a selected recipient has left or the room has changed, **Copy Unsent Text** now offers the original message in both the room and Quick Chat. Retrying still requires you to review the recipients and send again.

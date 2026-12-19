@@ -22,6 +22,10 @@ Open the room and choose **Room → Export → Markdown** for a readable transcr
 
 Builds through 955 kept only the newest 100,000 messages in an export. If an older file is missing the start of a conversation, keep the original library and repeat the export with a newer build. Changing the file format alone will not recover missing messages.
 
+You can continue typing while ShadowCode saves. Quit waits for pending exports. After a failed save, check the filename and choose a writable folder. When saving several files to the same name, the last successful save replaces earlier ones.
+
+To save a diagnostic report, open **Settings → Privacy & Storage → Export Diagnostics**. Review the exact text before you save or share it. If the save fails, dismiss the error and choose **Save** again to pick another destination.
+
 ## Review paused messages on Mac
 
 1. Open **Activity** to check what was interrupted. A message already sent to an agent may have produced changes before the interruption. Check those files before choosing **Retry**. Pending approval requests from a stopped session expire.

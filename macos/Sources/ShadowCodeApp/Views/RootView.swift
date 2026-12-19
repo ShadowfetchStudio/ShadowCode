@@ -41,7 +41,12 @@ public struct RootView: View {
         } detail: {
             DetailView()
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if let report = model.recovery, !report.isEmpty, !model.recoveryDismissed { RecoveryBanner(report: report) }
+                    VStack(spacing: 0) {
+                        if let report = model.recovery, !report.isEmpty, !model.recoveryDismissed { RecoveryBanner(report: report) }
+                        if model.exports.showingProgress {
+                            ProgressView("Saving export…").controlSize(.small).padding(8)
+                        }
+                    }
                 }
                 .overlay(alignment: .trailing) {
                     // Narrow window: the inspector floats over the content and closes with Escape.

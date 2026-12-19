@@ -45,6 +45,8 @@ SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --filter 
 
 The opt-in test writes 100,001 messages with the same timestamp and compares every JSON body in insertion order. The smaller tests exercise a pending write, rollback, review state, cancellation, statement reuse and byte-for-byte agreement with both export formats. Repeat the large test with at least several hundred MiB of storage and memory available.
 
+Run `swift test --scratch-path "$run/debug" --filter FileExportTests` to hold a writer, queue a second save, simulate a missing parent folder and check an export from a removed room. In the test app, check **Settings → Privacy & Storage → Export Diagnostics**. A failed write must leave the preview available. Retry to another scratch file and compare its contents with the preview. Verify progress labels on the macOS busy indicator.
+
 ## Measure queue admission
 
 ```bash

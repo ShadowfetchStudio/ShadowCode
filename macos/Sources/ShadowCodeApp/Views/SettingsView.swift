@@ -288,6 +288,9 @@ struct PrivacySettings: View {
 
 /// The sanitized diagnostics file, shown in full before it is saved.
 struct DiagnosticsPreview: View {
+    @Environment(AppModel.self) private var model
+    @State private var saving = false
+    @State private var failure: UserFacingError?
     @Environment(\.dismiss) private var dismiss
     let text: String
 
@@ -305,12 +308,18 @@ struct DiagnosticsPreview: View {
             HStack {
                 Text("\(text.components(separatedBy: Redactor.placeholder).count - 1) values removed").font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                if saving && model.exports.showingProgress { ProgressView("Saving diagnostics…").controlSize(.small) }
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save…") { save() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
+            .disabled(saving)
         }
         .padding(20)
         .frame(width: 640, height: 520)
+        .interactiveDismissDisabled(saving)
+        .alert(item: $failure) { error in
+            Alert(title: Text(error.message), message: Text(error.nextStep ?? "Choose another folder and try again."))
+        }
     }
 
     func save() {
@@ -318,8 +327,16 @@ struct DiagnosticsPreview: View {
         panel.nameFieldStringValue = "ShadowCode diagnostics \(Date.now.formatted(.iso8601.year().month().day())).txt"
         panel.allowedContentTypes = [.plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? Data(text.utf8).write(to: url, options: .atomic)
-        dismiss()
+        saving = true
+        let job = model.exports.save(to: url) { [text] in
+            Data(text.utf8)
+        } onFailure: { error in
+            failure = error
+        }
+        Task {
+            if await job.value { dismiss() }
+            saving = false
+        }
     }
 }
 

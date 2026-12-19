@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Two synchronous saves delayed the window pulse by about 1.8 seconds. All four revised trials stayed below 26 ms. The diagnostics retry saved the original preview. Full suite 474 passed and 29 opt-ins skipped.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Build 955 passed hosted Checks. The export limit failed three expectations, a split draft transaction failed four, and the note test failed two. The revised code passed 471 regular tests, skipped 29 opt-ins, passed six focused Release tests and retained all 100,001 messages in both files.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · Six new expectations failed when a participant left. All 22 targeted tests and 467 local tests passed after the fix, with 28 opt-in skips in the full suite. The test checks that the other participant gets no task or message.

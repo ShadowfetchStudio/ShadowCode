@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Build 956 passed Checks. The following change fixes blocking file saves and diagnostics failure handling. Test output order and Quit before distribution. The public download still predates Round 20.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Older private archives predate the full-history export fix. Verify the optimized large files, delayed saves and actual window switching on the next package. Do not ship a prior archive.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · The 953 archive predates the rejected-recipient fix. Rebuild and check the newer source before distribution. Keep the six write scenarios and the changed-recipient test separate until the window fixture covers both. Continue measuring under load.
