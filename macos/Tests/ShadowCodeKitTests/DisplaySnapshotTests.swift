@@ -137,6 +137,36 @@ extension StoreTests {
         #expect(try await display.setting("snapshot") == "committed")
         #expect(try await writer.setting("snapshot") == "committed")
     }
+
+    @Test func addingAnEditAfterAPlainTranscriptRebuildsTheVersionPicker() async throws {
+        let (writer, workspace, initial, agent, _) = try makeStore()
+        var room = initial
+        try await seed(writer, workspace, &room, agent)
+        let reader = try Store(reading: writer)
+        let time = Date(timeIntervalSince1970: 1000)
+        func message(_ body: String, branch: String = Branch.main, revision: String? = nil) -> Message {
+            Message(workspaceID: workspace.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                    correlationID: "one", createdAt: time, body: body, branchID: branch, revisionOf: revision)
+        }
+        let original = message("Original")
+        let unrelated = message("Same correlation")
+        try await writer.insert(original)
+        try await writer.insert(unrelated)
+        let plain = try await reader.conversation(roomID: room.id)
+        #expect(plain.messages == [original, unrelated])
+        #expect(plain.revisions.isEmpty)
+
+        // A message outside the active branch stays hidden even if its branch
+        // record is unavailable. The version picker still shows both edits.
+        let alternate = message("Another version", branch: "not-active", revision: original.id)
+        let last = message("Newest", revision: original.id)
+        try await writer.insert(alternate)
+        try await writer.insert(last)
+        let updated = try await reader.conversation(roomID: room.id)
+        #expect(updated.messages == [original, unrelated, last])
+        #expect(updated.revisions == [original.id: [original, alternate, last]])
+        #expect(plain.messages == [original, unrelated])
+    }
 }
 
 private extension Store {

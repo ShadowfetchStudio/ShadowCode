@@ -40,4 +40,37 @@ extension StoreTests {
         try db.execute("ALTER TABLE example ADD COLUMN count INTEGER DEFAULT 42")
         #expect(try db.query(query).first?.int("count") == 42)
     }
+
+    @Test func rowsKeepValuesAndNamesAcrossStatementReuse() throws {
+        let db = try SQLiteConnection(path: ":memory:")
+        try db.execute("CREATE TABLE example (name TEXT, payload BLOB)")
+        let first = "Snow 🦉\u{0}fall"
+        let second = Data([0, 1, 255])
+        try db.run("INSERT INTO example VALUES (?, ?), (?, ?)", [first, Data(), "Two", second])
+        let query = "SELECT *, 0 AS repeated, 1 AS repeated, NULL AS blank FROM example ORDER BY rowid"
+        let original = try db.query(query)
+        try #require(original.count == 2)
+        #expect(original[0].string("name") == first)
+        #expect(original[1].string("name") == "Two")
+        #expect(original[0]["payload"] == .blob(Data()))
+        #expect(original[1]["payload"] == .blob(second))
+        #expect(original[1]["blank"] == .null)
+        #expect(original[0]["missing"] == .null)
+        #expect(original[0].int("repeated") == 1)
+
+        try db.execute("DELETE FROM example")
+        try db.execute("ALTER TABLE example RENAME COLUMN name TO title")
+        #expect(try db.query(query).isEmpty)
+        try db.execute("ALTER TABLE example ADD COLUMN priority INTEGER DEFAULT 42")
+        try db.run("INSERT INTO example(title) VALUES (?)", ["New"])
+        let refreshed = try #require(try db.query(query).first)
+        #expect(refreshed.string("title") == "New")
+        #expect(refreshed["name"] == .null)
+        #expect(refreshed.int("priority") == 42)
+        #expect(refreshed.int("repeated") == 1)
+        #expect(original[0]["title"] == .null)
+        #expect(original[0].string("name") == first)
+        #expect(original[1]["payload"] == .blob(second))
+        #expect(original[1]["priority"] == .null)
+    }
 }

@@ -719,6 +719,9 @@ public actor Store {
             let all = try allMessages(roomID: roomID)
             return (all, try transcript(roomID: roomID, branchID: nil, all: all))
         }
+        // With no edits or regenerations each revision root is just the
+        // message's own primary key. No version picker can have two entries.
+        guard all.contains(where: { $0.revisionOf != nil }) else { return (visible, [:]) }
         let revisions = Dictionary(grouping: all, by: \.revisionRoot).filter { $0.value.count > 1 }
         return (visible, revisions)
     }
@@ -726,7 +729,10 @@ public actor Store {
     private func transcript(roomID: String, branchID: String?, all: [Message]) throws -> [Message] {
         let branch = try branchID ?? room(roomID)?.activeBranchID ?? Branch.main
         let branches = Dictionary(uniqueKeysWithValues: try self.branches(roomID: roomID).map { ($0.id, $0) })
-        if branches.isEmpty && branch == Branch.main { return all.filter { $0.branchID == branch } }
+        if branches.isEmpty && branch == Branch.main {
+            if all.allSatisfy({ $0.branchID == branch }) { return all }
+            return all.filter { $0.branchID == branch }
+        }
         return Branch.transcript(branch, branches: branches, all: all)
     }
 

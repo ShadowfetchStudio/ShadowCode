@@ -27,8 +27,30 @@ extension Optional: SQLBindable where Wrapped: SQLBindable {
 
 /// One row of a result, read by column name.
 public struct SQLRow: Sendable {
-    let values: [String: SQLValue]
-    public subscript(_ name: String) -> SQLValue { values[name] ?? .null }
+    // The statement owns one name table. Each result retains that immutable
+    // table and its own values, including after a schema change or reset.
+    fileprivate let offsets: [String: Int]
+    fileprivate let fields: [SQLValue]
+
+    fileprivate init(offsets: [String: Int], fields: [SQLValue]) {
+        self.offsets = offsets
+        self.fields = fields
+    }
+
+    init(values: [String: SQLValue]) {
+        var offsets: [String: Int] = [:]
+        var fields: [SQLValue] = []
+        for (name, value) in values {
+            offsets[name] = fields.count
+            fields.append(value)
+        }
+        self.init(offsets: offsets, fields: fields)
+    }
+
+    public subscript(_ name: String) -> SQLValue {
+        guard let index = offsets[name] else { return .null }
+        return fields[index]
+    }
     public func string(_ name: String) -> String? { if case .text(let v) = self[name] { return v }; return nil }
     public func int(_ name: String) -> Int? {
         switch self[name] {
@@ -53,7 +75,11 @@ public struct SQLRow: Sendable {
 final class SQLiteConnection {
     private var handle: OpaquePointer?
     private var cache: [String: OpaquePointer] = [:]
-    private var names: [OpaquePointer: [String]] = [:]
+    private struct Columns {
+        var count: Int32 = 0
+        var offsets: [String: Int] = [:]
+    }
+    private var layouts: [OpaquePointer: Columns] = [:]
 
     // Checkpoints. SQLite's automatic checkpoint runs inside the commit that takes the
     // write-ahead log past 1,000 pages, so in a burst of sends every 75th or so waited
@@ -176,7 +202,7 @@ final class SQLiteConnection {
         defer { finish(statement) }
         try bind(statement, values)
         var rows: [SQLRow] = []
-        var columns: [String] = []
+        var columns = Columns()
         while true {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { break }
@@ -185,32 +211,37 @@ final class SQLiteConnection {
                 // SQLite can recompile SELECT * during the first step after a
                 // schema change. Only reuse metadata for the same compiled query.
                 if sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_REPREPARE, 1) == 0,
-                   let saved = names[statement] {
+                   let saved = layouts[statement] {
                     columns = saved
                 } else {
-                    columns = (0..<sqlite3_column_count(statement)).map { String(cString: sqlite3_column_name(statement, $0)) }
-                    names[statement] = columns
+                    columns.count = sqlite3_column_count(statement)
+                    for index in 0..<columns.count {
+                        // Queries with duplicate aliases use the last value.
+                        let name = String(cString: sqlite3_column_name(statement, index))
+                        columns.offsets[name] = Int(index)
+                    }
+                    layouts[statement] = columns
                 }
             }
-            var row = Dictionary<String, SQLValue>(minimumCapacity: columns.count)
-            for (index, name) in columns.enumerated() {
-                let column = Int32(index)
+            var fields: [SQLValue] = []
+            fields.reserveCapacity(Int(columns.count))
+            for column in 0..<columns.count {
                 switch sqlite3_column_type(statement, column) {
-                case SQLITE_INTEGER: row[name] = .int(sqlite3_column_int64(statement, column))
-                case SQLITE_FLOAT: row[name] = .double(sqlite3_column_double(statement, column))
+                case SQLITE_INTEGER: fields.append(.int(sqlite3_column_int64(statement, column)))
+                case SQLITE_FLOAT: fields.append(.double(sqlite3_column_double(statement, column)))
                 case SQLITE_TEXT:
                     guard let bytes = sqlite3_column_text(statement, column) else {
                         throw ShadowError.storage("Could not read text from the database.")
                     }
                     let count = Int(sqlite3_column_bytes(statement, column))
-                    row[name] = .text(String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self))
+                    fields.append(.text(String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self)))
                 case SQLITE_BLOB:
                     let count = Int(sqlite3_column_bytes(statement, column))
-                    row[name] = .blob(count > 0 ? Data(bytes: sqlite3_column_blob(statement, column), count: count) : Data())
-                default: row[name] = .null
+                    fields.append(.blob(count > 0 ? Data(bytes: sqlite3_column_blob(statement, column), count: count) : Data()))
+                default: fields.append(.null)
                 }
             }
-            rows.append(SQLRow(values: row))
+            rows.append(SQLRow(offsets: columns.offsets, fields: fields))
         }
         return rows
     }
