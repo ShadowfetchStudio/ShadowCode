@@ -94,7 +94,8 @@ public final class AppModel {
         didSet {
             let attention = allTasks.filter(\.needsAttention)
             if attentionTasks != attention { attentionTasks = attention }
-            workingAgentCount = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
+            let running = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
+            if workingAgentCount != running { workingAgentCount = running }
         }
     }
     private(set) var workingAgentCount = 0
