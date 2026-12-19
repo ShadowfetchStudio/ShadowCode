@@ -46,11 +46,11 @@ def check_store(root, mode, count):
         raise RuntimeError(f"Unexpected store after {mode}: {states}, {cards}, running={marker}")
 
 
-def trial(app, root, mode, count):
+def trial(app, root, mode, count, history=0):
     env = {k: os.environ[k] for k in ["PATH", "LANG", "LC_ALL", "USER", "LOGNAME"] if k in os.environ}
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
                SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
-               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_SKIP_ONBOARDING="1", PYTHONDONTWRITEBYTECODE="1")
+               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_PROBE_HISTORY=str(history), SHADOWCODE_SKIP_ONBOARDING="1", PYTHONDONTWRITEBYTECODE="1")
     for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE", "SHADOWCODE_STALE_QUIT"):
         if os.getenv(flag) == "1":
             env[flag] = "1"
@@ -83,6 +83,12 @@ def trial(app, root, mode, count):
     if mode == "resume" and any("clicked Quit" in line for line in markers):
         raise RuntimeError(f"Obsolete quit warning after all work finished. See {logfile}")
     check_store(root, mode, count)
+    if history:
+        url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(url)) as db:
+            prior = db.execute("SELECT body FROM messages WHERE correlation_id='prior' ORDER BY rowid")
+            if [row[0] for row in prior] != [f"Earlier {i}" for i in range(history)]:
+                raise RuntimeError(f"Unexpected prior history after {mode} in {root}")
     # The fixture inherits an isolated HOME, but its command line only contains
     # the bundled script. The watchdog identifies this trial by its parent PID.
     fixture = str(app / "Contents/Resources/fake_acp_agent.py")
@@ -101,6 +107,7 @@ def main():
     parser.add_argument("scratch", type=Path)
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
+    parser.add_argument("--history", type=int, default=0, help="Prior messages in each queue fixture (0–10000)")
     parser.add_argument("--draft", action="store_true", help="Quit with new composer text before autosave, then reopen")
     parser.add_argument("--correct-clock", action="store_true", help="Repeat the draft check after a synthetic clock correction")
     parser.add_argument("--resume", action="store_true", help="Press Resume Paused after a crash and verify dispatch order")
@@ -111,6 +118,8 @@ def main():
         os.environ["SHADOWCODE_STALE_QUIT"] = "1"
     if args.correct_clock:
         args.draft = True
+    if not 0 <= args.history <= 10000 or (args.draft and args.history):
+        parser.error("Use 0–10000 prior messages with a queue fixture")
     if args.resume and args.draft:
         parser.error("--resume requires a queue")
     if not 1 <= args.count <= 500 or args.rounds < 1:
@@ -127,7 +136,7 @@ def main():
             print(root, flush=True)
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
-            trial(app, root, mode, args.count)
+            trial(app, root, mode, args.count, args.history)
             if args.correct_clock:
                 # Change only this probe's closed, disposable database. Never touch the Mac clock.
                 for reason, prior in (("clear", ""), ("older", "Older text")):
@@ -137,9 +146,9 @@ def main():
                             raise RuntimeError("Expected one synthetic draft")
                     trial(app, root, "draft-" + reason, args.count)
             if args.resume and mode == "kill":
-                trial(app, root, "resume", args.count)
+                trial(app, root, "resume", args.count, args.history)
             else:
-                trial(app, root, "draft-reopen" if args.draft else "verify", args.count)
+                trial(app, root, "draft-reopen" if args.draft else "verify", args.count, args.history)
 
 
 if __name__ == "__main__":

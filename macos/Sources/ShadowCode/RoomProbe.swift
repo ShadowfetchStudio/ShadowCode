@@ -9,10 +9,12 @@ import ShadowCodeApp
 enum RoomProbe {
     static let environment = ProcessInfo.processInfo.environment
     static var started = false
+    private static var bootstrapStart = ContinuousClock.now
     static let root = URL(fileURLWithPath: environment["SHADOWCODE_PROBE_ROOT"] ?? "/")
     static let fixture = Bundle.main.url(forResource: "fake_acp_agent", withExtension: "py")!
 
     static func model() -> AppModel {
+        bootstrapStart = .now
         precondition(Bundle.main.bundleIdentifier == "com.shadowfetch.shadowcode.test"
                      && root.lastPathComponent.hasPrefix("room-")
                      && environment["HOME"] == root.appendingPathComponent("home").path
@@ -33,6 +35,7 @@ enum RoomProbe {
         started = true
         do {
             guard model.ready, model.startupFailure == nil else { throw CocoaError(.fileReadUnknown) }
+            report("bootstrap_ms=\(Int(bootstrapStart.duration(to: .now) / .milliseconds(1)))")
             let c = model.coordinator
             let project = root.appendingPathComponent("project")
             let mode = environment["SHADOWCODE_PROBE_MODE"]
@@ -97,6 +100,13 @@ enum RoomProbe {
             let agent = try await c.connect(kind: .hermes, name: "Fixture", executable: fixture, modelID: nil, agentID: id, check: check)
             if inspect { try await inspectEmptyRoom(room, model: model, expected: "Choose Participants") }
             try await c.setParticipant(true, agentID: agent.id, roomID: room.id)
+            let history = Int(environment["SHADOWCODE_PROBE_HISTORY"] ?? "0") ?? -1
+            guard (0...10_000).contains(history) else { throw ShadowError.invalidInput("Invalid room history size.") }
+            for i in 0..<history {
+                try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                                                 correlationID: "prior", createdAt: Date(timeIntervalSince1970: Double(i)),
+                                                 body: "Earlier \(i)"))
+            }
             model.selection = .room(room.id)
             _ = try await c.send("EDIT note.txt", roomID: room.id)
             let deadline = ContinuousClock.now + .seconds(15)
@@ -104,8 +114,27 @@ enum RoomProbe {
                 guard ContinuousClock.now < deadline else { throw ShadowError.timeout("Approval missing") }
                 try await Task.sleep(for: .milliseconds(50))
             }
+            var sends: [Duration] = []
+            sends.reserveCapacity(count)
             let start = ContinuousClock.now
-            for i in 1...count { _ = try await c.send("Waiting \(i)", roomID: room.id) }
+            // Include time waiting to resume on the main actor. A separate
+            // sampling task distinguishes delayed UI scheduling from a slow send.
+            var lastTick = start
+            var longestGap = Duration.zero
+            let pulse = Task { @MainActor in
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .milliseconds(16))
+                    let now = ContinuousClock.now
+                    longestGap = max(longestGap, lastTick.duration(to: now))
+                    lastTick = now
+                }
+            }
+            defer { pulse.cancel() }
+            for i in 1...count {
+                let begin = ContinuousClock.now
+                _ = try await c.send("Waiting \(i)", roomID: room.id)
+                sends.append(begin.duration(to: .now))
+            }
             let committed = ContinuousClock.now
             if environment["SHADOWCODE_PROBE_PASSIVE"] == "1" {
                 // Exercise the event listener without a manual reload masking a lost update.
@@ -122,7 +151,12 @@ enum RoomProbe {
                   model.allTasks.filter({ $0.state == .queued && $0.dispatchedAt == nil }).count == count else {
                 throw ShadowError.conflict("Premature dispatch")
             }
-            report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: .now) / .milliseconds(1))) settle_ms=\(Int(committed.duration(to: .now) / .milliseconds(1)))")
+            let ready = ContinuousClock.now
+            pulse.cancel()
+            longestGap = max(longestGap, lastTick.duration(to: ready))
+            sends.sort()
+            report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: ready) / .milliseconds(1))) settle_ms=\(Int(committed.duration(to: ready) / .milliseconds(1)))")
+            report("history=\(history) p99_ms=\(sends[(count * 99 - 1) / 100] / .milliseconds(1)) max_ms=\(sends[count - 1] / .milliseconds(1)) over50=\(sends.filter { $0 > .milliseconds(50) }.count) tick_gap_ms=\(longestGap / .milliseconds(1))")
             if mode == "kill" { kill(getpid(), SIGKILL); return }
             if environment["SHADOWCODE_PROBE_SHOT"] == "1" {
                 try await snapshots(model)
