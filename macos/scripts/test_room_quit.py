@@ -18,6 +18,7 @@ class RoomRecoveryChecks(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.executescript("""
             CREATE TABLE tasks(id INTEGER PRIMARY KEY, state TEXT, dispatched_at REAL, objective TEXT);
+            CREATE TABLE messages(sender TEXT, body TEXT, task_id INTEGER);
             CREATE TABLE approvals(state TEXT);
             CREATE TABLE settings(key TEXT, value TEXT);
             CREATE TABLE task_transitions(id INTEGER PRIMARY KEY, task_id INTEGER, to_state TEXT);
@@ -25,8 +26,29 @@ class RoomRecoveryChecks(unittest.TestCase):
             INSERT INTO settings VALUES ('app.running', '0');
             INSERT INTO tasks VALUES (1, 'failed', 10, 'EDIT note.txt'),
                 (2, 'paused', NULL, 'Waiting 1'), (3, 'paused', NULL, 'Waiting 2');
+            INSERT INTO messages SELECT 'user', objective, id FROM tasks ORDER BY id;
             INSERT INTO task_transitions VALUES (1, 1, 'running');
         """)
+
+    def test_saved_transcript_matches_task_ids_even_with_equal_counts(self):
+        for change in ("body='Waiting 1'", "task_id=2", "sender='system'"):
+            self.db.executescript(f"""
+                UPDATE messages SET body='Waiting 2', task_id=3, sender='user' WHERE rowid=3;
+                UPDATE messages SET {change} WHERE rowid=3;
+            """)
+            with self.subTest(change=change), self.assertRaisesRegex(RuntimeError, "transcript"):
+                check_store(self.root, "verify", 2)
+
+    def test_prior_history_must_be_preserved_in_order(self):
+        self.db.executescript("""
+            DELETE FROM messages;
+            INSERT INTO messages VALUES ('user', 'Earlier 0', NULL), ('user', 'Earlier 1', NULL);
+            INSERT INTO messages SELECT 'user', objective, id FROM tasks ORDER BY id;
+        """)
+        check_store(self.root, "quit", 2, history=2)
+        self.db.executescript("UPDATE messages SET body='Earlier 0' WHERE rowid=2;")
+        with self.assertRaisesRegex(RuntimeError, "transcript"):
+            check_store(self.root, "verify", 2, history=2)
 
     def test_quit_and_reopen_preserve_each_objective(self):
         for mode in ("quit", "verify"):

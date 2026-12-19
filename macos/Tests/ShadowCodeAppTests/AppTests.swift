@@ -5,11 +5,29 @@ import Testing
 @testable import ShadowCodeApp
 import ShadowCodeKit
 
+/// Foundation can ignore TMPDIR on macOS. Give this run a private root
+/// on the configured volume and remove only that root at normal exit.
+let appTestScratch: Result<URL, Error> = Result {
+    let base = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? FileManager.default.temporaryDirectory
+    let root = base.resolvingSymlinksInPath().appendingPathComponent("sc-app-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false,
+                                            attributes: [.posixPermissions: 0o700])
+    if ProcessInfo.processInfo.environment["SHADOWCODE_KEEP_TEST_FOLDERS"] == nil {
+        atexit(removeAppTestScratch)
+    }
+    return root
+}
+
+private func removeAppTestScratch() {
+    if let root = try? appTestScratch.get() { try? FileManager.default.removeItem(at: root) }
+}
+
 /// View-model tests: the app model against a real coordinator with an isolated data folder,
 /// an in-memory secret store and no agents (nothing is launched).
 @MainActor @Suite(.serialized) struct AppModelTests {
     func makeModel() async throws -> (AppModel, URL) {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        let root = try appTestScratch.get()
             .appendingPathComponent("sc-app-tests-\(UUID().uuidString.prefix(8))")
         let project = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)

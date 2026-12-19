@@ -5,7 +5,7 @@ import Testing
 
 extension CrucibleR6AppTests {
     @Test func restartResumesInSubmissionOrder() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "recovery-order-\(UUID())")
+        let root = try appTestScratch.get().appending(path: "recovery-order-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)

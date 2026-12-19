@@ -63,15 +63,27 @@ struct SnapshotTests {
     @Test func mainInterfacesInLightAndDark() async throws {
         let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHADOWCODE_SHOTS"]!)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().appendingPathComponent("sc-shots-\(UUID().uuidString.prefix(8))")
+        // Keep the disposable library beside the requested output, including
+        // when Foundation chooses a different system temporary directory.
+        let root = folder.appendingPathComponent("sc-shots-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appendingPathComponent("Example Project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: [:])
         let model = AppModel(coordinator: coordinator)
         await model.start()
-        defer { Task { await model.shutdown() } }
+        do {
+            try await renderInterfaces(model: model, project: project, folder: folder)
+        } catch {
+            await model.shutdown()
+            throw error
+        }
+        await model.shutdown()
+    }
 
+    private func renderInterfaces(model: AppModel, project: URL, folder: URL) async throws {
         var written: [String] = []
         func shoot(_ name: String, _ view: some View) throws {
             for (sizeName, size) in Self.sizes {

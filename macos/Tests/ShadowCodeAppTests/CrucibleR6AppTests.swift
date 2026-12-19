@@ -29,8 +29,7 @@ import Testing
     }
 
     @Test func fiveProductExcellenceWorkflowsNewAndReturningUser() async throws {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory())
-            .resolvingSymlinksInPath()
+        let root = try appTestScratch.get()
             .appendingPathComponent("sc-r6-pe-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appendingPathComponent("FlagshipProject")

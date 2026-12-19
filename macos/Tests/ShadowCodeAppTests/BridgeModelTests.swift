@@ -10,7 +10,7 @@ private final class FakeT3Server: @unchecked Sendable {
 
     init() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures")
-        let portFile = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("faket3-app-\(UUID().uuidString.prefix(8))")
+        let portFile = try appTestScratch.get().appendingPathComponent("faket3-app-\(UUID().uuidString.prefix(8))")
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         process.arguments = ["-I", fixtures.appendingPathComponent("fake_t3_mcp.py").path, "--port-file", portFile.path]
         process.standardOutput = FileHandle.nullDevice
@@ -35,7 +35,7 @@ private final class FakeT3Server: @unchecked Sendable {
 
 @MainActor @Suite(.serialized) struct BridgeModelTests {
     func makeModel() async throws -> AppModel {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        let root = try appTestScratch.get()
             .appendingPathComponent("sc-app-bridge-\(UUID().uuidString.prefix(8))")
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: [:])

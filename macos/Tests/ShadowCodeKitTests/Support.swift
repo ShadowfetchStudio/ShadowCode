@@ -18,12 +18,13 @@ private let removeFoldersAtExit: Void = {
     atexit { for folder in madeFolders.withLock({ $0 }) { try? FileManager.default.removeItem(at: folder) } }
 }()
 
+// Foundation ignores TMPDIR here; honour it so test data can stay on a chosen volume.
+let kitTestScratch = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    ?? FileManager.default.temporaryDirectory
+
 func temporaryDirectory(_ name: String = #function) -> URL {
     let safe = name.filter { $0.isLetter || $0.isNumber }
-    // Foundation ignores TMPDIR here; honour it so test data can stay on a chosen volume.
-    let root = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-        ?? FileManager.default.temporaryDirectory
-    let url = root.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
+    let url = kitTestScratch.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     _ = removeFoldersAtExit
     madeFolders.withLock { $0.append(url) }

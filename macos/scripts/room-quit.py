@@ -12,7 +12,7 @@ from pathlib import Path
 from contextlib import closing
 
 
-def check_store(root, mode, count):
+def check_store(root, mode, count, history=0):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
@@ -29,8 +29,14 @@ def check_store(root, mode, count):
         # Equal counts can hide a duplicated objective or a premature dispatch.
         # The fixture inserts these in send order, even when timestamps collide.
         wanted = [("EDIT note.txt",)] + [(f"Waiting {i}",) for i in range(1, count + 1)]
-        if db.execute("SELECT objective FROM tasks ORDER BY rowid").fetchall() != wanted:
+        tasks = db.execute("SELECT objective, id FROM tasks ORDER BY rowid").fetchall()
+        if [(body,) for body, _ in tasks] != wanted:
             raise RuntimeError(f"Unexpected queue contents or order after {mode} in {root}")
+        # Task rows alone cannot prove that the conversation the user sees
+        # survived. Verify every earlier message and the exact task linkage.
+        transcript = db.execute("SELECT body, task_id FROM messages WHERE sender='user' ORDER BY rowid")
+        if transcript.fetchall() != [(f"Earlier {i}", None) for i in range(history)] + tasks:
+            raise RuntimeError(f"Unexpected transcript or task link after {mode} in {root}")
         dispatched = db.execute("""
             SELECT t.objective FROM task_transitions tr LEFT JOIN tasks t ON t.id = tr.task_id
             WHERE tr.to_state = 'running' ORDER BY tr.id
@@ -82,13 +88,7 @@ def trial(app, root, mode, count, history=0):
         raise RuntimeError(f"Unexpected exit or incomplete check. See {logfile}")
     if mode == "resume" and any("clicked Quit" in line for line in markers):
         raise RuntimeError(f"Obsolete quit warning after all work finished. See {logfile}")
-    check_store(root, mode, count)
-    if history:
-        url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
-        with closing(sqlite3.connect(url)) as db:
-            prior = db.execute("SELECT body FROM messages WHERE correlation_id='prior' ORDER BY rowid")
-            if [row[0] for row in prior] != [f"Earlier {i}" for i in range(history)]:
-                raise RuntimeError(f"Unexpected prior history after {mode} in {root}")
+    check_store(root, mode, count, history)
     # The fixture inherits an isolated HOME, but its command line only contains
     # the bundled script. The watchdog identifies this trial by its parent PID.
     fixture = str(app / "Contents/Resources/fake_acp_agent.py")

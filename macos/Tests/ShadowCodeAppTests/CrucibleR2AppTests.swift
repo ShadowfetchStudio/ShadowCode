@@ -59,8 +59,7 @@ import ShadowCodeKit
 /// room creation, message send/pause/resume, memory save/review, search, damaged DB UI state).
 @MainActor @Suite(.serialized) struct CoreWorkflowTests {
     @Test func coreWorkspaceRoomAndMemoryWorkflowsSucceed() async throws {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory())
-            .resolvingSymlinksInPath()
+        let root = try appTestScratch.get()
             .appendingPathComponent("sc-r2-wf-\(UUID().uuidString.prefix(8))")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appendingPathComponent("DemoProject")

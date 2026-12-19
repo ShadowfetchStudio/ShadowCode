@@ -6,7 +6,7 @@ import Testing
 @MainActor @Suite(.serialized) struct ClockDraftTests {
     @Test(arguments: ["", "Yesterday"])
     func freshTextAfterTimeCorrection(_ previous: String) async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "date-\(UUID().uuidString)")
+        let root = try appTestScratch.get().appending(path: "date-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -47,7 +47,7 @@ import Testing
     }
 
     @Test func competingDraftBlocksQuitUntilReviewed() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "conflict-\(UUID().uuidString)")
+        let root = try appTestScratch.get().appending(path: "conflict-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)

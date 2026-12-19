@@ -9,7 +9,7 @@ import Testing
 @Suite struct GuardedSaveBenchmark {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_BENCH"] == "1"))
     func sweep() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-bench-\(UUID().uuidString)")
+        let root = kitTestScratch.appendingPathComponent("sc-bench-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("bench.txt")

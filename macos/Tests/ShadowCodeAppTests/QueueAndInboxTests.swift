@@ -6,7 +6,7 @@ import ShadowCodeKit
 /// The shared-model queue as the app shows it, and the OpenClaw setup state.
 @MainActor @Suite(.serialized) struct ModelQueuePresentationTests {
     func makeModel() async throws -> AppModel {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        let root = try appTestScratch.get()
             .appendingPathComponent("sc-app-queue-\(UUID().uuidString.prefix(8))")
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: [:])
@@ -46,7 +46,7 @@ import ShadowCodeKit
 
     @Test func aFailedOpenClawSetupShowsWhyAndInstallsNothing() async throws {
         let model = try await makeModel()
-        let notAnArchive = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("not-an-archive-\(UUID().uuidString.prefix(6))")
+        let notAnArchive = try appTestScratch.get().appendingPathComponent("not-an-archive-\(UUID().uuidString.prefix(6))")
         try FileManager.default.createDirectory(at: notAnArchive, withIntermediateDirectories: true)
         var finished = false
         model.setUpOpenClaw(from: notAnArchive) { _ in finished = true }

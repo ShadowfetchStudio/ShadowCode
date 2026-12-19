@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Interleave builds with identical room histories, sizes and instrumentation. Measure writer admission separately from display catch-up and main-thread scheduling. Include both new and returning rooms. Keep outliers and repeat with an unmodified production path. Read the stored transcript, task IDs and transitions before reopening, then check them again after recovery. Our original count and objective checks accepted changed message bodies and task links.
+
 [Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Test each pair of consecutive line terminators, including a change in style. Check the client’s final token, server accounting and next request. Run one event at the size bound and another one byte larger. A skipped case earns no credit.
 
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · Measure both the final token and the next agent’s wait. Keep the upstream connection open after the final event, cut another response in the middle of a token, and verify the actual client identity used for cancellation. A fast first answer concealed a blocked queue.

@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct GuardedSaveTests {
     private func fixture(_ action: (URL, Data, Data) throws -> Void) throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let root = kitTestScratch.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("scene.txt")

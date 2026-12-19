@@ -16,7 +16,7 @@ import Testing
     }
 
     private func folder(_ body: (Folder) throws -> Void) throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("sc-unlocked-\(UUID().uuidString)")
+        let root = kitTestScratch.appendingPathComponent("sc-unlocked-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("scene.txt")

@@ -73,6 +73,31 @@ extension StoreTests {
         #expect(try await display.messages(roomID: room.id, limit: 0).isEmpty)
     }
 
+    @Test func largeTaskListsSwitchReadersWithoutDroppingLiveWork() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let room = setup.room
+        let custom = Budget(maxTurns: 4, maxTokens: 3072, deadlineSeconds: 125)
+        let time = Date(timeIntervalSince1970: 1234)
+        let tasks = (0...512).map { i in
+            TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: setup.agent.id,
+                       correlationID: "queue", objective: "Waiting \(i)", dependencies: i == 512 ? ["earlier"] : [],
+                       budget: i == 512 ? custom : .standard, createdAt: time)
+        }
+        for task in tasks.dropLast() { try await c.store.createTask(task, message: nil) }
+        #expect(try await !c.store.needsSnapshot(historyIn: nil))
+        #expect(try await c.tasks().map(\.id) == tasks.dropLast().reversed().map(\.id))
+        try await c.store.createTask(tasks[512], message: nil)
+        #expect(try await c.store.needsSnapshot(historyIn: nil))
+        #expect(try await !c.store.needsSnapshot(historyIn: room.id))
+        let global = try await c.tasks()
+        #expect(global.map(\.id) == tasks.reversed().map(\.id))
+        #expect(global.first?.budget == custom)
+        #expect(global.first?.dependencies == ["earlier"])
+        #expect(try await c.tasks(roomID: room.id) == global)
+        await c.shutdown()
+    }
+
     @Test func budgetPrecedenceAndRefreshSurviveFastAdmission() async throws {
         let setup = try await CoordinatorTests().make(paused: true)
         let c = setup.coordinator

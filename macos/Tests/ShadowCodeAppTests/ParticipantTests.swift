@@ -5,7 +5,7 @@ import Testing
 
 @MainActor @Suite(.serialized) struct ParticipantTests {
     @Test func composerCannotSendToAnotherRoomAfterSelectionChanges() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "destination-\(UUID().uuidString)")
+        let root = try appTestScratch.get().appending(path: "destination-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -49,7 +49,7 @@ import Testing
     }
 
     @Test func quitRequiresBothDraftsToBeDurableAndCanRetryAFailedWrite() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "pending-\(UUID().uuidString)")
+        let root = try appTestScratch.get().appending(path: "pending-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -84,7 +84,7 @@ import Testing
     }
 
     @Test func twoParticipantChangesBeforeTheViewReloadsBothPersist() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "participants-\(UUID().uuidString)")
+        let root = try appTestScratch.get().appending(path: "participants-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -125,7 +125,7 @@ import Testing
     }
 
     @Test func changingRoomsHidesThePreviousTranscriptBeforeTheNextRead() async throws {
-        let root = FileManager.default.temporaryDirectory.appending(path: "selection-\(UUID().uuidString)")
+        let root = try appTestScratch.get().appending(path: "selection-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let project = root.appending(path: "project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)

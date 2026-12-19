@@ -34,7 +34,7 @@ import ShadowCodeKit
     }
 
     func makeModel(_ adapters: [AgentKind: any AgentAdapter]) async throws -> (AppModel, URL) {
-        let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        let root = try appTestScratch.get()
             .appendingPathComponent("sc-onboarding-\(UUID().uuidString.prefix(8))")
         let project = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -185,7 +185,7 @@ import ShadowCodeKit
     }
 
     @Test func grokBotConnectsAfterItsRoutineRoundTripAndForgetsAnAbandonedSetup() async throws {
-        let app = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("gb-\(UUID().uuidString.prefix(8))/Grok Bot.app")
+        let app = try appTestScratch.get().appendingPathComponent("gb-\(UUID().uuidString.prefix(8))/Grok Bot.app")
         try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         let adapter = GrokBotAdapter(checkTimeout: .seconds(10), limiter: GrokBotRateLimiter(),
                                      transport: Self.simulatedGrokBot(key: "fake-routine-key"), app: app)
