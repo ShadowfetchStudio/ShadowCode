@@ -36,12 +36,17 @@ public actor Coordinator {
 
     // Restoring a short draft should not queue behind a long transcript.
     // Small rooms use the writer for display, so only the draft reader opens.
-    private lazy var draftStore = (try? Store(reading: store)) ?? displayStore
+    private var cachedDraftStore: Store?
+    private var draftStore: Store {
+        if let cachedDraftStore { return cachedDraftStore }
+        let reader = (try? Store(reading: store)) ?? displayStore
+        cachedDraftStore = reader
+        return reader
+    }
 
     private func display(historyIn roomID: String? = nil) async throws -> Store {
         try await store.needsSnapshot(historyIn: roomID) ? displayStore : store
     }
-
 
     public let gateway: InferenceGateway
     /// T3 Code through its official MCP endpoint (read-only in this stage).

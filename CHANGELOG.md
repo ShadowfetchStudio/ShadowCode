@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, the recovery window keeps the library path and next steps readable at small sizes. You can cancel a move with Escape. After a successful move, ShadowCode shows the backup name and how to start again.
+
 On Mac, switching rooms can restore the saved draft and its recipients while a long conversation is still loading. The extra reader opens only on demand.
 
 On Mac, ShadowCode can explain a library opening failure even when it cannot create a temporary database. If a save runs out of space, the message tells you what to do next. Newer or busy libraries stay in place. Moving a damaged library now restores earlier moves if one fails and identifies the backup if restoration is incomplete.

@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#compact-library-recovery) · The local compiler accepted 962 and the hosted compiler rejected it. After moving initialization, 69 focused tests passed with 2 skips. The compact recovery rendering passed in a 40-image run. Three disposable window profiles passed on the UI trial.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#short-drafts-and-long-transcripts) · Build 961 passed 483 local Swift tests with 29 opt-ins skipped. The new pinned display test failed on text and recipients before the change. The six revised suites passed 62 tests with one skip and zero warnings. All 24 paired libraries passed integrity and foreign key checks.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-the-library-cannot-grow-or-open) · The old capacity test lacked a next step and an interrupted backup left a missing source file. In the revised focused run 34 Swift tests passed, one large export was skipped and none failed. The four startup cases used synthetic paths and an in-memory secret store. Logs `capRed`, `capGreen`, `rollbackRed`, `rollbackGreen` and `spaceTestsB`.

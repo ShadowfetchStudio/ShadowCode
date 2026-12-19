@@ -19,45 +19,71 @@ enum Layout {
 public struct StartupFailureView: View {
     let failure: StartupFailure
     @State private var confirmQuarantine = false
-    @State private var result: String?
+    @State private var backupName: String?
+    @State private var moveError: String?
 
     public init(_ failure: StartupFailure) { self.failure = failure }
 
     public var body: some View {
-        ContentUnavailableView {
-            Label("ShadowCode couldn’t start", systemImage: "exclamationmark.triangle")
-        } description: {
-            VStack(spacing: 10) {
-                Text(failure.reason)
-                if let step = failure.nextStep { Text(step).fontWeight(.medium) }
-                Text(failure.folder.path).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                if let result { Text(result) }
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 12) {
+                    Image(systemName: backupName == nil ? "exclamationmark.triangle" : "checkmark.circle")
+                        .font(.system(size: 34)).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(backupName == nil ? "ShadowCode couldn’t start" : "Backup saved")
+                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    if let backupName {
+                        Text(backupName).textSelection(.enabled)
+                        Text("Quit and reopen ShadowCode to start with a new library.")
+                    } else if let moveError {
+                        Text(moveError).textSelection(.enabled)
+                    } else {
+                        Text(failure.reason)
+                        if let step = failure.nextStep { Text(step) }
+                    }
+                    Text(failure.folder.path)
+                        .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    HStack {
+                        Button("Reveal Data Folder") {
+                            NSWorkspace.shared.activateFileViewerSelecting([failure.folder])
+                        }
+                        Button("Quit") { NSApp.terminate(nil) }
+                    }
+                    if failure.damagedDatabase != nil && backupName == nil && moveError == nil {
+                        Button("Move Damaged Database Aside…") { confirmQuarantine = true }
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 430)
+                .padding(24)
+                .frame(maxWidth: .infinity, minHeight: space.size.height)
             }
-        } actions: {
-            Button("Reveal Data Folder") {
-                NSWorkspace.shared.activateFileViewerSelecting([failure.folder])
-            }
-            if failure.damagedDatabase != nil && result == nil {
-                Button("Move Damaged Database Aside…") { confirmQuarantine = true }
-                    .buttonStyle(.borderedProminent)
-            }
-            Button("Quit") { NSApp.terminate(nil) }
         }
-        .confirmationDialog("Move the damaged database aside?", isPresented: $confirmQuarantine) {
-            Button("Move Aside & Keep Backup") {
-                guard let db = failure.damagedDatabase else { return }
-                do {
-                    let backup = try Store.quarantineDatabase(at: db)
-                    result = "Moved aside to \(backup.lastPathComponent). Quit and reopen ShadowCode to start fresh."
-                } catch {
-                    result = "Couldn’t move the database. \(error.localizedDescription)"
+        .sheet(isPresented: $confirmQuarantine) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Move the damaged database aside?")
+                    .font(.headline).accessibilityAddTraits(.isHeader)
+                Text("ShadowCode will keep a dated backup of the unreadable library and its related files. Your next launch will open a new library.")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    Button("Cancel", role: .cancel) { confirmQuarantine = false }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Move Aside & Keep Backup", role: .destructive) {
+                        confirmQuarantine = false
+                        guard let db = failure.damagedDatabase else { return }
+                        do {
+                            backupName = try Store.quarantineDatabase(at: db).lastPathComponent
+                        } catch {
+                            moveError = "Couldn’t move the database. \(error.localizedDescription)"
+                        }
+                    }
                 }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("ShadowCode will rename the database and its associated files together as a dated backup. Quit and reopen ShadowCode to start with a fresh database.")
+            .padding(24)
+            .frame(width: 400)
         }
-        .frame(minWidth: 520, minHeight: 360)
+        .frame(minWidth: 480, minHeight: 360)
         .background(.background)
     }
 }

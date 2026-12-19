@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#compact-library-recovery) · [Checks for 962](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50549626716) rejected the draft reader initializer. The replacement caches its fallback inside a coordinator property. Require a new hosted run. Human VoiceOver review and sidebar latency remain open.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-the-library-cannot-grow-or-open) · An earlier failed library backup could separate the main file and its sidecars. Failed renames now trigger a best-effort restore. An unexpected power loss can still interrupt a group of renames. Keep the original files and all matching backup files together. A capacity error offers a retry after freeing space. Historical entries 58–61 below describe earlier builds. The current session adapters queue writes, the current tests check repeated requests, startup checks the library and [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50545520881) tests Swift on macOS.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · The Mac writer can now accept changes during idle maintenance. At the hard log limit, or if the helper cannot open the library, the original writer can still need time to copy pages. The operating system and a busy volume can delay either path. Repeat the loaded window comparison before raising the score.

@@ -85,8 +85,8 @@ struct SnapshotTests {
 
     private func renderInterfaces(model: AppModel, project: URL, folder: URL) async throws {
         var written: [String] = []
-        func shoot(_ name: String, _ view: some View) throws {
-            for (sizeName, size) in Self.sizes {
+        func shoot(_ name: String, _ view: some View, sizes: [(String, CGSize)] = Self.sizes) throws {
+            for (sizeName, size) in sizes {
                 for dark in [false, true] {
                     let file = folder.appendingPathComponent("\(name)-\(sizeName)-\(dark ? "dark" : "light").png")
                     if try render(view, model: model, size: size, dark: dark, to: file) { written.append(file.lastPathComponent) }
@@ -104,7 +104,15 @@ struct SnapshotTests {
             try shoot(name, RootView())
         }
         try shoot("settings", SettingsView())
+        // Use a separate dummy file. The running test library stays open and untouched.
+        let paths = AppPaths(root: project.appendingPathComponent("Example Library"))
+        try paths.prepare()
+        try Data("Unreadable".utf8).write(to: paths.database)
+        let failure = StartupFailure(ShadowError.databaseDamaged("Fixture"), paths: paths, libraryClosed: true)
+        try #require(failure.damagedDatabase != nil)
+        try shoot("recovery", StartupFailureView(failure),
+                  sizes: [Self.sizes[0], ("compact", CGSize(width: 480, height: 360))])
         print("SHOTS \(written.count) images in \(folder.path)")
-        #expect(written.count == 9 * Self.sizes.count * 2)
+        #expect(written.count == 10 * Self.sizes.count * 2)
     }
 }

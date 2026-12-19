@@ -34,7 +34,7 @@ bash scripts/test_install.sh
 SHADOWCODE_SHOTS="$run/shots" swift test --scratch-path "$run/debug" --skip-build --filter SnapshotTests
 ```
 
-Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders nine interfaces at two sizes in both appearances. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
+Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders ten interfaces at two sizes in both appearances. Include the startup recovery view at 480 × 360. In a disposable test window, verify Cancel and Escape leave unreadable bytes intact, a confirmed move preserves them in one dated backup and Quit is still available. A blocked data folder or newer library must never offer a move. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
 
 ## Check a full or unavailable library
 
