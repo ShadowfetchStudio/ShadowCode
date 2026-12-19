@@ -63,6 +63,10 @@ final class SQLiteConnection {
     // bounds the file even if writes never pause.
     static let walSoftLimit: Int32 = 1_000
     static let walHardLimit: Int32 = 8_000
+    // A pinned reader can keep the log above the hard limit. Retry after
+    // another 512 KiB at the default page size, not on every single commit.
+    private static let blockedRetryPages: Int32 = 128
+    private var blockedAt: Int32?
     private(set) var walPages: Int32 = 0
     private(set) var lastCommit = ContinuousClock.now
     private(set) var checkpoints = 0
@@ -232,7 +236,10 @@ final class SQLiteConnection {
     private func committed(walPages pages: Int32) {
         walPages = pages
         lastCommit = .now
+        if let blockedAt, pages < blockedAt { self.blockedAt = nil }  // Log restarted.
         if pages >= Self.walHardLimit {
+            if let blockedAt, pages - blockedAt < Self.blockedRetryPages { return }
+            blockedAt = pages
             if !checkpoint() && !growthReported {
                 growthReported = true
                 onWalGrowth?()
@@ -255,6 +262,7 @@ final class SQLiteConnection {
         checkpoints += 1
         if log <= 0 || copied >= log {
             walPages = 0
+            blockedAt = nil
             growthReported = false
             return true
         }

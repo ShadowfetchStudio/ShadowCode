@@ -49,6 +49,39 @@ import Testing
         #expect(walBytes(store) <= Int(SQLiteConnection.walHardLimit + 200) * Self.page)
     }
 
+    /// Once a reader pins a snapshot, retrying at the same read mark on every
+    /// commit wastes work. Keep the hard-limit path live during continuous writes.
+    @Test func aPinnedHardLimitDoesNotCheckpointEveryWrite() throws {
+        let path = temporaryDirectory().appendingPathComponent("shadowcode.sqlite").path
+        let writer = try SQLiteConnection(path: path)
+        try writer.execute("CREATE TABLE entries(id INTEGER PRIMARY KEY, body BLOB)")
+        try writer.execute("INSERT INTO entries VALUES (1, zeroblob(32))")
+        let reader = try SQLiteConnection(path: path)
+        try reader.execute("BEGIN")
+        _ = try reader.query("SELECT body FROM entries WHERE id = 1")
+
+        for _ in 0..<80 {
+            if writer.walPages >= SQLiteConnection.walHardLimit { break }
+            try writer.run("INSERT INTO entries(body) VALUES (zeroblob(500000))")
+        }
+        try #require(writer.walPages >= SQLiteConnection.walHardLimit)
+        let first = writer.checkpoints
+        try #require(first > 0)
+        for i in 1...384 {
+            try writer.run("UPDATE entries SET body = ? WHERE id = 1", [i])
+        }
+        let attempts = writer.checkpoints - first
+        #expect(attempts > 0)
+        #expect(attempts <= 4)
+        try reader.execute("COMMIT")
+        for i in 1...128 {
+            try writer.run("UPDATE entries SET body = ? WHERE id = 1", [i])
+            if writer.walPages == 0 { break }
+        }
+        #expect(writer.walPages == 0)
+        #expect(try reader.query("PRAGMA integrity_check").first?.string("integrity_check") == "ok")
+    }
+
     @Test func aClosedStoreIsNotKeptAliveByAPendingCheckpoint() async throws {
         let url = temporaryDirectory().appendingPathComponent("shadowcode.sqlite")
         weak var released: Store?
