@@ -89,7 +89,8 @@ def trial(app, root, mode, count, history=0):
     print(mode, code, f"{time.monotonic() - start:.3f}s", f"peak_mib={usage.ru_maxrss/2**20:.1f} cpu={usage.ru_utime + usage.ru_stime:.3f}", *markers, sep="\n", flush=True)
     required = {"failed-send": ["failed save kept text", "AX failed-send controls=", "AX manual-retry controls=",
                                 "AX retrying controls=", "delayed send recovered one task and the next draft"],
-                "slow-send": ["AX busy controls=", "delayed send recovered one task and the next draft"],
+                "slow-send": ["AX busy controls=", "AX other-room controls=", "AX pending-return controls=",
+                              "AX draft-return controls=", "delayed send recovered one task and the next draft"],
                 "draft": ["draft typed"], "draft-clear": ["draft typed"], "draft-older": ["draft typed"], "draft-reopen": ["draft reopened"],
                 "quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
                 "kill": [f"ready queued={count} "],

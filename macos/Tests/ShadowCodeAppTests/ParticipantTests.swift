@@ -48,6 +48,56 @@ import Testing
         await model.shutdown()
     }
 
+    @Test func pendingSendSurvivesSwitchingRoomsWithoutSubmittingTheNextDraft() async throws {
+        let root = try appTestScratch.get().appending(path: "room-send-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let model = AppModel(coordinator: c)
+        await model.start()
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let agent = AgentRecord(kind: .hermes, name: "First", executablePath: "/fixture", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await c.store.save(agent)
+        let a = try await c.createRoom(workspaceID: workspace.id, title: "A", agentIDs: [agent.id])
+        let b = try await c.createRoom(workspaceID: workspace.id, title: "B", agentIDs: [agent.id])
+        try await c.setPaused(true, roomID: a.id)
+        await model.reloadAll()
+        model.selection = .room(a.id)
+        var original = Draft(roomID: a.id, body: "Send this once")
+        original.updatedAt = model.stageDraft(original)
+        let writer = try SQLiteConnection(path: c.paths.database.path)
+        try writer.execute("BEGIN IMMEDIATE")
+        defer { if writer.hasOpenTransaction { try? writer.execute("ROLLBACK") } }
+        let delivery = Task { await model.deliver(original, attachmentList: "", quickChat: false) }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while model.submission(in: a.id)?.delayed != true, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(model.submission(in: a.id)?.delayed == true)
+        model.selection = .room(b.id)
+        #expect(model.submission(in: b.id) == nil)
+        #expect(model.submission(in: a.id, quickChat: true) == nil)
+        model.selection = .room(a.id)
+        #expect(try await model.roomDraft(a.id) == nil)
+        let newer = Draft(roomID: a.id, body: "Hold this for review", updatedAt: original.updatedAt.addingTimeInterval(1))
+        model.stageDraft(newer)
+        #expect(try await model.roomDraft(a.id)?.body == newer.body)
+        #expect(await model.deliver(newer, attachmentList: "", quickChat: false) == false)
+        try writer.execute("ROLLBACK")
+        #expect(await delivery.value)
+        #expect(model.submission(in: a.id) == nil)
+        try await model.prepareToQuit()
+        #expect(try await c.draft(roomID: a.id)?.body == newer.body)
+        #expect(try await c.messages(roomID: a.id).map(\.body) == [original.body])
+        #expect(try await c.tasks(roomID: a.id).map(\.objective) == [original.body])
+        #expect(try await c.tasks(roomID: b.id).isEmpty)
+        #expect(model.error == nil)
+        await model.shutdown()
+    }
+
     @Test func failedSendOffersOriginalTextWithoutReplacingNextDraft() async throws {
         let root = try appTestScratch.get().appending(path: "failed-send-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

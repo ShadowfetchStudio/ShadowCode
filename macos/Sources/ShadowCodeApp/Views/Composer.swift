@@ -172,8 +172,9 @@ struct ComposerView: View {
     @State private var highlighted = 0
     @State private var dismissedQuery: String?
     @State private var editedAt: Date?
-    private enum Submission { case idle, saving, delayed }
-    @State private var submission = Submission.idle
+    @State private var sending = false
+    private var submission: AppModel.Submission? { model.submission(in: room.id, quickChat: quickChat) }
+    private var delayed: Bool { submission?.delayed == true }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var mention: (query: String, range: NSRange)? {
@@ -193,7 +194,7 @@ struct ComposerView: View {
     }
 
     var canSend: Bool {
-        submission == .idle && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
+        !sending && submission == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
     }
 
     var body: some View {
@@ -226,14 +227,14 @@ struct ComposerView: View {
                     .help("Dictate (uses macOS Dictation)")
                     .accessibilityLabel("Dictate")
                 Button { send() } label: {
-                    Image(systemName: submission == .delayed ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.up.circle.fill")
+                    Image(systemName: delayed ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.up.circle.fill")
                         .font(.title2)
-                        .symbolEffect(.rotate, options: .repeating, isActive: submission == .delayed && !reduceMotion)
+                        .symbolEffect(.rotate, options: .repeating, isActive: delayed && !reduceMotion)
                 }
                 .buttonStyle(.borderless)
                 .disabled(!canSend)
-                .help(submission == .delayed ? "Saving this message. You can keep editing." : "Send (Return). Shift-Return for a new line.")
-                .accessibilityLabel(submission == .delayed ? "Saving message" : "Send")
+                .help(delayed ? "Saving this message. You can keep editing." : "Send (Return). Shift-Return for a new line.")
+                .accessibilityLabel(delayed ? "Saving message" : "Send")
             }
             .padding(10)
             .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -243,7 +244,9 @@ struct ComposerView: View {
         .padding(.vertical, 10)
         .frame(minHeight: Layout.composerHeight.min)
         .frame(maxHeight: Layout.composerHeight.max + (suggestions.isEmpty ? 0 : 120))
-        .task { if !quickChat { await loadDraft() } }
+        .task(id: submission != nil) {
+            if !quickChat, editedAt == nil { await loadDraft() }
+        }
         // Saved a moment after typing stops, per room.
         .task(id: editedAt) {
             guard editedAt != nil, !quickChat else { return }
@@ -362,7 +365,7 @@ struct ComposerView: View {
     func loadDraft() async {
         do {
             guard let draft = try await model.roomDraft(room.id), !Task.isCancelled,
-                  editedAt == nil, submission == .idle else { return }
+                  editedAt == nil else { return }
             text = draft.body
             mentions = draft.mentions
             editedAt = draft.updatedAt
@@ -381,18 +384,10 @@ struct ComposerView: View {
         let list = files.map { url in
             root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder)"
         }.joined(separator: "\n")
-        submission = .saving
+        // Cover repeated key events before the main-actor task starts.
+        sending = true
         Task {
-            // Leave the editor responsive during a slow commit. Keep the
-            // send button's footprint stable and avoid a flash on fast ones.
-            let indicator = Task {
-                try await Task.sleep(for: .milliseconds(200))
-                if !Task.isCancelled { submission = .delayed }
-            }
-            defer {
-                indicator.cancel()
-                submission = .idle
-            }
+            defer { sending = false }
             guard await model.deliver(draft, attachmentList: list, quickChat: quickChat) else { return }
             // Keep any next message that was typed while the database was committing the first.
             guard editedAt == revision, text == draft.body, files == attachments else { return }

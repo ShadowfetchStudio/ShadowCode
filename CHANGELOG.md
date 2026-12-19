@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Leaving a room during a slow save and coming back no longer re-enables Send early. The pending message and any newer draft stay separate. Quick Chat keeps its own state.
+
 A slow save now changes the Mac Send button and its accessibility label. You can keep editing. If the write fails, **Copy Unsent Text** keeps the original text available without replacing your newer draft.
 
 The Mac app now shares database column names across rows. Reading a conversation with no edits or branches skips building a version list for each message. Edits and alternate branches still use the full history.

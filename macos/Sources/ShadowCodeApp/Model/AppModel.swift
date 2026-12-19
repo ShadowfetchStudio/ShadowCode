@@ -643,10 +643,30 @@ public final class AppModel {
         return draft.updatedAt
     }
 
+    // A room switch destroys the view, but the submission still owns its
+    // revision. Quick Chat and the room editor are independent composers.
+    private struct ComposerID: Hashable {
+        let roomID: String
+        let quickChat: Bool
+    }
+    struct Submission {
+        let revision: Date
+        var delayed = false
+    }
+    private var submissions: [ComposerID: Submission] = [:]
+
+    func submission(in roomID: String, quickChat: Bool = false) -> Submission? {
+        submissions[ComposerID(roomID: roomID, quickChat: quickChat)]
+    }
+
     func roomDraft(_ id: String) async throws -> Draft? {
-        if let draft = pendingDrafts[id] { return draft }
-        let saved = try await coordinator.draft(roomID: id)
-        return pendingDrafts[id] ?? saved
+        var draft = pendingDrafts[id]
+        if draft == nil {
+            let saved = try await coordinator.draft(roomID: id)
+            draft = pendingDrafts[id] ?? saved
+        }
+        if let draft, let sending = submission(in: id), draft.updatedAt <= sending.revision { return nil }
+        return draft
     }
 
     func flushDraft(_ id: String) async throws {
@@ -668,6 +688,18 @@ public final class AppModel {
 
     /// A late selection change must never route a draft to the newly selected room.
     func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
+        let key = ComposerID(roomID: draft.roomID, quickChat: quickChat)
+        guard submissions[key] == nil else { return false }
+        submissions[key] = Submission(revision: draft.updatedAt)
+        // Short commits should not flash a busy indicator.
+        let indicator = Task {
+            try await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled { submissions[key]?.delayed = true }
+        }
+        defer {
+            indicator.cancel()
+            submissions[key] = nil
+        }
         do {
             guard (quickChat ? quickChatRoom : currentRoom)?.id == draft.roomID else {
                 // Keep the original room's text even if the composer has already

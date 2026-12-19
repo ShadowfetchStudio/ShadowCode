@@ -212,10 +212,25 @@ enum RoomProbe {
         return nil
     }
 
+    /// Wait for a replacement editor, so the test cannot accidentally
+    /// keep typing in the instance that SwiftUI took off screen.
+    static func switchEditor(_ model: AppModel, _ window: NSWindow, from previous: NSTextView,
+                             to room: Room, expecting body: String) async throws -> NSTextView {
+        model.selection = .room(room.id)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            if let view = window.contentView, let editor = field(view), editor !== previous,
+               editor.string == body { return editor }
+        }
+        throw ShadowError.timeout("Room switch did not restore the expected draft")
+    }
+
     /// Hold the writer in this disposable profile long enough to operate the
     /// real composer a second time while its first submission is still pending.
     static func delayedSend(_ model: AppModel, room: Room, timeout: Bool) async throws {
         let c = model.coordinator
+        let other = try await c.createRoom(workspaceID: room.workspaceID, title: "Other", agentIDs: [])
         try await c.setPaused(true, roomID: room.id)
         await model.reloadAll()
         model.selection = .room(room.id)
@@ -268,9 +283,21 @@ enum RoomProbe {
                 try await Task.sleep(for: .milliseconds(550))
                 try auditWindow(window, at: "retrying", expecting: ["Saving message"])
             }
-            text.insertText(next, replacementRange: NSRange(location: 0, length: (text.string as NSString).length))
-            guard text.string == next,
-                  text.delegate?.textView?(text, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true,
+            var editor = text
+            if !timeout {
+                let second = try await switchEditor(model, window, from: editor, to: other, expecting: "")
+                try auditWindow(window, at: "other-room", expecting: ["Send"])
+                editor = try await switchEditor(model, window, from: second, to: room, expecting: "")
+                try auditWindow(window, at: "pending-return", expecting: ["Saving message"])
+            }
+            editor.insertText(next, replacementRange: NSRange(location: 0, length: (editor.string as NSString).length))
+            if !timeout {
+                let second = try await switchEditor(model, window, from: editor, to: other, expecting: "")
+                editor = try await switchEditor(model, window, from: second, to: room, expecting: next)
+                try auditWindow(window, at: "draft-return", expecting: ["Saving message"])
+            }
+            guard editor.string == next,
+                  editor.delegate?.textView?(editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true,
                   sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK else {
                 throw ShadowError.conflict("Cannot type during a slow save")
             }
@@ -279,8 +306,9 @@ enum RoomProbe {
                 guard model.error == nil, ContinuousClock.now < end else { throw ShadowError.timeout("Next draft was lost") }
                 try await Task.sleep(for: .milliseconds(40))
             }
-            guard text.string == next, model.messages.map(\.body) == [first],
-                  try await c.tasks(roomID: room.id).map(\.objective) == [first] else {
+            guard editor.string == next, model.messages.map(\.body) == [first],
+                  try await c.tasks(roomID: room.id).map(\.objective) == [first],
+                  try await c.tasks(roomID: other.id).isEmpty, try await c.draft(roomID: other.id) == nil else {
                 throw ShadowError.conflict("The first submission was changed or repeated")
             }
             try auditWindow(window, at: "send-again", expecting: ["Send"])
