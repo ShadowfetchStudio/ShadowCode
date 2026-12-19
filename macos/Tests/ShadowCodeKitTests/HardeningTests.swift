@@ -363,6 +363,48 @@ struct SplitMix64: RandomNumberGenerator {
         // POST /v1/chat/completions with no body: the gateway answered (400), it didn't hang up.
         #expect(count > 0 && String(decoding: reply.prefix(max(0, count)), as: UTF8.self).hasPrefix("HTTP/1.1 4"))
     }
+
+    static func sendRaw(port: UInt16, request: String) -> String {
+        let fd = connectLoopback(port: port)
+        guard fd >= 0 else { return "" }
+        defer { close(fd) }
+        let bytes = Array(request.utf8)
+        var offset = 0
+        while offset < bytes.count {
+            let written = bytes.withUnsafeBytes { ptr in
+                send(fd, ptr.baseAddress!.advanced(by: offset), bytes.count - offset, 0)
+            }
+            if written <= 0 { break }
+            offset += written
+        }
+        var reply = [UInt8](repeating: 0, count: 4096)
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        guard poll(&descriptor, 1, 5_000) > 0 else { return "" }
+        let count = recv(fd, &reply, reply.count, 0)
+        return count > 0 ? String(decoding: reply.prefix(count), as: UTF8.self) : ""
+    }
+
+    @Test func oversizedHeaderBlockInOneChunkIsRejected() async throws {
+        let harness = try await GatewayTests().makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let hugeHeader = String(repeating: "a", count: 35_000)
+        let req = "GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(harness.token)\r\nX-Pad: \(hugeHeader)\r\nConnection: close\r\n\r\n"
+        let reply = Self.sendRaw(port: UInt16(harness.base.port!), request: req)
+        #expect(reply.hasPrefix("HTTP/1.1 413"), "Expected 413 for >32KB header block, got: \(reply.prefix(80))")
+    }
+
+    @Test func duplicateMismatchedAndSignedContentLengthAreRejected() async throws {
+        let harness = try await GatewayTests().makeHarness()
+        defer { Task { await harness.gateway.stop() } }
+        let port = UInt16(harness.base.port!)
+        let mismatched = "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(harness.token)\r\nContent-Length: 2\r\nContent-Length: 4\r\nConnection: close\r\n\r\n{}"
+        let r1 = Self.sendRaw(port: port, request: mismatched)
+        #expect(r1.hasPrefix("HTTP/1.1 400"), "Expected 400 for duplicate mismatched Content-Length, got: \(r1.prefix(80))")
+
+        let signed = "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer \(harness.token)\r\nContent-Length: +2\r\nConnection: close\r\n\r\n{}"
+        let r2 = Self.sendRaw(port: port, request: signed)
+        #expect(r2.hasPrefix("HTTP/1.1 400"), "Expected 400 for signed Content-Length, got: \(r2.prefix(80))")
+    }
 }
 
 /// Malformed, mistyped, unasked-for and oversized messages from an agent (the fake agent's

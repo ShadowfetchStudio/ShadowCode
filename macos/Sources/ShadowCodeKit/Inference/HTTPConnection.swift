@@ -121,11 +121,16 @@ final class HTTPConnection: @unchecked Sendable {
     func readRequest(bodyLimit: Int) async throws -> HTTPRequest {
         var buffer = Data()
         let separator = Data("\r\n\r\n".utf8)
+        let headerLimit = 32_768
         var headerEnd: Range<Data.Index>?
         while headerEnd == nil {
             buffer.append(try await receive(max: 65_536))
             headerEnd = buffer.range(of: separator)
-            if headerEnd == nil && buffer.count > 32_768 { throw GatewayError.tooLarge }
+            if let headerEnd {
+                if headerEnd.lowerBound > headerLimit { throw GatewayError.tooLarge }
+            } else if buffer.count > headerLimit {
+                throw GatewayError.tooLarge
+            }
         }
         guard let headerEnd, let head = String(data: buffer[..<headerEnd.lowerBound], encoding: .utf8) else {
             throw GatewayError.badRequest("Malformed request.")
@@ -134,13 +139,29 @@ final class HTTPConnection: @unchecked Sendable {
         let requestLine = lines.removeFirst().split(separator: " ")
         guard requestLine.count == 3, requestLine[2].hasPrefix("HTTP/1.") else { throw GatewayError.badRequest("Malformed request line.") }
         var headers: [String: String] = [:]
+        var contentLengthValue: String?
         for line in lines {
             guard let colon = line.firstIndex(of: ":") else { throw GatewayError.badRequest("Malformed header.") }
-            headers[line[..<colon].lowercased()] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            let name = line[..<colon].lowercased()
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if name == "content-length" {
+                if let existing = contentLengthValue, existing != value {
+                    throw GatewayError.badRequest("Conflicting Content-Length headers.")
+                }
+                contentLengthValue = value
+            }
+            headers[name] = value
         }
         if headers["transfer-encoding"] != nil { throw GatewayError.badRequest("Chunked request bodies aren't supported; send Content-Length.") }
-        let length = Int(headers["content-length"] ?? "0") ?? -1
-        guard length >= 0 else { throw GatewayError.badRequest("Invalid Content-Length.") }
+        let length: Int
+        if let rawLength = contentLengthValue {
+            guard !rawLength.isEmpty, rawLength.allSatisfy({ $0.isASCII && $0.isNumber }), let parsed = Int(rawLength) else {
+                throw GatewayError.badRequest("Invalid Content-Length.")
+            }
+            length = parsed
+        } else {
+            length = 0
+        }
         guard length <= bodyLimit else { throw GatewayError.tooLarge }
         var body = Data(buffer[headerEnd.upperBound...])
         while body.count < length { body.append(try await receive(max: min(1 << 20, length - body.count))) }
