@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+[Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) adds automated checks for lost, duplicated, reordered or prematurely dispatched messages after interruption.
+
 On Mac, the local inference gateway now strictly enforces its 32 KB HTTP header limit on single-chunk requests (`413`) and rejects conflicting duplicate or signed `Content-Length` headers (`400`) ([Round 18](.ai-learning/CRUCIBLE_2026-12-19_R18.md)).
 
 On Mac, if another reader holds a database snapshot when an idle log copy runs, ShadowCode now retries with bounded backoff once the reader finishes instead of leaving the log uncopied, and keeps idle checkpointing single-flight across write bursts ([Round 17](.ai-learning/CRUCIBLE_2026-12-18_R17.md)).

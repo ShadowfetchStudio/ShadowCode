@@ -26,14 +26,17 @@ def check_store(root, mode, count):
             "SELECT state,count(*),count(dispatched_at) FROM tasks GROUP BY state")}
         cards = dict(db.execute("SELECT state,count(*) FROM approvals GROUP BY state"))
         marker = db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone()
-        if mode == "resume":
-            dispatched = db.execute("""
-                SELECT t.objective FROM task_transitions tr JOIN tasks t ON t.id = tr.task_id
-                WHERE tr.to_state = 'running' ORDER BY tr.id
-            """).fetchall()
-            wanted = [("EDIT note.txt",)] + [(f"Waiting {i}",) for i in range(1, count + 1)]
-            if dispatched != wanted:
-                raise RuntimeError(f"Unexpected replay, loss or reordering in {root}")
+        # Equal counts can hide a duplicated objective or a premature dispatch.
+        # The fixture inserts these in send order, even when timestamps collide.
+        wanted = [("EDIT note.txt",)] + [(f"Waiting {i}",) for i in range(1, count + 1)]
+        if db.execute("SELECT objective FROM tasks ORDER BY rowid").fetchall() != wanted:
+            raise RuntimeError(f"Unexpected queue contents or order after {mode} in {root}")
+        dispatched = db.execute("""
+            SELECT t.objective FROM task_transitions tr LEFT JOIN tasks t ON t.id = tr.task_id
+            WHERE tr.to_state = 'running' ORDER BY tr.id
+        """).fetchall()
+        if dispatched != (wanted if mode == "resume" else wanted[:1]):
+            raise RuntimeError(f"Unexpected dispatch, replay or loss after {mode} in {root}")
     if mode == "resume":
         expected = ({"succeeded": (count, count), "failed": (1, 1)}, {"expired": 1}, ("0",))
     else:

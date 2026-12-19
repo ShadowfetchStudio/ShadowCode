@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 928** · [Round 17 evidence](.ai-learning/CRUCIBLE_2026-12-18_R17.md) ([Round 16](.ai-learning/CRUCIBLE_2026-12-18_R16.md)). Long bursts of messages no longer pause while the database copies its log; the copy waits for a pause in writes and retries with bounded backoff if a concurrent reader briefly holds a snapshot. Build 926 completed its six-hour endurance soak cleanly. Verification continues. Published downloads are unchanged.
+**3.0.1 build 929** passed [Round 19 certification](.ai-learning/CRUCIBLE_2026-12-19_R19.md). Recovery tests verified message order after quitting and forced termination. Published downloads are unchanged.
 
 **One harness. All models.**
 
