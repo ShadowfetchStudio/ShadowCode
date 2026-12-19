@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 17 · build 927](CRUCIBLE_2026-12-18_R17.md) · Fixed in R17: on build 926, a concurrent reader pinning a WAL snapshot during the 500 ms idle checkpoint caused `IdleCheckpointer` to exit after a partial passive checkpoint (leaving the WAL uncheckpointed until a later write, and on `SQLITE_BUSY` leaving `growthReported` stuck `true` until 8,000 pages); repeated hard-limit bursts could also spawn duplicate checkpointer tasks. Now `SQLiteConnection.checkpoint()` reports whether the WAL drained, `IdleCheckpointer` is single-flight and retries blocked checkpoints with bounded backoff (`500 ms` → `4 s`), and pre-`attach` growth is queued. Regression: `CheckpointTests.aBlockedIdleCheckpointRetriesAfterTheReaderFinishes`. Independent first-use, human VoiceOver review, live-provider runs, and coordinator distribution checks on 927 remain open.
+
 [Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · Hold 923. A complete answer may look interrupted when the local server changes its line endings. Review any work already done before resending. Build 924 passed the fixture. Endurance and release verification remain separate.
 
 [Round 15 · build 923](R15_FOLLOWUP.md#local-model-completion--build-923) · Hold 922 and earlier candidates. A prematurely closed streamed reply could appear complete at the gateway. Check the last answer and any work already done before trying again. A live model, independent screen reader review and distribution checks remain open for this candidate.

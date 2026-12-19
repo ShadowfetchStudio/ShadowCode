@@ -59,6 +59,36 @@ import Testing
         }
         #expect(released == nil)
     }
+
+    /// Fails on build 926: when a concurrent reader pins a WAL snapshot during the idle
+    /// checkpoint, `checkpointIfIdle()` returned `true` anyway and exited the checkpointer,
+    /// leaving the WAL uncheckpointed even after the reader closed.
+    @Test func aBlockedIdleCheckpointRetriesAfterTheReaderFinishes() async throws {
+        let url = temporaryDirectory().appendingPathComponent("shadowcode.sqlite")
+        let store = try Store(url: url)
+        try await store.setSetting("seed", "1")
+
+        // Pin a WAL read mark on a second connection before the burst so a passive checkpoint
+        // cannot copy the burst's pages into the main database yet.
+        var reader: SQLiteConnection? = try SQLiteConnection(path: url.path)
+        try reader?.execute("BEGIN")
+        _ = try reader?.query("SELECT value FROM settings WHERE key = ?", ["seed"])
+
+        try await burst(store, commits: 500, tag: "blocked")
+        #expect(try await eventually(.seconds(5)) { await store.walState().checkpoints >= 1 })
+        #expect(await store.walState().pages > 0, "reader should have blocked a full checkpoint")
+
+        // Release the reader; with no further writes, the idle checkpointer must retry and drain the WAL.
+        try reader?.execute("COMMIT")
+        reader = nil
+
+        let drained = try await eventually(.seconds(5)) { await store.walState().pages == 0 }
+        let remaining = await store.walState().pages
+        #expect(drained, "WAL remained uncheckpointed after reader closed: \(remaining) pages")
+
+        try await store.setSetting("after", "1")
+        #expect(walBytes(store) <= 4 * 1_048_576 + 64 * 1_024)
+    }
 }
 
 extension Store {

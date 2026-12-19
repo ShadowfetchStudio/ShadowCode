@@ -180,11 +180,21 @@ public actor Store {
 
     static let checkpointDelay = Duration.milliseconds(500)
 
+    enum CheckpointResult: Sendable {
+        case done
+        case busyWriting
+        case blocked
+    }
+
     /// Checkpoints when nothing has been committed for `checkpointDelay`.
-    func checkpointIfIdle() -> Bool {
-        guard db.lastCommit.duration(to: .now) >= Self.checkpointDelay else { return false }
-        db.checkpoint()
-        return true
+    /// Returns `.blocked` when another reader pins the WAL so the checkpointer retries.
+    func checkpointIfIdle() -> CheckpointResult {
+        guard db.walPages >= SQLiteConnection.walSoftLimit else {
+            db.clearGrowthReported()
+            return .done
+        }
+        guard db.lastCommit.duration(to: .now) >= Self.checkpointDelay else { return .busyWriting }
+        return db.checkpoint() ? .done : .blocked
     }
 
     static func migrate(_ db: SQLiteConnection) throws {
@@ -1457,19 +1467,61 @@ public struct RoomContents: Sendable, Equatable {
 }
 
 /// Waits for a pause in writes, then checkpoints. Holds the store only while checking,
-/// so closing it is never delayed by a pending checkpoint.
+/// so closing it is never delayed by a pending checkpoint. Guarantees at most one active
+/// loop and retries with bounded backoff if a reader temporarily pins the WAL.
 final class IdleCheckpointer: @unchecked Sendable {
     private let lock = NSLock()
     private weak var store: Store?
+    private var running = false
+    private var pending = false
 
-    func attach(_ store: Store) { lock.withLock { self.store = store } }
+    func attach(_ store: Store) {
+        let shouldStart = lock.withLock { () -> Bool in
+            self.store = store
+            guard pending, !running else { return false }
+            running = true
+            return true
+        }
+        if shouldStart { startLoop() }
+    }
 
     func schedule() {
+        let shouldStart = lock.withLock { () -> Bool in
+            pending = true
+            guard store != nil, !running else { return false }
+            running = true
+            return true
+        }
+        if shouldStart { startLoop() }
+    }
+
+    private func startLoop() {
         Task.detached(priority: .utility) { [self] in
+            var delay = Store.checkpointDelay
             while true {
-                try? await Task.sleep(for: Store.checkpointDelay)
-                guard let store = lock.withLock({ self.store }) else { return }
-                if await store.checkpointIfIdle() { return }
+                try? await Task.sleep(for: delay)
+                let store = lock.withLock { () -> Store? in
+                    pending = false
+                    return self.store
+                }
+                guard let store else {
+                    lock.withLock { running = false }
+                    return
+                }
+                switch await store.checkpointIfIdle() {
+                case .done:
+                    let keepGoing = lock.withLock { () -> Bool in
+                        if pending && self.store != nil { return true }
+                        running = false
+                        return false
+                    }
+                    if !keepGoing { return }
+                    delay = Store.checkpointDelay
+                case .busyWriting:
+                    delay = Store.checkpointDelay
+                case .blocked:
+                    delay = min(delay * 2, .seconds(4))
+                }
             }
         }
     }

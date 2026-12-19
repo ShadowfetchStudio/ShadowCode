@@ -233,7 +233,10 @@ final class SQLiteConnection {
         walPages = pages
         lastCommit = .now
         if pages >= Self.walHardLimit {
-            checkpoint()
+            if !checkpoint() && !growthReported {
+                growthReported = true
+                onWalGrowth?()
+            }
         } else if pages >= Self.walSoftLimit && !growthReported {
             growthReported = true
             onWalGrowth?()
@@ -242,12 +245,25 @@ final class SQLiteConnection {
 
     /// Copies committed pages into the database without waiting for readers or writers.
     /// Durability is unchanged: a commit in the log survives a crash either way.
-    func checkpoint() {
+    /// Returns true when the entire log has been copied into the database.
+    @discardableResult
+    func checkpoint() -> Bool {
         var log: Int32 = 0, copied: Int32 = 0
-        guard sqlite3_wal_checkpoint_v2(handle, nil, SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK else { return }
+        guard sqlite3_wal_checkpoint_v2(handle, nil, SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK else {
+            return false
+        }
         checkpoints += 1
+        if log <= 0 || copied >= log {
+            walPages = 0
+            growthReported = false
+            return true
+        }
+        walPages = log
+        return false
+    }
+
+    func clearGrowthReported() {
         growthReported = false
-        if log >= 0 && copied >= log { walPages = 0 }
     }
 
     func userVersion() throws -> Int { try query("PRAGMA user_version").first?.int("user_version") ?? 0 }

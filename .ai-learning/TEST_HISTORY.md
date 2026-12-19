@@ -1,5 +1,7 @@
 # Test history
 
+[Round 17 · build 927](CRUCIBLE_2026-12-18_R17.md) · `CheckpointTests.aBlockedIdleCheckpointRetriesAfterTheReaderFinishes` failed on 926 (`1128` pages uncheckpointed, WAL `4,655,632` bytes) and passes on R17 (`5/5` in `CheckpointTests`). Interleaved Release `QueueFillBenchmark` (`3` ABBA blocks, `n=18+18`, 924 vs R17): 230-msg median `187.9 → 59.6 ms`, p90 `347.6 → 88.0 ms`; 500-msg median `402.5 → 127.1 ms`, p90 `708.3 → 264.4 ms`; sends >50 ms `41 → 0`. Full local suite: `441` passed, `28` opt-in skipped, `0` failed (`467` registered). TSan `40/40` in `5` suites (`0` warnings); ASan `40/40` in `5` suites (`0` warnings). Verified 926 6-hour soak (`verdict: passed`), hosted CI (`50367774416`), and notarized archive.
+
 [Round 16](CRUCIBLE_2026-12-18_R16.md) · CheckpointTests failed on 924 (log restarted mid-burst) and pass on R16, 4 of 4. Endurance verdicts checked with SIGTERM, SIGKILL and an undisturbed run. Interleaved queue fills (12 per size and build): 230 messages 111.3 → 29.4 ms median, sends over 50 ms 25 → 0 across 230 and 500. Full run: 438 passed, 28 opt-in skips (466 registered). Thread Sanitizer: 39 tests in 5 suites.
 
 [Round 15 · build 924](R15_FOLLOWUP.md#recognizing-complete-replies--build-924) · The local suite passed 440 with 21 skipped. Thread Sanitizer passed selections of 139 and 49. Address Sanitizer passed 171, then the initially skipped benchmark separately. The mixed-ending test failed two cases before the fix and passed all four afterward.
