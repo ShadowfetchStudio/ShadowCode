@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#measuring-long-session-delays) · Use the [test instructions](../macos/TESTING.md#long-sessions-and-distribution) to verify a complete phase trace. Record elapsed test time and the maximum cycle separately. A valid trace can still contain a missed deadline.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#compact-library-recovery) · The draft reader now initializes on first access inside the actor for compatibility with the hosted compiler. Repeat the instrumented three-case launch and the full test suite on the new source. Keep the failed 962 build in the record.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#short-drafts-and-long-transcripts) · The preceding 961 [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50547203362) passed. The independent draft reader passed focused tests and matched Release trials. Keep the earlier deadline misses visible. The startup confirmation and compact layout need their own window checks.
