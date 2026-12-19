@@ -1,5 +1,7 @@
 # Distributing ShadowCode
 
+For the native Mac application, see [Mac verification and distribution](../macos/TESTING.md#long-sessions-and-distribution) and the [Mac release notes](../README.md#install-on-a-mac). The Linux packaging guidance follows.
+
 This guide is for people who ship ShadowCode to others: Linux distributions
 (Shadowfetch Linux first), image builders and system administrators. It
 covers which package to ship, how to verify it, what it depends on, how to

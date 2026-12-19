@@ -1,5 +1,11 @@
 # Contributing to ShadowCode
 
+## Native Mac app
+
+For ShadowCode 3, work in [macos](macos). Read the [Swift architecture](macos/ARCHITECTURE.md) and follow [Mac verification](macos/TESTING.md). Use disposable profiles. Include the tested revision, exact commands, failures and skipped cases. For a performance change, report the slow samples alongside medians and check the saved data after reopening.
+
+## Rust and Tauri app
+
 ShadowCode is a Rust engine (`native/core`), a Tauri desktop shell
 (`src-tauri`) and a React interface (`ui/`) embedded in one executable. Read
 [ARCHITECTURE.md](ARCHITECTURE.md) and the UI contract in

@@ -1,0 +1,35 @@
+# ShadowCode 3 for Mac
+
+Start with the [user guide](../README.md#shadowcode-30-for-mac) and [test setup](TESTING.md). This page describes the Swift package on the main branch. Public downloads can be older.
+
+## Follow one message
+
+1. [Composer](Sources/ShadowCodeApp/Views/Composer.swift) captures the text, mentions, file references and room. [AppModel](Sources/ShadowCodeApp/Model/AppModel.swift) registers the submission on the main actor before starting delivery. A second Return in that composer cannot submit the next draft until the first operation finishes. Quick Chat and the room editor are independent.
+2. [Coordinator](Sources/ShadowCodeKit/Coordinator/Coordinator.swift) reads the room, saves its draft and resolves the audience. Quick Chat skips the room draft. Only the user's words and chosen mentions can address an agent.
+3. [Store.commitTurn](Sources/ShadowCodeKit/Persistence/Store.swift) rechecks the room revision, branch and participants inside the transaction. It commits the message, agent tasks, initial transitions and any draft clear together. A later edit outranks the clear, even if the user retypes the same words. An empty draft row retains the last clear time so an older autosave cannot restore it.
+4. Coordinator events reach the model. [RoomView](Sources/ShadowCodeApp/Views/RoomView.swift) displays the transcript and approval cards. A room switch invalidates older results and clears the old content before the next read. Each refresh checks the active room and request order before publishing.
+5. [AppDelegate](Sources/ShadowCodeApp/ShadowCodeScene.swift) waits for accepted submissions before it counts active work on Quit. A failed send cancels that quit. Ordinary errors wait behind messages that still have a copy action. A successful quit flushes remaining drafts and shuts down the coordinator and helpers.
+
+When debugging a missing message, check the submitted revision, the visible draft and the task-linked transcript independently. A clean shutdown marker can coexist with an unsuccessful send. Recovery alerts hold the original body in memory until dismissal. Attachments must be selected again after reopening.
+
+## Where latency comes from
+
+| Observation | First place to look |
+|---|---|
+| Durable admission is slow | Time the writer, WAL maintenance and the coordinator separately. Compare equal queue sizes and prior history. |
+| Admission finishes but the window lags | Measure the return to the main actor and the final refresh. Compare the first 25 sends with later turns. |
+| A room goes stale | Check room identity, event delivery, cancelled requests and whether the last refresh drained the changes. |
+| Memory grows across many short rooms | Inspect completed sessions and deadline waits. Measure a rapid replay and a paced session separately. |
+| A restart changes what runs | Compare every objective, message order, task link, approval state and dispatch transition before and after reopening. |
+
+The primary Store owns writes and migrations. For larger display reads the coordinator can use a separate read-only Store. It checks for a 513th message in the selected room or a 513th task across the library. A writer with an open transaction also triggers the separate reader. Short reads reuse the primary page cache. The conversation query groups related reads in one transaction.
+
+[SQLiteConnection](Sources/ShadowCodeKit/Persistence/SQLite.swift) schedules checkpoint work after growth reaches 1,000 WAL pages. The idle check waits for a 500 ms gap between commits. At 8,000 pages the writer attempts a passive checkpoint. A blocked attempt can retry after 128 more pages. A reader can pin older pages, so the threshold is not a file size guarantee.
+
+A [shared alarm](Sources/ShadowCodeKit/Coordinator/DeadlineScheduler.swift) wakes the earliest pending deadline. Completed or cancelled waits release their continuations. Approval and token events remain separate from the paced room refresh.
+
+## Data and build boundaries
+
+[AppPaths](Sources/ShadowCodeKit/Coordinator/AppPaths.swift) selects the data root. The default is `~/Library/Application Support/ShadowCode`, with `shadowcode.sqlite` and its SQLite side files. The test bundle uses `ShadowCode.test` by default. The test instructions set a disposable absolute `SHADOWCODE_HOME` and isolated home folders. Keep project files and agent profiles outside any cleanup of build products.
+
+The [bundle builder](scripts/build-app.sh) assembles ShadowCode, the watchdog and the local model server. The scripted agent and [window fixture](Sources/ShadowCode/RoomProbe.swift) are for specially instrumented test bundles. A hosted test run does not certify a distributed ZIP. Verify each archive against its source revision, bundle identifier, build number, checksum, signatures, notarization ticket and Gatekeeper result. Keep the [release assessment](../.ai-learning/CRUCIBLE_2026-12-19_R20.md) separate from the [workflow assessment](../.ai-learning/PRODUCT_EXCELLENCE_R20.md).

@@ -1,6 +1,6 @@
 # Known issues
 
-[Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 952 could replace one failed submission’s recovery alert with another. Keep the original alerts in completion order. The clipboard holds only the most recently copied text. Paste each message before copying the next.
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Fixed in 953. Build 952 could replace one failed submission’s recovery alert with another. Recovery actions now remain available in completion order. Each original lives in memory until its alert is dismissed. Paste each copy before taking the next. This round still has occasional slow sends and long display updates on a busy Mac.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Through build 950, Quit could get ahead of a send. If its write timed out, the window could close with only the later draft saved. The fix waits for accepted messages and cancels Quit on failure. The original text remains available until the alert is dismissed. As before, Quick Chat is temporary.
 

@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Keep the writer and the window in the experiment. Compare the same workload in the optimized kit and the test bundle. Count early and late stalls separately, measure final catch-up and check the closed data before interpreting the timing.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Fail two original writes in different rooms, preserve the later drafts and inject an unrelated error. Verify both recovery actions before Quit is allowed, then check each saved draft against its own room.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Request Quit while the writer is still held. Pair a paused room with an active room and time out one more send while a different draft is visible. Verify the warning controls and the closed store. Checking the clean shutdown marker alone missed the loss of the first text.

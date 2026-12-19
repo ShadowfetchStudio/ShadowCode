@@ -1,6 +1,6 @@
 # ShadowCode
 
-**Mac source on main** includes [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md) improvements to long conversations, recovery checks and agent setup. The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. The separate [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) archive for build 930 passed [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50502635429), notarization and clean extraction.
+**Mac source on main** includes [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md) improvements to long conversations, send recovery and agent setup. Build 953 passed [GitHub Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50528309150), Apple notarization and [clean extraction](.ai-learning/CRUCIBLE_2026-12-19_R20.md#candidate-953). The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885.
 
 **One harness. All models.**
 
@@ -270,7 +270,7 @@ The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_
 
 ### Build from source (Mac)
 
-See [Mac verification](macos/TESTING.md) for isolated profiles, reproducible queue measurements, crash recovery and long-session tests.
+See the [Swift architecture](macos/ARCHITECTURE.md) for the message and quit paths. Use [Mac verification](macos/TESTING.md) for isolated profiles, reproducible queue measurements, crash recovery and long-session tests.
 
 Xcode 16 or later with Swift 6, and CMake for llama.cpp (the script clones the pinned
 llama.cpp release the first time):

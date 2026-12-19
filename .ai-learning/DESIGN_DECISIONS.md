@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Keep the default SQLite page size. The smaller pages moved one common synthetic workload above the hard checkpoint threshold and increased median checkpoint time across all four workloads. Preserve the existing migration and durability behavior.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · The app retains failed submissions only while their alerts await review. Subsequent ordinary errors retain the latest notice behind them. The alert names the room or Quick Chat. Neither original text is sent, persisted to a new location or copied without a user action.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Register delivery synchronously in the model. Use the same task handle to block a duplicate and wait for the result before asking the store how much work Quit would stop. Keep the error alert available on a failed save. Nothing resends automatically.

@@ -1,5 +1,7 @@
 # Your data: upgrades, backups, restore, repair and reset
 
+**ShadowCode 3 for Mac** uses a separate [data layout](../macos/ARCHITECTURE.md#data-and-build-boundaries). The paths, commands and recovery procedures below apply to the Rust and Tauri app. Use the [Mac guide](../README.md#shadowcode-30-for-mac) for room drafts, interrupted work and recovery.
+
 ShadowCode keeps your settings, conversations and history on your computer.
 This page says where, what happens to them when you upgrade, and how to back
 them up, restore them, repair them and start over. Everything here is in

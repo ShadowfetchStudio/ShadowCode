@@ -1,5 +1,7 @@
 # ShadowCode architecture (0.30)
 
+For the native Mac app, start with [ShadowCode 3 for Mac](macos/ARCHITECTURE.md). The diagram below describes the earlier Rust and Tauri stack.
+
 ```text
 React window (ui/)                 shadowcode CLI / TUI / MCP clients
       │ Tauri IPC  invoke("api")              │ private Unix socket

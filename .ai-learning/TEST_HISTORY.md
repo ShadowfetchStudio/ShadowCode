@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 953 passed 466 local Swift tests, with 28 opt-in skips. Thread Sanitizer and Address Sanitizer each passed 93 tests. Eighteen blocked-write trials included 12 Quit requests and 75 accessibility observations. Both recovery actions survived. Hosted Checks and clean extraction of the Apple-notarized ZIP passed. See [candidate details](CRUCIBLE_2026-12-19_R20.md#candidate-953).
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 952 passed 15 delayed-write trials and 44 other window observations. Two simultaneous failed sends then exposed a missing copy action. A new model test also failed before the change. Two modified window trials each presented both actions and kept both later drafts.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 950 passed six paused quits. An active room then missed the warning. A timeout closed the window before text recovery. Both failed first in isolated optimized windows. Both passed with the fix, along with 20 focused Swift and eight fixture checks. See `runningRed`, `runningGreen`, `quit-guard` and `quit-fixture1`.
