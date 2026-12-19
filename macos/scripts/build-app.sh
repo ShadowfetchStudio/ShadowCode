@@ -26,12 +26,12 @@ if [[ "${SHADOWCODE_ROOM_PROBE:-0}" == 1 ]]; then
     set -- -Xswiftc -DSHADOWCODE_ROOM_PROBE
 fi
 echo "==> Swift build (release, arm64)"
-swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
-    --product ShadowCode "$@" >&2
-swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
-    --product shadowcode-watchdog >&2
-swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
-    --product ShadowCodeArtwork >&2
+# Use the same flags for every product. Changing the probe definition
+# for Artwork would rebuild both shared modules immediately after the app.
+for product in ShadowCode shadowcode-watchdog ShadowCodeArtwork; do
+    swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" \
+        --product "$product" "$@" >&2
+done
 BIN="$(swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" --show-bin-path)"
 
 echo "==> llama.cpp (Metal)"
