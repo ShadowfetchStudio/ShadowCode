@@ -80,6 +80,35 @@ class RoomRecoveryChecks(unittest.TestCase):
             with self.subTest(task=task), self.assertRaisesRegex(RuntimeError, "dispatch"):
                 check_store(self.root, "verify", 2)
 
+    def test_delayed_send_needs_exactly_one_undispatched_task_and_next_draft(self):
+        self.db.execute("CREATE TABLE drafts(body TEXT)")
+        fixture = """
+            DELETE FROM drafts;
+            UPDATE settings SET value='0';
+            DELETE FROM task_transitions;
+            DELETE FROM messages;
+            DELETE FROM tasks;
+            INSERT INTO drafts VALUES ('Keep this draft 🌲');
+            INSERT INTO tasks VALUES (7, 'paused', NULL, 'One delivery 🦉');
+            INSERT INTO messages VALUES ('user', 'One delivery 🦉', 7);
+        """
+        for mode in ("slow-send", "failed-send"):
+            self.db.executescript(fixture)
+            check_store(self.root, mode, 30)
+            for change in (
+                "DELETE FROM drafts", "UPDATE drafts SET body='One delivery 🦉'",
+                "UPDATE messages SET task_id=8", "UPDATE messages SET sender='agent'",
+                "INSERT INTO tasks VALUES (8, 'paused', NULL, 'One delivery 🦉')",
+                "UPDATE tasks SET dispatched_at=1", "INSERT INTO task_transitions VALUES (2, 7, 'running')",
+                "UPDATE settings SET value='1'",
+            ):
+                with self.subTest(mode=mode, change=change):
+                    self.db.execute(change)
+                    self.db.commit()
+                    with self.assertRaisesRegex(RuntimeError, "delivery"):
+                        check_store(self.root, mode, 30)
+                    self.db.executescript(fixture)
+
     def test_resume_exactly_once(self):
         self.db.executescript("""
             UPDATE tasks SET state='succeeded', dispatched_at=20 WHERE id>1;

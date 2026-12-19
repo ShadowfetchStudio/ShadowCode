@@ -16,6 +16,16 @@ def check_store(root, mode, count, history=0):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
+        if mode in ("slow-send", "failed-send"):
+            tasks = db.execute("SELECT id, objective, state, dispatched_at FROM tasks").fetchall()
+            prompts = db.execute("SELECT body, task_id FROM messages WHERE sender='user'").fetchall()
+            draft = db.execute("SELECT body FROM drafts").fetchall()
+            ran = db.execute("SELECT 1 FROM task_transitions WHERE to_state='running' LIMIT 1").fetchone()
+            marker = db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone()
+            if (ran or marker != ("0",) or len(tasks) != 1 or tasks[0][1:] != ("One delivery 🦉", "paused", None)
+                    or prompts != [("One delivery 🦉", tasks[0][0])] or draft != [("Keep this draft 🌲",)]):
+                raise RuntimeError(f"Unexpected delivery or next draft in {root}")
+            return
         if mode.startswith("draft"):
             bodies = db.execute("SELECT body FROM drafts").fetchall()
             tasks = db.execute("SELECT count(*) FROM tasks").fetchone()
@@ -77,7 +87,10 @@ def trial(app, root, mode, count, history=0):
     log = logfile.read_text(errors="replace")
     markers = [line for line in log.splitlines() if line.startswith("ROOM-PROBE ")]
     print(mode, code, f"{time.monotonic() - start:.3f}s", f"peak_mib={usage.ru_maxrss/2**20:.1f} cpu={usage.ru_utime + usage.ru_stime:.3f}", *markers, sep="\n", flush=True)
-    required = {"draft": ["draft typed"], "draft-clear": ["draft typed"], "draft-older": ["draft typed"], "draft-reopen": ["draft reopened"],
+    required = {"failed-send": ["failed save kept text", "AX failed-send controls=", "AX manual-retry controls=",
+                                "AX retrying controls=", "delayed send recovered one task and the next draft"],
+                "slow-send": ["AX busy controls=", "delayed send recovered one task and the next draft"],
+                "draft": ["draft typed"], "draft-clear": ["draft typed"], "draft-older": ["draft typed"], "draft-reopen": ["draft reopened"],
                 "quit": [f"ready queued={count} ", "clicked Cancel", "clicked Quit"],
                 "kill": [f"ready queued={count} "],
                 "resume": [f"verified paused={count} interrupted=1 approvals=0 writes=0", "AX recovery controls=",
@@ -108,6 +121,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
     parser.add_argument("--history", type=int, default=0, help="Prior messages in each queue fixture (0–10000)")
+    parser.add_argument("--slow-send", action="store_true", help="Type a second draft during a blocked local save")
     parser.add_argument("--draft", action="store_true", help="Quit with new composer text before autosave, then reopen")
     parser.add_argument("--correct-clock", action="store_true", help="Repeat the draft check after a synthetic clock correction")
     parser.add_argument("--resume", action="store_true", help="Press Resume Paused after a crash and verify dispatch order")
@@ -120,6 +134,8 @@ def main():
         args.draft = True
     if not 0 <= args.history <= 10000 or (args.draft and args.history):
         parser.error("Use 0–10000 prior messages with a queue fixture")
+    if args.slow_send and (args.resume or args.draft or args.history):
+        parser.error("--slow-send needs a fresh room without other recovery modes")
     if args.resume and args.draft:
         parser.error("--resume requires a queue")
     if not 1 <= args.count <= 500 or args.rounds < 1:
@@ -130,13 +146,16 @@ def main():
     if identifier != "com.shadowfetch.shadowcode.test" or not (app / "Contents/Resources/fake_acp_agent.py").is_file():
         parser.error("Requires SHADOWCODE_ROOM_PROBE=1 scripts/build-app.sh --test")
     args.scratch.mkdir(parents=True, exist_ok=True)
+    modes = ("failed-send", "slow-send") if args.slow_send else ("draft",) if args.draft else ("quit", "kill")
     for _ in range(args.rounds):
-        for mode in (("draft",) if args.draft else ("quit", "kill")):
+        for mode in modes:
             root = Path(tempfile.mkdtemp(prefix="room-", dir=args.scratch.resolve()))
             print(root, flush=True)
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
             trial(app, root, mode, args.count, args.history)
+            if args.slow_send:
+                continue
             if args.correct_clock:
                 # Change only this probe's closed, disposable database. Never touch the Mac clock.
                 for reason, prior in (("clear", ""), ("older", "Older text")):

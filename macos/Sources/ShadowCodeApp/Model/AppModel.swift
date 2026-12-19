@@ -39,6 +39,9 @@ public struct UserFacingError: Identifiable, Equatable {
     public var message: String
     public var nextStep: String?
     public var recoveryID: Int64?
+    // Keep the original submission only for the life of the alert. Never
+    // replace a newer draft or put private text on the clipboard by default.
+    var unsentText: String?
 
     init(_ error: Error) {
         message = error.localizedDescription
@@ -678,6 +681,12 @@ public final class AppModel {
                 pendingDrafts[draft.roomID] = nil
             }
             return true
+        } catch ShadowError.storage(let reason) {
+            var failure = UserFacingError(message: "Message not sent",
+                nextStep: "\(reason)\n\nYou can copy the original text even if you kept typing. Check the draft before trying again.")
+            failure.unsentText = draft.body
+            self.error = failure
+            return false
         } catch {
             self.error = UserFacingError(error)
             return false

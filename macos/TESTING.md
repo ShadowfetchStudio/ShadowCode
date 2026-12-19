@@ -1,0 +1,86 @@
+# ShadowCode for Mac verification
+
+Start in a full checkout. Use a disposable directory with several GiB available on the volume you want to measure. In the shared workspace, set `SHADOWCODE_QA_ROOT` to the workspace's `scratch` directory. Run the blocks in the same disposable shell. Do not point the fixture at your own ShadowCode profile.
+
+## Isolate one run
+
+From the repository root, set up the test environment before starting Swift. Record the revision, build count, toolchain, machine and volume with each result.
+
+```bash
+set -eu
+cd macos
+run="$(mktemp -d "${SHADOWCODE_QA_ROOT:?}/shadowcode-check.XXXXXXXX")"
+mkdir -p "$run/home" "$run/tmp" "$run/cache"
+export HOME="$run/home" CFFIXED_USER_HOME="$run/home" TMPDIR="$run/tmp/"
+export SHADOWCODE_HOME="$run/home/data" SHADOWCODE_BUILD_ROOT="$run/build"
+export XDG_CACHE_HOME="$run/cache" CLANG_MODULE_CACHE_PATH="$run/cache/clang"
+export SWIFTPM_MODULECACHE_OVERRIDE="$run/cache/swift"
+unset SHADOWCODE_TEST_LOGIN_KEYCHAIN SHADOWCODE_ROOM_PROBE
+git rev-parse HEAD HEAD:macos/Sources HEAD:macos/Tests
+git rev-list --count HEAD
+swift --version
+sw_vers
+sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize vm.loadavg
+df -h "$run"
+```
+
+The normal local tests use temporary stores and scripted agents. Run developer and provider opt-ins separately. Keep real accounts and login Keychain tests out of local offline runs.
+
+```bash
+swift test --scratch-path "$run/debug" -j 3 --no-parallel
+python3 -B scripts/test_room_quit.py
+swift scripts/promote.swift --test
+bash scripts/test_install.sh
+SHADOWCODE_SHOTS="$run/shots" swift test --scratch-path "$run/debug" --skip-build --filter SnapshotTests
+```
+
+Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders nine interfaces at two sizes in both appearances. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
+
+## Measure queue admission
+
+```bash
+for prior in 0 10000; do
+    SHADOWCODE_BENCH=1 SHADOWCODE_BENCH_ROUNDS=5 SHADOWCODE_QUEUE_SIZES=230,500 \
+    SHADOWCODE_QUEUE_HISTORY="$prior" swift test -c release -j 3 --no-parallel \
+        --scratch-path "$run/release" --filter QueueFillBenchmark
+done
+```
+
+The scripted agent holds one decision open. Each `QUEUE-FILL` line measures sequential admission while a reader refreshes tasks and messages. Read `ms` for the entire batch, `p99Ms` and `slowestMs` for individual sends, and `over50ms` for their count above 50 ms. Check order and the last message even on a fast run.
+
+For a comparison, compile both revisions before timing. Use identical test source, volume, queue sizes, history, runtime flags and optimization. Give each revision a separate build directory. Alternate A/B/B/A and B/A/A/B and log background load before each block. Report both medians and tails with the sample sizes. Separate a quiet run, a run during other work and a run with intentionally added load. Retain slow and failed trials.
+
+## Exercise the actual test window
+
+A machine with Xcode, CMake and the pinned llama.cpp checkout can build the probe locally. The build script fetches the pinned dependency on first use if `LLAMA_SRC` is unset. The test bundle uses a separate identifier, a local scripted connection and an in-memory secret store. It never starts the model server. Keep these test bundles out of distribution.
+
+```bash
+SHADOWCODE_ROOM_PROBE=1 SIGNING_IDENTITY=- scripts/build-app.sh --test
+app="$SHADOWCODE_BUILD_ROOT/dist/ShadowCode Test.app"
+export SHADOWCODE_PROBE_PASSIVE=1
+python3 -B scripts/room-quit.py "$app" "$run/fresh" --count 230 --rounds 1
+python3 -B scripts/room-quit.py "$app" "$run/long" --count 500 --history 10000 --rounds 1
+SHADOWCODE_PROBE_SHOT=1 python3 -B scripts/room-quit.py "$app" "$run/window" --count 500 --stale-quit --rounds 1
+SHADOWCODE_PROBE_SHOT=1 python3 -B scripts/room-quit.py "$app" "$run/write" --slow-send --rounds 1
+python3 -B scripts/room-quit.py "$app" "$run/clock" --correct-clock --rounds 1
+```
+
+One queue round tests Cancel then Quit, forced termination and a fresh process after each. The checker reads the store before reopening, including the exact task links, earlier messages and dispatch history. The stale-quit option requests explicit Resume Paused after a crash. The clock test adjusts only a synthetic database. The screenshot option interacts only with the test app's own controls.
+
+The slow-send option runs two paused rooms. One writer lock outlasts the SQLite busy timeout. The test checks the original editor text, an empty queue and an accessible recovery action. It dismisses the alert with OK to preserve the system clipboard and retries once. The second room has a shorter delay. During each pending save the test replaces the editor contents with a new Unicode draft and presses Return again. Each closed database must contain exactly one paused task, its linked message and the exact new draft, with no dispatch.
+
+- `enqueue_ms` is elapsed time from first send until the window model shows the expected queue. `settle_ms` is its final portion, from return of the last send until the display state catches up. Passive mode requires the event listener to finish without a manual reload.
+- For each send over 50 ms, `enter_ms`, `coordinator_ms` and `return_ms` separate the two scheduling waits from the coordinator's work. The latter includes storage and other waits.
+- `tick_gap_ms` samples a nominal 16 ms main-actor pulse. It can include CPU starvation. It does not measure frames drawn.
+- `bootstrap_ms` starts at model creation. The separate process duration includes startup, the workload and teardown. Peak RSS and CPU seconds describe the test process.
+
+## Long sessions and distribution
+
+```bash
+SHADOWCODE_SESSION_SECONDS=21600 swift test --scratch-path "$run/debug" \
+    --skip-build --filter keepOneCoordinatorAliveAcrossRooms
+SHADOWCODE_ENDURANCE_MINUTES=240 swift test --scratch-path "$run/debug" \
+    --skip-build --filter EnduranceTests
+```
+
+Record the final test exit, completion marker, post-warmup footprint, open file count, helper cleanup and any wrong replies. A partial progress line cannot certify endurance. Run address and thread sanitizers separately with distinct scratch paths. Match the commit in hosted Checks. Independently verify the signed archive's receipt, digest, fresh extraction, helpers, hardened runtime, stapled ticket and Gatekeeper result. See [Crucible 20](../.ai-learning/CRUCIBLE_2026-12-19_R20.md) for observations and limits. After all processes exit, retain the evidence and clear only the disposable run's build files and synthetic profiles.

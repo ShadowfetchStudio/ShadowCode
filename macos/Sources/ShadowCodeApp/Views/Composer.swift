@@ -172,7 +172,9 @@ struct ComposerView: View {
     @State private var highlighted = 0
     @State private var dismissedQuery: String?
     @State private var editedAt: Date?
-    @State private var submitting: Draft?
+    private enum Submission { case idle, saving, delayed }
+    @State private var submission = Submission.idle
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var mention: (query: String, range: NSRange)? {
         guard let found = MentionQuery.find(in: text, caret: caret), found.query != dismissedQuery else { return nil }
@@ -191,7 +193,7 @@ struct ComposerView: View {
     }
 
     var canSend: Bool {
-        submitting == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
+        submission == .idle && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
     }
 
     var body: some View {
@@ -223,11 +225,15 @@ struct ComposerView: View {
                     .buttonStyle(.borderless)
                     .help("Dictate (uses macOS Dictation)")
                     .accessibilityLabel("Dictate")
-                Button { send() } label: { Image(systemName: "arrow.up.circle.fill").font(.title2) }
-                    .buttonStyle(.borderless)
-                    .disabled(!canSend)
-                    .help("Send (Return). Shift-Return for a new line.")
-                    .accessibilityLabel("Send")
+                Button { send() } label: {
+                    Image(systemName: submission == .delayed ? "arrow.triangle.2.circlepath.circle.fill" : "arrow.up.circle.fill")
+                        .font(.title2)
+                        .symbolEffect(.rotate, options: .repeating, isActive: submission == .delayed && !reduceMotion)
+                }
+                .buttonStyle(.borderless)
+                .disabled(!canSend)
+                .help(submission == .delayed ? "Saving this message. You can keep editing." : "Send (Return). Shift-Return for a new line.")
+                .accessibilityLabel(submission == .delayed ? "Saving message" : "Send")
             }
             .padding(10)
             .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -356,7 +362,7 @@ struct ComposerView: View {
     func loadDraft() async {
         do {
             guard let draft = try await model.roomDraft(room.id), !Task.isCancelled,
-                  editedAt == nil, submitting == nil else { return }
+                  editedAt == nil, submission == .idle else { return }
             text = draft.body
             mentions = draft.mentions
             editedAt = draft.updatedAt
@@ -375,9 +381,18 @@ struct ComposerView: View {
         let list = files.map { url in
             root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder)"
         }.joined(separator: "\n")
-        submitting = draft
+        submission = .saving
         Task {
-            defer { submitting = nil }
+            // Leave the editor responsive during a slow commit. Keep the
+            // send button's footprint stable and avoid a flash on fast ones.
+            let indicator = Task {
+                try await Task.sleep(for: .milliseconds(200))
+                if !Task.isCancelled { submission = .delayed }
+            }
+            defer {
+                indicator.cancel()
+                submission = .idle
+            }
             guard await model.deliver(draft, attachmentList: list, quickChat: quickChat) else { return }
             // Keep any next message that was typed while the database was committing the first.
             guard editedAt == revision, text == draft.body, files == attachments else { return }

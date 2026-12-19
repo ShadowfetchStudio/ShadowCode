@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+A slow save now changes the Mac Send button and its accessibility label. You can keep editing. If the write fails, **Copy Unsent Text** keeps the original text available without replacing your newer draft.
+
+The Mac app now shares database column names across rows. Reading a conversation with no edits or branches skips building a version list for each message. Edits and alternate branches still use the full history.
+
 The Mac source installer keeps the current app in place while it prepares the previous copy. It refuses to replace an unrelated folder in the backup location. An interrupted update before the final swap leaves the current app available.
 
 Ordinary Mac messages now skip an unnecessary database index entry. Existing libraries keep their messages and edit history.

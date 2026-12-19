@@ -81,6 +81,14 @@ public struct RootView: View {
             if !connected && model.selection == .missionControl { model.selection = nil }
         }
         .alert(item: $model.error) { error in
+            if let text = error.unsentText {
+                return Alert(title: Text(error.message), message: error.nextStep.map(Text.init),
+                             primaryButton: .default(Text("OK")),
+                             secondaryButton: .default(Text("Copy Unsent Text")) {
+                                 NSPasteboard.general.clearContents()
+                                 NSPasteboard.general.setString(text, forType: .string)
+                             })
+            }
             if let id = error.recoveryID {
                 return Alert(title: Text(error.message), message: Text("You can also find this copy in Activity → Log."),
                              primaryButton: .default(Text("Reveal in Finder")) { model.revealRecovery(id) },

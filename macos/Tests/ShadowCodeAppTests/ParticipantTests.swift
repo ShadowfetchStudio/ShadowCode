@@ -48,6 +48,41 @@ import Testing
         await model.shutdown()
     }
 
+    @Test func failedSendOffersOriginalTextWithoutReplacingNextDraft() async throws {
+        let root = try appTestScratch.get().appending(path: "failed-send-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let model = AppModel(coordinator: c)
+        await model.start()
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let room = try await c.createRoom(workspaceID: workspace.id, title: "Test", agentIDs: [])
+        await model.reloadAll()
+        model.selection = .room(room.id)
+        let first = Draft(roomID: room.id, body: "One delivery 🦉")
+        let next = Draft(roomID: room.id, body: "Keep this draft 🌲", updatedAt: first.updatedAt.addingTimeInterval(1))
+        model.stageDraft(next)
+        let db = try SQLiteConnection(path: c.paths.database.path)
+        try db.execute("""
+            CREATE TRIGGER block_first BEFORE INSERT ON drafts WHEN NEW.body = 'One delivery 🦉'
+            BEGIN SELECT RAISE(ABORT, 'retry write'); END;
+            """)
+        #expect(await model.deliver(first, attachmentList: "", quickChat: false) == false)
+        let alert = try #require(model.error)
+        #expect(alert.unsentText == first.body)
+        #expect(alert.message == "Message not sent")
+        #expect(alert.nextStep?.contains("retry write") == true)
+        #expect(alert.nextStep?.contains(first.body) == false)
+        model.error = nil
+        try await model.prepareToQuit()
+        #expect(try await c.draft(roomID: room.id)?.body == next.body)
+        #expect(try await c.messages(roomID: room.id).isEmpty)
+        #expect(try await c.tasks(roomID: room.id).isEmpty)
+        await model.shutdown()
+    }
+
     @Test func quitRequiresBothDraftsToBeDurableAndCanRetryAFailedWrite() async throws {
         let root = try appTestScratch.get().appending(path: "pending-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

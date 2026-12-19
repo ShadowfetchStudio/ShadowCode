@@ -1,5 +1,6 @@
 #if SHADOWCODE_ROOM_PROBE
 import AppKit
+import SQLite3
 import ShadowCodeKit
 import ShadowCodeApp
 
@@ -99,7 +100,7 @@ enum RoomProbe {
                 model.quit()
                 return
             }
-            guard model.rooms.isEmpty, ["quit", "kill"].contains(mode ?? "") else { throw CocoaError(.fileWriteFileExists) }
+            guard model.rooms.isEmpty, ["quit", "kill", "slow-send", "failed-send"].contains(mode ?? "") else { throw CocoaError(.fileWriteFileExists) }
             let inspect = mode == "quit" && environment["SHADOWCODE_PROBE_SHOT"] == "1"
             if inspect { try await inspectSetup(model) }
             let w = try await c.addWorkspace(name: "Studio", folder: project)
@@ -110,6 +111,10 @@ enum RoomProbe {
             let agent = try await c.connect(kind: .hermes, name: "Fixture", executable: fixture, modelID: nil, agentID: id, check: check)
             if inspect { try await inspectEmptyRoom(room, model: model, expected: "Choose Participants") }
             try await c.setParticipant(true, agentID: agent.id, roomID: room.id)
+            if mode == "slow-send" || mode == "failed-send" {
+                try await delayedSend(model, room: room, timeout: mode == "failed-send")
+                return
+            }
             let history = Int(environment["SHADOWCODE_PROBE_HISTORY"] ?? "0") ?? -1
             guard (0...10_000).contains(history) else { throw ShadowError.invalidInput("Invalid room history size.") }
             for i in 0..<history {
@@ -199,6 +204,94 @@ enum RoomProbe {
         }
     }
 
+    static func field(_ view: NSView) -> NSTextView? {
+        if let text = view as? NSTextView, text.isEditable, text.accessibilityLabel() == "Message" { return text }
+        for child in view.subviews {
+            if let found = field(child) { return found }
+        }
+        return nil
+    }
+
+    /// Hold the writer in this disposable profile long enough to operate the
+    /// real composer a second time while its first submission is still pending.
+    static func delayedSend(_ model: AppModel, room: Room, timeout: Bool) async throws {
+        let c = model.coordinator
+        try await c.setPaused(true, roomID: room.id)
+        await model.reloadAll()
+        model.selection = .room(room.id)
+        let first = "One delivery 🦉"
+        let next = "Keep this draft 🌲"
+        let wait = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < wait {
+            guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible }),
+                  let view = window.contentView, let text = field(view) else {
+                try await Task.sleep(for: .milliseconds(30))
+                continue
+            }
+            text.insertText(first, replacementRange: NSRange(location: 0, length: 0))
+            try await Task.sleep(for: .milliseconds(100))
+            var db: OpaquePointer?
+            let result = sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
+            defer { sqlite3_close(db) }
+            guard result == SQLITE_OK, sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
+                throw ShadowError.conflict("Cannot hold the fixture writer")
+            }
+            try auditWindow(window, at: "ready-to-send", expecting: ["Send"], press: "Send")
+            try await Task.sleep(for: .milliseconds(550))
+            if environment["SHADOWCODE_PROBE_SHOT"] == "1" { try saveWindow(window, as: "saving") }
+            try auditWindow(window, at: "busy", expecting: ["Saving message"])
+            if timeout {
+                let deadline = ContinuousClock.now + .seconds(12)
+                while model.error == nil && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(40))
+                }
+                guard let error = model.error, text.string == first,
+                      sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK,
+                      try await c.tasks(roomID: room.id).isEmpty,
+                      try await c.messages(roomID: room.id).isEmpty else {
+                    throw ShadowError.conflict("A failed save lost text or created a task")
+                }
+                report("failed save kept text and left the queue empty")
+                try await Task.sleep(for: .milliseconds(450))
+                let alert = window.attachedSheet ?? NSApp.modalWindow ?? window
+                if environment["SHADOWCODE_PROBE_SHOT"] == "1" { try saveWindow(alert, as: "send-error") }
+                guard error.message == "Message not sent", error.nextStep != nil else {
+                    throw ShadowError.conflict("Missing guidance after save failure")
+                }
+                try auditWindow(alert, at: "failed-send", expecting: ["Copy Unsent Text", "OK"], press: "OK")
+                try await Task.sleep(for: .milliseconds(450))
+                guard model.error == nil, text.string == first,
+                      sqlite3_exec(db, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK else {
+                    throw ShadowError.conflict("Cannot retry the original message")
+                }
+                try auditWindow(window, at: "manual-retry", expecting: ["Send"], press: "Send")
+                try await Task.sleep(for: .milliseconds(550))
+                try auditWindow(window, at: "retrying", expecting: ["Saving message"])
+            }
+            text.insertText(next, replacementRange: NSRange(location: 0, length: (text.string as NSString).length))
+            guard text.string == next,
+                  text.delegate?.textView?(text, doCommandBy: #selector(NSResponder.insertNewline(_:))) == true,
+                  sqlite3_exec(db, "ROLLBACK", nil, nil, nil) == SQLITE_OK else {
+                throw ShadowError.conflict("Cannot type during a slow save")
+            }
+            let end = ContinuousClock.now + .seconds(10)
+            while try await c.draft(roomID: room.id)?.body != next || model.messages.isEmpty {
+                guard model.error == nil, ContinuousClock.now < end else { throw ShadowError.timeout("Next draft was lost") }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            guard text.string == next, model.messages.map(\.body) == [first],
+                  try await c.tasks(roomID: room.id).map(\.objective) == [first] else {
+                throw ShadowError.conflict("The first submission was changed or repeated")
+            }
+            try auditWindow(window, at: "send-again", expecting: ["Send"])
+            report("delayed send recovered one task and the next draft")
+            answerQuit("Quit") {}
+            model.quit()
+            return
+        }
+        throw ShadowError.timeout("The composer did not appear")
+    }
+
     /// Insert text into our own editor and quit in the same turn of the run loop.
     /// Do not give the ordinary delayed autosave a chance to mask a lost edit.
     static func checkDraft(_ model: AppModel, project: URL, mode: String) async throws {
@@ -220,13 +313,6 @@ enum RoomProbe {
             await model.reloadAll()
         }
         model.selection = .room(room.id)
-        func field(_ view: NSView) -> NSTextView? {
-            if let text = view as? NSTextView, text.isEditable, text.accessibilityLabel() == "Message" { return text }
-            for child in view.subviews {
-                if let found = field(child) { return found }
-            }
-            return nil
-        }
         let limit = ContinuousClock.now + .seconds(8)
         while ContinuousClock.now < limit {
             if let view = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" && $0.isVisible })?.contentView,

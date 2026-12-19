@@ -12,6 +12,8 @@
 
 **Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. A failed send keeps the draft text. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
 
+**While a message is saving**, the Send arrow changes to circular arrows after a short delay. You can keep typing. Return won’t submit another message until the first save finishes. If storage fails, choose **Copy Unsent Text** before dismissing the alert to keep the original text. Check what’s in the composer before retrying. The copy excludes attachments.
+
 **If a draft cannot be saved**, copy your text before changing it. A conflicting save keeps your version in the composer and stops Quit. Review the text, then edit it to save a new version. This build also handles a clock moving backward. It cannot recover text already lost on an earlier build.
 
 **Switch rooms.** ShadowCode clears the previous room’s transcript as soon as the selection changes. Quick Chat can follow the main window or keep a different room selected. When a burst of work arrives, the room list updates in groups. Approval requests still have their own event path.
@@ -265,6 +267,8 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_ISSUES.md).
 
 ### Build from source (Mac)
+
+See [Mac verification](macos/TESTING.md) for isolated profiles, reproducible queue measurements, crash recovery and long-session tests.
 
 Xcode 16 or later with Swift 6, and CMake for llama.cpp (the script clones the pinned
 llama.cpp release the first time):
