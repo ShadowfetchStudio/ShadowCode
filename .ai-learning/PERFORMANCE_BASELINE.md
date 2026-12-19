@@ -1,5 +1,9 @@
 # Performance baseline
 
+[Round 20, checkpoint comparison](CRUCIBLE_2026-12-19_R20.md#when-maintenance-and-a-send-meet) · Moving work into a burst improved the recurring room simulation but increased slow sends in the window. Preserve the 8,000-frame safety limit. Measure a new send during idle maintenance separately from a continuous burst.
+
+[Round 20, build 958](CRUCIBLE_2026-12-19_R20.md#first-run-with-the-common-load-driver) · With a refresh listener, the optimized library had zero sends over 50 ms out of 14,600 across four conditions. In the window with 10,000 earlier messages, 17 of 2,000 sends exceeded 50 ms, up to 1,230.51 ms. The counts come from different fixtures. Report both and keep window measurements with their reopen checks.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · macOS 27.3, Apple M6, 12 cores and 24 GiB. Builds 930 → 947, Release kit, external APFS, scripted approval, three competing compute workers and a writer. In 20 fills per cell the 10,000-message median batches fell from 140.95 to 35.50 ms at 230 turns and from 344.60 to 75.50 ms at 500. Across both histories and sizes, 58 → 1 sends exceeded 50 ms in 29,200 sends per build. With no added workers a larger repeat measured 103 → 4 in 58,400. In a fresh-only reversed repeat the count rose from 1 to 6 in 46,720. These times exclude the Mac window. At 6,000 rapidly replaced rooms the shared scheduler used 14.173 MiB versus 35.204 MiB. See the report for host load, maximums and display catch-up.
 
 [Round 15 · build 909](R15_FOLLOWUP.md) · 230 queued messages, median 8,890 ms before and 2,918.5 ms after. Peak sampled resident memory went from 281.2 to 186.3 MiB. Workload and concurrency caveats accompany the measurements.

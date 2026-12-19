@@ -31,6 +31,38 @@ class LearningTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 append_round(log, first, new)
 
+    def test_explicit_round_is_forward_only_and_must_match_the_import(self):
+        history = validate(self.rows)
+        last = self.rows[-1]["round"]
+        for number in (last, last - 1, 0, True, last + 0.5):
+            with self.subTest(number=number), self.assertRaises(ValueError):
+                draft(history, "abc1234", round_number=number)
+        number = last + 3
+        new = [row | dict(lesson="retested", evidence=self.row["evidence"])
+               for row in draft(history, "abc1234", round_number=number)]
+        self.assertEqual({r["round"] for r in new}, {number})
+        self.assertEqual(len(new), len(history))
+        self.assertTrue(all(r["status"] == "pending" and r["value"] is None for r in new))
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "observations.jsonl"
+            original = (HERE / "experiments.jsonl").read_text()
+            log.write_text(original)
+            # The default remains strictly consecutive. An explicit number
+            # cannot omit cases or change any imported record's round.
+            for records, target in ((new, None), (new, number + 1), (new[:-1], number),
+                                    (new + [new[0]], number), (new, last)):
+                with self.subTest(target=target), self.assertRaises(ValueError):
+                    append_round(log, original, records, round_number=target)
+                self.assertEqual(log.read_text(), original)
+            append_round(log, original, new, round_number=number)
+            saved = log.read_text()
+            self.assertTrue(saved.startswith(original))
+            updated = validate([json.loads(line) for line in saved.splitlines()])
+            self.assertEqual({r["round"] for r in draft(updated, "abc1234")}, {number + 1})
+            with self.assertRaises(ValueError):
+                append_round(log, original, new, round_number=number)
+            self.assertEqual(log.read_text(), saved)
+
     def test_all_passes(self):
         self.assertGreaterEqual(len(validate(self.rows)), 5)
 

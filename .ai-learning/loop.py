@@ -91,13 +91,21 @@ def plan(history):
     return sorted(tasks)
 
 
-def draft(history, revision):
-    number = max(series[-1]["round"] for series in history.values()) + 1
+def next_round(last, requested):
+    if requested is None:
+        return last + 1
+    if type(requested) is not int or requested <= last:
+        raise ValueError(f"Use a round number greater than {last}")
+    return requested
+
+
+def draft(history, revision, *, round_number=None):
+    number = next_round(max(series[-1]["round"] for series in history.values()), round_number)
     return [row | {"round": number, "status": "pending", "value": None, "lesson": "",
                    "revision": revision, "evidence": ""} for _, _, _, row, _ in plan(history)]
 
 
-def append_round(log, original, records):
+def append_round(log, original, records, *, round_number=None):
     # Reject stale drafts and concurrent writers. The directory lock survives rename.
     fd = os.open(log.parent, os.O_RDONLY)
     try:
@@ -106,7 +114,7 @@ def append_round(log, original, records):
             raise ValueError("Log changed. Review it before importing.")
         old = [json.loads(line) for line in original.splitlines()]
         history = validate(old + records)
-        number = old[-1]["round"] + 1
+        number = next_round(old[-1]["round"], round_number)
         incoming = {(r["pass"], r["case"]) for r in records}
         if incoming != set(history) or any(r["round"] != number for r in records):
             raise ValueError("Include each existing case once in the next round")
@@ -126,7 +134,11 @@ def main():
     mode.add_argument("--check", action="store_true", help="validate the log without scoring the app")
     mode.add_argument("--draft", action="store_true", help="write the next round to stdout with measurements cleared")
     mode.add_argument("--append", type=Path, help="validate and append a reviewed JSONL draft")
+    parser.add_argument("--round", type=int, dest="round_number",
+                        help="explicit later round for a draft or import when earlier reviews exist only in Markdown")
     args = parser.parse_args()
+    if args.round_number is not None and not (args.draft or args.append):
+        parser.error("--round requires --draft or --append")
     try:
         log = HERE / "experiments.jsonl"
         original = log.read_text(encoding="utf-8")
@@ -134,12 +146,12 @@ def main():
         history = validate([json.loads(line) for line in lines])
         if args.draft:
             rev = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=HERE, text=True).strip()
-            for row in draft(history, rev):
+            for row in draft(history, rev, round_number=args.round_number):
                 print(json.dumps(row, ensure_ascii=False))
             return
         if args.append:
             records = [json.loads(line) for line in args.append.read_text(encoding="utf-8").splitlines()]
-            append_round(log, original, records)
+            append_round(log, original, records, round_number=args.round_number)
             print(f"Recorded {len(records)} cases. Review the diff before committing.")
             return
     except (ValueError, OSError, OverflowError, subprocess.CalledProcessError) as error:

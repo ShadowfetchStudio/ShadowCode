@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#following-a-commit-in-the-window) · Intermittent delays persisted in the Mac window on 958, including during a database checkpoint. Under heavy load, wait for the save or recovery action before retrying. The display can catch up after the send returns. Avoid sending the same text again without first checking the queue.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Through 956, diagnostics could close after an unsuccessful save. The preview now stays open and allows retry. Blocking file writes moved off the main actor. The generated export still uses memory proportional to its contents.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Builds through 955 can silently truncate exports above 100,000 messages. The source fix needs a fresh release check. Re-export from the library. A two-second editor deadline was missed during a shared-machine test. Preserve the failed window trace and verify a clean repeat.
