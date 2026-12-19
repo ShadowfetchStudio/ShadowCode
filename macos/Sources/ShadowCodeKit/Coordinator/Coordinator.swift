@@ -28,10 +28,17 @@ public enum CoordinatorEvent: Sendable, Equatable {
 public actor Coordinator {
     public nonisolated let paths: AppPaths
     public nonisolated let store: Store
-    // Keep expensive display reads off the actor admitting turns. If a
+
+    // Keep large display reads off the actor admitting turns. If a
     // second handle cannot be opened, the writer can still serve the view.
     // Errors reading the snapshot itself always propagate to the caller.
     private lazy var displayStore = (try? Store(reading: store)) ?? store
+
+    private func display(historyIn roomID: String? = nil) async throws -> Store {
+        try await store.needsSnapshot(historyIn: roomID) ? displayStore : store
+    }
+
+
     public let gateway: InferenceGateway
     /// T3 Code through its official MCP endpoint (read-only in this stage).
     public nonisolated let bridge: ShadowBridge
@@ -618,7 +625,9 @@ public actor Coordinator {
     // MARK: Messages and tasks
 
     /// The conversation as the room shows it now (its active branch).
-    public func messages(roomID: String) async throws -> [Message] { try await displayStore.transcript(roomID: roomID) }
+    public func messages(roomID: String) async throws -> [Message] {
+        try await display(historyIn: roomID).transcript(roomID: roomID)
+    }
     public func toolCalls(roomID: String) async throws -> [ToolCallRecord] { try await store.toolCalls(roomID: roomID) }
     public func branches(roomID: String) async throws -> [Branch] { try await store.branches(roomID: roomID) }
     /// Every version of a message (first, then edits or regenerations), oldest first.
@@ -627,13 +636,15 @@ public actor Coordinator {
         return try await store.revisions(of: message.revisionRoot)
     }
     public func conversation(roomID: String) async throws -> (messages: [Message], revisions: [String: [Message]]) {
-        try await displayStore.conversation(roomID: roomID)
+        try await display(historyIn: roomID).conversation(roomID: roomID)
     }
     public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
         try await conversation(roomID: roomID).revisions
     }
     public func inProgressCount() async throws -> Int { try await store.inProgressCount() }
-    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await displayStore.openTasks(roomID: roomID, includeHistory: true) }
+    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] {
+        try await display().openTasks(roomID: roomID, includeHistory: true)
+    }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
         try await store.approvals(roomID: roomID, pendingOnly: pendingOnly)
@@ -700,7 +711,7 @@ public actor Coordinator {
         guard !room.isArchived else {
             throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it from the room's menu to continue the conversation.")
         }
-        let agents = try await store.agents().filter { room.agentIDs.contains($0.id) }
+        let (agents, limits) = try await store.turnContext(in: room, budget: budget)
         guard !agents.isEmpty else {
             throw ShadowError.unavailable(reason: "This room has no agents yet.", nextStep: "Add an agent to the room, then send your message.")
         }
@@ -711,12 +722,10 @@ public actor Coordinator {
         let mentioned = Self.addressed(prompt, mentions: mentions, agents: agents)
         let targets = mentioned.isEmpty ? agents : mentioned
         let correlation = newID()
-        let standing: Budget
-        if let roomBudget = room.budget { standing = roomBudget } else { standing = try await budgetSetting() }
         let tasks = targets.map { agent in
             var task = TaskRecord(workspaceID: room.workspaceID, roomID: roomID, ownerAgentID: agent.id, correlationID: correlation,
                                   objective: body, constraints: "Work only inside the room's project folder. Ask before changing files.",
-                                  expectedOutput: "A reply in the room.", budget: budget ?? standing,
+                                  expectedOutput: "A reply in the room.", budget: limits,
                                   completionCondition: "The agent ends its turn.")
             task.branchID = branchID
             return task
@@ -868,14 +877,6 @@ public actor Coordinator {
         }
         results.messages = try await store.searchMessages(query, limit: 30)
         return results
-    }
-
-    private func budgetSetting() async throws -> Budget {
-        var budget = Budget.standard
-        if let turns = try await store.setting("budget.max_turns").flatMap(Int.init) { budget.maxTurns = turns }
-        if let tokens = try await store.setting("budget.max_tokens").flatMap(Int.init) { budget.maxTokens = tokens }
-        if let seconds = try await store.setting("budget.deadline_seconds").flatMap(Int.init) { budget.deadlineSeconds = seconds }
-        return budget
     }
 
     public func resume(taskID: String) async throws {

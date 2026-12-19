@@ -51,6 +51,51 @@ extension StoreTests {
         #expect(try version() == 2)
     }
 
+    @Test func shortAndLongViewsKeepTiedTimestampsAndCustomFields() async throws {
+        let (writer, w, initial, agent, _) = try makeStore()
+        var room = initial
+        try await seed(writer, w, &room, agent)
+        let time = Date(timeIntervalSince1970: 1234)
+        let messages = (0...512).map { i in
+            Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                    correlationID: "same", createdAt: time, body: "Turn \(i)",
+                    artifactLinks: i == 512 ? ["notes.txt"] : [], mentions: i == 512 ? [agent.id] : [])
+        }
+        try await writer.seedTranscript(Array(messages.dropLast()))
+        #expect(try await !writer.needsSnapshot(historyIn: room.id))
+        #expect(try await writer.messages(roomID: room.id, limit: 2) == Array(messages[510...511]))
+        try await writer.insert(messages[512])
+        #expect(try await writer.needsSnapshot(historyIn: room.id))
+        let display = try Store(reading: writer)
+        #expect(try await display.messages(roomID: room.id, limit: 2) == Array(messages.suffix(2)))
+        #expect(try await display.allMessages(roomID: room.id) == messages)
+        #expect(try await display.transcript(roomID: room.id) == messages)
+        #expect(try await display.messages(roomID: room.id, limit: 0).isEmpty)
+    }
+
+    @Test func budgetPrecedenceAndRefreshSurviveFastAdmission() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let id = setup.room.id
+        try await c.store.setSetting("budget.max_turns", "3")
+        try await c.store.setSetting("budget.max_tokens", "2090")
+        try await c.store.setSetting("budget.deadline_seconds", "120")
+        let standing = Budget(maxTurns: 3, maxTokens: 2090, deadlineSeconds: 120)
+        #expect(try await c.send("standing", roomID: id).first?.budget == standing)
+        try await c.store.setSetting("budget.max_turns", "invalid")
+        #expect(try await c.send("changed", roomID: id).first?.budget.maxTurns == Budget.standard.maxTurns)
+        var room = try #require(try await c.room(id))
+        room.budget = Budget(maxTurns: 5, maxTokens: 8000, deadlineSeconds: 240)
+        let updated = try await c.updateRoom(room)
+        let turn = try #require(try await c.send("room", roomID: id).first)
+        #expect(turn.budget == updated.budget)
+        #expect(try await c.send("explicit", roomID: id, budget: .standard).first?.budget == .standard)
+        let display = try Store(reading: c.store)
+        #expect(try await display.task(turn.id)?.budget == updated.budget)
+        #expect(try await display.openTasks(roomID: id).count == 4)
+        await c.shutdown()
+    }
+
     @Test func displayHandleCannotCreateOrChangeDatabase() async throws {
         let (writer, _, _, _, url) = try makeStore()
         let missing = url.deletingLastPathComponent().appendingPathComponent("missing.sqlite")
@@ -70,6 +115,12 @@ extension StoreTests {
 }
 
 private extension Store {
+    func seedTranscript(_ messages: [Message]) throws {
+        try db.transaction {
+            for message in messages { try insert(message) }
+        }
+    }
+
     func stagePause() throws { try db.execute("UPDATE tasks SET state = 'paused'") }
     func beginFixtureWrite() throws { try db.execute("BEGIN IMMEDIATE") }
     func endFixtureWrite(commit: Bool) throws { try db.execute(commit ? "COMMIT" : "ROLLBACK") }

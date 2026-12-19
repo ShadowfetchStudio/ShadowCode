@@ -184,6 +184,16 @@ public actor Store {
         db = try SQLiteConnection(path: writer.url.path, readOnly: true)
     }
 
+    /// Short reads reuse the writer's warm page cache. Probe only the first
+    /// 513 index entries, even for a room with years of history.
+    func needsSnapshot(historyIn roomID: String?) throws -> Bool {
+        if db.hasOpenTransaction { return true }
+        if let roomID {
+            return try !db.query("SELECT 1 FROM messages WHERE room_id = ? LIMIT 1 OFFSET 512", [roomID]).isEmpty
+        }
+        return try !db.query("SELECT 1 FROM tasks LIMIT 1 OFFSET 512").isEmpty
+    }
+
     static let checkpointDelay = Duration.milliseconds(500)
 
     enum CheckpointResult: Sendable {
@@ -237,6 +247,18 @@ public actor Store {
     }
 
     // MARK: JSON columns
+
+    // Empty lists and the default budget account for most JSON columns
+    // in a new turn. Use the same wire format without repeated codec work.
+    private static let standardBudgetJSON = json(Budget.standard)
+
+    private static func stringList(_ values: [String]) -> String {
+        values.isEmpty ? "[]" : json(values)
+    }
+
+    private static func list<T: Decodable>(_ type: T.Type, _ text: String?) -> [T] {
+        text == "[]" ? [] : decode([T].self, text, default: [])
+    }
 
     private static func json<T: Encodable>(_ value: T) -> String {
         let encoder = JSONEncoder()
@@ -581,7 +603,7 @@ public actor Store {
 
     public func draft(roomID: String) throws -> Draft? {
         try db.query("SELECT * FROM drafts WHERE room_id = ? AND body <> ''", [roomID]).first.map { row in
-            Draft(roomID: roomID, body: row.string("body") ?? "", mentions: Self.decode([String].self, row.string("mentions"), default: []),
+            Draft(roomID: roomID, body: row.string("body") ?? "", mentions: Self.list(String.self, row.string("mentions")),
                   updatedAt: row.date("updated_at") ?? .now)
         }
     }
@@ -626,15 +648,17 @@ public actor Store {
                 recipient: Party(encoded: row.string("recipient") ?? "") ?? .system,
                 correlationID: row.string("correlation_id") ?? "", createdAt: row.date("created_at") ?? .now,
                 contentType: ContentType(rawValue: row.string("content_type") ?? "") ?? .markdown,
-                body: row.string("body") ?? "", artifactLinks: decode([String].self, row.string("artifact_links"), default: []),
+                body: row.string("body") ?? "", artifactLinks: list(String.self, row.string("artifact_links")),
                 taskID: row.string("task_id"), complete: row.bool("complete"),
                 branchID: row.string("branch_id") ?? Branch.main, revisionOf: row.string("revision_of"),
-                pinnedAt: row.date("pinned_at"), mentions: decode([String].self, row.string("mentions"), default: []))
+                pinnedAt: row.date("pinned_at"), mentions: list(String.self, row.string("mentions")))
     }
 
     public func messages(roomID: String, limit: Int = 500) throws -> [Message] {
-        try db.query("SELECT * FROM (SELECT *, rowid AS seq FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at, seq",
-                      [roomID, limit]).map(Self.message)
+        // The room/date index already yields the newest rows in reverse
+        // order, including equal timestamps. Avoid sorting the message bodies again.
+        try db.query("SELECT * FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                     [roomID, limit]).reversed().map(Self.message)
     }
 
     public func insert(_ message: Message) throws {
@@ -643,15 +667,14 @@ public actor Store {
               body, artifact_links, task_id, complete, branch_id, revision_of, pinned_at, mentions) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, [message.id, message.workspaceID, message.roomID, message.sender.encoded, message.recipient.encoded,
                   message.correlationID, message.createdAt, message.contentType.rawValue, message.body,
-                  Self.json(message.artifactLinks), message.taskID, message.complete, message.branchID, message.revisionOf,
-                  message.pinnedAt, Self.json(message.mentions)])
+                  Self.stringList(message.artifactLinks), message.taskID, message.complete, message.branchID, message.revisionOf,
+                  message.pinnedAt, Self.stringList(message.mentions)])
         try db.run("UPDATE rooms SET last_activity_at = MAX(COALESCE(last_activity_at, 0), ?) WHERE id = ?", [message.createdAt, message.roomID])
     }
 
     /// Every message in a room in stored order (all branches), up to `limit`.
     public func allMessages(roomID: String, limit: Int = 50_000) throws -> [Message] {
-        try db.query("SELECT * FROM (SELECT *, rowid AS seq FROM messages WHERE room_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?) ORDER BY created_at, seq",
-                      [roomID, limit]).map(Self.message)
+        try messages(roomID: roomID, limit: limit)
     }
 
     public func branches(roomID: String) throws -> [Branch] {
@@ -774,12 +797,13 @@ public actor Store {
 
     private static func task(_ row: SQLRow) -> TaskRecord? {
         guard let state = TaskState(rawValue: row.string("state") ?? "") else { return nil }
+        let budget = row.string("budget")
         var task = TaskRecord(id: row.string("id") ?? "", workspaceID: row.string("workspace_id") ?? "",
                               roomID: row.string("room_id") ?? "", ownerAgentID: row.string("owner_agent_id") ?? "",
                               correlationID: row.string("correlation_id") ?? "", objective: row.string("objective") ?? "",
                               constraints: row.string("constraints") ?? "", expectedOutput: row.string("expected_output") ?? "",
-                              dependencies: decode([String].self, row.string("dependencies"), default: []),
-                              budget: decode(Budget.self, row.string("budget"), default: .standard),
+                              dependencies: list(String.self, row.string("dependencies")),
+                              budget: budget == standardBudgetJSON ? .standard : decode(Budget.self, budget, default: .standard),
                               completionCondition: row.string("completion_condition") ?? "", state: state,
                               createdAt: row.date("created_at") ?? .now)
         task.updatedAt = row.date("updated_at") ?? task.createdAt
@@ -791,7 +815,7 @@ public actor Store {
         task.failureReason = row.string("failure_reason")
         task.branchID = row.string("branch_id") ?? Branch.main
         task.revisionOf = row.string("revision_of")
-        task.plan = decode([PlanStep].self, row.string("plan"), default: [])
+        task.plan = list(PlanStep.self, row.string("plan"))
         task.attentionClearedAt = row.date("attention_cleared_at")
         return task
     }
@@ -868,6 +892,23 @@ public actor Store {
             return TaskTransition(taskID: taskID, from: row.string("from_state").flatMap(TaskState.init(rawValue:)), to: to,
                                   at: row.date("at") ?? .now, reason: row.string("reason") ?? "")
         }
+    }
+
+    /// Resolve the standing limits in one statement so a settings change
+    /// cannot interleave three separate reads while a turn is being prepared.
+    func turnContext(in room: Room, budget: Budget?) throws -> ([AgentRecord], Budget) {
+        let members = try agents().filter { room.agentIDs.contains($0.id) }
+        if let override = budget ?? room.budget { return (members, override) }
+        let row = try db.query("""
+            SELECT (SELECT value FROM settings WHERE key = 'budget.max_turns') AS turns,
+                   (SELECT value FROM settings WHERE key = 'budget.max_tokens') AS tokens,
+                   (SELECT value FROM settings WHERE key = 'budget.deadline_seconds') AS seconds
+            """).first
+        var limits = Budget.standard
+        if let turns = row?.string("turns").flatMap(Int.init) { limits.maxTurns = turns }
+        if let tokens = row?.string("tokens").flatMap(Int.init) { limits.maxTokens = tokens }
+        if let seconds = row?.string("seconds").flatMap(Int.init) { limits.deadlineSeconds = seconds }
+        return (members, limits)
     }
 
     /// The message, its complete audience, initial states and any new branch are one user action.
@@ -963,7 +1004,8 @@ public actor Store {
               expected_output, dependencies, budget, completion_condition, state, created_at, updated_at, branch_id, revision_of)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """, [task.id, task.workspaceID, task.roomID, task.ownerAgentID, task.correlationID, task.objective,
-                  task.constraints, task.expectedOutput, Self.json(task.dependencies), Self.json(task.budget),
+                  task.constraints, task.expectedOutput, Self.stringList(task.dependencies),
+                  task.budget == .standard ? Self.standardBudgetJSON : Self.json(task.budget),
                   task.completionCondition, task.state.rawValue, task.createdAt, task.updatedAt, task.branchID, task.revisionOf])
         try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
                    [task.id, SQLValue.null, task.state.rawValue, task.createdAt, "Created"])

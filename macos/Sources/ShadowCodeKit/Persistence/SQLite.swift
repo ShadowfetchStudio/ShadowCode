@@ -222,6 +222,7 @@ final class SQLiteConnection {
         return Int(current)
     }
 
+    var hasOpenTransaction: Bool { sqlite3_get_autocommit(handle) == 0 }
     var lastInsertRowID: Int64 { sqlite3_last_insert_rowid(handle) }
 
     /// Writers reserve the write lock up front. A read snapshot must not
