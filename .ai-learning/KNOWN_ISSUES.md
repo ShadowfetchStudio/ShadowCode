@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · Long histories reproduced send delays during display reads. The first snapshot candidate eliminated those outliers in the comparison. Fresh-room tail latency is variable and remains under review.
+
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Six sends exceeded 50 ms during five release rounds. None did in 15 separate rounds. Cause unknown. Keep both results and repeat under controlled load.
 
 [Round 18 · build 929](CRUCIBLE_2026-12-19_R18.md) · Fixed in R18: on build 928, `HTTPConnection.readRequest(bodyLimit:)` accepted `> 32 KB` header blocks when `\r\n\r\n` arrived within the first 64 KB read, silently overwrote conflicting duplicate `Content-Length` headers (stalling the connection), and accepted signed `Content-Length` values (`+2`). Now enforced with `413`/`400` responses and fail-first coverage in `GatewayConnectionLimitTests`. Independent first-use, human VoiceOver review, live-provider runs, and coordinator distribution checks on 929 remain open.

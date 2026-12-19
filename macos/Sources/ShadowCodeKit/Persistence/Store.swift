@@ -1,8 +1,8 @@
 import Foundation
 
-/// The one owner of ShadowCode's database. Every read and write goes through this actor,
-/// so statements never race, and every state change that has a side effect is stored
-/// (in a transaction) before the side effect happens.
+/// Each Store serializes access to one connection. Only the primary Store
+/// writes. It commits state before any side effect. Display reads can use
+/// an independent, read-only WAL snapshot without blocking admission.
 public actor Store {
     let db: SQLiteConnection
     public nonisolated let url: URL
@@ -176,6 +176,12 @@ public actor Store {
         // open the store. SQLite includes the integer primary key in it.
         try db.execute("CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)")
         checkpointer.attach(self)
+    }
+
+    /// Open only after the writer has completed migrations.
+    init(reading writer: Store) throws {
+        url = writer.url
+        db = try SQLiteConnection(path: writer.url.path, readOnly: true)
     }
 
     static let checkpointDelay = Duration.milliseconds(500)
@@ -658,14 +664,18 @@ public actor Store {
 
     /// The messages of the room's active branch (or `branchID`), in order.
     public func transcript(roomID: String, branchID: String? = nil) throws -> [Message] {
-        try transcript(roomID: roomID, branchID: branchID, all: allMessages(roomID: roomID))
+        try db.transaction(readOnly: true) {
+            try transcript(roomID: roomID, branchID: branchID, all: allMessages(roomID: roomID))
+        }
     }
 
     /// One read for the current branch and the revision switchers. In a busy room a
     /// second read can include a different set of messages, as well as double the work.
     func conversation(roomID: String) throws -> (messages: [Message], revisions: [String: [Message]]) {
-        let all = try allMessages(roomID: roomID)
-        let visible = try transcript(roomID: roomID, branchID: nil, all: all)
+        let (all, visible) = try db.transaction(readOnly: true) {
+            let all = try allMessages(roomID: roomID)
+            return (all, try transcript(roomID: roomID, branchID: nil, all: all))
+        }
         let revisions = Dictionary(grouping: all, by: \.revisionRoot).filter { $0.value.count > 1 }
         return (visible, revisions)
     }

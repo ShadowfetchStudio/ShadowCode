@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · The hard-limit and uncommitted-state fixtures failed before their fixes. Long-history traces showed 68 → 0 sends over 50 ms in 24 fills per variant. Added a hosted queue-order check with prior history.
+
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Corrected R18 from 443 to 441 passes after excluding two run summaries. R19 repeated 441 passes and 28 skips, verified 32 packaged recoveries across 928 and 929 and added four synthetic regression tests.
 
 [Round 18 · build 929](CRUCIBLE_2026-12-19_R18.md) · `GatewayConnectionLimitTests` fail-first tests (`oversizedHeaderBlockInOneChunkIsRejected`, `duplicateMismatchedAndSignedContentLengthAreRejected`) failed on 928 (`200 OK` on 35 KB header, timeout on conflicting `Content-Length`) and pass on R18 (`11/11` with `ProtocolFuzzTests`). Full local suite: `441` passed, `28` opt-in skipped, `0` failed (`469` registered). TSan `31/31` (`3.526 s`, `0` warnings); ASan `31/31` (`3.079 s`, `0` warnings). Release `QueueFillBenchmark`: 230-msg median `28.3 ms`, 500-msg `63.1 ms`, `over50ms=0`. Verified 928 hosted CI (`50424858567`).

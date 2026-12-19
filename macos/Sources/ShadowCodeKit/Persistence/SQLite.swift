@@ -74,14 +74,18 @@ final class SQLiteConnection {
     /// Called once each time the log passes `walSoftLimit` after a checkpoint.
     var onWalGrowth: (() -> Void)?
 
-    init(path: String) throws {
-        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
+    init(path: String, readOnly: Bool = false) throws {
+        let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+        let flags = access | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK else {
             let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(handle)
             throw ShadowError.storage("Could not open the ShadowCode database: \(message)")
         }
         sqlite3_busy_timeout(handle, 5_000)
+        // The writer has already configured and checked the database. A display
+        // reader never migrates, creates or takes ownership of WAL maintenance.
+        if readOnly { return }
         try execute("PRAGMA journal_mode = WAL")
         try execute("PRAGMA synchronous = NORMAL")
         try execute("PRAGMA foreign_keys = ON")
@@ -220,9 +224,10 @@ final class SQLiteConnection {
 
     var lastInsertRowID: Int64 { sqlite3_last_insert_rowid(handle) }
 
-    /// Runs `body` in one IMMEDIATE transaction: all of it is stored or none of it is.
-    func transaction<T>(_ body: () throws -> T) throws -> T {
-        try execute("BEGIN IMMEDIATE")
+    /// Writers reserve the write lock up front. A read snapshot must not
+    /// reserve it, even if the view needs several queries for one refresh.
+    func transaction<T>(readOnly: Bool = false, _ body: () throws -> T) throws -> T {
+        try execute(readOnly ? "BEGIN" : "BEGIN IMMEDIATE")
         do {
             let value = try body()
             try execute("COMMIT")

@@ -27,6 +27,14 @@ jobs:
         env:
           SHADOWCODE_TEST_LOGIN_KEYCHAIN: "1"
         run: swift test --no-parallel
+      - name: Verify queue order and display reads with long history
+        working-directory: macos
+        env:
+          SHADOWCODE_BENCH: "1"
+          SHADOWCODE_QUEUE_HISTORY: "10000"
+          SHADOWCODE_QUEUE_SIZES: "230,500"
+          SHADOWCODE_BENCH_ROUNDS: "1"
+        run: swift test --skip-build --no-parallel --filter QueueFillBenchmark
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

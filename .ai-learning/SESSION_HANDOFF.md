@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md) · The first candidate separates display queries from the writer. Match warm and fresh histories, retest packaged recovery, and verify distribution on the final revision.
+
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Build 929 reached 95 with hosted Checks and a verified notarized archive. Recheck future archives independently. Investigate latency under controlled load and schedule independent onboarding and VoiceOver.
 
 [Round 18 · build 929](CRUCIBLE_2026-12-19_R18.md) · Verified 928 hosted CI (`50424858567`, `success`, `8m32s`). Hardened `HTTPConnection.readRequest(bodyLimit:)`: enforces the 32 KB header-block cap even when `\r\n\r\n` arrives in the first 64 KB read (`413`), rejects conflicting duplicate `Content-Length` headers (`400`), and requires ASCII digits only for `Content-Length` (`400`). Fail-first tests added in `GatewayConnectionLimitTests` (`11/11` with `ProtocolFuzzTests`). Full suite `441` passed / `28` opt-in skipped / `0` failed; TSan `31/31` and ASan `31/31` clean; Release `QueueFillBenchmark` 230-msg median `28.3 ms`, 500-msg `63.1 ms`, `over50ms=0`; 0 secrets in 1,611 tracked files. Next: hosted CI, Developer ID signing, notarization, and clean-extraction check on this commit.

@@ -28,6 +28,10 @@ public enum CoordinatorEvent: Sendable, Equatable {
 public actor Coordinator {
     public nonisolated let paths: AppPaths
     public nonisolated let store: Store
+    // Keep expensive display reads off the actor admitting turns. If a
+    // second handle cannot be opened, the writer can still serve the view.
+    // Errors reading the snapshot itself always propagate to the caller.
+    private lazy var displayStore = (try? Store(reading: store)) ?? store
     public let gateway: InferenceGateway
     /// T3 Code through its official MCP endpoint (read-only in this stage).
     public nonisolated let bridge: ShadowBridge
@@ -614,7 +618,7 @@ public actor Coordinator {
     // MARK: Messages and tasks
 
     /// The conversation as the room shows it now (its active branch).
-    public func messages(roomID: String) async throws -> [Message] { try await store.transcript(roomID: roomID) }
+    public func messages(roomID: String) async throws -> [Message] { try await displayStore.transcript(roomID: roomID) }
     public func toolCalls(roomID: String) async throws -> [ToolCallRecord] { try await store.toolCalls(roomID: roomID) }
     public func branches(roomID: String) async throws -> [Branch] { try await store.branches(roomID: roomID) }
     /// Every version of a message (first, then edits or regenerations), oldest first.
@@ -623,13 +627,13 @@ public actor Coordinator {
         return try await store.revisions(of: message.revisionRoot)
     }
     public func conversation(roomID: String) async throws -> (messages: [Message], revisions: [String: [Message]]) {
-        try await store.conversation(roomID: roomID)
+        try await displayStore.conversation(roomID: roomID)
     }
     public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
         try await conversation(roomID: roomID).revisions
     }
     public func inProgressCount() async throws -> Int { try await store.inProgressCount() }
-    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await store.openTasks(roomID: roomID, includeHistory: true) }
+    public func tasks(roomID: String? = nil) async throws -> [TaskRecord] { try await displayStore.openTasks(roomID: roomID, includeHistory: true) }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
         try await store.approvals(roomID: roomID, pendingOnly: pendingOnly)

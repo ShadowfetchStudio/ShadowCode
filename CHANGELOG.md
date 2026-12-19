@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, refreshing a long conversation can now run alongside saving a new message. ShadowCode also spaces out database maintenance retries when an older reader is still active. See [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md).
+
 [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) adds automated checks for lost, duplicated, reordered or prematurely dispatched messages after interruption.
 
 On Mac, the local inference gateway now strictly enforces its 32 KB HTTP header limit on single-chunk requests (`413`) and rejects conflicting duplicate or signed `Content-Length` headers (`400`) ([Round 18](.ai-learning/CRUCIBLE_2026-12-19_R18.md)).
