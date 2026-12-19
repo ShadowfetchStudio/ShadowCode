@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, sending just as routine database maintenance starts no longer requires waiting for that work on the main writer. If typing turns into a new burst before the copy starts, ShadowCode defers it. A busy disk can still slow a save.
+
 On Mac, you can keep typing while an export finishes. Quit waits for pending saves. If saving diagnostics fails, the preview stays open so you can choose another destination.
 
 Mac room exports now include the full conversation, even beyond 100,000 messages. If you exported a larger room from an earlier build, export it again from the original library. Room and memory exports use a consistent view of saved changes. A busy writer no longer has to finish before the editor can fetch a saved draft.

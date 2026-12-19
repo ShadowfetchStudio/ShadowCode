@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · The Mac writer can now accept changes during idle maintenance. At the hard log limit, or if the helper cannot open the library, the original writer can still need time to copy pages. The operating system and a busy volume can delay either path. Repeat the loaded window comparison before raising the score.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#following-a-commit-in-the-window) · Intermittent delays persisted in the Mac window on 958, including during a database checkpoint. Under heavy load, wait for the save or recovery action before retrying. The display can catch up after the send returns. Avoid sending the same text again without first checking the queue.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Through 956, diagnostics could close after an unsuccessful save. The preview now stays open and allows retry. Blocking file writes moved off the main actor. The generated export still uses memory proportional to its contents.

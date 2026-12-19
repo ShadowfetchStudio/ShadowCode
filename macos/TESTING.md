@@ -47,6 +47,10 @@ The opt-in test writes 100,001 messages with the same timestamp and compares eve
 
 Run `swift test --scratch-path "$run/debug" --filter FileExportTests` to hold a writer, queue a second save, simulate a missing parent folder and check an export from a removed room. In the test app, check **Settings → Privacy & Storage → Export Diagnostics**. A failed write must leave the preview available. Retry to another scratch file and compare its contents with the preview. Verify progress labels on the macOS busy indicator.
 
+## Send while the library is busy
+
+Run `swift test --scratch-path "$run/debug" --filter CheckpointTests`. Hold the idle copy, commit another change and release the copy. Require the next commit to keep growing the same log, then verify a fresh idle checkpoint, a second connection, a pinned reader and the hard threshold under uninterrupted writes. A separate check passes a missing library to the worker and requires that it leave no files behind. The lock has an eight-second escape in the test. Do not treat that induced delay as a latency sample.
+
 ## Measure queue admission
 
 ```bash
@@ -125,5 +129,7 @@ SHADOWCODE_SESSION_SECONDS=28800 swift test -c release --scratch-path "$run/rele
 SHADOWCODE_ENDURANCE_MINUTES=240 swift test --scratch-path "$run/debug" \
     --skip-build --filter EnduranceTests
 ```
+
+For the room runs, set `SHADOWCODE_SESSION_PHASES=1` to write one `LIFE-PHASE` record per completed cycle. Start is system uptime in seconds. The other times are milliseconds. Setup creates the room and sets the initial permissions. Pair includes the first two turns, including any pause and resume. Policy includes the permission change and third turn. Draft covers writing and reloading text. Export covers reading the conversation and exporting. Cleanup includes deletion, any Undo and the closing checks. Total excludes logging and the pause between cycles. Keep traced and untraced runs distinct.
 
 The two room tests run for six hours in Debug and eight in Release. The gateway test runs for four hours. Keep them separate from timing comparisons. Record the final test exit, completion marker, post-warmup footprint, open file count, helper cleanup and any wrong replies. A partial progress line cannot certify endurance. Run address and thread sanitizers separately with distinct scratch paths. Match the commit in hosted Checks. Independently verify the signed archive's receipt, digest, fresh extraction, helpers, hardened runtime, stapled ticket and Gatekeeper result. See [Crucible 20](../.ai-learning/CRUCIBLE_2026-12-19_R20.md) for observations and limits. After all processes exit, retain the evidence and clear only the disposable run's build files and synthetic profiles.

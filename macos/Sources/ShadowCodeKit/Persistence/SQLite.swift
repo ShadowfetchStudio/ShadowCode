@@ -1,5 +1,6 @@
 import Foundation
 import SQLite3
+import Synchronization
 
 private let SQLITE_TRANSIENT = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -92,6 +93,10 @@ final class SQLiteConnection {
     // A pinned reader can keep the log above the hard limit. Retry after
     // another 512 KiB at the default page size, not on every single commit.
     private static let blockedRetryPages: Int32 = 128
+    // Only the idle worker and the hard-limit fallback take this lock.
+    // SQLite connections themselves always stay with their respective owners.
+    let checkpointLock = NSLock()
+    var idleCheckpoint: IdleCheckpoint?
     private var blockedAt: Int32?
     private(set) var walPages: Int32 = 0
     private(set) var lastCommit = ContinuousClock.now
@@ -277,6 +282,7 @@ final class SQLiteConnection {
     }
 
     private func committed(walPages pages: Int32) {
+        idleCheckpoint?.cancel()
         walPages = pages
         lastCommit = .now
         if let blockedAt, pages < blockedAt { self.blockedAt = nil }  // Log restarted.
@@ -293,26 +299,72 @@ final class SQLiteConnection {
         }
     }
 
-    /// Copies committed pages into the database without waiting for readers or writers.
-    /// Durability is unchanged: a commit in the log survives a crash either way.
-    /// Returns true when the entire log has been copied into the database.
-    @discardableResult
-    func checkpoint() -> Bool {
-        var log: Int32 = 0, copied: Int32 = 0
-        // SQLite defines the two frame counts only for a named database.
-        // Retry decisions must describe the same WAL as the writer.
-        guard sqlite3_wal_checkpoint_v2(handle, "main", SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK else {
-            return false
-        }
+    /// If the utility queue is busy, the original idle gap can end before the
+    /// worker runs. A commit can withdraw that request without waiting for I/O.
+    final class IdleCheckpoint: Sendable {
+        private let cancelled = Mutex(false)
+        func cancel() { cancelled.withLock { $0 = true } }
+        var isCancelled: Bool { cancelled.withLock { $0 } }
+    }
+
+    struct Checkpoint: Sendable {
+        let pages: Int32
+        let copied: Int32
+    }
+
+    /// Record a result only for the generation that was checkpointed.
+    func recordCheckpoint(_ result: Checkpoint) -> Bool {
         checkpoints += 1
-        if log <= 0 || copied >= log {
+        if result.copied >= result.pages {
             walPages = 0
             blockedAt = nil
             growthReported = false
             return true
         }
-        walPages = log
+        walPages = result.pages
         return false
+    }
+
+    /// A passive checkpoint never waits for a reader to give up its snapshot.
+    /// It can still spend considerable time copying and syncing pages.
+    private static func copyLog(_ handle: OpaquePointer?) -> Checkpoint? {
+        var log: Int32 = 0, copied: Int32 = 0
+        // SQLite defines the frame counts only for a named database.
+        guard sqlite3_wal_checkpoint_v2(handle, "main", SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK,
+              log >= 0, copied >= 0 else { return nil }
+        return Checkpoint(pages: log, copied: copied)
+    }
+
+    @discardableResult
+    func checkpoint() -> Bool {
+        guard let result = checkpointLock.withLock({ Self.copyLog(handle) }) else { return false }
+        return recordCheckpoint(result)
+    }
+
+    /// Leave the writer available if a message arrives just as the idle timer fires.
+    /// Pass only the path and the gate to the worker, never the writer's handle.
+    static func checkpointIdleLog(path: String, gate: NSLock, request: IdleCheckpoint) async -> Checkpoint? {
+        await withCheckedContinuation { finished in
+            DispatchQueue.global(qos: .utility).async {
+                let result = gate.withLock { copyExistingLog(path: path, request: request) }
+                finished.resume(returning: result)
+            }
+        }
+    }
+
+    private static func copyExistingLog(path: String, request: IdleCheckpoint) -> Checkpoint? {
+        guard !request.isCancelled else { return nil }
+        var file: OpaquePointer?
+        defer { if let file { sqlite3_close(file) } }
+        // Never create or migrate a library. Load the existing schema so the
+        // connection knows that this database uses a write-ahead log.
+        guard sqlite3_open_v2(path, &file, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK,
+              sqlite3_db_readonly(file, "main") == 0,
+              sqlite3_exec(file, "PRAGMA synchronous = NORMAL; PRAGMA schema_version", nil, nil, nil) == SQLITE_OK else {
+            return nil
+        }
+        guard !request.isCancelled else { return nil }
+        return copyLog(file)
     }
 
     func clearGrowthReported() {

@@ -1,5 +1,7 @@
 # Learnings
 
+[Idle work in Round 20](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · A late operation may do real work even when its result is discarded. Test a second write after releasing the blocked maintenance task. Check the actual log growth as well as the stored values.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#following-a-commit-in-the-window) · Trace the transaction as well as the actor call. A send can wait for a checkpoint after its last SQL statement. Buffer the timestamps and include a separate file writer. Count the wait to return to the UI separately. A healthy command-line queue can still leave the window behind.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Queued reads can inherit the writer’s full stall even if their own SQL is cheap. Use a held-writer release signal to distinguish queue dependence from slow storage.

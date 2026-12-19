@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ShadowCodeKit
 
@@ -38,6 +39,60 @@ import Testing
         let reader = try Store(url: store.url)
         #expect(try await reader.setting("burst.b.49")?.hasSuffix("499") == true)
         #expect(try await reader.setting("after") == "1")
+    }
+
+    /// Hold only the maintenance gate. The writer must accept a new change
+    /// without waiting for the background checkpoint to reach the disk.
+    @Test func idleCheckpointYieldsToANewWrite() async throws {
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("shadowcode.sqlite"))
+        let gate = await store.controlIdleCheckpoint()
+        try await burst(store, commits: 500, tag: "idle")
+        try await Task.sleep(for: Store.checkpointDelay)
+        let entered = Mutex(false)
+        let expired = Mutex(false)
+        let release = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .utility).async {
+            gate.withLock {
+                entered.withLock { $0 = true }
+                if release.wait(timeout: .now() + 8) == .timedOut {
+                    expired.withLock { $0 = true }
+                }
+            }
+        }
+        defer { release.signal() }
+        try #require(try await eventually(.seconds(3)) { entered.withLock { $0 } })
+        let copy = Task { await store.checkpointIfIdle() }
+        try #require(try await eventually(.seconds(4)) { await store.checkpointRunning })
+        #expect(await store.checkpointIfIdle() == .busyWriting)
+        try await store.setSetting("arrived", "while copying")
+        #expect(try await store.setting("arrived") == "while copying")
+        #expect(!expired.withLock { $0 })
+        release.signal()
+        // Even a successful copy may cover an earlier generation. The writer
+        // must recheck the new log before declaring the work finished.
+        #expect(await copy.value == .busyWriting)
+        #expect(await store.walState().checkpoints == 0)
+        // A queued copy should be cancelled if the next burst started before it.
+        // Otherwise the next commit would restart the WAL in the middle of it.
+        let before = await store.walState().pages
+        try await store.setSetting("continued", "same burst")
+        #expect(before >= SQLiteConnection.walSoftLimit)
+        #expect(await store.walState().pages > before)
+        try #require(try await eventually(.seconds(8)) { await store.checkpointIfIdle() == .done })
+        #expect(await store.walState().pages == 0)
+        let newConnection = try Store(url: store.url)
+        #expect(try await newConnection.setting("continued") == "same burst")
+        #expect(try await newConnection.setting("arrived") == "while copying")
+        #expect(try await newConnection.setting("burst.idle.49")?.hasSuffix("499") == true)
+    }
+
+    @Test func idleWorkerWillNotCreateAMissingLibrary() async throws {
+        let file = temporaryDirectory().appendingPathComponent("missing.sqlite")
+        let result = await SQLiteConnection.checkpointIdleLog(path: file.path, gate: NSLock(), request: .init())
+        #expect(result == nil)
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            #expect(!FileManager.default.fileExists(atPath: file.path + suffix))
+        }
     }
 
     @Test func writesThatNeverPauseStillBoundTheLog() async throws {
@@ -125,5 +180,11 @@ import Testing
 }
 
 extension Store {
+    fileprivate func controlIdleCheckpoint() -> NSLock {
+        // Drive the very same call by hand, without a second scheduled poll.
+        db.onWalGrowth = nil
+        return db.checkpointLock
+    }
+
     func walState() -> (pages: Int32, checkpoints: Int) { (db.walPages, db.checkpoints) }
 }

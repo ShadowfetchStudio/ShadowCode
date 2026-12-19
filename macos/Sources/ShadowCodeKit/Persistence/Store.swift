@@ -215,6 +215,7 @@ public actor Store {
     }
 
     static let checkpointDelay = Duration.milliseconds(500)
+    var checkpointRunning: Bool { db.idleCheckpoint != nil }
 
     enum CheckpointResult: Sendable {
         case done
@@ -224,13 +225,25 @@ public actor Store {
 
     /// Checkpoints when nothing has been committed for `checkpointDelay`.
     /// Returns `.blocked` when another reader pins the WAL so the checkpointer retries.
-    func checkpointIfIdle() -> CheckpointResult {
+    func checkpointIfIdle() async -> CheckpointResult {
+        guard !checkpointRunning else { return .busyWriting }
         guard db.walPages >= SQLiteConnection.walSoftLimit else {
             db.clearGrowthReported()
             return .done
         }
-        guard db.lastCommit.duration(to: .now) >= Self.checkpointDelay else { return .busyWriting }
-        return db.checkpoint() ? .done : .blocked
+        let observed = db.lastCommit
+        guard !db.hasOpenTransaction, observed.duration(to: .now) >= Self.checkpointDelay else { return .busyWriting }
+        let request = SQLiteConnection.IdleCheckpoint()
+        db.idleCheckpoint = request
+        defer { db.idleCheckpoint = nil }
+        let result = await SQLiteConnection.checkpointIdleLog(
+            path: url.path, gate: db.checkpointLock, request: request)
+        // Another commit may have grown or restarted the log while the actor
+        // was available. Never apply older page counts to a newer write.
+        guard db.lastCommit == observed, !db.hasOpenTransaction else { return .busyWriting }
+        // If the second connection was unavailable, retain the original retry path.
+        guard let result else { return db.checkpoint() ? .done : .blocked }
+        return db.recordCheckpoint(result) ? .done : .blocked
     }
 
     static func migrate(_ db: SQLiteConnection) throws {

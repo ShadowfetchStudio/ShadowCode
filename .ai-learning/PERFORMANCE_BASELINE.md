@@ -1,5 +1,7 @@
 # Performance baseline
 
+[Round 20, idle maintenance](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · Under a forced wait, the original store was unavailable for eight seconds. A separate worker allowed reads and writes to complete. In the repeated Debug comparison, 16 → 1 of 48 sends exceeded 50 ms. Keep the cost of later cleanup, the shared Mac and the different build drivers visible. Recheck with equivalent Release binaries.
+
 [Round 20, checkpoint comparison](CRUCIBLE_2026-12-19_R20.md#when-maintenance-and-a-send-meet) · Moving work into a burst improved the recurring room simulation but increased slow sends in the window. Preserve the 8,000-frame safety limit. Measure a new send during idle maintenance separately from a continuous burst.
 
 [Round 20, build 958](CRUCIBLE_2026-12-19_R20.md#first-run-with-the-common-load-driver) · With a refresh listener, the optimized library had zero sends over 50 ms out of 14,600 across four conditions. In the window with 10,000 earlier messages, 17 of 2,000 sends exceeded 50 ms, up to 1,230.51 ms. The counts come from different fixtures. Report both and keep window measurements with their reopen checks.

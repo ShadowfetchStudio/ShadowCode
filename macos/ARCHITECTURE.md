@@ -24,7 +24,9 @@ When debugging a missing message, check the submitted revision, the visible draf
 
 The primary Store owns writes and migrations. For larger display reads the coordinator can use a separate read-only Store. It checks for a 513th message in the selected room or a 513th task across the library. A writer with an open transaction also triggers the separate reader. Short reads reuse the primary page cache. The conversation query groups related reads in one transaction.
 
-[SQLiteConnection](Sources/ShadowCodeKit/Persistence/SQLite.swift) schedules checkpoint work after growth reaches 1,000 WAL pages. The idle check waits for a 500 ms gap between commits. At 8,000 pages the writer attempts a passive checkpoint. A blocked attempt can retry after 128 more pages. A reader can pin older pages, so the threshold is not a file size guarantee.
+[SQLiteConnection](Sources/ShadowCodeKit/Persistence/SQLite.swift) schedules checkpoint work after growth reaches 1,000 WAL pages. After a 500 ms gap between commits, a utility worker tries a passive checkpoint on a separate, short-lived connection. It can open only an existing library. It receives the path, a maintenance lock and a cancellation flag. The actor retains exclusive ownership of the writer.
+
+A new commit cancels a queued attempt. An in-flight copy may finish, but the writer accepts its page counts only if the commit time is unchanged and there is no open transaction. If the helper was unavailable and the library is still idle, the writer can perform the original copy. At 8,000 pages the writer attempts a passive checkpoint. Only checkpoint operations share the maintenance lock. A blocked attempt can retry after 128 more pages. A reader can pin older pages, so the threshold is not a file size guarantee.
 
 A [shared alarm](Sources/ShadowCodeKit/Coordinator/DeadlineScheduler.swift) wakes the earliest pending deadline. Completed or cancelled waits release their continuations. Approval and token events remain separate from the paced room refresh.
 

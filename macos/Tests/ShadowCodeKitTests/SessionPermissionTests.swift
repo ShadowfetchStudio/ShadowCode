@@ -370,6 +370,8 @@ extension SessionPermissionTests {
         try #require((1...43_200).contains(seconds))
         let pause = seconds >= 600 ? 1800 : 0
         let start = ProcessInfo.processInfo.systemUptime
+        let tracePhases = env["SHADOWCODE_SESSION_PHASES"] == "1"
+        func mark() -> TimeInterval { tracePhases ? ProcessInfo.processInfo.systemUptime : 0 }
         var index = 0
         var turns = 0, undo = 0
         let began = ContinuousClock.now
@@ -381,6 +383,7 @@ extension SessionPermissionTests {
             else { room = try await c.createRoom(workspaceID: initial.workspaceID, title: "Cycle \(index)", agentIDs: initial.agentIDs) }
             let first = index.isMultiple(of: 2)
             try await c.setSetting("agents.allow_commands", first ? "1" : "0")
+            let ready = mark()
             if first {
                 try await c.setPaused(true, roomID: room.id)
                 let a = try #require(try await c.send("First \(index)", roomID: room.id).first)
@@ -397,21 +400,25 @@ extension SessionPermissionTests {
                 try await turn(c, room)
                 try await turn(c, room)
             }
+            let paired = mark()
             try await c.setSetting("agents.allow_commands", first ? "0" : "1")
             try await turn(c, room)
             guard await adapter.trace.grants == [first, !first] else { throw ShadowError.conflict("Unexpected grant at \(index)") }
             let sessions = await adapter.trace.sessions
             guard await sessions[0].prompts == 2, await sessions[1].prompts == 1 else { throw ShadowError.conflict("Unexpected delivery") }
+            let changed = mark()
             turns += 3
             let body = "cycle \(index) " + String(repeating: "éか x", count: index.isMultiple(of: 30) ? 18724 : 230)
             guard try await c.saveDraft(Draft(roomID: room.id, body: body)),
                   try await c.draft(roomID: room.id)?.body.utf8.elementsEqual(body.utf8) == true else {
                 throw ShadowError.conflict("Draft round trip at \(index)")
             }
+            let drafted = mark()
             let messages = try await c.messages(roomID: room.id)
             guard messages.count >= 6 else { throw ShadowError.conflict("Missing transcript") }
             let data = try await c.exportRoom(room.id, format: .json)
             guard !data.isEmpty else { throw ShadowError.conflict("Empty export") }
+            let exported = mark()
             try await c.deleteRoom(room.id)
             if index.isMultiple(of: 4) {
                 guard try await c.undoDeleteRoom(room.id), try await c.draft(roomID: room.id)?.body == body,
@@ -425,6 +432,13 @@ extension SessionPermissionTests {
             try await adapter.trace.clearAfterEnd()
             index += 1
             let end = ProcessInfo.processInfo.systemUptime
+            if tracePhases {
+                // One record after timing. Never log a draft, path or agent output.
+                // Uptime lets simultaneous synthetic processes compare intervals.
+                print(String(format: "LIFE-PHASE round=%d start=%.6f setup=%.3f pair=%.3f policy=%.3f draft=%.3f export=%.3f cleanup=%.3f total=%.3f",
+                    index, begin, (ready - begin) * 1000, (paired - ready) * 1000, (changed - paired) * 1000,
+                    (drafted - changed) * 1000, (exported - drafted) * 1000, (end - exported) * 1000, (end - begin) * 1000))
+            }
             durations.append(end - begin)
             if index <= 2 || index.isMultiple(of: 10) || end-start >= Double(seconds) {
                 durations.sort()
