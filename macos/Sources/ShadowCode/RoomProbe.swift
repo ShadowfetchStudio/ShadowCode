@@ -271,7 +271,15 @@ enum RoomProbe {
         try auditWindow(window, at: "directory", expecting: [card], press: card)
         try await Task.sleep(for: .milliseconds(600))
         guard model.showAddAgent else { throw ShadowError.conflict("Directory did not open Add Agent") }
-        if let sheet = window.attachedSheet { try saveWindow(sheet, as: "agent-discovery") }
+        if let sheet = window.attachedSheet {
+            let prior = sheet.appearance
+            defer { sheet.appearance = prior }
+            for (name, appearance) in [("agent-discovery", NSAppearance.Name.aqua), ("agent-discovery-dark", .darkAqua)] {
+                sheet.appearance = NSAppearance(named: appearance)
+                try await Task.sleep(for: .milliseconds(250))
+                try saveWindow(sheet, as: name)
+            }
+        }
         guard try await !model.coordinator.activityLog().contains(where: { $0.text.contains("handshake") }) else {
             throw ShadowError.conflict("Discovery started a connection check on its own")
         }
@@ -284,6 +292,7 @@ enum RoomProbe {
         try await Task.sleep(for: .milliseconds(250))
         try auditWindow(window, at: "connection", expecting: ["Check Again", "Back", "Continue"])
         guard let sheet = window.attachedSheet else { throw ShadowError.conflict("No agent setup sheet") }
+        try saveWindow(sheet, as: "agent-checked")
         try press(in: sheet, key: "\r", code: 36, modifiers: .command)
         let retryDeadline = ContinuousClock.now + .seconds(15)
         while try await model.coordinator.activityLog().filter({ $0.text == "Hermes handshake passed" }).count < 2 {

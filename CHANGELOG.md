@@ -10,7 +10,7 @@ Choosing an agent in the directory opens its own setup. The first lookup can fin
 
 Completed turns release their deadline waits sooner. This reduces memory use when opening and closing many rooms. Timeout notices now include seconds for limits such as 30 or 90 seconds.
 
-On the Discover step, Command-Return checks the selected agent. Escape closes the sheet. Joining a queue no longer invalidates the sidebar's unchanged status and inbox count.
+On the Discover step, Command-Return checks the selected agent. Escape closes the sheet. Discovery shows higher-contrast status, cost and check instructions. The handshake message now confirms that the agent responded, since the check closes the session immediately. Joining a queue no longer invalidates the sidebar's unchanged status and inbox count.
 
 [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) adds automated checks for lost, duplicated, reordered or prematurely dispatched messages after interruption.
 

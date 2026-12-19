@@ -72,6 +72,23 @@ private struct PolicyAdapter: AgentAdapter {
         return (c, room, a)
     }
 
+    @Test func discoveryCheckClosesItsSessionWithoutPrompting() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let adapter = PolicyAdapter()
+        let (c, _, _) = try await fixture(root, adapter)
+        let result = await c.probeConnection(kind: .hermes, executable: Fixtures.fakeAgent, agentID: "discovery")
+        #expect(result.outcome == .passed)
+        #expect(result.summary == "Hermes responded to ShadowCode.")
+        let sessions = await adapter.trace.sessions
+        #expect(sessions.count == 1)
+        for session in sessions {
+            #expect(await session.prompts == 0)
+            #expect(await !session.isAlive)
+        }
+        await c.shutdown()
+    }
+
     private func turn(_ c: Coordinator, _ room: Room) async throws {
         let work = try await c.send("Review", roomID: room.id, mentions: room.agentIDs)
         let task = try #require(work.first)

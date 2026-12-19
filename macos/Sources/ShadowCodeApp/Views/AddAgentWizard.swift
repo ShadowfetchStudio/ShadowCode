@@ -203,13 +203,17 @@ struct AddAgentWizard: View {
                     AgentAvatar(kind, size: 52)
                     VStack(alignment: .leading) {
                         Text("Connect \(kind.displayName) to this Mac").font(.title2.weight(.semibold))
-                        Text(kind.publisher).foregroundStyle(.secondary)
+                        Text(kind.publisher).font(.callout)
                     }
                 }
                 Text(explanation.whatItIs)
                 if !explanation.whatShadowCodeDoes.isEmpty {
-                    Label(explanation.costNote, systemImage: capabilities.contains(.usesAccount) ? "creditcard" : "leaf")
-                        .foregroundStyle(capabilities.contains(.usesAccount) ? .orange : .secondary)
+                    Label {
+                        Text(explanation.costNote)
+                    } icon: {
+                        Image(systemName: capabilities.contains(.usesAccount) ? "creditcard" : "leaf")
+                            .foregroundStyle(capabilities.contains(.usesAccount) ? .orange : .secondary)
+                    }
                 }
                 Divider()
                 DetectionPanel(kind: kind, detection: discovery.detection, manualCopy: discovery.manualCopy,
@@ -219,7 +223,7 @@ struct AddAgentWizard: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Check the connection").font(.headline)
                         Text("ShadowCode starts \(kind.displayName), checks that it responds and stops it. This check uses no model and sends no prompt.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout)
                         Button {
                             guard let executable else { return }
                             working = true
@@ -492,7 +496,12 @@ struct DetectionPanel: View {
     @ViewBuilder private var automatic: some View {
         switch detection?.state {
         case .ready:
-            Label("Found \(kind.displayName)", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.headline)
+            Label {
+                Text("Found \(kind.displayName)")
+            } icon: {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+            .font(.headline)
             if let executable = detection?.executable {
                 Text(executable.path).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
             }
@@ -561,14 +570,18 @@ struct CheckResultView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(check.summary, systemImage: check.outcome == .passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
-                .foregroundStyle(check.outcome == .passed ? .green : .red)
-                .font(.headline)
+            Label {
+                Text(check.summary)
+            } icon: {
+                Image(systemName: check.outcome == .passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
+                    .foregroundStyle(check.outcome == .passed ? .green : .red)
+            }
+            .font(.headline)
             ForEach(Array(check.steps.enumerated()), id: \.offset) { _, step in
                 Label {
                     VStack(alignment: .leading) {
                         Text(step.name)
-                        Text(step.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(step.detail).font(.caption).textSelection(.enabled)
                     }
                 } icon: {
                     Image(systemName: step.passed ? "checkmark" : "xmark").foregroundStyle(step.passed ? .green : .red)
@@ -578,10 +591,10 @@ struct CheckResultView: View {
                 Text("Reply: “\(reply)”").font(.callout).textSelection(.enabled)
             }
             Text("Took \(check.duration.formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 1))))")
-                .font(.caption).foregroundStyle(.tertiary)
+                .font(.caption)
             if check.outcome == .failed {
                 Text("Check the path and that the agent runs in Terminal, then try again. Details are in Activity.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption)
             }
         }
         .padding(12)

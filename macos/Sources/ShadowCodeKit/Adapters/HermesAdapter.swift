@@ -189,7 +189,7 @@ public enum ConnectionCheck {
                 if !name.isEmpty { detail = "\(name) \(version) answered the handshake." }
             }
             await session.close()
-            return HealthCheck(outcome: .passed, summary: "\(adapter.kind.displayName) is running and speaks the protocol ShadowCode uses.",
+            return HealthCheck(outcome: .passed, summary: "\(adapter.kind.displayName) responded to ShadowCode.",
                                steps: [.init(name: "Start and handshake", passed: true, detail: detail)], reply: nil,
                                duration: ContinuousClock.now - started)
         } catch {
