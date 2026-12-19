@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 929** passed [Round 19 certification](.ai-learning/CRUCIBLE_2026-12-19_R19.md). Recovery tests verified message order after quitting and forced termination. Published downloads are unchanged.
+**3.0.1 build 930** passed [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) and [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50502635429). Its Developer ID archive passed notarization and clean extraction. The [public Mac download](#install-on-a-mac) remains build 885.
 
 **One harness. All models.**
 
@@ -112,7 +112,7 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
    It should print the ZIP's name followed by `OK`.
 3. Open the ZIP and drag **ShadowCode** to Applications. It replaces a 2.x ShadowCode for
    Mac if you have one (see [Your data](#your-data)).
-4. Open it the first time. The app is signed for development (Apple Development, team
+4. The public build 885 is signed for development (Apple Development, team
    MJ53Q33F9P, hardened runtime) and **is not notarized** by Apple, so Gatekeeper may block
    it on your Mac with a message that Apple could not verify it. Choose **Done**, then open
    **System Settings › Privacy & Security**, scroll to **Security**, click **Open Anyway**
@@ -240,7 +240,7 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 
 ### Known limitations
 
-- Not notarized (see [Install on a Mac](#install-on-a-mac)).
+- The public ZIP for build 885 predates notarization. See [Install on a Mac](#install-on-a-mac).
 - Grok Bot is a Preview: it hasn't completed a live round trip with Grok Bot itself.
 - An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
   [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
@@ -248,8 +248,9 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 - When Hermes reads a web page, the address is checked before and after the request, but a
   name that changes its address in between (DNS rebinding) could still make the request
   itself reach a private address; its answer is then discarded.
-- The Mac app isn't built or tested by this repository's GitHub Actions; its test suite
-  (299 + 39 tests), sanitizer runs and live agent tests run locally.
+- [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/workflows/ci.yml) builds
+  and tests the Swift package on macOS. Packaging the Mac app, sanitizer runs, endurance
+  checks and live agent tests are separate from that workflow.
 - Not reviewed by a person for this release: VoiceOver, keyboard-only use and the dark
   appearance (light renders and accessibility audits were automated).
 
@@ -262,7 +263,7 @@ llama.cpp release the first time):
 
 ```bash
 cd macos
-swift test                      # unit and integration tests
+swift test --no-parallel        # unit and integration tests, matching Checks
 scripts/build-app.sh            # Release build, signed, in $SHADOWCODE_BUILD_ROOT/dist
 scripts/install.sh              # build, verify, install into /Applications (keeps .previous)
 INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
