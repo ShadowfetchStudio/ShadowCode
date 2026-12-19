@@ -8,17 +8,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public var model: AppModel?
 
     public func application(_ application: NSApplication, open urls: [URL]) {
+        guard let model, model.startupFailure == nil else { return }
         for url in urls {
             if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                model?.openProject(url)
+                model.openProject(url)
             } else if url.pathExtension.lowercased() == "gguf" {
-                model?.importModelFile(url)
+                model.importModelFile(url)
             }
         }
     }
 
     /// With the menu bar item, closing the window leaves agents working (the item stays).
-    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !MenuBarSetting.enabled }
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        model == nil || model?.startupFailure != nil || !MenuBarSetting.enabled
+    }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
@@ -61,26 +64,58 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+/// Opening the library can fail on the same disk as the temporary directory.
+/// Display the problem without opening a second database or starting helpers.
+public struct StartupFailure: Error, Sendable {
+    let reason: String
+    let nextStep: String?
+    let folder: URL
+    let damagedDatabase: URL?
+
+    init(_ error: Error, paths: AppPaths, libraryClosed: Bool) {
+        folder = paths.root
+        let system = error as NSError
+        // A locked, full or newer library must stay in place. Never offer
+        // a move after the coordinator has opened a connection.
+        if libraryClosed, let failure = error as? ShadowError, case .databaseDamaged = failure,
+           FileManager.default.fileExists(atPath: paths.database.path) {
+            reason = "ShadowCode can’t read this library."
+            nextStep = "Restore a known good copy, or move the unreadable files aside to start fresh."
+            damagedDatabase = paths.database
+            return
+        }
+        damagedDatabase = nil
+        var directory: ObjCBool = false
+        if (system.domain == NSCocoaErrorDomain && system.code == NSFileWriteOutOfSpaceError)
+            || (system.domain == NSPOSIXErrorDomain && system.code == ENOSPC) {
+            reason = "There’s no space to open the ShadowCode library."
+            nextStep = "Free space on the disk that holds your ShadowCode library, then reopen ShadowCode."
+        } else if FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory), !directory.boolValue {
+            reason = "A file is in the way of the ShadowCode data folder."
+            nextStep = "Move the file to a safe place, then reopen ShadowCode."
+        } else {
+            reason = error.localizedDescription
+            nextStep = (error as? ShadowError)?.nextStep
+        }
+    }
+}
+
+@MainActor
 public enum AppBootstrap {
-    @MainActor public static func makeModel() -> AppModel {
+    public static func makeModel() -> Result<AppModel, StartupFailure> {
         let paths = AppPaths.standard()
         let service = Bundle.main.bundleIdentifier ?? "com.shadowfetch.shadowcode.dev"
+        let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+        return open(paths: paths, secrets: Keychain(service: service), home: home)
+    }
+
+    static func open(paths: AppPaths, secrets: SecretStore, home: URL) -> Result<AppModel, StartupFailure> {
         do {
-            // Agents are looked for under $HOME (set by launchd to the user's home), so tests
-            // can point a launch at an isolated home folder.
-            let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
-                ?? URL(fileURLWithPath: NSHomeDirectory())
-            let coordinator = try Coordinator(paths: paths, secrets: Keychain(service: service), home: home)
-            return AppModel(coordinator: coordinator)
+            let coordinator = try Coordinator(paths: paths, secrets: secrets, home: home)
+            return .success(AppModel(coordinator: coordinator))
         } catch {
-            // The database couldn't open. Show the reason and guided recovery instead of crashing.
-            let fallback = AppPaths(root: FileManager.default.temporaryDirectory
-                .appendingPathComponent("ShadowCode-unavailable-\(UUID().uuidString.prefix(8))"))
-            let model = AppModel(coordinator: try! Coordinator(paths: fallback, secrets: MemorySecretStore()))
-            model.startupFailure = "\(error.localizedDescription) Data folder: \(paths.root.path)"
-            model.failedDatabaseURL = FileManager.default.fileExists(atPath: paths.database.path) ? paths.database : nil
-            model.dataDirectoryURL = paths.root
-            return model
+            return .failure(StartupFailure(error, paths: paths, libraryClosed: true))
         }
     }
 }

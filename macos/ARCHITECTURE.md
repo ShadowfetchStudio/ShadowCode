@@ -38,6 +38,12 @@ Each export opens a temporary read-only Store. Its transaction reads the room, p
 
 [FileExports](Sources/ShadowCodeApp/Model/FileExports.swift) registers each job synchronously. Each job waits for the preceding save before generating its data. Blocking file writes run on a dispatch queue. The app can accept further edits and show progress. Quit waits for outstanding saves before checking pending sends.
 
+## When the library cannot open
+
+[AppBootstrap](Sources/ShadowCodeApp/ShadowCodeScene.swift) returns a model or an error. A failed open needs neither a temporary store nor a second coordinator. The failure scene can reveal the data folder and quit. If bootstrap fails after the coordinator opens, remove workspace commands and keep the delegate responsible for shutdown.
+
+The [SQLite wrapper](Sources/ShadowCodeKit/Persistence/SQLite.swift) distinguishes a full database from unreadable content. Only a failed quick check, `SQLITE_CORRUPT` or `SQLITE_NOTADB` on a closed library with an existing file can offer to set it aside. The operation requires confirmation. Move shared memory and the write-ahead log before moving the main file. On a failed move, undo prior renames in reverse order. If restoration also fails, preserve any replacement and report the backup name. Multiple file renames cannot guarantee recovery across power loss.
+
 ## Data and build boundaries
 
 [AppPaths](Sources/ShadowCodeKit/Coordinator/AppPaths.swift) selects the data root. The default is `~/Library/Application Support/ShadowCode`, with `shadowcode.sqlite` and its SQLite side files. The test bundle uses `ShadowCode.test` by default. The test instructions set a disposable absolute `SHADOWCODE_HOME` and isolated home folders. Keep project files and agent profiles outside any cleanup of build products.

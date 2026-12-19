@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#when-the-library-cannot-grow-or-open) · Build 960 passed [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50545520881). The next change covers capacity, failed startup and partial backup moves. Check the new recovery screen using isolated test windows. Retain the missed sidebar deadlines and measure again at normal priority before certification. No public release.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-a-file-while-working) · Build 956 passed Checks. The following change fixes blocking file saves and diagnostics failure handling. Test output order and Quit before distribution. The public download still predates Round 20.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Older private archives predate the full-history export fix. Verify the optimized large files, delayed saves and actual window switching on the next package. Do not ship a prior archive.

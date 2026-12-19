@@ -1,5 +1,7 @@
 # Performance baseline
 
+[Round 20, window observations](CRUCIBLE_2026-12-19_R20.md#sidebar-responsiveness) · An instrumented low-priority test window eventually responded after 84.8 seconds during extreme system load. Record this as a failure against the five-second limit. Compare input, time to resume on the main actor, the reverse action and layout separately at normal priority.
+
 [Round 20, idle maintenance](CRUCIBLE_2026-12-19_R20.md#idle-maintenance-on-its-own-connection) · Under a forced wait, the original store was unavailable for eight seconds. A separate worker allowed reads and writes to complete. In the repeated Debug comparison, 16 → 1 of 48 sends exceeded 50 ms. Keep the cost of later cleanup, the shared Mac and the different build drivers visible. Recheck with equivalent Release binaries.
 
 [Round 20, checkpoint comparison](CRUCIBLE_2026-12-19_R20.md#when-maintenance-and-a-send-meet) · Moving work into a burst improved the recurring room simulation but increased slow sends in the window. Preserve the 8,000-frame safety limit. Measure a new send during idle maintenance separately from a continuous burst.

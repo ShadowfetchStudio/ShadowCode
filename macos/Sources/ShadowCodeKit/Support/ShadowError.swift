@@ -10,13 +10,15 @@ public enum ShadowError: Error, Sendable, Equatable, LocalizedError {
     case timeout(String)
     case cancelled
     case storage(String)
+    /// Unreadable database content, as distinct from a permission, capacity or version error.
+    case databaseDamaged(String)
     case budgetExceeded(String)
     case conflict(String)
 
     public var errorDescription: String? {
         switch self {
         case .invalidInput(let text), .notFound(let text), .denied(let text), .processFailed(let text),
-             .storage(let text), .budgetExceeded(let text), .conflict(let text):
+             .storage(let text), .databaseDamaged(let text), .budgetExceeded(let text), .conflict(let text):
             return text
         case .timeout(let text): return text
         case .unavailable(let reason, _): return reason

@@ -214,10 +214,7 @@ public final class AppModel {
     private var knownTaskStates: [String: TaskState]?
     private var knownApprovalIDs: Set<String>?
     public var ready = false
-    public var startupFailure: String?
-    public var failedDatabaseURL: URL?
-    public var dataDirectoryURL: URL?
-    public var quarantineResult: String?
+    public private(set) var startupFailure: StartupFailure?
     private var listener: Task<Void, Never>?
     @ObservationIgnored private var changedRooms = Set<String>()
     @ObservationIgnored private var refresh: Task<Void, Never>?
@@ -375,7 +372,7 @@ public final class AppModel {
                 showOnboarding = true
             }
         } catch {
-            startupFailure = error.localizedDescription
+            startupFailure = StartupFailure(error, paths: coordinator.paths, libraryClosed: false)
         }
     }
 

@@ -163,6 +163,39 @@ import Testing
         await c.shutdown()
     }
 
+    @Test func aFullStorePreservesTheDraftAndAllowsOneExplicitRetry() async throws {
+        let (c, workspace, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: workspace.id, title: "Draft", agentIDs: [agent.id])
+        try await c.setPaused(true, roomID: room.id)
+        let draft = Draft(roomID: room.id, body: "Keep these changes 🌲", mentions: [agent.id])
+        try await c.saveDraft(draft)
+        let limit = try await c.store.stopGrowthOnTaskInsert()
+        do {
+            _ = try await c.sendDraft(draft, attachmentList: "", quickChat: false)
+            Issue.record("A write beyond the database limit unexpectedly succeeded")
+        } catch let error as ShadowError {
+            #expect(error.localizedDescription.localizedCaseInsensitiveContains("full"))
+            #expect(error.nextStep?.contains("Free space") == true)
+        }
+        try await c.store.restoreCapacity(limit)
+        let saved = try #require(try await c.draft(roomID: room.id))
+        #expect(saved.body == draft.body && saved.mentions == draft.mentions)
+        #expect(try await c.messages(roomID: room.id).isEmpty)
+        #expect(try await c.tasks(roomID: room.id).isEmpty)
+        let sent = try await c.sendDraft(saved, attachmentList: "", quickChat: false)
+        try #require(sent.count == 1)
+        #expect(sent[0].state == .paused && sent[0].dispatchedAt == nil)
+        #expect(try await c.draft(roomID: room.id) == nil)
+        let url = c.store.url
+        await c.shutdown()
+        let reopened = try Store(url: url)
+        let tasks = try await reopened.tasks(roomID: room.id)
+        #expect(tasks.map(\.id) == [sent[0].id])
+        let messages = try await reopened.messages(roomID: room.id)
+        #expect(messages.map(\.body) == [draft.body])
+        #expect(messages.first?.taskID == sent[0].id)
+    }
+
     @Test func savedTextPreservesEveryUTF8Byte() async throws {
         let (c, w, agent, _) = try await make()
         let room = try await c.createRoom(workspaceID: w.id, title: "Draft", agentIDs: [agent.id])
@@ -293,5 +326,31 @@ import Testing
         let ordered = output.messages.enumerated().allSatisfy { $0.element.body == "Row \($0.offset + 1) 🌲" }
         #expect(ordered)
         await c.shutdown()
+    }
+}
+
+extension Store {
+    /// Make a task insert run out of pages in the middle of admission. Only
+    /// this temporary database is limited. The test never fills the disk.
+    fileprivate func stopGrowthOnTaskInsert() throws -> Int {
+        let limit = try #require(try db.query("PRAGMA max_page_count").first?.int("max_page_count"))
+        try db.execute("""
+            CREATE TEMP TRIGGER test_capacity AFTER INSERT ON main.tasks
+            BEGIN
+                INSERT INTO settings(key, value) VALUES('test.capacity', zeroblob(262144));
+            END;
+            """)
+        let pages = try #require(try db.query("PRAGMA page_count").first?.int("page_count"))
+        let applied = try #require(try db.query("PRAGMA max_page_count = \(pages)").first?.int("max_page_count"))
+        try #require(applied == pages)
+        return limit
+    }
+
+    fileprivate func restoreCapacity(_ limit: Int) throws {
+        #expect(!db.hasOpenTransaction)
+        try db.execute("PRAGMA max_page_count = \(limit)")
+        try db.execute("DROP TRIGGER temp.test_capacity")
+        #expect(try db.query("SELECT 1 FROM settings WHERE key = 'test.capacity'").isEmpty)
+        #expect(try db.query("PRAGMA foreign_key_check").isEmpty)
     }
 }

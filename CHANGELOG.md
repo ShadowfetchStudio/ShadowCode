@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, ShadowCode can explain a library opening failure even when it cannot create a temporary database. If a save runs out of space, the message tells you what to do next. Newer or busy libraries stay in place. Moving a damaged library now restores earlier moves if one fails and identifies the backup if restoration is incomplete.
+
 On Mac, sending just as routine database maintenance starts no longer requires waiting for that work on the main writer. If typing turns into a new burst before the copy starts, ShadowCode defers it. A busy disk can still slow a save.
 
 On Mac, you can keep typing while an export finishes. Quit waits for pending saves. If saving diagnostics fails, the preview stays open so you can choose another destination.

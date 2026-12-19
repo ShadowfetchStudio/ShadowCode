@@ -75,6 +75,56 @@ import Testing
 /// R2-D3 (R1 O3, KNOWN_ISSUES 60): Damaged databases should be caught on open via quick_check,
 /// and `Store.quarantineDatabase(at:)` should preserve damaged files + sidecars so a fresh DB opens.
 @Suite(.serialized) struct StoreRecoveryTests {
+    @Test func failedBackupMoveLeavesTheLibraryAndSidecarsTogether() throws {
+        for failAt in 1...3 {
+            let root = temporaryDirectory()
+            let db = root.appendingPathComponent("shadowcode.sqlite")
+            let files = ["", "-wal", "-shm"].map { URL(fileURLWithPath: db.path + $0) }
+            for file in files { try Data(file.lastPathComponent.utf8).write(to: file) }
+            var count = 0
+            do {
+                _ = try Store.quarantineDatabase(at: db) { source, destination in
+                    count += 1
+                    if count == failAt { throw CocoaError(.fileWriteOutOfSpace) }
+                    try FileManager.default.moveItem(at: source, to: destination)
+                }
+                Issue.record("Moving the library should have failed")
+            } catch let error as CocoaError {
+                #expect(error.code == .fileWriteOutOfSpace)
+            }
+            for file in files {
+                #expect(try Data(contentsOf: file) == Data(file.lastPathComponent.utf8))
+            }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).count == 3)
+        }
+    }
+
+    @Test func aFailedRestoreIdentifiesTheBackupWithoutReplacingANewFile() throws {
+        let root = temporaryDirectory()
+        let db = root.appendingPathComponent("shadowcode.sqlite")
+        let wal = URL(fileURLWithPath: db.path + "-wal")
+        try Data("library".utf8).write(to: db)
+        try Data("original".utf8).write(to: wal)
+        var backup: URL?
+        do {
+            _ = try Store.quarantineDatabase(at: db) { source, destination in
+                if source == db {
+                    try Data("replacement".utf8).write(to: wal)
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                try FileManager.default.moveItem(at: source, to: destination)
+                backup = destination
+            }
+            Issue.record("A partial backup must report its location")
+        } catch let error as ShadowError {
+            let copy = try #require(backup)
+            #expect(error.localizedDescription.contains(String(copy.lastPathComponent.dropLast(4))))
+            #expect(try Data(contentsOf: copy) == Data("original".utf8))
+        }
+        #expect(try Data(contentsOf: db) == Data("library".utf8))
+        #expect(try Data(contentsOf: wal) == Data("replacement".utf8))
+    }
+
     @Test func quickCheckDetectsScribbledDataPagesOnOpen() async throws {
         let url = try await StoreDamageTests.populated()
         var bytes = try [UInt8](Data(contentsOf: url))

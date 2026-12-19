@@ -5,31 +5,41 @@ import SwiftUI
 @main
 struct ShadowCodeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @State private var model: AppModel
+    @State private var launch: Result<AppModel, StartupFailure>
 
     init() {
 #if SHADOWCODE_ROOM_PROBE
-        let model = RoomProbe.model()
+        _launch = State(initialValue: .success(RoomProbe.model()))
 #else
-        let model = AppBootstrap.makeModel()
+        _launch = State(initialValue: AppBootstrap.makeModel())
 #endif
-        _model = State(initialValue: model)
     }
 
     var body: some Scene {
         Window("ShadowCode", id: "main") {
-            RootView()
-                .environment(model)
-                .task {
-                    delegate.model = model
-                    AppearanceChoice.restore()
-                    await model.start()
-                    QuickChatSettings.apply(model: model)
-                    MenuBarController.shared.update(model: model)
+            switch launch {
+            case .failure(let problem):
+                StartupFailureView(problem)
+            case .success(let model):
+                RootView()
+                    .environment(model)
+                    .task {
+                        delegate.model = model
+                        AppearanceChoice.restore()
+                        await model.start()
+                        if let problem = model.startupFailure {
+                            // A later bootstrap error must also remove workspace commands.
+                            // The delegate retains the coordinator for an orderly shutdown.
+                            launch = .failure(problem)
+                        } else {
+                            QuickChatSettings.apply(model: model)
+                            MenuBarController.shared.update(model: model)
+                        }
 #if SHADOWCODE_ROOM_PROBE
-                    await RoomProbe.run(model)
+                        await RoomProbe.run(model)
 #endif
-                }
+                    }
+            }
         }
         .defaultSize(width: 1180, height: 760)
         .defaultWindowPlacement { _, context in
@@ -39,10 +49,13 @@ struct ShadowCodeApp: App {
             return WindowPlacement(size: size)
         }
         .windowResizability(.contentMinSize)
-        .commands { ShadowCodeCommands(model: model) }
+        .commands {
+            if case .success(let model) = launch { ShadowCodeCommands(model: model) }
+        }
 
         Settings {
-            SettingsView().environment(model)
+            if case .success(let model) = launch { SettingsView().environment(model) }
+            else { Text("Reopen your library before changing settings.").padding() }
         }
 
     }

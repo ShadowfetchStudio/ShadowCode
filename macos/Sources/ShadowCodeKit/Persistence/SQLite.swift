@@ -108,10 +108,12 @@ final class SQLiteConnection {
     init(path: String, readOnly: Bool = false) throws {
         let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
         let flags = access | SQLITE_OPEN_NOMUTEX
-        guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK else {
+        let opened = sqlite3_open_v2(path, &handle, flags, nil)
+        guard opened == SQLITE_OK else {
             let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(handle)
-            throw ShadowError.storage("Could not open the ShadowCode database: \(message)")
+            handle = nil
+            throw Self.failure(opened, "Could not open the ShadowCode database: \(message)")
         }
         sqlite3_busy_timeout(handle, 5_000)
         // The writer has already configured and checked the database. A display
@@ -131,7 +133,7 @@ final class SQLiteConnection {
         }, Unmanaged.passUnretained(self).toOpaque())
         let check = try query("PRAGMA quick_check(1)").first?.string("quick_check") ?? "unknown"
         guard check == "ok" else {
-            throw ShadowError.storage("The ShadowCode database is damaged (\(check)).")
+            throw ShadowError.databaseDamaged("The ShadowCode database is damaged (\(check)).")
         }
     }
 
@@ -142,20 +144,35 @@ final class SQLiteConnection {
 
     private var lastError: String { handle.map { String(cString: sqlite3_errmsg($0)) } ?? "closed" }
 
+    private static func failure(_ code: Int32, _ detail: String) -> ShadowError {
+        // Extended SQLite codes retain the primary result in their low byte.
+        switch code & 0xff {
+        case SQLITE_FULL:
+            return .unavailable(reason: "The ShadowCode library or its disk is full.",
+                                nextStep: "Free space on the disk that holds your ShadowCode library, then try again.")
+        case SQLITE_CORRUPT, SQLITE_NOTADB:
+            return .databaseDamaged(detail)
+        default:
+            return .storage(detail)
+        }
+    }
+
     func execute(_ sql: String) throws {
         var error: UnsafeMutablePointer<CChar>?
-        guard sqlite3_exec(handle, sql, nil, nil, &error) == SQLITE_OK else {
+        let result = sqlite3_exec(handle, sql, nil, nil, &error)
+        guard result == SQLITE_OK else {
             let message = error.map { String(cString: $0) } ?? lastError
             sqlite3_free(error)
-            throw ShadowError.storage("Database error: \(message)")
+            throw Self.failure(result, "Database error: \(message)")
         }
     }
 
     private func statement(_ sql: String) throws -> OpaquePointer {
         if let cached = cache[sql] { return cached }
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v3(handle, sql, -1, UInt32(SQLITE_PREPARE_PERSISTENT), &statement, nil) == SQLITE_OK, let statement else {
-            throw ShadowError.storage("Database error: \(lastError)")
+        let result = sqlite3_prepare_v3(handle, sql, -1, UInt32(SQLITE_PREPARE_PERSISTENT), &statement, nil)
+        guard result == SQLITE_OK, let statement else {
+            throw Self.failure(result, "Database error: \(lastError)")
         }
         cache[sql] = statement
         return statement
@@ -188,7 +205,7 @@ final class SQLiteConnection {
                     sqlite3_bind_blob64(statement, index, $0.baseAddress, UInt64(v.count), SQLITE_TRANSIENT)
                 }
             }
-            guard result == SQLITE_OK else { throw ShadowError.storage("Database error: \(lastError)") }
+            guard result == SQLITE_OK else { throw Self.failure(result, "Database error: \(lastError)") }
         }
     }
 
@@ -198,7 +215,7 @@ final class SQLiteConnection {
         defer { finish(statement) }
         try bind(statement, values)
         let result = sqlite3_step(statement)
-        guard result == SQLITE_DONE || result == SQLITE_ROW else { throw ShadowError.storage("Database error: \(lastError)") }
+        guard result == SQLITE_DONE || result == SQLITE_ROW else { throw Self.failure(result, "Database error: \(lastError)") }
         return Int(sqlite3_changes(handle))
     }
 
@@ -218,7 +235,7 @@ final class SQLiteConnection {
         while true {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { break }
-            guard result == SQLITE_ROW else { throw ShadowError.storage("Database error: \(lastError)") }
+            guard result == SQLITE_ROW else { throw Self.failure(result, "Database error: \(lastError)") }
             if columns.count == 0 {
                 // SQLite can recompile SELECT * during the first step after a
                 // schema change. Only reuse metadata for the same compiled query.

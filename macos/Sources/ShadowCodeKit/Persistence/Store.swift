@@ -265,18 +265,37 @@ public actor Store {
     /// (preserving all data, never deleting) so a fresh database can be opened at `url`.
     @discardableResult
     public static func quarantineDatabase(at url: URL) throws -> URL {
+        try quarantineDatabase(at: url, move: FileManager.default.moveItem(at:to:))
+    }
+
+    static func quarantineDatabase(at url: URL, move: (URL, URL) throws -> Void) throws -> URL {
         let manager = FileManager.default
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withTime]
         let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let backup = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).damaged-\(stamp)-\(UUID().uuidString.prefix(6))")
-        for suffix in ["", "-wal", "-shm"] {
-            let source = URL(fileURLWithPath: url.path + suffix)
-            guard manager.fileExists(atPath: source.path) else { continue }
-            let destination = URL(fileURLWithPath: backup.path + suffix)
-            try manager.moveItem(at: source, to: destination)
+        // Rename the main file last. A failed sidecar move must not leave
+        // the next launch looking at a missing library.
+        var moved: [(source: URL, backup: URL)] = []
+        do {
+            for suffix in ["-shm", "-wal", ""] {
+                let source = URL(fileURLWithPath: url.path + suffix)
+                if !suffix.isEmpty && !manager.fileExists(atPath: source.path) { continue }
+                let destination = URL(fileURLWithPath: backup.path + suffix)
+                try move(source, destination)
+                moved.append((source, destination))
+            }
+            return backup
+        } catch {
+            var restored = true
+            for item in moved.reversed() {
+                do { try move(item.backup, item.source) } catch { restored = false }
+            }
+            guard restored else {
+                throw ShadowError.storage("Some files could not be restored. Keep the library and the backup files beginning with \(backup.lastPathComponent) together. Check them before reopening ShadowCode.")
+            }
+            throw error
         }
-        return backup
     }
 
     // MARK: JSON columns

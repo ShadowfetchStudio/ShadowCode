@@ -36,6 +36,17 @@ SHADOWCODE_SHOTS="$run/shots" swift test --scratch-path "$run/debug" --skip-buil
 
 Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders nine interfaces at two sizes in both appearances. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
 
+## Check a full or unavailable library
+
+```bash
+swift test --scratch-path "$run/tests" -j 2 --no-parallel \
+  --filter 'aFullStorePreserves|StartupFailureTests|StoreRecoveryTests'
+```
+
+The capacity test limits pages on one disposable SQLite connection. A temporary trigger makes a task insert exceed the limit. Check that the draft and recipients survive, with no partial task or message. After restoring capacity, retry once and reopen. Expect exactly one matching paused task with a linked message. Never fill the host disk for this test.
+
+Test an obstructed folder, an unavailable disk, a newer schema and unreadable bytes separately. Check whether the library is closed before offering recovery. For every failed rename, compare the original database, WAL and shared memory byte for byte. If a new file appears during restoration, keep it and identify the remaining backup in the error.
+
 ## Check large exports and committed reads
 
 ```bash

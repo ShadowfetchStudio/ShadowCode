@@ -258,7 +258,12 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 - Grok Bot is a Preview: it hasn't completed a live round trip with Grok Bot itself.
 - An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
   [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
-- A damaged database stops the app at launch with an error; there is no guided recovery yet.
+- On **main**, if the library is full, free space on its disk and try again. If a newer
+  ShadowCode wrote it, update the app. Only an unreadable library that failed to open
+  offers **Move Damaged Database Aside…**. Use **Reveal Data Folder** to find your files.
+  Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
+  It does not repair the original. If you see a warning about an incomplete move, keep
+  all files with the displayed backup name together with the original folder.
 - When Hermes reads a web page, the address is checked before and after the request, but a
   name that changes its address in between (DNS rebinding) could still make the request
   itself reach a private address; its answer is then discarded.
