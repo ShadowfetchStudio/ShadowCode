@@ -349,6 +349,26 @@ import Testing
         await setup.coordinator.shutdown()
     }
 
+    @Test func budgetExpiresWhileTheApprovalCardIsOpen() async throws {
+        let setup = try await make()
+        let c = setup.coordinator
+        let budget = Budget(maxTurns: 10, maxTokens: 20_000, deadlineSeconds: 2)
+        let task = try #require(try await c.send("EDIT timeout.txt", roomID: setup.room.id, budget: budget).first)
+        try #require(try await eventually { try await state(setup, task.id) == .awaitingApproval })
+        let card = try #require(try await c.approvals(pendingOnly: true).first)
+        #expect(try await eventually { try await state(setup, task.id) == .failed })
+        let stored = try #require(try await c.store.task(task.id))
+        let duration = Duration.seconds(2).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+        #expect(stored.failureReason?.contains(duration) == true)
+        #expect(try await c.store.approvals(taskID: task.id).first?.state == .expired)
+        #expect(try await c.approvals(pendingOnly: true).isEmpty)
+        await #expect(throws: ShadowError.self) { try await c.decide(approvalID: card.id, optionID: "allow") }
+        #expect(!FileManager.default.fileExists(atPath: setup.folder.appending(path: "timeout.txt").path))
+        let next = try #require(try await c.send("Next turn", roomID: setup.room.id).first)
+        #expect(try await eventually { try await state(setup, next.id) == .succeeded })
+        await c.shutdown()
+    }
+
     @Test func pausedRoomHoldsWorkUntilResumed() async throws {
         let setup = try await make(paused: true)
         let task = try #require(try await setup.coordinator.send("held message", roomID: setup.room.id).first)

@@ -8,6 +8,8 @@ During a burst of messages the Mac app leaves time to draw between refreshes. Op
 
 Choosing an agent in the directory opens its own setup. The first lookup can finish while you are on that step. Locating a copy manually enables Check Connection, and a different copy needs its own checks. Long licence labels wrap in a narrow directory.
 
+Completed turns release their deadline waits sooner. This reduces memory use when opening and closing many rooms. Timeout notices now include seconds for limits such as 30 or 90 seconds.
+
 [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) adds automated checks for lost, duplicated, reordered or prematurely dispatched messages after interruption.
 
 On Mac, the local inference gateway now strictly enforces its 32 KB HTTP header limit on single-chunk requests (`413`) and rejects conflicting duplicate or signed `Content-Length` headers (`400`) ([Round 18](.ai-learning/CRUCIBLE_2026-12-19_R18.md)).

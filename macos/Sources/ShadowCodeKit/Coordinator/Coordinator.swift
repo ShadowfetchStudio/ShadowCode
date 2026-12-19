@@ -59,6 +59,7 @@ public actor Coordinator {
         let allowCommands: Bool
     }
     private var sessions: [String: CachedSession] = [:]
+    private let deadlines = DeadlineScheduler()
     private var sessionIdle: [String: Task<Void, Never>] = [:]
     // A session accepts one prompt at a time. The first item owns the session.
     // Subsequent items stay durably queued until that turn has fully unwound.
@@ -1226,8 +1227,8 @@ public actor Coordinator {
     /// next message starts them again.
     private func scheduleIdleClose(_ key: String) {
         sessionIdle[key]?.cancel()
-        sessionIdle[key] = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(600))
+        sessionIdle[key] = Task { [weak self, deadlines] in
+            try? await deadlines.sleep(until: .now + .seconds(600))
             guard !Task.isCancelled else { return }
             await self?.closeSession(key: key)
         }
@@ -1334,8 +1335,8 @@ public actor Coordinator {
             replyID = message.id
             emit(.messagesChanged(roomID: roomID))
             let budget = initial.budget
-            deadlineTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(budget.deadlineSeconds))
+            deadlineTask = Task { [weak self, deadlines] in
+                try? await deadlines.sleep(until: .now + .seconds(budget.deadlineSeconds))
                 guard !Task.isCancelled else { return }
                 await self?.budgetExceeded(initial.id, session: session)
             }
@@ -1482,7 +1483,8 @@ public actor Coordinator {
 
     private func budgetExceeded(_ taskID: String, session: any AgentSession) async {
         guard let task = try? await store.task(taskID), task.state.isActive else { return }
-        let reason = "Stopped at the time limit of \(task.budget.deadlineSeconds / 60) minutes."
+        let limit = Duration.seconds(task.budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+        let reason = "Stopped at the time limit of \(limit)."
         if let waiter = approvalWaiters.removeValue(forKey: taskID) { waiter.resume(returning: nil) }
         try? await store.expireApprovals(taskID: taskID)
         if task.state == .awaitingApproval { _ = try? await store.transition(taskID, to: .running, reason: "Approval expired at the time limit.") }
