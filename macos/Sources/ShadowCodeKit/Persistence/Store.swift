@@ -681,6 +681,31 @@ public actor Store {
                      [roomID, limit]).reversed().map(Self.message)
     }
 
+    /// One committed view of the room, sender names and complete history.
+    /// Release the read transaction before formatting or touching the destination.
+    func exportSnapshot(_ id: String) throws -> (Room, Workspace?, [RoomExporter.ExportedMessage]) {
+        try db.transaction(readOnly: true) {
+            guard let room = try room(id) else { throw ShadowError.notFound("That room no longer exists.") }
+            let project = try workspace(room.workspaceID)
+            let directory = Dictionary(uniqueKeysWithValues: try agentDirectory().map { ($0.id, $0) })
+            var messages: [RoomExporter.ExportedMessage] = []
+            // Omit attachments, branch metadata and mentions. A file needs none of
+            // these, and decoding them would pin this snapshot longer on large rooms.
+            try db.forEachRow("""
+                SELECT id, sender, created_at, content_type, complete, body
+                FROM messages WHERE room_id = ? ORDER BY created_at, rowid
+                """, [id]) { row in
+                try Task.checkCancellation()
+                messages.append(RoomExporter.entry(
+                    id: row.string("id") ?? "", sender: Party(encoded: row.string("sender") ?? "") ?? .system,
+                    createdAt: row.date("created_at") ?? .now,
+                    contentType: ContentType(rawValue: row.string("content_type") ?? "") ?? .markdown,
+                    complete: row.bool("complete"), body: row.string("body") ?? "", agents: directory))
+            }
+            return (room, project, messages)
+        }
+    }
+
     public func insert(_ message: Message) throws {
         try db.run("""
             INSERT INTO messages(id, workspace_id, room_id, sender, recipient, correlation_id, created_at, content_type,
@@ -1406,8 +1431,24 @@ public actor Store {
         }
     }
 
+    private static let memoryQuery = "SELECT * FROM memory_records WHERE workspace_id = ? ORDER BY updated_at DESC"
+
     public func memories(workspaceID: String) throws -> [MemoryRecord] {
-        try db.query("SELECT * FROM memory_records WHERE workspace_id = ? ORDER BY updated_at DESC", [workspaceID]).compactMap(Self.memory)
+        try db.query(Self.memoryQuery, [workspaceID]).compactMap(Self.memory)
+    }
+
+    /// Read names, content and review state at the same point in time.
+    func memoryExportSnapshot(workspaceID: String, ids: Set<String>?) throws -> (String, [MemoryRecord]) {
+        try db.transaction(readOnly: true) {
+            guard let project = try workspace(workspaceID) else { throw ShadowError.notFound("That project no longer exists.") }
+            var records: [MemoryRecord] = []
+            try db.forEachRow(Self.memoryQuery, [workspaceID]) { row in
+                try Task.checkCancellation()
+                if let ids, !ids.contains(row.string("id") ?? "") { return }
+                if let record = Self.memory(row) { records.append(record) }
+            }
+            return (project.name, records)
+        }
     }
 
     /// Saves the record as a new version and keeps the version in its history. Returns the

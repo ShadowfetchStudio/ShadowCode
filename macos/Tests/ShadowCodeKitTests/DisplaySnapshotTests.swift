@@ -36,6 +36,69 @@ extension StoreTests {
         #expect(try await c.messages(roomID: room.id).first?.pinnedAt == nil)
     }
 
+    @Test func memoryExportReadsCommittedSelectionAndReviewState() async throws {
+        let home = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")),
+                                secrets: MemorySecretStore(), home: home, llamaServer: nil, adapters: [:])
+        let w = Workspace(name: "Project", rootPath: home.path)
+        try await c.store.insert(w)
+        let chosen = MemoryRecord(workspaceID: w.id, kind: .observation, title: "Draft", body: "Committed",
+                                  source: "You", reviewState: .needsReview)
+        _ = try await c.store.save(chosen)
+        _ = try await c.store.save(MemoryRecord(workspaceID: w.id, kind: .observation, title: "Other", body: "Excluded",
+                                                source: "You", reviewState: .needsReview))
+        try await c.store.beginFixtureWrite()
+        try await c.store.stageMemoryReview()
+        let selected = try JSONValue.decode(try await c.exportMemories(workspaceID: w.id, ids: [chosen.id], format: .json))
+        #expect(selected["project"].string == "Project")
+        #expect(selected["records"][0]["body"].string == "Committed")
+        #expect(selected["records"][0]["reviewState"].string == chosen.reviewState.rawValue)
+        #expect(selected["records"].array?.count == 1)
+        try await c.store.endFixtureWrite(commit: true)
+        let all = try await c.exportMemories(workspaceID: w.id, ids: nil, format: .markdown)
+        let text = String(decoding: all, as: UTF8.self)
+        #expect(text.contains("Reviewed text"))
+        #expect(text.contains("Excluded"))
+        #expect(text.contains("State: Approved"))
+        let empty = try await c.exportMemories(workspaceID: w.id, ids: [], format: .markdown)
+        #expect(!String(decoding: empty, as: UTF8.self).contains("## "))
+        await c.shutdown()
+    }
+
+    @Test func readOnlyExportAndDraftSeeCommittedRoomWhileWriterIsBusy() async throws {
+        let home = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")),
+                                secrets: MemorySecretStore(), home: home, llamaServer: nil, adapters: [:])
+        let w = Workspace(name: "Project", rootPath: home.path)
+        var room = Room(workspaceID: w.id, title: "Reading")
+        let agent = AgentRecord(kind: .hermes, name: "Fixture", executablePath: "/bin/true", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await seed(c.store, w, &room, agent)
+        let saved = Draft(roomID: room.id, body: "Saved", mentions: [agent.id])
+        _ = try await c.saveDraft(saved)
+        let text = "Visible after commit 🦉"
+        let message = Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                              correlationID: "one", body: text)
+        let late = Draft(roomID: room.id, body: "Still writing", updatedAt: saved.updatedAt.addingTimeInterval(1))
+        try await c.store.beginFixtureWrite()
+        try await c.store.insert(message)
+        _ = try await c.store.saveDraft(late)
+        #expect(try await c.draft(roomID: room.id)?.body == saved.body)
+        #expect(try await c.draft(roomID: room.id)?.mentions == saved.mentions)
+        let before = try await c.exportRoom(room.id, format: .markdown)
+        #expect(!String(decoding: before, as: UTF8.self).contains(text))
+        try await c.store.endFixtureWrite(commit: true)
+        #expect(try await c.draft(roomID: room.id)?.body == late.body)
+        let after = try await c.exportRoom(room.id, format: .markdown)
+        #expect(String(decoding: after, as: UTF8.self).contains(text))
+        try await c.store.beginFixtureWrite()
+        _ = try await c.store.saveDraft(Draft(roomID: room.id, body: "", updatedAt: late.updatedAt.addingTimeInterval(1)))
+        #expect(try await c.draft(roomID: room.id)?.body == late.body)
+        try await c.store.endFixtureWrite(commit: false)
+        #expect(try await c.draft(roomID: room.id)?.body == late.body)
+        await c.shutdown()
+    }
+
     @Test func snapshotStaysConsistentWhileAnotherConnectionCommits() throws {
         let url = temporaryDirectory().appendingPathComponent("snapshot.sqlite")
         let writer = try SQLiteConnection(path: url.path)
@@ -176,6 +239,9 @@ private extension Store {
         }
     }
 
+    func stageMemoryReview() throws {
+        try db.execute("UPDATE memory_records SET body = 'Reviewed text', review_state = 'reviewed' WHERE title = 'Draft'")
+    }
     func stagePause() throws { try db.execute("UPDATE tasks SET state = 'paused'") }
     func beginFixtureWrite() throws { try db.execute("BEGIN IMMEDIATE") }
     func endFixtureWrite(commit: Bool) throws { try db.execute(commit ? "COMMIT" : "ROLLBACK") }

@@ -16,6 +16,12 @@ See the [Mac installation and room guide](../README.md) for more detail.
 
 If a selected agent leaves while you are sending, the app rejects the message. Check the reason in **Message not sent**. Before dismissing the alert, use **Copy Unsent Text** if you need the original. This also works for Quick Chat. Paste it somewhere you choose before copying another message. The alert holds the text in memory only. Your next room draft stays separate. Review **Participants**, mentions and attachments before you send again.
 
+## Save a conversation on Mac
+
+Open the room and choose **Room → Export → Markdown** for a readable transcript or **JSON** for a structured file. The export contains the saved conversation, including earlier versions of edited messages. The window can show a shorter history. Wait for a running reply to finish before exporting if you need the complete answer. Attachments and unsent drafts stay out of the file.
+
+Builds through 955 kept only the newest 100,000 messages in an export. If an older file is missing the start of a conversation, keep the original library and repeat the export with a newer build. Changing the file format alone will not recover missing messages.
+
 ## Review paused messages on Mac
 
 1. Open **Activity** to check what was interrupted. A message already sent to an agent may have produced changes before the interruption. Check those files before choosing **Retry**. Pending approval requests from a stopped session expire.

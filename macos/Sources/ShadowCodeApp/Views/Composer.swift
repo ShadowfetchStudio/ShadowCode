@@ -244,7 +244,10 @@ struct ComposerView: View {
         .frame(minHeight: Layout.composerHeight.min)
         .frame(maxHeight: Layout.composerHeight.max + (suggestions.isEmpty ? 0 : 120))
         .task(id: submission != nil) {
-            if !quickChat, editedAt == nil { await loadDraft() }
+            // SwiftUI may start an outgoing editor's task after selection moved.
+            // Skip that read and still recheck cancellation when the result arrives.
+            guard !quickChat, editedAt == nil, !Task.isCancelled, room.id == model.currentRoom?.id else { return }
+            await loadDraft()
         }
         // Saved a moment after typing stops, per room.
         .task(id: editedAt) {

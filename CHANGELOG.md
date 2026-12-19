@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Mac room exports now include the full conversation, even beyond 100,000 messages. If you exported a larger room from an earlier build, export it again from the original library. Room and memory exports use a consistent view of saved changes. A busy writer no longer has to finish before the editor can fetch a saved draft.
+
 When a selected recipient has left or the room has changed, **Copy Unsent Text** now offers the original message in both the room and Quick Chat. Retrying still requires you to review the recipients and send again.
 
 Quit waits for pending sends before counting work in progress. A failed send cancels that quit so you can recover the original text and keep a newer draft. When several saves fail together, each message has its own recovery alert.

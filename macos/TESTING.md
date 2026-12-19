@@ -36,6 +36,15 @@ SHADOWCODE_SHOTS="$run/shots" swift test --scratch-path "$run/debug" --skip-buil
 
 Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders nine interfaces at two sizes in both appearances. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
 
+## Check large exports and committed reads
+
+```bash
+swift test --scratch-path "$run/debug" --filter 'readOnlyExportAndDraft|memoryExportReads|cursorFailure|projectedExport'
+SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --filter 'exportBeyondOneHundredThousand'
+```
+
+The opt-in test writes 100,001 messages with the same timestamp and compares every JSON body in insertion order. The smaller tests exercise a pending write, rollback, review state, cancellation, statement reuse and byte-for-byte agreement with both export formats. Repeat the large test with at least several hundred MiB of storage and memory available.
+
 ## Measure queue admission
 
 ```bash

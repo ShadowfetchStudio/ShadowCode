@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Open a temporary reader for each export and finish its transaction before encoding. Load drafts from the display reader. Prefer staged changes in the composer and skip cancelled tasks. Leave the preference writer alone.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · Route all failed submissions through the same recovery handling. Keep the actual cause and its suggested action available. A recipient mismatch can strand the original just as a storage failure can.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Keep the default SQLite page size. The smaller pages moved one common synthetic workload above the hard checkpoint threshold and increased median checkpoint time across all four workloads. Preserve the existing migration and durability behavior.

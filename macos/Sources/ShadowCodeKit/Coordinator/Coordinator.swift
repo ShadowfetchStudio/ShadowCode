@@ -386,7 +386,9 @@ public actor Coordinator {
         try await store.deleteTemplate(id)
     }
 
-    public func draft(roomID: String) async throws -> Draft? { try await store.draft(roomID: roomID) }
+    /// Opening the editor needs the last committed draft, even while the writer
+    /// is checkpointing. Pending keystrokes stay with the composer.
+    public func draft(roomID: String) async throws -> Draft? { try await displayStore.draft(roomID: roomID) }
 
     public func latestDraftTime() async throws -> Double { try await store.latestDraftTime() }
 
@@ -401,12 +403,12 @@ public actor Coordinator {
 
     /// The room's conversation as Markdown or JSON, for the user to save. Senders keep the
     /// names they had; nothing outside the conversation (keys, settings, agent files) is included.
-    public func exportRoom(_ id: String, format: RoomExportFormat) async throws -> Data {
-        guard let room = try await store.room(id) else { throw ShadowError.notFound("That room no longer exists.") }
-        let messages = try await store.messages(roomID: id, limit: 100_000)
-        let agents = Dictionary(uniqueKeysWithValues: try await store.agentDirectory().map { ($0.id, $0) })
-        let workspace = try await store.workspace(room.workspaceID)
-        return try RoomExporter.export(room: room, project: workspace, messages: messages, agents: agents, format: format)
+    public nonisolated func exportRoom(_ id: String, format: RoomExportFormat) async throws -> Data {
+        // Neither admission nor window refreshes should queue behind a large
+        // export. This connection only lives for the duration of the snapshot.
+        let (room, project, messages) = try await Store(reading: store).exportSnapshot(id)
+        try Task.checkCancellation()
+        return try RoomExporter.encode(room: room, project: project, messages: messages, format: format)
     }
 
     /// Pausing a room holds queued work; nothing new starts until it is resumed.
@@ -1930,10 +1932,10 @@ public actor Coordinator {
     public func memoryVersions(_ id: String) async throws -> [MemoryVersion] { try await store.memoryVersions(id) }
 
     /// Memory as Markdown or JSON, with provenance and review state. `ids` nil exports all.
-    public func exportMemories(workspaceID: String, ids: Set<String>?, format: RoomExportFormat) async throws -> Data {
-        let records = try await store.memories(workspaceID: workspaceID).filter { ids?.contains($0.id) ?? true }
-        let workspace = try await store.workspace(workspaceID)
-        return try MemoryExporter.export(records, projectName: workspace?.name ?? "Project", format: format)
+    public nonisolated func exportMemories(workspaceID: String, ids: Set<String>?, format: RoomExportFormat) async throws -> Data {
+        let (name, records) = try await Store(reading: store).memoryExportSnapshot(workspaceID: workspaceID, ids: ids)
+        try Task.checkCancellation()
+        return try MemoryExporter.export(records, projectName: name, format: format)
     }
 
     public func deleteMemory(_ record: MemoryRecord) async throws {

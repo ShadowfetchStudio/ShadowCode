@@ -9,7 +9,7 @@ public enum RoomExportFormat: String, Sendable, CaseIterable {
 /// the room's purpose and instructions, and nothing else: no keys, settings, agent files or
 /// private reasoning (ShadowCode never stores an agent's reasoning).
 public enum RoomExporter {
-    struct ExportedMessage: Encodable {
+    struct ExportedMessage: Encodable, Sendable {
         var id: String
         var sender: String
         var senderKind: String
@@ -39,19 +39,28 @@ public enum RoomExporter {
         }
     }
 
+    static func entry(id: String, sender: Party, createdAt: Date, contentType: ContentType, complete: Bool,
+                      body: String, agents: [String: AgentRecord]) -> ExportedMessage {
+        let author = senderName(sender, agents: agents)
+        return ExportedMessage(id: id, sender: author.name, senderKind: author.kind, senderRemoved: author.removed,
+                               createdAt: createdAt, contentType: contentType.rawValue, complete: complete, body: body)
+    }
+
     public static func export(room: Room, project: Workspace?, messages: [Message], agents: [String: AgentRecord],
                               format: RoomExportFormat, now: Date = .now) throws -> Data {
+        let entries = messages.map {
+            entry(id: $0.id, sender: $0.sender, createdAt: $0.createdAt, contentType: $0.contentType,
+                  complete: $0.complete, body: $0.body, agents: agents)
+        }
+        return try encode(room: room, project: project, messages: entries, format: format, now: now)
+    }
+
+    static func encode(room: Room, project: Workspace?, messages: [ExportedMessage],
+                       format: RoomExportFormat, now: Date = .now) throws -> Data {
         switch format {
         case .json:
             let exported = ExportedRoom(title: room.title, project: project?.name, objective: room.objective,
-                                        instructions: room.instructions, exportedAt: now,
-                                        messages: messages.map { message in
-                                            let sender = senderName(message.sender, agents: agents)
-                                            return ExportedMessage(id: message.id, sender: sender.name, senderKind: sender.kind,
-                                                                   senderRemoved: sender.removed, createdAt: message.createdAt,
-                                                                   contentType: message.contentType.rawValue,
-                                                                   complete: message.complete, body: message.body)
-                                        })
+                                        instructions: room.instructions, exportedAt: now, messages: messages)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
             encoder.dateEncodingStrategy = .iso8601
@@ -65,12 +74,11 @@ public enum RoomExporter {
             if !room.instructions.isEmpty { out += "**Instructions:** \(room.instructions)\n\n" }
             out += "---\n"
             for message in messages {
-                let sender = senderName(message.sender, agents: agents)
-                var heading = "\n### \(sender.name)"
-                if sender.removed { heading += " (removed)" }
+                var heading = "\n### \(message.sender)"
+                if message.senderRemoved { heading += " (removed)" }
                 heading += " · \(iso.string(from: message.createdAt))"
                 if !message.complete { heading += " · incomplete" }
-                if message.contentType == .error { heading += " · error" }
+                if message.contentType == ContentType.error.rawValue { heading += " · error" }
                 out += heading + "\n\n" + message.body + "\n"
             }
             return Data(out.utf8)

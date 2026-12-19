@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Queued reads can inherit the writer’s full stall even if their own SQL is cheap. Use a held-writer release signal to distinguish queue dependence from slow storage.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Halving the page size used fewer WAL bytes but raised the number of frames and made all four checkpoint workloads slower. An occasional large paste also slowed admission. A shorter WAL alone is insufficient evidence to change the on-disk format.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · A clean shutdown and intact next drafts can hide loss of a failed submission. Match each failed message against its own recovery action. Compare startup both outside and inside the app. The process interval includes work before the first app marker.

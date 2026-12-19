@@ -198,16 +198,23 @@ final class SQLiteConnection {
     }
 
     func query(_ sql: String, _ values: [SQLBindable] = []) throws -> [SQLRow] {
+        var rows: [SQLRow] = []
+        try forEachRow(sql, values) { rows.append($0) }
+        return rows
+    }
+
+    /// Project one row at a time without retaining an entire second result set.
+    /// The cursor belongs to this call and is reset even if the consumer throws.
+    func forEachRow(_ sql: String, _ values: [SQLBindable] = [], _ consume: (SQLRow) throws -> Void) throws {
         let statement = try statement(sql)
         defer { finish(statement) }
         try bind(statement, values)
-        var rows: [SQLRow] = []
         var columns = Columns()
         while true {
             let result = sqlite3_step(statement)
             if result == SQLITE_DONE { break }
             guard result == SQLITE_ROW else { throw ShadowError.storage("Database error: \(lastError)") }
-            if rows.isEmpty {
+            if columns.count == 0 {
                 // SQLite can recompile SELECT * during the first step after a
                 // schema change. Only reuse metadata for the same compiled query.
                 if sqlite3_stmt_status(statement, SQLITE_STMTSTATUS_REPREPARE, 1) == 0,
@@ -241,9 +248,8 @@ final class SQLiteConnection {
                 default: fields.append(.null)
                 }
             }
-            rows.append(SQLRow(offsets: columns.offsets, fields: fields))
+            try consume(SQLRow(offsets: columns.offsets, fields: fields))
         }
-        return rows
     }
 
     /// Includes storage SQLite retains for compiled statements and their bindings.
@@ -293,7 +299,9 @@ final class SQLiteConnection {
     @discardableResult
     func checkpoint() -> Bool {
         var log: Int32 = 0, copied: Int32 = 0
-        guard sqlite3_wal_checkpoint_v2(handle, nil, SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK else {
+        // SQLite defines the two frame counts only for a named database.
+        // Retry decisions must describe the same WAL as the writer.
+        guard sqlite3_wal_checkpoint_v2(handle, "main", SQLITE_CHECKPOINT_PASSIVE, &log, &copied) == SQLITE_OK else {
             return false
         }
         checkpoints += 1

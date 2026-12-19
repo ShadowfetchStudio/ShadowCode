@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Builds through 955 can silently truncate exports above 100,000 messages. The source fix needs a fresh release check. Re-export from the library. A two-second editor deadline was missed during a shared-machine test. Preserve the failed window trace and verify a clean repeat.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · Through 954, a rejected recipient could leave the original text unavailable once the next draft saved. Fixed for room and Quick Chat submissions. Text recovery lasts only until dismissal. Check the intended agent again before retrying.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Fixed in 953. Build 952 could replace one failed submission’s recovery alert with another. Recovery actions now remain available in completion order. Each original lives in memory until its alert is dismissed. Paste each copy before taking the next. This round still has occasional slow sends and long display updates on a busy Mac.

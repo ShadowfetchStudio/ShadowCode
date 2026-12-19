@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#exports-and-draft-reads) · Build 955 passed hosted Checks. The export limit failed three expectations, a split draft transaction failed four, and the note test failed two. The revised code passed 471 regular tests, skipped 29 opt-ins, passed six focused Release tests and retained all 100,001 messages in both files.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · Six new expectations failed when a participant left. All 22 targeted tests and 467 local tests passed after the fix, with 28 opt-in skips in the full suite. The test checks that the other participant gets no task or message.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 953 passed 466 local Swift tests, with 28 opt-in skips. Thread Sanitizer and Address Sanitizer each passed 93 tests. Eighteen blocked-write trials included 12 Quit requests and 75 accessibility observations. Both recovery actions survived. Hosted Checks and clean extraction of the Apple-notarized ZIP passed. See [candidate details](CRUCIBLE_2026-12-19_R20.md#candidate-953).

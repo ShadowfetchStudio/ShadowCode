@@ -239,4 +239,59 @@ import Testing
         #expect(messages.last?["senderRemoved"] as? Bool == true)
         #expect(Set(json?.keys.map { $0 } ?? []) == ["format", "title", "project", "objective", "instructions", "exportedAt", "messages"])
     }
+
+    @Test func projectedExportMatchesThePublicFormatByteForByte() async throws {
+        let (c, w, agent, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Notes", agentIDs: [agent.id], instructions: "Keep links")
+        let now = Date(timeIntervalSince1970: 2_000)
+        for party in [Party.system, .user, .agent(agent.id)] {
+            let message = Message(workspaceID: w.id, roomID: room.id, sender: party, recipient: .room(room.id),
+                                  correlationID: "same", createdAt: now, contentType: .error, body: "First\n🦉",
+                                  artifactLinks: ["omitted.pdf"], complete: false, mentions: [agent.id])
+            try await c.store.insert(message)
+        }
+        try await c.removeAgent(agent.id)
+        let directory = Dictionary(uniqueKeysWithValues: try await c.store.agentDirectory().map { ($0.id, $0) })
+        let original = try await c.store.messages(roomID: room.id)
+        let (saved, project, entries) = try await Store(reading: c.store).exportSnapshot(room.id)
+        for format in RoomExportFormat.allCases {
+            let expected = try RoomExporter.export(room: saved, project: project, messages: original, agents: directory,
+                                                    format: format, now: now)
+            let output = try RoomExporter.encode(room: saved, project: project, messages: entries, format: format, now: now)
+            #expect(output == expected)
+            #expect(!String(decoding: output, as: UTF8.self).contains("omitted.pdf"))
+        }
+        await c.shutdown()
+    }
+
+    /// The display history has a limit. A file presented as the whole room must
+    /// also include the oldest row, even when every timestamp is identical.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_BENCH"] == "1"))
+    func exportBeyondOneHundredThousandKeepsEveryMessageInOrder() async throws {
+        let (c, w, _, _) = try await make()
+        let room = try await c.createRoom(workspaceID: w.id, title: "Full history", agentIDs: [])
+        try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                                         correlationID: "tie", body: "Row 1 🌲"))
+        let db = try SQLiteConnection(path: c.paths.database.path)
+        try db.execute("""
+            WITH RECURSIVE seq(n) AS (SELECT 2 UNION ALL SELECT n+1 FROM seq WHERE n < 100001)
+            INSERT INTO messages(id, workspace_id, room_id, sender, recipient, correlation_id, created_at, content_type, body)
+            SELECT 'bulk-'||n, workspace_id, room_id, sender, recipient, correlation_id, created_at, content_type, 'Row '||n||' 🌲'
+            FROM messages, seq WHERE body='Row 1 🌲' ORDER BY n
+            """)
+        try #require(try db.query("SELECT count(*) AS n FROM messages").first?.int("n") == 100_001)
+
+        struct Document: Decodable {
+            struct Row: Decodable { let body: String }
+            let messages: [Row]
+        }
+        let file = try await c.exportRoom(room.id, format: .json)
+        let output = try JSONDecoder().decode(Document.self, from: file)
+        #expect(output.messages.first?.body == "Row 1 🌲")
+        #expect(output.messages.last?.body == "Row 100001 🌲")
+        #expect(output.messages.count == 100_001)
+        let ordered = output.messages.enumerated().allSatisfy { $0.element.body == "Row \($0.offset + 1) 🌲" }
+        #expect(ordered)
+        await c.shutdown()
+    }
 }

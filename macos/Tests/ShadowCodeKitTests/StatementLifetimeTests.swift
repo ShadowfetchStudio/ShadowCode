@@ -3,6 +3,26 @@ import Testing
 @testable import ShadowCodeKit
 
 extension StoreTests {
+    @Test func cursorFailureReleasesTheSnapshotAndReusesTheStatement() throws {
+        let path = temporaryDirectory().appendingPathComponent("cursor.sqlite").path
+        let writer = try SQLiteConnection(path: path)
+        try writer.execute("CREATE TABLE delivery(id INTEGER PRIMARY KEY, body TEXT)")
+        try writer.execute("INSERT INTO delivery VALUES(1, 'first'), (2, 'second')")
+        let reader = try SQLiteConnection(path: path, readOnly: true)
+        let sql = "SELECT body FROM delivery WHERE id > ? ORDER BY id"
+        #expect(throws: CancellationError.self) {
+            try reader.transaction(readOnly: true) {
+                try reader.forEachRow(sql, [0]) { _ in throw CancellationError() }
+            }
+        }
+        #expect(!reader.hasOpenTransaction)
+        try writer.execute("INSERT INTO delivery VALUES(3, 'third')")
+        #expect(writer.checkpoint())
+        var rows: [String] = []
+        try reader.forEachRow(sql, [1]) { rows.append($0.string("body") ?? "") }
+        #expect(rows == ["second", "third"])
+    }
+
     @Test func cachedStatementsReleaseInputsOnSuccessAndError() throws {
         let db = try SQLiteConnection(path: ":memory:")
         try db.execute("CREATE TABLE example (id INTEGER PRIMARY KEY, payload BLOB NOT NULL)")

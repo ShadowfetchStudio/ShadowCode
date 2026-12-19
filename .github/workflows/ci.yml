@@ -41,6 +41,11 @@ jobs:
           SHADOWCODE_QUEUE_SIZES: "230,500"
           SHADOWCODE_BENCH_ROUNDS: "1"
         run: swift test --skip-build --no-parallel --filter QueueFillBenchmark
+      - name: Verify complete export beyond 100,000 messages
+        working-directory: macos
+        env:
+          SHADOWCODE_BENCH: "1"
+        run: swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
