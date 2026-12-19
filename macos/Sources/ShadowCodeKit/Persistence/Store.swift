@@ -166,7 +166,7 @@ public actor Store {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let connection = try SQLiteConnection(path: url.path)
-        // Checkpoint once writes pause, never in the middle of a burst of sends.
+        // Normal checkpoints wait for a pause. The hard WAL limit still applies during a burst.
         let checkpointer = IdleCheckpointer()
         connection.onWalGrowth = { checkpointer.schedule() }
         db = connection
@@ -175,7 +175,27 @@ public actor Store {
         // Optional lookup index only. Existing version 8 clients can still
         // open the store. SQLite includes the integer primary key in it.
         try db.execute("CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)")
+        try Self.updateRevisionIndex(db)
         checkpointer.attach(self)
+    }
+
+    private static func updateRevisionIndex(_ db: SQLiteConnection) throws {
+        // Only edits can match a revision lookup. Indexing every NULL wrote
+        // another WAL page per ordinary turn. Keep version 8 readable by older apps.
+        let oldIndex = "SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name='messages' AND name='messages_revision'"
+        if try !db.query(oldIndex).isEmpty {
+            do {
+                try db.transaction {
+                    try db.execute("CREATE INDEX message_edits ON messages(revision_of) WHERE revision_of IS NOT NULL")
+                    try db.execute("DROP INDEX messages_revision")
+                }
+            } catch {
+                // This index is optional. On a failed upgrade keep the original
+                // index and retry next launch, but never continue inside a transaction.
+                guard !db.hasOpenTransaction else { throw error }
+                Log("store").error("revision_index_deferred", error.localizedDescription)
+            }
+        }
     }
 
     /// Open only after the writer has completed migrations.

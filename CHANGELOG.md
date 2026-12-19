@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Ordinary Mac messages now skip an unnecessary database index entry. Existing libraries keep their messages and edit history.
+
 On Mac, refreshing a long conversation can now run alongside saving a new message. ShadowCode also spaces out database maintenance retries when an older reader is still active. See [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md).
 
 During a burst of messages the Mac app leaves time to draw between refreshes. Opening an empty room no longer creates an empty toolbar item. Recovery tests compare the saved conversation and its task links before and after reopening.

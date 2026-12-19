@@ -31,6 +31,46 @@ import Testing
         #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
     }
 
+    @Test func openingAnOlderMessageIndexPreservesEditsAndSkipsOrdinaryTurns() async throws {
+        let (store, workspace, initial, agent, url) = try makeStore()
+        var room = initial
+        try await seed(store, workspace, &room, agent)
+        let date = Date(timeIntervalSince1970: 42)
+        func message(_ text: String, editing id: String? = nil) -> Message {
+            Message(workspaceID: workspace.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                    correlationID: "fixture", createdAt: date, body: text, revisionOf: id)
+        }
+        let original = message("First")
+        let edit = message("Second", editing: original.id)
+        let another = message("Unrelated")
+        for item in [original, edit, another] { try await store.insert(item) }
+        let version = try await store.schemaVersion()
+        let db = try SQLiteConnection(path: url.path)
+        try db.execute("DROP INDEX IF EXISTS message_edits")
+        try db.execute("CREATE INDEX IF NOT EXISTS messages_revision ON messages(revision_of)")
+        #expect(try await store.revisions(of: original.id).map(\.id) == [original.id, edit.id])
+
+        // A failed index build must leave the older store readable and eligible for retry.
+        try db.execute("CREATE TABLE message_edits (value TEXT)")
+        let deferred = try Store(url: url)
+        #expect(try await deferred.revisions(of: original.id).map(\.id) == [original.id, edit.id])
+        #expect(try db.query("PRAGMA index_list(messages)").contains { $0.string("name") == "messages_revision" })
+        try db.execute("DROP TABLE message_edits")
+
+        let reopened = try Store(url: url)
+        let indexes = try db.query("PRAGMA index_list(messages)")
+        #expect(indexes.contains { $0.string("name") == "message_edits" && $0.bool("partial") })
+        #expect(!indexes.contains { $0.string("name") == "messages_revision" })
+        #expect(try await reopened.schemaVersion() == version)
+        let final = message("Third", editing: original.id)
+        try await reopened.insert(final)
+        let again = try Store(url: url)
+        #expect(try await again.revisions(of: original.id).map(\.id) == [original.id, edit.id, final.id])
+        #expect(try await again.revisions(of: another.id).map(\.id) == [another.id])
+        #expect(try await again.allMessages(roomID: room.id).map(\.id) == [original.id, edit.id, another.id, final.id])
+        #expect(try db.query("PRAGMA integrity_check").first?.string("integrity_check") == "ok")
+    }
+
     @Test func taskCreationStoresMessageTaskAndTransitionTogether() async throws {
         var (store, workspace, room, agent, _) = try makeStore()
         try await seed(store, workspace, &room, agent)
