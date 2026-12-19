@@ -67,14 +67,18 @@ struct RoomToolbar: ToolbarContent {
     let room: Room
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            HStack(spacing: -6) {
-                ForEach(model.roomAgents(room)) { agent in
-                    AgentAvatar(agent, size: 22).help(agent.role.isEmpty ? agent.name : "\(agent.name), \(agent.role)")
+        let agents = model.roomAgents(room)
+        // An empty avatar stack has no intrinsic size for the native toolbar.
+        if !agents.isEmpty {
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: -6) {
+                    ForEach(agents) { agent in
+                        AgentAvatar(agent, size: 22).help(agent.role.isEmpty ? agent.name : "\(agent.name), \(agent.role)")
+                    }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Agents: \(agents.map(\.name).joined(separator: ", "))")
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Agents: \(model.roomAgents(room).map(\.name).joined(separator: ", "))")
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
