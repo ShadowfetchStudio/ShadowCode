@@ -35,7 +35,11 @@ struct AgentsView: View {
             }
         }
         .task {
-            for kind in AgentKind.allCases { detections[kind] = await model.coordinator.detect(kind) }
+            for entry in AgentDirectory.entries {
+                guard let kind = entry.support.kind else { continue }
+                guard !Task.isCancelled else { return }
+                detections[kind] = await model.coordinator.detect(kind)
+            }
         }
     }
 }
@@ -336,12 +340,13 @@ struct DirectorySection: View {
             }
         }
         .task {
-            installed = AgentLocator(home: model.coordinator.home, runtimes: model.coordinator.paths.runtimes).locateAll(entries)
+            let locator = AgentLocator(home: model.coordinator.home, runtimes: model.coordinator.paths.runtimes)
+            installed = await locator.locateWithoutAdapters(entries)
         }
     }
 
     func found(_ entry: DirectoryEntry) -> Bool? {
-        if let kind = entry.support.kind, let detection = detections[kind] { return detection.state == .ready }
+        if let kind = entry.support.kind { return detections[kind].map { $0.state == .ready } }
         if entry.commands.isEmpty { return nil }
         return installed[entry.id] != nil
     }
@@ -354,6 +359,7 @@ struct DirectoryCard: View {
 
     var status: (String, String) {
         switch entry.support {
+        case .supported where found == nil: ("Looking…", "magnifyingglass")
         case .supported: found == true ? ("Found on this Mac", "checkmark.circle") : ("Not installed", "arrow.down.circle")
         case .preview: (found == true ? "Found on this Mac · preview, not yet verified end to end" : "Preview · not yet verified end to end",
                         "testtube.2")
@@ -365,12 +371,12 @@ struct DirectoryCard: View {
     var body: some View {
         // Unsupported entries aren't disabled buttons: disabling would dim their official
         // logos (brand terms forbid altering them). Their state is said in words instead.
-        if entry.support.kind != nil {
-            Button { if entry.support.kind == .grokBot { model.setUpGrokBot() } else { model.showAddAgent = true } } label: { card }
+        if let kind = entry.support.kind {
+            Button { model.addFromDirectory(kind) } label: { card }
                 .buttonStyle(.plain)
                 .help(helpText)
                 .accessibilityLabel("\(entry.name), \(status.0)")
-                .accessibilityHint(entry.support.kind == .grokBot ? "Opens Grok Bot setup" : "Opens Add Agent")
+                .accessibilityHint("Opens setup for \(entry.name)")
         } else {
             card
                 .help({ if case .notSupported(let reason) = entry.support { return reason }; return entry.summary }())
@@ -391,7 +397,8 @@ struct DirectoryCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.name).font(.headline)
                 if let rank = entry.rank, let stars = entry.starsLabel {
-                    Text("#\(rank) · \(stars) stars · \(entry.licence)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text("#\(rank) · \(stars) stars · \(entry.licence)").font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text(entry.publisher).font(.caption).foregroundStyle(.secondary)
                 }

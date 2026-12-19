@@ -1,6 +1,41 @@
 import ShadowCodeKit
 import SwiftUI
 
+/// A discovery can finish after the user has chosen an agent or another copy.
+/// Resolve the current selection at display time and keep manual choices local.
+struct AgentDiscovery {
+    private(set) var kind: AgentKind?
+    private(set) var results: [AgentKind: Detection] = [:]
+    private(set) var manualCopy: URL?
+    var probe: HealthCheck?
+    var reply: HealthCheck?
+
+    var detection: Detection? { kind.flatMap { results[$0] } }
+    var executable: URL? { manualCopy ?? detection?.executable }
+    var canProbe: Bool { executable != nil && (manualCopy != nil || detection?.state == .ready) }
+
+    mutating func select(_ option: AgentKind) {
+        kind = option
+        manualCopy = nil
+        probe = nil
+        reply = nil
+    }
+
+    mutating func record(_ result: Detection, for option: AgentKind) {
+        if option == kind && manualCopy == nil && detection != result {
+            probe = nil
+            reply = nil
+        }
+        results[option] = result
+    }
+
+    mutating func locate(_ url: URL) {
+        manualCopy = url
+        probe = nil
+        reply = nil
+    }
+}
+
 /// Add Agent in seven small steps (kit spec 04): choose → discover → configure → model →
 /// permissions → verify → finish. Nothing is saved until a real test reply came back.
 struct AddAgentWizard: View {
@@ -23,12 +58,11 @@ struct AddAgentWizard: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = Step.choose
-    @State private var kind: AgentKind?
-    @State private var detection: Detection?
-    @State private var detections: [AgentKind: Detection] = [:]
-    @State private var executable: URL?
-    @State private var probe: HealthCheck?
-    @State private var reply: HealthCheck?
+    @State private var discovery = AgentDiscovery()
+    private var kind: AgentKind? { discovery.kind }
+    private var executable: URL? { discovery.executable }
+    private var probe: HealthCheck? { discovery.probe }
+    private var reply: HealthCheck? { discovery.reply }
     @State private var working = false
     @State private var modelID: String?
     @State private var name = ""
@@ -92,15 +126,31 @@ struct AddAgentWizard: View {
             .padding(16)
         }
         .frame(width: 620, height: model.sheetHeight(600))
-        .task {
-            for kind in AgentKind.allCases { detections[kind] = await model.coordinator.detect(kind) }
+        .onAppear {
+            if let requested = model.requestedAgent, kind == nil { select(requested) }
         }
+        .task(id: step) {
+            if step == .discover, let kind, discovery.detection == nil {
+                await detect(kind)
+            } else if step == .choose {
+                for option in AgentKind.allCases where discovery.results[option] == nil {
+                    guard !Task.isCancelled else { return }
+                    await detect(option)
+                }
+            }
+        }
+    }
+
+    private func detect(_ option: AgentKind) async {
+        let result = await model.coordinator.detect(option)
+        guard !Task.isCancelled else { return }
+        discovery.record(result, for: option)
     }
 
     var canContinue: Bool {
         switch step {
         case .choose: kind != nil
-        case .discover: detection?.state == .ready && executable != nil && probe?.outcome == .passed
+        case .discover: discovery.canProbe && probe?.outcome == .passed
         case .configure: !name.trimmingCharacters(in: .whitespaces).isEmpty
         case .model: !capabilities.contains(.localModel) || modelID != nil
         case .permissions: true
@@ -118,7 +168,7 @@ struct AddAgentWizard: View {
                 .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                 ForEach(AgentKind.allCases) { option in
-                    AgentGalleryCard(kind: option, detection: detections[option]) { select(option) }
+                    AgentGalleryCard(kind: option, detection: discovery.results[option]) { select(option) }
                 }
             }
         }
@@ -134,9 +184,7 @@ struct AddAgentWizard: View {
             }
             return
         }
-        kind = option
-        detection = detections[option]
-        executable = detection?.executable
+        discovery.select(option)
         // A second agent of the same kind gets a distinct name.
         let base = option == .hermes ? "Hermes" : option.displayName
         let taken = Set(model.agents.map(\.name))
@@ -144,8 +192,6 @@ struct AddAgentWizard: View {
         var n = 2
         while taken.contains(candidate) { candidate = "\(base) \(n)"; n += 1 }
         name = candidate
-        probe = nil
-        reply = nil
         step = .discover
     }
 
@@ -162,29 +208,23 @@ struct AddAgentWizard: View {
                 }
                 Text(explanation.whatItIs)
                 if !explanation.whatShadowCodeDoes.isEmpty {
-                    BulletList(title: "What ShadowCode will do", items: explanation.whatShadowCodeDoes)
-                    BulletList(title: "What \(kind.displayName) can do here", items: explanation.whatItCanDo)
-                    BulletList(title: "What it can't do", items: explanation.whatItCannotDo)
                     Label(explanation.costNote, systemImage: capabilities.contains(.usesAccount) ? "creditcard" : "leaf")
                         .foregroundStyle(capabilities.contains(.usesAccount) ? .orange : .secondary)
                 }
                 Divider()
-                DetectionPanel(kind: kind, detection: detection, executable: $executable) {
-                    Task {
-                        detection = await model.coordinator.detect(kind)
-                        executable = detection?.executable ?? executable
-                    }
-                }
-                if detection?.state == .ready {
+                DetectionPanel(kind: kind, detection: discovery.detection, manualCopy: discovery.manualCopy,
+                               chooseCopy: { discovery.locate($0) }, recheck: { Task { await detect(kind) } })
+                    .disabled(working)
+                if discovery.canProbe {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Check the connection").font(.headline)
-                        Text("ShadowCode starts \(kind.displayName), completes the protocol handshake and stops it again. No model is used and nothing is sent anywhere.")
+                        Text("ShadowCode starts \(kind.displayName), checks that it responds and stops it. This check uses no model and sends no prompt.")
                             .font(.callout).foregroundStyle(.secondary)
                         Button {
                             guard let executable else { return }
                             working = true
                             Task {
-                                probe = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                                discovery.probe = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
                                 working = false
                             }
                         } label: {
@@ -194,6 +234,12 @@ struct AddAgentWizard: View {
                         if working { ProgressView("Starting \(kind.displayName)…").controlSize(.small) }
                         if let probe { CheckResultView(check: probe) }
                     }
+                }
+                if !explanation.whatShadowCodeDoes.isEmpty {
+                    Divider()
+                    BulletList(title: "What ShadowCode will do", items: explanation.whatShadowCodeDoes)
+                    BulletList(title: "What \(kind.displayName) can do here", items: explanation.whatItCanDo)
+                    BulletList(title: "What it can't do", items: explanation.whatItCannotDo)
                 }
             }
         }
@@ -349,7 +395,7 @@ struct AddAgentWizard: View {
         guard let kind, let executable else { return }
         working = true
         Task {
-            reply = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+            discovery.reply = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
             working = false
         }
     }
@@ -423,52 +469,67 @@ struct BulletList: View {
 struct DetectionPanel: View {
     let kind: AgentKind
     let detection: Detection?
-    @Binding var executable: URL?
+    let manualCopy: URL?
+    let chooseCopy: (URL) -> Void
     let recheck: () -> Void
     @State private var stepIndex = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            switch detection?.state {
-            case .ready:
-                Label("Found \(kind.displayName)", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.headline)
-                if let executable { Text(executable.path).font(.system(.callout, design: .monospaced)).textSelection(.enabled) }
-                ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            if let manualCopy {
+                Label("Selected \(kind.displayName)", systemImage: "doc").font(.headline)
+                Text(manualCopy.path).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                 Button("Use a Different Copy…") { locate() }.controlSize(.small)
-            case .unsupported(let reason):
-                Label("ShadowCode can't connect to \(kind.displayName) yet", systemImage: "info.circle").font(.headline)
-                Text(reason)
-                ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
-                if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
-            case .notInstalled, nil:
-                Label("\(kind.displayName) isn't on this Mac", systemImage: "magnifyingglass").font(.headline)
-                let steps = detection?.installSteps ?? []
-                if !steps.isEmpty {
-                    let index = min(stepIndex, steps.count - 1)
-                    Text("Step \(index + 1) of \(steps.count)").font(.caption).foregroundStyle(.secondary)
-                    Text(steps[index]).textSelection(.enabled)
-                    HStack {
-                        if let command = Self.command(in: steps[index]) {
-                            Button("Copy Command") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(command, forType: .string)
-                            }
-                            Button("Open Terminal") {
-                                NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), configuration: .init())
-                            }
-                        }
-                        if index + 1 < steps.count { Button("Next Step") { stepIndex += 1 } }
-                    }
-                    .controlSize(.small)
-                }
-                ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
-                HStack {
-                    Button("Check Again", action: recheck)
-                    if kind == .hermes || kind == .grok || kind == .opencode { Button("Locate \(kind.displayName)…") { locate() } }
-                }
-                if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
-                if let release = RuntimeInstall.release(for: kind) { RuntimeInstallPanel(release: release, done: recheck) }
+            } else {
+                automatic
             }
+        }
+    }
+
+    @ViewBuilder private var automatic: some View {
+        switch detection?.state {
+        case .ready:
+            Label("Found \(kind.displayName)", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.headline)
+            if let executable = detection?.executable {
+                Text(executable.path).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+            }
+            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            Button("Use a Different Copy…") { locate() }.controlSize(.small)
+        case .unsupported(let reason):
+            Label("ShadowCode can't connect to \(kind.displayName) yet", systemImage: "info.circle").font(.headline)
+            Text(reason)
+            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
+        case nil:
+            ProgressView("Looking for \(kind.displayName)…").controlSize(.small)
+        case .notInstalled:
+            Label("\(kind.displayName) isn't on this Mac", systemImage: "magnifyingglass").font(.headline)
+            let steps = detection?.installSteps ?? []
+            if !steps.isEmpty {
+                let index = min(stepIndex, steps.count - 1)
+                Text("Step \(index + 1) of \(steps.count)").font(.caption).foregroundStyle(.secondary)
+                Text(steps[index]).textSelection(.enabled)
+                HStack {
+                    if let command = Self.command(in: steps[index]) {
+                        Button("Copy Command") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(command, forType: .string)
+                        }
+                        Button("Open Terminal") {
+                            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), configuration: .init())
+                        }
+                    }
+                    if index + 1 < steps.count { Button("Next Step") { stepIndex += 1 } }
+                }
+                .controlSize(.small)
+            }
+            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            HStack {
+                Button("Check Again", action: recheck)
+                if kind == .hermes || kind == .grok || kind == .opencode { Button("Locate \(kind.displayName)…") { locate() } }
+            }
+            if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
+            if let release = RuntimeInstall.release(for: kind) { RuntimeInstallPanel(release: release, done: recheck) }
         }
     }
 
@@ -488,7 +549,7 @@ struct DetectionPanel: View {
         panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)."
                                           : "Choose the \(kind == .hermes ? "hermes" : kind == .opencode ? "opencode" : "grok") program."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        executable = url
+        chooseCopy(url)
     }
 }
 

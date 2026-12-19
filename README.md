@@ -1,6 +1,6 @@
 # ShadowCode
 
-**3.0.1 build 930** passed [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) and [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50502635429). Its Developer ID archive passed notarization and clean extraction. The [public Mac download](#install-on-a-mac) remains build 885.
+**Mac source on main** includes [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md) improvements to long conversations, recovery checks and agent setup. The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. The separate [Round 19](.ai-learning/CRUCIBLE_2026-12-19_R19.md) archive for build 930 passed [hosted checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50502635429), notarization and clean extraction.
 
 **One harness. All models.**
 
@@ -149,6 +149,12 @@ lists the shortcuts. You can also open a project folder, or a known `.gguf` mode
 with ShadowCode from the Finder.
 
 ### Agents
+
+On the current Mac source build, click a supported agent in **Agents** to go straight to its
+connection step. **Back** opens the full list. **Add Agent…** (⇧⌘A) opens that list directly.
+If discovery misses a copy, use **Locate** where available, then **Check Connection**.
+Changing the program clears the previous checks. A successful test reply is still required
+before adding an agent.
 
 **Supported** means ShadowCode has an adapter for the agent and it passed a live,
 end-to-end test on a Mac: the real agent, at the version shown, working through

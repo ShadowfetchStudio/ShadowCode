@@ -124,7 +124,16 @@ public final class AppModel {
     public func sheetHeight(_ ideal: CGFloat) -> CGFloat { min(ideal, max(380, windowHeight - 48)) }
     /// Sidebars and inspector hidden; the conversation fills the window.
     public var presentationMode = false
-    public var showAddAgent = false
+    public var showAddAgent = false {
+        didSet { if !showAddAgent { requestedAgent = nil } }
+    }
+    private(set) var requestedAgent: AgentKind?
+
+    func addFromDirectory(_ kind: AgentKind) {
+        if kind == .grokBot { setUpGrokBot(); return }
+        requestedAgent = kind
+        showAddAgent = true
+    }
     /// First-launch setup (and Settings › Agents › Set Up Agents…).
     /// The Grok Bot setup sheet (Agents, Add Agent), while it is open.
     public var grokBotSetup: GrokBotSetupModel?

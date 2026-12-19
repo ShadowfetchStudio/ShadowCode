@@ -243,6 +243,40 @@ enum RoomProbe {
             throw ShadowError.conflict("Skip Setup did not return to an empty workspace.")
         }
         try auditWindow(window, at: "skipped", expecting: choices)
+        // Starting from a specific agent should open that agent's discovery
+        // step, without launching it or making the user pick it a second time.
+        model.selection = .agents
+        try await Task.sleep(for: .milliseconds(600))
+        let card = "Hermes Agent, Found on this Mac"
+        try auditWindow(window, at: "directory", expecting: [card], press: card)
+        try await Task.sleep(for: .milliseconds(600))
+        guard model.showAddAgent else { throw ShadowError.conflict("Directory did not open Add Agent") }
+        if let sheet = window.attachedSheet { try saveWindow(sheet, as: "agent-discovery") }
+        guard try await !model.coordinator.activityLog().contains(where: { $0.text.contains("handshake") }) else {
+            throw ShadowError.conflict("Discovery started a connection check on its own")
+        }
+        try auditWindow(window, at: "discovery", expecting: ["Check Connection", "Back", "Cancel"], press: "Check Connection")
+        let deadline = ContinuousClock.now + .seconds(15)
+        while try await !model.coordinator.activityLog().contains(where: { $0.text == "Hermes handshake passed" }) {
+            guard ContinuousClock.now < deadline else { throw ShadowError.timeout("Fixture connection did not finish") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(250))
+        try auditWindow(window, at: "connection", expecting: ["Check Again", "Back", "Continue"], press: "Back")
+        try await Task.sleep(for: .milliseconds(450))
+        try auditWindow(window, at: "choose-again", expecting: ["Cancel", "Hermes, Found on this Mac"], press: "Cancel")
+        try await Task.sleep(for: .milliseconds(500))
+        guard !model.showAddAgent, model.agents.isEmpty, model.workspaces.isEmpty else {
+            throw ShadowError.conflict("Cancelling agent discovery changed the workspace")
+        }
+        try auditWindow(window, at: "directory-return", expecting: ["Add Agent"], press: "Add Agent")
+        try await Task.sleep(for: .milliseconds(600))
+        try auditWindow(window, at: "all-agents", expecting: ["Cancel", "Hermes, Found on this Mac"], press: "Cancel")
+        try await Task.sleep(for: .milliseconds(500))
+        guard !model.showAddAgent, model.agents.isEmpty else {
+            throw ShadowError.conflict("Generic Add Agent reused the last selection")
+        }
+        model.selection = nil
     }
 
     static func inspectEmptyRoom(_ room: Room, model: AppModel, expected: String) async throws {

@@ -54,6 +54,77 @@ private func removeAppTestScratch() {
         await model.shutdown()
     }
 
+    @Test func directoryChoiceIsLocalToOnePresentation() async throws {
+        let (model, _) = try await makeModel()
+        model.addFromDirectory(.hermes)
+        #expect(model.showAddAgent && model.requestedAgent == .hermes)
+        model.showAddAgent = false
+        model.showAddAgent = true
+        #expect(model.requestedAgent == nil)
+        model.showAddAgent = false
+        model.addFromDirectory(.grokBot)
+        #expect(!model.showAddAgent && model.grokBotSetup != nil)
+        #expect(model.agents.isEmpty)
+        await model.shutdown()
+    }
+
+    @Test func choosingBeforeDiscoveryFinishesUsesOnlyTheMatchingResult() {
+        var choice = AgentDiscovery()
+        choice.select(.hermes)
+        #expect(choice.detection == nil && !choice.canProbe)
+        let detected = URL(fileURLWithPath: "/fixture/hermes")
+        choice.record(Detection(state: .ready, executable: detected), for: .hermes)
+        #expect(choice.canProbe && choice.executable == detected)
+        choice.select(.opencode)
+        choice.record(Detection(state: .notInstalled), for: .hermes)
+        #expect(choice.detection == nil && !choice.canProbe)
+        choice.record(Detection(state: .unsupported("Unavailable"), executable: detected), for: .opencode)
+        #expect(!choice.canProbe)
+    }
+
+    @Test func directoryWaitsForTheAdapterAndStillFindsOtherCommands() async throws {
+        let folder = try appTestScratch.get().appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let supported = try #require(AgentDirectory.entries.first { $0.id == "hermes" })
+        let other = try #require(AgentDirectory.entries.first { $0.id == "openhands" })
+        for entry in [supported, other] {
+            let file = folder.appendingPathComponent(entry.id)
+            try Data().write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        }
+        let locator = AgentLocator(home: folder, path: folder.path)
+        let found = await locator.locateWithoutAdapters([supported, other])
+        #expect(found == [other.id: folder.appendingPathComponent(other.id)])
+        #expect(DirectoryCard(entry: supported, found: nil).status.0 == "Looking…")
+        #expect(DirectoryCard(entry: supported, found: false).status.0 == "Not installed")
+    }
+
+    @Test func manuallyLocatedCopiesNeedTheirOwnConnectionChecks() {
+        let file = URL(fileURLWithPath: "/fixture/selected")
+        let other = URL(fileURLWithPath: "/fixture/other")
+        let passed = HealthCheck(outcome: .passed, summary: "Fixture", steps: [], reply: nil, duration: .zero)
+        var choice = AgentDiscovery()
+        choice.select(.hermes)
+        choice.record(Detection(state: .notInstalled), for: .hermes)
+        #expect(!choice.canProbe)
+        choice.locate(file)
+        #expect(choice.canProbe && choice.executable == file)
+        choice.probe = passed
+        choice.reply = passed
+        choice.record(Detection(state: .ready, executable: other), for: .hermes)
+        #expect(choice.executable == file && choice.reply == passed)
+        choice.locate(other)
+        #expect(choice.canProbe && choice.executable == other)
+        #expect(choice.probe == nil && choice.reply == nil)
+        choice.select(.opencode)
+        #expect(choice.manualCopy == nil && choice.executable == nil)
+        choice.select(.hermes)
+        choice.probe = passed
+        choice.reply = passed
+        choice.record(Detection(state: .ready, executable: file), for: .hermes)
+        #expect(choice.executable == file && choice.probe == nil && choice.reply == nil)
+    }
+
     @Test func aBurstCatchesUpAfterSwitchingRoomsWithoutAnExplicitReload() async throws {
         let (model, project) = try await makeModel()
         let c = model.coordinator

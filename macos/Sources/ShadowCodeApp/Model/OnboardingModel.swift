@@ -3,6 +3,16 @@ import Foundation
 import Observation
 import ShadowCodeKit
 
+extension AgentLocator {
+    /// The adapter is authoritative for every connectable agent. Only look
+    /// for the remaining commands on disk, off the main actor.
+    func locateWithoutAdapters(_ entries: [DirectoryEntry]) async -> [String: URL] {
+        let others = entries.filter { $0.support.kind == nil && !$0.commands.isEmpty }
+        guard !others.isEmpty else { return [:] }
+        return await Task.detached(priority: .utility) { locateAll(others) }.value
+    }
+}
+
 /// First-launch setup (ONBOARDING_SPEC, owner 2026-12-15): Welcome, Choose your agents,
 /// Local model, Connect, Your first room. One screen per step, no Terminal, Skip everywhere.
 ///
@@ -78,7 +88,7 @@ public final class OnboardingModel {
     /// any supported agent that is already connected).
     public func locate() async {
         let locator = AgentLocator(home: app.coordinator.home, runtimes: app.coordinator.paths.runtimes)
-        var found = locator.locateAll()
+        var found = await locator.locateWithoutAdapters(AgentDirectory.entries)
         // Supported agents: their adapter decides (it knows extra places, such as OpenClaw set
         // up from an archive, and checks versions), so the tile and the connect step agree.
         for entry in AgentDirectory.entries {
