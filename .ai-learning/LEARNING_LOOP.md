@@ -1,5 +1,7 @@
 # ShadowCode continuous review
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · When testing a failed send, vary the reason as well as the delay. Simulate an unavailable participant after composing, change the next draft, flush it and verify the original remains recoverable while the newer text stays saved.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Keep the writer and the window in the experiment. Compare the same workload in the optimized kit and the test bundle. Count early and late stalls separately, measure final catch-up and check the closed data before interpreting the timing.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Fail two original writes in different rooms, preserve the later drafts and inject an unrelated error. Verify both recovery actions before Quit is allowed, then check each saved draft against its own room.

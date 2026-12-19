@@ -12,6 +12,10 @@ Use **Open a Project Folder** in the sidebar to choose your folder. Start a **Ne
 
 See the [Mac installation and room guide](../README.md) for more detail.
 
+## Recover a rejected message on Mac
+
+If a selected agent leaves while you are sending, the app rejects the message. Check the reason in **Message not sent**. Before dismissing the alert, use **Copy Unsent Text** if you need the original. This also works for Quick Chat. Paste it somewhere you choose before copying another message. The alert holds the text in memory only. Your next room draft stays separate. Review **Participants**, mentions and attachments before you send again.
+
 ## Review paused messages on Mac
 
 1. Open **Activity** to check what was interrupted. A message already sent to an agent may have produced changes before the interruption. Check those files before choosing **Retry**. Pending approval requests from a stopped session expire.

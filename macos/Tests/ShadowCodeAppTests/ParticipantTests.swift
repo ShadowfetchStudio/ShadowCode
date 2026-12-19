@@ -24,7 +24,8 @@ import Testing
         model.selection = .room(other.id)
         let draft = Draft(roomID: first.id, body: "Only for A")
         #expect(await model.submit(draft, attachmentList: "", quickChat: false)?.value == false)
-        #expect(model.error != nil)
+        #expect(model.error?.unsentText == draft.body)
+        model.error = nil
         // The disappearing composer skips autosave while Send owns its text.
         // A blocked send must leave it in the originating room for review.
         #expect(try await c.draft(roomID: first.id)?.body == draft.body)
@@ -32,6 +33,8 @@ import Testing
         model.quickChatRoomID = other.id
         let quick = Draft(roomID: first.id, body: "Quick chat stays separate")
         #expect(await model.submit(quick, attachmentList: "", quickChat: true)?.value == false)
+        #expect(model.error?.unsentText == quick.body)
+        model.error = nil
         #expect(try await c.draft(roomID: first.id)?.body == draft.body)
         for room in [first, other] { #expect(try await c.messages(roomID: room.id).isEmpty) }
         model.selection = .room(first.id)
@@ -136,6 +139,51 @@ import Testing
         model.error = nil
         #expect(await model.settleSubmissions())
         try await model.prepareToQuit()
+        #expect(try await c.draft(roomID: room.id)?.body == next.body)
+        #expect(try await c.messages(roomID: room.id).isEmpty)
+        #expect(try await c.tasks(roomID: room.id).isEmpty)
+        await model.shutdown()
+    }
+
+    @Test func rejectedRecipientLeavesOriginalRecoverableBesideNewDraft() async throws {
+        let root = try appTestScratch.get().appending(path: "rejected-mention-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appending(path: "project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let agents = ["Leaving", "Staying"].map {
+            AgentRecord(kind: .hermes, name: $0, executablePath: "/fixture", modelID: nil, state: .connected,
+                        lastCheckAt: nil, lastCheckSummary: "")
+        }
+        for agent in agents { try await c.store.save(agent) }
+        let room = try await c.createRoom(workspaceID: workspace.id, title: "Review", agentIDs: agents.map(\.id))
+        try await c.setPaused(true, roomID: room.id)
+        let model = AppModel(coordinator: c)
+        await model.start()
+        model.selection = .room(room.id)
+        model.quickChatRoomID = room.id
+        let original = Draft(roomID: room.id, body: "Only for the first agent", mentions: [agents[0].id])
+        try await c.setParticipant(false, agentID: agents[0].id, roomID: room.id)
+        let delivery = try #require(model.submit(original, attachmentList: "", quickChat: false))
+        // Keep typing before the older attempt returns to the main actor.
+        let next = Draft(roomID: room.id, body: "New thought", updatedAt: original.updatedAt.addingTimeInterval(1))
+        model.stageDraft(next)
+        #expect(await delivery.value == false)
+        try await model.flushDraft(room.id)
+        #expect(try await c.draft(roomID: room.id)?.body == next.body)
+        #expect(model.error?.unsentText == original.body)
+        #expect(model.error?.nextStep?.contains("selected agent left") == true)
+        #expect(await model.settleSubmissions() == false)
+        model.error = nil
+        let quick = Draft(roomID: room.id, body: "Private follow-up", mentions: original.mentions)
+        #expect(await model.submit(quick, attachmentList: "", quickChat: true)?.value == false)
+        #expect(model.error?.unsentText == quick.body)
+        #expect(model.error?.nextStep?.hasPrefix("Quick Chat") == true)
+        #expect(await model.settleSubmissions() == false)
+        model.error = nil
+        #expect(await model.settleSubmissions())
         #expect(try await c.draft(roomID: room.id)?.body == next.body)
         #expect(try await c.messages(roomID: room.id).isEmpty)
         #expect(try await c.tasks(roomID: room.id).isEmpty)

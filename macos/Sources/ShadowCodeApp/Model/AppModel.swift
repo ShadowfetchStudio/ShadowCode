@@ -758,16 +758,17 @@ public final class AppModel {
                 pendingDrafts[draft.roomID] = nil
             }
             return true
-        } catch ShadowError.storage(let reason) {
+        } catch {
+            // A rejected recipient or a room switch can leave the first text
+            // just as hard to recover as a failed write. The editor may now
+            // contain the user's next thought, and Quick Chat has no autosave.
             let origin = quickChat ? "Quick Chat" : rooms.first(where: { $0.id == draft.roomID })?.title
-            let heading = origin.map { "\($0)\n\n" } ?? ""
-            var failure = UserFacingError(message: "Message not sent",
-                nextStep: "\(heading)\(reason)\n\nYou can copy the original text even if you kept typing. Check the draft before trying again.")
+            let detail = [origin, error.localizedDescription, (error as? ShadowError)?.nextStep,
+                          "You can copy the original text even if you kept typing. Check the draft before trying again."]
+                .compactMap { $0 }.joined(separator: "\n\n")
+            var failure = UserFacingError(message: "Message not sent", nextStep: detail)
             failure.unsentText = draft.body
             self.error = failure
-            return false
-        } catch {
-            self.error = UserFacingError(error)
             return false
         }
     }

@@ -83,6 +83,8 @@ python3 -B scripts/room-quit.py "$app" "$run/clock" --correct-clock --rounds 1
 
 One queue round tests Cancel then Quit, forced termination and a fresh process after each. The checker reads the store before reopening, including the exact task links, earlier messages and dispatch history. The stale-quit option requests explicit Resume Paused after a crash. The clock test adjusts only a synthetic database. The screenshot option interacts only with the test app's own controls.
 
+Also run `swift test --filter rejectedRecipientLeavesOriginalRecoverableBesideNewDraft` in the isolated environment above. The test removes a selected recipient before delivery, edits the next draft and checks that the user can still recover both the room submission and a separate Quick Chat attempt. It requires zero messages or tasks addressed to the remaining agent.
+
 The slow-send option holds a local writer in six disposable libraries. While a save is pending, the fixture enters a second Unicode draft and presses Return again. Each trial checks the exact draft, task links, dispatch history and clean shutdown marker on disk. It never presses Copy or reads the clipboard.
 
 1. Force a timeout. Verify the editor, empty queue and recovery controls, press OK, then retry once.

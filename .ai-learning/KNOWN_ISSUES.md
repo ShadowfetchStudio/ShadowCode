@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · Through 954, a rejected recipient could leave the original text unavailable once the next draft saved. Fixed for room and Quick Chat submissions. Text recovery lasts only until dismissal. Check the intended agent again before retrying.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Fixed in 953. Build 952 could replace one failed submission’s recovery alert with another. Recovery actions now remain available in completion order. Each original lives in memory until its alert is dismissed. Paste each copy before taking the next. This round still has occasional slow sends and long display updates on a busy Mac.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Through build 950, Quit could get ahead of a send. If its write timed out, the window could close with only the later draft saved. The fix waits for accepted messages and cancels Quit on failure. The original text remains available until the alert is dismissed. As before, Quick Chat is temporary.

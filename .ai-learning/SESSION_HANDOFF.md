@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#when-a-selected-agent-leaves) · The 953 archive predates the rejected-recipient fix. Rebuild and check the newer source before distribution. Keep the six write scenarios and the changed-recipient test separate until the window fixture covers both. Continue measuring under load.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md) · Build 953 passed hosted Checks, Apple notarization, independent extraction and three cycles of the six delayed-write cases. Both failed sends now retain a recovery action. Recheck the alert order, closed store and Quit after any change to the model or composer. Continue measuring early window delays and the final refresh. Match each endurance result to its own source tree and duration. Keep test logs in `scratch/crucible-r20/shadowcode/logs/`. See [Mac verification](../macos/TESTING.md) and [Swift architecture](../macos/ARCHITECTURE.md). The public download remains 885.
 
 [Round 19](CRUCIBLE_2026-12-19_R19.md) · Build 929 reached 95 with hosted Checks and a verified notarized archive. Recheck future archives independently. Investigate latency under controlled load and schedule independent onboarding and VoiceOver.

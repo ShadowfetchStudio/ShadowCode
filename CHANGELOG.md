@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+When a selected recipient has left or the room has changed, **Copy Unsent Text** now offers the original message in both the room and Quick Chat. Retrying still requires you to review the recipients and send again.
+
 Quit waits for pending sends before counting work in progress. A failed send cancels that quit so you can recover the original text and keep a newer draft. When several saves fail together, each message has its own recovery alert.
 
 Leaving a room during a slow save and coming back no longer re-enables Send early. The pending message and any newer draft stay separate. Quick Chat keeps its own state.
