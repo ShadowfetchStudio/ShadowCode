@@ -712,7 +712,10 @@ public actor Coordinator {
                 }
                 if startsName && wholeName && !claimed.contains(where: { $0.overlaps(range) }) {
                     claimed.append(range)
-                    typed.insert(agent.id)
+                    // Claim the entire path prefix so a shorter agent name cannot win either.
+                    if after == text.endIndex || (text[after] != "/" && text[after] != "\\") {
+                        typed.insert(agent.id)
+                    }
                 }
                 search = after..<text.endIndex
             }
