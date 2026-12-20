@@ -1,6 +1,10 @@
 # ShadowCode
 
-**Mac source on main** includes [Round 20](.ai-learning/CRUCIBLE_2026-12-19_R20.md) improvements to long conversations, send recovery, exports and agent setup. The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
+**Mac source preview** · [Round 23](.ai-learning/CRUCIBLE_2026-12-20_R23.md) corrects recipient selection when a message includes a path such as `@Agent/library`. Approval deadlines include the time it takes to open the card.
+
+**Local verification** · Build 977 passed 527 tests with 33 skipped. Read the [verification guide](macos/TESTING.md) and the reports for [R23](.ai-learning/CRUCIBLE_2026-12-20_R23.md) · [R22](.ai-learning/CRUCIBLE_2026-12-20_R22.md) · [R21](.ai-learning/CRUCIBLE_2026-12-20_R21.md). Live dark-mode contrast and occasional slow sends remain open.
+
+The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
 
 **One harness. All models.**
 

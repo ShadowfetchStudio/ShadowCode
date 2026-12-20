@@ -1,5 +1,7 @@
 # Known issues
 
+[Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Four of 920 packaged sends exceeded 50 ms after compilation. The slowest spent 64.79 ms returning to the UI. Verify the low-contrast dark sidebar in a live window.
+
 [Crucible R22](CRUCIBLE_2026-12-20_R22.md) · The packaged room still saw 3 of 920 sends over 50 ms after compilation stopped. The worst return took 61.15 ms while coordinator work took 0.13 ms. Check compact dark sidebar contrast in a live window.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Build 970 omitted tail edits. The local correction passes the paired navigation and file checks. One loaded run still saw a 1.21 s send. The pre-restart endurance sessions did not complete. Unmarked partials left by older downloaders cannot be reclaimed automatically.

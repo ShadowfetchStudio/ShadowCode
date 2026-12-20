@@ -1,5 +1,7 @@
 # Test history
 
+[Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Build 977 passed 527 tests with 33 skipped and no failures. Both targeted sanitizers passed 51 tests each. Eight queue recoveries passed across loaded and quiet trials.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · 516 tests passed, 33 skipped in the default Swift driver. The new suite covers complete comparisons, overlap navigation, cancellation, active transfers and interrupted partials. See [Mac test steps](../macos/TESTING.md#review-the-end-of-a-long-file).
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · divided970 passed 505, skipped 32. All 12 sends in `eFinal` finished during overlapping comparisons or inbox reads. See [how to repeat](../macos/TESTING.md#send-during-a-file-comparison). The interrupted run is excluded.

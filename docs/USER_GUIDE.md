@@ -20,6 +20,14 @@ Use **View → Show Sidebar** (⌘0) to reach your projects. Inside a conversati
 
 To review what an agent did, expand the tool count under its reply. A busy room groups incoming status updates. Reopen the reply to see its saved calls in order.
 
+## Choose who responds on Mac
+
+In the R23 source build, select a participant or type their full name after `@`. For example, if Alex and Sam are in the room, `@Sam, review @Alex/library` asks Sam alone to respond. A slash or backslash immediately after a name marks a path. A colon or comma still works after a mention.
+
+**Without a selected participant or a recognized mention, the message goes to the whole room.** Other participants can see the history even when you direct a task to one person. Check the recipient selection before pressing Send.
+
+When a proposed edit needs approval, the timer starts before the card opens. If the deadline passes, review the current project state before asking the agent to try again.
+
 ## Recover a rejected message on Mac
 
 If a selected agent leaves while you are sending, the app rejects the message. Check the reason in **Message not sent**. Before dismissing the alert, use **Copy Unsent Text** if you need the original. This also works for Quick Chat. Paste it somewhere you choose before copying another message. The alert holds the text in memory only. Your next room draft stays separate. Review **Participants**, mentions and attachments before you send again.

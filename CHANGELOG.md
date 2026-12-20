@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, paths such as `@Agent/library` and `@Agent\notes` no longer ask an extra participant to respond. [Choose recipients](docs/USER_GUIDE.md#choose-who-responds-on-mac) before sending.
+
 On Mac, the approval timer now includes time spent opening a card. Decisions after its recorded deadline are refused.
 
 On Mac, approval expiry, cancellation, and decisions arriving while a request is opening can no longer deadlock the task or block later turns for that agent.

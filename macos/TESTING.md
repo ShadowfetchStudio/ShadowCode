@@ -36,6 +36,16 @@ SHADOWCODE_SHOTS="$run/shots" swift test --scratch-path "$run/debug" --skip-buil
 
 Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders ten interfaces at two sizes in both appearances. Include the startup recovery view at 480 × 360. In a disposable test window, verify Cancel and Escape leave unreadable bytes intact, a confirmed move preserves them in one dated backup and Quit is still available. A blocked data folder or newer library must never offer a move. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
 
+## Recheck recipient selection and approval timing
+
+After the isolated setup, run the two focused suites from `macos`.
+
+```bash
+swift test --scratch-path "$run/debug" --no-parallel --filter 'CrucibleR22Tests|CrucibleR23Tests'
+```
+
+Confirm that the delayed card expires and its task finishes. The recipient fixture checks both parsing and the owners of the tasks created by Send. It covers slash and backslash paths, overlapping names and punctuation. See the [R23 measurements](../.ai-learning/CRUCIBLE_2026-12-20_R23.md) for the separate headless and packaged queue results.
+
 ## Check a full or unavailable library
 
 ```bash
