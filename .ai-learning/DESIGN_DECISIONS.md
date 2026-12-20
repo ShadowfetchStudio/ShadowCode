@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Crucible R22](CRUCIBLE_2026-12-20_R22.md) · Establish a continuous deadline and request identity before opening a card. Check the wall-clock deadline again on the writer. Store nil decisions explicitly so early withdrawal remains observable.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Prepare the comparison off the main actor and cap only the labelled preview. Map the original conflict line to a comparison row. A retry can reclaim an interrupted transfer only after verifying the recorded ownership of the partial.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · Read inbox cards on the committed display connection. Keep decisions on the writer. Coalesce incoming refreshes and check for a newer reload before publishing. Preserve the selected-room task index and keep full edits out of the SQLite sort.

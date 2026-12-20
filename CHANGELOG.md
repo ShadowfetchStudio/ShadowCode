@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, the approval timer now includes time spent opening a card. Decisions after its recorded deadline are refused.
+
 On Mac, approval expiry, cancellation, and decisions arriving while a request is opening can no longer deadlock the task or block later turns for that agent.
 
 Workspace path checks, Pi's read gate, link opening, and patch/move previews now follow dangling symlinks, `symlink/..` traversals, `~/` paths, move targets, and resolved file extensions strictly, and refuse pre-reading files outside the project folder.

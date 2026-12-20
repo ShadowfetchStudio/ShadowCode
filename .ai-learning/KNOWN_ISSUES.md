@@ -1,5 +1,7 @@
 # Known issues
 
+[Crucible R22](CRUCIBLE_2026-12-20_R22.md) · The packaged room still saw 3 of 920 sends over 50 ms after compilation stopped. The worst return took 61.15 ms while coordinator work took 0.13 ms. Check compact dark sidebar contrast in a live window.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Build 970 omitted tail edits. The local correction passes the paired navigation and file checks. One loaded run still saw a 1.21 s send. The pre-restart endurance sessions did not complete. Unmarked partials left by older downloaders cannot be reclaimed automatically.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · For ten decisions in a busy room, a four-millisecond wait sometimes took more than 160 ms. Timing only the coordinator misses that pause. Keep measuring a full action, final display and message order separately. The download tests use synthetic files on loopback. Performance over a remote connection or on another volume is still unknown.
