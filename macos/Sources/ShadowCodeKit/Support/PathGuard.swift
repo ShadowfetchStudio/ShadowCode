@@ -5,19 +5,24 @@ import Foundation
 /// planted inside the folder can point outside it.
 public struct PathGuard: Sendable {
     public let root: URL
+    private let canonicalRoot: String
 
     public init(root: URL) {
         let standardized = root.standardizedFileURL
-        self.root = Self.resolveFollowingSymlinks(standardized.path) ?? standardized.resolvingSymlinksInPath()
+        self.root = standardized.resolvingSymlinksInPath()
+        self.canonicalRoot = Self.resolveFollowingSymlinks(standardized.path) ?? self.root.path
     }
 
     /// The resolved location, or nil when it is outside the root (or traverses a symlink loop).
     public func resolve(_ path: String) -> URL? {
         guard !path.isEmpty, !path.contains("\0") else { return nil }
-        let rawPath = path.hasPrefix("/") ? path : root.path + "/" + path
+        let rawPath = path.hasPrefix("/") ? path : canonicalRoot + "/" + path
         guard let resolved = Self.resolveFollowingSymlinks(rawPath) else { return nil }
-        let rootPath = root.path.hasSuffix("/") ? root.path : root.path + "/"
-        return resolved.path == root.path || resolved.path.hasPrefix(rootPath) ? resolved : nil
+        let canonicalPrefix = canonicalRoot.hasSuffix("/") ? canonicalRoot : canonicalRoot + "/"
+        guard resolved == canonicalRoot || resolved.hasPrefix(canonicalPrefix) else { return nil }
+        if resolved == canonicalRoot { return root }
+        let relative = String(resolved.dropFirst(canonicalPrefix.count))
+        return root.appendingPathComponent(relative)
     }
 
     public func contains(_ path: String) -> Bool { resolve(path) != nil }
@@ -25,7 +30,7 @@ public struct PathGuard: Sendable {
     /// Resolves symlinks component by component using `lstat` on raw POSIX paths (no trailing
     /// slashes, so symlinks to directories like `/tmp` and `/var` are resolved rather than followed
     /// silently), preventing dangling symlinks and `symlink/..` traversals from escaping the root.
-    private static func resolveFollowingSymlinks(_ rawPath: String) -> URL? {
+    private static func resolveFollowingSymlinks(_ rawPath: String) -> String? {
         let manager = FileManager.default
         var current = "/"
         var queue = rawPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
@@ -66,7 +71,7 @@ public struct PathGuard: Sendable {
                 return nil
             }
         }
-        return URL(fileURLWithPath: current)
+        return current
     }
 }
 
