@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · A separate read of 32 long files used about 8 MiB more peak resident memory in the isolated comparison. The final file resolution still does synchronous work. Timing a send during preview does not measure saving to disk.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · A one-hour normal-priority test of the View menu met the expected state eventually but missed five response deadlines. Keep background menu timing separate from foreground interaction and from the preference fix.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · A separate reader can add two open descriptors and about 5 MiB of peak resident memory with 50,000 calls. Full histories still take time to read. Under load a send or a window action can still stall. Verify both the saved result and the time until the user sees it.

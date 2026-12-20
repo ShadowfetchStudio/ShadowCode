@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · Compare a committed snapshot outside the coordinator and Store actors. Coalesce display refreshes after rapid decisions, but keep each approval decision and check the current writer state before applying a selected edit.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · Keep temporary panel visibility separate from the saved layout. The View commands, room toolbar and SwiftUI bindings share the same availability rules. Switching to Activity hides the inspector without rewriting the preference.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · Use the existing display reader for long tool histories. Keep a single scheduled refresh for progress bursts and index calls by task off the main actor. Keep the 500 ms checkpoint gap. Two longer deferrals traded better draft medians for slower sends or more work left at shutdown.

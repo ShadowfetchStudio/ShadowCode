@@ -165,6 +165,36 @@ extension StoreTests {
         #expect(try await display.messages(roomID: room.id, limit: 0).isEmpty)
     }
 
+    @Test func reviewSeesCommittedApprovalsAndResolutionRechecksTheWriter() async throws {
+        let fixture = try await EditConflictTests().persistenceFixture()
+        let c = fixture.coordinator
+        let id = fixture.conflict.first.approvalID
+        try await c.store.beginFixtureWrite()
+        try await c.store.stageDenial(of: id)
+        let during = try await c.detectEditConflicts(roomID: fixture.roomID)
+        try await c.store.endFixtureWrite(commit: false)
+        #expect(during == [fixture.conflict])
+        #expect(try await c.detectEditConflicts(roomID: fixture.roomID) == [fixture.conflict])
+
+        let display = await c.displayStore
+        try await display.beginFixtureRead()
+        let earlier = try await display.approvals(roomID: fixture.roomID, pendingOnly: true)
+        #expect(earlier.count == 2)
+        try await c.store.decide(approvalID: id, optionID: "deny", approved: false)
+        #expect(try await display.approvals(roomID: fixture.roomID, pendingOnly: true) == earlier)
+        do {
+            _ = try await c.resolveEditConflict(fixture.conflict, choice: .keepFirst)
+            Issue.record("A rejected edit was still accepted for publication")
+        } catch ShadowError.denied(let reason) {
+            #expect(reason.contains("out of date"))
+        }
+        try await display.endFixtureRead()
+        #expect(try await c.detectEditConflicts(roomID: fixture.roomID).isEmpty)
+        #expect(try await c.undoableConflictResolutions().isEmpty)
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == fixture.base)
+        await c.shutdown()
+    }
+
     @Test func toolLogNeverPublishesAPartialStatusChange() async throws {
         let setup = try await CoordinatorTests().make(paused: true)
         let c = setup.coordinator
@@ -339,6 +369,9 @@ private extension Store {
 
     func stageMemoryReview() throws {
         try db.execute("UPDATE memory_records SET body = 'Reviewed text', review_state = 'reviewed' WHERE title = 'Draft'")
+    }
+    func stageDenial(of id: String) throws {
+        try db.run("UPDATE approvals SET state = 'denied' WHERE id = ?", [id])
     }
     func stagePause() throws { try db.execute("UPDATE tasks SET state = 'paused'") }
     func beginFixtureRead() throws { try db.execute("BEGIN DEFERRED") }

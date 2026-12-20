@@ -182,6 +182,55 @@ private func removeAppTestScratch() {
         #expect(choice.executable == file && choice.probe == nil && choice.reply == nil)
     }
 
+    @Test func denyingAnEditRefreshesTheSelectedReviewAcrossRoomSwitches() async throws {
+        let (model, project) = try await makeModel()
+        let c = model.coordinator
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let authors = [AgentKind.hermes, .opencode].map {
+            AgentRecord(kind: $0, name: $0.rawValue, executablePath: "/fixture", modelID: nil,
+                        state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        }
+        for author in authors { try await c.store.save(author) }
+        let room = try await c.createRoom(workspaceID: workspace.id, title: "Edits", agentIDs: authors.map(\.id))
+        let other = try await c.createRoom(workspaceID: workspace.id, title: "Notes", agentIDs: [authors[0].id])
+        let file = project.appendingPathComponent("notes.md")
+        let base = "Original\n"
+        try base.write(to: file, atomically: true, encoding: .utf8)
+        for (index, author) in authors.enumerated() {
+            let id = "edit-\(index)"
+            let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: author.id,
+                                  correlationID: id, objective: "Write notes", state: .running)
+            try await c.store.createTask(task, message: nil)
+            let edit = FileDiff(path: file.path, oldText: base, newText: "\(author.name)\n", insideWorkspace: true)
+            try await c.store.openApproval(ApprovalRequest(
+                id: id, taskID: task.id, agentID: author.id, roomID: room.id, kind: .edit, title: id, detail: "",
+                diffs: [edit], options: [.init(id: "deny", kind: "reject_once", name: "Deny")],
+                state: .pending, createdAt: .now.addingTimeInterval(Double(index))))
+        }
+        await model.reloadAll()
+        model.selection = .room(room.id)
+        try #require(await eventually { model.editConflicts.count == 1 && model.pendingApprovals.count == 2 })
+        let review = try #require(model.editConflicts.first)
+        #expect([review.first.agentID, review.second.agentID] == authors.map(\.id))
+        model.selection = .room(other.id)
+        #expect(model.editConflicts.isEmpty)
+        model.selection = .room(room.id)
+        try #require(await eventually { model.editConflicts == [review] })
+        // No explicit reload. The pending card and the separate comparison must both catch up.
+        try await c.decide(approvalID: "edit-0", optionID: "deny")
+        #expect(await eventually { model.pendingApprovals.map(\.id) == ["edit-1"] && model.editConflicts.isEmpty })
+        try await c.decide(approvalID: "edit-1", optionID: "deny")
+        model.selection = .room(other.id)
+        #expect(await eventually { model.pendingApprovals.isEmpty })
+        #expect(model.editConflicts.isEmpty)
+        model.selection = .room(room.id)
+        await model.loadRoom(room.id)
+        #expect(model.editConflicts.isEmpty && model.error == nil)
+        #expect(try String(contentsOf: file, encoding: .utf8) == base)
+        #expect(try await c.undoableConflictResolutions().isEmpty)
+        await model.shutdown()
+    }
+
     @Test func aBurstCatchesUpAfterSwitchingRoomsWithoutAnExplicitReload() async throws {
         let (model, project) = try await makeModel()
         let c = model.coordinator

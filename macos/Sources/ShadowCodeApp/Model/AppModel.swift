@@ -77,6 +77,8 @@ public final class AppModel {
             messages = []
             roomTasks = []
             pendingToolRoom = nil
+            pendingReviewRoom = nil
+            reviewLoad &+= 1
             toolLoad &+= 1
             roomTools = ToolHistory()
             revisionGroups = [:]
@@ -241,6 +243,8 @@ public final class AppModel {
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var pendingToolRoom: String?
     @ObservationIgnored private var toolLoad = 0
+    @ObservationIgnored private var pendingReviewRoom: String?
+    @ObservationIgnored private var reviewLoad = 0
     @ObservationIgnored private var roomLoad = 0
     @ObservationIgnored private var appliedRoomLoad = 0
 
@@ -418,6 +422,8 @@ public final class AppModel {
         listener?.cancel()
         refresh?.cancel()
         pendingToolRoom = nil
+        pendingReviewRoom = nil
+        reviewLoad &+= 1
         toolLoad &+= 1
         changedRooms.removeAll()
         await coordinator.shutdown()
@@ -471,14 +477,14 @@ public final class AppModel {
             let (loaded, groups) = try await coordinator.conversation(roomID: id)
             let tasks = try await coordinator.tasks(roomID: id)
             try await loadTools(id)
-            let conflicts = try await coordinator.detectEditConflicts(roomID: id)
             guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
             appliedRoomLoad = request
             messages = loaded
             roomTasks = tasks
             revisionGroups = groups
-            editConflicts = conflicts
             clearFinishedStreams(in: loaded)
+            try await loadReview(id)
+            guard request == appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
             if let workspace = currentWorkspace {
                 let saved = try await coordinator.memories(workspaceID: workspace.id)
                 if request == appliedRoomLoad, currentWorkspace?.id == workspace.id { memories = saved }
@@ -522,6 +528,24 @@ public final class AppModel {
         scheduleRefresh()
     }
 
+    /// File comparisons can finish out of order. A later approval or room
+    /// change invalidates the older result even if the user comes back.
+    private func loadReview(_ id: String) async throws {
+        guard currentRoom?.id == id else { return }
+        reviewLoad &+= 1
+        let ticket = reviewLoad
+        let conflicts = try await coordinator.detectEditConflicts(roomID: id)
+        guard ticket == reviewLoad, currentRoom?.id == id, !Task.isCancelled else { return }
+        editConflicts = conflicts
+    }
+
+    private func refreshReview() {
+        guard let id = currentRoom?.id else { return }
+        reviewLoad &+= 1
+        pendingReviewRoom = id
+        scheduleRefresh()
+    }
+
     private func scheduleRefresh() {
         guard refresh == nil else { return }
         refresh = Task { [weak self] in
@@ -530,13 +554,16 @@ public final class AppModel {
             // Show the first change immediately. During a continuous burst leave time
             // for drawing and for the separate approval and token events.
             var interval = 16
-            while (!changedRooms.isEmpty || pendingToolRoom != nil) && !Task.isCancelled {
+            while (!changedRooms.isEmpty || pendingToolRoom != nil || pendingReviewRoom != nil) && !Task.isCancelled {
                 let changed = changedRooms
                 let tools = pendingToolRoom
+                let review = pendingReviewRoom
                 changedRooms.removeAll()
                 pendingToolRoom = nil
+                pendingReviewRoom = nil
                 if !changed.isEmpty { await updateRooms(changed) }
                 if let tools, !changed.contains(tools) { try? await loadTools(tools) }
+                if let review, !changed.contains(review) { try? await loadReview(review) }
                 // A long history can take longer to load than the interval.
                 // Start the pause after publishing so we never run back to back.
                 try? await Task.sleep(for: .milliseconds(interval))
@@ -576,8 +603,7 @@ public final class AppModel {
         case .approvalsChanged:
             approvals = (try? await coordinator.approvals()) ?? approvals
             pendingApprovals = approvals.filter { $0.state == .pending }
-            if let id = currentRoom?.id, let latest = try? await coordinator.detectEditConflicts(roomID: id),
-               currentRoom?.id == id { editConflicts = latest }
+            refreshReview()
             noticeChanges()
         case .sessionsChanged:
             liveAgentIDs = await coordinator.liveAgentIDs()
@@ -1118,9 +1144,7 @@ public final class AppModel {
             let record = try await self.coordinator.resolveEditConflict(conflict, choice: choice)
             self.lastConflictResolution = record
             self.resolvingConflict = nil
-            if let id = self.currentRoom?.id {
-                self.editConflicts = (try? await self.coordinator.detectEditConflicts(roomID: id)) ?? []
-            }
+            if let id = self.currentRoom?.id { try await self.loadReview(id) }
         }
     }
 
@@ -1131,9 +1155,7 @@ public final class AppModel {
             if self.lastConflictResolution?.id == record.id {
                 self.lastConflictResolution = try await self.coordinator.undoableConflictResolutions().first
             }
-            if let id = self.currentRoom?.id {
-                self.editConflicts = (try? await self.coordinator.detectEditConflicts(roomID: id)) ?? []
-            }
+            if let id = self.currentRoom?.id { try await self.loadReview(id) }
         }
     }
 

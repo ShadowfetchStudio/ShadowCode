@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · Put the send inside a measured comparison. A 200-line fixture finished before every send and would have missed this delay. Keep small-room controls, reversed run orders and the actual overlap counts.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · Check that the previous layout actually returns. Counting successful menu actions alone missed preferences changed while controls were invisible. Time the menu lookup and the resumption after an action independently.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · For a long tool log, start a send partway through a read and verify actual overlap. Separate the cost of building the per-reply index from recurring lookups. Repeat on small rooms to measure the price of the extra query.

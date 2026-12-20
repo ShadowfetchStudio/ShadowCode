@@ -1326,6 +1326,34 @@ public actor Store {
         try db.query("SELECT * FROM approvals WHERE task_id = ? ORDER BY created_at ASC", [taskID]).compactMap(Self.approval)
     }
 
+    /// Two agents need at least two approvals. The global probe reads at
+    /// most two row IDs, even in a room with no approvals of its own.
+    func mayHaveEditConflicts() throws -> Bool {
+        if db.hasOpenTransaction { return true }
+        return try !db.query("SELECT 1 FROM approvals LIMIT 1 OFFSET 1").isEmpty
+    }
+
+    struct EditReview: Sendable {
+        let roomID: String
+        let approvals: [ApprovalRequest]
+        let agents: [String: AgentRecord]
+        let resolved: Set<String>
+
+        func conflicts() -> [EditConflict] {
+            EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID)
+                .filter { !resolved.contains($0.id) }
+        }
+    }
+
+    /// Release the read transaction before comparing file contents.
+    func editReview(roomID: String) throws -> EditReview {
+        try db.transaction(readOnly: true) {
+            EditReview(roomID: roomID, approvals: try approvals(roomID: roomID),
+                       agents: Dictionary(uniqueKeysWithValues: try agentDirectory().map { ($0.id, $0) }),
+                       resolved: try activeConflictIDs(roomID: roomID))
+        }
+    }
+
     // MARK: Conflict resolutions
 
     /// Where a conflict resolution stands. `applying` is written before the file is replaced,

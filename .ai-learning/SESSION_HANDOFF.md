@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · [Checks on 966](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50557645413) passed. Repeat [the review benchmark](../macos/TESTING.md#send-during-a-file-comparison) and the packaged workflow before scoring the next build.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · Verify visible split panes and compact controls separately. Preserve the first-hour latency record, including the five misses. See [panel test steps](../macos/TESTING.md#temporary-panel-visibility).
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · Build 964 passed [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50551832953). Repeat [tool history checks](../macos/TESTING.md#send-during-a-tool-history-read) before certification and keep the earlier window deadline misses visible.

@@ -69,6 +69,17 @@ Keep the display reader on an earlier snapshot in the fixture. Save a new draft,
 
 For the timing comparison, populate a conversation with 50,000 messages. Save a draft in another room. Warm both reads and record the first draft cost separately. Start a conversation read and request the other draft after 8 ms. Record actual overlap, completion order, both durations and the change in open file count. Repeat with the revisions interleaved in both orders.
 
+## Send during a file comparison
+
+```bash
+SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --no-parallel \
+    --filter 'EditReviewBenchmark|EditConflictTests|reviewSeesCommittedApprovalsAndResolutionRechecksTheWriter|denyingAnEditRefreshesTheSelectedReviewAcrossRoomSwitches'
+```
+
+The [benchmark](Tests/ShadowCodeKitTests/EditReviewBenchmark.swift) adds 32 files of 2,600 lines to a two-agent review and sends six messages to another paused room. Report overlap, completion order and durations. A sample with `overlap=false` tests correctness only. Compare the saved messages, pending approvals and files after the run. Repeat after any change to the review reader, approval history or conflict detector.
+
+In a disposable project, leave a review open in one room, change rooms and return. Deny an edit, then try the old resolution. Verify that it cannot modify the file or create an Undo entry. Reopen the project, resolve a still-current conflict, add an unrelated line and use Undo. Verify that the line survives. For rapid decisions, time the last card update and the last correct comparison separately.
+
 ## Send during a tool history read
 
 ```bash

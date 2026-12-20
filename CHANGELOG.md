@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, sending a message can proceed while ShadowCode compares competing edits to long files. When you answer several requests, the active room refreshes its comparison without making each card wait for a new comparison.
+
 On Mac, leaving Presentation Mode restores the sidebar and inspector as you left them. Opening Activity preserves your room’s inspector setting. Resizing a window takes less work and keeps a closed inspector from reopening.
 
 On Mac, you can send while ShadowCode loads a long tool history. Replies show the number of calls without rescanning the whole room each time a status changes.

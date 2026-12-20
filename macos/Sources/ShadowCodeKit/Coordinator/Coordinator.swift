@@ -1726,13 +1726,12 @@ public actor Coordinator {
         }
     }
 
-    /// Detects overlapping file edits between distinct agents in `roomID`.
-    public func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
-        let approvals = try await store.approvals(roomID: roomID)
-        let agents = Dictionary(uniqueKeysWithValues: try await store.agentDirectory().map { ($0.id, $0) })
-        let resolved = try await store.activeConflictIDs(roomID: roomID)
-        return EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID)
-            .filter { !resolved.contains($0.id) }
+    /// A room refresh can compare long files. Run the comparisons outside
+    /// both the coordinator and the database actors so sends can proceed.
+    public nonisolated func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
+        guard try await store.mayHaveEditConflicts() else { return [] }
+        let review = try await displayStore.editReview(roomID: roomID)
+        return review.conflicts()
     }
 
     /// Resolves an overlapping multi-agent edit on disk while preserving unrelated edits,
@@ -1754,7 +1753,10 @@ public actor Coordinator {
             throw ShadowError.denied("This conflict is already being resolved.")
         }
         defer { resolvingConflicts.remove(conflict.id); finishFileEdit() }
-        guard try await detectEditConflicts(roomID: conflict.roomID).contains(conflict) else {
+        // A displayed review can be old. Revalidate on the writer and
+        // finish the comparison on this actor before touching the file.
+        let review = try await store.editReview(roomID: conflict.roomID)
+        guard review.conflicts().contains(conflict) else {
             throw ShadowError.denied("This review is out of date. Refresh the conflict before writing.")
         }
         let original = try Data(contentsOf: resolvedURL)
