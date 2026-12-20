@@ -1308,6 +1308,9 @@ public actor Store {
             guard approval.state == .pending else {
                 throw ShadowError.conflict(approval.state == .expired ? "This request expired and was denied." : "This request was already answered.")
             }
+            if let deadline = approval.expiresAt, deadline <= .now {
+                throw ShadowError.conflict("This request expired.")
+            }
             try requireAvailableApprovals([approvalID], roomID: approval.roomID)
             approval.state = approved ? .approved : .denied
             approval.decidedAt = .now

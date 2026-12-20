@@ -1528,14 +1528,14 @@ public actor Coordinator {
     /// Delivers a decision to a waiting `requestApproval`, or buffers it if `requestApproval`
     /// is currently suspended between `store.openApproval` and parking in `approvalWaiters`.
     private func deliverApprovalDecision(taskID: String, approvalID: String? = nil, optionID: String?) {
+        guard let activeID = pendingApprovalByTask[taskID],
+              approvalID == nil || approvalID == activeID else { return }
         if let waiter = approvalWaiters.removeValue(forKey: taskID) {
             waiter.resume(returning: optionID)
             return
         }
-        guard let activeID = pendingApprovalByTask[taskID] else { return }
-        if approvalID == nil || approvalID == activeID {
-            earlyApprovalDecisions[taskID] = optionID
-        }
+        // A nil answer (withdrawal without a reject option) is itself a decision.
+        earlyApprovalDecisions.updateValue(optionID, forKey: taskID)
     }
 
     public func approvalExpiry() async -> Duration {
@@ -1551,7 +1551,9 @@ public actor Coordinator {
         let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
                                        title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
                                        state: .pending, createdAt: .now, expiresAt: Date.now.addingTimeInterval(expiry.seconds))
-        do { try await store.openApproval(approval) } catch { return nil }
+        let deadline = ContinuousClock.now.advanced(by: expiry)
+        // A committed card can be answered before openApproval returns to this actor.
+        guard pendingApprovalByTask[task.id] == nil else { return nil }
         let approvalID = approval.id
         let askKey = "\(task.id):\(ask.requestID)"
         pendingApprovalByTask[task.id] = approvalID
@@ -1562,6 +1564,11 @@ public actor Coordinator {
             pendingApprovalByTask.removeValue(forKey: task.id)
             earlyApprovalDecisions.removeValue(forKey: task.id)
             approvalsByAsk[askKey] = nil
+        }
+        do { try await store.openApproval(approval) } catch { return nil }
+        expiryTask = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            await self?.expire(approvalID)
         }
         // A read-only agent's requests are denied at once and recorded, never shown as a card.
         let current = try? await store.agent(agent.id)
@@ -1614,11 +1621,6 @@ public actor Coordinator {
             _ = try? await store.expireApproval(approvalID)
             option = nil
         } else {
-            expiryTask = Task { [weak self] in
-                try? await Task.sleep(for: expiry)
-                guard !Task.isCancelled else { return }
-                await self?.expire(approvalID)
-            }
             option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
         }
         emit(.approvalsChanged)
