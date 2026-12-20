@@ -90,13 +90,52 @@ public struct PiAdapter: AgentAdapter {
     /// answer "Allow once" lets it run.
     static let gate = """
     // ShadowCode approval gate for Pi. Written by ShadowCode into this agent's private profile.
+    import fs from "node:fs";
     import path from "node:path";
     const READ_ONLY = new Set(["read", "grep", "find", "ls"]);
+    function resolveReal(raw) {
+      const parts = raw.split(path.sep).filter(Boolean);
+      let current = path.sep;
+      let links = 0;
+      const queue = [...parts];
+      while (queue.length > 0) {
+        const comp = queue.shift();
+        if (comp === "." || comp === "") continue;
+        if (comp === "..") {
+          if (current !== path.sep) current = path.dirname(current);
+          continue;
+        }
+        const next = current === path.sep ? path.sep + comp : current + path.sep + comp;
+        try {
+          const st = fs.lstatSync(next);
+          if (st.isSymbolicLink()) {
+            links += 1;
+            if (links > 40) return null;
+            const target = fs.readlinkSync(next);
+            if (path.isAbsolute(target)) current = path.sep;
+            queue.unshift(...target.split(path.sep).filter(Boolean));
+          } else {
+            current = next;
+          }
+        } catch (err) {
+          if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+            current = next;
+          } else {
+            return null;
+          }
+        }
+      }
+      return current;
+    }
     function inside(cwd, p) {
       if (p === undefined || p === null || p === "") return true;
       if (typeof p !== "string") return false;
-      const root = path.resolve(cwd);
-      const full = path.resolve(root, p);
+      if (p.includes("\\0") || p === "~" || p.startsWith("~/") || p.startsWith("~\\\\")) return false;
+      const root = resolveReal(path.resolve(cwd));
+      if (!root) return false;
+      const raw = path.isAbsolute(p) ? p : root + path.sep + p;
+      const full = resolveReal(raw);
+      if (!full) return false;
       return full === root || full.startsWith(root + path.sep);
     }
     export default function (pi) {

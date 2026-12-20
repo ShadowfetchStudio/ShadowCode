@@ -89,7 +89,7 @@ public enum T3OAuth {
         guard let issuerText = resourceMeta["authorization_servers"][0].string, let issuer = URL(string: issuerText) else {
             throw MCPError.malformed("no authorization server")
         }
-        guard issuer.scheme == mcpURL.scheme, issuer.host == mcpURL.host else {
+        guard issuer.scheme == mcpURL.scheme, issuer.host == mcpURL.host, issuer.port == mcpURL.port else {
             // A different sign-in host would be handed our redirect; refuse rather than follow.
             throw ShadowError.denied("T3 Code named a sign-in server on another host (\(issuer.host ?? "?")). ShadowCode only signs in with the environment itself.")
         }
@@ -102,15 +102,25 @@ public enum T3OAuth {
               let registration = meta["registration_endpoint"].string.flatMap(URL.init(string:)) else {
             throw MCPError.malformed("authorization server metadata")
         }
+        let revocation: URL?
+        if let rawRevocation = meta["revocation_endpoint"].string, !rawRevocation.isEmpty {
+            guard let parsed = URL(string: rawRevocation) else {
+                throw ShadowError.denied("T3 Code's sign-in metadata has an invalid revocation address.")
+            }
+            revocation = parsed
+        } else {
+            revocation = nil
+        }
         guard (meta["code_challenge_methods_supported"].array ?? []).contains("S256") else {
             throw ShadowError.denied("This server doesn't offer PKCE (S256), so ShadowCode won't sign in to it.")
         }
-        for endpoint in [auth, token, registration] where endpoint.host != mcpURL.host {
-            throw ShadowError.denied("T3 Code's sign-in metadata points at another host (\(endpoint.host ?? "?")).")
+        let endpoints = [auth, token, registration] + (revocation.map { [$0] } ?? [])
+        for endpoint in endpoints where endpoint.scheme != mcpURL.scheme || endpoint.host != mcpURL.host || endpoint.port != mcpURL.port {
+            throw ShadowError.denied("T3 Code's sign-in metadata points at another host or scheme (\(endpoint.absoluteString)).")
         }
         return AuthorizationServer(issuer: meta["issuer"].string ?? issuerText, authorizationEndpoint: auth, tokenEndpoint: token,
                                    registrationEndpoint: registration,
-                                   revocationEndpoint: meta["revocation_endpoint"].string.flatMap(URL.init(string:)),
+                                   revocationEndpoint: revocation,
                                    resource: resourceMeta["resource"].string ?? mcpURL.absoluteString,
                                    scopesSupported: meta["scopes_supported"].array?.compactMap(\.string) ?? [])
     }

@@ -276,10 +276,14 @@ public actor AppServerSession: AgentSession {
         for change in changes.array ?? [] {
             guard let path = change["path"].string else { continue }
             let absolute = path.hasPrefix("/") ? path : workspace.root.appendingPathComponent(path).path
-            let inside = workspace.contains(absolute)
-            if !inside { details.append("Outside the project folder: \(absolute)") }
+            let movePath = change["kind"]["move_path"].string
+            let moveInside = movePath.map { workspace.contains($0) } ?? true
+            let sourceInside = workspace.contains(absolute)
+            let inside = sourceInside && moveInside
+            if !sourceInside { details.append("Outside the project folder: \(absolute)") }
+            if let move = movePath, !moveInside { details.append("Outside the project folder: \(move)") }
             let diff = change["diff"].string ?? ""
-            let current = (try? String(contentsOfFile: absolute, encoding: .utf8))
+            let current: String? = OpenClawToolPreview.current(absolute, workspace)
             switch change["kind"]["type"].string {
             case "add":
                 diffs.append(FileDiff(path: absolute, oldText: nil, newText: diff, insideWorkspace: inside))
@@ -287,7 +291,7 @@ public actor AppServerSession: AgentSession {
                 details.append("Deletes \(absolute)")
                 diffs.append(FileDiff(path: absolute, oldText: current ?? diff, newText: "", insideWorkspace: inside))
             default:
-                if let move = change["kind"]["move_path"].string { details.append("Moves it to \(move)") }
+                if let move = movePath { details.append("Moves it to \(move)") }
                 if let current, let updated = UnifiedDiff.apply(diff, to: current) {
                     diffs.append(FileDiff(path: absolute, oldText: current, newText: updated, insideWorkspace: inside))
                 } else {

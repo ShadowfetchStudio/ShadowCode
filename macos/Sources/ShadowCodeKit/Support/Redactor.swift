@@ -11,6 +11,7 @@ public enum Redactor {
         let sources = [
             #"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"#,
             #"\b(?:sk|pk|rk)-(?:proj-|ant-|or-v1-|live-|test-)?[A-Za-z0-9_\-]{16,}"#,
+            #"\bsc-(?:local|tools)-[A-Za-z0-9_\-]{12,}"#,
             #"\bxai-[A-Za-z0-9]{20,}"#,
             #"\bgh[pousr]_[A-Za-z0-9]{30,}"#,
             #"\bgithub_pat_[A-Za-z0-9_]{40,}"#,
@@ -19,7 +20,7 @@ public enum Redactor {
             #"\bhf_[A-Za-z0-9]{30,}"#,
             #"\bxox[abposr]-[A-Za-z0-9\-]{10,}"#,
             #"(?i)\bbearer\s+[A-Za-z0-9._\-~+/]{12,}=*"#,
-            #"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*["']?[^\s"']{8,}"#,
+            #"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*)["']?\s*[=:]\s*["']?[^\s"',}\]]{8,}"#,
         ]
         return sources.compactMap { try? NSRegularExpression(pattern: $0) }
     }()

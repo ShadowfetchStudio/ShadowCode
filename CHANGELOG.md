@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+On Mac, approval expiry, cancellation, and decisions arriving while a request is opening can no longer deadlock the task or block later turns for that agent.
+
+Workspace path checks, Pi's read gate, link opening, and patch/move previews now follow dangling symlinks, `symlink/..` traversals, `~/` paths, move targets, and resolved file extensions strictly, and refuse pre-reading files outside the project folder.
+
+The local inference gateway now counts draining half-open sockets against its connection limit and cancels active tool-approval and MCP handlers immediately on shutdown. OAuth discovery validates scheme, host, and port on all endpoints including revocation, log redaction covers JSON-formatted secrets and local gateway tokens, and interrupted downloads recover cleanly from empty reservation files.
+
 On Mac, **Review…** and **Resolve Conflict…** now include the ends of long edits. The card starts near the first change and tells you when the preview leaves out added lines. You can jump between changes in the full comparison. Conflict review opens near the lines both agents changed.
 
 Cancelling a remote download now covers the time before it starts. If ShadowCode stops during a transfer, retry that download to recover the space it used.

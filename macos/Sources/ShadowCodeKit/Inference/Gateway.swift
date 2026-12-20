@@ -103,6 +103,8 @@ public actor InferenceGateway {
     private var listener: NWListener?
     private var tokens: [String: String] = [:]
     private var running: [UUID: Task<Void, Never>] = [:]
+    private var activeConnections: [UUID: HTTPConnection] = [:]
+    private var draining: [UUID: Task<Void, Never>] = [:]
     private var queue: FairQueue
     private var waiters: [UUID: CheckedContinuation<Void, Error>] = [:]
     /// The connection task serving each slot entry, so a cancel by agent can stop it.
@@ -195,6 +197,9 @@ public actor InferenceGateway {
         listener = nil
         baseURL = nil
         cancelAll()
+        for task in running.values { task.cancel() }
+        for task in draining.values { task.cancel() }
+        for http in activeConnections.values { http.close() }
         upstreamSession?.invalidateAndCancel()
         upstreamSession = nil
         await provider.stop()
@@ -421,24 +426,35 @@ public actor InferenceGateway {
     // MARK: Connections
 
     private func accept(_ connection: NWConnection) {
-        guard running.count < configuration.maxConnections else {
+        guard activeConnections.count < configuration.maxConnections else {
             connection.cancel()
             stats.refusedConnections += 1
-            if stats.refusedConnections % 100 == 1 { log.info("gateway_connection_refused", "\(running.count) open") }
+            if stats.refusedConnections % 100 == 1 { log.info("gateway_connection_refused", "\(activeConnections.count) open") }
             return
         }
         let id = UUID()
         let http = HTTPConnection(connection: connection, queue: dispatchQueue)
-        running[id] = Task { [weak self] in
+        activeConnections[id] = http
+        let task = Task { [weak self] in
             await self?.serve(http, connection: id)
-            await self?.finished(id)
+            await self?.finishedServing(id)
             await http.finish()
+            await self?.closedConnection(id)
         }
+        running[id] = task
+        draining[id] = task
         http.onDisconnect = { [weak self] in Task { await self?.disconnected(id) } }
     }
 
-    private func finished(_ id: UUID) {
+    private func finishedServing(_ id: UUID) {
         running[id] = nil
+        delivered.remove(id)
+    }
+
+    private func closedConnection(_ id: UUID) {
+        running[id] = nil
+        draining[id] = nil
+        activeConnections[id] = nil
         delivered.remove(id)
     }
 
@@ -453,6 +469,8 @@ public actor InferenceGateway {
 
     /// Open connections (served or not yet). Tests wait for it to reach 0.
     public var openConnections: Int { running.count }
+    /// Total open sockets including those draining TCP FIN in `HTTPConnection.finish()`.
+    var openSockets: Int { activeConnections.count }
 
     private func disconnected(_ id: UUID) {
         // A client leaving after its reply was delivered is normal, not a cancellation.
@@ -771,9 +789,15 @@ public actor InferenceGateway {
             await http.waitForPeerClose()
             work.cancel()
         }
-        let decision = await work.value
+        let decision = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+            watcher.cancel()
+            http.close()
+        }
         watcher.cancel()
-        await http.sendJSON(status: 200, decision.json)
+        if !Task.isCancelled { await http.sendJSON(status: 200, decision.json) }
     }
 
     /// Checks that a browser `Origin` header names only loopback (parsed URL, never prefix match).
@@ -810,8 +834,15 @@ public actor InferenceGateway {
             await http.waitForPeerClose()
             work.cancel()
         }
-        let (status, reply) = await work.value
+        let (status, reply) = await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+            watcher.cancel()
+            http.close()
+        }
         watcher.cancel()
+        guard !Task.isCancelled else { return }
         if status == 401 { stats.rejectedAuth += 1 }
         if let reply {
             await http.sendJSON(status: status, reply)

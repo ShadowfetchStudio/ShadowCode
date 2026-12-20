@@ -1030,8 +1030,8 @@ public actor Coordinator {
         case .queued, .paused:
             try await store.transition(taskID, to: .cancelled, reason: "Stopped by you.")
         case .running, .awaitingApproval:
-            if let waiter = approvalWaiters.removeValue(forKey: taskID) { waiter.resume(returning: nil) }
             stopRequested.insert(taskID)
+            deliverApprovalDecision(taskID: taskID, optionID: nil)
             // Ask the agent to stop; it ends the turn with "cancelled". If it doesn't within
             // 10 seconds, the run is abandoned and the agent process is restarted next time.
             await activeSessionForTask[taskID]?.cancel()
@@ -1502,7 +1502,8 @@ public actor Coordinator {
         guard let task = try? await store.task(taskID), task.state.isActive else { return }
         let limit = Duration.seconds(task.budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
         let reason = "Stopped at the time limit of \(limit)."
-        if let waiter = approvalWaiters.removeValue(forKey: taskID) { waiter.resume(returning: nil) }
+        stopRequested.insert(taskID)
+        deliverApprovalDecision(taskID: taskID, optionID: nil)
         try? await store.expireApprovals(taskID: taskID)
         if task.state == .awaitingApproval { _ = try? await store.transition(taskID, to: .running, reason: "Approval expired at the time limit.") }
         _ = try? await store.transition(taskID, to: .failed, reason: reason, failureReason: reason)
@@ -1517,6 +1518,26 @@ public actor Coordinator {
     var approvalExpiryOverride: Duration?
     func setApprovalExpiryOverride(_ value: Duration?) { approvalExpiryOverride = value }
 
+    /// Tests only: invoked right after the approval is persisted and logged, before parking in `approvalWaiters`.
+    var beforeApprovalWait: (@Sendable (String) async -> Void)?
+    func setBeforeApprovalWait(_ hook: (@Sendable (String) async -> Void)?) { beforeApprovalWait = hook }
+
+    private var pendingApprovalByTask: [String: String] = [:]
+    private var earlyApprovalDecisions: [String: String?] = [:]
+
+    /// Delivers a decision to a waiting `requestApproval`, or buffers it if `requestApproval`
+    /// is currently suspended between `store.openApproval` and parking in `approvalWaiters`.
+    private func deliverApprovalDecision(taskID: String, approvalID: String? = nil, optionID: String?) {
+        if let waiter = approvalWaiters.removeValue(forKey: taskID) {
+            waiter.resume(returning: optionID)
+            return
+        }
+        guard let activeID = pendingApprovalByTask[taskID] else { return }
+        if approvalID == nil || approvalID == activeID {
+            earlyApprovalDecisions[taskID] = optionID
+        }
+    }
+
     public func approvalExpiry() async -> Duration {
         if let approvalExpiryOverride { return approvalExpiryOverride }
         let minutes = (try? await store.setting("approvals.expiry_minutes")).flatMap { $0 }.flatMap(Int.init) ?? 15
@@ -1524,17 +1545,33 @@ public actor Coordinator {
     }
 
     private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
-        guard !shuttingDown else { return nil }
+        guard !shuttingDown, !stopRequested.contains(task.id) else { return nil }
         let configured = await approvalExpiry()
         let expiry = ask.expiresIn.map { min($0, configured) } ?? configured
         let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
                                        title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
                                        state: .pending, createdAt: .now, expiresAt: Date.now.addingTimeInterval(expiry.seconds))
         do { try await store.openApproval(approval) } catch { return nil }
+        let approvalID = approval.id
+        let askKey = "\(task.id):\(ask.requestID)"
+        pendingApprovalByTask[task.id] = approvalID
+        approvalsByAsk[askKey] = approvalID
+        var expiryTask: Task<Void, Never>?
+        defer {
+            expiryTask?.cancel()
+            pendingApprovalByTask.removeValue(forKey: task.id)
+            earlyApprovalDecisions.removeValue(forKey: task.id)
+            approvalsByAsk[askKey] = nil
+        }
         // A read-only agent's requests are denied at once and recorded, never shown as a card.
         let current = try? await store.agent(agent.id)
+        if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
+            emit(.approvalsChanged)
+            emit(.tasksChanged(roomID: task.roomID))
+            return early
+        }
         if current?.autonomy == .readOnly, let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows }) {
-            _ = try? await store.decide(approvalID: approval.id, optionID: deny.id, approved: false)
+            _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false)
             await activity("approval", "Denied automatically (\(agent.name) is read only): \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
             emit(.approvalsChanged)
             emit(.tasksChanged(roomID: task.roomID))
@@ -1544,15 +1581,20 @@ public actor Coordinator {
         if !task.dependencies.isEmpty {
             let candidateKey = Self.actionFingerprint(kind: ask.kind, title: ask.title, detail: ask.detail, diffs: ask.diffs)
             let prior = await completedPredecessorActions(for: task)
+            if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
+                emit(.approvalsChanged)
+                emit(.tasksChanged(roomID: task.roomID))
+                return early
+            }
             let alreadyApproved = prior.approvedApprovals.contains {
                 Self.actionFingerprint(kind: $0.kind, title: $0.title, detail: $0.detail, diffs: $0.diffs) == candidateKey
             }
             if alreadyApproved {
                 let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows })
                 if let deny {
-                    _ = try? await store.decide(approvalID: approval.id, optionID: deny.id, approved: false)
+                    _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false)
                 } else {
-                    _ = try? await store.expireApproval(approval.id)
+                    _ = try? await store.expireApproval(approvalID)
                 }
                 await activity("approval", "Skipped duplicate action already completed before interruption: \(ask.title)",
                                roomID: task.roomID, taskID: task.id, agentID: agent.id)
@@ -1561,24 +1603,24 @@ public actor Coordinator {
                 return deny?.id
             }
         }
-        let approvalID = approval.id
-        Task { [weak self] in
-            try? await Task.sleep(for: expiry)
-            await self?.expire(approvalID)
-        }
         await activity("approval", "\(agent.name) asks: \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
-        let askKey = "\(task.id):\(ask.requestID)"
-        approvalsByAsk[askKey] = approvalID
+        if let hook = beforeApprovalWait { await hook(approvalID) }
         let option: String?
-        if shuttingDown || stopRequested.contains(task.id) {
+        if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
+            option = early
+        } else if shuttingDown || stopRequested.contains(task.id) {
             _ = try? await store.expireApproval(approvalID)
             option = nil
         } else {
+            expiryTask = Task { [weak self] in
+                try? await Task.sleep(for: expiry)
+                guard !Task.isCancelled else { return }
+                await self?.expire(approvalID)
+            }
             option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
         }
-        approvalsByAsk[askKey] = nil
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
@@ -1591,17 +1633,17 @@ public actor Coordinator {
               let approval = try? await store.expireApproval(match.value) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Withdrawn (the agent stopped waiting): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
-        approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny?.id)
+        deliverApprovalDecision(taskID: approval.taskID, approvalID: approval.id, optionID: deny?.id)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: approval.roomID))
     }
 
     /// The request's time ran out: it is recorded as expired and the agent is told no.
-    private func expire(_ approvalID: String) async {
+    func expire(_ approvalID: String) async {
         guard let approval = try? await store.expireApproval(approvalID) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Expired and denied: \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
-        approvalWaiters.removeValue(forKey: approval.taskID)?.resume(returning: deny?.id)
+        deliverApprovalDecision(taskID: approval.taskID, approvalID: approval.id, optionID: deny?.id)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: approval.roomID))
     }
@@ -1621,7 +1663,7 @@ public actor Coordinator {
             ? pending.options.first(where: { $0.kind == "allow_once" })?.id ?? optionID : optionID
         try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
         await activity("approval", "\(option.allows ? "Approved" : "Denied"): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
-        approvalWaiters.removeValue(forKey: pending.taskID)?.resume(returning: effective)
+        deliverApprovalDecision(taskID: pending.taskID, approvalID: approvalID, optionID: effective)
         emit(.approvalsChanged)
     }
 
@@ -1810,7 +1852,7 @@ public actor Coordinator {
             throw error
         }
         for item in closed {
-            approvalWaiters.removeValue(forKey: item.approval.taskID)?.resume(returning: item.optionID)
+            deliverApprovalDecision(taskID: item.approval.taskID, approvalID: item.approval.id, optionID: item.optionID)
         }
         await activity("conflict", "Resolved overlapping edit in \(conflict.fileName) (\(conflict.first.agentName) vs \(conflict.second.agentName)): \(choice.label)",
                        workspaceID: room.workspaceID, roomID: conflict.roomID)

@@ -65,9 +65,10 @@ public enum OpenClawToolPreview {
     }
 
     static func current(_ path: String, _ workspace: PathGuard) -> String? {
-        let url = URL(fileURLWithPath: absolute(path, workspace))
-        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue,
-              size <= readLimit, let data = try? Data(contentsOf: url) else { return nil }
+        guard let url = workspace.resolve(path) else { return nil }
+        var info = stat()
+        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              Int(info.st_size) <= readLimit, let data = try? Data(contentsOf: url) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -91,16 +92,17 @@ public enum OpenClawToolPreview {
         enum Mode { case none, add, update }
         var mode = Mode.none
         var path = ""
+        var moveTarget: String?
         var old: [String] = [], new: [String] = []
         func flush() {
             guard mode != .none, !path.isEmpty else { return }
-            let inside = workspace.contains(path)
+            let inside = workspace.contains(path) && (moveTarget.map { workspace.contains($0) } ?? true)
             switch mode {
             case .add: diffs.append(FileDiff(path: absolute(path, workspace), oldText: nil, newText: new.joined(separator: "\n"), insideWorkspace: inside))
             case .update: diffs.append(FileDiff(path: absolute(path, workspace), oldText: old.joined(separator: "\n"), newText: new.joined(separator: "\n"), insideWorkspace: inside))
             case .none: break
             }
-            mode = .none; path = ""; old = []; new = []
+            mode = .none; path = ""; moveTarget = nil; old = []; new = []
         }
         for raw in input.split(separator: "\n", omittingEmptySubsequences: false).prefix(20_000) {
             let line = String(raw).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
@@ -116,6 +118,7 @@ public enum OpenClawToolPreview {
                 notes.append("Deletes \(target).")
             } else if line.hasPrefix("*** Move to: ") {
                 let target = String(line.dropFirst("*** Move to: ".count))
+                moveTarget = target
                 notes.append("Moves \(path) to \(target).")
                 if !workspace.contains(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
             } else if line.hasPrefix("*** ") {

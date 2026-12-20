@@ -115,9 +115,18 @@ struct DownloadStaging {
         let key = FileHash.sha256(data: Data(destination.lastPathComponent.utf8))
         lease = folder.appendingPathComponent(".shadowcode-\(key).download")
         let flags = O_RDWR | O_CLOEXEC | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW
-        var fd = open(lease.path, flags | O_CREAT | O_EXCL, 0o600)
-        let created = fd >= 0
-        if !created && errno == EEXIST { fd = open(lease.path, flags) }
+        var fd: Int32 = -1
+        var created = false
+        for _ in 0..<3 {
+            fd = open(lease.path, flags | O_CREAT | O_EXCL, 0o600)
+            if fd >= 0 { created = true; break }
+            if errno == EEXIST {
+                fd = open(lease.path, flags)
+                if fd >= 0 { break }
+                if errno == ENOENT { continue }
+            }
+            break
+        }
         guard fd >= 0 else {
             if errno == EWOULDBLOCK { throw ShadowError.conflict("Another download is using this file.") }
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -130,26 +139,42 @@ struct DownloadStaging {
         } else {
             var info = stat()
             guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-                  info.st_uid == geteuid(), info.st_nlink == 1, info.st_size < 180,
-                  let data = try handle.read(upToCount: 180), let record = String(data: data, encoding: .utf8),
-                  record.hasPrefix(prefix), let id = UUID(uuidString: String(record.dropFirst(prefix.count).prefix(36))) else {
+                  info.st_uid == geteuid(), info.st_nlink == 1, info.st_size < 180 else {
                 throw ShadowError.conflict("The download reservation is in use or unrecognized.")
             }
-            token = id
-            let previous = folder.appendingPathComponent(".shadowcode-\(token.uuidString).partial")
-            if lstat(previous.path, &info) == 0 {
-                guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(), info.st_nlink == 1,
-                      record == prefix + token.uuidString + " \(info.st_ino)" else {
-                    throw ShadowError.conflict("The unfinished download has changed.")
+            if info.st_size == 0 {
+                // An interrupted process created the lease file before writing its record;
+                // because we hold the exclusive lock, it is safe to reclaim it.
+                token = UUID()
+            } else {
+                guard let data = try handle.read(upToCount: 180), let record = String(data: data, encoding: .utf8),
+                      record.hasPrefix(prefix), let id = UUID(uuidString: String(record.dropFirst(prefix.count).prefix(36))) else {
+                    throw ShadowError.conflict("The download reservation is in use or unrecognized.")
                 }
-                guard unlink(previous.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                token = id
+                let previous = folder.appendingPathComponent(".shadowcode-\(token.uuidString).partial")
+                if lstat(previous.path, &info) == 0 {
+                    guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(), info.st_nlink == 1,
+                          record == prefix + token.uuidString + " \(info.st_ino)" else {
+                        throw ShadowError.conflict("The unfinished download has changed.")
+                    }
+                    guard unlink(previous.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                }
             }
         }
         file = folder.appendingPathComponent(".shadowcode-\(token.uuidString).partial")
         do { try Data().write(to: file, options: .withoutOverwriting) }
-        catch { unlink(lease.path); throw error }
+        catch {
+            if Self.ownsLease(handle: handle, lease: lease) { unlink(lease.path) }
+            throw error
+        }
         var info = stat()
-        guard lstat(file.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard lstat(file.path, &info) == 0 else {
+            let err = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            unlink(file.path)
+            if Self.ownsLease(handle: handle, lease: lease) { unlink(lease.path) }
+            throw err
+        }
         original = info
         do {
             try handle.truncate(atOffset: 0)
@@ -160,7 +185,9 @@ struct DownloadStaging {
 
     var ownsFiles: Bool { ownsLease && isOriginalFile }
 
-    private var ownsLease: Bool {
+    private var ownsLease: Bool { Self.ownsLease(handle: handle, lease: lease) }
+
+    private static func ownsLease(handle: FileHandle, lease: URL) -> Bool {
         var link = stat(), reservation = stat()
         return fstat(handle.fileDescriptor, &reservation) == 0 && lstat(lease.path, &link) == 0
             && link.st_dev == reservation.st_dev && link.st_ino == reservation.st_ino

@@ -23,7 +23,7 @@ public enum LinkPolicy {
             guard target.hasPrefix(root.hasSuffix("/") ? root : root + "/") else {
                 return .refuse("ShadowCode opens only files it saved itself.")
             }
-            guard viewableExtensions.contains(url.pathExtension.lowercased()) else {
+            guard viewableExtensions.contains(URL(fileURLWithPath: target).pathExtension.lowercased()) else {
                 return .refuse("ShadowCode doesn't open this kind of file from a message.")
             }
             var isDirectory: ObjCBool = false
