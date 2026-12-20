@@ -382,6 +382,87 @@ import Testing
         return PersistenceFixture(dir: dir, file: file, base: base, coordinator: coordinator, roomID: room.id, conflict: conflict)
     }
 
+    /// Pause between recording the save and replacing the file. Another
+    /// window must not release an agent to apply one of the same edits.
+    @Test func reviewAndApprovalCannotBothClaimAPendingEdit() async throws {
+        let fixture = try await persistenceFixture()
+        let c = fixture.coordinator
+        let store = c.store
+        let edit = fixture.conflict
+        let ids = [edit.first.approvalID, edit.second.approvalID]
+        let record = ResolvedEditConflict(conflictID: edit.id, roomID: fixture.roomID, path: edit.path,
+                                          firstAgentName: "Alpha", secondAgentName: "Beta", choice: .keepBoth,
+                                          beforeResolutionText: fixture.base, afterResolutionText: edit.resolvedText(for: .keepBoth))
+        try await store.beginConflictResolution(record, approvalIDs: ids)
+        do {
+            try await c.decide(approvalID: ids[0], optionID: "allow")
+            Issue.record("A second window released the edit while the file was being saved")
+        } catch ShadowError.conflict {}
+        let other = ResolvedEditConflict(conflictID: "another-file", roomID: fixture.roomID, path: "other.txt",
+                                         firstAgentName: "Alpha", secondAgentName: "Beta", choice: .keepFirst,
+                                         beforeResolutionText: "base", afterResolutionText: "first")
+        do {
+            try await store.beginConflictResolution(other, approvalIDs: [ids[0]])
+            Issue.record("A second review claimed the same request")
+            try await store.discardConflictResolution(other.id)
+        } catch ShadowError.conflict {}
+        #expect(try await store.approvals(pendingOnly: true).count == 2)
+        #expect(try await store.conflictResolutions(state: .applying).map(\.id) == [record.id])
+
+        // A failed save releases both requests. Reverse the order and make
+        // a denial win after the preview but before recording the save.
+        try await store.discardConflictResolution(record.id)
+        try await c.decide(approvalID: ids[1], optionID: "deny")
+        do {
+            try await store.beginConflictResolution(record, approvalIDs: ids)
+            Issue.record("A stale review reserved a denied edit")
+        } catch ShadowError.denied {}
+        #expect(try await store.conflictResolutions(state: .applying).isEmpty)
+        #expect(try await store.approvals(pendingOnly: true).map(\.id) == [ids[0]])
+        #expect(try await c.undoableConflictResolutions().isEmpty)
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == fixture.base)
+        await c.shutdown()
+    }
+
+    @Test func aNewerProposalDuringComparisonRequiresAFreshReview() async throws {
+        let fixture = try await persistenceFixture()
+        let c = fixture.coordinator
+        let store = c.store
+        let old = fixture.conflict
+        let review = try await store.editReview(roomID: fixture.roomID)
+        let ids = [old.first.approvalID, old.second.approvalID]
+        let room = try #require(try await store.room(fixture.roomID))
+        let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: old.first.agentID,
+                              correlationID: "replacement", objective: "New draft", state: .running)
+        try await store.createTask(task, message: nil)
+        var diff = old.first.diff
+        diff.newText = fixture.base.replacingOccurrences(of: "shared", with: "Latest")
+        try await store.openApproval(ApprovalRequest(
+            id: "replacement", taskID: task.id, agentID: old.first.agentID, roomID: room.id, kind: .edit,
+            title: "Updated edit", detail: "", diffs: [diff], options: [.init(id: "deny", kind: "reject_once", name: "Deny")],
+            state: .pending, createdAt: .now.addingTimeInterval(5)))
+        #expect(try await store.pendingApproval(ids[0]) != nil)
+        #expect(try await store.pendingApproval(ids[1]) != nil)
+        #expect(await review.conflicts(at: old.path) == [old])
+        let record = ResolvedEditConflict(conflictID: old.id, roomID: room.id, path: old.path,
+                                          firstAgentName: "Alpha", secondAgentName: "Beta", choice: .keepBoth,
+                                          beforeResolutionText: fixture.base, afterResolutionText: old.resolvedText(for: .keepBoth))
+        do {
+            try await store.beginConflictResolution(record, approvalIDs: ids, reviewing: review)
+            Issue.record("An earlier proposal displaced a newer one")
+        } catch ShadowError.denied {}
+        #expect(try await store.conflictResolutions(state: .applying).isEmpty)
+        #expect(try String(contentsOf: fixture.file, encoding: .utf8) == fixture.base)
+        let updated = try #require(try await c.detectEditConflicts(roomID: room.id).first)
+        #expect(updated.second.approvalID == "replacement")
+        try await c.decide(approvalID: "replacement", optionID: "deny")
+        #expect(try await store.pendingApproval("replacement") == nil)
+        #expect(try await c.detectEditConflicts(roomID: room.id) == [old])
+        let saved = try await c.resolveEditConflict(old, choice: .keepFirst)
+        #expect(try await c.undoEditConflictResolution(saved.id) == fixture.base)
+        await c.shutdown()
+    }
+
     @Test func approvedConflictDoesNotReturnAfterRelaunch() async throws {
         let fixture = try await persistenceFixture(approved: true)
         let record = try await fixture.coordinator.resolveEditConflict(fixture.conflict, choice: .keepSecond)

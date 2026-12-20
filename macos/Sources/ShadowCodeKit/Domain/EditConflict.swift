@@ -192,6 +192,13 @@ public enum EditConflictDetector {
 
     /// Finds overlapping edits across pending (and recently approved) approvals from different agents in `roomID`.
     public static func detect(approvals: [ApprovalRequest], agents: [String: AgentRecord], roomID: String) -> [EditConflict] {
+        detect(approvals: approvals, agents: agents, roomID: roomID, at: nil)
+    }
+
+    /// Rechecking a single file still needs the latest proposal from
+    /// each author on that path, but no line comparisons for other files.
+    static func detect(approvals: [ApprovalRequest], agents: [String: AgentRecord], roomID: String,
+                       at target: String?) -> [EditConflict] {
         // Consider pending and approved edit requests in chronological order (oldest first).
         let relevant = approvals
             .filter { $0.roomID == roomID && ($0.state == .pending || $0.state == .approved) && !$0.diffs.isEmpty }
@@ -207,6 +214,7 @@ public enum EditConflictDetector {
         for approval in relevant {
             for diff in approval.diffs {
                 let std = URL(fileURLWithPath: diff.path).standardizedFileURL.path
+                if let target, std != target { continue }
                 byPath[std, default: []].append(Entry(approval: approval, diff: diff, path: std))
             }
         }

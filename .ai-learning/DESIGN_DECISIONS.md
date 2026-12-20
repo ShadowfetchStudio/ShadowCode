@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · After handing the displaced descriptor to the monitor, compare its bytes and check the live file identity last. Use timestamps only to skip routine polls. Keep reservation and eligibility checks in the same transaction as the save journal.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · Compare a committed snapshot outside the coordinator and Store actors. Coalesce display refreshes after rapid decisions, but keep each approval decision and check the current writer state before applying a selected edit.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · Keep temporary panel visibility separate from the saved layout. The View commands, room toolbar and SwiftUI bindings share the same availability rules. Switching to Activity hides the inspector without rewriting the preference.

@@ -69,6 +69,17 @@ Keep the display reader on an earlier snapshot in the fixture. Save a new draft,
 
 For the timing comparison, populate a conversation with 50,000 messages. Save a draft in another room. Warm both reads and record the first draft cost separately. Start a conversation read and request the other draft after 8 ms. Record actual overlap, completion order, both durations and the change in open file count. Repeat with the revisions interleaved in both orders.
 
+## Save while another editor is writing
+
+```bash
+swift test --scratch-path "$run/debug" --no-parallel \
+    --filter 'UnlockedWriterTests|EditConflictTests|reviewSeesCommittedApprovalsAndResolutionRechecksTheWriter'
+```
+
+Run the [fixed interleavings and randomized writers](Tests/ShadowCodeKitTests/UnlockedWriterTests.swift) together. During descriptor handoff, test an in-place write and a replacement by rename separately. A different editor's bytes must remain available and ShadowCode must not claim the other editor's save. Simulate matching timestamps during final inspection and require exactly one recovery copy. Check later writes through the old descriptor after a normal Quit in [RecoveryCopyTests](Tests/ShadowCodeKitTests/RecoveryCopyTests.swift).
+
+Hold the journal between recording and replacing an edit. Try a second decision and a second file review for the same request. Check that a failed save frees the request and that a denial before the reservation or a newer proposal during comparison requires a new review. Count lost or unreported edits, including the first failing run. Repeat with a new process and database. Passing a random sample cannot cancel a deterministic failure.
+
 ## Send during a file comparison
 
 ```bash

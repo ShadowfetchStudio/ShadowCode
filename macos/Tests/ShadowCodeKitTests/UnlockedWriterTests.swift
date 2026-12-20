@@ -43,6 +43,54 @@ import Testing
         return fstat(fd, &info) == 0 ? info.st_nlink : 0
     }
 
+    @Test func writeDuringDescriptorHandoffRestoresTheEditorsBytes() throws {
+        try folder { dir in
+            let editor = open(dir.file.path, O_WRONLY | O_CLOEXEC)
+            try #require(editor >= 0)
+            defer { close(editor) }
+            var wrote = false
+            let saved = try GuardedFileReplace.replace(dir.file, expected: Data("first".utf8), with: Data("second".utf8)) { phase, _ in
+                if phase == .released && !wrote {
+                    overwrite(editor, "other")
+                    wrote = true
+                }
+            }
+            #expect(wrote && !saved)
+            #expect(try Data(contentsOf: dir.file) == Data("other".utf8))
+            #expect(dir.extras.isEmpty)
+        }
+    }
+
+    @Test func renameDuringHandoffDoesNotClaimTheSave() throws {
+        try folder { dir in
+            let saved = try GuardedFileReplace.replace(dir.file, expected: Data("first".utf8), with: Data("second".utf8)) { phase, _ in
+                if phase == .released { renameSave(dir.file, "other") }
+            }
+            #expect(!saved)
+            #expect(try Data(contentsOf: dir.file) == Data("other".utf8))
+            #expect(dir.extras.isEmpty)
+        }
+    }
+
+    @Test func finalInspectionReadsBytesEvenWhenFileTimesMatch() throws {
+        try folder { dir in
+            let fd = open(dir.file.path, O_RDWR | O_CLOEXEC)
+            try #require(fd >= 0)
+            defer { close(fd) }
+            overwrite(fd, "other")
+            // Model a filesystem reporting the same timestamp for both writes.
+            var stamp = stat()
+            try #require(fstat(fd, &stamp) == 0)
+            let watch = try #require(RetiredFile(fd, stamp: stamp, baseline: Data("first".utf8),
+                                                 original: dir.file, roomID: "review"))
+            #expect(try watch.rescue(periodic: true) == nil)
+            let copy = try #require(try watch.rescue())
+            #expect(try Data(contentsOf: copy) == Data("other".utf8))
+            #expect(try watch.rescue() == nil)
+            #expect(dir.extras == [copy.lastPathComponent])
+        }
+    }
+
     @Test func inPlaceWriteRightAfterTheExchangeIsPutBack() throws {
         try folder { dir in
             let editor = open(dir.file.path, O_WRONLY | O_CLOEXEC)

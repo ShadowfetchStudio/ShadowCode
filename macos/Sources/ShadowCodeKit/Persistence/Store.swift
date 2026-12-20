@@ -944,9 +944,10 @@ public actor Store {
 
     /// The history limit never applies to live work. A single snapshot also prevents
     /// a task finishing between two reads from disappearing or showing up twice.
-    private func openRows(_ work: Work, roomID: String?, includeHistory: Bool) throws -> [SQLRow] {
+    private func openRows(_ work: Work, roomID: String?, includeHistory: Bool, approvalKeysOnly: Bool = false) throws -> [SQLRow] {
         let scope = roomID == nil ? "" : "room_id = ?1 AND "
-        let select = "SELECT rowid AS seq, * FROM \(work.rawValue) WHERE \(scope)"
+        let fields = approvalKeysOnly ? "id, agent_id, created_at, state" : "*"
+        let select = "SELECT rowid AS seq, \(fields) FROM \(work.rawValue) WHERE \(scope)"
         let history = includeHistory ? """
             UNION ALL SELECT * FROM (
                 \(select)NOT (\(work.outstanding))
@@ -1289,6 +1290,7 @@ public actor Store {
             guard approval.state == .pending else {
                 throw ShadowError.conflict(approval.state == .expired ? "This request expired and was denied." : "This request was already answered.")
             }
+            try requireAvailableApprovals([approvalID], roomID: approval.roomID)
             approval.state = approved ? .approved : .denied
             approval.decidedAt = .now
             approval.decision = optionID
@@ -1322,6 +1324,10 @@ public actor Store {
         try openRows(.approvals, roomID: roomID, includeHistory: !pendingOnly).compactMap(Self.approval)
     }
 
+    func pendingApproval(_ id: String) throws -> ApprovalRequest? {
+        try db.query("SELECT * FROM approvals WHERE id = ? AND state = 'pending'", [id]).first.flatMap(Self.approval)
+    }
+
     public func approvals(taskID: String) throws -> [ApprovalRequest] {
         try db.query("SELECT * FROM approvals WHERE task_id = ? ORDER BY created_at ASC", [taskID]).compactMap(Self.approval)
     }
@@ -1335,20 +1341,51 @@ public actor Store {
 
     struct EditReview: Sendable {
         let roomID: String
-        let approvals: [ApprovalRequest]
+        let rows: [SQLRow]
         let agents: [String: AgentRecord]
         let resolved: Set<String>
 
-        func conflicts() -> [EditConflict] {
-            EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID)
+        private static func isActive(_ row: SQLRow) -> Bool {
+            let state = row.string("state")
+            return state == "pending" || state == "approved"
+        }
+
+        /// Approval contents are immutable. Check the status and membership
+        /// of both authors' proposals in the save transaction without reading
+        /// the full file contents into memory again.
+        static func stillCurrent(_ ids: Set<String>, in current: [SQLRow], comparing review: EditReview?) -> Bool {
+            let selected = current.filter { ids.contains($0.string("id") ?? "") }
+            guard selected.count == ids.count, selected.allSatisfy(isActive) else { return false }
+            guard let review else { return true }
+            let authors = Set(selected.compactMap { $0.string("agent_id") })
+            func active(_ rows: [SQLRow]) -> [String: String] {
+                var states: [String: String] = [:]
+                for row in rows where isActive(row) && authors.contains(row.string("agent_id") ?? "") {
+                    if let id = row.string("id") { states[id] = row.string("state") }
+                }
+                return states
+            }
+            return active(review.rows) == active(current)
+        }
+
+        func conflicts(at path: String? = nil) async -> [EditConflict] {
+            let approvals = rows.filter(Self.isActive).compactMap(Store.approval)
+            return EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID, at: path)
                 .filter { !resolved.contains($0.id) }
         }
+    }
+
+    /// A retained read transaction may predate this save. Fall back to
+    /// the writer in that case. The journal still validates both authors.
+    func currentReview(roomID: String) throws -> EditReview? {
+        if db.hasOpenTransaction { return nil }
+        return try editReview(roomID: roomID)
     }
 
     /// Release the read transaction before comparing file contents.
     func editReview(roomID: String) throws -> EditReview {
         try db.transaction(readOnly: true) {
-            EditReview(roomID: roomID, approvals: try approvals(roomID: roomID),
+            EditReview(roomID: roomID, rows: try openRows(.approvals, roomID: roomID, includeHistory: true),
                        agents: Dictionary(uniqueKeysWithValues: try agentDirectory().map { ($0.id, $0) }),
                        resolved: try activeConflictIDs(roomID: roomID))
         }
@@ -1388,14 +1425,44 @@ public actor Store {
             .compactMap { $0.string("conflict_id") })
     }
 
+    /// The journal reserves each request only while the file
+    /// exchange is in progress. Discarding a failed save releases it.
+    private func requireAvailableApprovals(_ ids: Set<String>, roomID: String) throws {
+        guard !ids.isEmpty else { return }
+        let active = try db.query("""
+            SELECT approval_ids FROM conflict_resolutions WHERE state = ? AND room_id = ?
+            """, [ConflictResolutionState.applying.rawValue, roomID])
+        for row in active {
+            let reserved = Self.decode([String].self, row.string("approval_ids"), default: [])
+            guard ids.isDisjoint(with: reserved) else {
+                throw ShadowError.conflict("An edit from this request is being saved. Wait for the review to finish.")
+            }
+        }
+    }
+
     /// Records a resolution as `applying` before its file is written.
     public func beginConflictResolution(_ record: ResolvedEditConflict, approvalIDs: [String]) throws {
-        try db.run("""
-            INSERT INTO conflict_resolutions(id, conflict_id, room_id, path, first_agent, second_agent, choice,
-                before_text, after_text, approval_ids, state, resolved_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-            """, [record.id, record.conflictID, record.roomID, record.path, record.firstAgentName, record.secondAgentName,
-                  record.choice.rawValue, record.beforeResolutionText, record.afterResolutionText, Self.json(approvalIDs),
-                  ConflictResolutionState.applying.rawValue, record.resolvedAt])
+        try beginConflictResolution(record, approvalIDs: approvalIDs, reviewing: nil)
+    }
+
+    func beginConflictResolution(_ record: ResolvedEditConflict, approvalIDs: [String], reviewing review: EditReview?) throws {
+        try db.transaction {
+            let ids = Set(approvalIDs)
+            try requireAvailableApprovals(ids, roomID: record.roomID)
+            if !ids.isEmpty {
+                let current = try openRows(.approvals, roomID: record.roomID, includeHistory: true, approvalKeysOnly: true)
+                guard EditReview.stillCurrent(ids, in: current, comparing: review),
+                      try !activeConflictIDs(roomID: record.roomID).contains(record.conflictID) else {
+                    throw ShadowError.denied("This review is out of date. Refresh the conflict before writing.")
+                }
+            }
+            try db.run("""
+                INSERT INTO conflict_resolutions(id, conflict_id, room_id, path, first_agent, second_agent, choice,
+                    before_text, after_text, approval_ids, state, resolved_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """, [record.id, record.conflictID, record.roomID, record.path, record.firstAgentName, record.secondAgentName,
+                      record.choice.rawValue, record.beforeResolutionText, record.afterResolutionText, Self.json(approvalIDs),
+                      ConflictResolutionState.applying.rawValue, record.resolvedAt])
+        }
     }
 
     /// Closes the conflict's still-pending approvals and marks the resolution applied, together.

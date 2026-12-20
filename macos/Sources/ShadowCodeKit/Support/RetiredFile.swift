@@ -29,10 +29,23 @@ final class RetiredFile {
 
     deinit { close(descriptor); close(directory) }
 
+    /// These bytes are being restored or kept by the synchronous save.
+    /// Only subsequent edits need a second recovery copy.
+    func updateBaseline(_ data: Data, stamp: stat) {
+        previous = stamp
+        observing = nil
+        fingerprint = SHA256.hash(data: data)
+    }
+
     func rescue(periodic: Bool = false) throws -> URL? {
         var info = stat()
         guard fstat(descriptor, &info) == 0 else { throw POSIXError(.EIO) }
-        guard !GuardedFileReplace.sameStamp(info, previous) else { observing = nil; return nil }
+        // Metadata is only a polling shortcut. At eviction, expiry and
+        // quit, equal timestamps cannot rule out a same-length rewrite.
+        if periodic, ContinuousClock.now < expires, GuardedFileReplace.sameStamp(info, previous) {
+            observing = nil
+            return nil
+        }
         // Periodic checks can land between a truncate and the last write.
         // Wait for one stable interval. Always flush at eviction, expiry and quit.
         if periodic, ContinuousClock.now < expires,

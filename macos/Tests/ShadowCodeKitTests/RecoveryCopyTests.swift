@@ -319,6 +319,33 @@ extension EditConflictTests {
         await next.shutdown()
     }
 
+    @Test func restoredHandoffWriteIsNotCopiedAgainButALaterWriteSurvivesQuit() async throws {
+        let fixture = try await persistenceFixture()
+        let c = fixture.coordinator
+        let fd = open(fixture.file.path, O_WRONLY | O_CLOEXEC)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        let first = Array("handoff".utf8)
+        let saved = try await c.replaceInRoom(fixture.roomID, fixture.file, expected: Data(fixture.base.utf8),
+                                              with: Data("proposal".utf8)) { phase, _ in
+            guard phase == .released else { return }
+            precondition(ftruncate(fd, 0) == 0)
+            precondition(pwrite(fd, first, first.count, 0) == first.count)
+        }
+        #expect(!saved)
+        #expect(try Data(contentsOf: fixture.file) == Data(first))
+        await c.checkRetiredFiles()
+        #expect(try await c.activityLog().filter(\.hasRecoveryCopy).isEmpty)
+        let late = Array("revised".utf8)
+        try #require(pwrite(fd, late, late.count, 0) == late.count)
+        await c.shutdown()
+        let recoveries = try await c.activityLog().filter(\.hasRecoveryCopy)
+        try #require(recoveries.count == 1)
+        let copy = try await c.recoveryURL(for: recoveries[0].id)
+        #expect(try Data(contentsOf: copy) == Data(late))
+        #expect(try Data(contentsOf: fixture.file) == Data(first))
+    }
+
     @Test func restorationKeepsWritersOfBothDisplacedVersions() async throws {
         let fixture = try await persistenceFixture()
         defer { try? FileManager.default.removeItem(at: fixture.dir) }

@@ -1605,7 +1605,7 @@ public actor Coordinator {
 
     /// Records the user's answer first, then tells the agent.
     public func decide(approvalID: String, optionID: String) async throws {
-        guard let pending = try await store.approvals(pendingOnly: true).first(where: { $0.id == approvalID }) else {
+        guard let pending = try await store.pendingApproval(approvalID) else {
             throw ShadowError.conflict("This request was already answered or has expired.")
         }
         guard let option = pending.options.first(where: { $0.id == optionID }) else { throw ShadowError.invalidInput("Unknown choice.") }
@@ -1659,7 +1659,7 @@ public actor Coordinator {
                 }
                 guard let file = RetiredFile(fd, stamp: stamp, baseline: baseline, original: url, roomID: roomID) else {
                     reports.append((url, roomID, .failure(ShadowError.storage("Could not monitor a displaced file."))))
-                    return
+                    return nil
                 }
                 retiredFiles.append(file)
                 if retirementTask == nil {
@@ -1671,6 +1671,7 @@ public actor Coordinator {
                         }
                     }
                 }
+                return file
             })
         }
         if !reports.isEmpty { await reportRecoveries(reports) }
@@ -1731,7 +1732,7 @@ public actor Coordinator {
     public nonisolated func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
         guard try await store.mayHaveEditConflicts() else { return [] }
         let review = try await displayStore.editReview(roomID: roomID)
-        return review.conflicts()
+        return await review.conflicts()
     }
 
     /// Resolves an overlapping multi-agent edit on disk while preserving unrelated edits,
@@ -1753,10 +1754,15 @@ public actor Coordinator {
             throw ShadowError.denied("This conflict is already being resolved.")
         }
         defer { resolvingConflicts.remove(conflict.id); finishFileEdit() }
-        // A displayed review can be old. Revalidate on the writer and
-        // finish the comparison on this actor before touching the file.
-        let review = try await store.editReview(roomID: conflict.roomID)
-        guard review.conflicts().contains(conflict) else {
+        // Compare a fresh snapshot for the selected path. The writer checks
+        // the authors' proposals again while reserving the requests.
+        let review: Store.EditReview
+        if let current = try await displayStore.currentReview(roomID: conflict.roomID) {
+            review = current
+        } else {
+            review = try await store.editReview(roomID: conflict.roomID)
+        }
+        guard await review.conflicts(at: conflict.path).contains(conflict) else {
             throw ShadowError.denied("This review is out of date. Refresh the conflict before writing.")
         }
         let original = try Data(contentsOf: resolvedURL)
@@ -1778,7 +1784,8 @@ public actor Coordinator {
                                           firstAgentName: conflict.first.agentName, secondAgentName: conflict.second.agentName,
                                           choice: choice, beforeResolutionText: beforeText, afterResolutionText: afterText)
         // Journal first, so a relaunch after the write still knows what Undo should restore.
-        try await store.beginConflictResolution(record, approvalIDs: [conflict.first.approvalID, conflict.second.approvalID])
+        let ids = [conflict.first.approvalID, conflict.second.approvalID]
+        try await store.beginConflictResolution(record, approvalIDs: ids, reviewing: review)
         // The exchange checks the bytes it displaced, so a save by another program after the
         // comparison above is put back instead of being overwritten.
         do {

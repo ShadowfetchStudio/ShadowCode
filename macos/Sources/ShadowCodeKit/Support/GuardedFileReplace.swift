@@ -26,6 +26,10 @@ enum GuardedFileReplace {
         var errorDescription: String? { description }
     }
 
+    /// A room keeps watching the old descriptor after the synchronous
+    /// exchange. Standalone saves still verify the last bytes before close.
+    typealias Retire = (Int32, stat, Data) -> RetiredFile?
+
     /// Points at which tests can act as an uncooperative writer. The URL is the staging path
     /// beside the file.
     enum Phase { case exchanged, displacedVerified, restorationVerified, swappedBackVerified, proposalVerified, released }
@@ -35,7 +39,7 @@ enum GuardedFileReplace {
     /// when a save can only be kept as a separate copy (the message names the copy).
     static func replace(_ url: URL, expected: Data, with new: Data, restoring: Bool = false,
                         observe: ((Phase, URL) -> Void)? = nil,
-                        retired: (Int32, stat, Data) -> Void = { _, _, _ in }) throws -> Bool {
+                        retired: Retire = { _, _, _ in nil }) throws -> Bool {
         // Keep a cooperating writer's lock and a hard link intact. An advisory lock
         // cannot stop an uncooperative writer that has already opened the old inode.
         let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -101,30 +105,42 @@ enum GuardedFileReplace {
         guard unlink(staging.path) == 0 else { throw Kept(url: staging) }
         // Unlink changes ctime. Take the baseline before reading either descriptor.
         // Another editor can write to the old one while the proposal is being read.
-        let stamped = fstat(dfd, &displaced) == 0
+        _ = fstat(dfd, &displaced)
         let originalMatched = equals(dfd, expected)
-        let stillOurs = equals(sfd, new) && isLinked(url, as: proposed, matchingTime: true)
+        let proposalMatched = equals(sfd, new)
         observe?(.proposalVerified, staging)
-        var final = stat()
-        let unchanged = stamped && fstat(dfd, &final) == 0 && sameStamp(displaced, final)
-        guard originalMatched, unchanged || equals(dfd, expected) else {
-            let theirs = try contents(dfd)
-            retired(dfd, displaced, theirs)
-            observe?(.released, staging)
+        let updated = try handOff(dfd, stamp: displaced, baseline: expected, staging: staging,
+                                  retired: retired, observe: observe)
+        guard originalMatched, updated == nil else {
+            let theirs = updated ?? expected
             // Bound recovery to one compensating exchange. A second writer
             // during restoration wins their own copy instead of another swap.
             if restoring { throw Kept(url: try keep(theirs, beside: url)) }
             return try putBack(theirs, at: url, replacing: new, observe: observe, retired: retired)
         }
-        retired(dfd, displaced, expected)
+        // A different editor may have renamed its own file into place
+        // while the displaced descriptor was being checked.
+        return proposalMatched && isLinked(url, as: proposed, matchingTime: true)
+    }
+
+    /// A writer can finish while the monitor duplicates the descriptor or
+    /// inspects an older file. Check the actual bytes after that handoff.
+    private static func handOff(_ fd: Int32, stamp: stat, baseline: Data, staging: URL, retired: Retire,
+                                observe: ((Phase, URL) -> Void)?) throws -> Data? {
+        let monitor = retired(fd, stamp, baseline)
         observe?(.released, staging)
-        return stillOurs
+        guard !equals(fd, baseline) else { return nil }
+        var current = stat()
+        guard fstat(fd, &current) == 0 else { throw posix(errno) }
+        let updated = try contents(fd)
+        monitor?.updateBaseline(updated, stamp: current)
+        return updated
     }
 
     /// The displaced file was not the one ShadowCode read: another program saved just before
     /// the exchange. Put its file back and discard ShadowCode's proposal.
     private static func swapBack(_ url: URL, staging: URL, proposedFD: Int32, proposed: stat, new: Data,
-                                 retired: (Int32, stat, Data) -> Void, observe: ((Phase, URL) -> Void)?) throws {
+                                 retired: Retire, observe: ((Phase, URL) -> Void)?) throws {
         // A third save can arrive while checking the displaced file. Never
         // knowingly exchange it back or discard it during rollback.
         guard isLinked(url, as: proposed), equals(proposedFD, new) else {
@@ -143,21 +159,16 @@ enum GuardedFileReplace {
         // An editor that opened the file while ShadowCode's version was in place wrote here.
         var retiredStamp = proposed
         _ = fstat(proposedFD, &retiredStamp)
-        if !equals(proposedFD, new) {
-            let updated = try contents(proposedFD)
-            retired(proposedFD, retiredStamp, updated)
-            let kept = try keep(updated, beside: url)
-            observe?(.released, staging)
-            throw Kept(url: kept)
+        if let updated = try handOff(proposedFD, stamp: retiredStamp, baseline: new, staging: staging,
+                                     retired: retired, observe: observe) {
+            throw Kept(url: try keep(updated, beside: url))
         }
-        retired(proposedFD, retiredStamp, new)
-        observe?(.released, staging)
     }
 
     /// An editor wrote to the original file after it was displaced. Its bytes go back into
     /// place if ShadowCode's version is still untouched; otherwise they are kept beside it.
     private static func putBack(_ theirs: Data, at url: URL, replacing new: Data,
-                                observe: ((Phase, URL) -> Void)?, retired: (Int32, stat, Data) -> Void) throws -> Bool {
+                                observe: ((Phase, URL) -> Void)?, retired: Retire) throws -> Bool {
         // Never hide a copy preserved by the compensating exchange. The editor
         // that opened the proposal can still be writing while we put it back.
         var additional: [URL] = []
