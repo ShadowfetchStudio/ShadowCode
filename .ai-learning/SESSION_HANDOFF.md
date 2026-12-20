@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · [Checks passed on 968](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50561613300). Keep the 967 failure in the record. Repeat the inbox and queue comparison on the next candidate, then verify its own archive.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · [Build 967 failed](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50559006361) in the randomized editor test. Run the [fixed save cases](../macos/TESTING.md#save-while-another-editor-is-writing) with the original stress test and require a new hosted pass. The application monitor and the standalone test have different coverage.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · [Checks on 966](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50557645413) passed. Repeat [the review benchmark](../macos/TESTING.md#send-during-a-file-comparison) and the packaged workflow before scoring the next build.

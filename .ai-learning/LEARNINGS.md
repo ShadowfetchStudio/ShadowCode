@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · A fast decision can still trigger a slow display read. Keep the real event listener active, verify its final cards and measure what happens to sends in the other room.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · A fast send during review says little about saving that review. Time reading approvals, comparing the selected path, entering the journal, replacing the file and Undo. Report which sends really overlapped the operation. Check the data in both files and the journal.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · Put the send inside a measured comparison. A 200-line fixture finished before every send and would have missed this delay. Keep small-room controls, reversed run orders and the actual overlap counts.

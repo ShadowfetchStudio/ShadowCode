@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · On 968 the decision itself can finish in 2 ms while the following inbox refresh delays a send to another room by over 100 ms. Measure the complete window path and the [shared volume timings](CRUCIBLE_2026-12-19_R20.md#shared-volume-timing).
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · Keep 967 out of distribution. A hosted race lost track of one synthetic edit. The fixed interleavings cover the handoff and equal timestamps. The recovery monitor is bounded to 32 files for up to 30 seconds. Keep writes after the monitoring interval and loss of power outside the guarantee.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · A separate read of 32 long files used about 8 MiB more peak resident memory in the isolated comparison. The final file resolution still does synchronous work. Timing a send during preview does not measure saving to disk.

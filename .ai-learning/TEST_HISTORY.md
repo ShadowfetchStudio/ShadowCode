@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · [Hosted 968](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50561613300) passed the original file replacement race and three forced orders. The separate two-room window fixture then found ten slow sends in ten attempts.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · The approval ordering test reported six issues before the fix. Three sets of 100 deterministic handoff, equal-timestamp and rename cases failed on the respective previous implementations. All 300 passed after the changes. See the review for the paired race counts and skipped tests.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · A forced, uncommitted denial changed the previous review result. The new test checks rollback, a stale preview across a committed denial and the absence of a file write or Undo entry. The app test also switches rooms and waits for card and comparison updates without an explicit reload.
