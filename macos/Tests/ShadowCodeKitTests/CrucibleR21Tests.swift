@@ -73,6 +73,13 @@ import Testing
         let valid = guardian.resolve("newdir/file.txt")
         #expect(valid != nil)
         #expect(valid?.path.hasPrefix(guardian.root.path + "/") == true)
+
+        // macOS symlinked system roots (/tmp -> /private/tmp, /var -> /private/var) must stay consistent.
+        let tmpGuard = PathGuard(root: URL(fileURLWithPath: "/tmp"))
+        #expect(tmpGuard.contains("notes.txt"))
+        #expect(tmpGuard.contains("/tmp/sub/new.txt"))
+        #expect(tmpGuard.contains("/private/tmp/sub/new.txt"))
+        #expect(!tmpGuard.contains("../etc/hosts"))
     }
 
     // MARK: - R21-3 (High): Out-of-workspace Move targets & unsafe pre-reads

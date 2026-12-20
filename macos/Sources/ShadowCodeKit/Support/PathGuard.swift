@@ -7,7 +7,8 @@ public struct PathGuard: Sendable {
     public let root: URL
 
     public init(root: URL) {
-        self.root = root.standardizedFileURL.resolvingSymlinksInPath()
+        let standardized = root.standardizedFileURL
+        self.root = Self.resolveFollowingSymlinks(standardized.path) ?? standardized.resolvingSymlinksInPath()
     }
 
     /// The resolved location, or nil when it is outside the root (or traverses a symlink loop).
@@ -21,11 +22,12 @@ public struct PathGuard: Sendable {
 
     public func contains(_ path: String) -> Bool { resolve(path) != nil }
 
-    /// Resolves symlinks component by component using `lstat`, so dangling symlinks and
-    /// `symlink/..` traversals cannot escape the workspace root.
+    /// Resolves symlinks component by component using `lstat` on raw POSIX paths (no trailing
+    /// slashes, so symlinks to directories like `/tmp` and `/var` are resolved rather than followed
+    /// silently), preventing dangling symlinks and `symlink/..` traversals from escaping the root.
     private static func resolveFollowingSymlinks(_ rawPath: String) -> URL? {
         let manager = FileManager.default
-        var resolved = URL(fileURLWithPath: "/")
+        var current = "/"
         var queue = rawPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
         var symlinksFollowed = 0
         let maxSymlinks = 40
@@ -34,31 +36,37 @@ public struct PathGuard: Sendable {
             let component = queue.removeFirst()
             if component == "." || component.isEmpty { continue }
             if component == ".." {
-                if resolved.path != "/" { resolved.deleteLastPathComponent() }
+                if current != "/" {
+                    if let slash = current.lastIndex(of: "/"), slash != current.startIndex {
+                        current = String(current[..<slash])
+                    } else {
+                        current = "/"
+                    }
+                }
                 continue
             }
-            let next = resolved.appendingPathComponent(component)
+            let next = current == "/" ? "/" + component : current + "/" + component
             var info = stat()
-            if lstat(next.path, &info) == 0 {
+            if lstat(next, &info) == 0 {
                 if (info.st_mode & S_IFMT) == S_IFLNK {
                     symlinksFollowed += 1
                     guard symlinksFollowed <= maxSymlinks,
-                          let target = try? manager.destinationOfSymbolicLink(atPath: next.path) else {
+                          let target = try? manager.destinationOfSymbolicLink(atPath: next) else {
                         return nil
                     }
-                    if target.hasPrefix("/") { resolved = URL(fileURLWithPath: "/") }
+                    if target.hasPrefix("/") { current = "/" }
                     let targetParts = target.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
                     queue.insert(contentsOf: targetParts, at: 0)
                 } else {
-                    resolved = next
+                    current = next
                 }
             } else if errno == ENOENT || errno == ENOTDIR {
-                resolved = next
+                current = next
             } else {
                 return nil
             }
         }
-        return resolved.standardizedFileURL
+        return URL(fileURLWithPath: current)
     }
 }
 
