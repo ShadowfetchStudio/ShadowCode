@@ -80,6 +80,20 @@ Run the [fixed interleavings and randomized writers](Tests/ShadowCodeKitTests/Un
 
 Hold the journal between recording and replacing an edit. Try a second decision and a second file review for the same request. Check that a failed save frees the request and that a denial before the reservation or a newer proposal during comparison requires a new review. Count lost or unreported edits, including the first failing run. Repeat with a new process and database. Passing a random sample cannot cancel a deterministic failure.
 
+## Review the end of a long file
+
+```bash
+SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --no-parallel \
+    --filter 'ReviewLinesTests|EditConflictTests'
+```
+
+The [review tests](Tests/ShadowCodeAppTests/ReviewLinesTests.swift) check that both versions can be reconstructed from the full comparison. Include an empty file, a final newline change, CRLF, Unicode spellings and distant edits. Report comparison time separately from window timing.
+
+In a disposable room, propose two changes after line 5,000 of a 6,200-line file. Check that the first edit appears on the card. Use ⌘R, jump to the other edit, return, and press Escape. Repeat in light and dark appearances. Check that the text on screen matches each requested change, then verify the draft, original file and pending decision. A successful accessibility action alone cannot establish that the right text appeared.
+
+
+Repeat with one early change per author and an overlap near the end. Check the original line number against the row selected in each pane. For a large replacement whose preview contains only removals, check the notice about omitted additions. A partial proposal supplied by an agent cannot show changes outside that proposal.
+
 ## Send during a local download
 
 ```bash

@@ -319,6 +319,57 @@ struct DestinationDownloadTests {
         #expect(try Data(contentsOf: f.file) == f.bytes)
     }
 
+    @Test func retryReclaimsOnlyAnInterruptedDownloadForThisDestination() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        let unrelated = f.folder.appending(path: ".\(UUID().uuidString).partial")
+        try f.previous.write(to: unrelated)
+        // Simulate process exit by releasing the descriptor without running
+        // finish(). A second destination must survive this retry untouched.
+        func interrupted(_ destination: URL) throws -> URL {
+            let staging = try DownloadStaging(destination: destination)
+            let output = try FileHandle(forWritingTo: staging.file)
+            try output.write(contentsOf: f.bytes)
+            try output.close()
+            return staging.file
+        }
+        let abandoned = try interrupted(f.file)
+        let other = try interrupted(f.folder.appending(path: "other.bin"))
+        #expect(try Data(contentsOf: abandoned) == f.bytes)
+        _ = try await f.run()
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+        #expect(try Data(contentsOf: f.file) == f.bytes)
+        #expect(try Data(contentsOf: other) == f.bytes)
+        #expect(try Data(contentsOf: unrelated) == f.previous)
+    }
+
+    @Test func anotherDownloaderCannotReclaimAnActivePartial() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        let active = try DownloadStaging(destination: f.file)
+        defer { active.finish() }
+        let output = try FileHandle(forWritingTo: active.file)
+        try output.write(contentsOf: f.bytes)
+        try output.close()
+        let original = try f.names()
+        await #expect(throws: ShadowError.self) { _ = try await f.run() }
+        #expect(try f.names() == original)
+        #expect(try Data(contentsOf: active.file) == f.bytes)
+        #expect(try Data(contentsOf: f.file) == f.previous)
+    }
+
+    @Test func retryLeavesAReplacedPartialAlone() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        let abandoned = try DownloadStaging(destination: f.file).file
+        let moved = f.folder.appending(path: "renamed")
+        try FileManager.default.moveItem(at: abandoned, to: moved)
+        try f.previous.write(to: abandoned)
+        await #expect(throws: ShadowError.self) { _ = try await f.run() }
+        #expect(try Data(contentsOf: abandoned) == f.previous)
+        #expect(try Data(contentsOf: f.file) == f.previous)
+    }
+
     @Test func interruptedAndMismatchedDownloadsLeaveNoPartialFile() async throws {
         let f = try Fixture()
         defer { f.downloader.invalidate() }

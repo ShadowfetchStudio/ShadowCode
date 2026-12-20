@@ -131,6 +131,8 @@ public final class AppModel {
     public var modelQueue = ModelQueueSnapshot()
     public var modelFootprint: Int64?
     public var downloads: [String: DownloadProgress] = [:]
+    @ObservationIgnored private var modelTransfers: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var runtimeTransfers: [AgentKind: Task<Void, Never>] = [:]
     public var activity: [ActivityEvent] = []
     // A failed message can be the only remaining copy of its submitted text.
     // Present these in completion order. Retain the latest ordinary alert too.
@@ -337,22 +339,44 @@ public final class AppModel {
     /// Agent installs from official releases, while they run and after they fail.
     public var runtimeInstalls: [AgentKind: RuntimeInstallState] = [:]
 
+    /// Keep progress in order and stop delivering it before the next attempt.
+    /// Cancel may arrive even before the coordinator starts the transfer.
+    private func withProgress<Step: Sendable>(_ update: @escaping @MainActor (Step) -> Void,
+        run: (_ report: @escaping @Sendable (Step) -> Void) async throws -> Void) async throws {
+        guard !Task.isCancelled else { throw ShadowError.cancelled }
+        let (events, feed) = AsyncStream<Step>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let listener = Task {
+            for await step in events {
+                guard !Task.isCancelled else { return }
+                update(step)
+            }
+        }
+        defer { listener.cancel(); feed.finish() }
+        try await run { feed.yield($0) }
+    }
+
     /// Installs `kind`'s pinned official release (downloaded now, or from the person's own copy
     /// of the archive), then re-detects. Runs only from an Install or Use My Archive click.
     public func installRuntime(_ kind: AgentKind, fromArchive archive: URL? = nil, then done: @escaping @MainActor (Detection) -> Void) {
-        guard let release = RuntimeInstall.release(for: kind), runtimeInstalls[kind]?.isRunning != true else { return }
+        guard let release = RuntimeInstall.release(for: kind) else { return }
+        installRuntime(release, fromArchive: archive, then: done)
+    }
+
+    func installRuntime(_ release: RuntimeRelease, fromArchive archive: URL? = nil, then done: @escaping @MainActor (Detection) -> Void) {
+        let kind = release.kind
+        guard runtimeTransfers[kind] == nil else { return }
         runtimeInstalls[kind] = RuntimeInstallState(release: release, archive: archive, step: nil, failure: nil)
-        let report: @Sendable (RuntimeInstall.Step) -> Void = { [weak self] step in
-            Task { @MainActor in
-                guard let self, self.runtimeInstalls[kind]?.failure == nil, self.runtimeInstalls[kind] != nil else { return }
-                self.runtimeInstalls[kind]?.step = step
-            }
-        }
-        Task { [coordinator] in
+        runtimeTransfers[kind] = Task { [coordinator] in
+            defer { runtimeTransfers[kind] = nil }
             do {
-                _ = try await coordinator.installRuntime(release, fromArchive: archive, progress: report)
+                try await withProgress({ (step: RuntimeInstall.Step) in
+                    self.runtimeInstalls[kind]?.step = step
+                }) { report in
+                    _ = try await coordinator.installRuntime(release, fromArchive: archive, progress: report)
+                }
+                let detection = await coordinator.detect(kind)
                 self.runtimeInstalls[kind] = nil
-                done(await coordinator.detect(kind))
+                done(detection)
             } catch ShadowError.cancelled {
                 self.runtimeInstalls[kind] = nil
             } catch {
@@ -362,7 +386,8 @@ public final class AppModel {
     }
 
     public func cancelRuntimeInstall(_ kind: AgentKind) {
-        Task { await coordinator.cancelRuntimeInstall(kind) }
+        guard runtimeInstalls[kind]?.canCancel == true else { return }
+        runtimeTransfers[kind]?.cancel()
     }
 
     public var activeTaskInRoom: Bool { roomTasks.contains { $0.state.isActive || $0.state == .queued } }
@@ -422,6 +447,8 @@ public final class AppModel {
     }
 
     public func shutdown() async {
+        for task in modelTransfers.values { task.cancel() }
+        for (kind, task) in runtimeTransfers where runtimeInstalls[kind]?.canCancel == true { task.cancel() }
         listener?.cancel()
         approvalRefresh?.cancel()
         approvalsChanged = false
@@ -1118,11 +1145,37 @@ public final class AppModel {
     public func deleteMemory(_ record: MemoryRecord) { perform { try await self.coordinator.deleteMemory(record) } }
 
     public func download(_ model: CatalogModel) {
+        guard modelTransfers[model.id] == nil, downloads[model.id]?.phase != .verifying else { return }
         downloads[model.id] = DownloadProgress(modelID: model.id, phase: .downloading, received: 0, total: model.sizeBytes)
-        perform { try await self.coordinator.download(model, consented: true) }
+        modelTransfers[model.id] = Task {
+            defer { modelTransfers[model.id] = nil }
+            let phase: DownloadProgress.Phase
+            do {
+                try await withProgress({ (update: DownloadProgress) in
+                    self.downloads[model.id] = update
+                }) { report in
+                    try await coordinator.download(model, consented: true, progress: report)
+                }
+                phase = .installed
+            } catch ShadowError.cancelled {
+                phase = .cancelled
+            } catch {
+                phase = .failed(error.localizedDescription)
+                self.error = UserFacingError(error)
+            }
+            downloads[model.id] = DownloadProgress(modelID: model.id, phase: phase,
+                                                   received: phase == .installed ? model.sizeBytes : 0, total: model.sizeBytes)
+        }
     }
 
-    public func cancelDownload(_ model: CatalogModel) { Task { await coordinator.cancelDownload(model.id) } }
+    func canCancelDownload(_ model: CatalogModel) -> Bool {
+        guard let progress = downloads[model.id], modelTransfers[model.id] != nil else { return false }
+        return progress.phase == .downloading || progress.phase == .verifying
+    }
+
+    public func cancelDownload(_ model: CatalogModel) {
+        if canCancelDownload(model) { modelTransfers[model.id]?.cancel() }
+    }
 
     public func importModel(_ model: CatalogModel) {
         let panel = NSOpenPanel()
@@ -1250,6 +1303,13 @@ public struct RuntimeInstallState: Equatable {
     public var step: RuntimeInstall.Step?
     public var failure: UserFacingError?
     public var isRunning: Bool { failure == nil }
+    var canCancel: Bool {
+        guard isRunning, archive == nil else { return false }
+        switch step {
+        case nil, .downloading, .verifying: return true
+        case .unpacking, .checking: return false
+        }
+    }
 }
 
 public struct OpenClawSetupState: Equatable {

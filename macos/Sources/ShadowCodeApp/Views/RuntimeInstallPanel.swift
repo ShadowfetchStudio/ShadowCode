@@ -79,15 +79,11 @@ struct RuntimeInstallPanel: View {
         } else {
             HStack(spacing: 8) {
                 progress(state.step)
-                if state.archive == nil, state.step == nil || isDownloading(state.step) {
+                if state.canCancel {
                     Button("Cancel") { model.cancelRuntimeInstall(release.kind) }.controlSize(.small)
                 }
             }
         }
-    }
-
-    private func isDownloading(_ step: RuntimeInstall.Step?) -> Bool {
-        if case .downloading = step { true } else { false }
     }
 
     @ViewBuilder private func progress(_ step: RuntimeInstall.Step?) -> some View {
@@ -106,7 +102,6 @@ struct RuntimeInstallPanel: View {
     }
 
     private func install(_ archive: URL?) {
-        model.runtimeInstalls[release.kind] = nil
         model.installRuntime(release.kind, fromArchive: archive) { _ in done() }
     }
 

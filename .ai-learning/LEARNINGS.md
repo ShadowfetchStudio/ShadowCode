@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Test the text in the visible rows. A control can report success while showing the wrong lines. Profile tree traversal separately from activating a control. Defer diagnostic writes until the timing window closes.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · An external library can depend on free space on the system disk if SQLite sorts whole edits. Compare the same query with and without room for temporary files. Check every result, including equal timestamps and more than 200 completed items.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · A fast decision can still trigger a slow display read. Keep the real event listener active, verify its final cards and measure what happens to sends in the other room.

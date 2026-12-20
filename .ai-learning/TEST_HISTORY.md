@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · 516 tests passed, 33 skipped in the default Swift driver. The new suite covers complete comparisons, overlap navigation, cancellation, active transfers and interrupted partials. See [Mac test steps](../macos/TESTING.md#review-the-end-of-a-long-file).
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · divided970 passed 505, skipped 32. All 12 sends in `eFinal` finished during overlapping comparisons or inbox reads. See [how to repeat](../macos/TESTING.md#send-during-a-file-comparison). The interrupted run is excluded.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · [Hosted 968](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50561613300) passed the original file replacement race and three forced orders. The separate two-room window fixture then found ten slow sends in ten attempts.

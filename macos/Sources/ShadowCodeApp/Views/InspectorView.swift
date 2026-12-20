@@ -136,7 +136,7 @@ struct ApprovalCard: View {
                     .accessibilityLabel("Time left before it is denied automatically")
                 }
             }
-            ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in DiffView(diff: diff, maxHeight: 180) }
+            ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in DiffView(diff: diff, maxHeight: 180, preview: true) }
             if !approval.detail.isEmpty {
                 Text(approval.detail)
                     .font(.system(.callout, design: .monospaced))
@@ -197,10 +197,10 @@ struct ApprovalReviewSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(approval.title).font(.title3.weight(.semibold)).textSelection(.enabled)
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in
                         Text(diff.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                        DiffView(diff: diff, maxHeight: .infinity, lineLimit: 5000)
+                        DiffView(diff: diff, maxHeight: min(388, model.sheetHeight(640) * 0.6))
                     }
                     if !approval.detail.isEmpty {
                         Text(approval.detail).font(.system(.body, design: .monospaced)).textSelection(.enabled)
@@ -221,66 +221,118 @@ struct ApprovalReviewSheet: View {
     }
 }
 
-/// A native line diff: removed lines on a red tint with "−", added on green with "+".
+/// Keep previews short and start near the first change. The review and
+/// conflict sheets allow scrolling through every line of the comparison.
 struct DiffView: View {
     let diff: FileDiff
     var maxHeight: CGFloat = 220
-    var lineLimit = 400
-    /// The visible width of the scroll view, so added/removed line backgrounds span the whole
-    /// card even when every line is shorter than it (a two-way scroll view sizes its content
-    /// to the widest line otherwise).
-    @State private var viewportWidth: CGFloat = 0
-
-    var lines: [(String, String)] {
-        let old = diff.oldText.map { $0.components(separatedBy: "\n") } ?? []
-        let new = diff.newText.components(separatedBy: "\n")
-        let changes = new.difference(from: old)
-        var removed = Set<Int>(), inserted = Set<Int>()
-        for change in changes {
-            switch change {
-            case .remove(let offset, _, _): removed.insert(offset)
-            case .insert(let offset, _, _): inserted.insert(offset)
-            }
-        }
-        var result: [(String, String)] = []
-        var o = 0, n = 0
-        while o < old.count || n < new.count {
-            if o < old.count, removed.contains(o) { result.append(("−", old[o])); o += 1 }
-            else if n < new.count, inserted.contains(n) { result.append(("+", new[n])); n += 1 }
-            else { if n < new.count { result.append((" ", new[n])) }; o += 1; n += 1 }
-        }
-        return Array(result.prefix(lineLimit))
-    }
+    var preview = false
+    var focusLine: Int?
+    @State private var comparison: ReviewLines?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let input = ReviewLines.Input(diff: diff, preview: preview, focusLine: focusLine)
+        VStack(alignment: .leading, spacing: 4) {
             Label(URL(fileURLWithPath: diff.path).lastPathComponent + (diff.oldText == nil ? " (new file)" : ""), systemImage: "doc.text")
                 .font(.caption.weight(.semibold))
                 .help(diff.path)
-                .padding(.bottom, 4)
-            ScrollView([.horizontal, .vertical]) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        HStack(spacing: 6) {
-                            Text(line.0).frame(width: 10)
-                            Text(line.1.isEmpty ? " " : line.1)
+            if let comparison, comparison.input == input {
+                ReviewRows(lines: comparison, maxHeight: maxHeight)
+            } else {
+                ProgressView("Preparing changes…").controlSize(.small)
+            }
+        }
+        .task(id: input) {
+            guard comparison?.input != input else { return }
+            comparison = nil
+            let job = Task.detached(priority: .userInitiated) { try ReviewLines(input) }
+            let result = await withTaskCancellationHandler {
+                try? await job.value
+            } onCancel: {
+                job.cancel()
+            }
+            if !Task.isCancelled { comparison = result }
+        }
+    }
+}
+
+private struct ReviewRows: View {
+    let lines: ReviewLines
+    let maxHeight: CGFloat
+    @State private var viewportWidth: CGFloat = 0
+    @State private var change = 0
+
+    var body: some View {
+        if lines.isExcerpt {
+            Text(lines.hidesReplacement
+                 ? "This preview omits added lines. Choose Review to see the replacement."
+                 : "Preview · Choose Review for the full comparison.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if lines.grouped {
+            Text("Large replacement · The removed block is followed by the new block.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if lines.rows.isEmpty {
+            Text("Empty file").font(.caption).foregroundStyle(.secondary)
+        } else {
+            ScrollViewReader { reader in
+                if !lines.input.preview && !lines.changeStarts.isEmpty {
+                    HStack(spacing: 8) {
+                        Button("First change") { move(0, in: reader) }
+                        if lines.changeStarts.count > 1 {
+                            Button("Previous change", systemImage: "chevron.up") { move(change - 1, in: reader) }
+                                .labelStyle(.iconOnly).disabled(change == 0)
+                            Text("Change \(change + 1) of \(lines.changeStarts.count)").monospacedDigit()
+                            Button("Next change", systemImage: "chevron.down") { move(change + 1, in: reader) }
+                                .labelStyle(.iconOnly).disabled(change + 1 >= lines.changeStarts.count)
                         }
-                        .font(.system(.caption, design: .monospaced))
-                        .padding(.horizontal, 6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(line.0 == "+" ? Color.green.opacity(0.16) : line.0 == "−" ? Color.red.opacity(0.16) : .clear)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel((line.0 == "+" ? "Added: " : line.0 == "−" ? "Removed: " : "") + line.1)
+                    }
+                    .controlSize(.small)
+                    .font(.caption)
+                }
+                ScrollView([.horizontal, .vertical]) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(lines.rows.indices, id: \.self) { i in
+                            line(lines.rows[i]).id(i)
+                        }
+                    }
+                    .frame(minWidth: viewportWidth, alignment: .leading)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+                .defaultScrollAnchor(.topLeading)
+                .frame(height: min(maxHeight, 18 * CGFloat(lines.rows.count) + 16))
+                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
+                .onAppear {
+                    change = lines.initialChange
+                    if lines.initialRow > 3 {
+                        reader.scrollTo(lines.initialRow - 3, anchor: .topLeading)
                     }
                 }
-                .frame(minWidth: viewportWidth, alignment: .leading)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
-            // Short diffs would otherwise be centred in the two-way scroll view.
-            .defaultScrollAnchor(.topLeading)
-            .frame(maxHeight: maxHeight)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
         }
+    }
+
+    private func move(_ index: Int, in reader: ScrollViewProxy) {
+        guard lines.changeStarts.indices.contains(index) else { return }
+        change = index
+        reader.scrollTo(max(0, lines.changeStarts[index] - 3), anchor: .topLeading)
+    }
+
+    private func line(_ row: ReviewLines.Row) -> some View {
+        let text = String(row.text)
+        let prefix = row.kind == .added ? "Added " : row.kind == .removed ? "Removed " : ""
+        return HStack(spacing: 6) {
+            Text(row.mark).frame(width: 10)
+            Text(verbatim: text.isEmpty ? " " : text)
+            if let ending = row.ending { Text(ending).foregroundStyle(.secondary) }
+        }
+        .font(.system(.caption, design: .monospaced))
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(row.kind == .added ? Color.green.opacity(0.16) : row.kind == .removed ? Color.red.opacity(0.16) : .clear)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(prefix + (text.isEmpty ? "blank line" : text) + (row.ending.map { ", " + $0 } ?? ""))
     }
 }
 
@@ -491,7 +543,7 @@ struct ConflictResolutionSheet: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(candidate.agentName), lines \(candidate.changedLineRange.lowerBound) to \(candidate.changedLineRange.upperBound)")
-            DiffView(diff: candidate.diff, maxHeight: 200, lineLimit: 500)
+            DiffView(diff: candidate.diff, maxHeight: 200, focusLine: conflict.overlappingLines.lowerBound)
                 .accessibilityLabel("Diff from \(candidate.agentName) for \(conflict.fileName)")
         }
         .padding(10)

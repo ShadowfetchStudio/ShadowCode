@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Build 970 omitted tail edits. The local correction passes the paired navigation and file checks. One loaded run still saw a 1.21 s send. The pre-restart endurance sessions did not complete. Unmarked partials left by older downloaders cannot be reclaimed automatically.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · For ten decisions in a busy room, a four-millisecond wait sometimes took more than 160 ms. Timing only the coordinator misses that pause. Keep measuring a full action, final display and message order separately. The download tests use synthetic files on loopback. Performance over a remote connection or on another volume is still unknown.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · On 968 the decision itself can finish in 2 ms while the following inbox refresh delays a send to another room by over 100 ms. Measure the complete window path and the [shared volume timings](CRUCIBLE_2026-12-19_R20.md#shared-volume-timing).

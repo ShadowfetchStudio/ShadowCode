@@ -111,7 +111,7 @@ struct CatalogRow: View {
                     }
                     Spacer()
                     Button("Delete…", role: .destructive) { confirmDelete = true }
-                } else if case .downloading = model.downloads[entry.id]?.phase {
+                } else if model.canCancelDownload(entry) {
                     Spacer()
                     Button("Cancel Download") { model.cancelDownload(entry) }
                 } else if case .verifying = model.downloads[entry.id]?.phase {

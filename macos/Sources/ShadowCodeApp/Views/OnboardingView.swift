@@ -255,9 +255,9 @@ private struct LocalModelStep: View {
     @ViewBuilder func action(_ model: CatalogModel) -> some View {
         if app.installedModels.contains(where: { $0.id == model.id }) {
             Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        } else if let progress = app.downloads[model.id], progress.phase == .downloading || progress.phase == .verifying {
+        } else if app.canCancelDownload(model) {
             Button("Cancel") { app.cancelDownload(model) }
-        } else {
+        } else if app.downloads[model.id]?.phase != .verifying {
             Button("Download") { app.download(model) }.buttonStyle(.borderedProminent)
                 .help("Downloads \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) after you click.")
         }

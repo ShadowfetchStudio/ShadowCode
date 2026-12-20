@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+On Mac, **Review…** and **Resolve Conflict…** now include the ends of long edits. The card starts near the first change and tells you when the preview leaves out added lines. You can jump between changes in the full comparison. Conflict review opens near the lines both agents changed.
+
+Cancelling a remote download now covers the time before it starts. If ShadowCode stops during a transfer, retry that download to recover the space it used.
+
 On Mac, the inbox can load large proposed edits while you send messages in another room. Refreshing the list also needs less temporary disk space. Pending requests stay visible even with a long decision history.
 
 Model and runtime downloads now use temporary space on the destination volume. Cancelling during verification keeps the previous copy in place.

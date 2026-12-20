@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public struct DownloadProgress: Sendable, Equatable {
@@ -38,11 +39,6 @@ public final class ModelDownloader: @unchecked Sendable {
         guard sizeBytes >= 0 else { throw ShadowError.invalidInput("A download needs a known file size.") }
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        if let free = values?.volumeAvailableCapacityForImportantUsage, free - (2 << 30) < sizeBytes {
-            throw ShadowError.unavailable(reason: "There isn't enough free space for \(name) (\(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)) plus room to spare).",
-                                          nextStep: "Free up some space, then try again.")
-        }
         let destination = directory.appendingPathComponent(fileName)
         let transfer = FileTransfer(destination: destination, size: sizeBytes) { received in
             progress(DownloadProgress(modelID: id, phase: .downloading, received: received, total: sizeBytes))
@@ -57,9 +53,15 @@ public final class ModelDownloader: @unchecked Sendable {
         defer { lock.withLock { active[id] = nil } }
         return try await withTaskCancellationHandler {
             try transfer.checkCancellation()
-            let temporary = directory.appendingPathComponent(".\(UUID().uuidString).partial")
-            try Data().write(to: temporary, options: .withoutOverwriting)
-            defer { try? manager.removeItem(at: temporary) }
+            let staging = try DownloadStaging(destination: destination)
+            defer { staging.finish() }
+            let temporary = staging.file
+            // A previous attempt can occupy most of the remaining capacity.
+            let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+            if let free = values?.volumeAvailableCapacityForImportantUsage, free - (2 << 30) < sizeBytes {
+                throw ShadowError.unavailable(reason: "There isn't enough free space for \(name) (\(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)) plus room to spare).",
+                                              nextStep: "Free up some space, then try again.")
+            }
             try await transfer.receive(url, into: temporary)
             try transfer.checkCancellation()
             let attributes = try manager.attributesOfItem(atPath: temporary.path)
@@ -76,6 +78,7 @@ public final class ModelDownloader: @unchecked Sendable {
             }
             try transfer.checkCancellation()
             // Both files are on the same volume. A failed rename leaves the old copy intact.
+            guard staging.ownsFiles else { throw ShadowError.conflict("The unfinished download has changed.") }
             guard rename(temporary.path, destination.path) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
@@ -96,6 +99,83 @@ public final class ModelDownloader: @unchecked Sendable {
             return Array(active.values)
         }
         for transfer in transfers { transfer.cancel() }
+    }
+}
+
+/// The lock survives closing the output stream for verification. After a
+/// forced exit, only a retry of this destination can claim its exact partial.
+struct DownloadStaging {
+    let file: URL
+    private let lease: URL
+    private let handle: FileHandle
+    private let original: stat
+
+    init(destination: URL) throws {
+        let folder = destination.deletingLastPathComponent()
+        let key = FileHash.sha256(data: Data(destination.lastPathComponent.utf8))
+        lease = folder.appendingPathComponent(".shadowcode-\(key).download")
+        let flags = O_RDWR | O_CLOEXEC | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW
+        var fd = open(lease.path, flags | O_CREAT | O_EXCL, 0o600)
+        let created = fd >= 0
+        if !created && errno == EEXIST { fd = open(lease.path, flags) }
+        guard fd >= 0 else {
+            if errno == EWOULDBLOCK { throw ShadowError.conflict("Another download is using this file.") }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        let prefix = "ShadowCode download v1 \(key) "
+        let token: UUID
+        if created {
+            token = UUID()
+        } else {
+            var info = stat()
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  info.st_uid == geteuid(), info.st_nlink == 1, info.st_size < 180,
+                  let data = try handle.read(upToCount: 180), let record = String(data: data, encoding: .utf8),
+                  record.hasPrefix(prefix), let id = UUID(uuidString: String(record.dropFirst(prefix.count).prefix(36))) else {
+                throw ShadowError.conflict("The download reservation is in use or unrecognized.")
+            }
+            token = id
+            let previous = folder.appendingPathComponent(".shadowcode-\(token.uuidString).partial")
+            if lstat(previous.path, &info) == 0 {
+                guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(), info.st_nlink == 1,
+                      record == prefix + token.uuidString + " \(info.st_ino)" else {
+                    throw ShadowError.conflict("The unfinished download has changed.")
+                }
+                guard unlink(previous.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            }
+        }
+        file = folder.appendingPathComponent(".shadowcode-\(token.uuidString).partial")
+        do { try Data().write(to: file, options: .withoutOverwriting) }
+        catch { unlink(lease.path); throw error }
+        var info = stat()
+        guard lstat(file.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        original = info
+        do {
+            try handle.truncate(atOffset: 0)
+            try handle.seek(toOffset: 0)
+            try handle.write(contentsOf: Data((prefix + token.uuidString + " \(info.st_ino)").utf8))
+        } catch { finish(); throw error }
+    }
+
+    var ownsFiles: Bool { ownsLease && isOriginalFile }
+
+    private var ownsLease: Bool {
+        var link = stat(), reservation = stat()
+        return fstat(handle.fileDescriptor, &reservation) == 0 && lstat(lease.path, &link) == 0
+            && link.st_dev == reservation.st_dev && link.st_ino == reservation.st_ino
+    }
+
+    private var isOriginalFile: Bool {
+        var info = stat()
+        return lstat(file.path, &info) == 0 && info.st_nlink == 1
+            && info.st_dev == original.st_dev && info.st_ino == original.st_ino
+    }
+
+    func finish() {
+        if isOriginalFile { unlink(file.path) }
+        if ownsLease { unlink(lease.path) }
+        try? handle.close()
     }
 }
 

@@ -111,6 +111,56 @@ private func removeAppTestScratch() {
         await model.shutdown()
     }
 
+    @Test func cancellingBeforeDownloadsStartSkipsSetupAndPermitsRetry() async throws {
+        let (model, project) = try await makeModel()
+        // A file URL fails validation locally if a cancelled attempt reaches the downloader.
+        let fixture = project.appending(path: "fixture")
+        var entry = ModelCatalog.qwen3_4b
+        entry.downloadURL = fixture
+        var release = try #require(RuntimeInstall.release(for: .opencode))
+        release.url = fixture
+        let events = try await model.coordinator.activityLog()
+        for _ in 0..<2 {
+            model.download(entry)
+            model.installRuntime(release) { _ in Issue.record("Cancelled runtime was installed") }
+            #expect(model.canCancelDownload(entry))
+            #expect(model.runtimeInstalls[release.kind]?.canCancel == true)
+            // Stay on the main actor through both clicks. Neither task has run yet.
+            model.cancelDownload(entry)
+            model.cancelRuntimeInstall(release.kind)
+            #expect(await eventually {
+                model.downloads[entry.id]?.phase == .cancelled && model.runtimeInstalls[release.kind] == nil
+            })
+            #expect(!model.canCancelDownload(entry))
+            #expect(model.error == nil)
+        }
+        #expect(try await model.coordinator.activityLog() == events)
+        model.download(entry)
+        model.installRuntime(release) { _ in Issue.record("Fixture was installed") }
+        #expect(await eventually {
+            if case .failed = model.downloads[entry.id]?.phase { return model.runtimeInstalls[release.kind]?.failure != nil }
+            return false
+        })
+        await model.shutdown()
+    }
+
+    @Test func cancelIsAvailableOnlyForRemoteVerification() async throws {
+        let (model, project) = try await makeModel()
+        let entry = ModelCatalog.qwen3_4b
+        let verifying = DownloadProgress(modelID: entry.id, phase: .verifying, received: 0, total: entry.sizeBytes)
+        model.downloads[entry.id] = verifying
+        #expect(!model.canCancelDownload(entry))
+        let release = try #require(RuntimeInstall.release(for: .opencode))
+        var state = RuntimeInstallState(release: release, archive: nil, step: .verifying, failure: nil)
+        #expect(state.canCancel)
+        state.step = .unpacking
+        #expect(!state.canCancel)
+        state.step = .verifying
+        state.archive = project.appending(path: "archive")
+        #expect(!state.canCancel)
+        await model.shutdown()
+    }
+
     @Test func directoryChoiceIsLocalToOnePresentation() async throws {
         let (model, _) = try await makeModel()
         model.addFromDirectory(.hermes)

@@ -34,6 +34,18 @@ You can continue typing while ShadowCode saves. Quit waits for pending exports. 
 
 To save a diagnostic report, open **Settings → Privacy & Storage → Export Diagnostics**. Review the exact text before you save or share it. If the save fails, dismiss the error and choose **Save** again to pick another destination.
 
+## Check an agent’s file edit on Mac
+
+1. Find the request in the conversation. A short preview starts near the first change. A minus sign marks a removal and a plus sign marks an addition.
+2. Choose **Review…** on that request. **⌘R** opens the first pending request in the room. Check the file path and read the full comparison supplied by the agent. An agent can send just a snippet. For separate changes, use **Next change**, **Previous change** or **First change**. You can also scroll back to the start.
+3. Press **Escape** or choose **Close** to leave the decision open. **Approve Once** allows just that request. **Deny** refuses it. An edit outside the project folder can only be denied.
+
+When a very large replacement changes the length of a file, Review can show the whole removed section followed by its replacement. Some lines may appear in both blocks. When two agents propose changes to the same lines, open **Resolve Conflict…** to inspect the two proposals. Both panes start near the overlapping lines.
+
+## Cancel a download on Mac
+
+For an online model or agent runtime, use **Cancel** while the file is downloading or being checked. Until replacement succeeds the old copy stays in place. If the app stopped unexpectedly, retry the same download to recover space used by that incomplete transfer. Leave other downloads and hidden files alone.
+
 ## Review paused messages on Mac
 
 1. Open **Activity** to check what was interrupted. A message already sent to an agent may have produced changes before the interruption. Check those files before choosing **Retry**. Pending approval requests from a stopped session expire.

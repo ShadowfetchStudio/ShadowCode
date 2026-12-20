@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Keep 970 out of distribution. Verify this revision on hosted Checks and repeat the inbox run with deferred logging. Keep the interrupted sessions separate from new runs. Approval and conflict views show the complete proposal supplied by an agent, which may be a snippet.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · The last inbox comparison reached 0 slow sends in 80. Three complete actions exceeded 150 ms. Investigate time spent drawing large edit previews and verify that Review shows edits beyond line 5,000. Repeat the paired window run before scoring.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · [Checks passed on 968](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50561613300). Keep the 967 failure in the record. Repeat the inbox and queue comparison on the next candidate, then verify its own archive.

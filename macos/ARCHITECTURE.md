@@ -54,6 +54,12 @@ Each export opens a temporary read-only Store. Its transaction reads the room, p
 
 The [SQLite wrapper](Sources/ShadowCodeKit/Persistence/SQLite.swift) distinguishes a full database from unreadable content. Only a failed quick check, `SQLITE_CORRUPT` or `SQLITE_NOTADB` on a closed library with an existing file can offer to set it aside. The operation requires confirmation. Move shared memory and the write-ahead log before moving the main file. On a failed move, undo prior renames in reverse order. If restoration also fails, preserve any replacement and report the backup name. Multiple file renames cannot guarantee recovery across power loss.
 
+## Comparing proposed edits
+
+[ReviewLines](Sources/ShadowCodeApp/Model/ReviewLines.swift) keeps the proposed text separate from the save and merge logic. Rows retain their original bytes, including line endings. Removing the added rows reproduces the original file. Removing the deleted rows reproduces the proposed file. The preview may keep only 400 rows. Both decision sheets retain the full comparison, render rows on demand and use positions in the original file for conflict navigation.
+
+The view prepares rows off the main actor. It cancels work when a view disappears or its input changes and checks the exact input before showing a result. Common leading and trailing lines stay outside the detailed comparison. Above 768 lines in the remaining span, equal-length inputs use positional comparison. Unequal lengths can be displayed as a whole replaced block, so some unchanged context may appear on both sides.
+
 ## Downloading into the library
 
 [ModelDownloader](Sources/ShadowCodeKit/Inference/ModelDownloader.swift) streams pinned files into unique partial files in the target directory. A private serial delegate writes each transfer. Progress updates include the first and last chunks, with intermediate updates spaced at least 100 ms apart. The downloader reserves the identifier and destination through verification. A cancelled task or shutdown can stop the download or the checksum pass. Only a complete file that matches the expected byte count and digest can replace the destination. The same-volume rename preserves the previous file if replacement fails.

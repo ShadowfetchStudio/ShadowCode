@@ -2041,7 +2041,10 @@ public actor Coordinator {
 
     /// Downloads a catalog model. Callers must have shown size and license and had the
     /// user agree (`consented`), and the agreement is recorded in the activity log.
-    public func download(_ model: CatalogModel, consented: Bool) async throws {
+    /// A per-request progress callback replaces the shared progress events
+    /// so a retry cannot receive a previous transfer's delayed updates.
+    public func download(_ model: CatalogModel, consented: Bool,
+                         progress: (@Sendable (DownloadProgress) -> Void)? = nil) async throws {
         guard consented else { throw ShadowError.denied("Downloads start only after you agree to the size and license.") }
         guard model.downloadable else {
             throw ShadowError.unavailable(reason: "ShadowCode doesn't download \(model.name).",
@@ -2049,12 +2052,15 @@ public actor Coordinator {
         }
         await activity("model", "Download agreed: \(model.name), \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)), \(model.license), from \(model.pageURL.host() ?? "")")
         do {
-            _ = try await downloader.download(model, into: paths.models) { [weak self] progress in
-                Task { await self?.emit(.download(progress)) }
+            _ = try await downloader.download(model, into: paths.models) { [weak self] update in
+                if let progress { progress(update) }
+                else { Task { await self?.emit(.download(update)) } }
             }
         } catch {
-            let phase: DownloadProgress.Phase = (error as? ShadowError) == .cancelled ? .cancelled : .failed(error.localizedDescription)
-            emit(.download(DownloadProgress(modelID: model.id, phase: phase, received: 0, total: model.sizeBytes)))
+            if progress == nil {
+                let phase: DownloadProgress.Phase = (error as? ShadowError) == .cancelled ? .cancelled : .failed(error.localizedDescription)
+                emit(.download(DownloadProgress(modelID: model.id, phase: phase, received: 0, total: model.sizeBytes)))
+            }
             throw error
         }
         try await register(model)

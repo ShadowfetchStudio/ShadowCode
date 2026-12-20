@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#reviewing-changes-at-the-end-of-a-file) · Prepare the comparison off the main actor and cap only the labelled preview. Map the original conflict line to a comparison row. A retry can reclaim an interrupted transfer only after verifying the recorded ownership of the partial.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · Read inbox cards on the committed display connection. Keep decisions on the writer. Coalesce incoming refreshes and check for a newer reload before publishing. Preserve the selected-room task index and keep full edits out of the SQLite sort.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · After handing the displaced descriptor to the monitor, compare its bytes and check the live file identity last. Use timestamps only to skip routine polls. Keep reservation and eligibility checks in the same transaction as the save journal.
