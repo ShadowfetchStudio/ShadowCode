@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+On Mac, leaving Presentation Mode restores the sidebar and inspector as you left them. Opening Activity preserves your room’s inspector setting. Resizing a window takes less work and keeps a closed inspector from reopening.
+
 On Mac, you can send while ShadowCode loads a long tool history. Replies show the number of calls without rescanning the whole room each time a status changes.
 
 On Mac, the recovery window keeps the library path and next steps readable at small sizes. You can cancel a move with Escape. After a successful move, ShadowCode shows the backup name and how to start again.

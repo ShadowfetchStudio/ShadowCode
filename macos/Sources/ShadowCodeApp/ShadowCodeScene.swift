@@ -150,10 +150,12 @@ public struct ShadowCodeCommands: Commands {
             Button("Search Everything…") { model.showCommandPalette = true }.keyboardShortcut("k", modifiers: .command)
         }
         CommandGroup(replacing: .sidebar) {
-            Button(model.sidebarHidden ? "Show Sidebar" : "Hide Sidebar") { model.sidebarHidden.toggle() }
+            Button(model.sidebarVisible ? "Hide Sidebar" : "Show Sidebar") { model.sidebarVisible.toggle() }
                 .keyboardShortcut("0", modifiers: .command)
-            Button(model.showInspector ? "Hide Inspector" : "Show Inspector") { model.showInspector.toggle() }
+                .disabled(model.presentationMode)
+            Button(model.inspectorVisible ? "Hide Inspector" : "Show Inspector") { model.inspectorVisible.toggle() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!model.canToggleInspector)
             Button(model.presentationMode ? "Exit Presentation Mode" : "Presentation Mode") { model.presentationMode.toggle() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
             Divider()

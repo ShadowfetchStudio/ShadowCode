@@ -152,6 +152,16 @@ The slow-send option holds a local writer in seven disposable libraries. While a
 - `tick_gap_ms` samples a nominal 16 ms main-actor pulse. It can include CPU starvation. It does not measure frames drawn.
 - `bootstrap_ms` starts at model creation. The separate process duration includes startup, the workload and teardown. Peak RSS and CPU seconds describe the test process.
 
+## Temporary panel visibility
+
+In an isolated test window, open a room and show both the sidebar and inspector. Test at 1,240 and 890 points wide.
+
+1. Enter Presentation Mode from View. Both panel commands should read **Show** and be disabled. Check the inspector button too. Exit and confirm that both panel commands read **Hide**.
+2. Open Activity and confirm that the inspector command is unavailable. Returning to the room should restore the inspector. Repeat with both panels hidden and ensure they stay hidden.
+3. Test ⌘0, ⇧⌘I and ⌥⌘P. Record the time to reach each state, including delayed transitions. Check the split view and the compact overlay separately from the menu and model. Keep the test window's focus, visibility and any process sampling intervals with the result.
+
+Run `swift test --filter temporarilyHidingPanelsPreservesRoomPreferences` in the isolated test environment to cover the model and the stored preference.
+
 ## Long sessions and distribution
 
 ```bash

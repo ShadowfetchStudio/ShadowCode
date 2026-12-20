@@ -39,6 +39,32 @@ private func removeAppTestScratch() {
         return (model, project)
     }
 
+    @Test func temporarilyHidingPanelsPreservesRoomPreferences() async throws {
+        let saved = UserDefaults.standard.object(forKey: "inspector.visible")
+        defer { UserDefaults.standard.set(saved, forKey: "inspector.visible") }
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        try #require(await eventually { model.currentRoom != nil })
+        let room = try #require(model.currentRoom)
+        for visible in [true, false] {
+            model.sidebarVisible = visible
+            model.inspectorVisible = visible
+            model.presentationMode = true
+            #expect(!model.sidebarVisible && !model.inspectorVisible && !model.canToggleInspector)
+            model.sidebarVisible = !visible
+            model.inspectorVisible = !visible
+            model.presentationMode = false
+            #expect(model.sidebarVisible == visible && model.inspectorVisible == visible)
+            model.selection = .activity
+            #expect(!model.canToggleInspector && !model.inspectorVisible)
+            model.inspectorVisible = !visible
+            model.selection = .room(room.id)
+            #expect(model.canToggleInspector && model.inspectorVisible == visible)
+            #expect(UserDefaults.standard.bool(forKey: "inspector.visible") == visible)
+        }
+        await model.shutdown()
+    }
+
     @Test func queuedWorkDoesNotRedrawUnchangedSidebarIndicators() async throws {
         let (model, _) = try await makeModel()
         let changed = Mutex(false)

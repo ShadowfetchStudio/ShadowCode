@@ -163,6 +163,21 @@ public final class AppModel {
     public func sheetHeight(_ ideal: CGFloat) -> CGFloat { min(ideal, max(380, windowHeight - 48)) }
     /// Sidebars and inspector hidden; the conversation fills the window.
     public var presentationMode = false
+
+    // Presentation and non-room pages hide panels temporarily. A binding
+    // update while a panel is unavailable must preserve the user's choice.
+    var sidebarVisible: Bool {
+        get { !presentationMode && !sidebarHidden }
+        set { if !presentationMode { sidebarHidden = !newValue } }
+    }
+
+    var canToggleInspector: Bool { !presentationMode && currentRoom != nil }
+
+    var inspectorVisible: Bool {
+        get { canToggleInspector && showInspector }
+        set { if canToggleInspector { showInspector = newValue } }
+    }
+
     public var showAddAgent = false {
         didSet { if !showAddAgent { requestedAgent = nil } }
     }

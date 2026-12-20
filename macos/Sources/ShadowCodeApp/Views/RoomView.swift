@@ -102,10 +102,11 @@ struct RoomToolbar: ToolbarContent {
             }
             .disabled(!model.activeTaskInRoom)
             .help("Stop all work in this room (⌘.)")
-            Button { model.showInspector.toggle() } label: {
+            Button { model.inspectorVisible.toggle() } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")
             }
-            .help("Show or hide the inspector (⇧⌘I)")
+            .disabled(!model.canToggleInspector)
+            .help(model.presentationMode ? "Exit Presentation Mode to use the inspector" : "Show or hide the inspector (⇧⌘I)")
         }
     }
 }
@@ -201,7 +202,7 @@ struct ConversationView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let room: Room
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
-    @State private var width: CGFloat = 800
+    @State private var compactTranscript = false
 
     var body: some View {
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
@@ -240,7 +241,7 @@ struct ConversationView: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, Layout.transcriptInset(compact: width < 600))
+                .padding(.horizontal, Layout.transcriptInset(compact: compactTranscript))
                 .padding(.vertical, 20)
                 .frame(maxWidth: Layout.transcriptMaxWidth, alignment: .leading)
                 .frame(maxWidth: .infinity)
@@ -248,7 +249,7 @@ struct ConversationView: View {
             // A bottom edge follows a growing reply and a resize without racing
             // one animation per token. An explicit history target keeps its own anchor.
             .scrollPosition($position)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compactTranscript = $0 }
             #if SHADOWCODE_ROOM_PROBE
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }
                 action: { _, atEnd in model.transcriptAtEnd = atEnd }

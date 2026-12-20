@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · The instrumented test window missed 10 of 14 checks at 890 and 1,240 points. All 14 menu and preference checks passed after the change. Three startup recovery cases passed on 963. Earlier 961 passed all three leak scans but missed five sidebar deadlines.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · Three failed assertions in two snapshot tests passed after the reader change. The app test covers a burst of 200 notifications and a room switch. In two orders, all 48 measured large-room sends on the new path finished before their overlapping tool read. The small-room control had no overlap.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#measuring-long-session-delays) · A second early six-hour run ended with correct counts but had a 16.57-second cycle. Five session report checks and a 60-room trace passed. The optimized checkpoint comparison recorded 51 → 10 sends above 50 ms across both orders, with 96 sends on each path.

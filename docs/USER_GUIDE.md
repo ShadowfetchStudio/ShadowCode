@@ -12,6 +12,14 @@ Use **Open a Project Folder** in the sidebar to choose your folder. Start a **Ne
 
 See the [Mac installation and room guide](../README.md) for more detail.
 
+## Focus on a conversation on Mac
+
+Choose **View → Presentation Mode** (⌥⌘P) to hide the sidebar and inspector. Press ⌥⌘P again to restore your previous layout. The commands for those panels are unavailable during presentation. Your room and its messages stay open. Check what is on screen before sharing it.
+
+Use **View → Show Sidebar** (⌘0) to reach your projects. Inside a conversation, use **View → Show Inspector** (⇧⌘I) or the inspector button. In a narrow window, the inspector opens over the conversation. Press Escape to dismiss it. Leaving a room for Activity hides its inspector until you return.
+
+To review what an agent did, expand the tool count under its reply. A busy room groups incoming status updates. Reopen the reply to see its saved calls in order.
+
 ## Recover a rejected message on Mac
 
 If a selected agent leaves while you are sending, the app rejects the message. Check the reason in **Message not sent**. Before dismissing the alert, use **Copy Unsent Text** if you need the original. This also works for Quick Chat. Paste it somewhere you choose before copying another message. The alert holds the text in memory only. Your next room draft stays separate. Review **Participants**, mentions and attachments before you send again.

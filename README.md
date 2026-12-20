@@ -6,6 +6,8 @@
 
 **Start on Mac.** Use **Choose Agents** to pick a connection, even if you skipped setup earlier. A provider account can work without a local download. **Get a Local Model** is available for agents that use one. Choose **Open a Project Folder** in the sidebar and then **New Conversation**. [See setup and data handling](docs/USER_GUIDE.md#start-on-mac).
 
+**Focus on the current room.** Press ⌥⌘P to enter or leave [Presentation Mode](docs/USER_GUIDE.md#focus-on-a-conversation-on-mac). ShadowCode restores the sidebar and inspector when you return.
+
 **Change command access on Mac.** Use Settings → Permissions and review the agent’s own override. Stop an active turn before changing access if you need it to end now. The next turn uses the new permissions. If access changes while an agent opens, review the message and retry if prompted.
 
 **Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.

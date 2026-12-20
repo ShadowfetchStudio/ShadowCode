@@ -91,23 +91,22 @@ public struct StartupFailureView: View {
 /// Sidebar (navigation), one content area, and an optional inspector.
 public struct RootView: View {
     @Environment(AppModel.self) private var model
-    @State private var windowWidth = Layout.idealWindow.width
+    // Wait for the first measured width before presenting either inspector.
+    @State private var compact: Bool?
+    @State private var inspectorColumn = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
 
-    var compact: Bool { windowWidth < Layout.inspectorColumnMinWindow }
-
     public var body: some View {
         @Bindable var model = model
         // Read here so Observation re-renders when these change from menus.
-        let roomShown = model.currentRoom != nil
-        let inspectorColumn = model.showInspector && roomShown && !compact && !model.presentationMode
+        let wantsColumn = model.inspectorVisible && compact == false
         NavigationSplitView(columnVisibility: Binding(
-            get: { model.sidebarHidden || model.presentationMode ? .detailOnly : .all },
-            set: { model.sidebarHidden = $0 == .detailOnly })) {
+            get: { model.sidebarVisible ? .all : .detailOnly },
+            set: { model.sidebarVisible = $0 != .detailOnly })) {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
         } detail: {
@@ -122,7 +121,7 @@ public struct RootView: View {
                 }
                 .overlay(alignment: .trailing) {
                     // Narrow window: the inspector floats over the content and closes with Escape.
-                    if model.showInspector && roomShown && compact && !model.presentationMode {
+                    if model.inspectorVisible && compact == true {
                         InspectorView()
                             .frame(width: Layout.inspector.ideal)
                             .frame(maxHeight: .infinity)
@@ -130,21 +129,30 @@ public struct RootView: View {
                             .overlay(alignment: .leading) { Divider() }
                             .shadow(color: .black.opacity(0.15), radius: 12, x: -2)
                             .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-                            .onExitCommand { model.showInspector = false }
+                            .onExitCommand { model.inspectorVisible = false }
                     }
                 }
                 .overlay(alignment: .bottom) { UndoDeleteBanner() }
         }
-        .inspector(isPresented: Binding(get: { inspectorColumn },
-                                        // Hiding it because another page is shown must not close it for rooms.
-                                        set: { if roomShown && !compact { model.showInspector = $0 } })) {
+        .inspector(isPresented: $inspectorColumn) {
             InspectorView()
                 .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
         }
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            windowWidth = size.width
-            model.windowHeight = size.height
+        .onChange(of: wantsColumn, initial: true) { _, visible in
+            inspectorColumn = visible
         }
+        .onChange(of: inspectorColumn) { _, visible in
+            // AppKit can finish an earlier reveal after the user has closed
+            // the inspector or the window has switched to an overlay.
+            if visible && !wantsColumn {
+                inspectorColumn = false
+            } else if !visible && wantsColumn {
+                model.inspectorVisible = false
+            }
+        }
+        // Subscribe only to layout changes that affect the inspector or sheets.
+        .onGeometryChange(for: Bool.self) { $0.size.width < Layout.inspectorColumnMinWindow } action: { compact = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.windowHeight = $0 }
         .sheet(isPresented: $model.showAddAgent) { AddAgentWizard() }
         .sheet(isPresented: $model.showOnboarding) { if let onboarding = model.onboarding { OnboardingView(onboarding: onboarding) } }
         .sheet(isPresented: Binding(get: { model.grokBotSetup != nil }, set: { if !$0 { model.grokBotSetup = nil } })) {

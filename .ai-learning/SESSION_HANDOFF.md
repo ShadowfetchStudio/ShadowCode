@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#restoring-the-sidebar-and-inspector) · Verify visible split panes and compact controls separately. Preserve the first-hour latency record, including the five misses. See [panel test steps](../macos/TESTING.md#temporary-panel-visibility).
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-tool-updates) · Build 964 passed [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50551832953). Repeat [tool history checks](../macos/TESTING.md#send-during-a-tool-history-read) before certification and keep the earlier window deadline misses visible.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#measuring-long-session-delays) · Use the [test instructions](../macos/TESTING.md#long-sessions-and-distribution) to verify a complete phase trace. Record elapsed test time and the maximum cycle separately. A valid trace can still contain a missed deadline.
