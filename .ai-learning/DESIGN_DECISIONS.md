@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · Read inbox cards on the committed display connection. Keep decisions on the writer. Coalesce incoming refreshes and check for a newer reload before publishing. Preserve the selected-room task index and keep full edits out of the SQLite sort.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · After handing the displaced descriptor to the monitor, compare its bytes and check the live file identity last. Use timestamps only to skip routine polls. Keep reservation and eligibility checks in the same transaction as the save journal.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-during-file-comparisons) · Compare a committed snapshot outside the coordinator and Store actors. Coalesce display refreshes after rapid decisions, but keep each approval decision and check the current writer state before applying a selected edit.
@@ -108,7 +110,7 @@ Each entry: decision, why, what was rejected, how it is verified.
 - Why: the directive replaced "port the coding agent" with a multi-agent harness (rooms,
   external agents over ACP, shared local gateway, durable tasks). The 2.3.1 engine is a
   single-agent coding harness with 295 routes; the parts M1 needs are small and were
-  re-implemented following the engine's proven patterns (`REPO_AUDIT.md` §2): durable
+  re-implemented following the engine's proven patterns (`REPO_AUDIT.md` `2): durable
   events read by cursor, default-deny approvals, kill-on-parent-death supervision,
   pinned llama.cpp with checksum-verified downloads, Keychain secrets.
 - Rejected: embedding the engine as a helper over the control socket. It would bring the

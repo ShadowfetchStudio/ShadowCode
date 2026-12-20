@@ -45,7 +45,10 @@ func promote(_ staged: String, _ destination: String) throws {
 
 func regression() throws {
     let fs = FileManager.default
-    let root = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    // Run the exchange on the chosen test volume, just like the Swift suites.
+    let base = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        ?? fs.temporaryDirectory
+    let root = base.appendingPathComponent(UUID().uuidString)
     try fs.createDirectory(at: root, withIntermediateDirectories: false)
     defer { try? fs.removeItem(at: root) }
     let a = root.path + "/stage.app", b = root.path + "/product.app"

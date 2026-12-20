@@ -942,23 +942,41 @@ public actor Store {
         }
     }
 
+    private static func earlier(_ a: SQLRow, _ b: SQLRow) -> Bool {
+        let first = a.double("created_at") ?? 0
+        let second = b.double("created_at") ?? 0
+        if first != second { return first < second }
+        return (a.int("seq") ?? 0) < (b.int("seq") ?? 0)
+    }
+
     /// The history limit never applies to live work. A single snapshot also prevents
     /// a task finishing between two reads from disappearing or showing up twice.
     private func openRows(_ work: Work, roomID: String?, includeHistory: Bool, approvalKeysOnly: Bool = false) throws -> [SQLRow] {
         let scope = roomID == nil ? "" : "room_id = ?1 AND "
         let fields = approvalKeysOnly ? "id, agent_id, created_at, state" : "*"
-        let select = "SELECT rowid AS seq, \(fields) FROM \(work.rawValue) WHERE \(scope)"
-        let history = includeHistory ? """
-            UNION ALL SELECT * FROM (
-                \(select)NOT (\(work.outstanding))
-                ORDER BY created_at DESC, seq DESC LIMIT 200
+        let select = "SELECT rowid AS seq, \(fields) FROM \(work.rawValue)"
+        // Only sort keys in SQLite. Sorting complete edits can spill both
+        // versions of every file onto a different, possibly full, volume.
+        let completed = """
+            rowid IN (
+                SELECT rowid FROM \(work.rawValue) WHERE \(scope)NOT (\(work.outstanding))
+                ORDER BY created_at DESC, rowid DESC LIMIT 200
             )
-            """ : ""
-        return try db.query("""
-            \(select)\(work.outstanding)
+            """
+        if work == .tasks, let roomID {
+            // The room index already delivers tasks in timestamp and row order.
+            let filter = includeHistory ? "\(work.outstanding) OR \(completed)" : work.outstanding
+            return try db.query("""
+                \(select) WHERE \(scope)(\(filter)) ORDER BY created_at DESC, rowid DESC
+                """, [roomID])
+        }
+        let history = includeHistory ? "UNION ALL \(select) WHERE \(completed)" : ""
+        var rows = try db.query("""
+            \(select) WHERE \(scope)\(work.outstanding)
             \(history)
-            ORDER BY created_at DESC, seq DESC
             """, roomID.map { [$0] } ?? [])
+        rows.sort { Self.earlier($1, $0) }
+        return rows
     }
 
     func openTasks(roomID: String? = nil, includeHistory: Bool = false) throws -> [TaskRecord] {
@@ -1329,14 +1347,16 @@ public actor Store {
     }
 
     public func approvals(taskID: String) throws -> [ApprovalRequest] {
-        try db.query("SELECT * FROM approvals WHERE task_id = ? ORDER BY created_at ASC", [taskID]).compactMap(Self.approval)
+        var rows = try db.query("SELECT rowid AS seq, * FROM approvals WHERE task_id = ?", [taskID])
+        rows.sort(by: Self.earlier)
+        return rows.compactMap(Self.approval)
     }
 
-    /// Two agents need at least two approvals. The global probe reads at
-    /// most two row IDs, even in a room with no approvals of its own.
-    func mayHaveEditConflicts() throws -> Bool {
+    /// Avoid opening the display reader for an empty inbox. A conflict
+    /// needs two proposals. Neither check loads any file contents.
+    func hasApprovalsForDisplay(comparing: Bool = false) throws -> Bool {
         if db.hasOpenTransaction { return true }
-        return try !db.query("SELECT 1 FROM approvals LIMIT 1 OFFSET 1").isEmpty
+        return try !db.query("SELECT 1 FROM approvals LIMIT 1 OFFSET ?", [comparing ? 1 : 0]).isEmpty
     }
 
     struct EditReview: Sendable {

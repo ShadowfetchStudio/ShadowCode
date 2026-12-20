@@ -80,14 +80,25 @@ Run the [fixed interleavings and randomized writers](Tests/ShadowCodeKitTests/Un
 
 Hold the journal between recording and replacing an edit. Try a second decision and a second file review for the same request. Check that a failed save frees the request and that a denial before the reservation or a newer proposal during comparison requires a new review. Count lost or unreported edits, including the first failing run. Repeat with a new process and database. Passing a random sample cannot cancel a deterministic failure.
 
+## Send during a local download
+
+```bash
+SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --no-parallel \
+    --filter 'DestinationDownloadTests|DownloadQueueBenchmark|downloadsVerifiesAndInstalls'
+```
+
+The [download tests](Tests/ShadowCodeKitTests/RuntimeInstallTests.swift) use loopback. Check the partial file on the destination volume, cancellation at both stages, duplicate requests, shutdown, a failed replacement and retry. The benchmark sends 230 messages to a paused room after the first download progress event. Report how many finished before the 64 MiB file was verified and installed, p95 and worst send time, and late sends above 50 ms. Check order, no dispatch and exact saved contents. Run with the ordinary test environment and enough space. There is no need to change free space on the system volume.
+
 ## Send during a file comparison
 
 ```bash
 SHADOWCODE_BENCH=1 swift test -c release --scratch-path "$run/release" --no-parallel \
-    --filter 'EditReviewBenchmark|EditConflictTests|reviewSeesCommittedApprovalsAndResolutionRechecksTheWriter|denyingAnEditRefreshesTheSelectedReviewAcrossRoomSwitches'
+    --filter 'EditReviewBenchmark|EditConflictTests|reviewSeesCommittedApprovalsAndResolutionRechecksTheWriter|denyingAnEditRefreshesTheSelectedReviewAcrossRoomSwitches|inboxAndRoomCardsShowOnlyCommittedDecisions|inboxCatchesUpAcrossABurstAndKeepsNewRequestsInOtherRooms|cardOrderUsesCreationTimeThenInsertionAcrossTheHistoryBoundary'
 ```
 
-The [benchmark](Tests/ShadowCodeKitTests/EditReviewBenchmark.swift) adds 32 files of 2,600 lines to a two-agent review and sends six messages to another paused room. Report overlap, completion order and durations. A sample with `overlap=false` tests correctness only. Compare the saved messages, pending approvals and files after the run. Repeat after any change to the review reader, approval history or conflict detector.
+The [benchmark](Tests/ShadowCodeKitTests/EditReviewBenchmark.swift) adds 32 files of 2,600 lines to a two-agent review and sends six messages to another paused room during comparisons (`EDIT-REVIEW`), then six more during inbox reads (`APPROVAL-INBOX`). Report overlap, completion order and durations. A sample with `overlap=false` tests correctness only. Compare the saved messages, pending approvals and files after the run. Repeat after any change to the review reader, approval history or conflict detector.
+
+For a [window comparison](../.ai-learning/CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision), interleave ten denials with ten sends and check both rooms and their drafts. Measure from Deny through the return from Send, including the intended four-millisecond wait. Separately time Send and the final display of all decisions. Use the same temporary volume for both runs. A low-space check with SQLite defaults is separate. Never fill the system disk to run it.
 
 In a disposable project, leave a review open in one room, change rooms and return. Deny an edit, then try the old resolution. Verify that it cannot modify the file or create an Undo entry. Reopen the project, resolve a still-current conflict, add an unrelated line and use Undo. Verify that the line survives. For rapid decisions, time the last card update and the last correct comparison separately.
 

@@ -147,7 +147,7 @@ extension EditConflictTests {
 @Suite struct GuardedNameTests {
     @Test func longFileNameDoesNotPreventSafeSave() throws {
         let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let dir = kitTestScratch.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: dir) }
         let file = dir.appendingPathComponent(String(repeating: "w", count: 245))
@@ -223,7 +223,7 @@ extension EditConflictTests {
 
     @Test func largeDelayedWriteIsRecoveredInFullOnce() throws {
         let fm = FileManager.default
-        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = kitTestScratch.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? fm.removeItem(at: folder) }
         let original = folder.appendingPathComponent("delayed.txt")

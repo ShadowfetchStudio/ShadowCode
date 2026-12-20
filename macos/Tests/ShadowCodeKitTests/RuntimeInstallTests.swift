@@ -244,3 +244,222 @@ final class StepLog: @unchecked Sendable {
     func append(_ step: RuntimeInstall.Step) { lock.withLock { steps.append(step) } }
     var values: [RuntimeInstall.Step] { lock.withLock { steps } }
 }
+
+/// All traffic and files stay in this test. Observe the staging file while
+/// bytes arrive, so this also catches a return to a system-volume download.
+struct DestinationDownloadTests {
+    private struct Fixture {
+        let input = temporaryDirectory("downloadInput")
+        let folder = temporaryDirectory("downloadTarget")
+        let bytes = Data(repeating: 0x7a, count: 2_500_000)
+        let server: StaticFiles
+        let downloader = ModelDownloader()
+        let previous = Data("Previous version".utf8)
+        var file: URL { folder.appending(path: "example.bin") }
+
+        init() throws {
+            try bytes.write(to: input.appending(path: "sample"))
+            server = try StaticFiles(root: input)
+            try previous.write(to: folder.appending(path: "example.bin"))
+        }
+
+        func names() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() }
+
+        func run(size: Int? = nil, checksum: String? = nil, source: String = "sample",
+                 report: @escaping @Sendable (DownloadProgress) -> Void = { _ in }) async throws -> URL {
+            try await downloader.download(id: "test", name: "Fixture", from: server.base.appending(path: source),
+                                          fileName: file.lastPathComponent, sizeBytes: Int64(size ?? bytes.count),
+                                          sha256: checksum ?? FileHash.sha256(data: bytes), into: folder, progress: report)
+        }
+    }
+
+    @Test func writesBesideTheDestinationAndReplacesOnlyAfterVerification() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        let steps = StepLog()
+        let result = try await f.run { update in
+            switch update.phase {
+            case .downloading:
+                let partial = (try? f.names())?.filter { $0.hasSuffix(".partial") } ?? []
+                #expect(partial.count == 1)
+                if let name = partial.first {
+                    let info = try? FileManager.default.attributesOfItem(atPath: f.folder.appending(path: name).path)
+                    #expect((info?[.size] as? NSNumber)?.int64Value == update.received)
+                }
+                steps.append(.downloading(received: update.received, total: update.total))
+            case .verifying:
+                #expect((try? Data(contentsOf: f.file)) == f.previous)
+                steps.append(.verifying)
+            case .installed:
+                #expect((try? Data(contentsOf: f.file)) == f.bytes)
+                steps.append(.checking)
+            default: Issue.record("Unexpected progress phase")
+            }
+        }
+        let size = Int64(f.bytes.count)
+        #expect(steps.values.suffix(3) == [.downloading(received: size, total: size), .verifying, .checking])
+        #expect(result == f.file)
+        #expect(try f.names() == ["example.bin"])
+        #expect(try Data(contentsOf: f.file) == f.bytes)
+    }
+
+    @Test func cancellingDuringTransferOrVerificationKeepsThePreviousVersionAndAllowsRetry() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        for phase in [DownloadProgress.Phase.downloading, .verifying] {
+            await #expect(throws: ShadowError.cancelled) {
+                _ = try await f.run { update in
+                    if update.phase == phase { f.downloader.cancel("test") }
+                }
+            }
+            #expect(try f.names() == ["example.bin"])
+            #expect(try Data(contentsOf: f.file) == f.previous)
+        }
+        _ = try await f.run()
+        #expect(try Data(contentsOf: f.file) == f.bytes)
+    }
+
+    @Test func interruptedAndMismatchedDownloadsLeaveNoPartialFile() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        await #expect(throws: ShadowError.self) { _ = try await f.run(size: f.bytes.count - 1) }
+        await #expect(throws: ShadowError.self) { _ = try await f.run(size: f.bytes.count + 1) }
+        await #expect(throws: ShadowError.self) { _ = try await f.run(checksum: FileHash.sha256(data: f.previous)) }
+        await #expect(throws: ShadowError.self) { _ = try await f.run(source: "missing") }
+        #expect(try Data(contentsOf: f.file) == f.previous)
+        #expect(try f.names() == ["example.bin"])
+    }
+
+    @Test func cancellationCannotBeLostToADuplicateRequest() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        let (ready, signal) = AsyncStream<Void>.makeStream()
+        let release = DispatchSemaphore(value: 0)
+        let transfer = Task {
+            defer { signal.finish() }
+            return try await f.run { update in
+                guard update.phase == .verifying else { return }
+                signal.yield()
+                if release.wait(timeout: .now() + 5) != .success { Issue.record("The duplicate stalled") }
+            }
+        }
+        var iterator = ready.makeAsyncIterator()
+        guard await iterator.next() != nil else {
+            _ = try await transfer.value
+            Issue.record("The transfer finished without reporting verification")
+            return
+        }
+        do {
+            _ = try await f.run()
+            Issue.record("The active transfer was replaced")
+        } catch ShadowError.conflict { }
+        catch { Issue.record("Unexpected duplicate result: \(error)") }
+        transfer.cancel()
+        release.signal()
+        await #expect(throws: ShadowError.cancelled) { _ = try await transfer.value }
+        #expect(try Data(contentsOf: f.file) == f.previous)
+        #expect(try f.names() == ["example.bin"])
+    }
+
+    @Test func shutdownDuringDownloadReleasesTheFileAndRefusesLaterRequests() async throws {
+        let f = try Fixture()
+        await #expect(throws: ShadowError.cancelled) {
+            _ = try await f.run { update in
+                if update.phase == .downloading { f.downloader.invalidate() }
+            }
+        }
+        await #expect(throws: ShadowError.cancelled) { _ = try await f.run() }
+        #expect(try Data(contentsOf: f.file) == f.previous)
+        #expect(try f.names() == ["example.bin"])
+    }
+
+    @Test func replacementFailureKeepsAnExistingFolderAndItsContents() async throws {
+        let f = try Fixture()
+        defer { f.downloader.invalidate() }
+        let fm = FileManager.default
+        try fm.removeItem(at: f.file)
+        try fm.createDirectory(at: f.file, withIntermediateDirectories: false)
+        let marker = f.file.appending(path: "keep")
+        try f.previous.write(to: marker)
+        await #expect(throws: POSIXError.self) { _ = try await f.run() }
+        #expect(try Data(contentsOf: marker) == f.previous)
+        #expect(try f.names() == ["example.bin"])
+    }
+}
+
+/// Opt in with SHADOWCODE_BENCH=1. The server, file and room are disposable.
+/// Sending and installation must both complete. Timing depends on the two volumes.
+struct DownloadQueueBenchmark {
+    @Test(.enabled(if: QueueFillBenchmark.enabled)) func sendDuringLocalDownload() async throws {
+        let source = temporaryDirectory("localTransfer")
+        let input = source.appending(path: "sample")
+        let block = Data(repeating: 0x57, count: 1 << 20)
+        try block.write(to: input)
+        let file = try FileHandle(forWritingTo: input)
+        try file.seekToEnd()
+        for _ in 1..<64 { try file.write(contentsOf: block) }
+        try file.close()
+        let checksum = try FileHash.sha256(input)
+        let server = try StaticFiles(root: source)
+        defer { withExtendedLifetime(server) {} }
+        let setup = try await CoordinatorTests().make(paused: true)
+        do {
+            try await measure(setup, url: server.base.appending(path: "sample"), checksum: checksum)
+        } catch {
+            await setup.coordinator.shutdown()
+            throw error
+        }
+        await setup.coordinator.shutdown()
+    }
+
+    private func measure(_ setup: CoordinatorTests.Setup, url: URL, checksum: String) async throws {
+        let c = setup.coordinator
+        let folder = temporaryDirectory("transferDestination")
+        let downloader = ModelDownloader()
+        defer { downloader.invalidate() }
+        let steps = StepLog()
+        let (started, first) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let start = ContinuousClock.now
+        let bytes: Int64 = 64 << 20
+        let transfer = Task {
+            defer { first.finish() }
+            let result = try await downloader.download(id: "fixture", name: "File", from: url, fileName: "sample",
+                                                       sizeBytes: bytes, sha256: checksum, into: folder) { progress in
+                if progress.phase == .downloading {
+                    steps.append(.downloading(received: progress.received, total: progress.total))
+                    first.yield()
+                }
+            }
+            return (result, ContinuousClock.now)
+        }
+        defer { transfer.cancel() }
+        var events = started.makeAsyncIterator()
+        _ = await events.next()
+        var stops: [ContinuousClock.Instant] = []
+        var latencies: [Double] = []
+        let bodies = (1...230).map { "Interleaved \($0)" }
+        for body in bodies {
+            let before = ContinuousClock.now
+            _ = try await c.send(body, roomID: setup.room.id)
+            let end = ContinuousClock.now
+            stops.append(end)
+            latencies.append(before.duration(to: end) / .milliseconds(1))
+        }
+        let (result, done) = try await transfer.value
+        let counts = steps.values.compactMap { step -> Int64? in
+            if case .downloading(let n, let total) = step, total == bytes { return n }
+            return nil
+        }
+        #expect(counts.count == steps.values.count && counts.last == bytes)
+        #expect(zip(counts, counts.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(try FileHash.sha256(result) == checksum)
+        #expect(try await c.messages(roomID: setup.room.id).map(\.body) == bodies)
+        let tasks = try await c.tasks(roomID: setup.room.id)
+        #expect(tasks.count == bodies.count && tasks.allSatisfy { $0.state == .paused && $0.dispatchedAt == nil })
+        let elapsed = start.duration(to: done) / .milliseconds(1)
+        let sorted = latencies.sorted()
+        print("DOWNLOAD-QUEUE bytes=\(bytes) callbacks=\(counts.count) ms=\(elapsed) sends=\(sorted.count) " +
+              "earlier=\(stops.filter { $0 < done }.count) p95=\(sorted[218]) max=\(sorted.last ?? 0) " +
+              "over50=\(sorted.filter { $0 > 50 }.count)")
+    }
+}

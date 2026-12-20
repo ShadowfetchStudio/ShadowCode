@@ -182,6 +182,49 @@ private func removeAppTestScratch() {
         #expect(choice.executable == file && choice.probe == nil && choice.reply == nil)
     }
 
+    @Test func inboxCatchesUpAcrossABurstAndKeepsNewRequestsInOtherRooms() async throws {
+        let (model, project) = try await makeModel()
+        let c = model.coordinator
+        let workspace = try await c.addWorkspace(name: "Local", folder: project)
+        let agent = AgentRecord(kind: .hermes, name: "Fixture", executablePath: "/fixture", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await c.store.save(agent)
+        let first = try await c.createRoom(workspaceID: workspace.id, title: "Edits", agentIDs: [agent.id])
+        let second = try await c.createRoom(workspaceID: workspace.id, title: "Notes", agentIDs: [agent.id])
+        let base = String(repeating: "A line for review\n", count: 400)
+        func request(_ index: Int, in room: Room) async throws {
+            let id = "inbox-\(index)"
+            let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id,
+                                  correlationID: id, objective: id, state: .running)
+            try await c.store.createTask(task, message: nil)
+            let edit = FileDiff(path: project.appending(path: id).path, oldText: base,
+                                newText: base + id, insideWorkspace: true)
+            try await c.store.openApproval(ApprovalRequest(
+                id: id, taskID: task.id, agentID: agent.id, roomID: room.id, kind: .edit, title: id, detail: "",
+                diffs: [edit], options: [.init(id: "deny", kind: "reject_once", name: "Deny")],
+                state: .pending, createdAt: Date(timeIntervalSince1970: Double(100 + index))))
+        }
+        for i in 0..<12 { try await request(i, in: first) }
+        await model.reloadAll()
+        try #require(model.pendingApprovals.count == 12)
+        model.selection = .room(first.id)
+        let reload = Task { await model.reloadAll() }
+        for i in 0..<12 {
+            if i == 4 { model.selection = .room(second.id) }
+            if i == 8 { try await request(12, in: second) }
+            try await c.decide(approvalID: "inbox-\(i)", optionID: "deny")
+        }
+        await reload.value
+        let committed = try await c.approvals()
+        #expect(committed.filter { $0.state == .denied }.count == 12)
+        #expect(await eventually { model.approvals == committed && model.pendingApprovals.map(\.id) == ["inbox-12"] })
+        model.selection = nil
+        try await c.decide(approvalID: "inbox-12", optionID: "deny")
+        #expect(await eventually { model.pendingApprovals.isEmpty && model.approvals.allSatisfy { $0.state == .denied } })
+        #expect(model.error == nil && model.editConflicts.isEmpty)
+        await model.shutdown()
+    }
+
     @Test func denyingAnEditRefreshesTheSelectedReviewAcrossRoomSwitches() async throws {
         let (model, project) = try await makeModel()
         let c = model.coordinator

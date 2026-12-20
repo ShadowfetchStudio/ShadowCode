@@ -1,5 +1,7 @@
 # Learnings
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · An external library can depend on free space on the system disk if SQLite sorts whole edits. Compare the same query with and without room for temporary files. Check every result, including equal timestamps and more than 200 completed items.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · A fast decision can still trigger a slow display read. Keep the real event listener active, verify its final cards and measure what happens to sends in the other room.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · A fast send during review says little about saving that review. Time reading approvals, comparing the selected path, entering the journal, replacing the file and Undo. Report which sends really overlapped the operation. Check the data in both files and the journal.

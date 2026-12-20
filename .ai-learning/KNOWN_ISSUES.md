@@ -1,5 +1,7 @@
 # Known issues
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · For ten decisions in a busy room, a four-millisecond wait sometimes took more than 160 ms. Timing only the coordinator misses that pause. Keep measuring a full action, final display and message order separately. The download tests use synthetic files on loopback. Performance over a remote connection or on another volume is still unknown.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · On 968 the decision itself can finish in 2 ms while the following inbox refresh delays a send to another room by over 100 ms. Measure the complete window path and the [shared volume timings](CRUCIBLE_2026-12-19_R20.md#shared-volume-timing).
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · Keep 967 out of distribution. A hosted race lost track of one synthetic edit. The fixed interleavings cover the handoff and equal timestamps. The recovery monitor is bounded to 32 files for up to 30 seconds. Keep writes after the monitoring interval and loss of power outside the guarantee.

@@ -43,7 +43,7 @@ public enum FileHash {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    public static func sha256(_ url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> String {
+    public static func sha256(_ url: URL, progress: (@Sendable (Double) throws -> Void)? = nil) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let total = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
@@ -52,7 +52,7 @@ public enum FileHash {
         while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty {
             hasher.update(data: chunk)
             done += Int64(chunk.count)
-            if total > 0 { progress?(Double(done) / Double(total)) }
+            if total > 0 { try progress?(Double(done) / Double(total)) }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }

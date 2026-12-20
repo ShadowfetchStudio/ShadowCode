@@ -662,7 +662,10 @@ public actor Coordinator {
     }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
-        try await store.approvals(roomID: roomID, pendingOnly: pendingOnly)
+        // A single edit can include an entire file twice. Decode the list on
+        // the display reader. Individual decisions still use the writer.
+        guard try await store.hasApprovalsForDisplay() else { return [] }
+        return try await displayStore.approvals(roomID: roomID, pendingOnly: pendingOnly)
     }
     public func activityLog() async throws -> [ActivityEvent] { try await store.activity() }
 
@@ -1730,7 +1733,7 @@ public actor Coordinator {
     /// A room refresh can compare long files. Run the comparisons outside
     /// both the coordinator and the database actors so sends can proceed.
     public nonisolated func detectEditConflicts(roomID: String) async throws -> [EditConflict] {
-        guard try await store.mayHaveEditConflicts() else { return [] }
+        guard try await store.hasApprovalsForDisplay(comparing: true) else { return [] }
         let review = try await displayStore.editReview(roomID: roomID)
         return await review.conflicts()
     }

@@ -165,6 +165,32 @@ extension StoreTests {
         #expect(try await display.messages(roomID: room.id, limit: 0).isEmpty)
     }
 
+    @Test func inboxAndRoomCardsShowOnlyCommittedDecisions() async throws {
+        let fixture = try await EditConflictTests().persistenceFixture()
+        let c = fixture.coordinator
+        let id = fixture.conflict.first.approvalID
+        let before = try await c.approvals()
+        try #require(before.count == 2)
+        try await c.store.beginFixtureWrite()
+        try await c.store.stageDenial(of: id)
+        let writer = try await c.store.approvals(pendingOnly: true)
+        let inbox = try await c.approvals()
+        let cards = try await c.approvals(roomID: fixture.roomID, pendingOnly: true)
+        try await c.store.endFixtureWrite(commit: false)
+        #expect(writer == before.filter { $0.id != id })
+        #expect(inbox == before)
+        #expect(cards == before)
+        #expect(try await c.approvals(pendingOnly: true) == before)
+
+        try await c.decide(approvalID: id, optionID: "deny")
+        let history = try await c.approvals(roomID: fixture.roomID)
+        #expect(history.map(\.id) == before.map(\.id))
+        #expect(history.first { $0.id == id }?.state == .denied)
+        #expect(try await c.approvals(pendingOnly: true) == writer)
+        #expect(try await c.approvals(roomID: "unrelated").isEmpty)
+        await c.shutdown()
+    }
+
     @Test func reviewSeesCommittedApprovalsAndResolutionRechecksTheWriter() async throws {
         let fixture = try await EditConflictTests().persistenceFixture()
         let c = fixture.coordinator

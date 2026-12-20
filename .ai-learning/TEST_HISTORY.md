@@ -1,5 +1,7 @@
 # Test history
 
+[Round 20](CRUCIBLE_2026-12-19_R20.md#making-room-for-the-next-decision) · divided970 passed 505, skipped 32. All 12 sends in `eFinal` finished during overlapping comparisons or inbox reads. See [how to repeat](../macos/TESTING.md#send-during-a-file-comparison). The interrupted run is excluded.
+
 [Round 20](CRUCIBLE_2026-12-19_R20.md#sending-while-the-inbox-refreshes) · [Hosted 968](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/50561613300) passed the original file replacement race and three forced orders. The separate two-room window fixture then found ten slow sends in ten attempts.
 
 [Round 20](CRUCIBLE_2026-12-19_R20.md#saving-while-another-editor-is-writing) · The approval ordering test reported six issues before the fix. Three sets of 100 deterministic handoff, equal-timestamp and rename cases failed on the respective previous implementations. All 300 passed after the changes. See the review for the paired race counts and skipped tests.

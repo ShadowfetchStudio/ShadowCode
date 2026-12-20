@@ -245,6 +245,9 @@ public final class AppModel {
     @ObservationIgnored private var toolLoad = 0
     @ObservationIgnored private var pendingReviewRoom: String?
     @ObservationIgnored private var reviewLoad = 0
+    @ObservationIgnored private var approvalRefresh: Task<Void, Never>?
+    @ObservationIgnored private var approvalsChanged = false
+    @ObservationIgnored private var approvalLoad = 0
     @ObservationIgnored private var roomLoad = 0
     @ObservationIgnored private var appliedRoomLoad = 0
 
@@ -420,6 +423,9 @@ public final class AppModel {
 
     public func shutdown() async {
         listener?.cancel()
+        approvalRefresh?.cancel()
+        approvalsChanged = false
+        approvalLoad &+= 1
         refresh?.cancel()
         pendingToolRoom = nil
         pendingReviewRoom = nil
@@ -452,8 +458,7 @@ public final class AppModel {
             installedModels = try await coordinator.installedModels()
             selectedModelID = try await coordinator.selectedModelID()
             allTasks = try await coordinator.tasks()
-            approvals = try await coordinator.approvals()
-            pendingApprovals = approvals.filter { $0.state == .pending }
+            try await loadApprovals()
             modelStatus = await coordinator.modelStatus()
             activity = try await coordinator.activityLog()
             benchmarks = try await coordinator.benchmarks()
@@ -539,6 +544,37 @@ public final class AppModel {
         editConflicts = conflicts
     }
 
+    private func loadApprovals() async throws {
+        approvalLoad &+= 1
+        let ticket = approvalLoad
+        let latest = try await coordinator.approvals()
+        guard ticket == approvalLoad, !Task.isCancelled else { return }
+        approvals = latest
+        pendingApprovals = latest.filter { $0.state == .pending }
+        // A full reload can finish in place of a listener refresh. Plan
+        // notifications from whichever committed list was published.
+        noticeChanges()
+    }
+
+    /// An inbox snapshot can include large diffs. Allow the listener to
+    /// deliver other events while it loads. Keep one follow-up for changes
+    /// during the read, even if a different room is selected in the meantime.
+    private func refreshApprovals() {
+        reviewLoad &+= 1
+        approvalsChanged = true
+        guard approvalRefresh == nil else { return }
+        approvalRefresh = Task { [weak self] in
+            guard let self else { return }
+            defer { approvalRefresh = nil }
+            while approvalsChanged && !Task.isCancelled {
+                approvalsChanged = false
+                try? await loadApprovals()
+                guard !Task.isCancelled else { return }
+                refreshReview()
+            }
+        }
+    }
+
     private func refreshReview() {
         guard let id = currentRoom?.id else { return }
         reviewLoad &+= 1
@@ -601,10 +637,7 @@ public final class AppModel {
             streaming[messageID] = body
             streamingRooms[messageID] = roomID
         case .approvalsChanged:
-            approvals = (try? await coordinator.approvals()) ?? approvals
-            pendingApprovals = approvals.filter { $0.state == .pending }
-            refreshReview()
-            noticeChanges()
+            refreshApprovals()
         case .sessionsChanged:
             liveAgentIDs = await coordinator.liveAgentIDs()
         case .toolCalls(let roomID):

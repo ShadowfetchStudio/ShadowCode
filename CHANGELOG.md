@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+On Mac, the inbox can load large proposed edits while you send messages in another room. Refreshing the list also needs less temporary disk space. Pending requests stay visible even with a long decision history.
+
+Model and runtime downloads now use temporary space on the destination volume. Cancelling during verification keeps the previous copy in place.
+
 Mac saves now check for an editor writing through an old file handle or replacing the file during a save. A second window cannot approve an edit while ShadowCode is saving it. Large reviews leave other rooms free to accept messages.
 
 On Mac, sending a message can proceed while ShadowCode compares competing edits to long files. When you answer several requests, the active room refreshes its comparison without making each card wait for a new comparison.

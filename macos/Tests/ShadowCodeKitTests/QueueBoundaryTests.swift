@@ -83,4 +83,32 @@ struct QueueBoundaryTests {
         #expect(try await store.approvals(pendingOnly: true).isEmpty)
         #expect(try await store.approvals(taskID: ids[0]).first?.state == .expired)
     }
+
+    @Test func cardOrderUsesCreationTimeThenInsertionAcrossTheHistoryBoundary() async throws {
+        let (fixture, store, ids) = try await setup(count: 2)
+        let c = fixture.coordinator
+        let room = fixture.room.id
+        for id in ids { _ = try await store.transition(id, to: .running, reason: "Sent", dispatch: true) }
+        func add(_ number: Int, task: String, time: TimeInterval) async throws {
+            let card = ApprovalRequest(id: "review-\(number)", taskID: task, agentID: fixture.agent.id,
+                roomID: room, kind: .edit, title: "Review", detail: "", diffs: [], options: [],
+                state: .pending, createdAt: Date(timeIntervalSince1970: time))
+            try await store.openApproval(card)
+        }
+        // One unusually new card followed by 201 tied cards. History must
+        // keep the first card and the last 199 tied cards, plus all live work.
+        for n in 0..<202 {
+            try await add(n, task: ids[0], time: n == 0 ? 3 : 1)
+            try await store.decide(approvalID: "review-\(n)", optionID: "deny", approved: false)
+        }
+        try await add(202, task: ids[0], time: 2)
+        try await add(203, task: ids[1], time: 1)
+        let expected = [0, 202, 203] + Array((3...201).reversed())
+        #expect(try await c.approvals(roomID: room).map(\.id) == expected.map { "review-\($0)" })
+        #expect(try await c.approvals().map(\.id) == expected.map { "review-\($0)" })
+        #expect(try await c.approvals(pendingOnly: true).map(\.id) == ["review-202", "review-203"])
+        let taskOrder = Array(1...202) + [0]
+        #expect(try await store.approvals(taskID: ids[0]).map(\.id) == taskOrder.map { "review-\($0)" })
+        await c.shutdown()
+    }
 }

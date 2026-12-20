@@ -47,21 +47,18 @@ struct EditReviewBenchmark {
         }
         let expected = try await c.detectEditConflicts(roomID: room.id)
         try #require(expected.count == 33 && expected.contains(fixture.conflict))
+        let inbox = try await c.approvals()
+        try #require(inbox.count == 66)
         let notes = (0..<6).map { "Note \($0)" }
-        for (index, text) in notes.enumerated() {
-            async let pending = review(c, room.id)
-            try await Task.sleep(for: .milliseconds(9))
-            let start = ContinuousClock.now
-            let sent = try await c.send(text, roomID: other.id)
-            let end = ContinuousClock.now
-            let (first, last, conflicts) = try await pending
-            print("EDIT-REVIEW i=\(index) overlap=\(first <= start && start < last) earlier=\(end < last) "
-                  + "send_ms=\((end - start) / .milliseconds(1)) read_ms=\((last - first) / .milliseconds(1))")
-            #expect(conflicts == expected)
-            #expect(sent.count == 1 && sent.first?.state == .paused)
+        let updates = (0..<6).map { "Update \($0)" }
+        try await measureSends(c, to: other.id, messages: notes, label: "EDIT-REVIEW", expecting: expected) {
+            try await c.detectEditConflicts(roomID: room.id)
+        }
+        try await measureSends(c, to: other.id, messages: updates, label: "APPROVAL-INBOX", expecting: inbox) {
+            try await c.approvals()
         }
         let saved = try await c.messages(roomID: other.id)
-        #expect(saved.map(\.body) == notes)
+        #expect(saved.map(\.body) == notes + updates)
         #expect(try await c.approvals(roomID: room.id, pendingOnly: true).count == 66)
         for conflict in expected {
             let saved = try String(contentsOfFile: conflict.path, encoding: .utf8)
@@ -69,10 +66,28 @@ struct EditReviewBenchmark {
         }
     }
 
-    private func review(_ c: Coordinator, _ id: String) async throws
-        -> (ContinuousClock.Instant, ContinuousClock.Instant, [EditConflict]) {
+    private func measureSends<Value: Equatable & Sendable>(
+        _ c: Coordinator, to roomID: String, messages: [String], label: String,
+        expecting expected: Value, read: @Sendable () async throws -> Value
+    ) async throws {
+        for (index, text) in messages.enumerated() {
+            async let pending = timed(read)
+            try await Task.sleep(for: .milliseconds(9))
+            let start = ContinuousClock.now
+            let sent = try await c.send(text, roomID: roomID)
+            let end = ContinuousClock.now
+            let (first, last, result) = try await pending
+            print("\(label) i=\(index) overlap=\(first <= start && start < last) earlier=\(end < last) "
+                  + "send_ms=\((end - start) / .milliseconds(1)) read_ms=\((last - first) / .milliseconds(1))")
+            #expect(result == expected)
+            #expect(sent.count == 1 && sent.first?.state == .paused)
+        }
+    }
+
+    private func timed<Value: Sendable>(_ read: @Sendable () async throws -> Value) async throws
+        -> (ContinuousClock.Instant, ContinuousClock.Instant, Value) {
         let start = ContinuousClock.now
-        let conflicts = try await c.detectEditConflicts(roomID: id)
-        return (start, .now, conflicts)
+        let result = try await read()
+        return (start, .now, result)
     }
 }
