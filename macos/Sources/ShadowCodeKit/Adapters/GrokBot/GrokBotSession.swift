@@ -136,9 +136,6 @@ public actor GrokBotSession: AgentSession {
         case accepted(Result)
     }
 
-    /// Checks the drop folder. Accepts only when result.json is a small regular file echoing
-    /// the task ID and nonce. Accepted files are copied into ShadowCode's own folder, so later
-    /// changes to the drop folder don't change what the room shows.
     /// Reads a regular file without following symlinks or blocking on FIFOs, bounded to `maxBytes`.
     private static func readRegularFileNoFollow(at url: URL, maxBytes: Int) -> Data? {
         let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
@@ -163,6 +160,9 @@ public actor GrokBotSession: AgentSession {
         return data
     }
 
+    /// Checks the drop folder. Accepts only when result.json is a small regular file echoing
+    /// the task ID and nonce. Accepted files are copied into ShadowCode's own folder, so later
+    /// changes to the drop folder don't change what the room shows.
     static func collect(folder: URL, taskID: String, nonce: String, into destination: URL) -> Collected {
         let manager = FileManager.default
         let marker = folder.appendingPathComponent("result.json")
@@ -212,8 +212,8 @@ public actor GrokBotSession: AgentSession {
             guard (try? data.write(to: target, options: .atomic)) != nil else { ignored.append("\(name) (couldn't be saved)"); continue }
             files.append(target)
         }
-        guard !markdown.isEmpty || !files.isEmpty else { return .rejected("result.json arrived without result.md or files") }
         var text = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !files.isEmpty else { return .rejected("result.json arrived without usable text or files") }
         if !files.isEmpty {
             text += (text.isEmpty ? "" : "\n\n") + "Files from Grok Bot:\n" + files.map { "- [\($0.lastPathComponent)](\($0.absoluteString))" }.joined(separator: "\n")
         }
