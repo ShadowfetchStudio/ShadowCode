@@ -33,7 +33,13 @@ public actor ActionSession: AgentSession {
     let toolbox: ActionToolbox
     let context: ActionToolbox.Context
     let broker: ActionBroker
-    private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    private final class Turn {
+        let events: AsyncThrowingStream<AgentEvent, Error>.Continuation
+        var cancelled = false
+
+        init(_ events: AsyncThrowingStream<AgentEvent, Error>.Continuation) { self.events = events }
+    }
+    private var turn: Turn?
     private enum Answer { case allowed, denied, withdrawn }
     private var asks: [String: CheckedContinuation<Answer, Never>] = [:]
     private var closed = false
@@ -57,7 +63,7 @@ public actor ActionSession: AgentSession {
             continuation.finish(throwing: ShadowError.conflict("The agent is already working on something."))
             return stream
         }
-        turn = continuation
+        turn = Turn(continuation)
         let inner = inner
         Task {
             let events = await inner.prompt(text)
@@ -89,29 +95,24 @@ public actor ActionSession: AgentSession {
         case .success(let value): plan = value
         case .failure(let refusal): return .init(text: refusal.message, isError: true, summary: refusal.message)
         }
-        // Fetch the agent's call limit before checking turn state so an actor suspension
-        // cannot interleave with endTurn()/close() and strand a CheckedContinuation.
-        let callLimit = await inner.actionCallLimit
-        guard !closed, self.turn != nil else {
+        // Bind the request before the first suspension. The same session can serve
+        // another prompt while this call waits for a limit, approval or tool output.
+        guard !closed, let owner = turn, !owner.cancelled else {
             return .init(text: "No task is running in ShadowCode, so nothing was done.", isError: true, summary: "No task running")
         }
         let id = "action-\(UUID().uuidString)"
         var ask = ActionToolbox.card(plan, requestID: id)
         // A little under the agent's own limit, so the card never outlives the call.
-        if let limit = callLimit { ask.expiresIn = max(limit - .seconds(3), .seconds(1)) }
+        if let limit = await inner.actionCallLimit { ask.expiresIn = max(limit - .seconds(3), .seconds(1)) }
         // The waiter is stored before the card is shown, so even an instant answer finds it.
         let answer = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Answer, Never>) in
-                if Task.isCancelled || self.closed {
-                    continuation.resume(returning: .withdrawn)
-                    return
-                }
-                guard let activeTurn = self.turn else {
+                guard !Task.isCancelled, !closed, turn === owner, !owner.cancelled else {
                     continuation.resume(returning: .withdrawn)
                     return
                 }
                 asks[id] = continuation
-                if case .terminated = activeTurn.yield(.permission(ask)) {
+                if case .terminated = owner.events.yield(.permission(ask)) {
                     asks.removeValue(forKey: id)?.resume(returning: .withdrawn)
                 }
             }
@@ -119,16 +120,16 @@ public actor ActionSession: AgentSession {
             Task { await self.withdraw(id) }
         }
         switch answer {
-        case .allowed: break
+        case .allowed where !Task.isCancelled && !closed && turn === owner && !owner.cancelled: break
         case .denied: return .init(text: Self.declined, isError: true, summary: "Declined: \(ask.title)")
-        case .withdrawn:
+        case .withdrawn, .allowed:
             await onWithdraw?(id)
             return .init(text: "The request was withdrawn before the person answered, so nothing was done.", isError: true, summary: "Withdrawn")
         }
         let kind = ask.kind == .document ? "edit" : "fetch"
-        self.turn?.yield(.toolCall(id: id, title: ask.title, kind: kind, status: "in_progress"))
+        owner.events.yield(.toolCall(id: id, title: ask.title, kind: kind, status: "in_progress"))
         let outcome = await toolbox.perform(plan, context: context)
-        self.turn?.yield(.toolUpdate(id: id, status: outcome.isError ? "failed" : "completed", text: outcome.summary))
+        owner.events.yield(.toolUpdate(id: id, status: outcome.isError ? "failed" : "completed", text: outcome.summary))
         return outcome
     }
 
@@ -148,6 +149,7 @@ public actor ActionSession: AgentSession {
     }
 
     public func cancel() async {
+        turn?.cancelled = true
         denyAll()
         await inner.cancel()
     }
