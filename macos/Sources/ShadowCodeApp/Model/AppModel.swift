@@ -95,7 +95,15 @@ public final class AppModel {
     }
     public var messages: [Message] = []
     public var streaming: [String: String] = [:]
-    public var roomTasks: [TaskRecord] = []
+    // Group once per snapshot instead of scanning the queue for every visible prompt.
+    // Dictionary(grouping:) preserves the display order within each correlation.
+    private var originalTasksByCorrelation: [String: [TaskRecord]] = [:]
+    public var roomTasks: [TaskRecord] = [] {
+        didSet {
+            originalTasksByCorrelation = Dictionary(grouping: roomTasks.lazy.filter { $0.revisionOf == nil },
+                                                    by: \.correlationID)
+        }
+    }
     // Sidebar and status item depend only on work that needs attention and
     // the number of active agents. A queued turn changes neither value.
     public var allTasks: [TaskRecord] = [] {
@@ -922,7 +930,7 @@ public final class AppModel {
 
     /// Tasks started by one message (same correlation), for "Sent to …" under it.
     public func tasks(for message: Message) -> [TaskRecord] {
-        roomTasks.filter { $0.correlationID == message.correlationID && $0.revisionOf == nil }
+        originalTasksByCorrelation[message.correlationID] ?? []
     }
 
     public func stop(_ task: TaskRecord) { perform { try await self.coordinator.stop(taskID: task.id) } }
