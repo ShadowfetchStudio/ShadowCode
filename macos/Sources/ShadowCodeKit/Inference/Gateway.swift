@@ -800,15 +800,16 @@ public actor InferenceGateway {
         if !Task.isCancelled { await http.sendJSON(status: 200, decision.json) }
     }
 
-    /// Checks that a browser `Origin` header names only loopback (parsed URL, never prefix match).
+    /// Checks that a browser `Origin` header names only loopback (strict RFC 6454 origin, never `null` or pathful URLs).
     static func isAllowedLoopbackOrigin(_ raw: String) -> Bool {
         let lower = raw.trimmingCharacters(in: .whitespaces).lowercased()
-        if lower == "null" { return true }
-        guard let url = URL(string: lower),
-              let scheme = url.scheme, scheme == "http" || scheme == "https",
-              url.user == nil && url.password == nil,
-              let host = url.host(percentEncoded: false) else { return false }
-        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+        guard let parts = URLComponents(string: lower),
+              let scheme = parts.scheme, scheme == "http" || scheme == "https",
+              parts.user == nil, parts.password == nil,
+              parts.path.isEmpty, parts.query == nil, parts.fragment == nil,
+              let host = parts.host else { return false }
+        let bareHost = host.hasPrefix("[") && host.hasSuffix("]") ? String(host.dropFirst().dropLast()) : host
+        return bareHost == "127.0.0.1" || bareHost == "localhost" || bareHost == "::1"
     }
 
     /// ShadowCode's tool server. POST only (no server-sent stream); a browser page can't call

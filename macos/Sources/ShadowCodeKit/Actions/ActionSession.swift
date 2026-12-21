@@ -89,19 +89,31 @@ public actor ActionSession: AgentSession {
         case .success(let value): plan = value
         case .failure(let refusal): return .init(text: refusal.message, isError: true, summary: refusal.message)
         }
-        guard let turn, !closed else {
+        // Fetch the agent's call limit before checking turn state so an actor suspension
+        // cannot interleave with endTurn()/close() and strand a CheckedContinuation.
+        let callLimit = await inner.actionCallLimit
+        guard !closed, self.turn != nil else {
             return .init(text: "No task is running in ShadowCode, so nothing was done.", isError: true, summary: "No task running")
         }
         let id = "action-\(UUID().uuidString)"
         var ask = ActionToolbox.card(plan, requestID: id)
         // A little under the agent's own limit, so the card never outlives the call.
-        if let limit = await inner.actionCallLimit { ask.expiresIn = max(limit - .seconds(3), .seconds(1)) }
+        if let limit = callLimit { ask.expiresIn = max(limit - .seconds(3), .seconds(1)) }
         // The waiter is stored before the card is shown, so even an instant answer finds it.
         let answer = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Answer, Never>) in
-                if Task.isCancelled { continuation.resume(returning: .withdrawn); return }
+                if Task.isCancelled || self.closed {
+                    continuation.resume(returning: .withdrawn)
+                    return
+                }
+                guard let activeTurn = self.turn else {
+                    continuation.resume(returning: .withdrawn)
+                    return
+                }
                 asks[id] = continuation
-                turn.yield(.permission(ask))
+                if case .terminated = activeTurn.yield(.permission(ask)) {
+                    asks.removeValue(forKey: id)?.resume(returning: .withdrawn)
+                }
             }
         } onCancel: {
             Task { await self.withdraw(id) }
@@ -114,7 +126,7 @@ public actor ActionSession: AgentSession {
             return .init(text: "The request was withdrawn before the person answered, so nothing was done.", isError: true, summary: "Withdrawn")
         }
         let kind = ask.kind == .document ? "edit" : "fetch"
-        turn.yield(.toolCall(id: id, title: ask.title, kind: kind, status: "in_progress"))
+        self.turn?.yield(.toolCall(id: id, title: ask.title, kind: kind, status: "in_progress"))
         let outcome = await toolbox.perform(plan, context: context)
         self.turn?.yield(.toolUpdate(id: id, status: outcome.isError ? "failed" : "completed", text: outcome.summary))
         return outcome

@@ -139,13 +139,37 @@ public actor GrokBotSession: AgentSession {
     /// Checks the drop folder. Accepts only when result.json is a small regular file echoing
     /// the task ID and nonce. Accepted files are copied into ShadowCode's own folder, so later
     /// changes to the drop folder don't change what the room shows.
+    /// Reads a regular file without following symlinks or blocking on FIFOs, bounded to `maxBytes`.
+    private static func readRegularFileNoFollow(at url: URL, maxBytes: Int) -> Data? {
+        let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { Darwin.close(fd) }
+        var st = stat()
+        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG, st.st_size >= 0, st.st_size <= Int64(maxBytes) else {
+            return nil
+        }
+        var data = Data(capacity: Int(st.st_size))
+        var chunk = [UInt8](repeating: 0, count: 65_536)
+        while true {
+            let n = read(fd, &chunk, chunk.count)
+            if n < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            if n == 0 { break }
+            if data.count + n > maxBytes { return nil }
+            data.append(contentsOf: chunk[0..<n])
+        }
+        return data
+    }
+
     static func collect(folder: URL, taskID: String, nonce: String, into destination: URL) -> Collected {
         let manager = FileManager.default
         let marker = folder.appendingPathComponent("result.json")
         guard let attributes = try? manager.attributesOfItem(atPath: marker.path) else { return .waiting }
         guard attributes[.type] as? FileAttributeType == .typeRegular else { return .rejected("result.json isn't a regular file") }
-        guard let size = (attributes[.size] as? NSNumber)?.intValue, size <= 64 << 10,
-              let data = try? Data(contentsOf: marker), let json = try? JSONValue.decode(data, limit: 64 << 10) else {
+        guard let data = readRegularFileNoFollow(at: marker, maxBytes: 64 << 10),
+              let json = try? JSONValue.decode(data, limit: 64 << 10) else {
             return .rejected("result.json couldn't be read")
         }
         guard let echoedTask = json["task_id"].string, let echoedNonce = json["nonce"].string,
@@ -155,7 +179,12 @@ public actor GrokBotSession: AgentSession {
         var markdown = ""
         var files: [URL] = []
         var ignored: [String] = []
-        try? manager.createDirectory(at: destination, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var usedNames: Set<String> = []
+        do {
+            try manager.createDirectory(at: destination, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        } catch {
+            return .rejected("Destination folder couldn't be created")
+        }
         let entries = ((try? manager.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
         for name in entries where name != "result.json" {
             let url = folder.appendingPathComponent(name)
@@ -165,7 +194,8 @@ public actor GrokBotSession: AgentSession {
             let bytes = (info[.size] as? NSNumber)?.intValue ?? .max
             let ext = (name as NSString).pathExtension.lowercased()
             if name == "result.md" {
-                guard bytes <= maxResultBytes, let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
+                guard bytes <= maxResultBytes, let data = readRegularFileNoFollow(at: url, maxBytes: maxResultBytes),
+                      let text = String(data: data, encoding: .utf8) else {
                     ignored.append("result.md (too large or not text)"); continue
                 }
                 markdown = text
@@ -174,10 +204,11 @@ public actor GrokBotSession: AgentSession {
             guard allowedExtensions.contains(ext), !name.hasPrefix(".") else { ignored.append("\(name) (type not accepted)"); continue }
             guard bytes <= maxAttachmentBytes else { ignored.append("\(name) (over 25 MB)"); continue }
             guard files.count < maxAttachments else { ignored.append("\(name) (more than \(maxAttachments) files)"); continue }
-            guard let data = try? Data(contentsOf: url), contentMatches(ext, data) else { ignored.append("\(name) (content doesn't match its type)"); continue }
-            let safe = sanitize(name)
+            guard let data = readRegularFileNoFollow(at: url, maxBytes: maxAttachmentBytes), contentMatches(ext, data) else {
+                ignored.append("\(name) (content doesn't match its type)"); continue
+            }
+            let safe = uniqueName(for: sanitize(name), used: &usedNames)
             let target = destination.appendingPathComponent(safe)
-            try? manager.removeItem(at: target)
             guard (try? data.write(to: target, options: .atomic)) != nil else { ignored.append("\(name) (couldn't be saved)"); continue }
             files.append(target)
         }
@@ -202,7 +233,27 @@ public actor GrokBotSession: AgentSession {
     static func sanitize(_ name: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._- "))
         let cleaned = String(name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }).trimmingCharacters(in: .whitespaces)
-        return cleaned.isEmpty || cleaned.hasPrefix(".") ? "file-" + cleaned : String(cleaned.prefix(120))
+        let prefixed = cleaned.isEmpty || cleaned.hasPrefix(".") ? "file-" + cleaned : cleaned
+        guard prefixed.count > 120 else { return prefixed }
+        let ext = (prefixed as NSString).pathExtension
+        if !ext.isEmpty && ext.count <= 12 {
+            let stemLimit = max(1, 120 - ext.count - 1)
+            let stem = (prefixed as NSString).deletingPathExtension
+            return String(stem.prefix(stemLimit)) + "." + ext
+        }
+        return String(prefixed.prefix(120))
+    }
+
+    private static func uniqueName(for base: String, used: inout Set<String>) -> String {
+        if used.insert(base.lowercased()).inserted { return base }
+        let ext = (base as NSString).pathExtension
+        let stem = ext.isEmpty ? base : (base as NSString).deletingPathExtension
+        var suffix = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(stem)-\(suffix)" : "\(stem)-\(suffix).\(ext)"
+            if used.insert(candidate.lowercased()).inserted { return candidate }
+            suffix += 1
+        }
     }
 
     // MARK: AgentSession

@@ -188,6 +188,7 @@ struct ComposerView: View {
 
     var placeholder: String {
         if room.isArchived { return "This room is archived. Restore it to continue." }
+        if room.agentIDs.isEmpty { return "Add an agent to this room to send messages." }
         if room.paused { return "This room is paused. Messages wait until you resume." }
         return "Message the room, or @mention an agent"
     }
@@ -232,8 +233,11 @@ struct ComposerView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(!canSend)
-                .help(delayed ? "Saving this message. You can keep editing." : "Send (Return). Shift-Return for a new line.")
+                .help(delayed ? "Saving this message. You can keep editing." :
+                      room.agentIDs.isEmpty ? "Add an agent to this room before sending." :
+                      "Send (Return). Shift-Return for a new line.")
                 .accessibilityLabel(delayed ? "Saving message" : "Send")
+                .accessibilityHint(room.agentIDs.isEmpty ? "Disabled because no agent is in this room." : "")
             }
             .padding(10)
             .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -295,15 +299,24 @@ struct ComposerView: View {
     }
 
     var attachmentChips: some View {
-        HStack {
-            ForEach(attachments, id: \.self) { url in
-                Button { attachments.removeAll { $0 == url } } label: {
-                    Label(url.lastPathComponent, systemImage: "doc")
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                ForEach(attachments, id: \.self) { url in
+                    Button { attachments.removeAll { $0 == url } } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "doc")
+                            Text(url.lastPathComponent).lineLimit(1)
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(.quaternary, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove \(url.lastPathComponent)")
+                    .accessibilityLabel("Remove attachment \(url.lastPathComponent)")
                 }
-                .buttonStyle(.plain)
-                .help("Remove \(url.lastPathComponent)")
             }
         }
     }

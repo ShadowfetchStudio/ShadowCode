@@ -261,7 +261,7 @@ import Testing
             #expect((response as? HTTPURLResponse)?.statusCode == 403, "Origin \(evilOrigin) must be 403")
         }
 
-        for okOrigin in ["http://127.0.0.1", "http://127.0.0.1:8080", "http://localhost", "http://localhost:3000", "http://[::1]:9000", "null"] {
+        for okOrigin in ["http://127.0.0.1", "http://127.0.0.1:8080", "http://localhost", "http://localhost:3000", "http://[::1]:9000"] {
             var req = URLRequest(url: mcpURL)
             req.httpMethod = "POST"
             req.setValue(okOrigin, forHTTPHeaderField: "Origin")

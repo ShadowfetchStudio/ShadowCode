@@ -5,12 +5,12 @@ import Foundation
 /// persistent external ID) across restarts. Nothing here is a secret; the sign-in token
 /// lives only in the Keychain.
 extension Store {
-    private static let bridgeEncoder: JSONEncoder = {
+    private static func bridgeEncoder() -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         encoder.dateEncodingStrategy = .secondsSince1970
         return encoder
-    }()
+    }
 
     private static func bridgeDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
@@ -42,10 +42,11 @@ extension Store {
     @discardableResult
     public func saveBridgeThreads(_ threads: [T3Thread]) throws -> [String] {
         let now = Date.now
+        let encoder = Self.bridgeEncoder()
         var added: [String] = []
         try db.transaction {
             for thread in threads {
-                let data = String(decoding: (try? Self.bridgeEncoder.encode(thread)) ?? Data("{}".utf8), as: UTF8.self)
+                let data = String(decoding: try encoder.encode(thread), as: UTF8.self)
                 let existed = try !db.query("SELECT 1 FROM bridge_threads WHERE id = ?", [thread.id]).isEmpty
                 if !existed { added.append(thread.id) }
                 try db.run("""
@@ -73,14 +74,18 @@ extension Store {
     /// Returns false if it was already recorded.
     @discardableResult
     public func recordBridgeEvent(_ event: T3Milestone, receivedAt: Date = .now) throws -> Bool {
-        let data = String(decoding: (try? Self.bridgeEncoder.encode(event)) ?? Data("{}".utf8), as: UTF8.self)
-        let changed = try db.run("""
-            INSERT OR IGNORE INTO bridge_events(milestone_id, event_id, type, project_id, thread_id, occurred_at, received_at, data)
-            VALUES(?,?,?,?,?,?,?,?)
-            """, [event.id, event.eventID, event.type, event.projectID, event.threadID, event.occurredAt, receivedAt, data])
-        // Kept bounded: the newest 2,000 milestones.
-        try db.run("DELETE FROM bridge_events WHERE milestone_id NOT IN (SELECT milestone_id FROM bridge_events ORDER BY occurred_at DESC LIMIT 2000)")
-        return changed > 0
+        let data = String(decoding: try Self.bridgeEncoder().encode(event), as: UTF8.self)
+        return try db.transaction {
+            let changed = try db.run("""
+                INSERT OR IGNORE INTO bridge_events(milestone_id, event_id, type, project_id, thread_id, occurred_at, received_at, data)
+                VALUES(?,?,?,?,?,?,?,?)
+                """, [event.id, event.eventID, event.type, event.projectID, event.threadID, event.occurredAt, receivedAt, data])
+            if changed > 0 {
+                // Kept bounded: the newest 2,000 milestones.
+                try db.run("DELETE FROM bridge_events WHERE milestone_id NOT IN (SELECT milestone_id FROM bridge_events ORDER BY occurred_at DESC LIMIT 2000)")
+            }
+            return changed > 0
+        }
     }
 
     public func bridgeEvents(threadID: String? = nil, limit: Int = 200) throws -> [T3Milestone] {
