@@ -712,8 +712,28 @@ public actor Coordinator {
                 }
                 if startsName && wholeName && !claimed.contains(where: { $0.overlaps(range) }) {
                     claimed.append(range)
-                    // Claim the entire path prefix so a shorter agent name cannot win either.
-                    if after == text.endIndex || (text[after] != "/" && text[after] != "\\") {
+                    // Claim the entire prefix so a shorter agent name cannot win either,
+                    // and ignore scoped paths or compound identifiers (@name/path, @name-pkg, @name_id, @name.ext).
+                    let continuesToken: Bool
+                    if after == text.endIndex {
+                        continuesToken = false
+                    } else {
+                        let ch = text[after]
+                        if ch == "/" || ch == "\\" || ch == "-" || ch == "_" {
+                            continuesToken = true
+                        } else if ch == "." {
+                            let next = text.index(after: after)
+                            if next < text.endIndex {
+                                let afterDot = text[next]
+                                continuesToken = afterDot.isLetter || afterDot.isNumber || afterDot == "_" || afterDot == "-" || afterDot == "/" || afterDot == "\\"
+                            } else {
+                                continuesToken = false
+                            }
+                        } else {
+                            continuesToken = false
+                        }
+                    }
+                    if !continuesToken {
                         typed.insert(agent.id)
                     }
                 }

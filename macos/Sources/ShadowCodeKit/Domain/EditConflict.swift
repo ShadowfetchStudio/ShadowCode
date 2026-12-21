@@ -512,15 +512,49 @@ enum EditConflictMerge {
             switch (nextP, nextS) {
             case let (ep?, es?):
                 if ep.overlaps(es) {
-                    let start = min(ep.baseRange.lowerBound, es.baseRange.lowerBound)
-                    if pos < start { out += baseLines[pos..<start] }
-                    // Preferred wins on overlapping lines; skip overlapping secondary edit(s).
-                    if start < ep.baseRange.lowerBound { out += baseLines[start..<ep.baseRange.lowerBound] }
-                    out += ep.replacement
-                    pos = max(ep.baseRange.upperBound, es.baseRange.upperBound)
+                    var clusterStart = min(ep.baseRange.lowerBound, es.baseRange.lowerBound)
+                    var clusterEnd = max(ep.baseRange.upperBound, es.baseRange.upperBound)
+                    var groupP = [ep]
                     iP += 1
                     iS += 1
-                    while iS < editsS.count && editsS[iS].baseRange.lowerBound < pos { iS += 1 }
+                    var grew = true
+                    while grew {
+                        grew = false
+                        while iP < editsP.count {
+                            let cand = editsP[iP]
+                            if cand.baseRange.lowerBound < clusterEnd || (cand.baseRange.isEmpty && cand.baseRange.lowerBound <= clusterEnd) {
+                                groupP.append(cand)
+                                clusterStart = min(clusterStart, cand.baseRange.lowerBound)
+                                clusterEnd = max(clusterEnd, cand.baseRange.upperBound)
+                                iP += 1
+                                grew = true
+                            } else {
+                                break
+                            }
+                        }
+                        while iS < editsS.count {
+                            let cand = editsS[iS]
+                            if cand.baseRange.lowerBound < clusterEnd || (cand.baseRange.isEmpty && cand.baseRange.lowerBound <= clusterEnd) {
+                                clusterStart = min(clusterStart, cand.baseRange.lowerBound)
+                                clusterEnd = max(clusterEnd, cand.baseRange.upperBound)
+                                iS += 1
+                                grew = true
+                            } else {
+                                break
+                            }
+                        }
+                    }
+                    if pos < clusterStart { out += baseLines[pos..<clusterStart] }
+                    // Preferred wins across the entire overlapping cluster: emit every line
+                    // preserved or replaced by preferred so pos advances monotonically.
+                    var cursor = max(pos, clusterStart)
+                    for edit in groupP {
+                        if cursor < edit.baseRange.lowerBound { out += baseLines[cursor..<edit.baseRange.lowerBound] }
+                        out += edit.replacement
+                        cursor = max(cursor, edit.baseRange.upperBound)
+                    }
+                    if cursor < clusterEnd { out += baseLines[cursor..<clusterEnd] }
+                    pos = max(pos, clusterEnd)
                 } else if ep.baseRange.lowerBound < es.baseRange.lowerBound {
                     if pos < ep.baseRange.lowerBound { out += baseLines[pos..<ep.baseRange.lowerBound] }
                     out += ep.replacement

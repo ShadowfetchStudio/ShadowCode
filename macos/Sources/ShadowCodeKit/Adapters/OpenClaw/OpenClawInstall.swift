@@ -180,12 +180,7 @@ public enum OpenClawInstall {
                                        "installedAt": .string(ISO8601DateFormatter().string(from: .now))]
             try manifest.encoded().write(to: staging.appendingPathComponent("install.json"))
             let destination = managedRoot(runtimes)
-            if manager.fileExists(atPath: destination.path) {
-                let old = runtimes.appendingPathComponent("openclaw.old-\(UUID().uuidString.prefix(8))")
-                try manager.moveItem(at: destination, to: old)
-                try? manager.removeItem(at: old)
-            }
-            try manager.moveItem(at: staging, to: destination)
+            try RuntimeInstall.commitDirectory(staging: staging, to: destination, backupPrefix: "openclaw")
         } catch {
             try? manager.removeItem(at: staging)
             throw error

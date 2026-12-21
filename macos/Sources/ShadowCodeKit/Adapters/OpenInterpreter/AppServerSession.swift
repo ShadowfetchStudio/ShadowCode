@@ -101,12 +101,22 @@ public actor AppServerSession: AgentSession {
         try send(["id": .number(Double(id)), "method": .string(method), "params": params])
         let timer = timeout.map { limit in
             Task { [weak self] in
-                try? await Task.sleep(for: limit)
+                do { try await Task.sleep(for: limit) } catch { return }
                 await self?.fail(id, ShadowError.timeout("The agent didn't answer within \(limit)."))
             }
         }
         defer { timer?.cancel() }
-        return try await withCheckedThrowingContinuation { pending[id] = $0 }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    pending[id] = continuation
+                }
+            }
+        } onCancel: {
+            Task { await self.fail(id, CancellationError()) }
+        }
     }
 
     private func fail(_ id: Int, _ error: Error) {

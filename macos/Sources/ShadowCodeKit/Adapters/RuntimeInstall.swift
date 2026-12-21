@@ -194,12 +194,7 @@ public enum RuntimeInstall {
             try manifest.encoded().write(to: staging.appendingPathComponent("install.json"))
 
             let destination = root(release.kind, runtimes: runtimes)
-            if manager.fileExists(atPath: destination.path) {
-                let old = runtimes.appendingPathComponent("\(release.kind.rawValue).old-\(UUID().uuidString.prefix(8))")
-                try manager.moveItem(at: destination, to: old)
-                try? manager.removeItem(at: old)
-            }
-            try manager.moveItem(at: staging, to: destination)
+            try Self.commitDirectory(staging: staging, to: destination, backupPrefix: release.kind.rawValue)
             return destination.appendingPathComponent(release.installedProgram)
         } catch {
             try? manager.removeItem(at: staging)
@@ -271,17 +266,33 @@ public enum RuntimeInstall {
                                        "installedAt": .string(ISO8601DateFormatter().string(from: .now))]
             try manifest.encoded().write(to: staging.appendingPathComponent("install.json"))
             let destination = root(release.kind, runtimes: runtimes)
-            if manager.fileExists(atPath: destination.path) {
-                let old = runtimes.appendingPathComponent("\(release.kind.rawValue).old-\(UUID().uuidString.prefix(8))")
-                try manager.moveItem(at: destination, to: old)
-                try? manager.removeItem(at: old)
-            }
-            try manager.moveItem(at: staging, to: destination)
+            try Self.commitDirectory(staging: staging, to: destination, backupPrefix: release.kind.rawValue)
             return destination.appendingPathComponent(release.installedProgram)
         } catch {
             try? manager.removeItem(at: staging)
             throw error
         }
+    }
+
+    /// Swaps a staged runtime directory into `destination`, keeping any prior working
+    /// installation intact and rolling it back if moving `staging` into place fails.
+    static func commitDirectory(staging: URL, to destination: URL, backupPrefix: String,
+                                move: (URL, URL) throws -> Void = FileManager.default.moveItem(at:to:)) throws {
+        let manager = FileManager.default
+        var backup: URL?
+        if manager.fileExists(atPath: destination.path) {
+            let old = destination.deletingLastPathComponent()
+                .appendingPathComponent("\(backupPrefix).old-\(UUID().uuidString.prefix(8))")
+            try move(destination, old)
+            backup = old
+        }
+        do {
+            try move(staging, destination)
+        } catch {
+            if let backup { try? move(backup, destination) }
+            throw error
+        }
+        if let backup { try? manager.removeItem(at: backup) }
     }
 
     static func run(_ command: (String, [String]), environment: [String: String], what: String, timeout: Duration) async throws {
