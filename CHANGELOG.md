@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+On Mac, Grok Bot waits for usable text or an accepted attachment even if a blank reply arrives first. Files whose names become identical after cleanup get distinct names.
+
+Room mentions now require a complete name. A participant named Alex will not be selected by typing `@Alex-pkg`, `@Alex_id` or `@Alex.ext` alone.
+
+Overlapping edits retain the preferred lines during a three-way merge. If replacing an installed runtime fails, ShadowCode attempts to restore the previous installation.
+
 On Mac, paths such as `@Agent/library` and `@Agent\notes` no longer ask an extra participant to respond. [Choose recipients](docs/USER_GUIDE.md#choose-who-responds-on-mac) before sending.
 
 On Mac, the approval timer now includes time spent opening a card. Decisions after its recorded deadline are refused.

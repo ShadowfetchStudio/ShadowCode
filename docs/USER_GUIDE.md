@@ -20,9 +20,13 @@ Use **View → Show Sidebar** (⌘0) to reach your projects. Inside a conversati
 
 To review what an agent did, expand the tool count under its reply. A busy room groups incoming status updates. Reopen the reply to see its saved calls in order.
 
+## Waiting for a Grok Bot result on Mac
+
+A blank reply keeps the task open until usable text or a supported file arrives, the wait times out or you stop waiting. A file can arrive without a message. Stopping the wait in ShadowCode leaves the remote run under Grok Bot’s control. Check its status there before sending the same task again.
+
 ## Choose who responds on Mac
 
-In the R23 source build, select a participant or type their full name after `@`. For example, if Alex and Sam are in the room, `@Sam, review @Alex/library` asks Sam alone to respond. A slash or backslash immediately after a name marks a path. A colon or comma still works after a mention.
+In the Mac source preview, select a participant or type their full name after `@`. For example, if Alex and Sam are in the room, `@Sam, review @Alex/library` asks Sam alone to respond. A slash or backslash immediately after a name marks a path. A colon or comma still works after a mention. A longer identifier such as `@Sam-pkg`, `@Sam_id` or `@Sam.ext` does not select Sam.
 
 **Without a selected participant or a recognized mention, the message goes to the whole room.** Other participants can see the history even when you direct a task to one person. Check the recipient selection before pressing Send.
 

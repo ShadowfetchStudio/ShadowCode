@@ -1,8 +1,8 @@
 # ShadowCode
 
-**Mac source preview** · [Round 23](.ai-learning/CRUCIBLE_2026-12-20_R23.md) corrects recipient selection when a message includes a path such as `@Agent/library`. Approval deadlines include the time it takes to open the card.
+**Mac source preview** · [Round 27](.ai-learning/CRUCIBLE_R27.md) keeps a Grok Bot task open when its reply contains only whitespace. A supported attachment can complete the task on its own. Conflict review preserves edits across overlapping changes, and a failed runtime replacement can restore the previous installation.
 
-**Local verification** · Build 977 passed 527 tests with 33 skipped. Read the [verification guide](macos/TESTING.md) and the reports for [R23](.ai-learning/CRUCIBLE_2026-12-20_R23.md) · [R22](.ai-learning/CRUCIBLE_2026-12-20_R22.md) · [R21](.ai-learning/CRUCIBLE_2026-12-20_R21.md). Live dark-mode contrast and occasional slow sends remain open.
+**Local verification** · 534 tests passed and 33 were skipped. In a room with 10,000 earlier messages, three of 1,000 sends exceeded 50 ms on repeat. See [endurance results](.ai-learning/R27_ENDURANCE.md), [verification instructions](macos/TESTING.md) and the [previous review](.ai-learning/CRUCIBLE_2026-12-20_R25.md).
 
 The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
 

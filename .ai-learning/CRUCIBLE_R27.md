@@ -1,5 +1,7 @@
 # ShadowCode · R27 · 20 December 2026
 
+[21 December 2026 · Endurance follow-up](R27_ENDURANCE.md) · Both room sessions and the four-hour gateway passed. The original review below records the earlier evidence.
+
 **Conditional local readiness. Hold public distribution.** The requested shared R27 handoff was absent. Local snapshot 5bd376fd preserves unfinished R26 changes on 11f3ed09. Fix d8af2746 is on crucible/r27. Four reviewers combined the ten protocol roles across engineering, QA, performance, UX, accessibility and independent acceptance. The fix preserves the existing architecture.
 
 ## SC27-1 · Medium · false completion
