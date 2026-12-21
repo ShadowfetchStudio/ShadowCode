@@ -876,3 +876,5 @@ that all open source options use their own logo and icons in the app." Spec:
 - **Guard.** AgentDirectoryTests keeps a map from each Supported id to its Live*Tests suite
   and checks that the file exists in the target, so a new Supported entry needs a live test
   next to it. Grok Bot is the only Preview (KNOWN_ISSUES 36, 66).
+
+[R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.

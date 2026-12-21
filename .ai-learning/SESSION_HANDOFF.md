@@ -346,3 +346,5 @@ Next: the UI milestone (IMPROVEMENT_BACKLOG 1) before M2 ShadowBridge.
 
 How to resume UI runs: `scratch/shadowcode-build/ui/ctl.sh start [light|dark]`, `ax …`,
 `shot <name>`, `quit` (temp HOME `ui/home` with its own keychain, data `ui/data`).
+
+[R27](CRUCIBLE_R27.md) · Conditional local readiness on the isolated R26 snapshot. Review remaining gates before distribution.

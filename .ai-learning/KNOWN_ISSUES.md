@@ -509,3 +509,5 @@
 77. Fixed (49f3fb6, 6340c1a): `SyntaxHighlighter.highlight` accelerated 2.30× + handles
     escaped quotes (`\"`); streaming emissions throttled to ~30 Hz with O(1) `streamingRevision`;
     menu-bar Quit uses sheet-safe `model.quit()`; dark-mode offscreen snapshots fixed.
+
+[R27](CRUCIBLE_R27.md) · Three of 1,000 long-room sends exceeded 50 ms after compilation. Trace UI return latency and test turn replacement during actions.
