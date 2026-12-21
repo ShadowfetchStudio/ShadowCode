@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Crucible R24](CRUCIBLE_2026-12-20_R24.md) · Build 978 (from `defebad9`, `crucible/r24`), **86/100 conditional**. Full debug suite `529` passed / `33` opt-in skipped / `0` failed; TSan `28/28` and ASan `28/28` clean; Release `QueueFill` median `17.8 ms` (230) / `37.6 ms` (500), `over50ms=0`; Release `Gateway` `p50 3.4–4.0 ms`, `p95 10.5–11.5 ms`, `15.8–16.3 MiB`, flat `32` FDs; Release 5 core workflows `3.8–141.1 ms`; `0` secrets in `1,641` files. Includes comparative baseline vs. Conductor and Cursor/Claude Code + Ollama/LM Studio. Open: packaged 10k-msg UI return stall (`66–85 ms`), live dark sidebar contrast, VoiceOver, multi-hour soak, and signed/notarized release.
+
 [Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Build 977, source 278257b2. Scoped paths no longer add recipients. Recheck UI latency with long histories and verify sidebar contrast in a live dark window.
 
 [Crucible R22](CRUCIBLE_2026-12-20_R22.md) · Build 975, source b93e1c42. The approval clock covers card setup. Both 50-test sanitizer runs passed. Investigate UI return latency under 10,000-message history before claiming every send stays under 50 ms.
