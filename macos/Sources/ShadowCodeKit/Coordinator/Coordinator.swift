@@ -70,7 +70,14 @@ public actor Coordinator {
         let allowCommands: Bool
     }
     private var sessions: [String: CachedSession] = [:]
+    /// Idle sessions close by elapsed time, asleep or not.
     private let deadlines = DeadlineScheduler()
+    /// A task's time limit counts working time: it stands still while the Mac sleeps.
+    private var waitForWorkLimit: @Sendable (Duration) async throws -> Void = { [scheduler = ClockScheduler(clock: SuspendingClock())] limit in
+        try await scheduler.sleep(until: scheduler.clock.now.advanced(by: limit))
+    }
+    /// Tests only: another clock for the time limit.
+    func setWaitForWorkLimit(_ wait: @escaping @Sendable (Duration) async throws -> Void) { waitForWorkLimit = wait }
     private var sessionIdle: [String: Task<Void, Never>] = [:]
     // A session accepts one prompt at a time. The first item owns the session.
     // Subsequent items stay durably queued until that turn has fully unwound.
@@ -1696,6 +1703,8 @@ public actor Coordinator {
         var lastStreamEmit = ContinuousClock.now - .seconds(1)
         var pendingStreamEmit = false
         var deadlineTask: Task<Void, Never>?
+        var wakeHold: WakeHold?
+        defer { wakeHold?.end() }
         do {
             guard let room = try await store.room(roomID),
                   let workspace = try await store.workspace(room.workspaceID),
@@ -1718,6 +1727,8 @@ public actor Coordinator {
                 }
                 throw error
             }
+            // Until this turn is settled, however it ends.
+            wakeHold = WakeHold(taskID: initial.id)
             emit(.tasksChanged(roomID: roomID))
             await activity("task", "\(agent.name) started: \(initial.objective.prefix(120))", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
             let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
@@ -1730,8 +1741,8 @@ public actor Coordinator {
             record.replyID = message.id
             emit(.messagesChanged(roomID: roomID))
             let budget = initial.budget
-            deadlineTask = Task { [weak self, deadlines] in
-                try? await deadlines.sleep(until: .now + .seconds(budget.deadlineSeconds))
+            deadlineTask = Task { [weak self, waitForWorkLimit] in
+                try? await waitForWorkLimit(.seconds(budget.deadlineSeconds))
                 guard !Task.isCancelled else { return }
                 let limit = Duration.seconds(budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
                 await self?.requestEnd(initial.id, .limit("Stopped at the time limit of \(limit)."))
