@@ -580,7 +580,10 @@ public actor Store {
                 """, [roomID, waiting.rawValue, paused ? 1 : 0, current.activeBranchID])
             var ready: [Admission] = []
             for row in ids {
-                guard let id = row.string("id") else { throw ShadowError.storage("Invalid waiting task.") }
+                guard let id = row.string("id") else {
+                    throw ShadowError.unavailable(reason: "A waiting message in this room couldn't be read, so nothing was changed.",
+                                                  nextStep: "Quit and reopen ShadowCode, then try again.")
+                }
                 let moved = try transitionInTransaction(id, to: paused ? .paused : .queued,
                                                         reason: paused ? "The room was paused." : "Resumed by you.")
                 if !paused { ready.append(admission(moved)) }
@@ -1523,8 +1526,10 @@ public actor Store {
     /// so a relaunch can tell whether the new bytes reached the disk.
     /// `settled` is an applied resolution older than the Undo list: its text is dropped and the
     /// row is kept only so its review stays closed.
+    /// `unchecked` was `applying` when ShadowCode stopped, and its file couldn't be read since. It
+    /// holds back no approval and closes no review; each launch looks again.
     public enum ConflictResolutionState: String, Sendable {
-        case applying, applied, undone, settled
+        case applying, applied, undone, settled, unchecked
     }
 
     /// How many applied resolutions keep their full text (the Undo list), and how many undone
@@ -1622,14 +1627,22 @@ public actor Store {
 
     /// Removes a resolution whose bytes never reached the disk (or were put back).
     public func discardConflictResolution(_ id: String) throws {
-        try db.run("DELETE FROM conflict_resolutions WHERE id = ? AND state = ?", [id, ConflictResolutionState.applying.rawValue])
+        try db.run("DELETE FROM conflict_resolutions WHERE id = ? AND state IN (?, ?)",
+                   [id, ConflictResolutionState.applying.rawValue, ConflictResolutionState.unchecked.rawValue])
     }
 
     /// Marks an `applying` resolution applied without touching approvals (used by restart recovery,
     /// which has already expired every pending approval).
     public func markConflictResolutionApplied(_ id: String) throws {
+        try db.run("UPDATE conflict_resolutions SET state = ? WHERE id = ? AND state IN (?, ?)",
+                   [ConflictResolutionState.applied.rawValue, id, ConflictResolutionState.applying.rawValue,
+                    ConflictResolutionState.unchecked.rawValue])
+    }
+
+    /// Marks an `applying` resolution whose file can't be read. Returns false if it was marked before.
+    func markConflictResolutionUnchecked(_ id: String) throws -> Bool {
         try db.run("UPDATE conflict_resolutions SET state = ? WHERE id = ? AND state = ?",
-                   [ConflictResolutionState.applied.rawValue, id, ConflictResolutionState.applying.rawValue])
+                   [ConflictResolutionState.unchecked.rawValue, id, ConflictResolutionState.applying.rawValue]) == 1
     }
 
     /// Marks an applied resolution undone. Returns false if it was not applied (already undone).

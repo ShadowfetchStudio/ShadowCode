@@ -2349,8 +2349,15 @@ public actor Coordinator {
     /// Settles resolutions interrupted between journaling and recording: if the file still has
     /// its earlier bytes the write never happened, otherwise the resolution stays undoable.
     private func reconcileConflictResolutions() async throws {
-        for record in try await store.conflictResolutions(state: .applying, limit: Int.max) {
-            let disk = try? Data(contentsOf: URL(fileURLWithPath: record.path))
+        let unfinished = try await store.conflictResolutions(state: .applying, limit: Int.max)
+        for record in try await unfinished + store.conflictResolutions(state: .unchecked, limit: Int.max) {
+            guard let disk = try? Data(contentsOf: URL(fileURLWithPath: record.path)) else {
+                // A missing disk or folder says nothing about the edit. The next launch looks again.
+                if try await store.markConflictResolutionUnchecked(record.id) {
+                    try await store.log("recovery", "A conflict resolution in \(record.fileName) couldn't be checked, because the file can't be read. Open the file to see which version it has.")
+                }
+                continue
+            }
             if disk == Data(record.beforeResolutionText.utf8) {
                 try await store.discardConflictResolution(record.id)
                 try await store.log("recovery", "A conflict resolution in \(record.fileName) stopped before writing the file. Nothing changed.")
@@ -2558,8 +2565,19 @@ public actor Coordinator {
 
     public func deleteModel(_ id: String) async throws {
         guard let model = try await store.installedModels().first(where: { $0.id == id }) else { return }
+        guard await gateway.stats.active == 0 else {
+            throw ShadowError.unavailable(reason: "An agent is using the model right now.", nextStep: "Wait for it to finish or stop its work, then delete the model.")
+        }
         await provider.stop()
-        try? FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
+        do {
+            // For an imported model this is a link; the person's own file stays.
+            try FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Already gone: only the record is left to remove.
+        } catch {
+            throw ShadowError.unavailable(reason: "\(model.name) couldn't be deleted: \(error.localizedDescription)",
+                                          nextStep: "Check the permissions of ShadowCode's models folder, then try again.")
+        }
         try await store.deleteModel(id)
         if try await store.setting("local_model_id") == id { try await store.setSetting("local_model_id", nil) }
         emit(.modelsChanged)
