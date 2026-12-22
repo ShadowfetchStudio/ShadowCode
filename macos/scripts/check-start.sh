@@ -4,11 +4,18 @@
 #   scripts/check-start.sh "path/to/ShadowCode Test.app"
 #
 # Passes when the app opens its library and is still running five seconds later. It uses a
-# temporary home, no agents and no accounts. It refuses anything but the .test app.
+# temporary home, no agents and no accounts. It refuses anything but the plain .test app,
+# before starting it. scripts/test_check_start.sh tests this script with stand-in apps.
 set -euo pipefail
 APP="$(cd "${1:?usage: check-start.sh APP}" && pwd)"
 identifier="$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")"
 [[ "$identifier" == com.shadowfetch.shadowcode.test ]] || { echo "check-start: use a --test build, not $identifier" >&2; exit 2; }
+# A probe build (SHADOWCODE_ROOM_PROBE=1) carries the scripted agent. It drives itself and
+# stops on purpose, so it can't pass this check; scripts/room-quit.py is what runs it.
+if [[ -e "$APP/Contents/Resources/fake_acp_agent.py" ]]; then
+    echo "check-start: this is a probe build, which stops itself on purpose. Build without SHADOWCODE_ROOM_PROBE=1 for this check." >&2
+    exit 2
+fi
 
 root="$(mktemp -d "${TMPDIR:-/tmp}/shadowcode-start.XXXXXXXX")"
 pid=""

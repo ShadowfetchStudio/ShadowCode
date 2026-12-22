@@ -28,7 +28,9 @@ jobs:
           swift macos/scripts/promote.swift --test
           bash macos/scripts/test_install.sh
       - name: Check the build scripts with local fixtures
-        run: bash macos/scripts/test_build.sh
+        run: |
+          bash macos/scripts/test_build.sh
+          bash macos/scripts/test_check_start.sh
       - name: Build and test Mac app packages
         working-directory: macos
         # Keep independent suites from exhausting the runner's pool while

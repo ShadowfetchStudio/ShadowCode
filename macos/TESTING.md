@@ -32,6 +32,7 @@ python3 -B scripts/test_room_quit.py
 swift scripts/promote.swift --test
 bash scripts/test_install.sh
 bash scripts/test_build.sh
+bash scripts/test_check_start.sh
 scripts/shots.sh "$run/shots" --scratch-path "$run/debug" --skip-build
 ```
 
