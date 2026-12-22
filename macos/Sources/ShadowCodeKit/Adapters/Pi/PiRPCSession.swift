@@ -30,7 +30,6 @@ public actor PiRPCSession: AgentSession {
     private var messageIndex = 0
     private var inputTokens = 0
     private var outputTokens = 0
-    private var producedText = false
     private var lastError: String?
     private var userCancelled = false
 
@@ -139,7 +138,6 @@ public actor PiRPCSession: AgentSession {
             switch update["type"].string {
             case "text_delta":
                 if let delta = update["delta"].string, !delta.isEmpty {
-                    producedText = true
                     turn.yield(.text(delta, messageID: "pi-\(messageIndex)"))
                 }
             case "thinking_delta":
@@ -152,9 +150,9 @@ public actor PiRPCSession: AgentSession {
             let usage = message["usage"]
             inputTokens += (usage["input"].int ?? 0) + (usage["cacheRead"].int ?? 0)
             outputTokens += usage["output"].int ?? 0
-            if message["stopReason"].string == "error" {
-                lastError = Redactor.redact(message["errorMessage"].string ?? "The model request failed.", knownSecrets: knownSecrets)
-            }
+            // Only the last request counts: Pi may repeat a failed one.
+            lastError = message["stopReason"].string == "error"
+                ? Redactor.redact(message["errorMessage"].string ?? "The model request failed.", knownSecrets: knownSecrets) : nil
         case "tool_execution_start":
             guard let id = event["toolCallId"].string, let name = event["toolName"].string else { return }
             if toolArgs.count < 500 { toolArgs[id] = (name, event["args"]) }
@@ -166,7 +164,7 @@ public actor PiRPCSession: AgentSession {
                                    text: text.isEmpty ? nil : Redactor.redact(String(text.prefix(4_000)), knownSecrets: knownSecrets)))
         case "agent_settled":
             let aborted = event["aborted"].bool == true
-            if !aborted, !producedText, let lastError {
+            if !aborted, !userCancelled, let lastError {
                 turn.finish(throwing: ShadowError.processFailed("Pi stopped: \(lastError.prefix(400))"))
             } else {
                 turn.yield(.finished(stopReason: aborted || userCancelled ? "cancelled" : "end_turn",
@@ -275,7 +273,7 @@ public actor PiRPCSession: AgentSession {
             return stream
         }
         turn = continuation
-        inputTokens = 0; outputTokens = 0; producedText = false; lastError = nil; userCancelled = false
+        inputTokens = 0; outputTokens = 0; lastError = nil; userCancelled = false
         Task {
             do {
                 let accepted = try await self.command(["type": "prompt", "message": .string(text)], timeout: .seconds(60))

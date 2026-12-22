@@ -229,7 +229,10 @@ public actor AppServerSession: AgentSession {
             let message = completed["error"]["message"].string.map { Redactor.redact($0, knownSecrets: knownSecrets) } ?? lastError ?? "The turn failed."
             turn.finish(throwing: ShadowError.processFailed("Open Interpreter stopped: \(message.prefix(400))"))
         } else {
-            turn.yield(.finished(stopReason: status == "interrupted" || userCancelled ? "cancelled" : "end_turn",
+            // `completed` is this protocol's word for a normal finish. One it doesn't use today is
+            // passed on as it is, not taken for a finish.
+            let reason = status == "interrupted" || userCancelled ? "cancelled" : status == "completed" ? "end_turn" : status
+            turn.yield(.finished(stopReason: reason,
                                  inputTokens: inputTokens, outputTokens: outputTokens))
             turn.finish()
         }

@@ -7,6 +7,8 @@ Prompts are scripted by keyword:
   "unknown" -> an approval select for a tool call that was never announced.
   "slow"    -> streams text until an abort command arrives, then settles aborted.
   "fail"    -> the model request fails (assistant stopReason "error").
+  "ENDWITH <json>" -> emits exactly these records; with [] Pi says it handled the prompt
+               itself, so no run starts.
   anything else -> replies "echo: <message>".
 """
 import json
@@ -43,6 +45,10 @@ def text(message):
 
 def run(message):
     aborted.clear()
+    if "ENDWITH" in message:
+        for record in json.loads(message.rsplit("ENDWITH", 1)[1]):
+            emit(record)
+        return
     if "edit" in message:
         emit({"type": "tool_execution_start", "toolCallId": "call-1", "toolName": "edit",
               "args": {"path": "calc.py", "edits": [{"oldText": "a - b", "newText": "a + b"}]}})
@@ -95,6 +101,9 @@ for line in sys.stdin:
     if kind == "get_state":
         emit({"id": record.get("id"), "type": "response", "command": "get_state", "success": True, "data": {"model": None}})
     elif kind == "prompt":
+        if record["message"].endswith("ENDWITH []"):
+            emit({"id": record.get("id"), "type": "response", "command": "prompt", "success": True, "data": {"disposition": "handled"}})
+            continue
         emit({"id": record.get("id"), "type": "response", "command": "prompt", "success": True, "data": {"disposition": "started"}})
         threading.Thread(target=run, args=(record["message"],), daemon=True).start()
     elif kind == "abort":
