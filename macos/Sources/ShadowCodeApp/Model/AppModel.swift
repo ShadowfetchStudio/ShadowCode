@@ -57,6 +57,14 @@ public struct UserFacingError: Identifiable, Equatable {
     }
 }
 
+/// An approval that was held back because files changed after the request was made. The person
+/// chooses again, on purpose.
+struct ApprovalWarning {
+    let approval: ApprovalRequest
+    let changes: NewerChanges
+    let shown = ContinuousClock.now
+}
+
 /// The main-actor view model. It holds what the views show, calls the coordinator for
 /// every change and refreshes from coordinator events. It never touches the database or
 /// starts a process itself.
@@ -125,6 +133,8 @@ public final class AppModel {
     public var pendingApprovals: [ApprovalRequest] = []
     /// Overlapping file edits between distinct agents in the current room.
     public var editConflicts: [EditConflict] = []
+    /// Shown as an alert over the page the request was approved on.
+    var approvalWarning: ApprovalWarning?
     /// Conflict currently open in the resolution sheet.
     public var resolvingConflict: EditConflict?
     /// Most recent conflict resolution in this room, available for surgical Undo.
@@ -495,8 +505,8 @@ public final class AppModel {
     /// task that sends that reply needs the main queue to be free.
     public func quit() {
         let sheetOpen = showAddAgent || showOnboarding || roomEditor != nil || editingAgent != nil || showCommandPalette || bridge.showConnect
-            || grokBotSetup != nil || resolvingConflict != nil
-        showAddAgent = false; showOnboarding = false; grokBotSetup = nil; roomEditor = nil; editingAgent = nil; showCommandPalette = false; resolvingConflict = nil
+            || grokBotSetup != nil || resolvingConflict != nil || approvalWarning != nil
+        showAddAgent = false; showOnboarding = false; grokBotSetup = nil; roomEditor = nil; editingAgent = nil; showCommandPalette = false; resolvingConflict = nil; approvalWarning = nil
         if bridge.showConnect { bridge.closeConnect() }
         Timer.scheduledTimer(withTimeInterval: sheetOpen ? 0.35 : 0, repeats: false) { _ in
             MainActor.assumeIsolated { NSApp.terminate(nil) }
@@ -628,6 +638,8 @@ public final class AppModel {
         guard ticket == approvalLoad, !Task.isCancelled else { return }
         approvals = latest
         pendingApprovals = latest.filter { $0.state == .pending }
+        // Stopped, expired or answered elsewhere: there is nothing left to choose.
+        if let warned = approvalWarning?.approval.id, !pendingApprovals.contains(where: { $0.id == warned }) { approvalWarning = nil }
         // A full reload can finish in place of a listener refresh. Plan
         // notifications from whichever committed list was published.
         noticeChanges()
@@ -1035,7 +1047,9 @@ public final class AppModel {
         perform { try await self.coordinator.setPaused(!room.paused, roomID: room.id) }
     }
 
-    public func decide(_ approval: ApprovalRequest, allow: Bool) {
+    public func decide(_ approval: ApprovalRequest, allow: Bool) { decide(approval, allow: allow, despite: nil) }
+
+    private func decide(_ approval: ApprovalRequest, allow: Bool, despite changes: NewerChanges?) {
         // Approve Once never sends a standing permission.
         let option = allow ? approval.options.first { $0.kind == "allow_once" }
                            : approval.options.first { $0.kind == "reject_once" } ?? approval.options.first { !$0.allows }
@@ -1045,7 +1059,23 @@ public final class AppModel {
                                         : "Stop the task to end it. Requests also expire on their own.")
             return
         }
-        perform { try await self.coordinator.decide(approvalID: approval.id, optionID: option.id) }
+        perform {
+            do {
+                try await self.coordinator.decide(approvalID: approval.id, optionID: option.id, despite: changes)
+            } catch let newer as NewerChanges where self.pendingApprovals.contains(where: { $0.id == approval.id }) {
+                self.approvalWarning = ApprovalWarning(approval: approval, changes: newer)
+            }
+        }
+    }
+
+    /// The second choice in the alert. It holds only for the files as the alert described them.
+    func approveAnyway(_ warning: ApprovalWarning) {
+        guard ContinuousClock.now >= warning.shown + ApprovalGate.settling else {
+            // A click that was already on its way when the alert came up. Ask again.
+            Task { approvalWarning = ApprovalWarning(approval: warning.approval, changes: warning.changes) }
+            return
+        }
+        decide(warning.approval, allow: true, despite: warning.changes)
     }
 
     public func createRoom(title: String, workspaceID: String, agentIDs: [String], objective: String = "",

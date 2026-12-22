@@ -29,7 +29,7 @@ enum ChangePreview {
 
     /// `kind` is ACP's `edit`, `delete` or `move`. Returns nil if any part of the change can't be shown.
     static func complete(_ given: [FileDiff], kind: String, input: JSONValue, locations: [String],
-                         workspace: PathGuard) -> (diffs: [FileDiff], notes: [String])? {
+                         workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], alsoNames: [String])? {
         func location(_ path: String) -> String { workspace.resolve(path)?.path ?? OpenClawToolPreview.absolute(path, workspace) }
         // "from" and "to" can hold text in an edit, so they count as paths only in a move.
         let isMove = kind == "move"
@@ -37,6 +37,7 @@ enum ChangePreview {
         let sources = paths(input, pathKeys + (isMove ? sourceKeys : [])) + locations
         var diffs = given
         var notes: [String] = []
+        var also: [String] = []
         var seen = Set(given.map { location($0.path) })
         var outside = given.filter { !$0.insideWorkspace }.map(\.path)
 
@@ -68,11 +69,12 @@ enum ChangePreview {
                 notes.append("Deletes \(place).")
             } else if !given.isEmpty {
                 notes.append("Also names \(place).")
+                also.append(place)
             }
             seen.insert(place)
         }
         guard !diffs.isEmpty else { return nil }
         if !outside.isEmpty { notes.insert("Outside the project folder: \(outside.joined(separator: ", "))", at: 0) }
-        return (diffs, notes)
+        return (diffs, notes, also)
     }
 }

@@ -9,6 +9,8 @@ extension ShapeStyle where Self == Color {
     static var warningInk: Color { InkColors.warning }
     static var successInk: Color { InkColors.success }
     static var dangerInk: Color { InkColors.danger }
+    /// Work in progress.
+    static var accentInk: Color { InkColors.accent }
     /// Hints and caption-size instructions. Ordinary secondary labels keep `.secondary`.
     static var hintInk: Color { InkColors.hint }
 }
@@ -36,6 +38,7 @@ enum InkColors {
     static let warning = ink(light: 0x946013, dark: 0xFFC579)
     static let success = ink(light: 0x23784C, dark: 0x72D69D)
     static let danger = ink(light: 0xC5323B, dark: 0xFF797F)
+    static let accent = ink(light: 0x1560CB, dark: 0x6AA3FF)
     static let hint = ink(light: 0x586575, dark: 0xABB2BF)
 
     private static func ink(light: Int, dark: Int) -> Color {

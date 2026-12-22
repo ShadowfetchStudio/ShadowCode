@@ -97,6 +97,8 @@ public actor Coordinator {
     /// The one end request of each running task, recorded before anything else happens. The first
     /// cause wins. From then on nothing is sent, approved or passed on for that task.
     private var endRequests: [String: EndCause] = [:]
+    /// One per running turn. Closed in the same step as its end is recorded.
+    private(set) var answerGates: [String: AnswerGate] = [:]
     private var endFallbacks: [String: Task<Void, Never>] = [:]
     /// Tasks currently in the middle of `retry(taskID:)` so concurrent clicks coalesce into one retry.
     private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
@@ -180,6 +182,7 @@ public actor Coordinator {
     /// happened.
     public func shutdown() async {
         shuttingDown = true
+        for gate in answerGates.values { gate.close() }
         for observer in observers { observer.cancel() }
         observers.removeAll()
         for stream in subscribers.values { stream.finish() }
@@ -1214,7 +1217,7 @@ public actor Coordinator {
     /// is recorded as stopped.
     public func stop(taskID: String) async throws {
         // Recorded before anything is awaited: an approval or a launch that is already on its way sees it.
-        if endRequests[taskID] == nil { endRequests[taskID] = .stopped }
+        recordEnd(taskID, .stopped)
         if runs[taskID] != nil { return await requestEnd(taskID, .stopped) }
         defer { if runs[taskID] == nil { endRequests[taskID] = nil } }
         // Nothing is running for it: it waits its turn, is paused, or its end was never recorded.
@@ -1231,12 +1234,18 @@ public actor Coordinator {
         emit(.tasksChanged(roomID: task.roomID))
     }
 
+    /// The first cause counts. From here on no answer that allows anything reaches the agent.
+    private func recordEnd(_ taskID: String, _ cause: EndCause) {
+        if endRequests[taskID] == nil { endRequests[taskID] = cause }
+        answerGates[taskID]?.close()
+    }
+
     /// The single way a running task is told to end: by the person or by a limit. `settle` records
     /// the outcome once the agent's turn is over.
     private func requestEnd(_ taskID: String, _ cause: EndCause) async {
         // A limit can run out just as the turn ends; then there is nothing left to end.
         guard runs[taskID] != nil else { return }
-        if endRequests[taskID] == nil { endRequests[taskID] = cause }
+        recordEnd(taskID, cause)
         deliverApprovalDecision(taskID: taskID, optionID: nil)
         // An agent that doesn't end its turn within 10 seconds is closed, and started again next time.
         if endFallbacks[taskID] == nil {
@@ -1492,10 +1501,12 @@ public actor Coordinator {
     private func runFinished(_ id: String, key: String) {
         runs[id] = nil
         activeSessionForTask[id] = nil
+        answerGates[id] = nil
         endRequests[id] = nil
         endFallbacks.removeValue(forKey: id)?.cancel()
         seenAsks[id] = nil
         withdrawnAsks[id] = nil
+        approvedFiles = approvedFiles.filter { $0.value.taskID != id }
         guard !shuttingDown, turnsBySession[key]?.active?.id == id else { return }
         if let next = turnsBySession[key]?.advance() {
             launchTurn(next, key: key)
@@ -1742,6 +1753,8 @@ public actor Coordinator {
             let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
             try checkDispatch(initial.id)
             activeSessionForTask[initial.id] = session
+            let gate = AnswerGate()
+            answerGates[initial.id] = gate
             let message = Message(workspaceID: workspace.id, roomID: roomID, sender: .agent(agent.id), recipient: .user,
                                   correlationID: initial.correlationID, body: "", taskID: initial.id, complete: false,
                                   branchID: initial.branchID, revisionOf: initial.revisionOf)
@@ -1839,10 +1852,13 @@ public actor Coordinator {
                     // another one that works still does.
                     wakeHold?.end()
                     wakeHold = nil
-                    let option = await requestApproval(ask, task: initial, agent: agent)
+                    let approvalID = newID()
+                    let option = await requestApproval(ask, approvalID: approvalID, task: initial, agent: agent, workspace: workspace)
                     wakeHold = WakeHold(taskID: initial.id)
-                    // An end asked for after the answer still wins: the agent is not told yes.
-                    await session.answer(permission: ask.requestID, optionID: shuttingDown || endRequests[initial.id] != nil ? nil : option)
+                    // The gate decides, not a check here: the session may only get to this later.
+                    if await !session.answer(permission: ask.requestID, optionID: option, gate: gate) {
+                        await recordUnsentApproval(approvalID, agent: agent)
+                    }
                 case .finished(let stopReason, let input, let output):
                     if pendingStreamEmit {
                         emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
@@ -1897,6 +1913,11 @@ public actor Coordinator {
     private var liveDetails: [String: LiveDetail] = [:]
     /// The unredacted titles of open cards, by approval ID. Memory only.
     private var liveTitles: [String: String] = [:]
+    /// The files each open card would change, as they were when it was made. Memory only: every
+    /// card left over from an earlier launch is expired before anything can be approved.
+    private var notedFiles: [String: NotedFiles] = [:]
+    /// Approved changes whose turn still runs, with the files as they were at the approval.
+    private var approvedFiles: [String: (taskID: String, files: [FileState])] = [:]
 
     /// What an open card shows beside the stored request.
     public struct LiveApproval: Sendable, Equatable {
@@ -1948,9 +1969,8 @@ public actor Coordinator {
     }
 
     /// Shows a card and waits for its answer. However that ends, no card stays open behind it.
-    private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
-        let approvalID = newID()
-        let option = await answerOnCard(ask, approvalID: approvalID, task: task, agent: agent)
+    private func requestApproval(_ ask: PermissionAsk, approvalID: String, task: TaskRecord, agent: AgentRecord, workspace: Workspace) async -> String? {
+        let option = await answerOnCard(ask, approvalID: approvalID, task: task, agent: agent, workspace: workspace)
         if endRequests[task.id] != nil {
             // Not `expireApproval`: that would move the task back to Running.
             try? await store.expireApprovals(taskID: task.id)
@@ -1962,10 +1982,20 @@ public actor Coordinator {
         return option
     }
 
-    private func answerOnCard(_ ask: PermissionAsk, approvalID: String, task: TaskRecord, agent: AgentRecord) async -> String? {
+    /// The person approved, but the agent never heard it: the task was ending, or the agent had
+    /// stopped waiting. The record must not say that something was allowed.
+    private func recordUnsentApproval(_ approvalID: String, agent: AgentRecord) async {
+        approvedFiles[approvalID] = nil
+        guard let approval = try? await store.expireUnsentApproval(approvalID) else { return }
+        await activity("approval", "Approval not sent to \(agent.name): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
+        emit(.approvalsChanged)
+    }
+
+    private func answerOnCard(_ ask: PermissionAsk, approvalID: String, task: TaskRecord, agent: AgentRecord, workspace: Workspace) async -> String? {
         guard !shuttingDown, endRequests[task.id] == nil else { return nil }
         let configured = await approvalExpiry()
         let expiry = ask.expiresIn.map { min($0, configured) } ?? configured
+        let noted = await NotedFiles.note(ask, in: PathGuard(root: URL(fileURLWithPath: workspace.rootPath)))
         let approval = ApprovalRequest(id: approvalID, taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
                                        title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
                                        state: .pending, createdAt: .now, expiresAt: Date.now.addingTimeInterval(expiry.seconds))
@@ -1978,6 +2008,7 @@ public actor Coordinator {
         if withdrawnAsks[task.id]?.remove(ask.requestID) != nil { return Self.refusal(ask.options) }
         liveDetails[approvalID] = ask.liveDetail
         liveTitles[approvalID] = ask.title
+        notedFiles[approvalID] = noted
         pendingApprovalByTask[task.id] = approvalID
         approvalsByAsk[askKey] = approvalID
         var expiryTask: Task<Void, Never>?
@@ -1988,6 +2019,7 @@ public actor Coordinator {
             approvalsByAsk[askKey] = nil
             liveDetails[approvalID] = nil
             liveTitles[approvalID] = nil
+            notedFiles[approvalID] = nil
         }
         do { try await store.openApproval(approval) } catch { return nil }
         if shuttingDown || endRequests[task.id] != nil { return nil }
@@ -2070,8 +2102,10 @@ public actor Coordinator {
         emit(.tasksChanged(roomID: approval.roomID))
     }
 
-    /// Records the user's answer first, then tells the agent.
-    public func decide(approvalID: String, optionID: String) async throws {
+    /// Records the user's answer first, then tells the agent. An approval is refused with
+    /// `NewerChanges` when a file it would change is no longer as it was when the card was made;
+    /// `despite` is that warning, handed back by someone who read it and approves anyway.
+    public func decide(approvalID: String, optionID: String, despite warning: NewerChanges? = nil) async throws {
         guard let pending = try await store.pendingApproval(approvalID) else {
             throw ShadowError.conflict("This request was already answered or has expired.")
         }
@@ -2081,15 +2115,66 @@ public actor Coordinator {
         // "Always" choices would bypass future cards; this release approves one action at a time.
         let effective = option.allows ? Self.onceOption(pending.options)?.id ?? optionID : optionID
         guard endRequests[pending.taskID] == nil else { throw ending }
-        try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
-        await activity("approval", "\(option.allows ? "Approved" : "Denied"): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
-        // The end came while the answer was being saved: the agent hears no, whatever was chosen.
-        guard endRequests[pending.taskID] == nil else {
+        let agentWaits = pendingApprovalByTask[pending.taskID] == approvalID
+        var replaces = false, notes = false
+        if option.allows {
+            let noted = try await notedFiles(for: pending)
+            let now = await FileState.read(noted.names, in: noted.scope).mapValues(\.state)
+            guard endRequests[pending.taskID] == nil else { throw ending }
+            guard agentWaits == (pendingApprovalByTask[pending.taskID] == approvalID) else {
+                throw ShadowError.conflict("This request was already answered or has expired.")
+            }
+            if let name = noted.names.first(where: { now[$0] == nil }) {
+                throw ShadowError.denied("“\(noted.title(name))” no longer leads to a place inside the project folder, so ShadowCode won't approve this.")
+            }
+            // Nothing can come between this comparison and the note after it, so of two approvals
+            // at the same moment the second one sees the first.
+            let others = approvedFiles.filter { $0.value.taskID != pending.taskID }.mapValues(\.files)
+            if let changes = noted.newerChanges(approvalID, now: now, approved: others) {
+                guard warning?.covers(changes) == true else {
+                    // Answered meanwhile, or a conflict review is saving this very edit: then that
+                    // is the reason, and there is nothing to approve anyway.
+                    guard try await store.pendingApproval(approvalID) != nil else {
+                        throw ShadowError.conflict("This request was already answered or has expired.")
+                    }
+                    try await store.requireAvailableApprovals([approvalID], roomID: pending.roomID)
+                    throw endRequests[pending.taskID] == nil ? changes : ending
+                }
+                replaces = true
+            }
+            // A second press on the same card finds the note of the first and leaves it alone.
+            if agentWaits, approvedFiles[approvalID] == nil {
+                approvedFiles[approvalID] = (pending.taskID, Array(now.values))
+                notes = true
+            }
+        }
+        do {
+            try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
+        } catch {
+            if notes { approvedFiles[approvalID] = nil }
+            throw error
+        }
+        let verb = replaces ? "Approved despite newer changes" : option.allows ? "Approved" : "Denied"
+        await activity("approval", "\(verb): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
+        // The end came while the answer was being saved, and may even be over: the agent hears no,
+        // whatever was chosen.
+        guard endRequests[pending.taskID] == nil, !agentWaits || pendingApprovalByTask[pending.taskID] == approvalID else {
+            approvedFiles[approvalID] = nil
             emit(.approvalsChanged)
             throw ending
         }
         deliverApprovalDecision(taskID: pending.taskID, approvalID: approvalID, optionID: effective)
         emit(.approvalsChanged)
+    }
+
+    /// What was noted for an open card. A card this launch did not make has no states, and then
+    /// every file counts as unchecked.
+    private func notedFiles(for approval: ApprovalRequest) async throws -> NotedFiles {
+        if let noted = notedFiles[approval.id] { return noted }
+        guard let room = try await store.room(approval.roomID), let workspace = try await store.workspace(room.workspaceID) else {
+            throw ShadowError.notFound("That room or workspace no longer exists.")
+        }
+        return NotedFiles(names: approval.diffs.map(\.path), scope: PathGuard(root: URL(fileURLWithPath: workspace.rootPath)))
     }
 
     // MARK: Multi-agent edit conflicts

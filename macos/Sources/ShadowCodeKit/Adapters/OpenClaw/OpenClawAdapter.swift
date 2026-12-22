@@ -155,6 +155,8 @@ public actor OpenClawSession: AgentSession {
     /// 1.6 live run a model given only "denied" tried the same edit six more times.
     public static let deniedReason = "The user denied this change, so it wasn't made. Don't try it again in another way: tell the user what you wanted to change and wait for their answer."
 
+    static let stoppedReason = "Stopped by the user. Don't continue this task."
+
     /// The guard waits 590 seconds (`WAIT_MS`), so its card must end first.
     static let answerLimit = Duration.seconds(580)
     static let outsideReadReason = "ShadowCode only lets you read files in the room's project folder, so this wasn't read. Ask the user if you need something else."
@@ -170,6 +172,8 @@ public actor OpenClawSession: AgentSession {
     private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
     private var asks: [String: CheckedContinuation<ToolApprovalDecision, Never>] = [:]
     private var closed = false
+    /// The running turn's gate, known once it has answered a question.
+    private var gate: AnswerGate?
     private var onWithdraw: (@Sendable (String) async -> Void)?
 
     public func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) { onWithdraw = handler }
@@ -235,7 +239,7 @@ public actor OpenClawSession: AgentSession {
         }
         ask.expiresIn = answerLimit
         turn.yield(.permission(ask))
-        return await withTaskCancellationHandler {
+        let decision = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<ToolApprovalDecision, Never>) in
                 asks[id] = continuation
                 if Task.isCancelled { withdraw(id) }
@@ -243,6 +247,9 @@ public actor OpenClawSession: AgentSession {
         } onCancel: {
             Task { await self.withdraw(id) }
         }
+        // The guard hears this over a connection of its own, so Stop still counts here.
+        if decision == .allow, gate?.isOpen == false { return .deny(Self.stoppedReason) }
+        return decision
     }
 
     /// Questions waiting for the user (tests and diagnostics).
@@ -260,16 +267,19 @@ public actor OpenClawSession: AgentSession {
         Task { for id in requestIDs { await onWithdraw(id) } }
     }
 
-    public func answer(permission requestID: String, optionID: String?) async {
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
+        self.gate = gate
         if let ask = asks.removeValue(forKey: requestID) {
-            ask.resume(returning: optionID?.hasPrefix("allow") == true ? .allow : .deny(OpenClawSession.deniedReason))
-            return
+            return gate.pass(optionID) {
+                ask.resume(returning: $0?.hasPrefix("allow") == true ? .allow : .deny(OpenClawSession.deniedReason))
+                return true
+            }
         }
-        await inner.answer(permission: requestID, optionID: optionID)
+        return await inner.answer(permission: requestID, optionID: optionID, gate: gate)
     }
 
     public func cancel() async {
-        denyAll("Stopped by the user. Don't continue this task.")
+        denyAll(Self.stoppedReason)
         await inner.cancel()
     }
 

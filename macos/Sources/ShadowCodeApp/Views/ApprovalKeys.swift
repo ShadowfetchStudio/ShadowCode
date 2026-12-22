@@ -2,72 +2,187 @@ import AppKit
 import ShadowCodeKit
 import SwiftUI
 
+/// Decides when a click or a key may answer a request on a page, so that one act answers one
+/// request and never one that has just taken another's place.
+@MainActor final class ApprovalGate {
+    /// Longer than a quick double press, and at least this Mac's double-click time.
+    static var settling: Duration { max(pause, .seconds(NSEvent.doubleClickInterval)) }
+    static var pause = Duration.milliseconds(750)
+
+    private var ids: [String] = []
+    private var clicksFrom = ContinuousClock.now
+    private var keysFrom = ContinuousClock.now
+    private var cards: [String: Weak] = [:]
+    private struct Weak { weak var view: NSView? }
+
+    /// The requests on the page, in order.
+    func show(_ new: [String]) {
+        guard new != ids else { return }
+        let now = ContinuousClock.now
+        if new.first != ids.first { keysFrom = now + Self.settling }
+        // Any change can move a card under the pointer.
+        clicksFrom = now + Self.settling
+        ids = new
+        cards = cards.filter { $0.value.view != nil }
+    }
+
+    /// Call when buttons appear or move. The next click must come after a pause.
+    func hold() { clicksFrom = .now + Self.settling }
+
+    /// Whether this click may answer. A refused click starts the pause again, so a run of quick
+    /// clicks ends with the first answer.
+    func takesClick() -> Bool {
+        let ready = ContinuousClock.now >= clicksFrom
+        hold()
+        return ready
+    }
+
+    /// The same for ⌘Y and ⌘D.
+    func takesKey() -> Bool {
+        let ready = ContinuousClock.now >= keysFrom
+        holdKeys()
+        return ready
+    }
+
+    func holdKeys() { keysFrom = .now + Self.settling }
+
+    func place(_ view: NSView, for id: String) { cards[id] = Weak(view: view) }
+
+    /// All of the card can be seen, or as much as fits.
+    func isInView(_ id: String) -> Bool {
+        guard let card = cards[id]?.view, card.window != nil else { return false }
+        guard let scroll = card.enclosingScrollView else { return true }
+        var area = scroll.contentView.frame
+        // The part under the toolbar is not readable.
+        area.origin.y += scroll.isFlipped ? scroll.contentInsets.top : scroll.contentInsets.bottom
+        area.size.height -= scroll.contentInsets.top + scroll.contentInsets.bottom
+        let seen = card.convert(area, from: scroll).intersection(card.bounds).height
+        return seen >= min(card.bounds.height, area.height) - 2
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var approvalGate: ApprovalGate?
+}
+
+/// Tells the gate where a card is.
+struct ApprovalCardPlace: NSViewRepresentable {
+    let id: String
+    let gate: ApprovalGate?
+
+    func makeNSView(context: Context) -> NSView { PlaceView() }
+    func updateNSView(_ view: NSView, context: Context) { gate?.place(view, for: id) }
+
+    private final class PlaceView: NSView {
+        // Never takes clicks from the card.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
 /// ⌘Y and ⌘D for the first waiting request on a page. It belongs to the page, not to the card:
 /// a card in a lazy list has no view of its own while it is scrolled away.
 struct ApprovalKeys: View {
     @Environment(AppModel.self) private var model
-    let first: ApprovalRequest?
+    let approvals: [ApprovalRequest]
+    let gate: ApprovalGate
+    /// Scrolls the page to a request.
+    let reveal: (String) -> Void
 
     var body: some View {
+        let first = approvals.first
         // Approve is off for a change outside the project. The engine refuses every other request
         // that can only be denied, and says why.
         let outside = first?.diffs.contains { !$0.insideWorkspace } == true
-        ApprovalKeyReader(approvalID: first?.id, approve: outside ? nil : { answer(true) }, deny: { answer(false) })
-            .accessibilityHidden(true)
+        ApprovalKeyReader(ids: approvals.map(\.id), gate: gate, approve: outside ? nil : { answer(true) }, deny: { answer(false) }) { id in
+            reveal(id)
+            model.announcer.announceLatest("Request shown. Press again to answer it.", key: "approval-shown")
+        }
+        .accessibilityHidden(true)
     }
 
     private func answer(_ allow: Bool) {
-        if let first { model.decide(first, allow: allow) }
+        if let first = approvals.first { model.decide(first, allow: allow) }
     }
 }
 
 /// SwiftUI's own shortcuts also run for key repeats, so holding ⌘Y approved each card as it
 /// moved to the top. Here one press answers one request: repeats are swallowed, and a card must
-/// have been on top for a moment before a key can answer it.
+/// have been on top for a moment before a key can answer it. A request that is scrolled away is
+/// only brought into view.
 struct ApprovalKeyReader: NSViewRepresentable {
-    /// The request the keys answer; nil when none is waiting.
-    var approvalID: String?
+    /// The waiting requests; the keys answer the first.
+    var ids: [String]
+    let gate: ApprovalGate
     var approve: (() -> Void)?
     var deny: () -> Void
-
-    /// Longer than a quick double press.
-    static let settling: Duration = .milliseconds(750)
+    var reveal: (String) -> Void
 
     func makeNSView(context: Context) -> KeyView { KeyView() }
 
     func updateNSView(_ view: KeyView, context: Context) {
+        gate.show(ids)
+        view.first = ids.first
+        view.gate = gate
         view.approve = approve
         view.deny = deny
-        view.approvalID = approvalID
+        view.reveal = reveal
     }
 
     final class KeyView: NSView {
+        var first: String?
+        weak var gate: ApprovalGate?
         var approve: (() -> Void)?
         var deny: (() -> Void)?
-        var approvalID: String? {
-            didSet { if approvalID != oldValue { readyAt = .now + ApprovalKeyReader.settling } }
-        }
-        private var readyAt = ContinuousClock.now
+        var reveal: ((String) -> Void)?
 
         // Never takes clicks from the card.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            guard approvalID != nil, event.type == .keyDown,
+            guard let first, let gate, event.type == .keyDown,
                   event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
-                  let action = action(for: event.characters?.lowercased()) else { return super.performKeyEquivalent(with: event) }
-            guard !event.isARepeat, ContinuousClock.now >= readyAt else { return true }
+                  let key = event.characters?.lowercased(), key == "y" || key == "d" else { return super.performKeyEquivalent(with: event) }
+            guard !event.isARepeat else { return true }
+            guard gate.isInView(first) else {
+                gate.holdKeys()
+                reveal?(first)
+                return true
+            }
+            guard let action = key == "y" ? approve : deny else { return super.performKeyEquivalent(with: event) }
             // The answer is saved before the card goes away. Until then this press is used up.
-            readyAt = .now + ApprovalKeyReader.settling
-            action()
+            if gate.takesKey() { action() }
             return true
         }
+    }
+}
 
-        private func action(for key: String?) -> (() -> Void)? {
-            switch key {
-            case "y": approve
-            case "d": deny
-            default: nil
+/// Escape while a system alert is open whose Cancel button already has Return.
+struct EscapeKey: NSViewRepresentable {
+    let active: Bool
+    let action: @MainActor () -> Void
+
+    func makeCoordinator() -> Monitor { Monitor() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        context.coordinator.action = action
+        context.coordinator.set(active)
+    }
+    static func dismantleNSView(_ view: NSView, coordinator: Monitor) { coordinator.set(false) }
+
+    @MainActor final class Monitor {
+        var action: (@MainActor () -> Void)?
+        private var token: Any?
+
+        func set(_ active: Bool) {
+            if active, token == nil {
+                token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                    guard event.keyCode == 53 else { return event }
+                    MainActor.assumeIsolated { self?.action?() }
+                    return nil
+                }
+            } else if !active, let token {
+                NSEvent.removeMonitor(token)
+                self.token = nil
             }
         }
     }

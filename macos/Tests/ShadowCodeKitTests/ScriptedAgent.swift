@@ -15,8 +15,10 @@ actor ScriptedSession: AgentSession {
     private(set) var prompts: [String] = []
     private(set) var answers: [String?] = []
     private(set) var cancels = 0
+    /// The running turn was told to stop. A session outlives its turns, so `cancels` doesn't say this.
+    private var turnCancelled = false
     private(set) var closed = false
-    /// The agent was told yes after it had been told to stop. Never acceptable.
+    /// The agent was told yes after the same turn had been told to stop. Never acceptable.
     private(set) var allowedAfterCancel = false
     private var onWithdraw: (@Sendable (String) async -> Void)?
 
@@ -29,6 +31,7 @@ actor ScriptedSession: AgentSession {
     func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncThrowingStream<AgentEvent, Error>.makeStream()
         prompts.append(text)
+        turnCancelled = false
         turn = continuation
         // Scripts look at the new message only; `prompts` keeps everything that was sent.
         let message = text.components(separatedBy: "The user's new message:\n").last ?? text
@@ -66,15 +69,22 @@ actor ScriptedSession: AgentSession {
     func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) { onWithdraw = handler }
     func withdraw(_ requestID: String) async { await onWithdraw?(requestID) }
 
-    func answer(permission requestID: String, optionID: String?) async {
-        guard let waiter = asks.removeValue(forKey: requestID) else { return }
-        answers.append(optionID)
-        if optionID == "allow", cancels > 0 { allowedAfterCancel = true }
-        waiter.resume(returning: optionID)
+    func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
+        guard let waiter = asks.removeValue(forKey: requestID) else { return false }
+        return gate.pass(optionID) { optionID in
+            answers.append(optionID)
+            if optionID == "allow", turnCancelled { allowedAfterCancel = true }
+            waiter.resume(returning: optionID)
+            return true
+        }
     }
+
+    /// Keeps the session from doing anything else until `free` is signalled, like a long message to read.
+    func occupy(_ busy: DispatchSemaphore, until free: DispatchSemaphore) { busy.signal(); free.wait() }
 
     func cancel() async {
         cancels += 1
+        turnCancelled = true
         guard obeysCancel else { return }
         release()
     }

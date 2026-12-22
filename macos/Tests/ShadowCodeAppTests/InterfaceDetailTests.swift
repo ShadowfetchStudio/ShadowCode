@@ -310,7 +310,7 @@ import Testing
     @Test func wordsDoNotUseVividColours() throws {
         let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/ShadowCodeApp/Views")
-        let names = ["RoomView", "InspectorView", "Composer", "Companion", "SidebarView", "WorkspaceViews", "ActivityInboxMemory", "RootView", "RoomEditorSheet"]
+        let names = ["RoomView", "InspectorView", "Composer", "Companion", "SidebarView", "WorkspaceViews", "ActivityInboxMemory", "RootView", "RoomEditorSheet", "MissionControlView"]
         let raw = try NSRegularExpression(pattern: #"(?:Text|Label)\((?:[^\n]*)\)(?:\s*\.[a-zA-Z]+(?:\([^\n]*?\))?)*?\s*\.foregroundStyle\((?:Color)?\.(?:orange|red|green|yellow|tertiary)\)"#)
         for name in names {
             let source = try String(contentsOf: views.appendingPathComponent("\(name).swift"), encoding: .utf8)

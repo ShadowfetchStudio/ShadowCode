@@ -209,6 +209,14 @@ public struct RootView: View {
         .onChange(of: model.bridge.isConnected) { _, connected in
             if !connected && model.selection == .missionControl { model.selection = nil }
         }
+        .alert(model.approvalWarning?.changes.title ?? "", isPresented: Binding(get: { model.approvalWarning != nil }, set: { if !$0 { model.approvalWarning = nil } }),
+               presenting: model.approvalWarning) { warning in
+            // Return and Escape both leave the request waiting. A button takes one key, so Escape is read below.
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Deny") { model.decide(warning.approval, allow: false) }
+            Button("Approve Anyway", role: .destructive) { model.approveAnyway(warning) }
+        } message: { Text($0.changes.message) }
+        .background(EscapeKey(active: model.approvalWarning != nil) { model.approvalWarning = nil })
         .alert(item: $model.error) { error in
             if let text = error.unsentText {
                 return Alert(title: Text(error.message), message: error.nextStep.map(Text.init),

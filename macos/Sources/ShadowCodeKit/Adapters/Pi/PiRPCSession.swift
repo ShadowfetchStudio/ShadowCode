@@ -205,6 +205,7 @@ public actor PiRPCSession: AgentSession {
     func ask(id: String, tool: String, args: JSONValue) -> PermissionAsk? {
         var diffs: [FileDiff] = []
         var details: [String] = []
+        var alsoNames: [String] = []
         switch tool {
         case "edit", "write":
             let preview = RawInputPreview.diffs(args, workspace: workspace)
@@ -212,6 +213,7 @@ public actor PiRPCSession: AgentSession {
                   let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], workspace: workspace) else { return nil }
             diffs = whole.diffs
             details = whole.notes + preview.notes
+            alsoNames = whole.alsoNames
         case "bash":
             if let command = args["command"].string { details.append("$ " + command) }
         default:
@@ -225,7 +227,8 @@ public actor PiRPCSession: AgentSession {
                                   diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
                                                           ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")],
                                   knownSecrets: knownSecrets,
-                                  missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : nil)
+                                  missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : nil,
+                                  alsoNames: alsoNames)
     }
 
     static func kind(_ tool: String) -> ApprovalKind {
@@ -297,10 +300,12 @@ public actor PiRPCSession: AgentSession {
         endTurn()
     }
 
-    public func answer(permission requestID: String, optionID: String?) async {
-        guard openDialogs.remove(requestID) != nil else { return }
-        let value = optionID == "allow_once" ? Self.allowValue : Self.rejectValue
-        try? send(["type": "extension_ui_response", "id": .string(requestID), "value": .string(value)])
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
+        guard openDialogs.remove(requestID) != nil else { return false }
+        return gate.pass(optionID) { optionID in
+            let value = optionID == "allow_once" ? Self.allowValue : Self.rejectValue
+            return (try? send(["type": "extension_ui_response", "id": .string(requestID), "value": .string(value)])) != nil
+        }
     }
 
     public func cancel() async {

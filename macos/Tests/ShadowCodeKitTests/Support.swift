@@ -52,6 +52,14 @@ struct FakeACPAdapter: AgentAdapter {
     }
 }
 
+extension AgentSession {
+    /// An answer in a turn nobody stops.
+    @discardableResult
+    func answer(permission requestID: String, optionID: String?) async -> Bool {
+        await answer(permission: requestID, optionID: optionID, gate: AnswerGate())
+    }
+}
+
 /// Waits until `condition` is true, polling every 20 ms, up to `timeout`.
 func eventually(_ timeout: Duration = .seconds(10), _ condition: () async throws -> Bool) async throws -> Bool {
     let deadline = ContinuousClock.now + timeout

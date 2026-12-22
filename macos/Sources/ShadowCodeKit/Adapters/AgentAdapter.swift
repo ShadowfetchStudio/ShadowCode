@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// What a connection can do, declared by its adapter and shown to the user before they
 /// connect it. The coordinator only uses a capability that is declared.
@@ -264,6 +265,10 @@ public struct PermissionAsk: Sendable, Equatable {
     /// What the person decides on, beside the redacted `detail` that is stored. Kept in memory
     /// only while the card waits: never write it to the library, Activity, notifications or logs.
     public var liveDetail: LiveDetail? = nil
+    /// Files the change touches without a diff of their own, such as where a file is moved to.
+    var alsoNames: [String] = []
+    /// When the agent asked. Its card can open later: a turn shows one card at a time.
+    var made = Date.now
 }
 
 extension PermissionAsk {
@@ -273,7 +278,7 @@ extension PermissionAsk {
     /// offered and the card says why. A change is judged by its diffs, so `text` may then be cut.
     /// `mustShow`: the text holds something that will run. `missing`: why there is nothing to read.
     static func card(requestID: String, kind: ApprovalKind, title: String, text: String, diffs: [FileDiff] = [],
-                     options: [ApprovalOption], knownSecrets: [String] = [], mustShow: Bool? = nil, missing: String? = nil) -> PermissionAsk {
+                     options: [ApprovalOption], knownSecrets: [String] = [], mustShow: Bool? = nil, missing: String? = nil, alsoNames: [String] = []) -> PermissionAsk {
         let shown = Redactor.hide(knownSecrets, in: text)
         var refusal = missing
         if refusal == nil, mustShow ?? diffs.isEmpty {
@@ -287,7 +292,8 @@ extension PermissionAsk {
         let stored = Redactor.redact(shown)
         return PermissionAsk(requestID: requestID, kind: kind, title: Redactor.hide(knownSecrets, in: title), detail: fitted(stored), diffs: diffs,
                              options: refusal == nil ? options : options.filter { !$0.allows },
-                             liveDetail: stored == shown && refusal == nil ? nil : LiveDetail(text: fitted(shown), isComplete: refusal == nil))
+                             liveDetail: stored == shown && refusal == nil ? nil : LiveDetail(text: fitted(shown), isComplete: refusal == nil),
+                             alsoNames: alsoNames)
     }
 }
 
@@ -305,7 +311,9 @@ public protocol AgentSession: Actor {
     /// Sends one prompt. Events stream until `.finished`, an error, or cancellation.
     func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error>
     /// Answers a `.permission` event. `optionID` nil means the request was withdrawn (deny).
-    func answer(permission requestID: String, optionID: String?) async
+    /// Write the answer through `gate`. True when the agent was given `optionID`; false when the
+    /// gate had closed or the question was gone.
+    func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool
     /// Given before the first prompt. Call it with the `requestID` of a question the agent stopped
     /// waiting for, so its card is taken down. Safe to call after the question was answered.
     func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) async
@@ -316,6 +324,27 @@ public protocol AgentSession: Actor {
     var isAlive: Bool { get }
     /// The process ShadowCode started for this session (its tree is measured for memory).
     var rootProcessID: Int32? { get }
+}
+
+/// One turn's last word on approvals. Stop closes it at once, however busy the session is, and a
+/// session writes its answer through it. So the agent was told yes before Stop, or never is.
+public final class AnswerGate: Sendable {
+    private let open = Mutex(true)
+
+    public init() {}
+
+    public var isOpen: Bool { open.withLock { $0 } }
+
+    public func close() { open.withLock { $0 = false } }
+
+    /// Calls `write` with the answer, or with nil once the gate is closed. Closing waits for it,
+    /// so it must only hand the answer over. Returns whether `optionID` itself was handed over.
+    func pass(_ optionID: String?, _ write: (String?) -> Bool) -> Bool {
+        open.withLock { open in
+            let allowed = open ? optionID : nil
+            return write(allowed) && allowed != nil
+        }
+    }
 }
 
 extension AgentSession {

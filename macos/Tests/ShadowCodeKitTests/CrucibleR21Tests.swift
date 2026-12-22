@@ -142,6 +142,7 @@ import Testing
         let appServerAsk = await session.fileAsk(requestID: "r3", changes: moveChanges, reason: nil)
         #expect(!appServerAsk.diffs.isEmpty)
         #expect(appServerAsk.diffs.contains { !$0.insideWorkspace }, "move_path outside workspace must mark diff outside workspace")
+        #expect(appServerAsk.alsoNames == [outsideTarget])
 
         // AppServerSession must not pre-read out-of-workspace secret files into diffs.
         let deleteChanges: JSONValue = .array([.object([

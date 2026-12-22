@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import Testing
 @testable import ShadowCodeApp
 @testable import ShadowCodeKit
 
@@ -67,6 +68,17 @@ import SwiftUI
 }
 
 /// A view in a borderless window outside every display: never visible, never key.
+/// Takes clicks although it is off screen.
+private final class ClickableWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var isKeyWindow: Bool { true }
+    /// A list tracks a click with its own event loop, which would end the test process. The button is already up.
+    override func nextEvent(matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue: Bool) -> NSEvent? {
+        NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -1, y: -1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                           windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+    }
+}
+
 @MainActor final class HostedView {
     let window: NSWindow
     let hosting: NSView
@@ -79,7 +91,7 @@ import SwiftUI
             .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
         hosting = host
         host.appearance = appearance
-        window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size),
+        window = ClickableWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
         window.isReleasedWhenClosed = false
@@ -101,11 +113,37 @@ import SwiftUI
 
     /// A hardware-like key event sent the way the window receives a shortcut.
     @discardableResult
-    func press(_ key: CGKeyCode, _ flags: CGEventFlags = .maskCommand, repeated: Bool = false) -> Bool {
+    func press(_ key: CGKeyCode, _ flags: CGEventFlags = .maskCommand, repeated: Bool = false, in target: NSWindow? = nil) -> Bool {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true)!
         event.flags = flags
         event.setIntegerValueField(.keyboardEventAutorepeat, value: repeated ? 1 : 0)
-        return window.performKeyEquivalent(with: NSEvent(cgEvent: event)!)
+        return (target ?? window).performKeyEquivalent(with: NSEvent(cgEvent: event)!)
+    }
+
+    /// Where an element is, in its window.
+    func frame(of element: Element) -> CGRect {
+        typealias Frame = @convention(c) (NSObject, Selector) -> CGRect
+        let selector = NSSelectorFromString("accessibilityFrame")
+        guard element.object.responds(to: selector) else { return .zero }
+        let screen = unsafeBitCast(element.object.method(for: selector), to: Frame.self)(element.object, selector)
+        return (window.attachedSheet.flatMap { $0.frame.contains(screen) && element.sheet ? $0 : nil } ?? window).convertFromScreen(screen)
+    }
+
+    /// A mouse click sent the way the window receives one.
+    func click(_ point: CGPoint, count: Int = 1, in target: NSWindow? = nil) {
+        let target = target ?? window
+        // AppKit may stop the current run loop after a click in a list. It must not be the test runner's.
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
+                MainActor.assumeIsolated {
+                    target.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: count,
+                                                        pressure: type == .leftMouseDown ? 1 : 0)!)
+                }
+            }
+            // A real press lasts a moment.
+            CFRunLoopRunInMode(.defaultMode, 0.06, false)
+        }
     }
 
     func views<T: NSView>(_ type: T.Type) -> [T] {
@@ -126,6 +164,25 @@ import SwiftUI
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 
+    /// The window with its open sheet or alert drawn where it sits.
+    func shootWithSheet(_ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SHADOWCODE_SHOTS"], let sheet = window.attachedSheet, let content = sheet.contentView,
+              let top = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let page = bitmap, size = hosting.bounds.size
+        sheet.effectiveAppearance.performAsCurrentDrawingAppearance { content.cacheDisplay(in: content.bounds, to: top) }
+        let picture = NSImage(size: size, flipped: false) { _ in
+            page.draw(in: CGRect(origin: .zero, size: size))
+            let place = CGRect(x: (size.width - content.bounds.width) / 2, y: (size.height - content.bounds.height) / 2, width: content.bounds.width, height: content.bounds.height)
+            sheet.effectiveAppearance.performAsCurrentDrawingAppearance { NSColor.windowBackgroundColor.setFill(); place.fill() }
+            // The system draws an alert's glass itself, so the plain backing stands in for it.
+            top.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            return true
+        }
+        let data = NSBitmapImageRep(data: try #require(picture.tiffRepresentation))?.representation(using: .png, properties: [:])
+        try data?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+
     /// Text fields in the open sheet.
     var sheetFields: [NSTextField] {
         func walk(_ view: NSView) -> [NSTextField] { ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(walk) }
@@ -134,7 +191,7 @@ import SwiftUI
 
     // MARK: Accessibility
 
-    struct Element { var role, label, value: String; var object: NSObject }
+    struct Element { var role, label, value: String; var object: NSObject; var sheet = false }
 
     /// Presses a control the way VoiceOver does, in this window or in its sheet.
     @discardableResult
@@ -162,11 +219,12 @@ import SwiftUI
             let selector = NSSelectorFromString(name)
             return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
         }
+        var sheet = false
         func walk(_ object: NSObject, _ depth: Int) {
             let label = read(object, "accessibilityLabel") as? String ?? ""
             found.append(Element(role: read(object, "accessibilityRole") as? String ?? "",
                                  label: label.isEmpty ? read(object, "accessibilityTitle") as? String ?? "" : label,
-                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? "", object: object))
+                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? "", object: object, sheet: sheet))
             guard depth < 60 else { return }
             // A List's rows hold their own hosting views.
             let children = object is NSTableRowView || object is NSTableView ? (object as? NSView)?.subviews ?? []
@@ -175,7 +233,8 @@ import SwiftUI
         }
         walk(hosting, 0)
         // A sheet's buttons can sit in its frame, outside its content.
-        if let sheet = window.attachedSheet { walk(sheet, 0) }
+        sheet = true
+        if let open = window.attachedSheet { walk(open, 0) }
         return found
     }
 }

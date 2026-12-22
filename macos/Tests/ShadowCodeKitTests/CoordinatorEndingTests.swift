@@ -159,6 +159,82 @@ import Testing
         await c.shutdown()
     }
 
+    /// SC-079: the answer is on its way, but the session is busy when Stop comes.
+    @Test func stopBeatsAnApprovalTheSessionHasNotTakenYet() async throws {
+        let adapter = ScriptedAdapter(behaviour: Self.editing)
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        let task = try await room.send("Work")
+        let card = try #require(try await c.card(for: task.id))
+        let session = await adapter.agent.sessions[0]
+        let busy = DispatchSemaphore(value: 0), free = DispatchSemaphore(value: 0)
+        Task { await session.occupy(busy, until: free) }
+        await Task.detached { Self.wait(busy) }.value
+        try await c.decide(approvalID: card.id, optionID: "allow")
+        // The run's next step is the hop into the session.
+        try await Task.sleep(for: .milliseconds(150))
+        let stop = Task { try await c.stop(taskID: task.id) }
+        let recorded = try await eventually { await c.answerGates[task.id]?.isOpen == false }
+        free.signal()
+        try #require(recorded)
+        try await stop.value
+        #expect(try await c.ended(task.id)?.state == .cancelled)
+        #expect(await !session.answers.contains("allow"))
+        #expect(room.text("a.txt") == nil)
+        // The history doesn't claim that anything was allowed.
+        #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.expired])
+        #expect(try await c.activityLog().contains { $0.kind == "approval" && $0.text.hasPrefix("Approval not sent to Agent 1: ") })
+        await c.shutdown()
+    }
+
+    private static func wait(_ semaphore: DispatchSemaphore) { semaphore.wait() }
+
+    /// The other way round: the agent was told yes, then stopped. That stays on record.
+    @Test func anApprovalSentBeforeStopStaysApproved() async throws {
+        let adapter = ScriptedAdapter { session, _ in
+            try await session.edit("a.txt", to: "written")
+            await session.untilCancelled()
+            await session.finish("cancelled")
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        let task = try await room.send("Work")
+        let card = try #require(try await c.card(for: task.id))
+        try await c.decide(approvalID: card.id, optionID: "allow")
+        #expect(try await eventually { room.text("a.txt") == "written" })
+        try await c.stop(taskID: task.id)
+        #expect(try await c.ended(task.id)?.state == .cancelled)
+        let after = try await c.store.approvals(taskID: task.id)
+        #expect(after.map(\.state) == [.approved] && after.map(\.decision) == ["allow"])
+        #expect(try await !c.activityLog().contains { $0.text.hasPrefix("Approval not sent") })
+        await c.shutdown()
+    }
+
+    /// Whatever the timing, the record says "approved" exactly when the agent was told yes.
+    @Test func theRecordSaysWhatTheAgentWasTold() async throws {
+        let adapter = ScriptedAdapter(behaviour: Self.editing)
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        for round in 0..<120 {
+            let task = try await room.send("Work \(round)")
+            let card = try #require(try await c.card(for: task.id))
+            async let approved: Bool = { do { try await c.decide(approvalID: card.id, optionID: "allow"); return true } catch { return false } }()
+            for _ in 0..<(round % 40) { await Task.yield() }
+            try await c.stop(taskID: task.id)
+            let accepted = await approved
+            _ = try #require(try await c.ended(task.id))
+            var allowed = 0
+            for session in await adapter.agent.sessions { allowed += await session.answers.filter { $0 == "allow" }.count }
+            var recorded = 0
+            for task in try await c.store.tasks(roomID: room.room.id) {
+                recorded += try await c.store.approvals(taskID: task.id).filter { $0.state == .approved }.count
+            }
+            #expect(recorded == allowed, "round \(round)")
+            if !accepted { #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.expired], "round \(round)") }
+        }
+        await c.shutdown()
+    }
+
     @Test func stopDuringLaunchAlwaysEndsTheTask() async throws {
         let adapter = ScriptedAdapter(behaviour: Self.editing)
         let room = try await ScriptedRoom([adapter])

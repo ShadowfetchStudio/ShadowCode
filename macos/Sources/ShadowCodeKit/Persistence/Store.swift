@@ -1447,6 +1447,18 @@ public actor Store {
         }
     }
 
+    /// An approval that never reached the agent is kept as expired. Returns nil if there was none.
+    func expireUnsentApproval(_ id: String) throws -> ApprovalRequest? {
+        try db.transaction {
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(Self.approval),
+                  approval.state == .approved else { return nil }
+            approval.state = .expired
+            approval.decision = nil
+            try db.run("UPDATE approvals SET state = 'expired', decision = NULL WHERE id = ?", [id])
+            return approval
+        }
+    }
+
     /// Ends a pending request without a decision (the task was stopped).
     public func expireApprovals(taskID: String) throws {
         try db.run("UPDATE approvals SET state = 'expired', decided_at = ? WHERE task_id = ? AND state = 'pending'", [Date.now, taskID])
@@ -1586,7 +1598,7 @@ public actor Store {
 
     /// The journal reserves each request only while the file
     /// exchange is in progress. Discarding a failed save releases it.
-    private func requireAvailableApprovals(_ ids: Set<String>, roomID: String) throws {
+    func requireAvailableApprovals(_ ids: Set<String>, roomID: String) throws {
         guard !ids.isEmpty else { return }
         let active = try db.query("""
             SELECT approval_ids FROM conflict_resolutions WHERE state = ? AND room_id = ?
