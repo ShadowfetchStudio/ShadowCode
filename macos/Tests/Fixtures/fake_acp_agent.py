@@ -28,6 +28,7 @@ Prompts containing a keyword select a behaviour:
                  GOOSESHELL's request: kind "other", rawInput {command}; both rejected or not, ends
   RAWASK <json>  ask permission with exactly this toolCall object, then reply
                  "outcome:<optionId or outcome>"
+  ENDWITH <json> reply "Half", then answer the prompt with exactly this result object
   otherwise      reply "Echo: <prompt>" in three chunks
   MCPCALL <tool> <json> call ShadowCode's tool server from session/new (initialize, tools/list,
                  tools/call) and reply "tool:<isError>:<text>"; "no tools" if none was offered
@@ -90,6 +91,10 @@ def run_prompt(rid, sid, full_text):
     # Keywords are read from the user's new message only, not from replayed room history.
     marker = "The user's new message:\n"
     text = full_text.split(marker, 1)[1] if marker in full_text else full_text
+    if "ENDWITH" in text:
+        chunk(sid, "Half")
+        send({"jsonrpc": "2.0", "id": rid, "result": json.loads(text.split("ENDWITH", 1)[1])})
+        return
     if "RAWASK" in text:
         next_id[0] += 1
         pid_ = next_id[0]
