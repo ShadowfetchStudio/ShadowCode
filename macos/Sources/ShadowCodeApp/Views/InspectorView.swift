@@ -124,6 +124,7 @@ struct ApprovalCard: View {
     let approval: ApprovalRequest
     var primary = true
     @State private var reviewing = false
+    @Environment(\.approvalGate) private var gate
 
     /// The full text and the engine's own verdict, read when the card appears.
     @State private var live: Coordinator.LiveApproval?
@@ -187,13 +188,14 @@ struct ApprovalCard: View {
                 }
             }
             HStack {
-                Button("Deny", role: .destructive) { model.decide(approval, allow: false) }
+                // No destructive role: macOS can ignore a first click on such a button, and Deny is the safe answer.
+                Button("Deny") { answer(false) }
                     .help("Deny (⌘D)")
                 Spacer()
                 Button("Review…") { reviewing = true }
                     .keyboardShortcut(primary ? KeyboardShortcut("r", modifiers: .command) : nil)
                     .help("See the whole change before deciding (⌘R)")
-                Button("Approve Once") { model.decide(approval, allow: true) }
+                Button("Approve Once") { answer(true) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!canApprove)
                     .help("Allow this one action (⌘Y)")
@@ -203,12 +205,17 @@ struct ApprovalCard: View {
         .padding(12)
         .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.orange.opacity(0.6), lineWidth: 1))
+        .background(ApprovalCardPlace(id: approval.id, gate: gate))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Approval request from \(agentName)")
         .task(id: approval.id) { live = await model.coordinator.liveApproval(approval) }
         .sheet(isPresented: $reviewing) {
-            ApprovalReviewSheet(approval: approval, title: title, detail: live?.detail?.text ?? approval.detail, canApprove: canApprove, denyOnly: denyOnly)
+            ApprovalReviewSheet(approval: approval, title: title, detail: live?.detail?.text ?? approval.detail, canApprove: canApprove, denyOnly: denyOnly, gate: gate)
         }
+    }
+
+    private func answer(_ allow: Bool) {
+        if gate?.takesClick() ?? true { model.decide(approval, allow: allow) }
     }
 }
 
@@ -221,6 +228,13 @@ struct ApprovalReviewSheet: View {
     let detail: String
     let canApprove: Bool
     let denyOnly: String?
+    var gate: ApprovalGate?
+
+    private func answer(_ allow: Bool) {
+        guard gate?.takesClick() ?? true else { return }
+        model.decide(approval, allow: allow)
+        dismiss()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -242,16 +256,19 @@ struct ApprovalReviewSheet: View {
                 InkLabel(denyOnly, systemImage: "exclamationmark.shield", ink: .warningInk, symbol: .orange).font(.callout)
             }
             HStack {
-                Button("Deny", role: .destructive) { model.decide(approval, allow: false); dismiss() }
+                Button("Deny") { answer(false) }
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Approve Once") { model.decide(approval, allow: true); dismiss() }
+                Button("Approve Once") { answer(true) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!canApprove)
             }
         }
         .padding(20)
         .frame(width: 700, height: model.sheetHeight(640))
+        // The buttons under the pointer change as the sheet opens and closes.
+        .onAppear { gate?.hold() }
+        .onDisappear { gate?.hold() }
     }
 }
 
@@ -536,6 +553,14 @@ struct ConflictResolutionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let conflict: EditConflict
+    var gate: ApprovalGate?
+
+    /// Each choice answers both agents' requests.
+    private func resolve(_ choice: EditConflictResolution) {
+        guard gate?.takesClick() ?? true else { return }
+        model.resolveConflict(conflict, choice: choice)
+        dismiss()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -562,14 +587,14 @@ struct ConflictResolutionSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Keep Both") { model.resolveConflict(conflict, choice: .keepBoth); dismiss() }
+                Button("Keep Both") { resolve(.keepBoth) }
                     .keyboardShortcut("3", modifiers: .command)
                     .help("Keep both agents' changes in order (⌘3)")
                     .accessibilityLabel("Keep both \(conflict.first.agentName) and \(conflict.second.agentName)")
-                Button("Keep \(conflict.second.agentName)") { model.resolveConflict(conflict, choice: .keepSecond); dismiss() }
+                Button("Keep \(conflict.second.agentName)") { resolve(.keepSecond) }
                     .keyboardShortcut("2", modifiers: .command)
                     .help("Keep \(conflict.second.agentName)'s version for the conflicting lines (⌘2)")
-                Button("Keep \(conflict.first.agentName)") { model.resolveConflict(conflict, choice: .keepFirst); dismiss() }
+                Button("Keep \(conflict.first.agentName)") { resolve(.keepFirst) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut("1", modifiers: .command)
                     .help("Keep \(conflict.first.agentName)'s version for the conflicting lines (⌘1)")
@@ -577,6 +602,8 @@ struct ConflictResolutionSheet: View {
         }
         .padding(20)
         .frame(width: 720, height: model.sheetHeight(620))
+        .onAppear { gate?.hold() }
+        .onDisappear { gate?.hold() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Conflict resolution for \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
     }

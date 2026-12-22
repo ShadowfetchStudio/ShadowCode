@@ -67,6 +67,17 @@ import SwiftUI
 }
 
 /// A view in a borderless window outside every display: never visible, never key.
+/// Takes clicks although it is off screen.
+private final class ClickableWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var isKeyWindow: Bool { true }
+    /// A list tracks a click with its own event loop, which would end the test process. The button is already up.
+    override func nextEvent(matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue: Bool) -> NSEvent? {
+        NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -1, y: -1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                           windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
+    }
+}
+
 @MainActor final class HostedView {
     let window: NSWindow
     let hosting: NSView
@@ -79,7 +90,7 @@ import SwiftUI
             .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
         hosting = host
         host.appearance = appearance
-        window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size),
+        window = ClickableWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size),
                           styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
         window.isReleasedWhenClosed = false
@@ -108,6 +119,32 @@ import SwiftUI
         return window.performKeyEquivalent(with: NSEvent(cgEvent: event)!)
     }
 
+    /// Where an element is, in its window.
+    func frame(of element: Element) -> CGRect {
+        typealias Frame = @convention(c) (NSObject, Selector) -> CGRect
+        let selector = NSSelectorFromString("accessibilityFrame")
+        guard element.object.responds(to: selector) else { return .zero }
+        let screen = unsafeBitCast(element.object.method(for: selector), to: Frame.self)(element.object, selector)
+        return (window.attachedSheet.flatMap { $0.frame.contains(screen) && element.sheet ? $0 : nil } ?? window).convertFromScreen(screen)
+    }
+
+    /// A mouse click sent the way the window receives one.
+    func click(_ point: CGPoint, count: Int = 1, in target: NSWindow? = nil) {
+        let target = target ?? window
+        // AppKit may stop the current run loop after a click in a list. It must not be the test runner's.
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
+                MainActor.assumeIsolated {
+                    target.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                        windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: count,
+                                                        pressure: type == .leftMouseDown ? 1 : 0)!)
+                }
+            }
+            // A real press lasts a moment.
+            CFRunLoopRunInMode(.defaultMode, 0.06, false)
+        }
+    }
+
     func views<T: NSView>(_ type: T.Type) -> [T] {
         func walk(_ view: NSView) -> [T] { ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap(walk) }
         return walk(hosting)
@@ -134,7 +171,7 @@ import SwiftUI
 
     // MARK: Accessibility
 
-    struct Element { var role, label, value: String; var object: NSObject }
+    struct Element { var role, label, value: String; var object: NSObject; var sheet = false }
 
     /// Presses a control the way VoiceOver does, in this window or in its sheet.
     @discardableResult
@@ -162,11 +199,12 @@ import SwiftUI
             let selector = NSSelectorFromString(name)
             return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
         }
+        var sheet = false
         func walk(_ object: NSObject, _ depth: Int) {
             let label = read(object, "accessibilityLabel") as? String ?? ""
             found.append(Element(role: read(object, "accessibilityRole") as? String ?? "",
                                  label: label.isEmpty ? read(object, "accessibilityTitle") as? String ?? "" : label,
-                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? "", object: object))
+                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? "", object: object, sheet: sheet))
             guard depth < 60 else { return }
             // A List's rows hold their own hosting views.
             let children = object is NSTableRowView || object is NSTableView ? (object as? NSView)?.subviews ?? []
@@ -175,7 +213,8 @@ import SwiftUI
         }
         walk(hosting, 0)
         // A sheet's buttons can sit in its frame, outside its content.
-        if let sheet = window.attachedSheet { walk(sheet, 0) }
+        sheet = true
+        if let open = window.attachedSheet { walk(open, 0) }
         return found
     }
 }

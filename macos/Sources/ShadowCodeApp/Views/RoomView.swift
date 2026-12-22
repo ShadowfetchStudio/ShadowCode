@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RoomView: View {
     @Environment(AppModel.self) private var model
+    @State private var gate = ApprovalGate()
 
     var body: some View {
         if let room = model.currentRoom {
@@ -16,13 +17,14 @@ struct RoomView: View {
                 TaskStrip()
                 ComposerView(room: room).id(room.id)
             }
-            .background(ApprovalKeys(first: model.pendingApprovals.first { $0.roomID == room.id }))
+            .background(ApprovalKeys(approvals: model.pendingApprovals.filter { $0.roomID == room.id }, gate: gate) { model.scrollTarget = $0 })
+            .environment(\.approvalGate, gate)
             .navigationTitle(room.title)
             .navigationSubtitle(model.subtitle)
             .toolbar { RoomToolbar(room: room) }
             .onDisappear { model.showFind = false; model.findMatchID = nil }
             .sheet(item: $bindableModel.resolvingConflict) { conflict in
-                ConflictResolutionSheet(conflict: conflict)
+                ConflictResolutionSheet(conflict: conflict, gate: gate)
             }
         }
     }

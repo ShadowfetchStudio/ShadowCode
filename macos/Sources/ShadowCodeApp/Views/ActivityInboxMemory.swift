@@ -236,6 +236,7 @@ struct InboxView: View {
     @Environment(AppModel.self) private var model
     @State private var filter = Filter.all
     @State private var roomID: String?
+    @State private var gate = ApprovalGate()
 
     enum Filter: String, CaseIterable, Identifiable {
         case all = "All", approvals = "Approvals", failed = "Couldn't Finish"
@@ -258,11 +259,14 @@ struct InboxView: View {
     var body: some View {
         // The filter bar sits in the content, not the toolbar: at the narrowest window the
         // toolbar would fold it into its overflow menu.
-        VStack(spacing: 0) {
-            if model.inboxCount > 0 { filterBar }
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        ScrollViewReader { page in
+            VStack(spacing: 0) {
+                if model.inboxCount > 0 { filterBar }
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background(ApprovalKeys(approvals: approvals, gate: gate) { page.scrollTo($0, anchor: .top) })
         }
-        .background(ApprovalKeys(first: approvals.first))
+        .environment(\.approvalGate, gate)
         .navigationTitle("Inbox")
         .navigationSubtitle(model.inboxCount == 0 ? "" : "\(model.inboxCount) \(model.inboxCount == 1 ? "item" : "items")")
         .onChange(of: model.inboxCount) { _, count in if count == 0 { filter = .all; roomID = nil } }
