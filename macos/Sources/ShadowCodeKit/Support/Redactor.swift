@@ -43,7 +43,12 @@ public enum Redactor {
     /// Redacts and also removes values the caller knows are secret (for example a token
     /// this process generated), even when they match no pattern.
     public static func redact(_ text: String, knownSecrets: [String]) -> String {
-        var result = redact(text)
+        hide(knownSecrets, in: redact(text))
+    }
+
+    /// Replaces only these exact values. For text a person must read in full before deciding.
+    static func hide(_ knownSecrets: [String], in text: String) -> String {
+        var result = text
         for secret in knownSecrets where secret.count >= 8 {
             result = result.replacingOccurrences(of: secret, with: placeholder)
         }

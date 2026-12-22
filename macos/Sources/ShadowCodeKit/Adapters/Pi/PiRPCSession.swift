@@ -223,10 +223,11 @@ public actor PiRPCSession: AgentSession {
         if diffs.isEmpty, let path = args["path"].string, !ChangePreview.inside(path, workspace) {
             details.insert("Outside the project folder.", at: 0)
         }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        return PermissionAsk(requestID: id, kind: Self.kind(tool), title: Self.title(tool, args), detail: String(detail.prefix(20_000)),
-                             diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
-                                                     ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")])
+        return PermissionAsk.card(requestID: id, kind: Self.kind(tool), title: Self.title(tool, args), text: details.joined(separator: "\n"),
+                                  diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
+                                                          ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")],
+                                  knownSecrets: knownSecrets,
+                                  missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : nil)
     }
 
     static func kind(_ tool: String) -> ApprovalKind {

@@ -271,4 +271,82 @@ private struct GuardedAdapter: AgentAdapter {
         }
         await pi.close()
     }
+
+    // MARK: SC-020
+
+    @Test func aCommandThatIsCutOrNotGivenCanOnlyBeDenied() async throws {
+        let setup = try await make()
+        let long = "echo " + String(repeating: "a", count: 20_000) + "; ./last-step.sh"
+        for input: JSONValue in [["command": .string(long)], ["timeout": 5]] {
+            let (card, task) = try await setup.ask(["toolCallId": "c", "title": "Run a check", "kind": "execute", "rawInput": input])
+            let shown = try #require(card)
+            #expect(shown.detail.contains("can only be denied"))
+            #expect(shown.options.allSatisfy { !$0.allows })
+            await #expect(throws: ShadowError.self) { try await setup.coordinator.decide(approvalID: shown.id, optionID: "allow") }
+            try await setup.requireOnlyDeny(shown)
+            #expect(try await setup.reply(task) == "outcome:deny")
+        }
+        await setup.coordinator.shutdown()
+    }
+
+    @Test func everyPartOfACommandIsShown() async throws {
+        let setup = try await make()
+        for input: JSONValue in [["command": "make", "args": ["deploy", "a b"]], ["command": ["make", "deploy", "a b"]]] {
+            let (card, _) = try await setup.ask(["toolCallId": "c", "title": "Run make", "kind": "execute", "rawInput": input])
+            let shown = try #require(card)
+            #expect(shown.detail == "$ make deploy 'a b'")
+            try await setup.coordinator.decide(approvalID: shown.id, optionID: "deny")
+        }
+        await setup.coordinator.shutdown()
+    }
+
+    /// The first request of a prompt, denied.
+    func firstAsk(_ session: any AgentSession, _ prompt: String) async throws -> PermissionAsk? {
+        var ask: PermissionAsk?
+        for try await event in await session.prompt(prompt) {
+            if case .permission(let request) = event { ask = request; await session.answer(permission: request.requestID, optionID: nil) }
+        }
+        return ask
+    }
+
+    static let hidden = "BUILD_TOKEN=$(./scripts/anything.sh) make"
+
+    @Test func aHiddenPartOfACommandIsShownLiveAndRedactedInTheLibrary() async throws {
+        let call: JSONValue = ["toolCallId": "c", "title": .string(Self.hidden), "kind": "execute", "rawInput": ["command": .string(Self.hidden)]]
+        let session = try await FakeACPAdapter().openSession(
+            ConnectionConfig(agentID: "a", executable: Fixtures.fakeAgent, modelID: nil, profileDirectory: temporaryDirectory(),
+                             gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0), workingDirectory: temporaryDirectory())
+        let ask = try #require(try await firstAsk(session, "RAWASK \(call.compactString)"))
+        await session.close()
+        #expect(ask.liveDetail == "$ " + Self.hidden)
+        #expect(ask.detail == "$ BUILD_TOKEN=[redacted] make")
+        #expect(ask.options.contains { $0.allows })
+
+        let pi = try await PiTests().session(temporaryDirectory("pi-live"))
+        #expect(await pi.ask(id: "a", tool: "bash", args: ["command": .string(Self.hidden)])?.liveDetail == "$ " + Self.hidden)
+        #expect(await pi.ask(id: "b", tool: "bash", args: ["command": "make"])?.liveDetail == nil)
+        await pi.close()
+        let interpreter = try await OpenInterpreterTests().session(temporaryDirectory("oi-live"))
+        let run = await interpreter.commandAsk(requestID: "r", command: Self.hidden, cwd: nil, reason: nil)
+        #expect(run.liveDetail == "$ " + Self.hidden && run.detail == "$ BUILD_TOKEN=[redacted] make")
+        await interpreter.close()
+
+        let setup = try await make()
+        let (card, _) = try await setup.ask(call)
+        try await setup.coordinator.decide(approvalID: try #require(card).id, optionID: "deny")
+        await setup.coordinator.shutdown()
+        let db = try SQLiteConnection(path: setup.coordinator.store.url.path)
+        #expect(try db.query("SELECT detail FROM approvals").first?.string("detail") == "$ BUILD_TOKEN=[redacted] make")
+    }
+
+    @Test func aKnownSecretStaysHiddenAndTheRequestCanOnlyBeDenied() {
+        let secret = "fixture-session-value"
+        let options = [ApprovalOption(id: "allow", kind: "allow_once", name: "Allow"), ApprovalOption(id: "deny", kind: "reject_once", name: "Deny")]
+        let ask = PermissionAsk.card(requestID: "r", kind: .execute, title: "Run send \(secret)", text: "$ BUILD_TOKEN=$(./x.sh) send \(secret)",
+                                     options: options, knownSecrets: [secret])
+        #expect(ask.options.map(\.id) == ["deny"])
+        #expect(ask.liveDetail?.contains("$(./x.sh) send [redacted]") == true)
+        #expect(!ask.title.contains(secret) && !ask.detail.contains(secret))
+        #expect(ask.detail.contains("can only be denied"))
+    }
 }

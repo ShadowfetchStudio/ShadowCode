@@ -253,12 +253,43 @@ public enum AgentEvent: Sendable, Equatable {
 public struct PermissionAsk: Sendable, Equatable {
     public var requestID: String
     public var kind: ApprovalKind
+    /// Unredacted, for the waiting card only. `Store.openApproval` redacts the copy it keeps.
     public var title: String
+    /// The text to store: credentials are replaced.
     public var detail: String
     public var diffs: [FileDiff]
     public var options: [ApprovalOption]
     /// The agent stops waiting after this long; the card expires sooner than the usual limit.
     public var expiresIn: Duration? = nil
+    /// Everything the person must read, when `detail` hides part of it. Shown on the waiting card
+    /// in place of `detail`, and kept in memory only while it waits: never store, log or export it.
+    /// Nil means `detail` is already complete.
+    public var liveDetail: String? = nil
+}
+
+extension PermissionAsk {
+    static let detailLimit = 20_000
+
+    /// Builds a card from its full text. If that text can't be shown in full, only refusals are
+    /// offered and the card says why. A change is judged by its diffs, so `text` may then be cut.
+    /// `mustShow`: the text holds something that will run. `missing`: why there is nothing to read.
+    static func card(requestID: String, kind: ApprovalKind, title: String, text: String, diffs: [FileDiff] = [],
+                     options: [ApprovalOption], knownSecrets: [String] = [], mustShow: Bool? = nil, missing: String? = nil) -> PermissionAsk {
+        let shown = Redactor.hide(knownSecrets, in: text)
+        var refusal = missing
+        if refusal == nil, mustShow ?? diffs.isEmpty {
+            if shown != text { refusal = "Part of this request holds one of ShadowCode's private keys, so it can only be denied." }
+            if text.count > detailLimit { refusal = "This request is too long to show in full, so it can only be denied." }
+        }
+        func fitted(_ text: String) -> String {
+            let body = text.count > detailLimit ? text.prefix(detailLimit) + "\n…" : text
+            return [refusal, body].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        }
+        let stored = Redactor.redact(shown)
+        return PermissionAsk(requestID: requestID, kind: kind, title: Redactor.hide(knownSecrets, in: title), detail: fitted(stored), diffs: diffs,
+                             options: refusal == nil ? options : options.filter { !$0.allows },
+                             liveDetail: stored == shown ? nil : fitted(shown))
+    }
 }
 
 /// A live conversation with one agent.

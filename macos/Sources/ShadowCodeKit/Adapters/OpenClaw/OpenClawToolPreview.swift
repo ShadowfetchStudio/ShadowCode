@@ -51,11 +51,10 @@ public enum OpenClawToolPreview {
         let outside = diffs.filter { !$0.insideWorkspace }.map(\.path)
         if diffs.isEmpty { notes.append("ShadowCode couldn't read the whole change, so it can't be shown.") }
         if !outside.isEmpty { notes.append("Outside the project folder: \(outside.joined(separator: ", ")). ShadowCode won't approve changes there.") }
-        return PermissionAsk(requestID: requestID, kind: .edit, title: String(title.prefix(200)),
-                             detail: (["OpenClaw wants to use its \(tool) tool."] + notes).joined(separator: "\n"),
-                             diffs: diffs,
-                             options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Approve"),
-                                       ApprovalOption(id: "reject_once", kind: "reject_once", name: "Deny")])
+        return PermissionAsk.card(requestID: requestID, kind: .edit, title: String(title.prefix(200)),
+                                  text: (["OpenClaw wants to use its \(tool) tool."] + notes).joined(separator: "\n"), diffs: diffs,
+                                  options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Approve"),
+                                            ApprovalOption(id: "reject_once", kind: "reject_once", name: "Deny")])
     }
 
     static func path(_ params: JSONValue) -> String? {

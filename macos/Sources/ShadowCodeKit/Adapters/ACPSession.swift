@@ -227,7 +227,8 @@ public actor ACPSession: AgentSession {
                 details.append(text)
             }
         }
-        if let command = toolCall["rawInput"]["command"].string { details.insert("$ " + command, at: 0) }
+        let command = Self.command(toolCall["rawInput"])
+        if let command { details.insert("$ " + command, at: 0) }
         // Agents that send kind "other" for everything (goose) still get a diff when the
         // input is a file edit or write.
         let unspecified = (toolCall["kind"].string ?? "other") == "other"
@@ -247,7 +248,7 @@ public actor ACPSession: AgentSession {
         default: .other
         }
         if kind == .other, unspecified {
-            if !diffs.isEmpty { kind = .edit } else if toolCall["rawInput"]["command"].string != nil { kind = .execute }
+            if !diffs.isEmpty { kind = .edit } else if command != nil { kind = .execute }
         }
         let title = String((toolCall["title"].string ?? "Use a tool").prefix(200))
         if kind == .edit || unreadable {
@@ -266,10 +267,27 @@ public actor ACPSession: AgentSession {
         } else if let path = toolCall["rawInput"]["path"].string, unspecified, !workspace.contains(path) {
             details.insert("Outside the project folder: \(path)", at: 0)
         }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        let ask = PermissionAsk(requestID: key, kind: kind, title: title,
-                                detail: String(detail.prefix(20_000)), diffs: diffs, options: options)
+        let ask = PermissionAsk.card(
+            requestID: key, kind: kind, title: title, text: details.joined(separator: "\n"), diffs: diffs, options: options,
+            knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
+            missing: kind == .execute && details.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil)
         turn.yield(.permission(ask))
+    }
+
+    /// The whole command line: agents send it as text, as a list, or as a program with `args`.
+    private static func command(_ input: JSONValue) -> String? {
+        func words(_ value: JSONValue) -> [String] {
+            (value.array ?? []).map { word in
+                guard let text = word.string else { return word.compactString }
+                let plain = !text.isEmpty && text.allSatisfy { $0.isLetter || $0.isNumber || "-_./=:,@%+".contains($0) }
+                return plain ? text : "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+            }
+        }
+        for key in ["command", "cmd"] where !input[key].isNull {
+            let line = ([input[key].string].compactMap { $0 } + words(input[key]) + words(input["args"])).joined(separator: " ")
+            if !line.isEmpty { return line }
+        }
+        return nil
     }
 
     private func handleUpdate(_ update: JSONValue) {
