@@ -229,7 +229,9 @@ struct AddAgentWizard: View {
                             guard let executable else { return }
                             working = true
                             Task {
-                                discovery.probe = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                                let check = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                                discovery.probe = check
+                                model.announcer.announce(check.announcement)
                                 working = false
                             }
                         } label: {
@@ -385,7 +387,9 @@ struct AddAgentWizard: View {
         guard let kind, let executable else { return }
         working = true
         Task {
-            discovery.reply = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+            let check = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+            discovery.reply = check
+            model.announcer.announce(check.announcement)
             working = false
         }
     }
@@ -576,6 +580,11 @@ struct DetectionPanel: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         chooseCopy(url)
     }
+}
+
+extension HealthCheck {
+    /// The result as VoiceOver says it.
+    var announcement: String { (outcome == .passed ? "Check passed. " : "Check failed. ") + summary }
 }
 
 struct CheckResultView: View {

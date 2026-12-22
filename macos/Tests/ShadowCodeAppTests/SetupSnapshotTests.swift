@@ -60,9 +60,17 @@ struct SetupSnapshotTests {
             try await model.reloadAgents()
             try shoot("profile-\(name.lowercased())", AgentProfileSheet(agent: agent).defaultScrollAnchor(.bottom), model, CGSize(width: 520, height: 680))
         }
+        var broken = try #require(model.agents.first { $0.kind == .pi })
+        broken.state = .needsAttention
+        broken.lastCheckSummary = "Its program is no longer at /Applications/Example/pi."
+        try await model.coordinator.store.save(broken)
+        try await model.reloadAgents()
+        try shoot("profile-needs-attention", AgentProfileSheet(agent: broken), model, CGSize(width: 520, height: 680))
         try shoot("settings-permissions", PermissionSettings(), model, CGSize(width: 600, height: 560))
         try shoot("settings-permissions", PermissionSettings(), model, CGSize(width: 600, height: 560), dark: true)
         try shoot("settings-agents", AgentSettings(), model, CGSize(width: 600, height: 560))
+        try shoot("settings-general", GeneralSettings(), model, CGSize(width: 600, height: 560))
+        try shoot("settings-privacy", PrivacySettings(), model, CGSize(width: 600, height: 700))
         model.openProject(project)
         for _ in 0..<100 where model.currentRoom == nil { try await Task.sleep(for: .milliseconds(50)) }
         let room = try #require(model.currentRoom)
