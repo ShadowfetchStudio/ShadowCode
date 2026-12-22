@@ -265,6 +265,10 @@ public struct PermissionAsk: Sendable, Equatable {
     /// What the person decides on, beside the redacted `detail` that is stored. Kept in memory
     /// only while the card waits: never write it to the library, Activity, notifications or logs.
     public var liveDetail: LiveDetail? = nil
+    /// Files the change touches without a diff of their own, such as where a file is moved to.
+    var alsoNames: [String] = []
+    /// When the agent asked. Its card can open later: a turn shows one card at a time.
+    var made = Date.now
 }
 
 extension PermissionAsk {
@@ -274,7 +278,7 @@ extension PermissionAsk {
     /// offered and the card says why. A change is judged by its diffs, so `text` may then be cut.
     /// `mustShow`: the text holds something that will run. `missing`: why there is nothing to read.
     static func card(requestID: String, kind: ApprovalKind, title: String, text: String, diffs: [FileDiff] = [],
-                     options: [ApprovalOption], knownSecrets: [String] = [], mustShow: Bool? = nil, missing: String? = nil) -> PermissionAsk {
+                     options: [ApprovalOption], knownSecrets: [String] = [], mustShow: Bool? = nil, missing: String? = nil, alsoNames: [String] = []) -> PermissionAsk {
         let shown = Redactor.hide(knownSecrets, in: text)
         var refusal = missing
         if refusal == nil, mustShow ?? diffs.isEmpty {
@@ -288,7 +292,8 @@ extension PermissionAsk {
         let stored = Redactor.redact(shown)
         return PermissionAsk(requestID: requestID, kind: kind, title: Redactor.hide(knownSecrets, in: title), detail: fitted(stored), diffs: diffs,
                              options: refusal == nil ? options : options.filter { !$0.allows },
-                             liveDetail: stored == shown && refusal == nil ? nil : LiveDetail(text: fitted(shown), isComplete: refusal == nil))
+                             liveDetail: stored == shown && refusal == nil ? nil : LiveDetail(text: fitted(shown), isComplete: refusal == nil),
+                             alsoNames: alsoNames)
     }
 }
 

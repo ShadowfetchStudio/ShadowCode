@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import Testing
 @testable import ShadowCodeApp
 @testable import ShadowCodeKit
 
@@ -112,11 +113,11 @@ private final class ClickableWindow: NSWindow {
 
     /// A hardware-like key event sent the way the window receives a shortcut.
     @discardableResult
-    func press(_ key: CGKeyCode, _ flags: CGEventFlags = .maskCommand, repeated: Bool = false) -> Bool {
+    func press(_ key: CGKeyCode, _ flags: CGEventFlags = .maskCommand, repeated: Bool = false, in target: NSWindow? = nil) -> Bool {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true)!
         event.flags = flags
         event.setIntegerValueField(.keyboardEventAutorepeat, value: repeated ? 1 : 0)
-        return window.performKeyEquivalent(with: NSEvent(cgEvent: event)!)
+        return (target ?? window).performKeyEquivalent(with: NSEvent(cgEvent: event)!)
     }
 
     /// Where an element is, in its window.
@@ -161,6 +162,25 @@ private final class ClickableWindow: NSWindow {
         guard let folder = ProcessInfo.processInfo.environment["SHADOWCODE_SHOTS"] else { return }
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+
+    /// The window with its open sheet or alert drawn where it sits.
+    func shootWithSheet(_ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SHADOWCODE_SHOTS"], let sheet = window.attachedSheet, let content = sheet.contentView,
+              let top = content.bitmapImageRepForCachingDisplay(in: content.bounds) else { return }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let page = bitmap, size = hosting.bounds.size
+        sheet.effectiveAppearance.performAsCurrentDrawingAppearance { content.cacheDisplay(in: content.bounds, to: top) }
+        let picture = NSImage(size: size, flipped: false) { _ in
+            page.draw(in: CGRect(origin: .zero, size: size))
+            let place = CGRect(x: (size.width - content.bounds.width) / 2, y: (size.height - content.bounds.height) / 2, width: content.bounds.width, height: content.bounds.height)
+            sheet.effectiveAppearance.performAsCurrentDrawingAppearance { NSColor.windowBackgroundColor.setFill(); place.fill() }
+            // The system draws an alert's glass itself, so the plain backing stands in for it.
+            top.draw(in: place, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            return true
+        }
+        let data = NSBitmapImageRep(data: try #require(picture.tiffRepresentation))?.representation(using: .png, properties: [:])
+        try data?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 
     /// Text fields in the open sheet.

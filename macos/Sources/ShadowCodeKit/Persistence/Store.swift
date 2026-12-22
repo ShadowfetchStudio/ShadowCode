@@ -1598,7 +1598,7 @@ public actor Store {
 
     /// The journal reserves each request only while the file
     /// exchange is in progress. Discarding a failed save releases it.
-    private func requireAvailableApprovals(_ ids: Set<String>, roomID: String) throws {
+    func requireAvailableApprovals(_ ids: Set<String>, roomID: String) throws {
         guard !ids.isEmpty else { return }
         let active = try db.query("""
             SELECT approval_ids FROM conflict_resolutions WHERE state = ? AND room_id = ?

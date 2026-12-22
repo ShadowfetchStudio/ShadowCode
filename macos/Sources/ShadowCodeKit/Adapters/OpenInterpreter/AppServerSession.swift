@@ -320,7 +320,8 @@ public actor AppServerSession: AgentSession {
         }
         if let reason, !reason.isEmpty { details.append(reason) }
         return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), text: details.joined(separator: "\n"),
-                                  diffs: diffs, options: Self.options, knownSecrets: knownSecrets)
+                                  diffs: diffs, options: Self.options, knownSecrets: knownSecrets,
+                                  alsoNames: (changes.array ?? []).compactMap { $0["kind"]["move_path"].string })
     }
 
     func commandAsk(requestID: String, command: String, cwd: String?, reason: String?) -> PermissionAsk {

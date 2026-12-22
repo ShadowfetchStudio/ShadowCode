@@ -155,3 +155,35 @@ struct ApprovalKeyReader: NSViewRepresentable {
         }
     }
 }
+
+/// Escape while a system alert is open whose Cancel button already has Return.
+struct EscapeKey: NSViewRepresentable {
+    let active: Bool
+    let action: @MainActor () -> Void
+
+    func makeCoordinator() -> Monitor { Monitor() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        context.coordinator.action = action
+        context.coordinator.set(active)
+    }
+    static func dismantleNSView(_ view: NSView, coordinator: Monitor) { coordinator.set(false) }
+
+    @MainActor final class Monitor {
+        var action: (@MainActor () -> Void)?
+        private var token: Any?
+
+        func set(_ active: Bool) {
+            if active, token == nil {
+                token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                    guard event.keyCode == 53 else { return event }
+                    MainActor.assumeIsolated { self?.action?() }
+                    return nil
+                }
+            } else if !active, let token {
+                NSEvent.removeMonitor(token)
+                self.token = nil
+            }
+        }
+    }
+}

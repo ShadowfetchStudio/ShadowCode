@@ -218,6 +218,7 @@ public actor ACPSession: AgentSession {
         var diffs: [FileDiff] = []
         var details: [String] = []
         var unreadable = false
+        var alsoNames: [String] = []
         for content in toolCall["content"].array ?? [] {
             if content["type"].string == "diff" {
                 guard let path = content["path"].string, !path.isEmpty else { unreadable = true; continue }
@@ -264,13 +265,14 @@ public actor ACPSession: AgentSession {
             }
             diffs = preview.diffs
             details = preview.notes + details
+            alsoNames = preview.alsoNames
         } else if let path = toolCall["rawInput"]["path"].string, unspecified, !workspace.contains(path) {
             details.insert("Outside the project folder: \(path)", at: 0)
         }
         let ask = PermissionAsk.card(
             requestID: key, kind: kind, title: title, text: details.joined(separator: "\n"), diffs: diffs, options: options,
             knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
-            missing: kind == .execute && details.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil)
+            missing: kind == .execute && details.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil, alsoNames: alsoNames)
         turn.yield(.permission(ask))
     }
 
