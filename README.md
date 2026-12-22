@@ -294,7 +294,9 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   ShadowCode wrote it, update the app. Only an unreadable library that failed to open
   offers **Move Damaged Database Aside…**. Use **Reveal Data Folder** to find your files.
   Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
-  It does not repair the original. If you see a warning about an incomplete move, keep
+  It does not repair the original. ShadowCode copies the library before an update changes its
+  format and keeps the last three copies. If there is one, the same screen offers **Restore
+  Copy**. Anything added after that copy was made is not in it, so keep your own backups too. If you see a warning about an incomplete move, keep
   all files with the displayed backup name together with the original folder.
 - When Hermes reads a web page, the address is checked before and after the request, but a
   name that changes its address in between (DNS rebinding) could still make the request

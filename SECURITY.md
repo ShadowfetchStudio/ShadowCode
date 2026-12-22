@@ -58,7 +58,8 @@ has its own gateway key, and the model server gets a new random key at each laun
 **Keys and stored data.** Agent keys, the Grok Bot key and the T3 Code sign-in are in your
 login Keychain, in items named "ShadowCode: …". Rooms, messages, approvals and memory are
 in a database in `~/Library/Application Support/ShadowCode/`, which only your account can
-open. The database is not encrypted by ShadowCode, so use FileVault. Known patterns for
+open. Up to three earlier copies can be beside it. None of them is encrypted by ShadowCode, so
+use FileVault. Known patterns for
 keys and tokens are removed from logs, Activity and diagnostics. Pattern matching can miss
 a secret, so read a diagnostics file before you share it.
 

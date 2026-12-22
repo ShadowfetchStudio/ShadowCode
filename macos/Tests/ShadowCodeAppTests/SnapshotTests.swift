@@ -143,6 +143,8 @@ struct SnapshotTests {
         let paths = AppPaths(root: project.appendingPathComponent("Example Library"))
         try paths.prepare()
         try Data("Unreadable".utf8).write(to: paths.database)
+        // Listed by its name. The screen reads a copy only when it is restored.
+        try Data().write(to: URL(fileURLWithPath: paths.database.path + ".backup-v8-20261220-080000-000"))
         let failure = StartupFailure(ShadowError.databaseDamaged("Fixture"), paths: paths, libraryClosed: true)
         try #require(failure.damagedDatabase != nil)
         try await shoot("recovery", StartupFailureView(failure),
