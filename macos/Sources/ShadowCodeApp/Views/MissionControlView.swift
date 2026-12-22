@@ -123,7 +123,7 @@ private struct StatusBar: View {
     func linkTint(_ link: BridgeLink) -> Color {
         switch link {
         case .live, .polling: .primary
-        case .reconnecting, .expired: .orange
+        case .reconnecting, .expired: .warningInk
         default: .secondary
         }
     }
@@ -166,6 +166,17 @@ struct PhaseBadge: View {
     let phase: T3ThreadPhase
     var compact = false
 
+    /// For the word; the symbol keeps its vivid colour.
+    var ink: Color {
+        switch phase {
+        case .needsInput: .warningInk
+        case .working: .accentInk
+        case .failed: .dangerInk
+        case .done: .successInk
+        case .stopped, .idle: .hintInk
+        }
+    }
+
     var tint: Color {
         switch phase {
         case .needsInput: .orange
@@ -177,9 +188,8 @@ struct PhaseBadge: View {
     }
 
     var body: some View {
-        Label(phase.label, systemImage: phase.symbol)
+        InkLabel(phase.label, systemImage: phase.symbol, ink: ink, symbol: tint)
             .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
-            .foregroundStyle(tint)
             .accessibilityLabel(phase.label)
     }
 }
@@ -378,7 +388,7 @@ struct ThreadDetailView: View {
                                         Text(item.text.isEmpty ? (item.title ?? "") : item.text)
                                             .lineLimit(12)
                                             .textSelection(.enabled)
-                                        if item.truncated { Text("Shortened by T3 Code.").font(.caption2).foregroundStyle(.tertiary) }
+                                        if item.truncated { Text("Shortened by T3 Code.").font(.caption2).foregroundStyle(.hintInk) }
                                     }
                                     .accessibilityElement(children: .combine)
                                 }

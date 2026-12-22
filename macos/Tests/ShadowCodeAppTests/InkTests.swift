@@ -2,10 +2,11 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import ShadowCodeApp
+import ShadowCodeKit
 
 /// SC-035: words are at least 4.5:1 on what is really behind them.
 @MainActor @Suite(.serialized) struct InkTests {
-    static let inks: [(String, Color)] = [("warning", .warningInk), ("success", .successInk), ("danger", .dangerInk), ("hint", .hintInk)]
+    static let inks: [(String, Color)] = [("warning", .warningInk), ("success", .successInk), ("danger", .dangerInk), ("hint", .hintInk), ("accent", .accentInk)]
 
     /// Draws `view` and returns the colours at the given points.
     func draw(_ view: some View, size: CGSize, dark: Bool, at points: [(Int, Int)]) throws -> [[UInt8]] {
@@ -25,6 +26,23 @@ import Testing
                                       at: [(10, 10), (30, 10)])
                 let ratio = contrast(pixels[0], pixels[1])
                 #expect(ratio >= 4.5, "\(name) on surface \(index), dark \(dark): \(ratio)")
+            }
+        }
+    }
+
+    /// Mission Control's badges as drawn: the word's strongest pixel against the page.
+    @Test(arguments: [false, true]) func missionControlPhasesRead(dark: Bool) throws {
+        for phase in T3ThreadPhase.allCases {
+            for (name, surface) in [("window", Color(nsColor: .windowBackgroundColor)), ("text", Color(nsColor: .textBackgroundColor))] {
+                let view = PhaseBadge(phase: phase).font(.system(size: 60, weight: .black)).fixedSize().frame(width: 500, height: 100).background(surface)
+                let renderer = ImageRenderer(content: view.environment(\.colorScheme, dark ? .dark : .light))
+                let pixels = Pixels(try #require(renderer.cgImage))
+                let page = pixels[2, 2]
+                // Only words need 4.5:1, so the symbol at the start is left out.
+                let drawn = (0..<500).filter { x in (0..<100).contains { pixels[x, $0] != page } }
+                let end = try #require(drawn.last), start = end - (end - drawn[0]) * 2 / 5
+                let word = (start...end).flatMap { x in (0..<100).map { contrast(pixels[x, $0], page) } }.max() ?? 0
+                #expect(word >= 4.5, "\(phase) on \(name), dark \(dark): \(word)")
             }
         }
     }
