@@ -61,8 +61,10 @@ extension Store {
 
     func recoveryURL(_ id: Int64) throws -> URL {
         guard let row = try db.query("SELECT room_id, workspace_id FROM activity WHERE id = ? AND kind = 'saved copy'", [id]).first,
-              let roomID = row.string("room_id"), let room = try room(roomID), room.workspaceID == row.string("workspace_id"),
-              let workspace = try workspaces().first(where: { $0.id == room.workspaceID }),
+              let roomID = row.string("room_id"),
+              // The copy outlives its room, so the project alone is enough.
+              let workspaceID = row.string("workspace_id"), try room(roomID).map({ $0.workspaceID == workspaceID }) ?? true,
+              let workspace = try workspaces().first(where: { $0.id == workspaceID }),
               let value = try setting("recovery.\(id)"),
               let link = try? JSONDecoder().decode(RecoveryCopy.self, from: Data(value.utf8)) else {
             throw ShadowError.notFound("The saved copy or its project is unavailable.")

@@ -75,7 +75,7 @@ public struct HermesAdapter: AgentAdapter {
                 "Lets it think with the local model on this Mac through ShadowCode's private gateway.",
             ],
             whatItCanDo: [
-                "Read and search files in the room's project folder.",
+                "Read and search files, starting in the room's project folder. ShadowCode doesn't limit what it can read.",
                 "Propose file changes. Each change shows you the diff and waits for your approval.",
                 "Share a plan and its progress.",
                 "Search Wikipedia, read a public web page or make a PDF document with ShadowCode's tools, asking you each time.",

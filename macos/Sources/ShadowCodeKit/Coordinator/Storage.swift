@@ -17,9 +17,10 @@ public struct StorageReport: Sendable, Equatable {
 
     /// Walks the data folder without following links. Linked model files are counted
     /// separately: they belong to the user and deleting ShadowCode's data doesn't remove them.
-    public static func measure(_ paths: AppPaths) -> StorageReport {
+    public static func measure(_ paths: AppPaths, home: URL) -> StorageReport {
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
         func size(_ url: URL) -> Int64 {
-            let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
+            if let file = try? url.resourceValues(forKeys: keys), file.isRegularFile == true { return Int64(file.totalFileAllocatedSize ?? 0) }
             guard let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else { return 0 }
             var total: Int64 = 0
             for case let file as URL in walker {
@@ -29,23 +30,34 @@ public struct StorageReport: Sendable, Equatable {
             }
             return total
         }
-        func fileSize(_ url: URL) -> Int64 {
-            Int64((try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
-        }
-        let database = ["", "-wal", "-shm"].reduce(Int64(0)) { $0 + fileSize(URL(fileURLWithPath: paths.database.path + $1)) }
         var linked: Int64 = 0
         for file in (try? FileManager.default.contentsOfDirectory(at: paths.models, includingPropertiesForKeys: nil)) ?? [] {
             if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: file.path) {
                 linked += Int64((try? FileManager.default.attributesOfItem(atPath: target)[.size] as? NSNumber)?.int64Value ?? 0)
             }
         }
-        let avatars = paths.root.appendingPathComponent("Avatars")
+        // Every entry in the folder lands in one category, so the total can't miss a new one.
+        let library = paths.database.lastPathComponent
+        var bytes: [String: Int64] = [:]
+        for entry in (try? FileManager.default.contentsOfDirectory(at: paths.root, includingPropertiesForKeys: nil)) ?? [] {
+            var name = entry.lastPathComponent
+            if [library, library + "-wal", library + "-shm"].contains(name) { name = library }
+            else if name.hasPrefix(library + ".") { name = "copies" }
+            else if !["Models", "Agents", "Runtimes", "Documents", "Avatars", "Logs"].contains(name) { name = "other" }
+            bytes[name, default: 0] += size(entry)
+        }
+        func item(_ name: String, _ key: String, _ detail: String) -> Item { Item(name: name, bytes: bytes[key] ?? 0, detail: detail) }
         let items = [
-            Item(name: "Conversations and settings", bytes: database, detail: "Rooms, messages, tasks, approvals and memory (one database)."),
-            Item(name: "Downloaded models", bytes: size(paths.models), detail: "Model files ShadowCode downloaded into its own folder."),
-            Item(name: "Agent working folders", bytes: size(paths.agents), detail: "Each connected agent's private home and settings."),
-            Item(name: "Agent pictures", bytes: size(avatars), detail: "Private copies of pictures you chose."),
-            Item(name: "Logs", bytes: size(paths.logs), detail: "Diagnostic logs (credentials are removed before writing)."),
+            item("Conversations and settings", library, "Rooms, messages, tasks, approvals and memory (one database)."),
+            item("Library copies", "copies", "Backups and damaged libraries kept beside the current one."),
+            item("Downloaded models", "Models", "Model files ShadowCode downloaded into its own folder."),
+            item("Agent programs", "Runtimes", "Agents that ShadowCode installed."),
+            item("Agent working folders", "Agents", "Each connected agent's private home and settings."),
+            item("Agent documents", "Documents", "Documents that agents made in your rooms."),
+            Item(name: "Grok Bot results", bytes: size(GrokBotAdapter.dropRoot(home: home)), detail: "Files that Grok Bot saved on this Mac, outside ShadowCode's folder."),
+            item("Agent pictures", "Avatars", "Private copies of pictures you chose."),
+            item("Logs", "Logs", "Diagnostic logs (credentials are removed before writing)."),
+            item("Other files", "other", "Everything else in ShadowCode's folder."),
         ]
         return StorageReport(root: paths.root.path, items: items, linkedModelBytes: linked, measuredAt: .now)
     }

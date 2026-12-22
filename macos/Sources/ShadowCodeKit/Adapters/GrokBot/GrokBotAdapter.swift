@@ -90,7 +90,7 @@ public struct GrokBotAdapter: AgentAdapter {
         var sent = false
         do {
             let objective = "This is ShadowCode's connection test. Write exactly this sentence into result.md: \(ConnectionCheck.phrase)"
-            for try await event in await session.send(objective: objective, room: "Connection test") {
+            for try await event in await session.send(objective: objective) {
                 switch event {
                 case .toolCall: sent = true
                 case .text(let text, _): reply += text
@@ -128,7 +128,7 @@ public struct GrokBotAdapter: AgentAdapter {
         }
         return GrokBotSession(webhook: webhook, key: key, dropRoot: Self.dropRoot(home: config.home),
                               resultsRoot: config.profileDirectory.appendingPathComponent("results", isDirectory: true),
-                              room: config.roomTitle ?? "ShadowCode", timeout: timeout, limiter: limiter, transport: transport)
+                              timeout: timeout, limiter: limiter, transport: transport)
     }
 }
 

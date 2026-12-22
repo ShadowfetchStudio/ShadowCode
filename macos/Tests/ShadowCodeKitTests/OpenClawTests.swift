@@ -242,5 +242,45 @@ import Testing
         #expect(await broker.registeredKeys.isEmpty)
     }
 
+    /// SC-022: the guard asks about every read. Reads inside the project need no card, and no others are allowed.
+    @Test func readsStayInsideTheProjectWithoutACard() async throws {
+        #expect(OpenClawProfile.guardPlugin.contains(#"const ASK = new Set(["read", "write", "edit", "apply_patch"]);"#))
+        #expect(OpenClawProfile.guardPlugin.contains(#"const PASS = new Set(["session_status", "exec", "process"]);"#))
+        let root = temporaryDirectory(), outside = temporaryDirectory().appendingPathComponent("private.txt")
+        try Data("private".utf8).write(to: outside)
+        try Data("text".utf8).write(to: root.appendingPathComponent("a.txt"))
+        try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link.txt"), withDestinationURL: outside)
+        let broker = OpenClawGuardBroker()
+        let session = try await makeSession(broker: broker, root: root)
+        func read(_ params: JSONValue) async -> ToolApprovalDecision {
+            // Answers anything that still opens a card, so a failure can't hang the test.
+            let answer = Task {
+                while !Task.isCancelled {
+                    for ask in await session.pendingAskIDs { await session.answer(permission: ask, optionID: nil) }
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+            }
+            defer { answer.cancel() }
+            return await broker.decide(agentID: "agent-1", body: ["sessionKey": "agent:main:acp-bridge:test", "tool": "read", "params": params])
+        }
+        #expect(await read(["path": "a.txt"]) != .allow, "No turn is running")
+        let events = await session.prompt("HANG")
+        let cards = Task {
+            var count = 0
+            do { for try await event in events { if case .permission = event { count += 1 } } } catch {}
+            return count
+        }
+        for path in ["a.txt", root.appendingPathComponent("a.txt").path, "./sub/../a.txt", "new.txt"] {
+            #expect(await read(["path": .string(path)]) == .allow, "\(path)")
+        }
+        let refused = ["../x", outside.path, "link.txt", "~/x", "@" + outside.path, "file://" + outside.path, " " + outside.path, "FILE:a.txt", ""]
+        for path in refused { #expect(await read(["path": .string(path)]) == .deny(OpenClawSession.outsideReadReason), "\(path)") }
+        #expect(await read([:]) == .deny(OpenClawSession.outsideReadReason))
+        #expect(await read(["path": "a.txt", "file_path": .string(outside.path)]) == .deny(OpenClawSession.outsideReadReason))
+        await session.cancel()
+        await session.close()
+        #expect(await cards.value == 0)
+    }
+
     private func firstAsk(_ session: OpenClawSession) async -> String? { await session.pendingAskIDs.first }
 }

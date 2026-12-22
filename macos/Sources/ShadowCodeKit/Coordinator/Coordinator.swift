@@ -127,6 +127,10 @@ public actor Coordinator {
     /// Recovers interrupted work, then starts the gateway. Call once at launch.
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
+        // A runtime set aside by an interrupted install comes back before an agent looks for it.
+        let runtimes = paths.runtimes
+        RuntimeInstall.restoreInterrupted(runtimes)
+        Task.detached(priority: .utility) { RuntimeInstall.removeLeftovers(runtimes) }
         var report = try await store.recoverAfterRestart()
         try await reconcileConflictResolutions()
         // "running" is written at launch and cleared by `shutdown`; finding it set means the
@@ -1177,7 +1181,7 @@ public actor Coordinator {
                 .joined(separator: "\n---\n")
             return "\(kind.rawValue)|diffs|\(diffKey)"
         }
-        return "\(kind.rawValue)|\(title.trimmingCharacters(in: .whitespacesAndNewlines))|\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
+        return "\(kind.rawValue)|\(Redactor.redact(title).trimmingCharacters(in: .whitespacesAndNewlines))|\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
     }
 
     private func retryRecoveryContext(for task: TaskRecord) async -> String {
@@ -2628,8 +2632,8 @@ public actor Coordinator {
     // MARK: Storage and diagnostics
 
     public func storageReport() async -> StorageReport {
-        let paths = paths
-        return await Task.detached(priority: .utility) { StorageReport.measure(paths) }.value
+        let (paths, home) = (paths, home)
+        return await Task.detached(priority: .utility) { StorageReport.measure(paths, home: home) }.value
     }
 
     public func diagnostics(appVersion: String) async throws -> String {

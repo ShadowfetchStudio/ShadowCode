@@ -106,16 +106,16 @@ public struct ActionToolbox: Sendable {
                        ApprovalOption(id: "reject_once", kind: "reject_once", name: "Deny")]
         switch plan {
         case .search(let query, let language, _):
-            return PermissionAsk(requestID: requestID, kind: .fetch, title: "Search Wikipedia for “\(query)”",
-                                 detail: "Sends the search to \(language).wikipedia.org.", diffs: [], options: options)
+            return PermissionAsk.card(requestID: requestID, kind: .fetch, title: "Search Wikipedia for “\(query)”",
+                                 text: "Sends the search to \(language).wikipedia.org.", options: options)
         case .fetch(let url):
-            return PermissionAsk(requestID: requestID, kind: .fetch, title: "Read \(url.host(percentEncoded: false) ?? "a web page")",
-                                 detail: "Loads \(url.absoluteString) (no cookies or sign-ins; public addresses only).", diffs: [], options: options)
+            return PermissionAsk.card(requestID: requestID, kind: .fetch, title: "Read \(url.host(percentEncoded: false) ?? "a web page")",
+                                 text: "Loads \(url.absoluteString) (no cookies or sign-ins; public addresses only).", options: options)
         case .document(let title, let markdown):
             let preview = markdown.count > 1_500 ? String(markdown.prefix(1_500)) + "\n…" : markdown
-            return PermissionAsk(requestID: requestID, kind: .document, title: "Make the document “\(title)”",
-                                 detail: "Saves \(DocumentMaker.fileName(title)).pdf and a Markdown copy in ShadowCode's Documents folder.\n\n\(preview)",
-                                 diffs: [], options: options)
+            return PermissionAsk.card(requestID: requestID, kind: .document, title: "Make the document “\(title)”",
+                                 text: "Saves \(DocumentMaker.fileName(title)).pdf and a Markdown copy in ShadowCode's Documents folder.\n\n\(preview)",
+                                 options: options)
         }
     }
 

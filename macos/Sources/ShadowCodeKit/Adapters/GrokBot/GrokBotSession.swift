@@ -6,6 +6,8 @@ import Foundation
 public actor GrokBotSession: AgentSession {
     public static let maxAttachmentBytes = 25 << 20
     public static let maxResultBytes = 1 << 20
+    /// The service's own limit isn't documented.
+    static let maxObjective = 20_000
     public static let maxAttachments = 20
     public static let allowedExtensions: Set<String> = ["pdf", "md", "txt", "png", "jpg", "jpeg", "csv"]
     public static let waitingTitle = "Sent to Grok Bot · waiting for its result"
@@ -14,7 +16,6 @@ public actor GrokBotSession: AgentSession {
     let key: String
     let dropRoot: URL
     let resultsRoot: URL
-    let room: String
     let timeout: Duration
     let limiter: GrokBotRateLimiter
     let transport: GrokBotWebhook.Transport
@@ -24,9 +25,9 @@ public actor GrokBotSession: AgentSession {
     private var watcher: DropWatcher?
     private let log = Log("grokbot")
 
-    init(webhook: URL, key: String, dropRoot: URL, resultsRoot: URL, room: String, timeout: Duration, limiter: GrokBotRateLimiter,
+    init(webhook: URL, key: String, dropRoot: URL, resultsRoot: URL, timeout: Duration, limiter: GrokBotRateLimiter,
          transport: @escaping GrokBotWebhook.Transport) {
-        self.webhook = webhook; self.key = key; self.dropRoot = dropRoot; self.resultsRoot = resultsRoot; self.room = room
+        self.webhook = webhook; self.key = key; self.dropRoot = dropRoot; self.resultsRoot = resultsRoot;
         self.timeout = timeout; self.limiter = limiter; self.transport = transport
     }
 
@@ -35,16 +36,16 @@ public actor GrokBotSession: AgentSession {
     /// The coordinator sends remote agents only the person's message (no project path,
     /// memory or history), which becomes the run's objective.
     public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
-        send(objective: text.trimmingCharacters(in: .whitespacesAndNewlines), room: room)
+        send(objective: text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    func send(objective: String, room: String) -> AsyncThrowingStream<AgentEvent, Error> {
+    func send(objective: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncThrowingStream<AgentEvent, Error>.makeStream()
         cancelled = false
         current = Task { [weak self] in
             guard let self else { return }
             do {
-                try await self.run(objective: objective, room: room, continuation: continuation)
+                try await self.run(objective: objective, continuation: continuation)
                 continuation.finish()
             } catch {
                 continuation.finish(throwing: error)
@@ -56,9 +57,12 @@ public actor GrokBotSession: AgentSession {
 
     private func stopWaiting() { current?.cancel() }
 
-    private func run(objective: String, room: String, continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation) async throws {
+    private func run(objective: String, continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation) async throws {
         guard !closed else { throw ShadowError.cancelled }
         guard !objective.isEmpty else { throw ShadowError.invalidInput("There's no task to send to Grok Bot.") }
+        guard objective.count <= Self.maxObjective else {
+            throw ShadowError.invalidInput("This message is too long for Grok Bot, so nothing was sent. Shorten it to 20,000 characters or fewer, or send it in parts.")
+        }
         let taskID = newID()
         let nonce = Tokens.random()
         let folder = dropRoot.appendingPathComponent(taskID, isDirectory: true)
@@ -68,8 +72,7 @@ public actor GrokBotSession: AgentSession {
             "shadowcode_task": 1,
             "task_id": .string(taskID),
             "nonce": .string(nonce),
-            "room": .string(String(room.prefix(200))),
-            "objective": .string(String(objective.prefix(20_000))),
+            "objective": .string(objective),
             "deliver_to": .string(folder.path),
             "how_to_deliver": .string(Self.deliveryInstructions(folder: folder)),
         ]

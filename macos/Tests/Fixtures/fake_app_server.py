@@ -5,6 +5,7 @@ Turns are scripted by keyword in the prompt:
   "edit"     -> a fileChange item for calc.py (a - b -> a + b) and its approval request;
                 writes the file only when the decision is exactly "accept".
   "twohunks" -> a fileChange whose diff has two hunks.
+  "unnamed"  -> a fileChange whose second file has no path.
   "stale"    -> a fileChange whose diff doesn't match the file.
   "unknown"  -> an approval request for a change that was never announced.
   "grantroot" -> the calc.py edit, but its approval request also asks for write access
@@ -102,6 +103,29 @@ def run(turn, text):
         diff = "@@ -1,1 +1,1 @@\n-a = 1\n+a = 10\n@@ -3,1 +3,1 @@\n-c = 3\n+c = 30\n"
         decision = file_change(turn, "fc-2", [{"path": calc, "kind": {"type": "update", "move_path": None}, "diff": diff}], None)
         message(turn, "decision=%s" % decision)
+    elif "unnamed" in text:
+        changes = [{"path": "calc.py", "kind": {"type": "add"}, "diff": "x"}, {"kind": {"type": "delete"}, "diff": ""}]
+        message(turn, "decision=%s" % file_change(turn, "fc-u", changes, None))
+    elif "withdrawn" in text:
+        # "withdrawn integer|string": asks, then takes the question back once a file named "go" appears.
+        # "withdrawn ending" ends the turn instead. "withdrawn late" takes it back after the answer.
+        changes = [{"path": "new.txt", "kind": {"type": "add"}, "diff": "x\n"}]
+        notify("item/started", {"threadId": thread_id, "turnId": turn,
+                                "item": {"type": "fileChange", "id": "fc-w", "changes": changes, "status": "inProgress"}})
+        request_id = 70 if "integer" in text else "70"
+        emit({"id": request_id, "method": "item/fileChange/requestApproval",
+              "params": {"threadId": thread_id, "turnId": turn, "itemId": "fc-w", "reason": None, "grantRoot": None}})
+        if "late" in text:
+            with answer_ready:
+                while request_id not in answers:
+                    answer_ready.wait()
+        else:
+            while not os.path.exists("go"):
+                time.sleep(0.01)
+        if "ending" not in text:
+            notify("serverRequest/resolved", {"threadId": thread_id, "requestId": request_id})
+            time.sleep(0.5)
+            message(turn, "answers=%s" % [answers[key]["result"]["decision"] for key in list(answers)])
     elif "stale" in text:
         diff = "@@ -1,2 +1,2 @@\n def nothing():\n-    pass\n+    return 1\n"
         decision = file_change(turn, "fc-3", [{"path": "calc.py", "kind": {"type": "update", "move_path": None}, "diff": diff}], None)
