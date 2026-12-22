@@ -265,6 +265,9 @@ struct ConversationView: View {
             // A bottom edge follows a growing reply and a resize without racing
             // one animation per token. An explicit history target keeps its own anchor.
             .scrollPosition($position)
+            // Without a first offset of its own, a short conversation could stay blank after the
+            // composer or the task strip changed height while the room opened.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
             .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compactTranscript = $0 }
             #if SHADOWCODE_ROOM_PROBE
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }

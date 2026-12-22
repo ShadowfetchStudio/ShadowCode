@@ -134,6 +134,8 @@ struct ApprovalCard: View {
         return live?.denyOnlyReason
     }
     var canApprove: Bool { live != nil && denyOnly == nil }
+    /// The stored title has credentials taken out; the waiting card shows what was asked.
+    var title: String { live?.title ?? approval.title }
     var agentName: String { model.agent(approval.agentID)?.name ?? "An agent" }
 
     var body: some View {
@@ -142,7 +144,10 @@ struct ApprovalCard: View {
                 if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(agentName) wants to \(approval.kind.label.lowercased())").font(.headline)
-                    Text(approval.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    // Never cut: a long title scrolls.
+                    FittedScroll(maxHeight: 60, estimate: 14) {
+                        Text(title).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 4)
                 if let expires = approval.expiresAt, expires > .now {
@@ -202,7 +207,7 @@ struct ApprovalCard: View {
         .accessibilityLabel("Approval request from \(agentName)")
         .task(id: approval.id) { live = await model.coordinator.liveApproval(approval) }
         .sheet(isPresented: $reviewing) {
-            ApprovalReviewSheet(approval: approval, detail: live?.detail?.text ?? approval.detail, canApprove: canApprove, denyOnly: denyOnly)
+            ApprovalReviewSheet(approval: approval, title: title, detail: live?.detail?.text ?? approval.detail, canApprove: canApprove, denyOnly: denyOnly)
         }
     }
 }
@@ -212,13 +217,16 @@ struct ApprovalReviewSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let approval: ApprovalRequest
+    let title: String
     let detail: String
     let canApprove: Bool
     let denyOnly: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(approval.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+            FittedScroll(maxHeight: 90) {
+                Text(title).font(.title3.weight(.semibold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in
@@ -319,18 +327,19 @@ private struct ReviewRows: View {
                     .font(.caption)
                 }
                 ScrollView([.horizontal, .vertical]) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines.rows.indices, id: \.self) { i in
-                            line(lines.rows[i]).id(i)
-                        }
+                    if short {
+                        VStack(alignment: .leading, spacing: 0) { rows }
+                            .frame(width: viewportWidth > 0 ? viewportWidth : nil, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 0) { rows }
+                            .frame(minWidth: viewportWidth, alignment: .leading)
                     }
-                    .frame(minWidth: viewportWidth, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
                 .defaultScrollAnchor(.topLeading)
                 // The lines' own height, so the box ends with the last one. The first guess is one row a line.
-                .frame(height: min(maxHeight, contentHeight?.rounded(.up) ?? 14 * CGFloat(lines.rows.count)))
+                .frame(height: short ? min(maxHeight, contentHeight?.rounded(.up) ?? 14 * CGFloat(lines.rows.count)) : maxHeight)
                 .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
                 .onAppear {
                     change = lines.initialChange
@@ -340,6 +349,14 @@ private struct ReviewRows: View {
                 }
             }
         }
+    }
+
+    /// A lazy stack only estimates its height. Few lines are laid out in full, so the box fits
+    /// them exactly; more than this always fill it.
+    private var short: Bool { lines.rows.count <= 100 }
+
+    private var rows: some View {
+        ForEach(lines.rows.indices, id: \.self) { i in line(lines.rows[i]).id(i) }
     }
 
     private func move(_ index: Int, in reader: ScrollViewProxy) {

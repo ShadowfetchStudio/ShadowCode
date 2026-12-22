@@ -249,7 +249,6 @@ struct ComposerView: View {
         .padding(.vertical, 10)
         // As tall as its content: the field, the attachments and the suggestions each have a limit.
         .frame(minHeight: Layout.composerHeight.min, alignment: .bottom)
-        .fixedSize(horizontal: false, vertical: true)
         .task(id: attachments) {
             let files = attachments
             let gone = await Task.detached { Set(files.filter { !FileManager.default.fileExists(atPath: $0.path) }) }.value

@@ -68,6 +68,42 @@ import Testing
         await app.close()
     }
 
+    /// The same parts in the real window, at its smallest size.
+    @Test(arguments: [Layout.minWindow, CGSize(width: 1180, height: 760)])
+    func theWindowShowsTheConversationTheChangeAndTheField(size: CGSize) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo", "Cy"])
+        let room = try await app.room("One")
+        _ = try await app.coordinator.send("@Ada Write the release notes", roomID: room.id, mentions: [app.agents[0].id])
+        #expect(await eventually { app.model.allTasks.contains { $0.roomID == room.id && $0.state == .succeeded } })
+        app.model.showInspector = false
+        app.model.selection = .room(room.id)
+        #expect(await eventually { app.model.messages.count == 2 })
+        let view = HostedView(RootView(), model: app.model, size: size)
+        await view.settle(1)
+        #expect(await view.elements().contains { ($0.label + $0.value).contains("Write the release notes") }, "the messages are drawn")
+        let text = try #require(view.views(NSTextView.self).first)
+        text.insertText("@", replacementRange: NSRange(location: 0, length: 0))
+        await view.settle(0.8)
+        #expect(await view.elements().contains { $0.label.contains("Bo") }, "the list is open")
+        let field = text.enclosingScrollView!
+        let frame = view.hosting.convert(field.bounds, from: field)
+        #expect(view.hosting.bounds.contains(frame), "with the list open: \(frame)")
+        text.insertText("", replacementRange: NSRange(location: 0, length: 1))
+        view.close()
+
+        let old = "one\ntwo\nthree\nhello\nfive\nsix\nseven\n"
+        try await app.approval("edit", in: room, kind: .edit, diffs: [
+            FileDiff(path: app.project.path + "/a.txt", oldText: old, newText: old.replacingOccurrences(of: "hello", with: "hello there"), insideWorkspace: true)])
+        let card = HostedView(RootView(), model: app.model, size: size)
+        await card.settle(1.2)
+        try card.shoot("window-\(Int(size.width))")
+        #expect(await card.elements().contains { ($0.label + $0.value).contains("Ada wants to") }, "the request is drawn")
+        let box = try #require(card.views(NSScrollView.self).first { (90...130).contains($0.documentView?.frame.height ?? 0) })
+        #expect(abs(box.frame.height - box.documentView!.frame.height) < 2, "blank: \(box.frame.height - box.documentView!.frame.height)")
+        card.close()
+        await app.close()
+    }
+
     // MARK: SC-037
 
     @Test func mentionSuggestionsAreSpoken() async throws {
