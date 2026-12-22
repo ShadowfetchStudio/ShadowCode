@@ -116,6 +116,71 @@ struct RuntimeInstallTests {
         #expect(leftovers(runtimes).isEmpty)
     }
 
+    private func seed(_ name: String, _ marker: String, in runtimes: URL) throws {
+        let folder = runtimes.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(marker.utf8).write(to: folder.appendingPathComponent("marker"))
+    }
+
+    private func marker(_ name: String, in runtimes: URL) -> String? {
+        try? String(contentsOf: runtimes.appendingPathComponent(name + "/marker"), encoding: .utf8)
+    }
+
+    /// SC-058. OpenClaw installs through the same folders.
+    @Test(arguments: ["opencode", "openclaw"]) func anInterruptedInstallIsPutRight(kind: String) throws {
+        let runtimes = temporaryDirectory("runtimes")
+        try seed("\(kind).old-0A1B2C3D", "working", in: runtimes)
+        try seed("\(kind).partial-0A1B2C3D", "half", in: runtimes)
+        RuntimeInstall.restoreInterrupted(runtimes)
+        #expect(marker(kind, in: runtimes) == "working")
+        RuntimeInstall.removeLeftovers(runtimes)
+        #expect(leftovers(runtimes) == [])
+
+        // A runtime that is present is never replaced.
+        try seed("\(kind).old-0A1B2C3D", "older", in: runtimes)
+        RuntimeInstall.restoreInterrupted(runtimes)
+        RuntimeInstall.removeLeftovers(runtimes)
+        #expect(marker(kind, in: runtimes) == "working")
+        #expect(leftovers(runtimes) == [])
+    }
+
+    @Test func onlyInstallLeftoversAreRemoved() throws {
+        let runtimes = temporaryDirectory("runtimes"), elsewhere = temporaryDirectory("elsewhere")
+        try seed("kept", "mine", in: elsewhere)
+        for name in ["opencode.partial-mine", "notes.partial-0A1B2C3D", "opencode.partial-0A1B2C3D-copy", ".downloads"] { try seed(name, "x", in: runtimes) }
+        let link = runtimes.appendingPathComponent("opencode.old-0A1B2C3D")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere.appendingPathComponent("kept"))
+        RuntimeInstall.restoreInterrupted(runtimes)
+        RuntimeInstall.removeLeftovers(runtimes)
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: runtimes.path)) == ["opencode.partial-mine", "notes.partial-0A1B2C3D", "opencode.partial-0A1B2C3D-copy", ".downloads", "opencode.old-0A1B2C3D"])
+        #expect(marker("kept", in: elsewhere) == "mine")
+    }
+
+    @Test func aRunningInstallKeepsItsFolderAndTheNextOneCleansUp() async throws {
+        let fake = try FakeRelease()
+        let runtimes = temporaryDirectory("runtimes")
+        try seed("opencode.partial-0A1B2C3D", "half", in: runtimes)
+        let program = try await RuntimeInstall.install(fake.release, fromArchive: fake.archive, runtimes: runtimes) { step in
+            guard step == .checking else { return }
+            RuntimeInstall.restoreInterrupted(runtimes)
+            RuntimeInstall.removeLeftovers(runtimes)
+        }
+        #expect(FileManager.default.isExecutableFile(atPath: program.path))
+        #expect(leftovers(runtimes) == [])
+    }
+
+    @Test func launchRestoresAnInterruptedInstall() async throws {
+        let paths = AppPaths(root: temporaryDirectory("data"))
+        try paths.prepare()
+        try seed("openclaw.old-0A1B2C3D", "working", in: paths.runtimes)
+        try seed("pi.partial-0A1B2C3D", "half", in: paths.runtimes)
+        let coordinator = try Coordinator(paths: paths, secrets: MemorySecretStore(), home: temporaryDirectory("home"), llamaServer: nil, adapters: [:])
+        _ = try await coordinator.bootstrap()
+        #expect(marker("openclaw", in: paths.runtimes) == "working")
+        #expect(try await eventually(.seconds(10)) { leftovers(paths.runtimes).isEmpty })
+        await coordinator.shutdown()
+    }
+
     @Test func downloadsVerifiesAndInstalls() async throws {
         let staged = try FakeRelease()
         let server = try StaticFiles(root: staged.folder)

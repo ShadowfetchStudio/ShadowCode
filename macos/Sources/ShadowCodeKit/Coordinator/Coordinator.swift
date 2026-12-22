@@ -111,6 +111,10 @@ public actor Coordinator {
     /// Recovers interrupted work, then starts the gateway. Call once at launch.
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
+        // A runtime set aside by an interrupted install comes back before an agent looks for it.
+        let runtimes = paths.runtimes
+        RuntimeInstall.restoreInterrupted(runtimes)
+        Task.detached(priority: .utility) { RuntimeInstall.removeLeftovers(runtimes) }
         var report = try await store.recoverAfterRestart()
         try await reconcileConflictResolutions()
         // "running" is written at launch and cleared by `shutdown`; finding it set means the

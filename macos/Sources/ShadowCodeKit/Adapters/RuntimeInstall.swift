@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// One official release of an agent ShadowCode can install into its own data folder: the
@@ -147,8 +148,8 @@ public enum RuntimeInstall {
     static func unpack(_ archive: URL, _ release: RuntimeRelease, runtimes: URL,
                        progress: @escaping @Sendable (Step) -> Void) async throws -> URL {
         let manager = FileManager.default
-        try manager.createDirectory(at: runtimes, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let staging = runtimes.appendingPathComponent("\(release.kind.rawValue).partial-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        let (staging, lock) = try makeStaging(release.kind, runtimes: runtimes)
+        defer { withExtendedLifetime(lock) {} }
         let unpacked = staging.appendingPathComponent("unpacked", isDirectory: true)
         try manager.createDirectory(at: unpacked, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         do {
@@ -232,8 +233,8 @@ public enum RuntimeInstall {
                                           nextStep: "Install Python \(minor) (python.org or Homebrew), then choose Install again.")
         }
         let manager = FileManager.default
-        try manager.createDirectory(at: runtimes, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let staging = runtimes.appendingPathComponent("\(release.kind.rawValue).partial-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        let (staging, lock) = try makeStaging(release.kind, runtimes: runtimes)
+        defer { withExtendedLifetime(lock) {} }
         let work = staging.appendingPathComponent("work", isDirectory: true)
         try manager.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         do {
@@ -279,6 +280,9 @@ public enum RuntimeInstall {
     static func commitDirectory(staging: URL, to destination: URL, backupPrefix: String,
                                 move: (URL, URL) throws -> Void = FileManager.default.moveItem(at:to:)) throws {
         let manager = FileManager.default
+        // Cleanup must not see the moment between the two moves.
+        let lock = FolderLock.take(destination.deletingLastPathComponent(), wait: true)
+        defer { withExtendedLifetime(lock) {} }
         var backup: URL?
         if manager.fileExists(atPath: destination.path) {
             let old = destination.deletingLastPathComponent()
@@ -293,6 +297,84 @@ public enum RuntimeInstall {
             throw error
         }
         if let backup { try? manager.removeItem(at: backup) }
+    }
+
+    // MARK: Interrupted installs
+
+    /// A lock on a folder. The system releases it when the process ends, even after a force quit.
+    final class FolderLock: Sendable {
+        private let file: Int32
+        private init(file: Int32) { self.file = file }
+
+        /// Nil if the folder is missing, or if it's in use and `wait` is false.
+        static func take(_ folder: URL, wait: Bool) -> FolderLock? {
+            let file = open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard file >= 0 else { return nil }
+            var result: Int32
+            repeat { result = flock(file, wait ? LOCK_EX : LOCK_EX | LOCK_NB) } while result != 0 && errno == EINTR
+            guard result == 0 else { close(file); return nil }
+            return FolderLock(file: file)
+        }
+
+        deinit { close(file) }
+    }
+
+    /// A private folder to build an install in. It is in use for as long as the lock is held.
+    static func makeStaging(_ kind: AgentKind, runtimes: URL) throws -> (folder: URL, lock: FolderLock?) {
+        let manager = FileManager.default
+        try manager.createDirectory(at: runtimes, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        restoreInterrupted(runtimes)
+        removeLeftovers(runtimes)
+        let changing = FolderLock.take(runtimes, wait: true)
+        defer { withExtendedLifetime(changing) {} }
+        let folder = runtimes.appendingPathComponent("\(kind.rawValue).partial-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return (folder, FolderLock.take(folder, wait: false))
+    }
+
+    /// Folders an install made, by their exact names. Links and anything else are left alone.
+    private static func leftovers(_ marker: String, in runtimes: URL) -> [(kind: String, folder: URL, changed: Date)] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .attributeModificationDateKey]
+        let entries = (try? FileManager.default.contentsOfDirectory(at: runtimes, includingPropertiesForKeys: Array(keys))) ?? []
+        return entries.compactMap { entry in
+            let parts = entry.lastPathComponent.components(separatedBy: marker)
+            guard parts.count == 2, AgentKind(rawValue: parts[0]) != nil, parts[1].count == 8, parts[1].allSatisfy(\.isHexDigit),
+                  let values = try? entry.resourceValues(forKeys: keys), values.isDirectory == true, values.isSymbolicLink != true
+            else { return nil }
+            return (parts[0], entry, values.attributeModificationDate ?? .distantPast)
+        }
+    }
+
+    /// Puts back a runtime that was set aside when ShadowCode stopped before its replacement was in place.
+    static func restoreInterrupted(_ runtimes: URL) {
+        guard let lock = FolderLock.take(runtimes, wait: true) else { return }
+        defer { withExtendedLifetime(lock) {} }
+        for old in leftovers(".old-", in: runtimes).sorted(by: { $0.changed > $1.changed }) {
+            let destination = runtimes.appendingPathComponent(old.kind, isDirectory: true)
+            var info = stat()
+            guard lstat(destination.path, &info) != 0, errno == ENOENT else { continue }
+            // moveItem never replaces a folder.
+            do { try FileManager.default.moveItem(at: old.folder, to: destination) } catch {
+                Log("runtime").error("runtime_restore_failed", error.localizedDescription)
+            }
+        }
+    }
+
+    /// Removes what stopped installs left behind. A folder that another install is using stays.
+    static func removeLeftovers(_ runtimes: URL) {
+        var stale: [(folder: URL, lock: FolderLock)] = []
+        do {
+            guard let lock = FolderLock.take(runtimes, wait: true) else { return }
+            defer { withExtendedLifetime(lock) {} }
+            let replaced = leftovers(".old-", in: runtimes).filter {
+                FileManager.default.fileExists(atPath: runtimes.appendingPathComponent($0.kind).path)
+            }
+            for entry in replaced + leftovers(".partial-", in: runtimes) {
+                if let unused = FolderLock.take(entry.folder, wait: false) { stale.append((entry.folder, unused)) }
+            }
+        }
+        for entry in stale { try? FileManager.default.removeItem(at: entry.folder) }
+        withExtendedLifetime(stale) {}
     }
 
     static func run(_ command: (String, [String]), environment: [String: String], what: String, timeout: Duration) async throws {
