@@ -10,30 +10,9 @@ struct MarkdownView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // While a reply grows, only its last block changes. The others are skipped.
             ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .heading(let level, let content):
-                    Text(inline(content)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
-                case .paragraph(let content):
-                    Text(inline(content))
-                case .bullet(let content):
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("•").foregroundStyle(.secondary)
-                        Text(inline(content))
-                    }
-                case .numbered(let number, let content):
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
-                        Text(inline(content))
-                    }
-                case .quote(let content):
-                    Text(inline(content))
-                        .foregroundStyle(.secondary)
-                        .padding(.leading, 10)
-                        .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
-                case .code(let language, let code):
-                    CodeBlockView(language: language, code: code)
-                }
+                MarkdownBlockView(block: block).equatable()
             }
         }
         .textSelection(.enabled)
@@ -49,6 +28,38 @@ struct MarkdownView: View {
             }
         })
     }
+}
+
+struct MarkdownBlockView: View, Equatable {
+    let block: MarkdownBlock
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block }
+
+    var body: some View {
+        switch block {
+        case .heading(let level, let content):
+            Text(inline(content)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+        case .paragraph(let content):
+            Text(inline(content))
+        case .bullet(let content):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("•").foregroundStyle(.secondary)
+                Text(inline(content))
+            }
+        case .numbered(let number, let content):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
+                Text(inline(content))
+            }
+        case .quote(let content):
+            Text(inline(content))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 10)
+                .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
+        case .code(let language, let code):
+            CodeBlockView(language: language, code: code)
+        }
+    }
 
     func inline(_ source: String) -> AttributedString {
         (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
@@ -56,7 +67,7 @@ struct MarkdownView: View {
     }
 }
 
-enum MarkdownBlock: Equatable {
+enum MarkdownBlock: Equatable, Sendable {
     case heading(Int, String)
     case paragraph(String)
     case bullet(String)

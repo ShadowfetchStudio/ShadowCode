@@ -25,6 +25,16 @@ struct InspectorView: View {
                             }
                         }
                     }
+                    if model.editConflicts.isEmpty, let resolved = model.lastConflictResolution, resolved.roomID == room.id {
+                        InspectorSection("Resolved overlap", systemImage: "arrow.triangle.merge") {
+                            Text(resolved.fileName).font(.callout.weight(.semibold))
+                            Text("\(resolved.firstAgentName) and \(resolved.secondAgentName): \(resolved.choice.label).")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Button("Undo") { model.undoLastConflictResolution() }
+                                .controlSize(.small)
+                                .accessibilityLabel("Undo conflict resolution in \(resolved.fileName)")
+                        }
+                    }
                     if !waiting.isEmpty {
                         InspectorSection("Waiting for you", systemImage: "hand.raised") {
                             ForEach(waiting) { approval in
@@ -106,16 +116,26 @@ struct PlanSection: View {
 }
 
 /// The approval card, inline at the end of the conversation: who asks, exactly what will
-/// happen (diff or command), and three choices. Deny ⌘⌫, Review ⌘R (full diff), Approve once
-/// ⌘Y; only the first waiting card takes the shortcuts. Unanswered cards expire and are
-/// denied (Settings › Permissions).
+/// happen (diff or command), and three choices. Deny ⌘D, Review ⌘R (full diff), Approve once
+/// ⌘Y; only the first waiting card takes the shortcuts. The page reads ⌘Y and ⌘D (`ApprovalKeys`),
+/// so one press answers one card. Unanswered cards expire and are denied (Settings › Permissions).
 struct ApprovalCard: View {
     @Environment(AppModel.self) private var model
     let approval: ApprovalRequest
     var primary = true
     @State private var reviewing = false
 
-    var outside: Bool { approval.diffs.contains { !$0.insideWorkspace } }
+    /// The full text and the engine's own verdict, read when the card appears.
+    @State private var live: Coordinator.LiveApproval?
+
+    /// Why this can only be denied, or nil.
+    var denyOnly: String? {
+        if approval.diffs.contains(where: { !$0.insideWorkspace }) { return "This change is outside the project folder, so it can only be denied." }
+        return live?.denyOnlyReason
+    }
+    var canApprove: Bool { live != nil && denyOnly == nil }
+    /// The stored title has credentials taken out; the waiting card shows what was asked.
+    var title: String { live?.title ?? approval.title }
     var agentName: String { model.agent(approval.agentID)?.name ?? "An agent" }
 
     var body: some View {
@@ -124,37 +144,41 @@ struct ApprovalCard: View {
                 if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(agentName) wants to \(approval.kind.label.lowercased())").font(.headline)
-                    Text(approval.title).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    // Never cut: a long title scrolls.
+                    FittedScroll(maxHeight: 60, estimate: 14) {
+                        Text(title).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 Spacer(minLength: 4)
                 if let expires = approval.expiresAt, expires > .now {
-                    Label { Text(timerInterval: Date.now...expires, countsDown: true).monospacedDigit() } icon: {
-                        Image(systemName: "timer")
+                    HStack(spacing: 4) {
+                        Image(systemName: "timer").accessibilityHidden(true)
+                        SpokenTimer("Time left before it is denied automatically", until: expires)
                     }
                     .font(.caption).foregroundStyle(.secondary)
                     .help("Denied automatically when the time runs out")
-                    .accessibilityLabel("Time left before it is denied automatically")
                 }
             }
             ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in DiffView(diff: diff, maxHeight: 180, preview: true) }
-            if !approval.detail.isEmpty {
-                Text(approval.detail)
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-                    .lineLimit(8)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+            let detail = live?.detail?.text ?? approval.detail
+            if !detail.isEmpty {
+                // All of it can be read here: longer text scrolls.
+                FittedScroll(maxHeight: 160) {
+                    Text(verbatim: detail)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(8)
+                }
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
             }
-            if outside {
-                Label("This change is outside the project folder, so it can only be denied.", systemImage: "exclamationmark.shield")
-                    .font(.callout).foregroundStyle(.orange)
+            if let denyOnly {
+                InkLabel(denyOnly, systemImage: "exclamationmark.shield", ink: .warningInk, symbol: .orange).font(.callout)
             }
             if let conflict = model.editConflicts.first(where: { $0.first.approvalID == approval.id || $0.second.approvalID == approval.id }) {
                 HStack(spacing: 8) {
-                    Label(conflict.accessibilitySummary, systemImage: "arrow.triangle.merge")
+                    InkLabel(conflict.accessibilitySummary, systemImage: "arrow.triangle.merge", ink: .warningInk, symbol: .orange)
                         .font(.callout)
-                        .foregroundStyle(.orange)
                     Spacer(minLength: 4)
                     Button("Resolve Conflict…") { model.resolvingConflict = conflict }
                         .controlSize(.small)
@@ -164,26 +188,27 @@ struct ApprovalCard: View {
             }
             HStack {
                 Button("Deny", role: .destructive) { model.decide(approval, allow: false) }
-                    .keyboardShortcut(primary ? KeyboardShortcut(.delete, modifiers: .command) : nil)
-                    .help("Deny (⌘⌫)")
+                    .help("Deny (⌘D)")
                 Spacer()
                 Button("Review…") { reviewing = true }
                     .keyboardShortcut(primary ? KeyboardShortcut("r", modifiers: .command) : nil)
                     .help("See the whole change before deciding (⌘R)")
                 Button("Approve Once") { model.decide(approval, allow: true) }
                     .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(primary ? KeyboardShortcut("y", modifiers: .command) : nil)
-                    .disabled(outside)
+                    .disabled(!canApprove)
                     .help("Allow this one action (⌘Y)")
             }
-            Text("Approve Once allows this action only. The agent asks again next time.").font(.caption2).foregroundStyle(.secondary)
+            Text("Approve Once allows this action only. The agent asks again next time.").font(.caption2).foregroundStyle(.hintInk)
         }
         .padding(12)
         .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.orange.opacity(0.6), lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Approval request from \(agentName)")
-        .sheet(isPresented: $reviewing) { ApprovalReviewSheet(approval: approval) }
+        .task(id: approval.id) { live = await model.coordinator.liveApproval(approval) }
+        .sheet(isPresented: $reviewing) {
+            ApprovalReviewSheet(approval: approval, title: title, detail: live?.detail?.text ?? approval.detail, canApprove: canApprove, denyOnly: denyOnly)
+        }
     }
 }
 
@@ -192,20 +217,29 @@ struct ApprovalReviewSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let approval: ApprovalRequest
+    let title: String
+    let detail: String
+    let canApprove: Bool
+    let denyOnly: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(approval.title).font(.title3.weight(.semibold)).textSelection(.enabled)
+            FittedScroll(maxHeight: 90) {
+                Text(title).font(.title3.weight(.semibold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(Array(approval.diffs.enumerated()), id: \.offset) { _, diff in
                         Text(diff.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                         DiffView(diff: diff, maxHeight: min(388, model.sheetHeight(640) * 0.6))
                     }
-                    if !approval.detail.isEmpty {
-                        Text(approval.detail).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    if !detail.isEmpty {
+                        Text(verbatim: detail).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                     }
                 }
+            }
+            if let denyOnly {
+                InkLabel(denyOnly, systemImage: "exclamationmark.shield", ink: .warningInk, symbol: .orange).font(.callout)
             }
             HStack {
                 Button("Deny", role: .destructive) { model.decide(approval, allow: false); dismiss() }
@@ -213,7 +247,7 @@ struct ApprovalReviewSheet: View {
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Approve Once") { model.decide(approval, allow: true); dismiss() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(approval.diffs.contains { !$0.insideWorkspace })
+                    .disabled(!canApprove)
             }
         }
         .padding(20)
@@ -260,6 +294,7 @@ private struct ReviewRows: View {
     let lines: ReviewLines
     let maxHeight: CGFloat
     @State private var viewportWidth: CGFloat = 0
+    @State private var contentHeight: CGFloat?
     @State private var change = 0
 
     var body: some View {
@@ -292,16 +327,19 @@ private struct ReviewRows: View {
                     .font(.caption)
                 }
                 ScrollView([.horizontal, .vertical]) {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines.rows.indices, id: \.self) { i in
-                            line(lines.rows[i]).id(i)
-                        }
+                    if short {
+                        VStack(alignment: .leading, spacing: 0) { rows }
+                            .frame(width: viewportWidth > 0 ? viewportWidth : nil, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+                    } else {
+                        LazyVStack(alignment: .leading, spacing: 0) { rows }
+                            .frame(minWidth: viewportWidth, alignment: .leading)
                     }
-                    .frame(minWidth: viewportWidth, alignment: .leading)
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
                 .defaultScrollAnchor(.topLeading)
-                .frame(height: min(maxHeight, 18 * CGFloat(lines.rows.count) + 16))
+                // The lines' own height, so the box ends with the last one. The first guess is one row a line.
+                .frame(height: short ? min(maxHeight, contentHeight?.rounded(.up) ?? 14 * CGFloat(lines.rows.count)) : maxHeight)
                 .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
                 .onAppear {
                     change = lines.initialChange
@@ -311,6 +349,14 @@ private struct ReviewRows: View {
                 }
             }
         }
+    }
+
+    /// A lazy stack only estimates its height. Few lines are laid out in full, so the box fits
+    /// them exactly; more than this always fill it.
+    private var short: Bool { lines.rows.count <= 100 }
+
+    private var rows: some View {
+        ForEach(lines.rows.indices, id: \.self) { i in line(lines.rows[i]).id(i) }
     }
 
     private func move(_ index: Int, in reader: ScrollViewProxy) {
@@ -348,7 +394,7 @@ struct TaskCard: View {
                 LabeledContent("Turns", value: "\(task.turnsUsed) of \(task.budget.maxTurns)")
                 LabeledContent("Tokens", value: "\(task.tokensUsed.formatted()) of \(task.budget.maxTokens.formatted())")
                 LabeledContent("Time limit", value: Duration.seconds(task.budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds])))
-                if let reason = task.failureReason { Text(reason).foregroundStyle(.red).font(.caption) }
+                if let reason = task.failureReason { Text(reason).foregroundStyle(.dangerInk).font(.caption) }
                 HStack {
                     if model.onOtherVersion(task) { OpenTaskVersionButton(task: task) }
                     else if task.state == .paused { Button("Resume") { model.resume(task) } }
@@ -460,7 +506,8 @@ struct ConflictBanner: View {
             .background(.bar)
             .overlay(alignment: .bottom) { Divider() }
             .accessibilityElement(children: .contain)
-        } else if let resolved = model.lastConflictResolution, resolved.roomID == room.id {
+        } else if let resolved = model.lastConflictResolution, resolved.roomID == room.id, resolved.id != model.dismissedConflictUndo {
+            // No ⌘Z: it belongs to the text being written.
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
                 Text("Resolved \(resolved.fileName) (\(resolved.firstAgentName) vs \(resolved.secondAgentName)): \(resolved.choice.label).")
@@ -468,9 +515,13 @@ struct ConflictBanner: View {
                 Spacer()
                 Button("Undo") { model.undoLastConflictResolution() }
                     .controlSize(.small)
-                    .keyboardShortcut("z", modifiers: .command)
                     .accessibilityLabel("Undo conflict resolution in \(resolved.fileName)")
                     .accessibilityHint("Reverts the resolved conflict while preserving unrelated edits")
+                Button { model.dismissedConflictUndo = resolved.id } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help("Close this message. Undo stays in the inspector.")
+                    .accessibilityLabel("Dismiss")
+                    .accessibilityHint("Undo stays in the inspector")
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)

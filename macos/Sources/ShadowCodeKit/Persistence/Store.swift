@@ -191,6 +191,10 @@ public actor Store {
         // Additions that version 8 builds ignore. They stay outside the numbered
         // migrations, because a higher version would lock those builds out.
         try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])
+        try Self.addOptional(db, "draft_attachments_deferred", ["draft_attachments": """
+            CREATE TABLE IF NOT EXISTS draft_attachments (
+                room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE, paths TEXT NOT NULL, updated_at REAL NOT NULL)
+            """])
         // SQLite includes the integer primary key in each index.
         try Self.addOptional(db, "lookup_indexes_deferred", [
             "transitions_by_task": "CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)",
@@ -728,9 +732,14 @@ public actor Store {
     // MARK: Drafts
 
     public func draft(roomID: String) throws -> Draft? {
-        try db.query("SELECT * FROM drafts WHERE room_id = ? AND body <> ''", [roomID]).first.map { row in
+        // An older build knows nothing of the attachments. Once it changes the draft, they no longer match.
+        let joined = try? db.query("""
+            SELECT d.*, a.paths FROM drafts d LEFT JOIN draft_attachments a ON a.room_id = d.room_id AND a.updated_at = d.updated_at
+            WHERE d.room_id = ? AND (d.body <> '' OR a.paths IS NOT NULL)
+            """, [roomID])
+        return try (joined ?? db.query("SELECT * FROM drafts WHERE room_id = ? AND body <> ''", [roomID])).first.map { row in
             Draft(roomID: roomID, body: row.string("body") ?? "", mentions: Self.list(String.self, row.string("mentions")),
-                  updatedAt: row.date("updated_at") ?? .now)
+                  attachments: Self.list(String.self, row.string("paths")), updatedAt: row.date("updated_at") ?? .now)
         }
     }
 
@@ -749,14 +758,22 @@ public actor Store {
         guard draft.updatedAt.timeIntervalSince1970.nextUp.isFinite else {
             throw ShadowError.storage("The draft time is invalid. Check the clock and try again.")
         }
-        let clear = draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let clear = draft.attachments.isEmpty && draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let writes = try db.run("""
             INSERT INTO drafts(room_id, body, mentions, updated_at) VALUES(?,?,?,?)
             ON CONFLICT(room_id) DO UPDATE SET body = excluded.body, mentions = excluded.mentions, updated_at = excluded.updated_at
             WHERE drafts.updated_at < excluded.updated_at
-               OR (drafts.updated_at = excluded.updated_at AND excluded.body = '')
-            """, [draft.roomID, clear ? "" : draft.body, clear ? "[]" : Self.json(draft.mentions), draft.updatedAt])
-        guard writes == 0 else { return true }
+               OR (drafts.updated_at = excluded.updated_at AND ?)
+            """, [draft.roomID, clear ? "" : draft.body, clear ? "[]" : Self.json(draft.mentions), draft.updatedAt, clear])
+        guard writes == 0 else {
+            if draft.attachments.isEmpty {
+                _ = try? db.run("DELETE FROM draft_attachments WHERE room_id = ?", [draft.roomID])
+            } else {
+                try db.run("INSERT OR REPLACE INTO draft_attachments(room_id, paths, updated_at) VALUES(?,?,?)",
+                           [draft.roomID, Self.json(draft.attachments), draft.updatedAt])
+            }
+            return true
+        }
         // A retry of the same text is already durable. A different, newer edit
         // must win in storage without making the losing editor think it saved.
         let current = try self.draft(roomID: draft.roomID)
@@ -764,6 +781,7 @@ public actor Store {
         guard let current else { return false }
         // Canonically equivalent strings can encode different source text.
         return current.body.utf8.elementsEqual(draft.body.utf8) && current.mentions == draft.mentions
+            && current.attachments == draft.attachments
     }
 
     // MARK: Messages
@@ -840,6 +858,16 @@ public actor Store {
     public func transcript(roomID: String, branchID: String? = nil) throws -> [Message] {
         try db.transaction(readOnly: true) {
             try transcript(roomID: roomID, branchID: branchID, all: allMessages(roomID: roomID))
+        }
+    }
+
+    /// The last messages of the version shown. Without other versions only those rows are read.
+    func recentTranscript(roomID: String, limit: Int) throws -> [Message] {
+        try db.transaction(readOnly: true) {
+            guard try branches(roomID: roomID).isEmpty else {
+                return try Array(transcript(roomID: roomID, branchID: nil, all: allMessages(roomID: roomID)).suffix(limit))
+            }
+            return try messages(roomID: roomID, limit: limit)
         }
     }
 

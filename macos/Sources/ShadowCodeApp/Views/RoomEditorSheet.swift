@@ -14,9 +14,10 @@ struct RoomEditorSheet: View {
     @State private var instructions = ""
     @State private var chosen: Set<String> = []
     @State private var templates: [RoomTemplate] = []
-    @State private var templateID = ""
+    @State var templateID = ""
     @State private var ownLimits = false
     @State private var budget = Budget.standard
+    @State private var deletingTemplate: RoomTemplate?
     @State private var saving = false
     @State private var failure: UserFacingError?
 
@@ -47,6 +48,10 @@ struct RoomEditorSheet: View {
                         }
                         .accessibilityLabel("Start from")
                         .onChange(of: templateID) { apply(templates.first { $0.id == templateID }) }
+                        if let template = templates.first(where: { $0.id == templateID }), !template.builtIn {
+                            Button("Delete Template…") { deletingTemplate = template }
+                                .accessibilityLabel("Delete template \(template.name)")
+                        }
                     } else if let workspace = model.workspaces.first(where: { $0.id == workspaceID }) {
                         LabeledContent("Project", value: workspace.name)
                     }
@@ -122,6 +127,14 @@ struct RoomEditorSheet: View {
         .frame(width: 480, height: model.sheetHeight(600))
         .navigationTitle(editing == nil ? "New Conversation" : "Edit Room")
         .task { await load() }
+        .confirmationDialog(deletingTemplate.map { "Delete the template “\($0.name)”?" } ?? "",
+                            isPresented: Binding(get: { deletingTemplate != nil }, set: { if !$0 { deletingTemplate = nil } }),
+                            titleVisibility: .visible, presenting: deletingTemplate) { template in
+            Button("Delete Template", role: .destructive) { delete(template) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Rooms made from it keep their settings. This can't be undone.")
+        }
     }
 
     func load() async {
@@ -150,6 +163,17 @@ struct RoomEditorSheet: View {
         instructions = template.instructions
         ownLimits = template.budget != nil
         budget = template.budget ?? .standard
+    }
+
+    func delete(_ template: RoomTemplate) {
+        Task {
+            do {
+                try await model.coordinator.deleteTemplate(template.id)
+                templates.removeAll { $0.id == template.id }
+                // The text it filled in stays; only the choice goes back to Blank.
+                templateID = ""
+            } catch { failure = UserFacingError(error) }
+        }
     }
 
     func save() {

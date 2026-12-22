@@ -169,6 +169,8 @@ struct ComposerView: View {
     @State private var textHeight = ComposerTextView.minTextHeight
     @State private var mentions: [String] = []
     @State private var attachments: [URL] = []
+    /// Attached files that are no longer where they were.
+    @State private var missing: Set<URL> = []
     @State private var highlighted = 0
     @State private var dismissedQuery: String?
     @State private var editedAt: Date?
@@ -211,7 +213,7 @@ struct ComposerView: View {
                 ZStack(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(placeholder)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.hintInk)
                             .padding(.leading, 2).padding(.top, 3)
                             .accessibilityHidden(true)
                             .allowsHitTesting(false)
@@ -220,7 +222,7 @@ struct ComposerView: View {
                     ComposerTextView(text: Binding(get: { text }, set: { updateText($0) }), caret: $caret,
                                      height: $textHeight, requestedCaret: $requestedCaret,
                                      placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken, onKey: handle)
-                        .frame(height: textHeight)
+                        .frame(height: fieldHeight)
                 }
                 Button { dictate() } label: { Image(systemName: "mic") }
                     .buttonStyle(.borderless)
@@ -245,8 +247,13 @@ struct ComposerView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .frame(minHeight: Layout.composerHeight.min)
-        .frame(maxHeight: Layout.composerHeight.max + (suggestions.isEmpty ? 0 : 120))
+        // As tall as its content: the field, the attachments and the suggestions each have a limit.
+        .frame(minHeight: Layout.composerHeight.min, alignment: .bottom)
+        .task(id: attachments) {
+            let files = attachments
+            let gone = await Task.detached { Set(files.filter { !FileManager.default.fileExists(atPath: $0.path) }) }.value
+            if files == attachments { missing = gone }
+        }
         .task(id: submission != nil) {
             // SwiftUI may start an outgoing editor's task after selection moved.
             // Skip that read and still recheck cancellation when the result arrives.
@@ -264,6 +271,11 @@ struct ComposerView: View {
             }
         }
         .onChange(of: mention?.query) { highlighted = 0 }
+        // Focus stays in the text, so VoiceOver has to be told that a list opened.
+        .onChange(of: suggestions.map(\.id)) {
+            let agents = suggestions
+            model.announcer.announceLatest(agents.first.map { "\(agents.count) \(agents.count == 1 ? "agent" : "agents"), \($0.name)" }, key: "mentions")
+        }
         .onDisappear {
             guard !quickChat, editedAt != nil else { return }
             let id = room.id
@@ -271,24 +283,27 @@ struct ComposerView: View {
         }
     }
 
+    /// Attachments take their row from a long draft, so the whole stays within its limit.
+    private var fieldHeight: CGFloat { min(textHeight, ComposerTextView.maxTextHeight - (attachments.isEmpty ? 0 : 30)) }
+
+    /// What is left for the suggestions above the field.
+    private var suggestionHeight: CGFloat {
+        Layout.composerHeight.max + 120 - (fieldHeight + 40) - (attachments.isEmpty ? 0 : 30) - 40
+    }
+
     var suggestionList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, agent in
-                Button { insert(agent) } label: {
-                    HStack(spacing: 8) {
-                        AgentAvatar(agent, size: 18)
-                        Text(agent.name)
-                        if !agent.role.isEmpty { Text(agent.role).foregroundStyle(.secondary).lineLimit(1) }
-                        Spacer()
+            ScrollViewReader { reader in
+                FittedScroll(maxHeight: suggestionHeight, estimate: CGFloat(suggestions.count) * 26) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, agent in
+                            suggestion(agent, chosen: index == highlighted)
+                        }
                     }
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(index == highlighted ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(index == highlighted ? .isSelected : [])
+                .onChange(of: highlighted) { if suggestions.indices.contains(highlighted) { reader.scrollTo(suggestions[highlighted].id) } }
             }
-            Text("↑↓ to choose, Return to insert, Escape to close").font(.caption2).foregroundStyle(.tertiary).padding(.horizontal, 8)
+            Text("↑↓ to choose, Return to insert, Escape to close").font(.caption2).foregroundStyle(.hintInk).padding(.horizontal, 8)
         }
         .padding(6)
         .frame(maxWidth: 320, alignment: .leading)
@@ -298,14 +313,32 @@ struct ComposerView: View {
         .accessibilityLabel("Mention suggestions")
     }
 
+    func suggestion(_ agent: AgentRecord, chosen: Bool) -> some View {
+        Button { insert(agent) } label: {
+            HStack(spacing: 8) {
+                AgentAvatar(agent, size: 18)
+                Text(agent.name)
+                if !agent.role.isEmpty { Text(agent.role).foregroundStyle(.secondary).lineLimit(1) }
+                Spacer()
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(chosen ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
     var attachmentChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {
                 ForEach(attachments, id: \.self) { url in
-                    Button { attachments.removeAll { $0 == url } } label: {
+                    let gone = missing.contains(url)
+                    Button { setAttachments(attachments.filter { $0 != url }) } label: {
                         HStack(spacing: 4) {
-                            Image(systemName: "doc")
+                            Image(systemName: gone ? "exclamationmark.triangle" : "doc")
                             Text(url.lastPathComponent).lineLimit(1)
+                            if gone { Text("Missing").foregroundStyle(.warningInk) }
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -314,8 +347,8 @@ struct ComposerView: View {
                         .background(.quaternary, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("Remove \(url.lastPathComponent)")
-                    .accessibilityLabel("Remove attachment \(url.lastPathComponent)")
+                    .help(gone ? "\(url.lastPathComponent) was moved or deleted. Click to remove it." : "Remove \(url.lastPathComponent)")
+                    .accessibilityLabel("Remove attachment \(url.lastPathComponent)" + (gone ? ", missing" : ""))
                 }
             }
         }
@@ -330,17 +363,23 @@ struct ComposerView: View {
             return false
         case .up:
             guard open else { return false }
-            highlighted = (highlighted - 1 + suggestions.count) % suggestions.count
+            highlight(highlighted - 1)
             return true
         case .down:
             guard open else { return false }
-            highlighted = (highlighted + 1) % suggestions.count
+            highlight(highlighted + 1)
             return true
         case .escape:
             guard open else { return false }
             dismissedQuery = mention?.query
             return true
         }
+    }
+
+    func highlight(_ index: Int) {
+        let agents = suggestions
+        highlighted = (index + agents.count) % agents.count
+        model.announcer.announceLatest(agents[highlighted].name, key: "mentions")
     }
 
     func insert(_ agent: AgentRecord) {
@@ -364,12 +403,17 @@ struct ComposerView: View {
         if let root = model.currentWorkspace?.rootPath { panel.directoryURL = URL(fileURLWithPath: root) }
         panel.message = "Agents can read files in the project folder. Files elsewhere are mentioned by path only."
         guard panel.runModal() == .OK else { return }
-        attachments += panel.urls.filter { !attachments.contains($0) }
+        setAttachments(attachments + panel.urls.filter { !attachments.contains($0) })
+    }
+
+    func setAttachments(_ files: [URL]) {
+        attachments = files
+        editedAt = quickChat ? .now : model.stageDraft(draft(at: .now))
     }
 
     func draft(at date: Date) -> Draft {
         let ids = mentions.isEmpty ? [] : MentionQuery.stillMentioned(mentions, in: text, agents: Array(model.agentDirectory.values))
-        return Draft(roomID: room.id, body: text, mentions: ids, updatedAt: date)
+        return Draft(roomID: room.id, body: text, mentions: ids, attachments: attachments.map(\.path), updatedAt: date)
     }
 
     func updateText(_ value: String) {
@@ -383,6 +427,7 @@ struct ComposerView: View {
                   editedAt == nil else { return }
             text = draft.body
             mentions = draft.mentions
+            attachments = draft.attachments.map { URL(fileURLWithPath: $0) }
             editedAt = draft.updatedAt
             requestedCaret = (draft.body as NSString).length
         } catch {
@@ -397,7 +442,7 @@ struct ComposerView: View {
         let files = attachments
         let root = model.workspaces.first { $0.id == room.workspaceID }.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }
         let list = files.map { url in
-            root?.contains(url.path) == true ? "- \(url.path)" : "- \(url.path) (outside the project folder)"
+            "- \(url.path)" + (root?.contains(url.path) == true ? "" : " (outside the project folder)") + (missing.contains(url) ? " (file not found)" : "")
         }.joined(separator: "\n")
         model.submit(draft, attachmentList: list, quickChat: quickChat) {
             // Keep any next message that was typed while the database was committing the first.

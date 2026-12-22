@@ -760,6 +760,10 @@ public actor Coordinator {
     public func messages(roomID: String) async throws -> [Message] {
         try await display(historyIn: roomID).transcript(roomID: roomID)
     }
+    /// The end of the conversation shown, for Quick Chat.
+    public func recentMessages(roomID: String, limit: Int) async throws -> [Message] {
+        try await store.recentTranscript(roomID: roomID, limit: limit)
+    }
     public func toolCalls(roomID: String) async throws -> [ToolCallRecord] {
         if let calls = try await store.shortToolLog(roomID: roomID) { return calls }
         return try await displayStore.toolCalls(roomID: roomID)
@@ -1891,17 +1895,21 @@ public actor Coordinator {
     private var withdrawnAsks: [String: Set<String>] = [:]
     /// The unredacted text of open cards, by approval ID. Memory only.
     private var liveDetails: [String: LiveDetail] = [:]
+    /// The unredacted titles of open cards, by approval ID. Memory only.
+    private var liveTitles: [String: String] = [:]
 
     /// What an open card shows beside the stored request.
     public struct LiveApproval: Sendable, Equatable {
         /// The full text to decide on, or nil when the stored `detail` is all there is.
         public var detail: LiveDetail?
+        /// The title without redaction, while the card waits.
+        public var title: String?
         /// Why the request can only be denied, in words for the card. Nil when it can be approved.
         public var denyOnlyReason: String?
     }
 
     public func liveApproval(_ approval: ApprovalRequest) -> LiveApproval {
-        LiveApproval(detail: liveDetails[approval.id], denyOnlyReason: denyOnlyReason(approval))
+        LiveApproval(detail: liveDetails[approval.id], title: liveTitles[approval.id], denyOnlyReason: denyOnlyReason(approval))
     }
 
     private func denyOnlyReason(_ approval: ApprovalRequest) -> String? {
@@ -1969,6 +1977,7 @@ public actor Coordinator {
         // The agent stopped waiting while this question was still on its way here.
         if withdrawnAsks[task.id]?.remove(ask.requestID) != nil { return Self.refusal(ask.options) }
         liveDetails[approvalID] = ask.liveDetail
+        liveTitles[approvalID] = ask.title
         pendingApprovalByTask[task.id] = approvalID
         approvalsByAsk[askKey] = approvalID
         var expiryTask: Task<Void, Never>?
@@ -1978,6 +1987,7 @@ public actor Coordinator {
             earlyApprovalDecisions.removeValue(forKey: task.id)
             approvalsByAsk[askKey] = nil
             liveDetails[approvalID] = nil
+            liveTitles[approvalID] = nil
         }
         do { try await store.openApproval(approval) } catch { return nil }
         if shuttingDown || endRequests[task.id] != nil { return nil }

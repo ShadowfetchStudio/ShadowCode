@@ -311,9 +311,9 @@ struct ModelSlotLine: View {
     var body: some View {
         if let state = model.modelSlotState(agentID: agentID) {
             let waiting: Bool = if case .waiting = state { true } else { false }
-            Label(short ? shortText(state) : state.text, systemImage: waiting ? "hourglass" : "cpu")
+            InkLabel(short ? shortText(state) : state.text, systemImage: waiting ? "hourglass" : "cpu",
+                     ink: waiting ? .warningInk : .secondary, symbol: waiting ? .orange : .secondary)
                 .font(.caption)
-                .foregroundStyle(waiting ? Color.orange : Color.secondary)
                 .help(state.text)
                 .accessibilityLabel(state.text)
         }
@@ -338,10 +338,10 @@ struct ModelQueueList: View {
         if queue.active != nil || !queue.waiting.isEmpty || queue.pressure != .normal {
             VStack(alignment: .leading, spacing: 4) {
                 if queue.pressure != .normal {
-                    Label(queue.pressure == .critical ? "macOS reports critical memory pressure. No model will be loaded until it eases."
+                    InkLabel(queue.pressure == .critical ? "macOS reports critical memory pressure. No model will be loaded until it eases."
                                                       : "macOS reports memory pressure. No other model will be loaded until it eases.",
-                          systemImage: "memorychip")
-                        .font(.caption).foregroundStyle(.orange)
+                          systemImage: "memorychip", ink: .warningInk, symbol: .orange)
+                        .font(.caption)
                 }
                 if let active = queue.active {
                     row(active, symbol: "cpu", text: queue.loadingModelID == nil ? "using the model" : "loading the model")
@@ -364,8 +364,8 @@ struct ModelQueueList: View {
             Text(model.slotName(entry)).fontWeight(.medium)
             Text(text).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Text(entry.startedAt ?? entry.enqueuedAt, style: .timer).monospacedDigit().foregroundStyle(.secondary)
-                .accessibilityLabel(entry.startedAt == nil ? "waiting time" : "time with the model")
+            SpokenTimer(entry.startedAt == nil ? "waiting time" : "time with the model", since: entry.startedAt ?? entry.enqueuedAt)
+                .foregroundStyle(.secondary)
         }
         .font(.caption)
         .accessibilityElement(children: .combine)

@@ -92,6 +92,7 @@ import Testing
         let adapter = ScriptedAdapter { session, _ in
             var ask = PermissionAsk.command(Redactor.redact(command))
             ask.liveDetail = LiveDetail(text: "$ " + command)
+            ask.title = command
             _ = await session.ask(ask)
             await session.finish()
         }
@@ -102,9 +103,11 @@ import Testing
         #expect(card.detail.contains(Redactor.placeholder) && !card.detail.contains("anything.sh"))
         let live = await c.liveApproval(card)
         #expect(live.detail == LiveDetail(text: "$ " + command) && live.denyOnlyReason == nil)
+        #expect(live.title == command && !card.title.contains("anything.sh"))
         try await c.decide(approvalID: card.id, optionID: "allow")
         _ = try await c.ended(task.id)
         #expect(await c.liveApproval(card).detail == nil)
+        #expect(await c.liveApproval(card).title == nil)
         #expect(try await c.activityLog().allSatisfy { !$0.text.contains("anything.sh") })
         for suffix in ["", "-wal"] {
             let data = (try? Data(contentsOf: URL(fileURLWithPath: c.paths.database.path + suffix))) ?? Data()

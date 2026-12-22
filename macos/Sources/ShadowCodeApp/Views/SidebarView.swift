@@ -135,8 +135,7 @@ struct SidebarView: View {
 
     func askToDelete(_ room: Room) {
         Task {
-            guard let contents = try? await model.coordinator.roomContents(room.id) else { return }
-            deleting = (room, contents)
+            do { deleting = (room, try await model.coordinator.roomContents(room.id)) } catch { model.error = UserFacingError(error) }
         }
     }
 }
@@ -201,17 +200,16 @@ struct ModelStatusBadge: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let (symbol, text, tint): (String, String, Color) = switch model.modelStatus {
-        case .ready: ("checkmark.circle.fill", "Model ready", .green)
-        case .loading: ("hourglass", "Loading model", .secondary)
-        case .restarting: ("arrow.clockwise", "Restarting model", .orange)
-        case .failed: ("exclamationmark.triangle.fill", "Model problem", .red)
-        case .stopped: ("moon.zzz", "Model idle", .secondary)
+        let (symbol, text, tint, ink): (String, String, Color, Color) = switch model.modelStatus {
+        case .ready: ("checkmark.circle.fill", "Model ready", .green, .successInk)
+        case .loading: ("hourglass", "Loading model", .secondary, .secondary)
+        case .restarting: ("arrow.clockwise", "Restarting model", .orange, .warningInk)
+        case .failed: ("exclamationmark.triangle.fill", "Model problem", .red, .dangerInk)
+        case .stopped: ("moon.zzz", "Model idle", .secondary, .secondary)
         }
-        Label(text, systemImage: symbol)
+        InkLabel(text, systemImage: symbol, ink: ink, symbol: tint)
             .labelStyle(.titleAndIcon)
             .font(.caption)
-            .foregroundStyle(tint)
             .help(model.modelStatus.label)
     }
 }
@@ -228,7 +226,8 @@ public enum RoomDeletionText {
         if contents.approvals > 0 { parts.append(plural(contents.approvals, "approval record")) }
         var text = "This deletes the room's " + ListFormatter.localizedString(byJoining: parts) + "."
         if contents.queuedTasks > 0 { text += " \(plural(contents.queuedTasks, "waiting task")) won't start." }
-        text += " Files in the project folder, models and agents are not touched. You can undo for 30 seconds; after that it can't be undone."
+        text += " Files in the project folder, models and agents are not touched. Documents agents made here stay in ShadowCode's data folder."
+        text += " You can undo for 30 seconds; after that it can't be undone."
         return text
     }
 }

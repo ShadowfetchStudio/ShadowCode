@@ -5,7 +5,10 @@ struct MemoryEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State var record: MemoryRecord
-    @State private var expires = false
+    @State private var saving = false
+    @State private var failure: UserFacingError?
+
+    var tooLong: Bool { record.body.count > Limits.memoryCharacters }
 
     var body: some View {
         Form {
@@ -13,6 +16,10 @@ struct MemoryEditor: View {
                 TextField("Title", text: $record.title).accessibilityLabel("Title")
                 TextField("What to remember", text: $record.body, axis: .vertical).lineLimit(4...10)
                     .accessibilityLabel("What to remember")
+                if tooLong {
+                    Text("\(record.body.count.formatted()) characters. A memory can have up to \(Limits.memoryCharacters.formatted()).")
+                        .font(.caption).foregroundStyle(.dangerInk)
+                }
             }
             Picker("Kind", selection: $record.kind) { ForEach(MemoryKind.allCases, id: \.self) { Text($0.label).tag($0) } }
                 .accessibilityLabel("Kind")
@@ -20,27 +27,43 @@ struct MemoryEditor: View {
                 .accessibilityLabel("Confidence")
             LabeledContent("Review", value: record.reviewState.label)
             LabeledContent("Source", value: record.source)
-            Toggle("Expires", isOn: $expires).accessibilityLabel("Expires")
-            if expires {
-                DatePicker("On", selection: Binding(get: { record.expiresAt ?? .now.addingTimeInterval(30 * 86_400) },
-                                                    set: { record.expiresAt = $0 }), displayedComponents: .date)
+            // The date is set here, not only shown, so saving keeps the one on screen.
+            Toggle("Expires", isOn: Binding(get: { record.expiresAt != nil },
+                                            set: { record.expiresAt = $0 ? .now.addingTimeInterval(30 * 86_400) : nil }))
+                .accessibilityLabel("Expires")
+            if let expiresAt = record.expiresAt {
+                DatePicker("On", selection: Binding(get: { expiresAt }, set: { record.expiresAt = $0 }), displayedComponents: .date)
             }
             Text("Only approved records are shared with agents, with their source. Approve or reject in Memory; an edit doesn't change the review.")
                 .font(.caption).foregroundStyle(.secondary)
+            if let failure {
+                Text(failure.message + (failure.nextStep.map { " " + $0 } ?? "")).foregroundStyle(.dangerInk)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 460)
+        .disabled(saving)
+        .interactiveDismissDisabled(saving)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    if !expires { record.expiresAt = nil }
-                    model.saveMemory(record); dismiss()
-                }
-                .disabled(record.title.trimmingCharacters(in: .whitespaces).isEmpty || record.body.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Save") { save() }
+                .disabled(saving || tooLong || record.title.trimmingCharacters(in: .whitespaces).isEmpty || record.body.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .onAppear { expires = record.expiresAt != nil }
+    }
+
+    /// Closes only when the text is safely stored.
+    func save() {
+        saving = true
+        failure = nil
+        Task {
+            defer { saving = false }
+            do {
+                try await model.saveMemory(record)
+                dismiss()
+            } catch { failure = UserFacingError(error) }
+        }
     }
 }
 
@@ -93,7 +116,7 @@ struct CommandPalette: View {
             Entry(id: "agent-\(agent.id)", section: "Agents", title: agent.name, detail: agent.role, symbol: "person") { model.editingAgent = agent }
         }
         list += results.memories.map { memory in
-            Entry(id: "memory-\(memory.id)", section: "Memory", title: memory.title, detail: memory.body, symbol: "brain") { model.selection = .memory }
+            Entry(id: "memory-\(memory.id)", section: "Memory", title: memory.title, detail: memory.body, symbol: "brain") { model.showMemory(of: memory.workspaceID) }
         }
         list += results.messages.prefix(20).map { message in
             Entry(id: "message-\(message.id)", section: "Messages", title: message.body.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces),
@@ -113,8 +136,8 @@ struct CommandPalette: View {
                 .padding(14)
                 .focused($focused)
                 .onSubmit { run(entries.indices.contains(highlighted) ? entries[highlighted] : nil) }
-                .onKeyPress(.downArrow) { highlighted = min(highlighted + 1, max(entries.count - 1, 0)); return .handled }
-                .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
+                .onKeyPress(.downArrow) { move(1); return .handled }
+                .onKeyPress(.upArrow) { move(-1); return .handled }
                 .accessibilityLabel("Search")
             Divider()
             ScrollViewReader { proxy in
@@ -150,11 +173,29 @@ struct CommandPalette: View {
         .onExitCommand { dismiss() }
         .task(id: query) {
             highlighted = 0
-            guard query.trimmingCharacters(in: .whitespaces).count >= 2 else { results = .init(); return }
+            guard query.trimmingCharacters(in: .whitespaces).count >= 2 else {
+                results = .init()
+                sayResults()
+                return
+            }
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             results = (try? await model.coordinator.search(query)) ?? .init()
+            if !Task.isCancelled { sayResults() }
         }
+    }
+
+    /// Focus stays in the search field, so VoiceOver has to be told what is highlighted.
+    func move(_ step: Int) {
+        let all = entries
+        highlighted = min(max(highlighted + step, 0), max(all.count - 1, 0))
+        if all.indices.contains(highlighted) { model.announcer.announceLatest(all[highlighted].title, key: "palette") }
+    }
+
+    func sayResults() {
+        let all = entries
+        let text = all.first.map { "\(all.count) \(all.count == 1 ? "result" : "results"), \($0.title)" } ?? "No results"
+        model.announcer.announceLatest(text, key: "palette")
     }
 
     func run(_ entry: Entry?) {
@@ -167,6 +208,7 @@ struct CommandPalette: View {
 /// Project folders rooms work in.
 struct ProjectsView: View {
     @Environment(AppModel.self) private var model
+    @State private var removing: (project: Workspace, contents: Coordinator.WorkspaceContents)?
 
     var body: some View {
         List(model.workspaces) { workspace in
@@ -182,13 +224,41 @@ struct ProjectsView: View {
                 Spacer()
                 Button("New Conversation…") { model.roomEditor = .create(workspaceID: workspace.id) }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: workspace.rootPath)]) }
+                Button("Remove Project…") { askToRemove(workspace) }
+                    .accessibilityLabel("Remove project \(workspace.name)")
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .contain)
         }
         .navigationTitle("Projects")
+        .confirmationDialog(removing.map { "Remove “\($0.project.name)” from ShadowCode?" } ?? "",
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+                            titleVisibility: .visible, presenting: removing) { target in
+            if target.contents.activeTasks == 0 {
+                Button("Remove Project", role: .destructive) { model.removeProject(target.project) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { target in
+            Text(ProjectRemovalText.message(target.contents))
+        }
         .toolbar {
             ToolbarItem { Button { model.chooseProjectFolder() } label: { Label("Open Project Folder", systemImage: "folder.badge.plus") } }
         }
+    }
+
+    func askToRemove(_ project: Workspace) {
+        model.perform { removing = (project, try await model.coordinator.workspaceContents(project.id)) }
+    }
+}
+
+/// The wording of the remove-project confirmation (kept separate so it can be tested).
+enum ProjectRemovalText {
+    static func message(_ contents: Coordinator.WorkspaceContents) -> String {
+        if contents.activeTasks > 0 {
+            return "An agent is working in this project right now. Stop its work first. Then you can remove the project."
+        }
+        let rooms = "\(contents.rooms) \(contents.rooms == 1 ? "room" : "rooms")"
+        let memories = "\(contents.memories) \(contents.memories == 1 ? "memory" : "memories")"
+        return "This deletes \(rooms) and \(memories). It can't be undone. The project folder and its files are not touched."
     }
 }

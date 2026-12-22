@@ -29,6 +29,8 @@ import SwiftUI
             agents.append(try await coordinator.connect(kind: .hermes, name: name, executable: CrucibleR6AppTests.fakeAgent,
                                                         modelID: nil, agentID: name.lowercased(), check: passed))
         }
+        // It opened because there were no agents yet.
+        model.showOnboarding = false
         model.announcer.isFront = { true }
         model.announcer.speak = { [weak self] in self?.spoken.append($0) }
         await model.reloadAll()
@@ -124,9 +126,32 @@ import SwiftUI
         try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
     }
 
+    /// Text fields in the open sheet.
+    var sheetFields: [NSTextField] {
+        func walk(_ view: NSView) -> [NSTextField] { ((view as? NSTextField).map { [$0] } ?? []) + view.subviews.flatMap(walk) }
+        return window.attachedSheet?.contentView.map(walk)?.filter(\.isEditable) ?? []
+    }
+
     // MARK: Accessibility
 
-    struct Element { var role, label, value: String }
+    struct Element { var role, label, value: String; var object: NSObject }
+
+    /// Presses a control the way VoiceOver does, in this window or in its sheet.
+    @discardableResult
+    func press(_ label: String) async -> Bool {
+        for element in await elements() where element.label == label {
+            if let control = element.object as? NSControl, control.isEnabled { control.performClick(nil); return true }
+            let selector = NSSelectorFromString("accessibilityPerformPress")
+            guard element.object.responds(to: selector) else { continue }
+            typealias Press = @convention(c) (NSObject, Selector) -> Bool
+            if unsafeBitCast(element.object.method(for: selector), to: Press.self)(element.object, selector) { return true }
+        }
+        // A system alert's own buttons.
+        func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
+        guard let button = window.attachedSheet?.contentView.map(buttons)?.first(where: { $0.title == label }) else { return false }
+        button.performClick(nil)
+        return true
+    }
 
     /// What VoiceOver reads. SwiftUI builds the tree only after an assistive client asks.
     func elements() async -> [Element] {
@@ -138,13 +163,19 @@ import SwiftUI
             return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
         }
         func walk(_ object: NSObject, _ depth: Int) {
+            let label = read(object, "accessibilityLabel") as? String ?? ""
             found.append(Element(role: read(object, "accessibilityRole") as? String ?? "",
-                                 label: read(object, "accessibilityLabel") as? String ?? "",
-                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? ""))
+                                 label: label.isEmpty ? read(object, "accessibilityTitle") as? String ?? "" : label,
+                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? "", object: object))
             guard depth < 60 else { return }
-            for child in read(object, "accessibilityChildren") as? [NSObject] ?? [] { walk(child, depth + 1) }
+            // A List's rows hold their own hosting views.
+            let children = object is NSTableRowView || object is NSTableView ? (object as? NSView)?.subviews ?? []
+                : read(object, "accessibilityChildren") as? [NSObject] ?? []
+            for child in children { walk(child, depth + 1) }
         }
         walk(hosting, 0)
+        // A sheet's buttons can sit in its frame, outside its content.
+        if let sheet = window.attachedSheet { walk(sheet, 0) }
         return found
     }
 }
