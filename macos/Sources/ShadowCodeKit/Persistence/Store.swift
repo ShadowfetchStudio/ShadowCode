@@ -1447,6 +1447,18 @@ public actor Store {
         }
     }
 
+    /// An approval that never reached the agent is kept as expired. Returns nil if there was none.
+    func expireUnsentApproval(_ id: String) throws -> ApprovalRequest? {
+        try db.transaction {
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(Self.approval),
+                  approval.state == .approved else { return nil }
+            approval.state = .expired
+            approval.decision = nil
+            try db.run("UPDATE approvals SET state = 'expired', decision = NULL WHERE id = ?", [id])
+            return approval
+        }
+    }
+
     /// Ends a pending request without a decision (the task was stopped).
     public func expireApprovals(taskID: String) throws {
         try db.run("UPDATE approvals SET state = 'expired', decided_at = ? WHERE task_id = ? AND state = 'pending'", [Date.now, taskID])

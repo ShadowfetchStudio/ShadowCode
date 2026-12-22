@@ -124,8 +124,9 @@ public actor AppServerSession: AgentSession {
         pending.removeValue(forKey: id)?.resume(throwing: error)
     }
 
-    private func respond(_ rpcID: JSONValue, _ result: JSONValue) {
-        try? send(["id": rpcID, "result": result])
+    @discardableResult
+    private func respond(_ rpcID: JSONValue, _ result: JSONValue) -> Bool {
+        (try? send(["id": rpcID, "result": result])) != nil
     }
 
     private func handle(_ line: Data) {
@@ -421,9 +422,9 @@ public actor AppServerSession: AgentSession {
         endTurn()
     }
 
-    public func answer(permission requestID: String, optionID: String?) async {
-        guard let request = open.removeValue(forKey: requestID) else { return }
-        respond(request.rpcID, ["decision": optionID == "allow_once" ? "accept" : "decline"])
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
+        guard let request = open.removeValue(forKey: requestID) else { return false }
+        return gate.pass(optionID) { respond(request.rpcID, ["decision": $0 == "allow_once" ? "accept" : "decline"]) }
     }
 
     public func cancel() async {

@@ -297,10 +297,12 @@ public actor PiRPCSession: AgentSession {
         endTurn()
     }
 
-    public func answer(permission requestID: String, optionID: String?) async {
-        guard openDialogs.remove(requestID) != nil else { return }
-        let value = optionID == "allow_once" ? Self.allowValue : Self.rejectValue
-        try? send(["type": "extension_ui_response", "id": .string(requestID), "value": .string(value)])
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
+        guard openDialogs.remove(requestID) != nil else { return false }
+        return gate.pass(optionID) { optionID in
+            let value = optionID == "allow_once" ? Self.allowValue : Self.rejectValue
+            return (try? send(["type": "extension_ui_response", "id": .string(requestID), "value": .string(value)])) != nil
+        }
     }
 
     public func cancel() async {

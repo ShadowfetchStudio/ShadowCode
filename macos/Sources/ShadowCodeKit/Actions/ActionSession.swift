@@ -41,7 +41,7 @@ public actor ActionSession: AgentSession {
         var cancelled = false
     }
     private var turn: Turn?
-    private enum Answer { case allowed, denied, withdrawn }
+    private enum Answer { case allowed(AnswerGate), denied, withdrawn }
     private var asks: [String: CheckedContinuation<Answer, Never>] = [:]
     private var closed = false
     /// Told when a card's call ends without an answer (the agent stopped waiting, the turn
@@ -127,7 +127,8 @@ public actor ActionSession: AgentSession {
             Task { await self.withdraw(id) }
         }
         switch answer {
-        case .allowed where !Task.isCancelled && isActive(owner.id): break
+        // ShadowCode does this work itself, so Stop still counts until it starts.
+        case .allowed(let gate) where gate.isOpen && !Task.isCancelled && isActive(owner.id): break
         case .denied: return .init(text: Self.declined, isError: true, summary: "Declined: \(ask.title)")
         case .withdrawn, .allowed:
             await onWithdraw?(id)
@@ -147,12 +148,14 @@ public actor ActionSession: AgentSession {
     /// Questions waiting for the person (tests and diagnostics).
     var pendingAskIDs: [String] { Array(asks.keys) }
 
-    public func answer(permission requestID: String, optionID: String?) async {
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
         if let ask = asks.removeValue(forKey: requestID) {
-            ask.resume(returning: optionID?.hasPrefix("allow") == true ? .allowed : .denied)
-            return
+            return gate.pass(optionID) {
+                ask.resume(returning: $0?.hasPrefix("allow") == true ? .allowed(gate) : .denied)
+                return true
+            }
         }
-        await inner.answer(permission: requestID, optionID: optionID)
+        return await inner.answer(permission: requestID, optionID: optionID, gate: gate)
     }
 
     public func cancel() async {

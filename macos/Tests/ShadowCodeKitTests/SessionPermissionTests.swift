@@ -18,7 +18,7 @@ private actor PolicySession: AgentSession {
             stream.finish()
         }
     }
-    func answer(permission requestID: String, optionID: String?) {}
+    func answer(permission requestID: String, optionID: String?, gate: AnswerGate) -> Bool { false }
     func cancel() {}
     func close() { isAlive = false }
 }

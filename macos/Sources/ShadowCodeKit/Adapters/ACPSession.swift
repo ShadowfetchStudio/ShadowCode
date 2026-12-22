@@ -390,17 +390,20 @@ public actor ACPSession: AgentSession {
         permissionRequests.removeAll()
     }
 
-    public func answer(permission requestID: String, optionID: String?) async {
-        guard permissionRequests[requestID] != nil else { return }
-        if optionID == nil || optionID.map({ $0.contains("reject") || $0.contains("deny") }) == true { deniedThisTurn = true }
-        settle(requestID, optionID: optionID)
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool {
+        guard permissionRequests[requestID] != nil else { return false }
+        return gate.pass(optionID) { optionID in
+            if optionID == nil || optionID.map({ $0.contains("reject") || $0.contains("deny") }) == true { deniedThisTurn = true }
+            return settle(requestID, optionID: optionID)
+        }
     }
 
-    private func settle(_ requestID: String, optionID: String?) {
-        guard let id = permissionRequests.removeValue(forKey: requestID) else { return }
+    @discardableResult
+    private func settle(_ requestID: String, optionID: String?) -> Bool {
+        guard let id = permissionRequests.removeValue(forKey: requestID) else { return false }
         let outcome: JSONValue = optionID.flatMap { $0 == Self.refusal ? nil : ["outcome": "selected", "optionId": .string($0)] }
             ?? ["outcome": "cancelled"]
-        try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])
+        return (try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": outcome]])) != nil
     }
 
     public func cancel() async {

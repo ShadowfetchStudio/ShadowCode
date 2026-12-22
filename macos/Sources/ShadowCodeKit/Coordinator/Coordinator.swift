@@ -97,6 +97,8 @@ public actor Coordinator {
     /// The one end request of each running task, recorded before anything else happens. The first
     /// cause wins. From then on nothing is sent, approved or passed on for that task.
     private var endRequests: [String: EndCause] = [:]
+    /// One per running turn. Closed in the same step as its end is recorded.
+    private(set) var answerGates: [String: AnswerGate] = [:]
     private var endFallbacks: [String: Task<Void, Never>] = [:]
     /// Tasks currently in the middle of `retry(taskID:)` so concurrent clicks coalesce into one retry.
     private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
@@ -180,6 +182,7 @@ public actor Coordinator {
     /// happened.
     public func shutdown() async {
         shuttingDown = true
+        for gate in answerGates.values { gate.close() }
         for observer in observers { observer.cancel() }
         observers.removeAll()
         for stream in subscribers.values { stream.finish() }
@@ -1214,7 +1217,7 @@ public actor Coordinator {
     /// is recorded as stopped.
     public func stop(taskID: String) async throws {
         // Recorded before anything is awaited: an approval or a launch that is already on its way sees it.
-        if endRequests[taskID] == nil { endRequests[taskID] = .stopped }
+        recordEnd(taskID, .stopped)
         if runs[taskID] != nil { return await requestEnd(taskID, .stopped) }
         defer { if runs[taskID] == nil { endRequests[taskID] = nil } }
         // Nothing is running for it: it waits its turn, is paused, or its end was never recorded.
@@ -1231,12 +1234,18 @@ public actor Coordinator {
         emit(.tasksChanged(roomID: task.roomID))
     }
 
+    /// The first cause counts. From here on no answer that allows anything reaches the agent.
+    private func recordEnd(_ taskID: String, _ cause: EndCause) {
+        if endRequests[taskID] == nil { endRequests[taskID] = cause }
+        answerGates[taskID]?.close()
+    }
+
     /// The single way a running task is told to end: by the person or by a limit. `settle` records
     /// the outcome once the agent's turn is over.
     private func requestEnd(_ taskID: String, _ cause: EndCause) async {
         // A limit can run out just as the turn ends; then there is nothing left to end.
         guard runs[taskID] != nil else { return }
-        if endRequests[taskID] == nil { endRequests[taskID] = cause }
+        recordEnd(taskID, cause)
         deliverApprovalDecision(taskID: taskID, optionID: nil)
         // An agent that doesn't end its turn within 10 seconds is closed, and started again next time.
         if endFallbacks[taskID] == nil {
@@ -1492,6 +1501,7 @@ public actor Coordinator {
     private func runFinished(_ id: String, key: String) {
         runs[id] = nil
         activeSessionForTask[id] = nil
+        answerGates[id] = nil
         endRequests[id] = nil
         endFallbacks.removeValue(forKey: id)?.cancel()
         seenAsks[id] = nil
@@ -1742,6 +1752,8 @@ public actor Coordinator {
             let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
             try checkDispatch(initial.id)
             activeSessionForTask[initial.id] = session
+            let gate = AnswerGate()
+            answerGates[initial.id] = gate
             let message = Message(workspaceID: workspace.id, roomID: roomID, sender: .agent(agent.id), recipient: .user,
                                   correlationID: initial.correlationID, body: "", taskID: initial.id, complete: false,
                                   branchID: initial.branchID, revisionOf: initial.revisionOf)
@@ -1839,10 +1851,13 @@ public actor Coordinator {
                     // another one that works still does.
                     wakeHold?.end()
                     wakeHold = nil
-                    let option = await requestApproval(ask, task: initial, agent: agent)
+                    let approvalID = newID()
+                    let option = await requestApproval(ask, approvalID: approvalID, task: initial, agent: agent)
                     wakeHold = WakeHold(taskID: initial.id)
-                    // An end asked for after the answer still wins: the agent is not told yes.
-                    await session.answer(permission: ask.requestID, optionID: shuttingDown || endRequests[initial.id] != nil ? nil : option)
+                    // The gate decides, not a check here: the session may only get to this later.
+                    if await !session.answer(permission: ask.requestID, optionID: option, gate: gate) {
+                        await recordUnsentApproval(approvalID, agent: agent)
+                    }
                 case .finished(let stopReason, let input, let output):
                     if pendingStreamEmit {
                         emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
@@ -1948,8 +1963,7 @@ public actor Coordinator {
     }
 
     /// Shows a card and waits for its answer. However that ends, no card stays open behind it.
-    private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
-        let approvalID = newID()
+    private func requestApproval(_ ask: PermissionAsk, approvalID: String, task: TaskRecord, agent: AgentRecord) async -> String? {
         let option = await answerOnCard(ask, approvalID: approvalID, task: task, agent: agent)
         if endRequests[task.id] != nil {
             // Not `expireApproval`: that would move the task back to Running.
@@ -1960,6 +1974,14 @@ public actor Coordinator {
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
+    }
+
+    /// The person approved, but the agent never heard it: the task was ending, or the agent had
+    /// stopped waiting. The record must not say that something was allowed.
+    private func recordUnsentApproval(_ approvalID: String, agent: AgentRecord) async {
+        guard let approval = try? await store.expireUnsentApproval(approvalID) else { return }
+        await activity("approval", "Approval not sent to \(agent.name): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
+        emit(.approvalsChanged)
     }
 
     private func answerOnCard(_ ask: PermissionAsk, approvalID: String, task: TaskRecord, agent: AgentRecord) async -> String? {
@@ -2081,10 +2103,12 @@ public actor Coordinator {
         // "Always" choices would bypass future cards; this release approves one action at a time.
         let effective = option.allows ? Self.onceOption(pending.options)?.id ?? optionID : optionID
         guard endRequests[pending.taskID] == nil else { throw ending }
+        let agentWaits = pendingApprovalByTask[pending.taskID] == approvalID
         try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
         await activity("approval", "\(option.allows ? "Approved" : "Denied"): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
-        // The end came while the answer was being saved: the agent hears no, whatever was chosen.
-        guard endRequests[pending.taskID] == nil else {
+        // The end came while the answer was being saved, and may even be over: the agent hears no,
+        // whatever was chosen.
+        guard endRequests[pending.taskID] == nil, !agentWaits || pendingApprovalByTask[pending.taskID] == approvalID else {
             emit(.approvalsChanged)
             throw ending
         }

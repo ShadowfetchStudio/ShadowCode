@@ -261,7 +261,7 @@ public actor GrokBotSession: AgentSession {
 
     // MARK: AgentSession
 
-    public func answer(permission requestID: String, optionID: String?) async {}
+    public func answer(permission requestID: String, optionID: String?, gate: AnswerGate) async -> Bool { false }
 
     public func cancel() async {
         cancelled = true

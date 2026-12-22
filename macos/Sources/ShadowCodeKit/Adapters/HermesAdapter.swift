@@ -221,7 +221,7 @@ public enum ConnectionCheck {
             for try await event in events {
                 switch event {
                 case .text(let text, let messageID): assembler.append(text, messageID: messageID); reply = assembler.text
-                case .permission(let ask): await session.answer(permission: ask.requestID, optionID: nil)
+                case .permission(let ask): _ = await session.answer(permission: ask.requestID, optionID: nil, gate: AnswerGate())
                 default: break
                 }
                 if reply.count > 4_000 { break }
