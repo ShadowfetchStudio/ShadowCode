@@ -230,10 +230,14 @@ struct OpenInterpreterTests {
     }
 
     /// Through the coordinator: the read-only command and the declined blanket-access request
-    /// both appear in the Activity log.
-    @Test func activityShowsSandboxedCommandsAndBlanketAccessDeclines() async throws {
+    /// both appear in the Activity log. The log shows at most the first 300 characters of the
+    /// folder, so a folder with a long path is checked as well as the usual one.
+    @Test(arguments: [false, true]) func activityShowsSandboxedCommandsAndBlanketAccessDeclines(longPath: Bool) async throws {
         let root = temporaryDirectory()
-        let project = root.appendingPathComponent("project")
+        // The fixture asks for write access to the project's parent folder.
+        var parent = root
+        while longPath, parent.path.count <= 330 { parent.appendPathComponent(String(repeating: "long", count: 20)) }
+        let project = parent.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let original = Data("def add(a, b):\n    return a - b\n".utf8)
         try original.write(to: project.appendingPathComponent("calc.py"))
@@ -254,7 +258,9 @@ struct OpenInterpreterTests {
         }
         let log = try await coordinator.activityLog()
         #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Run cat calc.py" })
-        #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Declined: asked for blanket write access to \(root.path)" })
+        let shown = String(parent.path.prefix(300))
+        #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Declined: asked for blanket write access to \(shown)" })
+        #expect(!longPath || (shown.count == 300 && shown != parent.path), "the long case must reach the display limit")
         #expect(try await coordinator.approvals().isEmpty, "no card for either")
         #expect(try Data(contentsOf: project.appendingPathComponent("calc.py")) == original)
         await coordinator.shutdown()
