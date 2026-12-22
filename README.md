@@ -147,9 +147,8 @@ the new release and replace the app; your data stays where it is.
 - To report a problem, open an [issue](https://github.com/ShadowfetchStudio/ShadowCode/issues).
   Include the version and build number, your macOS version and the steps. Issues are
   public. Read a diagnostics file before you attach it, and leave out anything private.
-- Report a security problem in a
-  [private advisory](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new),
-  never in an issue. See [Security](SECURITY.md).
+- Don't describe a security problem in an issue. [Security](SECURITY.md#supported-versions-and-reporting)
+  says how to report it privately.
 
 ### Remove ShadowCode
 

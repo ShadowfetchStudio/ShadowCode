@@ -49,7 +49,7 @@ struct HelpDocumentsTests {
         #expect(help.contains(">Remove ShadowCode</h2>"))
         #expect(help.contains("~/Library/Application Support/ShadowCode"))
         let readme = try Self.text("README.md")
-        #expect(readme.contains("security/advisories/new"))
+        #expect(readme.contains("SECURITY.md#supported-versions-and-reporting"))
     }
 
     @Test func documentsNameTheShortcutsTheAppUses() throws {
@@ -94,6 +94,17 @@ struct HelpDocumentsTests {
         let version = String(plist[key.upperBound...].prefix { $0 != "<" })
         #expect(try Self.text("docs/RELEASING.md").contains("The current Mac release is\n[**\(version)**]"))
         #expect(try Self.text("README.md").contains("ShadowCode **\(version)** for Mac is the current release"))
+    }
+
+    /// Private reporting can be switched off on GitHub, so the policy needs a second way.
+    @Test func securityPolicyHasAWayToReportWhenThePrivatePageIsOff() throws {
+        let text = try Self.text("SECURITY.md")
+        let end = try #require(text.range(of: "\n## ShadowCode 3 for Mac\n"))
+        let reporting = text[..<end.lowerBound]
+        #expect(reporting.contains("security/advisories/new"))
+        #expect(reporting.contains("does not accept a report"))
+        #expect(reporting.contains("ShadowCode/issues"))
+        #expect(reporting.contains("Don't describe the problem there"))
     }
 
     @Test func securityPolicyCoversTheMacAppFirst() throws {

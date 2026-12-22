@@ -2,10 +2,15 @@
 
 ## Supported versions and reporting
 
-The latest release and `main` are supported. Report vulnerabilities through a
-[private security advisory](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new).
+The latest release and `main` are supported. Report a vulnerability on the
+[private report page](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new).
 Include the affected versions, the impact and steps to reproduce, and leave out
-live credentials. There is no bug bounty program.
+live credentials.
+
+If that page does not accept a report, open a
+[public issue](https://github.com/ShadowfetchStudio/ShadowCode/issues) that only asks for a
+private contact. Don't describe the problem there: anyone can read it. Send the details
+once you have a private contact. There is no bug bounty program.
 
 ## ShadowCode 3 for Mac
 
