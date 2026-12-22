@@ -318,17 +318,17 @@ private struct GuardedAdapter: AgentAdapter {
                              gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0), workingDirectory: temporaryDirectory())
         let ask = try #require(try await firstAsk(session, "RAWASK \(call.compactString)"))
         await session.close()
-        #expect(ask.liveDetail == "$ " + Self.hidden)
+        #expect(ask.liveDetail?.text == "$ " + Self.hidden)
         #expect(ask.detail == "$ BUILD_TOKEN=[redacted] make")
         #expect(ask.options.contains { $0.allows })
 
         let pi = try await PiTests().session(temporaryDirectory("pi-live"))
-        #expect(await pi.ask(id: "a", tool: "bash", args: ["command": .string(Self.hidden)])?.liveDetail == "$ " + Self.hidden)
-        #expect(await pi.ask(id: "b", tool: "bash", args: ["command": "make"])?.liveDetail == nil)
+        #expect(await pi.ask(id: "a", tool: "bash", args: ["command": .string(Self.hidden)])?.liveDetail?.text == "$ " + Self.hidden)
+        #expect(await pi.ask(id: "b", tool: "bash", args: ["command": "make"])?.liveDetail?.text == nil)
         await pi.close()
         let interpreter = try await OpenInterpreterTests().session(temporaryDirectory("oi-live"))
         let run = await interpreter.commandAsk(requestID: "r", command: Self.hidden, cwd: nil, reason: nil)
-        #expect(run.liveDetail == "$ " + Self.hidden && run.detail == "$ BUILD_TOKEN=[redacted] make")
+        #expect(run.liveDetail?.text == "$ " + Self.hidden && run.detail == "$ BUILD_TOKEN=[redacted] make")
         await interpreter.close()
 
         let setup = try await make()
@@ -345,7 +345,7 @@ private struct GuardedAdapter: AgentAdapter {
         let ask = PermissionAsk.card(requestID: "r", kind: .execute, title: "Run send \(secret)", text: "$ BUILD_TOKEN=$(./x.sh) send \(secret)",
                                      options: options, knownSecrets: [secret])
         #expect(ask.options.map(\.id) == ["deny"])
-        #expect(ask.liveDetail?.contains("$(./x.sh) send [redacted]") == true)
+        #expect(ask.liveDetail?.text.contains("$(./x.sh) send [redacted]") == true)
         #expect(!ask.title.contains(secret) && !ask.detail.contains(secret))
         #expect(ask.detail.contains("can only be denied"))
     }
