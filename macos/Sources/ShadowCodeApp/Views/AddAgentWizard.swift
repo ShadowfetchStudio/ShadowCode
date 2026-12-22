@@ -126,6 +126,7 @@ struct AddAgentWizard: View {
             .padding(16)
         }
         .frame(width: 620, height: model.sheetHeight(600))
+        .task { await model.loadModelLimits() }
         .onAppear {
             if let requested = model.requestedAgent, kind == nil { select(requested) }
         }
@@ -228,7 +229,9 @@ struct AddAgentWizard: View {
                             guard let executable else { return }
                             working = true
                             Task {
-                                discovery.probe = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                                let check = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                                discovery.probe = check
+                                model.announcer.announce(check.announcement)
                                 working = false
                             }
                         } label: {
@@ -271,7 +274,7 @@ struct AddAgentWizard: View {
             .scrollDisabled(true)
             if model.agents.contains(where: { $0.name.caseInsensitiveCompare(name.trimmingCharacters(in: .whitespaces)) == .orderedSame }) {
                 Label("Another agent already has this name; @mentions would be ambiguous.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange).font(.callout)
+                    .foregroundStyle(.warningInk).font(.callout)
             }
         }
     }
@@ -286,9 +289,10 @@ struct AddAgentWizard: View {
                     ContentUnavailableView {
                         Label("No local model yet", systemImage: "cpu")
                     } description: {
-                        Text("Download a free model first. It stays on this Mac.")
+                        if let shortage = model.modelLimits.shortage { ModelShortageText(shortage: shortage, limits: model.modelLimits) }
+                        else { Text("Download a free model first. It stays on this Mac.") }
                     } actions: {
-                        Button("Open Models") { model.selection = .models; dismiss() }
+                        if model.modelLimits.shortage == nil { Button("Open Models") { model.selection = .models; dismiss() } }
                     }
                 }
                 Picker("Model", selection: $modelID) {
@@ -300,7 +304,7 @@ struct AddAgentWizard: View {
                 }
                 .pickerStyle(.radioGroup)
                 .onAppear { modelID = modelID ?? model.selectedModelID ?? model.installedModels.first?.id }
-                Text("This Mac has \(ByteCountFormatter.string(fromByteCount: MemoryBudget.physicalBytes, countStyle: .memory)) of unified memory; local models may use up to \(ByteCountFormatter.string(fromByteCount: MemoryBudget.defaultBudget(), countStyle: .memory)).")
+                Text("This Mac has \(ByteCountFormatter.string(fromByteCount: model.modelLimits.physicalBytes, countStyle: .memory)) of unified memory; local models may use up to \(ByteCountFormatter.string(fromByteCount: model.modelLimits.budget, countStyle: .memory)).")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 Label("\(kind?.displayName ?? "This agent") uses its own provider's models, not a model on this Mac.", systemImage: "cloud")
@@ -310,26 +314,7 @@ struct AddAgentWizard: View {
     }
 
     var permissionsStep: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("What may it do?").font(.title2.weight(.semibold))
-            Text("ShadowCode never approves anything on your behalf. Changes outside the room's project folder are always refused.")
-                .foregroundStyle(.secondary)
-            Picker("Autonomy", selection: $autonomy) {
-                ForEach(Autonomy.allCases, id: \.self) { level in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(level.label)
-                        Text(level.explanation).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .tag(level)
-                }
-            }
-            .pickerStyle(.radioGroup)
-            if autonomy == .supervised && kind == .hermes {
-                Toggle("Allow running commands", isOn: $allowCommands)
-                Text("Off: it reads and searches the project and asks before every file change. On: it can also run commands; Hermes asks before commands it considers dangerous but runs others without asking, inside your user account.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
+        AgentPermissionChoices(kind: kind, autonomy: $autonomy, allowCommands: $allowCommands)
     }
 
     var verifyStep: some View {
@@ -392,7 +377,7 @@ struct AddAgentWizard: View {
             .frame(minHeight: 160)
             if let failure {
                 Label(failure.message + (failure.nextStep.map { " " + $0 } ?? ""), systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange).font(.callout)
+                    .foregroundStyle(.warningInk).font(.callout)
             }
         }
         .onAppear { roomIDs = roomIDs.isEmpty ? Set(model.currentRoom.map { [$0.id] } ?? []) : roomIDs }
@@ -402,7 +387,9 @@ struct AddAgentWizard: View {
         guard let kind, let executable else { return }
         working = true
         Task {
-            discovery.reply = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+            let check = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+            discovery.reply = check
+            model.announcer.announce(check.announcement)
             working = false
         }
     }
@@ -429,6 +416,36 @@ struct AddAgentWizard: View {
                 dismiss()
             } catch {
                 failure = UserFacingError(error)
+            }
+        }
+    }
+}
+
+/// Add Agent's Permissions step: what the agent may do, in words that match how it behaves.
+struct AgentPermissionChoices: View {
+    let kind: AgentKind?
+    @Binding var autonomy: Autonomy
+    @Binding var allowCommands: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("What may it do?").font(.title2.weight(.semibold))
+            Text("ShadowCode never approves anything on your behalf. File edits outside the room's project folder are refused.")
+                .foregroundStyle(.secondary)
+            Picker("Autonomy", selection: $autonomy) {
+                ForEach(Autonomy.allCases, id: \.self) { level in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(level.label)
+                        Text(level.explanation(for: kind, commandsAllowed: kind == .hermes && allowCommands)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .tag(level)
+                }
+            }
+            .pickerStyle(.radioGroup)
+            if autonomy == .supervised && kind == .hermes {
+                Toggle("Allow running commands", isOn: $allowCommands)
+                Text("Off: it reads and searches the project and asks before every file change. On: it can also run commands inside your user account. \(AgentKind.hermes.commandRule)")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -565,6 +582,11 @@ struct DetectionPanel: View {
     }
 }
 
+extension HealthCheck {
+    /// The result as VoiceOver says it.
+    var announcement: String { (outcome == .passed ? "Check passed. " : "Check failed. ") + summary }
+}
+
 struct CheckResultView: View {
     let check: HealthCheck
 
@@ -619,7 +641,7 @@ struct OpenClawSetupPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let setup = model.openClawSetup {
                 if let failure = setup.failure {
-                    Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
                     if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.secondary) }
                     HStack {
                         Button("Choose Another Folder…") { choose() }

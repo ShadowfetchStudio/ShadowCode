@@ -67,7 +67,7 @@ struct ConnectedAgentRow: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Label(agent.state == .connected ? "Connected" : "Needs attention",
                           systemImage: agent.state == .connected ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(agent.state == .connected ? .green : .orange)
+                        .foregroundStyle(agent.state == .connected ? .successInk : .warningInk)
                     Text(agent.autonomy.label).foregroundStyle(.secondary)
                     if model.liveAgentIDs.contains(agent.id) { Text("Running").foregroundStyle(.secondary) }
                 }
@@ -120,7 +120,12 @@ struct AgentProfileSheet: View {
     @State var agent: AgentRecord
     @State private var roomIDs: Set<String> = []
     @State private var commands = CommandChoice.inherit
+    /// The default in Settings › Permissions, for a profile that follows it.
+    @State private var standingCommands = false
     @State private var failure: UserFacingError?
+    @State private var checking = false
+    @State private var checkFailure: UserFacingError?
+    @State private var confirmCheck = false
     @State private var confirmRemove = false
     @State private var saving = false
     @State private var contextBudget = 0
@@ -140,11 +145,26 @@ struct AgentProfileSheet: View {
         }
     }
 
+    private var commandsAllowed: Bool {
+        switch commands {
+        case .inherit: standingCommands
+        case .allow: true
+        case .deny: false
+        }
+    }
+
     var usesLocalModel: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.localModel) }
 
     var body: some View {
         VStack(spacing: 0) {
             Form {
+                if current.state != .connected {
+                    Section {
+                        Label("\(current.name) needs attention", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
+                        Text(current.lastCheckSummary).font(.callout).textSelection(.enabled)
+                        checkAgain
+                    }
+                }
                 Section {
                     HStack(spacing: 16) {
                         AgentAvatar(agent, size: 64)
@@ -214,13 +234,13 @@ struct AgentProfileSheet: View {
                         ForEach(Autonomy.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     .accessibilityLabel("Autonomy")
-                    Text(agent.autonomy.explanation).font(.caption).foregroundStyle(.secondary)
+                    Text(agent.autonomy.explanation(for: agent.kind, commandsAllowed: commandsAllowed)).font(.caption).foregroundStyle(.secondary)
                     if agent.autonomy == .supervised {
                         Picker("Commands", selection: $commands) {
                             ForEach(CommandChoice.allCases) { Text($0.label).tag($0) }
                         }
                         .accessibilityLabel("Commands")
-                        Text("Changes to files always need your approval. With commands allowed, Hermes still asks before commands it considers dangerous.")
+                        Text((commands == .inherit ? "Settings › Permissions \(standingCommands ? "allows" : "doesn't allow") commands now. " : "") + agent.kind.commandRule)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -235,18 +255,21 @@ struct AgentProfileSheet: View {
                 }
                 Section("Connection") {
                     LabeledContent("Runtime", value: agent.kind.displayName)
-                    LabeledContent("Program") { Text(agent.executablePath).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
-                    if let date = agent.lastCheckAt {
+                    LabeledContent("Program") { Text(current.executablePath).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+                    if let date = current.lastCheckAt {
                         LabeledContent("Last check", value: date.formatted(date: .abbreviated, time: .shortened))
                     }
-                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                    if current.state == .connected {
+                        Text(current.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                        checkAgain
+                    }
                     Button("Remove Agent…", role: .destructive) { confirmRemove = true }
                 }
             }
             .formStyle(.grouped)
             if let failure {
                 Label(failure.message + (failure.nextStep.map { " " + $0 } ?? ""), systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout).foregroundStyle(.orange).padding(.horizontal, 20)
+                    .font(.callout).foregroundStyle(.warningInk).padding(.horizontal, 20)
             }
             HStack {
                 Spacer()
@@ -264,11 +287,59 @@ struct AgentProfileSheet: View {
             commands = agent.allowCommands.map { $0 ? .allow : .deny } ?? .inherit
             contextBudget = model.contextBudgets[agent.id] ?? 0
         }
+        .task { standingCommands = (try? await model.coordinator.setting("agents.allow_commands")) == "1" }
         .confirmationDialog("Remove \(agent.name)?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { model.removeAgent(agent); dismiss() }
+            Button("Remove and Keep Its Folder") { model.removeAgent(agent); dismiss() }
+            Button("Remove and Delete Its Folder", role: .destructive) { model.removeAgent(agent, deletingFolder: true); dismiss() }
         } message: {
-            Text("It leaves every room and its gateway key is revoked. Messages it wrote stay, with its name and picture.")
+            Text(Self.removalNote(folder: model.coordinator.paths.agentProfile(agent.id)))
         }
+        .confirmationDialog("Check \(agent.name) with your \(agent.kind.displayName) account?", isPresented: $confirmCheck) {
+            Button("Send Test Message") { check() }
+        } message: {
+            Text("ShadowCode sends one short message to the provider's cloud. It may be billed or count toward your plan.")
+        }
+    }
+
+    /// The agent as it is stored now: a check or a failed start changes it while the profile
+    /// is open, and must not touch what the person is editing.
+    private var current: AgentRecord { model.agents.first { $0.id == agent.id } ?? agent }
+
+    @ViewBuilder private var checkAgain: some View {
+        HStack {
+            Button("Check Again") {
+                if usesAccount { confirmCheck = true } else { check() }
+            }
+            .disabled(checking)
+            if checking { ProgressView("Checking…").controlSize(.small) }
+        }
+        if let checkFailure {
+            Text([checkFailure.message, checkFailure.nextStep].compactMap { $0 }.joined(separator: " ")).font(.callout).foregroundStyle(.warningInk)
+        }
+    }
+
+    private var usesAccount: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.usesAccount) }
+
+    private func check() {
+        checking = true
+        checkFailure = nil
+        Task {
+            defer { checking = false }
+            do {
+                let result = try await model.coordinator.checkAgent(agent.id)
+                try await model.reloadAgents()
+                model.announcer.announce(result.announcement)
+            } catch {
+                checkFailure = UserFacingError(error)
+                model.announcer.announce(checkFailure?.message ?? "")
+            }
+        }
+    }
+
+    static func removalNote(folder: URL) -> String {
+        "It leaves every room and its gateway key is revoked. Messages it wrote stay, with its name and picture. "
+            + "Its private folder may hold its settings and past sessions. If you keep it, it stays on this Mac until you delete it: "
+            + (folder.path as NSString).abbreviatingWithTildeInPath
     }
 
     func choosePicture() {
@@ -335,7 +406,7 @@ struct DirectorySection: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.weight(.semibold))
             Text(note).font(.callout).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(entries) { entry in DirectoryCard(entry: entry, found: found(entry)) }
             }
         }
@@ -407,7 +478,8 @@ struct DirectoryCard: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Fill the row before the background is drawn, so cards in a row match.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }

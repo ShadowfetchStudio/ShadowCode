@@ -1,0 +1,32 @@
+import AppKit
+import SwiftUI
+
+/// Colours for words (docs/ui-kit/design-tokens.json). The vivid system orange, green and red
+/// are for symbols and borders; as small text they are too faint in light mode (about 2.3:1).
+/// Every ink is at least 4.5:1 on the app's own surfaces, in both appearances.
+extension ShapeStyle where Self == Color {
+    /// Warnings and "waiting for you".
+    static var warningInk: Color { InkColors.warning }
+    static var successInk: Color { InkColors.success }
+    static var dangerInk: Color { InkColors.danger }
+    /// Hints and caption-size instructions. Ordinary secondary labels keep `.secondary`.
+    static var hintInk: Color { InkColors.hint }
+}
+
+/// A status word on a faint wash of its own ink. A stronger wash takes the ink below 4.5:1.
+let badgeWash = 0.08
+
+enum InkColors {
+    static let warning = ink(light: 0x946013, dark: 0xFFC579)
+    static let success = ink(light: 0x23784C, dark: 0x72D69D)
+    static let danger = ink(light: 0xC5323B, dark: 0xFF797F)
+    static let hint = ink(light: 0x586575, dark: 0xABB2BF)
+
+    private static func ink(light: Int, dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
+}

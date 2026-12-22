@@ -22,7 +22,7 @@ enum WorkspaceSetupAction: Equatable {
         case .choose: "Choose the agents you want to work with. Some use a local model. Others connect through your account."
         case .add: "Your local model is ready. Connect an agent to use it."
         case .download: "Choose a model for your local agents. The model runs on this Mac. Tools can still use the network."
-        case .reconnect: "Check your agents and reconnect one to start a conversation."
+        case .reconnect: "Open an agent and choose Check Again to reconnect it."
         case .project: "Choose the folder where your agents will work."
         case .conversation: "Choose a room in the sidebar, or start a new conversation."
         }

@@ -107,10 +107,31 @@ public struct AgentRecord: Sendable, Codable, Identifiable, Equatable {
     public var isRemoved: Bool { removedAt != nil }
 }
 
+extension AgentKind {
+    /// How this agent's commands reach the person once they are allowed. The only source for
+    /// that sentence: every consent screen shows it, so none can promise more than another.
+    public var commandRule: String {
+        switch self {
+        case .hermes:
+            "Hermes asks before commands it considers dangerous. It runs other commands without asking, and a command can change files or use the network."
+        case .openinterpreter:
+            "Open Interpreter asks before each command outside its sandbox. Commands inside it run without asking, and can't change files or use the network."
+        case .goose:
+            "goose asks before every tool it uses, including commands. This setting doesn't change that."
+        case .grok:
+            "Grok Build decides when to ask, and ShadowCode shows you each request. This setting doesn't change that."
+        case .grokBot:
+            "Grok Bot follows the permissions you set in its own app. This setting doesn't change them."
+        default:
+            "\(displayName) asks before each command."
+        }
+    }
+}
+
 /// How much an agent may do without asking. Neither level approves anything by itself:
 /// "always allow" grants are not offered.
 public enum Autonomy: String, Sendable, Codable, CaseIterable {
-    /// Asks before every change, command or network use; the user decides each one.
+    /// Asks first, as far as the agent supports it (see `explanation`); the user decides each request.
     case supervised
     /// Every request to change something is denied automatically and recorded.
     case readOnly = "read_only"
@@ -122,9 +143,18 @@ public enum Autonomy: String, Sendable, Codable, CaseIterable {
         }
     }
 
-    public var explanation: String {
+    /// What this level means for one kind of agent. `commandsAllowed` is the setting in force
+    /// for it (its own, or the default in Settings › Permissions).
+    public func explanation(for kind: AgentKind?, commandsAllowed: Bool) -> String {
         switch self {
-        case .supervised: "Asks you before it changes a file, runs a command or uses the network. You decide each request."
+        case .supervised:
+            switch kind {
+            case .hermes where commandsAllowed: "Asks you before it edits a file, but not before every command."
+            case .openinterpreter: "Asks you before it changes a file or runs a command outside its sandbox. You decide each request."
+            case .grok: "Shows you each request Grok Build makes. You decide each one."
+            case .grokBot: "Works in its own app, with the permissions you set there. ShadowCode can't review what it does."
+            default: "Asks you before it changes a file, runs a command or uses the network. You decide each request."
+            }
         case .readOnly: "Can read and answer. Every request to change something is denied automatically and listed in Activity."
         }
     }
@@ -236,9 +266,11 @@ public struct Draft: Sendable, Codable, Equatable {
     public var body: String
     /// Agents picked from the mention list (structured references, by agent ID).
     public var mentions: [String]
+    /// Paths of the files attached so far. A file may have been moved or deleted since.
+    public var attachments: [String]
     public var updatedAt: Date
-    public init(roomID: String, body: String, mentions: [String] = [], updatedAt: Date = .now) {
-        self.roomID = roomID; self.body = body; self.mentions = mentions; self.updatedAt = updatedAt
+    public init(roomID: String, body: String, mentions: [String] = [], attachments: [String] = [], updatedAt: Date = .now) {
+        self.roomID = roomID; self.body = body; self.mentions = mentions; self.attachments = attachments; self.updatedAt = updatedAt
     }
 }
 
