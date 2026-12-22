@@ -236,9 +236,11 @@ public struct Draft: Sendable, Codable, Equatable {
     public var body: String
     /// Agents picked from the mention list (structured references, by agent ID).
     public var mentions: [String]
+    /// Paths of the files attached so far. A file may have been moved or deleted since.
+    public var attachments: [String]
     public var updatedAt: Date
-    public init(roomID: String, body: String, mentions: [String] = [], updatedAt: Date = .now) {
-        self.roomID = roomID; self.body = body; self.mentions = mentions; self.updatedAt = updatedAt
+    public init(roomID: String, body: String, mentions: [String] = [], attachments: [String] = [], updatedAt: Date = .now) {
+        self.roomID = roomID; self.body = body; self.mentions = mentions; self.attachments = attachments; self.updatedAt = updatedAt
     }
 }
 
