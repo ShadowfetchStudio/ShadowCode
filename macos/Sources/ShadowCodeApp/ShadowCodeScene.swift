@@ -156,8 +156,28 @@ final class LibraryRecovery {
 
 @MainActor
 public enum AppBootstrap {
+    /// Ends a start that `AppPaths.standard` refuses: one line on standard error, then exit
+    /// status 2. The program calls this before anything else, so SwiftUI and AppKit don't
+    /// exist yet: a refused start has read and written no setting and opened no library.
+    public static func checkStart() {
+        do { _ = try AppPaths.standard() } catch { refuse(error) }
+    }
+
+    /// The one line a refused start prints.
+    static func refusal(_ error: Error) -> String {
+        let step = (error as? ShadowError)?.nextStep.map { " " + $0 } ?? ""
+        return "ShadowCode: " + error.localizedDescription + step
+    }
+
+    private static func refuse(_ error: Error) -> Never {
+        FileHandle.standardError.write(Data((refusal(error) + "\n").utf8))
+        exit(2)
+    }
+
     public static func makeModel() -> Result<AppModel, StartupFailure> {
-        let paths = AppPaths.standard()
+        let paths: AppPaths
+        // `checkStart` has already ended such a start. Never go on with another folder.
+        do { paths = try AppPaths.standard() } catch { refuse(error) }
         let service = Bundle.main.bundleIdentifier ?? "com.shadowfetch.shadowcode.dev"
         let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
             ?? URL(fileURLWithPath: NSHomeDirectory())

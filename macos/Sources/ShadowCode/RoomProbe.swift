@@ -270,7 +270,7 @@ enum RoomProbe {
             }
             try await Task.sleep(for: .milliseconds(100))
             var db: OpaquePointer?
-            let result = sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
+            let result = try sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
             defer { sqlite3_close(db) }
             if mode == "pair-quit" {
                 let sql = """

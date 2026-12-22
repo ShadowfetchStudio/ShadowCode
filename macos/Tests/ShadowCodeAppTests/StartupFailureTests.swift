@@ -130,4 +130,18 @@ import Testing
         #expect(LibraryRecovery(problem).backup == nil)
         #expect(LibraryRecovery(problem).canMoveAside)
     }
+
+    /// SC-082: a copy that must not start says why in one line, with what to change.
+    @Test func aRefusedStartPrintsOneLine() {
+        do {
+            _ = try AppPaths.standard(bundleID: "com.example.made-up.test", environment: ["SHADOWCODE_HOME": "relative/library"])
+            Issue.record("A relative SHADOWCODE_HOME was accepted")
+        } catch {
+            let line = AppBootstrap.refusal(error)
+            #expect(line == "ShadowCode: SHADOWCODE_HOME is not a full path, so ShadowCode did not start. "
+                + "Set SHADOWCODE_HOME to a full path that starts with a slash, or unset it.")
+            #expect(!line.contains("\n"))
+        }
+        #expect(AppBootstrap.refusal(ShadowError.storage("No step.")) == "ShadowCode: No step.")
+    }
 }

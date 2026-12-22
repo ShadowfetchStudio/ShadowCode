@@ -2,8 +2,10 @@ import CryptoKit
 import Foundation
 
 /// Where ShadowCode keeps its data. `SHADOWCODE_HOME` moves all of it (tests, isolated
-/// launches); otherwise it is ~/Library/Application Support/ShadowCode (or a `.test`
-/// folder for the test bundle id, so a test build never sees real data).
+/// launches); otherwise the folder in ~/Library/Application Support follows the copy's
+/// bundle identifier: `ShadowCode` for the released app and nothing else, `ShadowCode.test`
+/// for a test build, `ShadowCode.dev` for every other copy (a build with another identifier
+/// or with none, such as the bare program). Only the released app opens real data.
 public struct AppPaths: Sendable {
     public let root: URL
     public var database: URL { root.appendingPathComponent("shadowcode.sqlite") }
@@ -15,14 +17,28 @@ public struct AppPaths: Sendable {
 
     public init(root: URL) { self.root = root }
 
+    /// The released app's bundle identifier.
+    public static let releasedBundleID = "com.shadowfetch.shadowcode"
+
+    /// Throws when this copy must not start: `SHADOWCODE_HOME` is set but is not a full path.
+    /// No other folder is used in its place.
     public static func standard(bundleID: String? = Bundle.main.bundleIdentifier,
-                                environment: [String: String] = ProcessInfo.processInfo.environment) -> AppPaths {
-        if let override = environment["SHADOWCODE_HOME"], override.hasPrefix("/") {
+                                environment: [String: String] = ProcessInfo.processInfo.environment) throws -> AppPaths {
+        if let override = environment["SHADOWCODE_HOME"] {
+            guard override.hasPrefix("/") else {
+                throw ShadowError.unavailable(reason: "SHADOWCODE_HOME is not a full path, so ShadowCode did not start.",
+                                              nextStep: "Set SHADOWCODE_HOME to a full path that starts with a slash, or unset it.")
+            }
             return AppPaths(root: URL(fileURLWithPath: override, isDirectory: true))
         }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let name = bundleID?.hasSuffix(".test") == true ? "ShadowCode.test" : "ShadowCode"
-        return AppPaths(root: support.appendingPathComponent(name, isDirectory: true))
+        return AppPaths(root: support.appendingPathComponent(folderName(bundleID: bundleID), isDirectory: true))
+    }
+
+    /// The data folder's name for a copy with this identifier.
+    static func folderName(bundleID: String?) -> String {
+        if bundleID == releasedBundleID { return "ShadowCode" }
+        return bundleID?.hasSuffix(".test") == true ? "ShadowCode.test" : "ShadowCode.dev"
     }
 
     public func agentProfile(_ agentID: String) -> URL { agents.appendingPathComponent(agentID, isDirectory: true) }

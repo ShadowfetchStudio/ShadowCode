@@ -879,4 +879,18 @@ that all open source options use their own logo and icons in the app." Spec:
   and checks that the file exists in the target, so a new Supported entry needs a live test
   next to it. Grok Bot is the only Preview (KNOWN_ISSUES 36, 66).
 
+## D42. What each copy of ShadowCode may reach (isolation round, 2026-12-22)
+macOS keeps settings (UserDefaults) and saved keys (Keychain) per user and per bundle
+identifier. A private HOME or `SHADOWCODE_HOME` moves neither. So the copy's identifier
+decides what it may open, and only the released app (`com.shadowfetch.shadowcode`, exactly)
+gets the person's real things.
+- **Library folder (SC-082).** `AppPaths.standard` gives `ShadowCode` to the released
+  identifier only, `ShadowCode.test` to an identifier that ends in `.test`, and
+  `ShadowCode.dev` to every other copy, including one with no identifier (`swift run`, the
+  bare program). Before, every identifier that did not end in `.test` opened the real library.
+- **A bad `SHADOWCODE_HOME` ends the start (SC-082).** A value that is set but is not a full
+  path (empty, relative) used to be ignored, and the copy went on with its default folder.
+  Now `standard` throws. The program's entry point (`ShadowCodeLauncher`, which runs before
+  SwiftUI and AppKit exist) prints one line and exits with status 2.
+
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.
