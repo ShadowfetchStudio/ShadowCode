@@ -1731,7 +1731,7 @@ public actor Coordinator {
                 }
                 throw error
             }
-            // Until this turn is settled, however it ends.
+            // Until this turn is settled, however it ends, except while it only waits for the person.
             wakeHold = WakeHold(taskID: initial.id)
             emit(.tasksChanged(roomID: roomID))
             await activity("task", "\(agent.name) started: \(initial.objective.prefix(120))", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
@@ -1831,7 +1831,12 @@ public actor Coordinator {
                         emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
                         pendingStreamEmit = false
                     }
+                    // An open card is no reason to keep the Mac awake. Each task holds its own, so
+                    // another one that works still does.
+                    wakeHold?.end()
+                    wakeHold = nil
                     let option = await requestApproval(ask, task: initial, agent: agent)
+                    wakeHold = WakeHold(taskID: initial.id)
                     // An end asked for after the answer still wins: the agent is not told yes.
                     await session.answer(permission: ask.requestID, optionID: shuttingDown || endRequests[initial.id] != nil ? nil : option)
                 case .finished(let stopReason, let input, let output):

@@ -85,4 +85,74 @@ import Testing
         #expect(try await eventually { holds(task.id) == 0 })
         if ending != "quit" { await c.shutdown() }
     }
+
+    @Test(arguments: ["allow", "deny", "stop", "expire", "quit"])
+    func theMacMaySleepWhileATaskOnlyWaitsForThePerson(answer: String) async throws {
+        let gate = AsyncStream<Void>.makeStream()
+        let room = try await ScriptedRoom([ScriptedAdapter { session, _ in
+            for await _ in gate.stream { break }
+            _ = await session.ask(.command("ls"))
+            for await _ in gate.stream { break }
+            await session.finish(await session.cancels > 0 ? "cancelled" : "end_turn")
+        }])
+        let c = room.coordinator
+        if answer == "expire" { await c.setApprovalExpiryOverride(.seconds(1)) }
+        let task = try await room.send("Work")
+        #expect(try await eventually { holds(task.id) == 1 })
+        gate.continuation.yield()
+        let card = try #require(try await c.card(for: task.id))
+        #expect(try await eventually { holds(task.id) == 0 })
+        switch answer {
+        case "allow", "deny":
+            // Waiting longer doesn't bring it back.
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(holds(task.id) == 0)
+            try await c.decide(approvalID: card.id, optionID: answer)
+            #expect(try await eventually { holds(task.id) == 1 })
+        case "expire": #expect(try await eventually { holds(task.id) == 1 })
+        case "stop": try await c.stop(taskID: task.id)
+        default: await c.shutdown()
+        }
+        gate.continuation.yield()
+        #expect(try await c.ended(task.id) != nil)
+        #expect(try await eventually { holds(task.id) == 0 })
+        if answer != "quit" { await c.shutdown() }
+    }
+
+    @Test func oneWaitingTaskDoesNotLetTheMacSleepUnderAnother() async throws {
+        let first = AsyncStream<Void>.makeStream(), second = AsyncStream<Void>.makeStream()
+        func asking(_ kind: AgentKind, _ gate: AsyncStream<Void>) -> ScriptedAdapter {
+            ScriptedAdapter(kind: kind) { session, _ in
+                for await _ in gate { break }
+                _ = await session.ask(.command("ls"))
+                for await _ in gate { break }
+                await session.finish()
+            }
+        }
+        let room = try await ScriptedRoom([asking(.hermes, first.stream), asking(.goose, second.stream)])
+        let c = room.coordinator
+        let tasks = try await c.send("Work", roomID: room.room.id, mentions: room.agents.map(\.id))
+        try #require(tasks.count == 2)
+        let a = try #require(tasks.first { $0.ownerAgentID == room.agents[0].id }), b = try #require(tasks.first { $0.ownerAgentID == room.agents[1].id })
+        #expect(try await eventually { holds(a.id) == 1 && holds(b.id) == 1 })
+        // Only one waits: the other still keeps the Mac awake.
+        first.continuation.yield()
+        let cardA = try #require(try await c.card(for: a.id))
+        #expect(try await eventually { holds(a.id) == 0 })
+        #expect(holds(b.id) == 1)
+        // Both wait: nothing does.
+        second.continuation.yield()
+        _ = try #require(try await c.card(for: b.id))
+        #expect(try await eventually { holds(b.id) == 0 })
+        #expect(holds(a.id) == 0)
+        // One is answered: its work keeps the Mac awake, the open card doesn't.
+        try await c.decide(approvalID: cardA.id, optionID: "allow")
+        #expect(try await eventually { holds(a.id) == 1 })
+        #expect(holds(b.id) == 0)
+        first.continuation.yield()
+        #expect(try await c.ended(a.id)?.state == .succeeded)
+        #expect(try await eventually { holds(a.id) == 0 })
+        #expect(holds(b.id) == 0)
+        await c.shutdown()
+    }
 }
