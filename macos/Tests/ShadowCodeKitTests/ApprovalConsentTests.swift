@@ -354,6 +354,13 @@ private struct GuardedAdapter: AgentAdapter {
         #expect(ask.detail.contains("can only be denied"))
     }
 
+    /// The stored title is redacted (SC-071), and a retry compares it with the live one.
+    @Test func aRetryRecognizesACommandWhoseStoredTitleIsRedacted() {
+        func key(_ title: String) -> String { Coordinator.actionFingerprint(kind: .execute, title: title, detail: "$ BUILD_TOKEN=[redacted] make", diffs: []) }
+        #expect(key(Self.hidden) == key(Redactor.redact(Self.hidden)))
+        #expect(key(Self.hidden) != key("make"))
+    }
+
     // MARK: SC-023, SC-070
 
     /// The scripted app-server takes its question back, or its turn ends, while the card waits.
