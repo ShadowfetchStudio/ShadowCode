@@ -432,7 +432,7 @@ struct PermissionsSection: View {
             if let workspace = model.workspaces.first(where: { $0.id == room.workspaceID }) {
                 Label(workspace.rootPath, systemImage: "folder").font(.caption).lineLimit(2).truncationMode(.middle)
             }
-            Text("Agents ask before changing any file, and changes outside the project folder are always refused. Hermes can read and search the project; commands, web and other tools stay off unless you allow commands in Settings › Permissions.")
+            Text("Agents with a local model ask before they edit a file, and edits outside the project folder are refused. Commands are off unless you allow them. \(AgentKind.hermes.commandRule)")
                 .font(.caption).foregroundStyle(.secondary)
             SettingsLink { Text("Agent Permissions…") }.controlSize(.small)
         }

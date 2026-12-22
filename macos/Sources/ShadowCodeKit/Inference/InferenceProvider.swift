@@ -137,10 +137,10 @@ public actor LlamaServerProvider: InferenceProvider {
             throw ShadowError.unavailable(reason: reason, nextStep: "Try again in a moment, or choose the model again in Models.")
         }
         if current?.model.id != model.id { await stop() }
-        if let need = ModelCatalog.entry(model.id)?.estimatedMemoryBytes, need > memoryBudget {
+        if let entry = ModelCatalog.entry(model.id), case let need = entry.estimatedMemoryBytes, need > memoryBudget {
             throw ShadowError.unavailable(
                 reason: "\(model.name) needs about \(Self.gb(need)) of memory, more than the \(Self.gb(memoryBudget)) set aside for local models.",
-                nextStep: "Raise the memory limit in Settings › Local Models, or choose a smaller model.")
+                nextStep: MemoryBudget.advice(for: entry))
         }
         current = (model, file)
         failures.removeAll()

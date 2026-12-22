@@ -133,6 +133,8 @@ public final class AppModel {
     public var liveAgentIDs: Set<String> = []
     public var memories: [MemoryRecord] = []
     public var installedModels: [InstalledModel] = []
+    /// This Mac's memory and the saved Local Models limits (see `loadModelLimits`).
+    var modelLimits = ModelLimits()
     public var selectedModelID: String?
     public var modelStatus: ProviderStatus = .stopped
     /// The shared model slot: who holds it, who waits (in serve order), memory pressure.
@@ -688,6 +690,7 @@ public final class AppModel {
             installedModels = (try? await coordinator.installedModels()) ?? installedModels
             selectedModelID = try? await coordinator.selectedModelID()
             benchmarks = (try? await coordinator.benchmarks()) ?? benchmarks
+            onboarding?.modelsChanged()
         case .modelStatus(let status):
             modelStatus = status
             modelFootprint = await coordinator.modelFootprint()

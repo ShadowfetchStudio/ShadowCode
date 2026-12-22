@@ -1,6 +1,16 @@
 import ShadowCodeKit
 import SwiftUI
 
+extension AppModel {
+    /// Reads the saved Local Models settings. The Mac's memory stays as it is, so tests can
+    /// stand in for a smaller Mac.
+    func loadModelLimits() async {
+        modelLimits = ModelLimits(physicalBytes: modelLimits.physicalBytes,
+                                  budgetSetting: (try? await coordinator.setting(ModelLimits.budgetKey)) ?? nil,
+                                  idleSetting: (try? await coordinator.setting(ModelLimits.idleKey)) ?? nil)
+    }
+}
+
 /// Local models: what's installed, what it costs in memory, and downloads that start only
 /// after the user agrees to the size and license. There is no cloud fallback.
 struct ModelsView: View {
@@ -21,7 +31,9 @@ struct ModelsView: View {
                 .onDisappear { model.showResources("models", visible: false) }
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Models for this Mac").font(.title3.weight(.semibold))
-                    Text("This Mac has \(ByteCountFormatter.string(fromByteCount: MemoryBudget.physicalBytes, countStyle: .memory)) of unified memory. Local models may use up to \(ByteCountFormatter.string(fromByteCount: MemoryBudget.defaultBudget(), countStyle: .memory)), so macOS and your apps keep the rest.")
+                    Text("This Mac has \(ByteCountFormatter.string(fromByteCount: model.modelLimits.physicalBytes, countStyle: .memory)) of unified memory. \(model.modelLimits.shortage == .mac ? "The models listed here need a Mac with 16 GB or more." : "Local models may use up to \(ByteCountFormatter.string(fromByteCount: model.modelLimits.budget, countStyle: .memory)), so macOS and your apps keep the rest.")")
+                        .foregroundStyle(.secondary)
+                    Text("ShadowCode works only with the models listed here. You can use your own copy of a listed model, but not other model files.")
                         .foregroundStyle(.secondary)
                     // Import-only models appear once imported (Finder, drag and drop).
                     ForEach(ModelCatalog.all.filter { entry in entry.downloadable || model.installedModels.contains { $0.id == entry.id } }) { entry in
@@ -33,6 +45,7 @@ struct ModelsView: View {
             .frame(maxWidth: 860, alignment: .leading)
         }
         .navigationTitle("Models")
+        .task { await model.loadModelLimits() }
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter { $0.pathExtension.lowercased() == "gguf" }
             files.forEach(model.importModelFile)
@@ -40,6 +53,23 @@ struct ModelsView: View {
         }
         .sheet(item: $consent) { entry in DownloadConsentSheet(entry: entry) }
     }
+}
+
+/// Shown where a download would be when no model ShadowCode offers can be loaded here.
+struct ModelShortageText: View {
+    let shortage: ModelLimits.Shortage
+    let limits: ModelLimits
+
+    var body: some View {
+        switch shortage {
+        case .mac:
+            Text("Agents that use a local model need a Mac with 16 GB of memory or more. This Mac has \(gigabytes(limits.physicalBytes)).")
+        case .limit:
+            Text("The memory limit for local models is \(gigabytes(limits.budget)), and the smallest model needs more. Raise the limit in Settings › Local Models.")
+        }
+    }
+
+    private func gigabytes(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory) }
 }
 
 struct GatewayStatusPanel: View {
@@ -63,10 +93,10 @@ struct GatewayStatusPanel: View {
                 }
             }
             if case .failed(let reason) = model.modelStatus {
-                Text(reason).foregroundStyle(.red)
+                Text(reason).foregroundStyle(.dangerInk)
                 Text("Try again by sending a message. If it keeps failing, delete the model and download it again.").font(.callout).foregroundStyle(.secondary)
             }
-            Text("Agents reach the model through ShadowCode's private gateway on this Mac only (127.0.0.1), each with its own key kept in your Keychain. The model loads when an agent needs it and unloads after 15 quiet minutes.")
+            Text("Agents reach the model through ShadowCode's private gateway on this Mac only (127.0.0.1), each with its own key kept in your Keychain. The model loads when an agent needs it and unloads after \(model.modelLimits.idleMinutes) quiet minutes.")
                 .font(.callout).foregroundStyle(.secondary)
         }
         .padding(14)
@@ -103,7 +133,7 @@ struct CatalogRow: View {
             if let installed { BenchmarkRow(model: installed) }
             HStack {
                 if let installed {
-                    Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.successInk)
                     if model.selectedModelID == installed.id {
                         Text("Default for agents").foregroundStyle(.secondary)
                     } else {
@@ -150,7 +180,7 @@ struct CatalogRow: View {
                     Text("Checking the file against its published checksum…")
                 }
             case .failed(let reason):
-                Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.dangerInk)
             case .cancelled:
                 Label("Download cancelled. Nothing was installed.", systemImage: "xmark.circle").foregroundStyle(.secondary)
             case .installed:
@@ -161,14 +191,15 @@ struct CatalogRow: View {
 }
 
 struct FitLabel: View {
+    @Environment(AppModel.self) private var model
     let entry: CatalogModel
 
     var body: some View {
-        let fit = MemoryBudget.fit(entry, budget: MemoryBudget.defaultBudget())
+        let fit = MemoryBudget.fit(entry, budget: model.modelLimits.budget)
         let (text, symbol, color): (String, String, Color) = switch fit {
-        case .fits: ("Runs well on this Mac", "checkmark.circle", .green)
-        case .tight: ("Tight on memory", "exclamationmark.circle", .orange)
-        case .tooLarge: ("Too large for this Mac", "xmark.circle", .red)
+        case .fits: ("Runs well on this Mac", "checkmark.circle", .successInk)
+        case .tight: ("Tight on memory", "exclamationmark.circle", .warningInk)
+        case .tooLarge: (model.modelLimits.shortage(for: entry) == .limit ? "Over your memory limit" : "Too large for this Mac", "xmark.circle", .dangerInk)
         }
         Label(text, systemImage: symbol).font(.caption).foregroundStyle(color)
     }

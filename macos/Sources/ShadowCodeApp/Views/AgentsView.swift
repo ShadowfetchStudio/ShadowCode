@@ -67,7 +67,7 @@ struct ConnectedAgentRow: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     Label(agent.state == .connected ? "Connected" : "Needs attention",
                           systemImage: agent.state == .connected ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(agent.state == .connected ? .green : .orange)
+                        .foregroundStyle(agent.state == .connected ? .successInk : .warningInk)
                     Text(agent.autonomy.label).foregroundStyle(.secondary)
                     if model.liveAgentIDs.contains(agent.id) { Text("Running").foregroundStyle(.secondary) }
                 }
@@ -120,6 +120,8 @@ struct AgentProfileSheet: View {
     @State var agent: AgentRecord
     @State private var roomIDs: Set<String> = []
     @State private var commands = CommandChoice.inherit
+    /// The default in Settings › Permissions, for a profile that follows it.
+    @State private var standingCommands = false
     @State private var failure: UserFacingError?
     @State private var confirmRemove = false
     @State private var saving = false
@@ -137,6 +139,14 @@ struct AgentProfileSheet: View {
             case .allow: "Allow running commands"
             case .deny: "Don't allow commands"
             }
+        }
+    }
+
+    private var commandsAllowed: Bool {
+        switch commands {
+        case .inherit: standingCommands
+        case .allow: true
+        case .deny: false
         }
     }
 
@@ -214,13 +224,13 @@ struct AgentProfileSheet: View {
                         ForEach(Autonomy.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     .accessibilityLabel("Autonomy")
-                    Text(agent.autonomy.explanation).font(.caption).foregroundStyle(.secondary)
+                    Text(agent.autonomy.explanation(for: agent.kind, commandsAllowed: commandsAllowed)).font(.caption).foregroundStyle(.secondary)
                     if agent.autonomy == .supervised {
                         Picker("Commands", selection: $commands) {
                             ForEach(CommandChoice.allCases) { Text($0.label).tag($0) }
                         }
                         .accessibilityLabel("Commands")
-                        Text("Changes to files always need your approval. With commands allowed, Hermes still asks before commands it considers dangerous.")
+                        Text((commands == .inherit ? "Settings › Permissions \(standingCommands ? "allows" : "doesn't allow") commands now. " : "") + agent.kind.commandRule)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -246,7 +256,7 @@ struct AgentProfileSheet: View {
             .formStyle(.grouped)
             if let failure {
                 Label(failure.message + (failure.nextStep.map { " " + $0 } ?? ""), systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout).foregroundStyle(.orange).padding(.horizontal, 20)
+                    .font(.callout).foregroundStyle(.warningInk).padding(.horizontal, 20)
             }
             HStack {
                 Spacer()
@@ -264,6 +274,7 @@ struct AgentProfileSheet: View {
             commands = agent.allowCommands.map { $0 ? .allow : .deny } ?? .inherit
             contextBudget = model.contextBudgets[agent.id] ?? 0
         }
+        .task { standingCommands = (try? await model.coordinator.setting("agents.allow_commands")) == "1" }
         .confirmationDialog("Remove \(agent.name)?", isPresented: $confirmRemove) {
             Button("Remove", role: .destructive) { model.removeAgent(agent); dismiss() }
         } message: {
