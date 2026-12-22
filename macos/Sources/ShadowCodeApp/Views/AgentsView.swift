@@ -335,7 +335,7 @@ struct DirectorySection: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.weight(.semibold))
             Text(note).font(.callout).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(entries) { entry in DirectoryCard(entry: entry, found: found(entry)) }
             }
         }
@@ -407,7 +407,8 @@ struct DirectoryCard: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Fill the row before the background is drawn, so cards in a row match.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
     }
