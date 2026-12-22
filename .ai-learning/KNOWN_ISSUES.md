@@ -237,8 +237,9 @@
     `session/new` route with its fixed 30 s stays. Found in the app on 2026-12-15: the card stayed up after
     Hermes gave up, and approving it later recorded "approved" for something that never ran.
     Fixed: a card whose call ends without an answer is taken down and recorded as expired
-    ("Withdrawn (the agent stopped waiting)" in Activity). Other agents' limits are unknown;
-    for them the withdrawal is the only guard. (c) Two tool calls in one turn get one card at a time. (d) Not built: Brave
+    ("Withdrawn (the agent stopped waiting)" in Activity). OpenClaw stops
+    waiting after 590 s and Open Interpreter can withdraw a request, so neither may leave a card
+    up after that (SC-023, SC-070). The other agents' limits are unknown. (c) Two tool calls in one turn get one card at a time. (d) Not built: Brave
     search with the owner's key, Buffer `social_post`, the OpenClaw route, task-scoped
     "allow web research". (e) Grok: Actions tools wired but off until a live run after the
     owner's sign-in (no `.actionTools` in its adapter; coordinator's rule: no unverified

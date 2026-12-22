@@ -27,7 +27,7 @@ not done (with the reason). Evidence paths are under
 | 15 | Import your own model file | improve | catalog-matched by size + SHA-256; used in place, not copied | Finder open, drag and drop | done | Muse Glimmer import; CoordinatorTests |
 | 16 | Import from the Ollama store | keep (planned) | | — | not done | not reached in M1 |
 | 17 | Model recommendations sized from unified memory | improve | 2.x treated GPU and RAM as separate pools | Models page fit labels | done | "Runs well" / "Tight on memory" labels |
-| 18 | Approvals with real diffs, default deny | improve | native card, ⌘Y approve, ⌘⌫ deny; "always" narrowed to once | inspector `ApprovalCard` | done | approve and deny live (file unchanged after deny) |
+| 18 | Approvals with real diffs, default deny | improve | native card, ⌘Y approve, ⌘D deny; "always" narrowed to once | inspector `ApprovalCard` | done | approve and deny live (file unchanged after deny) |
 | 19 | Outside-project changes refused | keep | | `PathGuard`, approval card | done | CoordinatorTests |
 | 20 | Durable tasks, restart recovery without replay | improve | state written before side effects | `Store`, `Coordinator` | done | StoreTests, CoordinatorTests |
 | 21 | Stop, pause/resume | keep | | toolbar, Room menu | done | UI run; CoordinatorTests |
@@ -47,7 +47,7 @@ not done (with the reason). Evidence paths are under
 | 35 | Terminal drawer | drop (for now) | the user's own Terminal is better; agents' commands are off by default | — | dropped | — |
 | 36 | Shell sandbox for agent commands | improve | Hermes commands are off unless allowed in Settings › Permissions; no Seatbelt profile is applied to Hermes yet (stated in the UI) | Settings › Permissions | partial | text verified in `shots/light-35` |
 | 37 | Remote access (phone), voice input, automations | drop | Linux/web-UI features; out of the directive's M1 scope | — | dropped | — |
-| 38 | Updates check against GitHub | drop | repository deleted; no network calls by default | — | dropped | — |
+| 38 | Updates check against GitHub | drop | no network calls by default; Help › Download Updates opens the releases page | — | dropped | — |
 | 39 | Linux/Windows packaging (AppImage, deb, Flatpak, NSIS) | drop on Mac | platform-specific; kept in the tree for those platforms | — | dropped (Mac) | — |
 | 40 | `shadowcode` CLI/TUI | drop (for now) | 2.x CLI stays with the Rust engine; the Mac app has no CLI yet | — | not done | — |
 | 41 | Help | keep | local Help.html | Help menu | done | bundle contents |

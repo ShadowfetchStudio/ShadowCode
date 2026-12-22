@@ -18,38 +18,66 @@ enum Layout {
 /// Appears even when there is no usable store to back an AppModel.
 public struct StartupFailureView: View {
     let failure: StartupFailure
+    @State private var recovery: LibraryRecovery
     @State private var confirmQuarantine = false
-    @State private var backupName: String?
-    @State private var moveError: String?
+    @State private var confirmRestore: LibraryBackup?
 
-    public init(_ failure: StartupFailure) { self.failure = failure }
+    public init(_ failure: StartupFailure) {
+        self.failure = failure
+        _recovery = State(initialValue: LibraryRecovery(failure))
+    }
+
+    private var title: String {
+        switch recovery.result {
+        case .restored: "Copy restored"
+        case .movedAside: "Backup saved"
+        case .failed, nil: "ShadowCode couldn’t start"
+        }
+    }
+
+    private var finished: Bool {
+        switch recovery.result {
+        case .restored, .movedAside: true
+        case .failed, nil: false
+        }
+    }
 
     public var body: some View {
         GeometryReader { space in
             ScrollView {
                 VStack(spacing: 12) {
-                    Image(systemName: backupName == nil ? "exclamationmark.triangle" : "checkmark.circle")
+                    Image(systemName: finished ? "checkmark.circle" : "exclamationmark.triangle")
                         .font(.system(size: 34)).foregroundStyle(.secondary).accessibilityHidden(true)
-                    Text(backupName == nil ? "ShadowCode couldn’t start" : "Backup saved")
+                    Text(title)
                         .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    if let backupName {
+                    switch recovery.result {
+                    case .restored(let kept):
+                        Text("Quit and reopen ShadowCode to use it. The unreadable library was kept as:")
+                        Text(kept).textSelection(.enabled)
+                    case .movedAside(let backupName):
                         Text(backupName).textSelection(.enabled)
                         Text("Quit and reopen ShadowCode to start with a new library.")
-                    } else if let moveError {
-                        Text(moveError).textSelection(.enabled)
-                    } else {
+                    case .failed(let message):
+                        Text(message).textSelection(.enabled)
+                    case nil:
                         Text(failure.reason)
-                        if let step = failure.nextStep { Text(step) }
+                        if let note = recovery.note {
+                            Text(note).textSelection(.enabled)
+                        } else if let step = failure.nextStep { Text(step) }
                     }
                     Text(failure.folder.path)
                         .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    if let backup = recovery.backup {
+                        Button("Restore Copy from \(LibraryRecovery.date(backup))…") { confirmRestore = backup }
+                            .buttonStyle(.borderedProminent)
+                    }
                     HStack {
                         Button("Reveal Data Folder") {
                             NSWorkspace.shared.activateFileViewerSelecting([failure.folder])
                         }
                         Button("Quit") { NSApp.terminate(nil) }
                     }
-                    if failure.damagedDatabase != nil && backupName == nil && moveError == nil {
+                    if recovery.canMoveAside {
                         Button("Move Damaged Database Aside…") { confirmQuarantine = true }
                     }
                 }
@@ -57,6 +85,27 @@ public struct StartupFailureView: View {
                 .frame(maxWidth: 430)
                 .padding(24)
                 .frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+        }
+        .sheet(isPresented: Binding(get: { confirmRestore != nil }, set: { if !$0 { confirmRestore = nil } })) {
+            if let backup = confirmRestore {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Restore the copy from \(LibraryRecovery.date(backup))?")
+                        .font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("ShadowCode made this copy before it updated the library. Anything you added or changed after that is not in it. The unreadable library is kept with a dated name.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Spacer()
+                        Button("Cancel", role: .cancel) { confirmRestore = nil }
+                            .keyboardShortcut(.cancelAction)
+                        Button("Restore Copy") {
+                            confirmRestore = nil
+                            recovery.restore(backup)
+                        }
+                    }
+                }
+                .padding(24)
+                .frame(width: 400)
             }
         }
         .sheet(isPresented: $confirmQuarantine) {
@@ -71,12 +120,7 @@ public struct StartupFailureView: View {
                         .keyboardShortcut(.cancelAction)
                     Button("Move Aside & Keep Backup", role: .destructive) {
                         confirmQuarantine = false
-                        guard let db = failure.damagedDatabase else { return }
-                        do {
-                            backupName = try Store.quarantineDatabase(at: db).lastPathComponent
-                        } catch {
-                            moveError = "Couldn’t move the database. \(error.localizedDescription)"
-                        }
+                        recovery.moveAside()
                     }
                 }
             }

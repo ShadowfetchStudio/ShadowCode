@@ -67,4 +67,67 @@ import Testing
         let open = StartupFailure(ShadowError.databaseDamaged("example"), paths: paths, libraryClosed: false)
         #expect(open.damagedDatabase == nil)
     }
+
+    /// An unreadable library beside good copies named the way the store names them.
+    private func damagedLibrary(copies: [String]) async throws -> AppPaths {
+        let paths = try paths()
+        try paths.prepare()
+        do {
+            let store = try Store(url: paths.database)
+            try await store.setSetting("fixture", "kept")
+        }
+        let db = try SQLiteConnection(path: paths.database.path)
+        let schema = try db.userVersion()
+        for time in copies {
+            try db.run("VACUUM INTO ?", ["\(paths.database.path).backup-v\(schema)-\(time)"])
+        }
+        try Data(repeating: 0x41, count: 8192).write(to: paths.database)
+        return paths
+    }
+
+    @Test func damageScreenRestoresTheNewestCopyAndKeepsTheUnreadableLibrary() async throws {
+        let paths = try await damagedLibrary(copies: ["20261201-080000-000", "20261220-080000-000"])
+        let unreadable = try Data(contentsOf: paths.database)
+        let problem = try failedOpen(paths)
+        #expect(problem.backups.count == 2)
+        #expect(problem.nextStep?.contains("copy that ShadowCode made") == true)
+        let recovery = LibraryRecovery(problem)
+        let newest = try #require(recovery.backup)
+        #expect(newest.url.lastPathComponent.hasSuffix("20261220-080000-000"))
+        #expect(try Data(contentsOf: paths.database) == unreadable, "nothing is restored until the person asks")
+
+        recovery.restore(newest)
+        guard case .restored(let kept) = recovery.result else {
+            Issue.record("not restored: \(recovery.note ?? "no reason")")
+            return
+        }
+        #expect(try Data(contentsOf: paths.root.appendingPathComponent(kept)) == unreadable)
+        #expect(!recovery.canMoveAside && recovery.backup == nil)
+        let store = try Store(url: paths.database)
+        #expect(try await store.setting("fixture") == "kept")
+    }
+
+    @Test func aCopyThatCannotBeReadChangesNothingAndOffersTheOlderOne() async throws {
+        let paths = try await damagedLibrary(copies: ["20261201-080000-000", "20261220-080000-000"])
+        let recovery = LibraryRecovery(try failedOpen(paths))
+        let newest = try #require(recovery.backup)
+        try Data(repeating: 0x42, count: 8192).write(to: newest.url)
+        let library = try Data(contentsOf: paths.database)
+        recovery.restore(newest)
+        #expect(recovery.result == nil)
+        #expect(recovery.note?.contains("not changed") == true)
+        #expect(try Data(contentsOf: paths.database) == library)
+        let older = try #require(recovery.backup)
+        #expect(older.url.lastPathComponent.hasSuffix("20261201-080000-000"))
+        recovery.restore(older)
+        guard case .restored = recovery.result else { Issue.record("the older copy was not restored"); return }
+    }
+
+    @Test func withoutACopyTheScreenDoesNotPromiseOne() async throws {
+        let problem = try failedOpen(try await damagedLibrary(copies: []))
+        #expect(problem.backups.isEmpty)
+        #expect(problem.nextStep?.contains("no copy") == true)
+        #expect(LibraryRecovery(problem).backup == nil)
+        #expect(LibraryRecovery(problem).canMoveAside)
+    }
 }

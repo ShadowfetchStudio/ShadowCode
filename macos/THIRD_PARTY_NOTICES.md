@@ -7,15 +7,28 @@ The Mac app bundles the following third-party material. Each license text ships 
 | Component | Used for | License | Copyright | License file in the app |
 |---|---|---|---|---|
 | llama.cpp (ggml), b13331, commit 9a576d6078994d9aa1af51e33daaa3bba677a5b2 | `Contents/Helpers/llama-server`, the local model runtime (Metal) | MIT | The ggml authors | `llama.cpp-LICENSE.txt` |
+| nlohmann/json, inside llama.cpp | JSON in `llama-server` | MIT | Copyright (c) 2013-2025 Niels Lohmann | `nlohmann-json-LICENSE.txt` |
+| cpp-httplib, inside llama.cpp | the local HTTP server in `llama-server` | MIT | Copyright (c) 2017 yhirose | `cpp-httplib-LICENSE.txt` |
+| Wuffs, inside llama.cpp | image decoding in `llama-server` | MIT or Apache-2.0 | Copyright 2023 The Wuffs Authors | `Wuffs-LICENSE.txt` |
+| xxHash, inside llama.cpp | hashing in `llama-server` | BSD-2-Clause | Copyright (c) 2012-2021 Yann Collet | `xxHash-LICENSE.txt` |
+| rotate-bits, inside llama.cpp | hashing in `llama-server` | MIT | Copyright (c) 2021 William Casarin | `rotate-bits-LICENSE.txt` |
+| miniaudio, inside llama.cpp | audio decoding in `llama-server` | Public domain or MIT-0 | Copyright 2026 David Reid | `miniaudio-LICENSE.txt` |
+| subprocess.h, inside llama.cpp | helper processes in `llama-server` | Public domain (Unlicense) | sheredom | `subprocess.h-LICENSE.txt` |
+| llamafile matrix code (`sgemm.cpp`), inside llama.cpp | CPU arithmetic in `llama-server` | MIT | Copyright 2024 Mozilla Foundation | `llamafile-sgemm-LICENSE.txt` |
 | Hermes Agent icon (`assets/icon-master.svg`, `icon-master-dark.svg`, hermes-agent v1.0.1) | Hermes avatar | MIT | Copyright (c) 2025 Nous Research | `Hermes-Agent-LICENSE.txt` |
 | OpenClaw "Molty" mark (`apps/macos/Icon.icon/Assets/molty.svg`, openclaw v2026.12.8) and its icon.json tile colour and scale | OpenClaw avatar | MIT | Copyright (c) 2026 OpenClaw Foundation | `OpenClaw-LICENSE.txt` |
-
 | OpenCode logo (`opencode-logo-dark-square.svg`, `opencode-logo-light-square.svg`) | OpenCode in the agent directory | MIT | Copyright (c) 2025 opencode | `OpenCode-LICENSE.txt` |
 | Pi logo (`pi-logo.svg`) and its macOS icon definition (`icon.json`) | Pi in the agent directory | MIT | Copyright (c) 2026 Earendil Inc. | `Pi-LICENSE.txt` |
 | OpenHands app icon (`public/favicon.svg`) | OpenHands in the agent directory | MIT | Copyright (c) 2025 OpenHands contributors | `OpenHands-LICENSE.txt` |
 | Open Interpreter site icon (`icon.svg` from www.openinterpreter.com; the repository has no logo file) | Open Interpreter in the agent directory | Apache-2.0 (project licence; the site icon carries no separate licence) | Open Interpreter | `OpenInterpreter-LICENSE.txt` |
 | goose desktop icon (`ui/desktop/src/images/icon.svg`) | goose in the agent directory | Apache-2.0 | Copyright 2024 Block, Inc. | `Goose-LICENSE.txt` |
 | nanobot mark (`images/nanobot_mark.svg`) | nanobot in the agent directory | MIT | Copyright (c) 2025-present Xubin Ren and the nanobot contributors | `Nanobot-LICENSE.txt` |
+
+The build copies the llama.cpp texts from the pinned source and stops if one is missing or empty.
+`llama-server` also contains SHA-1 code by Steve Reid and SHA-256 code by Igor Pavlov, both public
+domain. Two parts of llama.cpp credit other MIT-licensed work in their source without including its
+license text: the YaRN scaling code (Copyright (c) 2023 Jeffrey Quesnelle and Bowen Peng) and
+tokenizer code adapted from ggllm.cpp.
 
 Agent programs are not bundled. When the person clicks Install for OpenCode (MIT, Anomaly),
 Pi (MIT, Earendil), Open Interpreter (Apache-2.0, Open Interpreter), goose (Apache-2.0,

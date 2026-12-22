@@ -2,10 +2,78 @@
 
 ## Supported versions and reporting
 
-The latest release and `main` are supported. Report vulnerabilities through a
-[private security advisory](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new).
+The latest release and `main` are supported. Report a vulnerability on the
+[private report page](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new).
 Include the affected versions, the impact and steps to reproduce, and leave out
-live credentials. There is no bug bounty program.
+live credentials.
+
+If that page does not accept a report, open a
+[public issue](https://github.com/ShadowfetchStudio/ShadowCode/issues) that only asks for a
+private contact. Don't describe the problem there: anyone can read it. Send the details
+once you have a private contact. There is no bug bounty program.
+
+## ShadowCode 3 for Mac
+
+This section covers the Mac app in [`macos/`](macos/). Everything after it, from
+[ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) on, describes the older app.
+
+**What it is not.** The Mac app does not run in Apple's App Sandbox, and ShadowCode does
+not add one around the agents it starts. An agent is a program running in your user account. ShadowCode limits
+what an agent does by controlling the tools it offers and by answering its requests. It
+can't stop a harmful agent program from using your files or network directly. Add only
+agents you trust. Use a separate macOS account if you need stronger separation.
+
+**Files.** A change an agent sends to ShadowCode waits as a card with the change on it.
+ShadowCode follows symlinks before it decides whether a path is inside the project folder,
+and a change outside that folder can only be denied. An unanswered request is denied after
+15 minutes unless you change that in Settings. A read-only agent's requests are denied
+automatically. Don't treat the project folder as a limit on what an agent can read.
+
+**Commands.** What **Allow running commands** does depends on the agent. An approved
+command runs in your user account, and ShadowCode adds no sandbox.
+
+| Agent | Off (the default) | On |
+| --- | --- | --- |
+| Hermes Agent | No command tool | Asks only before commands it considers dangerous. It runs others without a card, and those can change files and use the network |
+| OpenCode, Pi, nanobot, OpenClaw | No commands | Ask before each command |
+| Open Interpreter | Runs commands without a card in its own sandbox, which can't change files or use the network. Activity lists them | The same, and it can ask to run a command outside that sandbox |
+| goose | Asks before each command. The setting has no effect | The same |
+| Grok | Uses Grok Build's own tools and asks where Grok Build asks. The setting has no effect | The same |
+
+**What leaves the Mac.** Local agents are set up to use the local model, with no cloud
+fallback. Their tools and commands can still use the network. Grok sends prompts and file
+context to xAI. A Grok Bot task goes to the webhook you entered, with a folder path on
+this Mac that normally contains your account name. Downloads of models and agents start
+when you choose them and are checked against a pinned size and SHA-256. The Mac app sends
+no telemetry and doesn't check for updates.
+
+**Web pages for Hermes.** ShadowCode's web tool needs an approval for each use, sends no
+cookies or sign-ins, and refuses addresses on this Mac or the local network. The address
+is checked before and after the request. A name that changes its address in between could
+still make the request reach a private address. That answer is discarded.
+
+**Local model.** The gateway and the model server listen only on `127.0.0.1`. Each agent
+has its own gateway key, and the model server gets a new random key at each launch.
+
+**Keys and stored data.** Agent keys, the Grok Bot key and the T3 Code sign-in are in your
+login Keychain, in items named "ShadowCode: …". Rooms, messages, approvals and memory are
+in a database in `~/Library/Application Support/ShadowCode/`, which only your account can
+open. Up to three earlier copies can be beside it. None of them is encrypted by ShadowCode, so
+use FileVault. Known patterns for
+keys and tokens are removed from logs, Activity and diagnostics. Pattern matching can miss
+a secret, so read a diagnostics file before you share it.
+
+**T3 Code.** The connection is read-only, covers the projects you choose and ends after 30
+days.
+
+**The download.** The public build 885 has a development signature and is not notarized by
+Apple. Check it against its `.sha256` file as described in the
+[README](README.md#install-on-a-mac). A checksum finds a damaged file. It does not prove
+who published it.
+
+# ShadowCode 2.x for Linux and Windows
+
+The rest of this page describes the 2.x app.
 
 ## What ShadowCode is not
 

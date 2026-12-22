@@ -100,4 +100,4 @@ For bugs, include:
 - the steps to reproduce the problem.
 
 Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
-Releases follow [docs/RELEASING.md](docs/RELEASING.md).
+Mac and 2.x releases follow separate steps in [docs/RELEASING.md](docs/RELEASING.md).
