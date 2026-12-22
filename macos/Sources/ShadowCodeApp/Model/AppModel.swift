@@ -697,6 +697,8 @@ public final class AppModel {
             recovery = report
         case .modelQueue(let snapshot):
             if modelQueue != snapshot { modelQueue = snapshot }
+        case .notSaved(let text):
+            error = UserFacingError(message: text, nextStep: "Check that your disk has free space.")
         }
     }
 

@@ -16,6 +16,8 @@ actor ScriptedSession: AgentSession {
     private(set) var answers: [String?] = []
     private(set) var cancels = 0
     private(set) var closed = false
+    /// The agent was told yes after it had been told to stop. Never acceptable.
+    private(set) var allowedAfterCancel = false
     private var onWithdraw: (@Sendable (String) async -> Void)?
 
     init(folder: URL, obeysCancel: Bool, behaviour: @escaping Behaviour) {
@@ -67,6 +69,7 @@ actor ScriptedSession: AgentSession {
     func answer(permission requestID: String, optionID: String?) async {
         guard let waiter = asks.removeValue(forKey: requestID) else { return }
         answers.append(optionID)
+        if optionID == "allow", cancels > 0 { allowedAfterCancel = true }
         waiter.resume(returning: optionID)
     }
 
@@ -101,6 +104,16 @@ extension PermissionAsk {
 
     static func command(_ text: String, options: [ApprovalOption] = onceOptions) -> PermissionAsk {
         PermissionAsk(requestID: newID(), kind: .execute, title: "Run a command", detail: "$ \(text)", diffs: [], options: options)
+    }
+}
+
+extension Store {
+    /// A disk that refuses every write, until it is turned off again.
+    func setWritesFail(_ fail: Bool) throws { try db.execute("PRAGMA query_only = \(fail ? 1 : 0)") }
+    /// The task is deleted in the same step as writes start working again.
+    func deleteTaskAsWritesReturn(_ id: String) throws {
+        try setWritesFail(false)
+        try db.run("DELETE FROM tasks WHERE id = ?", [id])
     }
 }
 
