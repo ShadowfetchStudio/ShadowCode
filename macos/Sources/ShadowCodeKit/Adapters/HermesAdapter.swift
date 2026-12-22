@@ -81,7 +81,7 @@ public struct HermesAdapter: AgentAdapter {
                 "Search Wikipedia, read a public web page or make a PDF document with ShadowCode's tools, asking you each time.",
             ],
             whatItCannotDo: [
-                "Run commands or use its own web and other tools, unless you allow commands in Settings › Permissions.",
+                "Run commands or use its own web and other tools, unless you allow commands in Settings › Permissions. Even then, it asks only before commands it considers dangerous.",
                 "Reach any cloud model. If the local model can't run, the task fails instead.",
             ],
             costNote: "Free. Hermes runs on this Mac and uses the local model.")

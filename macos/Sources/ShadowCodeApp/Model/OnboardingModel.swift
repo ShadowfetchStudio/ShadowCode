@@ -87,6 +87,7 @@ public final class OnboardingModel {
     /// Finds installed agents and preselects Hermes and OpenClaw when they're installed (and
     /// any supported agent that is already connected).
     public func locate() async {
+        await app.loadModelLimits()
         let locator = AgentLocator(home: app.coordinator.home, runtimes: app.coordinator.paths.runtimes)
         var found = await locator.locateWithoutAdapters(AgentDirectory.entries)
         // Supported agents: their adapter decides (it knows extra places, such as OpenClaw set
@@ -134,7 +135,7 @@ public final class OnboardingModel {
 
     public var modelStepNeeded: Bool { chosen.contains(where: needsLocalModel) && app.installedModels.isEmpty }
 
-    public var recommendedModel: CatalogModel? { ModelCatalog.recommended() }
+    public var recommendedModel: CatalogModel? { app.modelLimits.recommendedModel }
 
     // MARK: Navigation
 
@@ -181,17 +182,47 @@ public final class OnboardingModel {
     // MARK: Step 4: connect (a real reply for every agent)
 
     private var connecting: Task<Void, Never>?
+    /// Which `connecting` task is still working through its agents; nil when none is.
+    private var connectingRun: Int?
+    private var runs = 0
 
     public func connectAll() {
         connecting?.cancel()
-        connecting = Task { [weak self] in
-            guard let self else { return }
-            for entry in self.chosen {
+        startConnecting { setup in
+            for entry in setup.chosen {
                 if Task.isCancelled { return }
-                if self.states[entry.id]?.isConnected == true { continue }
-                await self.connect(entry)
+                if setup.states[entry.id]?.isConnected == true { continue }
+                await setup.connect(entry)
             }
         }
+    }
+
+    /// Runs `work`, then the agents that were waiting for a model if one has arrived since.
+    private func startConnecting(_ work: @escaping @MainActor (OnboardingModel) async -> Void) {
+        runs += 1
+        let run = runs
+        connectingRun = run
+        connecting = Task { [weak self] in
+            guard let self else { return }
+            await work(self)
+            await self.connectWaitingForModel()
+            // A newer run may have replaced this one while it was finishing.
+            if self.connectingRun == run { self.connectingRun = nil }
+        }
+    }
+
+    private func connectWaitingForModel() async {
+        for entry in chosen where !app.installedModels.isEmpty && states[entry.id] == .needsModel {
+            if Task.isCancelled { return }
+            await connect(entry)
+        }
+    }
+
+    /// A model was installed or removed. Agents waiting for one connect now: after the checks
+    /// in progress if there are any, and without touching those or a failed one.
+    func modelsChanged() {
+        guard connectingRun == nil, !app.installedModels.isEmpty, chosen.contains(where: { states[$0.id] == .needsModel }) else { return }
+        startConnecting { _ in }
     }
 
     public func retry(_ entry: DirectoryEntry) {

@@ -17,6 +17,8 @@ import ShadowCodeKit
         var ready = true
         var localModel = false
         var authRequired = false
+        /// Called before each connection, so a test can count attempts or hold one.
+        var onOpen: @Sendable () async -> Void = {}
         let role = ConnectionRole.agent
         var capabilities: AdapterCapabilities { localModel ? [.streaming, .approvals, .localModel] : [.streaming, .approvals, .usesAccount] }
         let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
@@ -26,6 +28,7 @@ import ShadowCodeKit
         func explanation() -> AdapterExplanation { UnsupportedAdapter(kind: kind).explanation() }
         func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
         func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+            await onOpen()
             var environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory())
             if authRequired { environment["FAKE_ACP_AUTH_REQUIRED"] = "1" }
             let spec = LaunchSpec(executable: OnboardingTests.fakeAgent, environment: environment, workingDirectory: workingDirectory, grace: 1)

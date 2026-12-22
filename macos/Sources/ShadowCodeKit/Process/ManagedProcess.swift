@@ -107,7 +107,7 @@ public final class ManagedProcess: @unchecked Sendable {
         }
         guard FileManager.default.isExecutableFile(atPath: spec.executable.path) else {
             throw ShadowError.unavailable(reason: "\(spec.executable.lastPathComponent) isn't installed at \(spec.executable.path).",
-                                          nextStep: "Check the path in Settings, or install it again.")
+                                          nextStep: "Open the agent in Agents and choose Check Again, or install it again.")
         }
         if let watchdog = HelperLocator.url("shadowcode-watchdog") {
             process.executableURL = watchdog

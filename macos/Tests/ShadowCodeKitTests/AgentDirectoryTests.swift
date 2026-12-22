@@ -89,10 +89,123 @@ import Testing
         #expect(Set(folders).count == folders.count)
     }
 
-    @Test func recommendedModelFitsTheBudget() {
+    /// Only a model this Mac can load is recommended. A tight fit still counts: it is the only
+    /// model a 16 GB Mac has.
+    @Test func recommendedModelFitsTheMac() {
         #expect(ModelCatalog.recommended(budget: 16 << 30)?.id == ModelCatalog.qwen3_4b.id)
-        // Even on a small Mac the smallest downloadable model is offered (its fit is shown).
-        #expect(ModelCatalog.recommended(budget: 1 << 30)?.id == ModelCatalog.qwen3_4b.id)
-        #expect(ModelCatalog.recommended()?.downloadable == true)
+        #expect(ModelCatalog.recommended(budget: 1 << 30) == nil, "a model that can't be loaded isn't recommended")
+        let small = ModelLimits(physicalBytes: 8 << 30)
+        #expect(small.recommendedModel == nil)
+        #expect(small.shortage(for: ModelCatalog.qwen3_4b) == .mac)
+        for gigabytes: Int64 in [16, 18, 24, 32] {
+            let limits = ModelLimits(physicalBytes: gigabytes << 30)
+            #expect(limits.recommendedModel?.id == ModelCatalog.qwen3_4b.id, "\(gigabytes) GB")
+            #expect(limits.shortage(for: ModelCatalog.qwen3_4b) == nil)
+        }
+        #expect(MemoryBudget.fit(ModelCatalog.qwen3_4b, budget: ModelLimits(physicalBytes: 16 << 30).budget) == .tight)
+        #expect(!ModelCatalog.qwen3_4b.summary.contains("any Apple silicon Mac"))
+    }
+
+    @Test func savedLimitsAreReadAndUnusableOnesLeaveTheDefault() {
+        let saved = ModelLimits(physicalBytes: 24 << 30, budgetSetting: "4.0", idleSetting: "60")
+        #expect(saved.budget == 4 << 30)
+        #expect(saved.idleMinutes == 60)
+        #expect(saved.shortage(for: ModelCatalog.qwen3_4b) == .limit, "raising the limit would help")
+        for invalid in ["nan", "inf", "1e300", "-1", ""] {
+            let limits = ModelLimits(physicalBytes: 24 << 30, budgetSetting: invalid, idleSetting: invalid)
+            #expect(limits == ModelLimits(physicalBytes: 24 << 30), "\(invalid)")
+        }
+    }
+
+    /// "Raise the limit" is advice only where the limit can go high enough.
+    @Test func aModelOverTheBudgetGetsAdviceThatCanWork() async throws {
+        for (gigabytes, works) in [(Int64(8), false), (24, true)] {
+            let advice = MemoryBudget.advice(for: ModelCatalog.qwen3_4b, physical: gigabytes << 30)
+            #expect(advice.contains("Raise the memory limit") == works, "\(gigabytes) GB: \(advice)")
+            #expect(!advice.isEmpty)
+        }
+    }
+
+    // MARK: Consent wording (SC-008)
+
+    /// How each agent's commands reach the person when they are allowed, from its adapter.
+    /// A sentence may promise a request for each command only for the agents in `asksEach`.
+    static let asksEach: Set<AgentKind> = [.opencode, .pi, .nanobot, .openclaw, .goose, .muse, .dot]
+
+    @Test func everyAgentsConsentTextMatchesHowItBehaves() {
+        let promise = "Asks you before it changes a file, runs a command or uses the network. You decide each request."
+        for kind in AgentKind.allCases {
+            let allowed = Autonomy.supervised.explanation(for: kind, commandsAllowed: true)
+            #expect((allowed == promise) == Self.asksEach.contains(kind), "\(kind): \(allowed)")
+        }
+        #expect(Autonomy.supervised.explanation(for: .hermes, commandsAllowed: false) == promise, "without commands Hermes asks for everything it can do")
+        #expect(AgentKind.hermes.commandRule == "Hermes asks before commands it considers dangerous. It runs other commands without asking, and a command can change files or use the network.")
+        for kind in [AgentKind.opencode, .pi, .nanobot, .openclaw] {
+            #expect(kind.commandRule.hasSuffix("asks before each command."))
+        }
+        for kind in [AgentKind.goose, .grok, .grokBot] {
+            #expect(kind.commandRule.contains("This setting doesn't change"), "\(kind) doesn't read the setting")
+        }
+        #expect(AgentKind.openinterpreter.commandRule.contains("sandbox"))
+        for kind in AgentKind.allCases {
+            #expect(Autonomy.readOnly.explanation(for: kind, commandsAllowed: true) == Autonomy.readOnly.explanation(for: kind, commandsAllowed: false))
+        }
+    }
+
+    // MARK: Directions people can follow (SC-038)
+
+    /// Every "Settings › Page" in the app's own words names a page Settings has.
+    @Test func settingsDirectionsNameRealPages() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources")
+        let settings = try String(contentsOf: sources.appendingPathComponent("ShadowCodeApp/Views/SettingsView.swift"), encoding: .utf8)
+        let pages = settings.matches(of: /Tab\("([^"]+)"/).map { String($0.1) }
+        #expect(pages.count == 7)
+        let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
+        var checked = 0
+        for case let file as URL in files where file.pathExtension == "swift" {
+            for line in try String(contentsOf: file, encoding: .utf8).split(separator: "\n") {
+                // Another product's settings, or a comment.
+                if line.contains("T3 Code") || line.contains("Grok Bot") || line.contains("System Settings") || line.trimmingCharacters(in: .whitespaces).hasPrefix("//") { continue }
+                for reference in String(line).components(separatedBy: "Settings › ").dropFirst() {
+                    checked += 1
+                    #expect(pages.contains { reference.hasPrefix($0) }, "\(file.lastPathComponent): \(line)")
+                }
+                #expect(!line.contains("in Settings,") && !line.contains("in Settings.") && !line.contains("another port in"), "\(file.lastPathComponent): \(line)")
+            }
+        }
+        #expect(checked > 5)
+    }
+
+    @Test func aMissingProgramSendsPeopleToCheckAgain() throws {
+        do {
+            _ = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: "/nonexistent/agent"), workingDirectory: temporaryDirectory()))
+            Issue.record("started a program that isn't there")
+        } catch let error as ShadowError {
+            #expect(error.nextStep?.contains("Check Again") == true, "\(error.nextStep ?? "no next step")")
+        }
+    }
+
+    private func gateway(port: UInt16) throws -> InferenceGateway {
+        let folder = temporaryDirectory()
+        var configuration = InferenceGateway.Configuration()
+        configuration.port = port
+        return InferenceGateway(provider: LlamaServerProvider(binary: nil, logDirectory: folder),
+                                store: try Store(url: folder.appendingPathComponent("test.sqlite")),
+                                secrets: MemorySecretStore(), modelsDirectory: folder, configuration: configuration)
+    }
+
+    @Test func aBusyGatewayPortSaysWhatToDo() async throws {
+        let first = try gateway(port: 0)
+        let port = try #require(try await first.start().port)
+        let second = try gateway(port: UInt16(port))
+        do {
+            _ = try await second.start()
+            Issue.record("two gateways share a port")
+        } catch let error as ShadowError {
+            #expect(error.nextStep?.contains("Quit and reopen ShadowCode") == true, "\(error)")
+        }
+        await second.stop()
+        await first.stop()
     }
 }

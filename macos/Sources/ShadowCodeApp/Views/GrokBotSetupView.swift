@@ -24,7 +24,7 @@ struct GrokBotSetupView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if !setup.appInstalled {
                         Label("Grok Bot isn't installed on this Mac. Install it from xAI and sign in first.", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningInk)
                     }
                     step(1, "In Grok Bot, ask for a routine") {
                         Text(GrokBotAdapter.routineRequest)

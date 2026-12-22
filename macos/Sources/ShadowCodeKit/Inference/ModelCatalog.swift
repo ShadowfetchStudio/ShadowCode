@@ -38,7 +38,7 @@ public enum ModelCatalog {
         id: "qwen3-4b-instruct-2507",
         name: "Qwen3 4B Instruct (2507)",
         publisher: "Qwen (Alibaba Cloud)",
-        summary: "A small, fast general model with tool calling. Good for trying agents on any Apple silicon Mac.",
+        summary: "A small, fast general model with tool calling. Good for trying agents on a Mac with 16 GB of memory or more.",
         fileName: "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
         sizeBytes: 2_497_281_120,
         sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
@@ -75,13 +75,61 @@ public enum ModelCatalog {
 
     public static func entry(_ id: String) -> CatalogModel? { all.first { $0.id == id } }
 
+    static var smallestDownload: CatalogModel? { all.filter(\.downloadable).min { $0.sizeBytes < $1.sizeBytes } }
+
     /// The model onboarding recommends: the largest downloadable model that runs well within
-    /// this Mac's memory budget, else the smallest downloadable one (shown with its fit).
+    /// this Mac's memory budget, else the smallest one that can be loaded at all (a tight fit
+    /// is all a 16 GB Mac has), else none.
     public static func recommended(budget: Int64 = MemoryBudget.defaultBudget()) -> CatalogModel? {
         let downloadable = all.filter(\.downloadable)
         return downloadable.filter { MemoryBudget.fit($0, budget: budget) == .fits }.max { $0.sizeBytes < $1.sizeBytes }
-            ?? downloadable.min { $0.sizeBytes < $1.sizeBytes }
+            ?? downloadable.filter { MemoryBudget.fit($0, budget: budget) != .tooLarge }.min { $0.sizeBytes < $1.sizeBytes }
     }
+}
+
+/// What local models may use on this Mac: its memory and the limits saved in Settings ›
+/// Local Models. Screens show these, never the defaults.
+public struct ModelLimits: Sendable, Equatable {
+    public static let budgetKey = "models.memory_budget_gb"
+    public static let idleKey = "models.idle_minutes"
+
+    public var physicalBytes: Int64
+    public var budget: Int64
+    /// Quiet minutes before the model is unloaded.
+    public var idleMinutes: Int
+
+    /// Settings are read the way `Coordinator.applyModelSettings` reads them: a value that
+    /// can't be used leaves the default.
+    public init(physicalBytes: Int64 = MemoryBudget.physicalBytes, budgetSetting: String? = nil, idleSetting: String? = nil) {
+        self.physicalBytes = physicalBytes
+        budget = MemoryBudget.defaultBudget(physical: physicalBytes)
+        idleMinutes = 15
+        if let gb = budgetSetting.flatMap(Double.init), gb >= 0, let bytes = Int64(exactly: (gb * 1_073_741_824).rounded(.towardZero)) {
+            budget = bytes
+        }
+        if let minutes = idleSetting.flatMap(Int.init), minutes > 0, minutes <= Int.max / 60 { idleMinutes = minutes }
+    }
+
+    /// Why a model can't be loaded.
+    public enum Shortage: Sendable, Equatable {
+        /// This Mac doesn't have the memory, whatever the limit.
+        case mac
+        /// A higher limit in Settings › Local Models would allow it.
+        case limit
+    }
+
+    public func shortage(for model: CatalogModel) -> Shortage? {
+        guard MemoryBudget.fit(model, budget: budget) == .tooLarge else { return nil }
+        return model.estimatedMemoryBytes > MemoryBudget.maximumBudget(physical: physicalBytes) ? .mac : .limit
+    }
+
+    /// Set when ShadowCode offers no model that can be loaded here.
+    public var shortage: Shortage? {
+        recommendedModel == nil ? ModelCatalog.smallestDownload.flatMap { shortage(for: $0) } : nil
+    }
+
+
+    public var recommendedModel: CatalogModel? { ModelCatalog.recommended(budget: budget) }
 }
 
 /// Unified memory on this Mac and how much of it local models may use.
@@ -94,6 +142,17 @@ public enum MemoryBudget {
         let gib: Int64 = 1 << 30
         // Keep at least 8 GB free, and never plan for more than 75%.
         return max(0, min(physical * 3 / 4, physical - 8 * gib))
+    }
+
+    /// The highest limit Settings › Local Models offers.
+    public static func maximumBudget(physical: Int64 = physicalBytes) -> Int64 { max(4 << 30, physical - 4 << 30) }
+
+    /// What to do about a model that needs more than the budget.
+    static func advice(for model: CatalogModel, physical: Int64 = physicalBytes) -> String {
+        let highest = maximumBudget(physical: physical)
+        if model.estimatedMemoryBytes <= highest { return "Raise the memory limit in Settings › Local Models." }
+        if ModelCatalog.recommended(budget: highest) != nil { return "Choose a smaller model in Models." }
+        return "Use an agent with an online service, such as Grok, or a Mac with more memory."
     }
 
     public enum Fit: Sendable, Equatable {

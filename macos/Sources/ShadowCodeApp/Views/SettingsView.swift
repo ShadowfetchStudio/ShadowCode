@@ -19,14 +19,71 @@ public struct SettingsView: View {
     }
 }
 
-/// A setting stored by the coordinator, loaded on appear and saved on change.
+/// A setting stored by the coordinator, loaded on appear and saved on change. A change that
+/// can't be saved is undone and explained, so the control never shows a value not in force.
 @MainActor @Observable final class StoredSetting {
     var value: String
+    private(set) var failure: UserFacingError?
     private let key: String
     private let fallback: String
-    init(_ key: String, default fallback: String) { self.key = key; self.fallback = fallback; value = fallback }
-    func load(_ coordinator: Coordinator) async { value = (try? await coordinator.setting(key)) ?? nil ?? fallback }
-    func save(_ coordinator: Coordinator) async { try? await coordinator.setSetting(key, value) }
+    /// The value in the library.
+    private var saved: String
+    private var saving = false
+
+    init(_ key: String, default fallback: String) { self.key = key; self.fallback = fallback; value = fallback; saved = fallback }
+
+    func load(_ coordinator: Coordinator) async {
+        do {
+            saved = try await coordinator.setting(key) ?? fallback
+            value = saved
+            failure = nil
+        } catch {
+            failure = UserFacingError(message: "This setting couldn't be read, so it may not show the value in use.",
+                                      nextStep: "Close Settings and open it again. If that doesn't help, quit and reopen ShadowCode.")
+        }
+    }
+
+    /// Saves the latest value. Changes made while a save runs are saved by that same call, in
+    /// order. True when something was written.
+    @discardableResult
+    func save(_ coordinator: Coordinator) async -> Bool {
+        guard !saving else { return false }
+        saving = true
+        defer { saving = false }
+        var wrote = false
+        while value != saved {
+            let choice = value
+            do {
+                try await coordinator.setSetting(key, choice)
+                saved = choice
+                failure = nil
+                wrote = true
+            } catch {
+                value = saved
+                failure = UserFacingError(message: "That change wasn't saved, so the earlier setting is back. \(error.localizedDescription)",
+                                          nextStep: "Check that this Mac has free space, then try again.")
+            }
+        }
+        return wrote
+    }
+}
+
+/// Why a setting in this section couldn't be read or saved.
+struct SettingFailures: View {
+    @Environment(AppModel.self) private var model
+    let settings: [StoredSetting]
+
+    private var failure: UserFacingError? { settings.lazy.compactMap(\.failure).first }
+
+    var body: some View {
+        if let failure {
+            Label {
+                Text([failure.message, failure.nextStep].compactMap { $0 }.joined(separator: " ")).foregroundStyle(.warningInk)
+            } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+            .font(.callout)
+            .task(id: failure.id) { model.announcer.announce(failure.message) }
+        }
+    }
 }
 
 public enum AppearanceChoice: String, CaseIterable, Identifiable {
@@ -52,6 +109,12 @@ public enum AppearanceChoice: String, CaseIterable, Identifiable {
 struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = AppearanceChoice.system.rawValue
+
+    /// "3.0.1 (build 885)": several builds share one version, so support needs both.
+    static func versionText(_ info: [String: Any]) -> String {
+        let version = info["CFBundleShortVersionString"] as? String ?? "3.0.1"
+        return (info["CFBundleVersion"] as? String).map { "\(version) (build \($0))" } ?? version
+    }
 
     var notificationNote: String {
         guard model.notifier.enabled else { return "Off. The Inbox badge and the menu bar still show what's waiting." }
@@ -95,7 +158,7 @@ struct GeneralSettings: View {
                     Button("Show") { NSWorkspace.shared.activateFileViewerSelecting([model.coordinator.paths.root]) }
                 }
             }
-            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.1")
+            LabeledContent("Version") { Text(Self.versionText(Bundle.main.infoDictionary ?? [:])).textSelection(.enabled) }
         }
         .formStyle(.grouped)
     }
@@ -106,19 +169,20 @@ struct LocalModelSettings: View {
     @State private var budget = StoredSetting("models.memory_budget_gb", default: String(Double(MemoryBudget.defaultBudget()) / 1_073_741_824))
     @State private var idle = StoredSetting("models.idle_minutes", default: "15")
 
-    var physicalGB: Double { Double(MemoryBudget.physicalBytes) / 1_073_741_824 }
+    var highestGB: Double { Double(MemoryBudget.maximumBudget()) / 1_073_741_824 }
 
     var body: some View {
         Form {
             Section {
                 LabeledContent("Unified memory", value: ByteCountFormatter.string(fromByteCount: MemoryBudget.physicalBytes, countStyle: .memory))
                 Slider(value: Binding(get: { Double(budget.value) ?? 8 }, set: { budget.value = String(($0 * 2).rounded() / 2) }),
-                       in: 2...max(4, physicalGB - 4), step: 0.5) {
+                       in: 2...highestGB, step: 0.5) {
                     Text("Memory limit")
-                } minimumValueLabel: { Text("2 GB") } maximumValueLabel: { Text("\(Int(max(4, physicalGB - 4))) GB") }
+                } minimumValueLabel: { Text("2 GB") } maximumValueLabel: { Text("\(Int(highestGB)) GB") }
                 .accessibilityLabel("Memory limit")
                 Text("Local models may use up to \(budget.value) GB. A model that needs more isn't loaded; ShadowCode never switches to a cloud model instead.")
                     .font(.caption).foregroundStyle(.secondary)
+                SettingFailures(settings: [budget, idle])
             }
             Section {
                 Picker("Unload after", selection: $idle.value) {
@@ -131,8 +195,16 @@ struct LocalModelSettings: View {
         }
         .formStyle(.grouped)
         .task { await budget.load(model.coordinator); await idle.load(model.coordinator) }
-        .onChange(of: budget.value) { Task { await budget.save(model.coordinator); await model.coordinator.applyModelSettings() } }
-        .onChange(of: idle.value) { Task { await idle.save(model.coordinator); await model.coordinator.applyModelSettings() } }
+        .onChange(of: budget.value) { save(budget) }
+        .onChange(of: idle.value) { save(idle) }
+    }
+
+    private func save(_ setting: StoredSetting) {
+        Task {
+            guard await setting.save(model.coordinator) else { return }
+            await model.coordinator.applyModelSettings()
+            await model.loadModelLimits()
+        }
     }
 }
 
@@ -142,6 +214,9 @@ struct AgentSettings: View {
     @State private var turns = StoredSetting("budget.max_turns", default: String(Budget.standard.maxTurns))
     @State private var tokens = StoredSetting("budget.max_tokens", default: String(Budget.standard.maxTokens))
     @State private var minutes = StoredSetting("budget.deadline_seconds", default: String(Budget.standard.deadlineSeconds))
+    @State private var replacingKey: AgentRecord?
+    @State private var issuingKey: String?
+    @State private var keyResults: [String: KeyResult] = [:]
 
     var body: some View {
         Form {
@@ -158,13 +233,23 @@ struct AgentSettings: View {
                 .accessibilityLabel("Time limit per task")
                 Text("A task that reaches a limit is stopped and marked failed with the reason. A turn is one prompt or one tool use.")
                     .font(.caption).foregroundStyle(.secondary)
+                SettingFailures(settings: [turns, tokens, minutes])
             }
             Section("Agent keys") {
                 ForEach(model.agents) { agent in
                     LabeledContent {
-                        Button("Issue New Key") { Task { try? await model.coordinator.reissueGatewayKey(agentID: agent.id) } }
+                        Button("Issue New Key…") { replacingKey = agent }.disabled(issuingKey != nil)
                     } label: {
                         Label { Text(agent.name); Text("Gateway key stored in your login Keychain") } icon: { AgentAvatar(agent.kind, size: 18) }
+                    }
+                    if let result = keyResults[agent.id] {
+                        Label {
+                            Text(result.text).foregroundStyle(result.issued ? .successInk : .warningInk)
+                        } icon: {
+                            Image(systemName: result.issued ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(result.issued ? .green : .orange)
+                        }
+                        .font(.callout)
                     }
                 }
                 if model.agents.isEmpty { Text("No agents connected.").foregroundStyle(.secondary) }
@@ -177,6 +262,35 @@ struct AgentSettings: View {
         .onChange(of: turns.value) { Task { await turns.save(model.coordinator) } }
         .onChange(of: tokens.value) { Task { await tokens.save(model.coordinator) } }
         .onChange(of: minutes.value) { Task { await minutes.save(model.coordinator) } }
+        .confirmationDialog("Issue a new key for \(replacingKey?.name ?? "this agent")?",
+                            isPresented: Binding(get: { replacingKey != nil }, set: { if !$0 { replacingKey = nil } }),
+                            presenting: replacingKey) { agent in
+            Button("Issue New Key") {
+                issuingKey = agent.id
+                Task {
+                    let result = await Self.issueKey(for: agent, coordinator: model.coordinator)
+                    keyResults[agent.id] = result
+                    issuingKey = nil
+                    model.announcer.announce(result.text)
+                }
+            }
+        } message: { agent in
+            Text("The old key stops working at once, and any work \(agent.name) is doing ends. ShadowCode gives it the new key by itself.")
+        }
+    }
+
+    struct KeyResult: Equatable {
+        var issued: Bool
+        var text: String
+    }
+
+    static func issueKey(for agent: AgentRecord, coordinator: Coordinator) async -> KeyResult {
+        do {
+            try await coordinator.reissueGatewayKey(agentID: agent.id)
+            return KeyResult(issued: true, text: "\(agent.name) has a new key.")
+        } catch {
+            return KeyResult(issued: false, text: "The new key wasn't issued. \(error.localizedDescription) Unlock your login Keychain, then try again.")
+        }
     }
 
     func intBinding(_ setting: StoredSetting) -> Binding<Int> {
@@ -198,18 +312,22 @@ struct PermissionSettings: View {
                 .accessibilityLabel("Deny unanswered requests after")
                 Text("The agent is told no and continues without the change. Nothing is ever approved automatically.")
                     .font(.caption).foregroundStyle(.secondary)
+                SettingFailures(settings: [expiry])
             }
             Section("Always on") {
-                Label("Agents ask before changing any file, and you see the change first.", systemImage: "doc.badge.ellipsis")
-                Label("Changes outside the room's project folder are refused.", systemImage: "folder.badge.minus")
+                Label("Agents with a local model ask before they edit a file, and you see the change first.", systemImage: "doc.badge.ellipsis")
+                Label("File edits outside the room's project folder are refused.", systemImage: "folder.badge.minus")
                 Label("Each approval covers one action. “Always allow” choices from an agent are treated as “allow once”.", systemImage: "1.circle")
                 Label("Agents never get a cloud model behind your back.", systemImage: "icloud.slash")
             }
-            Section("Hermes") {
+            Section("Commands") {
                 Toggle("Allow running commands", isOn: Binding(get: { allowCommands.value == "1" }, set: { allowCommands.value = $0 ? "1" : "0" }))
                     .accessibilityLabel("Allow running commands")
-                Text("Hermes asks before commands it considers dangerous but runs other commands without asking, inside your user account. macOS doesn't sandbox it further in this release. Leave this off unless you need it. Each agent's profile can override this. Changes apply to the next turn. Stop any work already in progress to end that turn.")
+                Text("This is the default for all agents, and each agent's profile can override it. Most agents then ask before each command. Grok and goose follow their own rules. Changes apply to the next turn. Stop any work already in progress to end that turn.")
                     .font(.caption).foregroundStyle(.secondary)
+                Text("\(AgentKind.hermes.commandRule) Commands run inside your user account, in any folder, and macOS doesn't sandbox Hermes further. Leave this off unless you need it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                SettingFailures(settings: [allowCommands])
             }
         }
         .formStyle(.grouped)
@@ -275,6 +393,8 @@ struct PrivacySettings: View {
                     }
                 }
                 Text("You see the whole file before saving it. Keys and tokens are removed and your home folder is shown as ~. Nothing is sent anywhere.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("To report a problem, choose Help › Report a Problem and attach the file yourself. Reports are public, so read it first.")
                     .font(.caption).foregroundStyle(.secondary)
             } header: { Text("Diagnostics") }
         }
@@ -404,7 +524,7 @@ struct ShortcutRecorder: View {
         }
         if case .unavailable = outcome {
             Text("macOS couldn't use \(shortcut?.displayString ?? "this shortcut"); another app may already use it. Choose another.")
-                .font(.caption).foregroundStyle(.red)
+                .font(.caption).foregroundStyle(.dangerInk)
         } else {
             Text(recording ? "Use ⌘, ⌥ or ⌃ with a key. Escape cancels, Delete turns the shortcut off."
                            : "Opens Quick Chat from any app. Also in the menu bar item and Window › Quick Chat.")

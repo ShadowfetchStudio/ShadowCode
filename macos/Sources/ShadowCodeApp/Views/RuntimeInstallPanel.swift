@@ -67,7 +67,7 @@ struct RuntimeInstallPanel: View {
     @ViewBuilder private func status(_ state: RuntimeInstallState) -> some View {
         if let failure = state.failure {
             VStack(alignment: .leading, spacing: 4) {
-                Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
                     .fixedSize(horizontal: false, vertical: true)
                 if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.secondary) }
                 HStack {

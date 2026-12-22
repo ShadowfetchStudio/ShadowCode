@@ -35,6 +35,8 @@ struct OnboardingView: View {
         }
     }
 
+    private var downloading: Bool { app.downloads.values.contains(where: \.isUnderWay) }
+
     var visibleSteps: [OnboardingModel.Step] {
         OnboardingModel.Step.allCases.filter { $0 != .model || onboarding.modelStepNeeded || onboarding.step == .model }
     }
@@ -66,7 +68,7 @@ struct OnboardingView: View {
                 Button(onboarding.chosen.isEmpty ? "Continue Without Agents" : "Continue") { onboarding.next() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             case .model:
-                Button(app.installedModels.isEmpty ? "Continue Without a Model" : "Continue") { onboarding.next() }
+                Button(!app.installedModels.isEmpty ? "Continue" : downloading ? "Continue While Downloading" : "Continue Without a Model") { onboarding.next() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             case .connect:
                 Button("Continue") { onboarding.next() }
@@ -92,7 +94,7 @@ private struct WelcomeStep: View {
             Image(nsImage: NSApp.applicationIconImage ?? NSImage()).resizable().frame(width: 96, height: 96)
                 .accessibilityHidden(true)
             Text("Different agents. One workspace.").font(.largeTitle.weight(.semibold))
-            Text("ShadowCode puts your agents in one room on this Mac. They work in your project folder, and every change waits for your approval.")
+            Text("ShadowCode puts your agents in one room on this Mac. They work in your project folder and ask before they edit your files.")
                 .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
         }
         .padding(32)
@@ -224,44 +226,67 @@ private struct LocalModelStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("A model on this Mac processes prompts for \(onboarding.chosen.filter { onboarding.needsLocalModel($0) }.map(\.name).formatted()). Tools and connected services can still use the network.")
-                .font(.title3).fixedSize(horizontal: false, vertical: true)
             if let model = onboarding.recommendedModel {
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(model.name).font(.headline)
-                                Text("Recommended for this Mac (\(ByteCountFormatter.string(fromByteCount: MemoryBudget.physicalBytes, countStyle: .memory)) memory)")
-                                    .font(.callout).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            action(model)
-                        }
-                        Text(model.summary).font(.callout)
-                        Text("\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) from Hugging Face (\(model.publisher)), \(model.license). ShadowCode checks its SHA-256 before using it.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        if let progress = app.downloads[model.id] { DownloadProgressRow(progress: progress) }
-                    }
-                    .padding(6)
-                }
+                Text("A model on this Mac processes prompts for \(onboarding.chosen.filter { onboarding.needsLocalModel($0) }.map(\.name).formatted()). Tools and connected services can still use the network.")
+                    .font(.title3).fixedSize(horizontal: false, vertical: true)
+                RecommendedModelCard(model: model)
+            } else if let shortage = app.modelLimits.shortage {
+                Text(shortage == .mac ? "This Mac doesn't have enough memory for a local model." : "The memory limit is too low for a local model.")
+                    .font(.title3).fixedSize(horizontal: false, vertical: true)
+                ModelShortageText(shortage: shortage, limits: app.modelLimits)
+                if shortage == .limit { SettingsLink { Text("Open Settings…") } }
+                Text("Or go back and choose Grok, which uses an online service. You can also continue without a model.")
             }
-            Text("Other models, including ones you already have, are in Models.").font(.callout).foregroundStyle(.secondary)
             Spacer()
         }
         .padding(24)
     }
+}
 
-    @ViewBuilder func action(_ model: CatalogModel) -> some View {
+/// The model setup recommends, with its download. Shown on the Local Model step, and on
+/// Connect while an agent waits for it.
+private struct RecommendedModelCard: View {
+    @Environment(AppModel.self) private var app
+    let model: CatalogModel
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(model.name).font(.headline)
+                        Text("Recommended for this Mac (\(ByteCountFormatter.string(fromByteCount: app.modelLimits.physicalBytes, countStyle: .memory)) memory)")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    action
+                }
+                Text(model.summary).font(.callout)
+                Text("\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) from Hugging Face (\(model.publisher)), \(model.license). ShadowCode checks its SHA-256 before using it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if let progress = app.downloads[model.id] { DownloadProgressRow(progress: progress) }
+            }
+            .padding(6)
+        }
+    }
+
+    private var failed: Bool { if case .failed = app.downloads[model.id]?.phase { true } else { false } }
+
+    @ViewBuilder private var action: some View {
         if app.installedModels.contains(where: { $0.id == model.id }) {
-            Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label { Text("Installed").foregroundStyle(.successInk) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
         } else if app.canCancelDownload(model) {
             Button("Cancel") { app.cancelDownload(model) }
-        } else if app.downloads[model.id]?.phase != .verifying {
-            Button("Download") { app.download(model) }.buttonStyle(.borderedProminent)
+        } else if app.downloads[model.id]?.isUnderWay != true {
+            Button(failed ? "Download Again" : "Download") { app.download(model) }.buttonStyle(.borderedProminent)
                 .help("Downloads \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) after you click.")
         }
     }
+}
+
+extension DownloadProgress {
+    /// Still on its way: downloading, or being checked.
+    var isUnderWay: Bool { phase == .downloading || phase == .verifying }
 }
 
 private struct DownloadProgressRow: View {
@@ -275,8 +300,8 @@ private struct DownloadProgressRow: View {
                 Text("\(ByteCountFormatter.string(fromByteCount: progress.received, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: progress.total, countStyle: .file))")
             }
         case .verifying: ProgressView("Checking the file…").controlSize(.small)
-        case .installed: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .installed: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.successInk)
+        case .failed(let message): Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
         default: EmptyView()
         }
     }
@@ -296,6 +321,9 @@ private struct OnboardingConnectStep: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Each agent is connected only after it answers ShadowCode for real.")
                         .font(.callout).foregroundStyle(.secondary)
+                    if let model = onboarding.recommendedModel, onboarding.chosen.contains(where: { onboarding.states[$0.id] == .needsModel }) {
+                        RecommendedModelCard(model: model)
+                    }
                     ForEach(onboarding.chosen) { entry in ConnectRow(entry: entry, onboarding: onboarding) }
                 }
                 .padding(24)
@@ -328,6 +356,16 @@ private struct ConnectRow: View {
         .accessibilityLabel("\(entry.name) setup")
     }
 
+    /// Why this agent waits, matching what the step can offer.
+    private var modelNote: String {
+        if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready." }
+        return switch app.modelLimits.shortage {
+        case .mac: "Needs more memory than this Mac has. Go back to choose another agent, or continue without it."
+        case .limit: "Needs a higher memory limit. Raise it in Settings › Local Models."
+        case nil: "Needs a local model. Download it above to connect."
+        }
+    }
+
     @ViewBuilder var status: some View {
         switch state {
         case .waiting: Text("Waiting…").foregroundStyle(.secondary)
@@ -339,10 +377,10 @@ private struct ConnectRow: View {
                 Text("Not installed on this Mac.").foregroundStyle(.secondary)
                 ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.secondary) }
             }
-        case .needsModel: Text("Needs a local model first. Download one in the previous step or in Models.").foregroundStyle(.orange)
-        case .needsSignIn(let text): Text("Sign in to Grok to continue. \(text)").foregroundStyle(.orange).lineLimit(3)
+        case .needsModel: Text(modelNote).foregroundStyle(.warningInk)
+        case .needsSignIn(let text): Text("Sign in to Grok to continue. \(text)").foregroundStyle(.warningInk).lineLimit(3)
         case .needsSetup: Text("Set up a routine in Grok Bot: three short steps, then a test.").foregroundStyle(.secondary)
-        case .failed(let text): Text(text).foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
+        case .failed(let text): Text(text).foregroundStyle(.warningInk).lineLimit(3).textSelection(.enabled)
         }
     }
 
@@ -356,7 +394,7 @@ private struct ConnectRow: View {
         case .needsSetup:
             Button("Set Up Grok Bot…") { onboarding.setUpGrokBot(entry) }.buttonStyle(.borderedProminent)
         case .needsModel:
-            Button("Open Models") { app.selection = .models; Task { await onboarding.finish() } }
+            if app.modelLimits.shortage == .limit { SettingsLink { Text("Open Settings…") } }
         case .notInstalled:
             if let kind = entry.support.kind, let release = RuntimeInstall.release(for: kind) {
                 RuntimeInstallPanel(release: release, compact: true) { onboarding.retry(entry) }
@@ -401,7 +439,7 @@ struct FirstRoomStep: View {
                 Text("It waits in the room's message box; nothing is sent until you press Send.").font(.caption).foregroundStyle(.secondary)
             }
             if let failure = onboarding.failure {
-                Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
             }
             Spacer()
         }
