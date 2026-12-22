@@ -1,0 +1,2102 @@
+# Defect register · ShadowCode for Mac
+
+Round 1, merged. Baseline 92eb5ffc. This file merges reports 02 to 12, the test matrix (14) and the cross-examination. It adds no new judgment.
+
+**76 defects: 10 P1, 35 P2, 31 P3. No P0. All are Open.**
+
+How to read it:
+
+- **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
+- Severity shown is after cross-examination. The Chief's rulings are applied. Changes are listed in the entry.
+- `PSE-X1`, `CTO-X1` and `CARO-X5` are labels made for this register. The first two were raised without a number. The third is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
+- Line numbers refer to the baseline. They will move as fixes land.
+- An independent verifier is a reviewer who did not raise the defect. If that person makes the fix, another must verify it.
+- Disagreements are in `18-CROSS-EXAMINATION.md`.
+
+## 1. Summary
+
+| ID | Severity | Title | Source findings | Fix group | Status |
+|---|---|---|---|---|---|
+| SC-001 | P1 | Duplicating a room with a long name hangs the coordinator | PSE-C1, QA-C1 | G1 | Open |
+| SC-002 | P1 | Stop with an approval card open leaves a dead card or a false failure | PSE-C2 | G1 | Open |
+| SC-003 | P1 | Retry refuses an approved action that never happened and calls it completed | PSE-C3, CARO-C1 | G1 | Open |
+| SC-004 | P1 | An edited message still goes to the agent that was removed | QA-C2 | G4 | Open |
+| SC-005 | P1 | The Memory page only shows the oldest project | CX-C1 | G4 | Open |
+| SC-006 | P1 | Files after the first 20 are dropped from the card and from the outside-project check | SEC-C1 | G3 | Open |
+| SC-007 | P1 | Holding Command-Y approves several requests | A11Y-C8 (new in cross-examination) | G5 | Open |
+| SC-008 | P1 | The app says Supervised agents always ask before commands, but Hermes may not | CPO-C1, SEC-C5, CX-C6 | G6 | Open |
+| SC-009 | P1 | Setup recommends a 2.5 GB model that an 8 GB Mac cannot load | CPO-C2 | G6 | Open |
+| SC-010 | P1 | No event is announced to VoiceOver | A11Y-C1 | G5 | Open |
+| SC-011 | P2 | Cut-off and refused replies are recorded as finished | CARO-C2 | G1 | Open |
+| SC-012 | P2 | One long reply removes all history from the next session | CARO-C3 | G1 | Open |
+| SC-013 | P2 | After a time, turn or token limit, an agent that ignores cancel blocks its queue | PSE-C4 | G1 | Open |
+| SC-014 | P2 | A task stays "running" when its failure cannot be saved, and Stop does nothing | SRE-C1 | G1 | Open |
+| SC-015 | P2 | Regenerate is treated as an interrupted retry and denies the same edit | PSE-C5 | G1 | Open |
+| SC-016 | P2 | An edit built on another agent's applied edit is shown as a conflict | PSE-C6 | G1 | Open |
+| SC-017 | P2 | Sleep uses up a task's time limit, and nothing prevents idle sleep during work | SRE-C2 | G1 | Open |
+| SC-018 | P2 | The damage screen tells people to restore a copy the app never makes | SRE-C3 | G2 | Open |
+| SC-019 | P2 | A path-only delete, edit or move gets no preview and no outside check | SEC-C2 | G3 | Open |
+| SC-020 | P2 | Redaction hides executable parts of a command on the card | SEC-C3 | G3 | Open |
+| SC-021 | P2 | Message excerpts survive permanent room deletion | SEC-C4 | G2 | Open |
+| SC-022 | P2 | OpenClaw's read tool passes without a path check, against the app's claim | SEC-C11 (new in cross-examination; was CISO concern 1) | G3 | Open |
+| SC-023 | P2 | An OpenClaw card outlives the agent's wait, so a late approval is recorded but nothing is written | SEC-C13 (new in cross-examination) | G3 | Open |
+| SC-024 | P2 | The switch labelled Hermes also grants commands to other agents | CPO-C3; scope part of CX-C6 and SEC-C5 | G6 | Open |
+| SC-025 | P2 | Setup says models you already have are available, but only two exact files are accepted | CPO-C4 | G6 | Open |
+| SC-026 | P2 | Continuing during the model download ends in a dead end | CPO-C5 | G6 | Open |
+| SC-027 | P2 | The app has no route to a release, to support or to uninstall steps | CPO-C6, CX-C7 | G7 | Open |
+| SC-028 | P2 | SECURITY.md describes the Linux engine, not the Mac app | SEC-C6 | G7 | Open |
+| SC-029 | P2 | Deleting a second room removes the first room's promised Undo | QA-C3, CX-C2 | G4 | Open |
+| SC-030 | P2 | A memory's expiry date is shown but not saved | QA-C4 | G4 | Open |
+| SC-031 | P2 | Attachments disappear when the customer leaves the room | QA-C5 | G5 | Open |
+| SC-032 | P2 | Command-Z reverses a file conflict decision while the person is typing | UX-C1, A11Y-C5 | G5 | Open |
+| SC-033 | P2 | The composer takes 180 points for a 40-point field | UX-C2 | G5 | Open |
+| SC-034 | P2 | The documented Deny shortcut does nothing | UX-C3, A11Y-C4, CX-C3 | G5 | Open |
+| SC-035 | P2 | Status, warning and hint text is too faint in light mode | UX-C4, A11Y-C6 | G5 | Open |
+| SC-036 | P2 | Countdown labels hide the time from VoiceOver | A11Y-C2 | G5 | Open |
+| SC-037 | P2 | Mention suggestions and command palette highlights are silent | A11Y-C3 | G5 | Open |
+| SC-038 | P2 | Two errors send people to settings that do not exist | CX-C4 | G6 | Open |
+| SC-039 | P2 | A broken agent stays "connected" and cannot be reconnected | CX-C5 | G6 | Open |
+| SC-040 | P2 | A project cannot be removed | CX-C8; QA and PSE preferences | G4 | Open |
+| SC-041 | P2 | The memory editor closes before the save succeeds | CX-C9 | G4 | Open |
+| SC-042 | P2 | The documented build needs a folder on the owner's drive | CTO-C2 | G8 | Open |
+| SC-043 | P2 | License texts for two compiled-in libraries are missing | CTO-C3 | G8 | Open |
+| SC-044 | P2 | Any existing executable is accepted as the pinned model server | CTO-C4 | G8 | Open |
+| SC-045 | P2 | Tests draw the interface under a different SDK stamp from the shipped app | PSE-X1 (ID given here; raised without a number in cross-examination) | G8 | Open |
+| SC-046 | P3 | The app is stamped with SDK 15.0 by accident | CTO-C1 | G8 | Open |
+| SC-047 | P3 | An agent's own "cancelled" is shown as "Stopped by you", and a stream with no finish event as Done | CARO-C5 of cross-examination (called CARO-X5 here, because Round 1 also has a CARO-C5) | G1 | Open |
+| SC-048 | P3 | One main-thread stall of 50 to 95 ms as a room starts filling | PERF-C1; CARO concern 1 | G4 | Open |
+| SC-049 | P3 | Find rescans the whole conversation about four times per keystroke | PERF-C2 | G5 | Open |
+| SC-050 | P3 | Each streaming update redraws the entire reply | PERF-C3 | G5 | Open |
+| SC-051 | P3 | Approval lookups read the whole table, including stored diffs | PERF-C4 | G2 | Open |
+| SC-052 | P3 | Any change reloads the entire conversation | PERF-C5 | G4 | Open |
+| SC-053 | P3 | "Remember" fails on messages older than the latest 500 | PSE-C7 | G1 | Open |
+| SC-054 | P3 | Messages to Grok Bot are cut at 20,000 characters without notice | PSE-C8 | G3 | Open |
+| SC-055 | P3 | An unreadable file is recorded as successfully written | SRE-C4 | G1 | Open |
+| SC-056 | P3 | A failed model deletion is hidden and its file is forgotten | SRE-C5 | G1 | Open |
+| SC-057 | P3 | A model can be deleted while an agent is using it | CTO-X1 (ID given here; raised without a number in cross-examination); PSE concern 2 | G1 | Open |
+| SC-058 | P3 | A force quit during install can leave partial folders or hide the working runtime | SRE-C6 | G3 | Open |
+| SC-059 | P3 | Message search ignores case only for ASCII letters | QA-C6; PSE preference | G2 | Open |
+| SC-060 | P3 | One test fails when the temporary folder has a long path | QA-C7, CARO-C4; PSE and CTO preferences | G8 | Open |
+| SC-061 | P3 | Project screenshots cover empty states only | CARO-C5 of Round 1 | G8 | Open |
+| SC-062 | P3 | No CI job compiles Release or assembles the app | CTO-C5; CARO concern 2 | G8 | Open |
+| SC-063 | P3 | The release page names 2.3.1 as current and omits the Mac process | CTO-C6 | G7 | Open |
+| SC-064 | P3 | Mac customers get a guide that is mostly about another product | CPO-C7, CX-C10; CARO preference | G7 | Open |
+| SC-065 | P3 | README says the setup tile shows license and Supported status | CPO-C8 | G7 | Open |
+| SC-066 | P3 | A standing permission is sent when the agent offers no "once" option | SEC-C7 | G1 | Open |
+| SC-067 | P3 | Help understates what Grok Bot receives | SEC-C8 | G3 | Open |
+| SC-068 | P3 | Removing an agent leaves its private folder without saying so | SEC-C9 | G6 | Open |
+| SC-069 | P3 | The storage "Total" omits several data folders | SEC-C10 | G2 | Open |
+| SC-070 | P3 | A request withdrawn by Open Interpreter leaves its card open | SEC-C12 (new in cross-examination); PSE concern 1 | G3 | Open |
+| SC-071 | P3 | Stored approvals keep the card title and reason unredacted | SEC-C14 (new in cross-examination) | G2 | Open |
+| SC-072 | P3 | Agent cards in a row differ in height and top edge | UX-C5 | G6 | Open |
+| SC-073 | P3 | Short diffs leave a tall blank box | UX-C6 | G5 | Open |
+| SC-074 | P3 | Tool status symbols read as "Selected" and "Dotted Circle" | A11Y-C7 | G5 | Open |
+| SC-075 | P3 | Several failures are silent or have no next step | CX-C11 | G6 | Open |
+| SC-076 | P3 | The Models page ignores the customer's own limits | CX-C12 | G6 | Open |
+
+## 2. Fix groups
+
+Each file has one owner. When a defect needs a change in another group's file, that file's owner makes that part. See the hand-off table. Each group adds its own new test files, so that test files do not collide.
+
+| Group | Name | Files it owns | Defects |
+|---|---|---|---|
+| G1 | Coordinator | `Coordinator/Coordinator.swift`, `Coordinator/DeadlineScheduler.swift`, `Domain/EditConflict.swift` | SC-001, SC-002, SC-003, SC-011, SC-012, SC-013, SC-014, SC-015, SC-016, SC-017, SC-047, SC-053, SC-055, SC-056, SC-057, SC-066 |
+| G2 | Library storage | `Persistence/*`, `Coordinator/Storage.swift` | SC-018, SC-021, SC-051, SC-059, SC-069, SC-071 |
+| G3 | Agent adapters | `Adapters/**`, `Support/Redactor.swift` | SC-006, SC-019, SC-020, SC-022, SC-023, SC-054, SC-058, SC-067, SC-070 |
+| G4 | App state, sidebar, memory and projects | `Model/AppModel.swift`, `Views/RootView.swift`, `Views/SidebarView.swift`, `Views/WorkspaceViews.swift`, `Views/ActivityInboxMemory.swift` | SC-004, SC-005, SC-029, SC-030, SC-040, SC-041, SC-048, SC-052 |
+| G5 | Room, approval card and accessibility | `Views/InspectorView.swift`, `Views/RoomView.swift`, `Views/Composer.swift`, `Views/MarkdownView.swift`, `Views/Companion.swift`, `Model/Notifications.swift`, and new files for the announcer and the shared inks | SC-007, SC-010, SC-031, SC-032, SC-033, SC-034, SC-035, SC-036, SC-037, SC-049, SC-050, SC-073, SC-074 |
+| G6 | Setup, agents, models and Settings | `Views/OnboardingView.swift`, `Views/AddAgentWizard.swift`, `Views/AgentsView.swift`, `Views/ModelsView.swift`, `Views/SettingsView.swift`, `Views/RuntimeInstallPanel.swift`, `Views/GrokBotSetupView.swift`, `Model/OnboardingModel.swift`, `Model/WorkspaceSetupAction.swift`, `Domain/Models.swift`, `Inference/*`, `Process/ManagedProcess.swift`, and tests `OnboardingTests.swift` and `AgentDirectoryTests.swift` | SC-008, SC-009, SC-024, SC-025, SC-026, SC-038, SC-039, SC-068, SC-072, SC-075, SC-076 |
+| G7 | Help, menus and documents | `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/*`, `.ai-learning/KNOWN_ISSUES.md`, `macos/Resources/Help.html`, `ShadowCodeScene.swift` | SC-027, SC-028, SC-063, SC-064, SC-065 |
+| G8 | Build, licensing, CI and test evidence | `macos/scripts/*`, `macos/THIRD_PARTY_NOTICES.md`, `.github/workflows/ci.yml`, `SnapshotTests.swift`, `OpenInterpreterTests.swift` | SC-042, SC-043, SC-044, SC-045, SC-046, SC-060, SC-061, SC-062 |
+
+In this table, `Coordinator`, `Persistence`, `Adapters`, `Support`, `Domain`, `Inference` and `Process` are folders in `macos/Sources/ShadowCodeKit/`. `Model`, `Views` and `ShadowCodeScene.swift` are in `macos/Sources/ShadowCodeApp/`.
+
+### Hand-offs between groups
+
+| File owner | Part to make for another group | Defect |
+|---|---|---|
+| G1 | Withdrawal callback into `withdrawApproval(askID:)` | SC-070, SC-023 |
+| G1 | Hold and pass the live command text while a card waits | SC-020 |
+| G1 | Agent state and the check behind Check Again | SC-039 |
+| G1 | Agent folder removal, project removal, message with a next step | SC-068, SC-040, SC-075 |
+| G2 | Completion record, created with `IF NOT EXISTS` | SC-003 |
+| G2 | `deleteWorkspace` also removes conflict-resolution records | SC-040 |
+| G4 | Countdown value in the delete banner, palette announcements | SC-036, SC-037 |
+| G4 | Deletion dialog wording, failed deletion check | SC-021, SC-075 |
+| G4 | Model-installed event for setup, app-side approval options | SC-026, SC-066 |
+| G5 | Consent text at `InspectorView.swift:435`, live text on the card | SC-008, SC-020 |
+| G5 | The room view, if timing marks point there | SC-048 |
+| G6 | Attachment field in `Draft` | SC-031 |
+| G6 | Shared inks in its own views, Add Agent announcements | SC-035, SC-010 |
+| G6 | Build number and the sentence beside Export Diagnostics | SC-027 |
+| G7 | README and Help text | SC-008, SC-025, SC-032, SC-034, SC-067, SC-042 |
+| G7 | Restore on the damage screen, Edit menu item | SC-018, SC-029 |
+| G7 | Known-issues note, guide line on reconnecting | SC-023, SC-039 |
+
+### Order inside G1 (Coordinator)
+
+The Chief ruled this order. The CTO, the Principal Engineer and Performance support its main points.
+
+1. **Group B, what Retry repeats:** SC-003 and SC-015. It lands before or with SC-011.
+   - Approval is never proof of completion.
+   - Skip a file only on a whole-file match with an approved full-file text, or on a completion record written when the turn settled.
+   - Commands always ask again. Joined preview fragments are never proof.
+   - Regenerate drops `dependencies` and keeps `revisionOf`.
+2. **Group A, how a turn ends, one change:** SC-002, SC-013, SC-011, SC-014. It also covers SC-047.
+   - Replace `stopRequested` and the run-local `budgetReason` with one end request per task. Set it before any await. The first cause wins.
+   - Stop and all three limits call one `requestEnd` routine. It records the cause, answers any waiting approval with nil, cancels the session, calls `expireApprovals(taskID:)`, and schedules the 10-second fallback once. The fallback closes only that task's session.
+   - One settle routine serves the finish, no-finish and catch paths, in this order: already ended; recorded cause; denied, as today; cut short, refused, unknown, or "cancelled" with no request is Failed with a plain explanation; otherwise Done.
+   - Every early return in `requestApproval` expires its card.
+   - `decide` refuses once an end request exists, checked again immediately before the write.
+   - If a save fails, keep the outcome in memory and retry. Stop settles a running task directly only when no live run exists. Shutdown keeps its own path.
+3. **SC-017**, because it touches the same deadline.
+
+Performance asks for the indexes in SC-051 (G2) to land with SC-002 and SC-003.
+
+These are independent and may land at any time: SC-012, SC-001, SC-016, SC-053.
+
+No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The records officer suggests making them after Group A, because SC-066 and the withdrawal callback touch the same approval code. SC-056 and SC-057 change the same function and should be made together.
+
+### Order elsewhere
+
+- G3: SC-070 and SC-023 are one change. SC-006 and SC-019 both change the ACP preview code.
+- G5: SC-010 supplies the announcer that SC-037 uses. SC-034 and SC-007 change the same shortcuts. SC-035 supplies the inks that G6 uses.
+- G6: SC-008 and SC-024 are one change. SC-009 and SC-026 edit the same two screens, so one person should make both. SC-038 points at the action from SC-039.
+- G8: SC-045 comes before new images for SC-061. SC-043 is a hard gate on giving the app to anyone else.
+
+## 3. Defects
+
+
+### P1
+
+#### SC-001 · Duplicating a room with a long name hangs the coordinator
+
+- **Reviewers and original IDs:** Principal Engineer, QA. PSE-C1, QA-C1.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Reliability, hang
+- **Description:** The copy name gets a number, and the whole name is then cut to 80 characters. The number is cut off, so the loop tests the same name forever.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Support/PathGuard.swift`
+- **Lines:** Coordinator.swift 305-318; PathGuard.swift 80-94
+- **Evidence:**
+  - Executed (QA): An 80-character title never finished its first copy. A 76-character title never finished its second. Each run was stopped after 15 seconds. A 40-character title copied three times normally.
+  - Executed (Principal Engineer): The call was still running after 5 seconds and had used 4 seconds of CPU.
+  - Executed (CTO): In a standalone copy of the loop, 80 characters hangs on copy 1, 75 to 78 on copy 2, 73 on copy 11 and 72 on copy 100. 74 and 79 do not hang. They create rooms with identical names, because the trailing space is trimmed on save.
+- **Reproduction:** Give a room an 80-character name. Choose Duplicate Setup.
+- **Expected:** A copy with a unique name within 80 characters.
+- **Actual:** An endless loop inside the coordinator actor. At 74 and 79 characters, later copies share a name.
+- **Customer impact:** Sending, approving, stopping and quitting all wait. The customer must force quit.
+- **Root cause:** The suffix is added before the cut, and the comparison uses the untrimmed name.
+- **Recommended correction:** Reserve room for the actual suffix each time. Shorten the base, trim it, add the suffix, then compare the trimmed name.
+- **Limits on the fix:** Must not assume a one-digit number.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Duplicate rooms with names of 72, 73, 74, 75, 78, 79 and 80 characters, including multi-byte characters, with a time limit. Make enough copies to reach each failure. Require unique names within the limit.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-002 · Stop with an approval card open leaves a dead card or a false failure
+
+- **Reviewers and original IDs:** Principal Engineer. The CTO added a second path. PSE-C2.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Workflow, task state
+- **Description:** Stop answers the waiting request but does not expire the stored card. The finish path also ignores that the person asked to stop.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** Coordinator.swift 1050-1077, 1463-1494, 1570-1655, 1677-1693; Store.swift 1327-1342
+- **Evidence:**
+  - Executed (Principal Engineer): Agent reports "cancelled": the task is Stopped, but the card stays pending. Approve and Deny both fail with "A task can't go from Stopped to Running." It was still pending 3 seconds after its expiry time.
+  - Executed (Principal Engineer): Agent ends its turn normally: the task is Failed, with "A task can't go from Waiting for approval to Done." No file was written in either case.
+  - Traced (CTO): If Stop arrives while a card is being opened, the early nil answer returns without expiring the card (lines 1598-1602 and 1614-1618).
+  - Traced (Performance): The time limit also sets the stop flag, so a wrong check order would label a time limit as a user stop.
+- **Reproduction:** Ask an agent for an edit. Wait for the card. Press Stop.
+- **Expected:** The task is Stopped and the card is gone.
+- **Actual:** A card nobody can answer, or a false failure message.
+- **Customer impact:** The dead card counts in the inbox, sidebar and "waiting for you" status until relaunch.
+- **Root cause:** Stop and the time limit have drifted apart. Only the time limit expires cards.
+- **Recommended correction:** Follow the Chief's Group A design, listed under G1. Record the cause, answer the waiter with nil, cancel the session, then call `expireApprovals(taskID:)`. Every early return in `requestApproval` expires its card. `decide` refuses once an end request exists, checked again immediately before the write.
+- **Limits on the fix:** Must not expire cards before answering the waiter, as first proposed: an approval already saved could reach the agent after Stop. Must not use `expireApproval(_:)`, which moves the task back to Running. Must not show a limit as "Stopped by you".
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** One table test: Stop, time, turn and token limits and quit, each with and without an open card, with cooperative and uncooperative agents, and with failing writes. Check task, cards, queue, process and message. Add Stop while a card opens, and Approve against Stop with no file write after Stop.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-003 · Retry refuses an approved action that never happened and calls it completed
+
+- **Reviewers and original IDs:** Principal Engineer, Chief. PSE-C3, CARO-C1.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Recovery, incorrect result
+- **Description:** Retry treats every approved request from an earlier attempt as completed work.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawToolPreview.swift`, `macos/Tests/ShadowCodeKitTests/CrucibleR6Tests.swift`
+- **Lines:** Coordinator.swift 992-1051, 1613-1635; OpenClawToolPreview.swift 32-33; CrucibleR6Tests.swift 113-142
+- **Evidence:**
+  - Executed (Principal Engineer): Edit approved, agent died before writing, Retry pressed: no card, edit denied, file missing, task Done.
+  - Executed (Chief): Same result. Activity said "Skipped duplicate action already completed before interruption: write_file: out.txt". An approved `npm test` command was refused the same way.
+  - Traced (CTO): The existing duplicate test changes the file after completion, then requires Retry to leave it alone. A rule that accepts only a current file match would break that test.
+  - Traced (Performance): Some cards hold only a fragment of a file, so "file contains the approved text" can match by chance, or always match for a deletion.
+  - Traced (Principal Engineer): Tool calls and approvals share no ID.
+- **Reproduction:** Approve an edit. Kill the agent before it writes. Press Retry.
+- **Expected:** A new card, or the edit applied.
+- **Actual:** No card. The edit is denied, the file is missing and the task can end as Done.
+- **Customer impact:** The approved change is lost and the record says it happened. Retry repeats the refusal.
+- **Root cause:** `completedPredecessorActions` reads state `approved` as completion. The approval is saved before the agent acts.
+- **Recommended correction:** Skip a file only if the whole file equals an approved full-file text, or a completion record written when the turn settled says so. Otherwise show the card and mention the earlier approval. Commands always ask again. Add the record with `IF NOT EXISTS`. Reword the recovery note. Read the file off the coordinator, with a size limit.
+- **Limits on the fix:** Must not treat approval as completion. Must not treat joined preview fragments as proof. Must not rely on a current match alone. Must not approve the repeated action automatically. Must not raise `user_version`. Must not weaken the existing duplicate test.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Approve, then kill before the write, for an edit and for a command. Require a card on Retry, and require that approving it writes the file. Add app quit between approval and action. Keep the completed-duplicate test in `CrucibleR6Tests.swift` unchanged.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-004 · An edited message still goes to the agent that was removed
+
+- **Reviewers and original IDs:** QA. QA-C2.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Wrong recipient
+- **Description:** Editing a message always adds the original recipients to the new ones.
+- **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`
+- **Lines:** AppModel.swift 921-923
+- **Evidence:**
+  - Executed (QA): "@Ada review the plan" was edited to "@Bob review the plan". Tasks were created for both. After Ada left, editing to "@Bob only you" failed with "A selected agent left this room. Review the recipients before sending again."
+- **Reproduction:** Send a message to one agent. Edit it to name another agent.
+- **Expected:** The edited text decides the recipients.
+- **Actual:** Both agents get a task. If the first has left, the message can never be edited.
+- **Customer impact:** An agent the customer removed does the work and may ask to change files.
+- **Root cause:** `editMessage` passes the stored `message.mentions` unchanged. The composer filters its mentions, but the edit path does not.
+- **Recommended correction:** Keep only stored mentions whose agent name is still in the new text. Use the same filter as the composer.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Edit A to B, remove the only mention, and edit after A has left. Check the recipients each time.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-005 · The Memory page only shows the oldest project
+
+- **Reviewers and original IDs:** Support. CX-C1.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Wrong result
+- **Description:** Without a selected room, the current project falls back to the first project created. Memory is never a room.
+- **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/ActivityInboxMemory.swift`, `macos/Sources/ShadowCodeApp/Views/WorkspaceViews.swift`, `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** AppModel.swift 88-89, 278-281, 682-684, 1120-1125; ActivityInboxMemory.swift 380-387, 452-458; WorkspaceViews.swift 95-97; Store.swift 347-348
+- **Evidence:**
+  - Executed (Support): With projects A and B and a note stored in B: "Memory page project: ProjectA | records shown: 0", then "stored in B: 1 state: needsReview".
+  - Traced (Support): New Memory on that page saves to the wrong project. Search results lead to the same dead end.
+- **Reproduction:** Open project A, then B. In B's room choose Remember on a message.
+- **Expected:** Memory opens on B with the note awaiting review.
+- **Actual:** Memory opens on A with "Nothing remembered yet".
+- **Customer impact:** With two or more projects, notes for all but the oldest cannot be reviewed, edited, exported or deleted. Unreviewed notes never reach agents.
+- **Root cause:** The project shown is derived from the room selection.
+- **Recommended correction:** Store a memory project ID. Set it from the last room, from Remember and from search results. Load that project's records on entry. Add a project picker.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Repeat the reproduction, then test search, New Memory, review, export and delete in project B.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-006 · Files after the first 20 are dropped from the card and from the outside-project check
+
+- **Reviewers and original IDs:** CISO. SEC-C1.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Approval enforcement
+- **Description:** A display limit is applied to the data used for enforcement. A dropped file outside the project no longer blocks approval.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawToolPreview.swift`, `macos/Sources/ShadowCodeKit/Adapters/ACPSession.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenInterpreter/AppServerSession.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`
+- **Lines:** OpenClawToolPreview.swift 49-52, 107; ACPSession.swift 220; AppServerSession.swift 287; Coordinator.swift 1683; InspectorView.swift 118, 176, 216
+- **Evidence:**
+  - Executed (CISO): A 21-file patch gave 20 previews. None was marked outside, although file 21 was. A one-file control was marked outside.
+  - Traced (CISO): The disabled button and the final check both test only `approval.diffs`. The general ACP path cuts at 20 with no note. Whether OpenClaw itself then refuses the write was not tested. Correction to Round 1: the OpenClaw title does count the extra files, but does not show them.
+- **Reproduction:** Build a patch with 20 project files and one file outside. Inspect the card data.
+- **Expected:** Every file is shown and the request can only be denied.
+- **Actual:** 20 inside files are shown and the request can be approved.
+- **Customer impact:** A person can approve changes they were not shown, against an "Always on" promise in Settings.
+- **Root cause:** The data is trimmed before the outside check runs.
+- **Recommended correction:** Remove `prefix(20)` from the OpenClaw diffs and the ACP content loop. Have the patch parser report whether it consumed everything. Deny if it passed 20,000 lines or met a line it does not recognize. Deny a multi-file request if any change has no path, including in Open Interpreter.
+- **Limits on the fix:** Must not compute "outside" only for the interface. Must not add "and N more" while leaving Approve on. Must not refuse legal blank context lines or the end-of-file marker. No database or button change is needed.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** 21 files with only the last outside, through `Coordinator.decide`, for OpenClaw and ACP: approval must be impossible. 21 inside files must all show and be approvable.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-007 · Holding Command-Y approves several requests
+
+- **Reviewers and original IDs:** Accessibility. A11Y-C8 (new in cross-examination).
+- **Severity:** P1. Accessibility first rated P2 and asked for confirmation. The Chief re-rated to P1 after reproducing it in the product's own view.
+- **Category:** Approval safety, keyboard
+- **Description:** The shortcut has no repeat check. When the first card is answered, the next card becomes first and takes the shortcut.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`, `macos/Sources/ShadowCodeApp/Views/RoomView.swift`, `macos/Sources/ShadowCodeApp/Views/ActivityInboxMemory.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** InspectorView.swift 171-176; RoomView.swift 239-240; ActivityInboxMemory.swift 315-323; Coordinator.swift 1677-1693
+- **Evidence:**
+  - Executed (Accessibility): A fixture with the same structure and three waiting cards approved all three from one held press.
+  - Executed (Chief): Real `RootView`, `AppModel` and `Coordinator`, scripted agents, three waiting commands. One press approved 1. One press plus 7 repeats approved 3 of 3 in the Inbox and 2 of 3 in a room. Limits: one run per case, synthetic events. Why the third room card escaped is not known, and it is not protection.
+- **Reproduction:** With three requests waiting, hold Command-Y in the Inbox.
+- **Expected:** One decision.
+- **Actual:** All three are approved.
+- **Customer impact:** One held key approves commands nobody was asked about individually, in the Inbox across rooms. Commands cannot be undone.
+- **Root cause:** Repeated key events are accepted, and a newly promoted card is live at once.
+- **Recommended correction:** Ignore repeats for Approve and Deny. Require a fresh press for a newly promoted card. The guard should also stop a quick double press landing on a card that has only just appeared.
+- **Limits on the fix:** Must not remove the shortcut. Must not add a confirmation.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Three cards, one press plus seven repeats, exactly one decision, in the Inbox and in a room.
+- **Independent verifier:** CISO (03)
+- **Final result:** Pending
+
+#### SC-008 · The app says Supervised agents always ask before commands, but Hermes may not
+
+- **Reviewers and original IDs:** Product, CISO, Support. CPO-C1, SEC-C5, CX-C6.
+- **Severity:** P1. CPO-C1 was P1. SEC-C5 and CX-C6 were P2. The CISO and Support re-rated theirs to P1, and UX upheld P1. Product re-rated its own to P2. The Chief ruled P1, one item.
+- **Category:** Trust, consent wording
+- **Description:** Consent text promises a request before every command and file change. Settings says Hermes runs commands it does not consider dangerous without asking, unsandboxed.
+- **Files:** `macos/Sources/ShadowCodeKit/Domain/Models.swift`, `macos/Sources/ShadowCodeApp/Views/AgentsView.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`, `macos/Sources/ShadowCodeApp/Views/AddAgentWizard.swift`, `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`, `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`, `macos/Sources/ShadowCodeKit/Adapters/HermesAdapter.swift`, `README.md`, `macos/Resources/Help.html`
+- **Lines:** Models.swift 127; AgentsView.swift 217, 223; SettingsView.swift 203, 211; AddAgentWizard.swift 321, 326-329; InspectorView.swift 435; OnboardingView.swift 95; HermesAdapter.swift 101; README.md 85-90; Help.html 31, 43
+- **Evidence:**
+  - Traced (Product): The Supervised text says "Asks you before it changes a file, runs a command or uses the network. You decide each request." Allowing commands adds the `terminal` toolset. Hermes was not run.
+  - Traced (CISO): The false text sits beside the control that grants access. The "Always on" line and Help's web sentence are false too when Hermes commands are on.
+  - Traced (UX): `InspectorView.swift:435` and the wizard's generic text are also wrong with commands allowed. The profile caption does say Hermes asks before commands it considers dangerous. Hermes is preselected only when it is already installed.
+  - Traced (Support): Onboarding promises "every change waits for your approval".
+  - Traced (Product): Mitigation: commands are off by default, and Add Agent and Settings both state the exception.
+  - Traced (Chief): Someone who turns commands on in an existing profile never sees the accurate text.
+- **Reproduction:** Open a Hermes profile, keep Supervised and allow commands. Compare the captions with Settings, Permissions.
+- **Expected:** One accurate statement wherever consent is given.
+- **Actual:** Contradictory statements, with the reassuring one beside the per-agent control.
+- **Customer impact:** A person can grant unsandboxed command access while believing every command and change will be shown.
+- **Root cause:** Generic autonomy text ignores how each adapter behaves.
+- **Recommended correction:** Use one accurate sentence per agent kind and command setting in the profile, Settings, wizard, inspector, onboarding, README and Help. Say that a Hermes command can change files and use the network without a card. Text alone closes this defect. Make it in the same change as SC-024.
+- **Limits on the fix:** Must not weaken the wording for agents that do ask. Must not claim Hermes now asks for everything. Must not turn commands on by default. Must not add a dialog.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** For Hermes with commands allowed, assert on each screen that no text promises approval for every command or file change. Compare each agent kind's text with a shared table of real behavior. Check README and Help for the Hermes exception.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-009 · Setup recommends a 2.5 GB model that an 8 GB Mac cannot load
+
+- **Reviewers and original IDs:** Product. CPO-C2.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Onboarding
+- **Description:** The recommendation falls back to the smallest model even when nothing fits.
+- **Files:** `macos/Sources/ShadowCodeKit/Inference/ModelCatalog.swift`, `macos/Sources/ShadowCodeKit/Inference/InferenceProvider.swift`, `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`, `macos/Sources/ShadowCodeApp/Model/OnboardingModel.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`, `macos/Tests/ShadowCodeKitTests/AgentDirectoryTests.swift`, `macos/Tests/ShadowCodeAppTests/OnboardingTests.swift`
+- **Lines:** ModelCatalog.swift 80-84, 92-98; InferenceProvider.swift 140-143; OnboardingView.swift 229, 235, 251, 261, 342; OnboardingModel.swift 137; SettingsView.swift 116; AgentDirectoryTests.swift 95; OnboardingTests.swift 134
+- **Evidence:**
+  - Executed (Product): At 8 GB the budget is 0 GiB, the model needs 7.68 GiB and the fit is `tooLarge`. It is still recommended. 16 GB is `tight`. 18, 24 and 32 GB fit.
+  - Traced (Product): The slider stops at 4 GB, so the error's advice to raise the limit cannot work.
+- **Reproduction:** On 8 GB, choose any local agent in setup.
+- **Expected:** Setup says before the download that local agents need more memory.
+- **Actual:** "Recommended for this Mac" and a download that is then refused.
+- **Customer impact:** The local workflow is unavailable on a supported Mac after the customer has done the most work. README documents the memory need, but setup contradicts it.
+- **Root cause:** The fallback ignores fit, and setup omits the fit label.
+- **Recommended correction:** Return no recommendation when the only result is `tooLarge`. Replace the card with one plain message: local agents need more memory, go Back to choose Grok, or continue without a model. Change the Connect row, which would still say "Download one". Correct the model summary and the error advice.
+- **Limits on the fix:** Must not require `fits`: a 16 GB Mac is `tight` and would lose its only model. Must not raise the memory budget. Must not leave a blank step or add a new one.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** At 8 GB, require no recommendation and no Download button. Check 16, 18, 24 and 32 GB. Pass the memory budget in, because `OnboardingTests.swift:134` depends on the test Mac. Replace the test at `AgentDirectoryTests.swift:95`, which expects Qwen at 1 GiB.
+- **Independent verifier:** Performance (06)
+- **Final result:** Pending
+
+#### SC-010 · No event is announced to VoiceOver
+
+- **Reviewers and original IDs:** Accessibility. A11Y-C1.
+- **Severity:** P1. Unchanged from the original rating.
+- **Category:** Accessibility, announcements
+- **Description:** The app never announces a new approval, an expiry, a finished or failed reply, find results or check results.
+- **Files:** `macos/Sources/ShadowCodeApp/Model/Notifications.swift`
+- **Lines:** Notifications.swift 75, 104
+- **Evidence:**
+  - Traced (Accessibility): No `AccessibilityNotification` or `NSAccessibility.post` call exists in the app sources. Notifications return early when the app is active and are off by default. An unanswered request is denied after 15 minutes.
+  - Traced (Records officer): A search of the Mac sources also found no such call.
+- **Reproduction:** Default settings, app in front, VoiceOver focus in the message box. An agent asks to edit a file.
+- **Expected:** A short announcement.
+- **Actual:** Silence. The user has to go looking.
+- **Customer impact:** The core loop of ask, approve and read cannot be followed without repeated manual checking.
+- **Root cause:** Foreground feedback was designed for sight only.
+- **Recommended correction:** Add one announcer fed by the same planned events as notifications, active when the app is in front. Give approvals high priority and coalesce the rest. Include find results and Add Agent check results.
+- **Limits on the fix:** Must not announce streaming text.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Inject a recording announcer. Require exactly one message for a new approval, a finished reply, a failed reply and an expiry, and none for streamed chunks.
+- **Independent verifier:** UX (05)
+- **Final result:** Pending
+
+
+### P2
+
+#### SC-011 · Cut-off and refused replies are recorded as finished
+
+- **Reviewers and original IDs:** Chief. CARO-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Correctness
+- **Description:** Every stop reason except "denied" and "cancelled" becomes success.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Adapters/ACPSession.swift`
+- **Lines:** Coordinator.swift 1463-1484; ACPSession.swift 334-339
+- **Evidence:**
+  - Executed (Chief): `max_tokens` after half a sentence and `refusal` with no text both gave `succeeded`, with no attention flag and no failure text.
+  - Traced (Principal Engineer): Confirmed on reading the branch.
+- **Reproduction:** Have the agent stop with `max_tokens`, then with `refusal`.
+- **Expected:** The task says the reply was cut short or declined.
+- **Actual:** The task shows as finished.
+- **Customer impact:** A user who trusts the finished notice may act on half an answer.
+- **Root cause:** Unknown stop reasons fall through to success.
+- **Recommended correction:** In the shared settle routine, make `max_tokens`, `max_turn_requests`, `refusal` and unknown reasons Failed with a plain explanation. Offer Continue or Retry.
+- **Limits on the fix:** Must keep "denied" as it is today. Must not land before SC-003: it sends more people to Retry.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** One case per stop reason, through the coordinator and the notification planner. Check state, attention, text and notification.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-012 · One long reply removes all history from the next session
+
+- **Reviewers and original IDs:** Chief. CARO-C3.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Data continuity
+- **Description:** The history loop runs from newest to oldest and stops at the first message that does not fit.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** Coordinator.swift 1296-1324
+- **Evidence:**
+  - Executed (Chief): After a 13,000-character reply and a restart, the new prompt was 468 characters, with no history.
+  - Traced (Principal Engineer): Both `break` statements have the fault, at 48,000 bytes and at 12,000 characters.
+- **Reproduction:** State a fact. Get a 13,000-character reply. Restart and ask a follow-up.
+- **Expected:** The most recent 12,000 characters are sent.
+- **Actual:** Nothing earlier is sent.
+- **Customer impact:** The agent seems to forget everything after a restart, idle close or permission change. No notice appears.
+- **Root cause:** An oversized message ends the loop instead of being trimmed.
+- **Recommended correction:** Trim an oversized message to its remaining allowance with an omission mark, then continue. Change both `break` statements. Measure after quoting. Tell the user when context was shortened.
+- **Limits on the fix:** Must not break the rule that each message is quoted on one line.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Newest message at 11,999, 12,001 and 48,001 bytes, each with older messages behind it. Check the prompt the agent receives.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-013 · After a time, turn or token limit, an agent that ignores cancel blocks its queue
+
+- **Reviewers and original IDs:** Principal Engineer. PSE-C4.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Reliability
+- **Description:** Stop has a 10-second fallback. The three limits do not.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** Coordinator.swift 1065-1077, 1436-1455, 1488-1494, 1522-1536
+- **Evidence:**
+  - Executed (Principal Engineer): With a 2-second limit, the first task failed on time. The next message was still queued 25 seconds later. Stop on the failed task did not help. After a normal Stop on a running task, the next message succeeded.
+  - Traced (Principal Engineer): The turn and token limits share the fault.
+  - Executed (CTO): In a standalone program, a cancelled event stream ends normally.
+  - Traced (CTO): The code then records "Stopped by you" and ignores the limit reason.
+- **Reproduction:** Give a task a 2-second limit and an agent that ignores cancel. Send that agent another message.
+- **Expected:** The second message runs.
+- **Actual:** It stays queued.
+- **Customer impact:** The queue is blocked and the process runs until relaunch.
+- **Root cause:** The limits never schedule `abandon`.
+- **Recommended correction:** Send Stop and all three limits through one `requestEnd` routine, which schedules the fallback once per task. The recorded cause decides the result.
+- **Limits on the fix:** Must not record a limit as a user stop. The fallback must close only the session that belonged to that task.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Repeat the reproduction for all three limits. The second message must finish, and the first task must keep its limit reason.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-014 · A task stays "running" when its failure cannot be saved, and Stop does nothing
+
+- **Reviewers and original IDs:** Reliability. SRE-C1.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Failure handling
+- **Description:** Every write in the error handler uses `try?`. The run is then removed, so Stop finds nothing to end.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** Coordinator.swift 1072-1073, 1184, 1498-1518, 1522-1535
+- **Evidence:**
+  - Executed (Reliability): With all writes refused mid-turn: `running` after 8 seconds, `running` 2 seconds after writes returned, `running` 13 seconds after Stop, `failed` after relaunch.
+  - Executed (Reliability): At the library's page limit instead, the task failed correctly with "The ShadowCode library or its disk is full." A truly full disk was not tested.
+  - Traced (QA): `budgetExceeded` swallows its write the same way.
+- **Reproduction:** Start a turn, make all library writes fail, let the agent send text, restore writes, choose Stop.
+- **Expected:** The task ends with a visible reason.
+- **Actual:** It stays "running" until relaunch.
+- **Customer impact:** A false status and a dead Stop button. Room actions that need idle agents stay blocked. A new message in the same room did work.
+- **Root cause:** Unsaved outcomes are dropped.
+- **Recommended correction:** Keep the unsaved outcome in memory, show an error and retry the save. Cover `budgetExceeded`. Let Stop settle a running task that has no live run. Shutdown keeps its own path.
+- **Limits on the fix:** Must not let Stop settle a task directly while a run exists, or two paths will end one task.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** QA's test: make writes fail mid-turn with the `query_only` method, restore them, call `stop`, and require a terminal state without relaunching. The page limit does not trigger the defect.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-015 · Regenerate is treated as an interrupted retry and denies the same edit
+
+- **Reviewers and original IDs:** Principal Engineer. PSE-C5.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Incorrect result
+- **Description:** Regenerate records the old reply as a dependency, which marks the new task as a retry.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Persistence/Store.swift`, `macos/Sources/ShadowCodeApp/Views/RoomView.swift`
+- **Lines:** Coordinator.swift 820-842; Store.swift 988-999; RoomView.swift 549-552
+- **Evidence:**
+  - Executed (Principal Engineer): Edit approved, file removed, reply regenerated: no card, the agent was told no, and Activity claimed the action was completed "before interruption".
+  - Traced (CTO, Performance): The other users of `dependencies` compare tasks on the same version, so removing the link is safe.
+- **Reproduction:** Approve an edit, remove the file, then regenerate the reply.
+- **Expected:** A normal card.
+- **Actual:** No card, and a false Activity entry.
+- **Customer impact:** The regenerated work is refused and the record is false.
+- **Root cause:** `dependencies: [old.id]` in `regenerate`.
+- **Recommended correction:** Drop the dependency and keep `revisionOf`, which already links them.
+- **Limits on the fix:** Must leave `dependencies` in place for Retry. Does not replace SC-003.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Regenerate a reply with an approved edit and require a normal card.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-016 · An edit built on another agent's applied edit is shown as a conflict
+
+- **Reviewers and original IDs:** Principal Engineer. PSE-C6.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Workflow
+- **Description:** The detector compares each agent's latest proposal. It does not check whether one started from the other's result.
+- **Files:** `macos/Sources/ShadowCodeKit/Domain/EditConflict.swift`
+- **Lines:** EditConflict.swift 222-245
+- **Evidence:**
+  - Executed (Principal Engineer): Ada changed 1 to 2 and it was applied. Bob proposed 2 to 3. A conflict appeared while Bob's edit was pending and again after approval, with the outdated base.
+  - Executed (Performance): Two agents: 1 false conflict, 0 after the first proposed rule. Three agents: 3 false conflicts, 1 after that rule.
+  - Traced (CTO): Same three-agent gap found by reading.
+- **Reproduction:** Have two agents edit the same line in sequence, each approved.
+- **Expected:** An ordinary card.
+- **Actual:** A conflict with an outdated base.
+- **Customer impact:** False warnings in the main multi-agent feature teach people to ignore them.
+- **Root cause:** No chain between edits is considered.
+- **Recommended correction:** Follow the chain of approved edits. Skip the earlier approved edits when the new edit starts from the latest approved text for that file.
+- **Limits on the fix:** Must not skip every approved edit. Two edits from the same original must still conflict. Must not cover only two agents.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Two and three agents in sequence give no conflict. Two edits from the same original still do.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-017 · Sleep uses up a task's time limit, and nothing prevents idle sleep during work
+
+- **Reviewers and original IDs:** Reliability. SRE-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Lifecycle, sleep
+- **Description:** The work limit uses a clock that keeps counting during sleep.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Coordinator/DeadlineScheduler.swift`
+- **Lines:** Coordinator.swift 1270-1271, 1378-1382, 1577-1597; DeadlineScheduler.swift whole file
+- **Evidence:**
+  - Traced (Reliability): The deadline uses `ContinuousClock`. No sleep activity and no sleep or wake observer exists in the Mac sources.
+  - Traced (QA, Principal Engineer): The same scheduler also closes idle sessions.
+- **Reproduction:** With the 15-minute limit, start a task, let the Mac sleep for 20 minutes, then wake it.
+- **Expected:** The limit measures working time.
+- **Actual:** The task fails with "Stopped at the time limit of 15 minutes."
+- **Customer impact:** Unattended work stops and gives a misleading reason.
+- **Root cause:** One elapsed-time deadline covers work and sleep.
+- **Recommended correction:** Hold an idle-sleep activity while a task runs. Use a clock that pauses during sleep for the work limit only. Make this change after Group A.
+- **Limits on the fix:** Must not change approval expiry, which stays on elapsed time. Must not change idle-session closing. Must release the activity on failure and Stop.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** QA's test: with an injected clock, advance elapsed time by 20 minutes and working time by none. The 15-minute task must still be running. A second test counts activity begin and end calls.
+- **Independent verifier:** Performance (06)
+- **Final result:** Pending
+
+#### SC-018 · The damage screen tells people to restore a copy the app never makes
+
+- **Reviewers and original IDs:** Reliability. SRE-C3.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Backup and recovery
+- **Description:** The Mac app has no library backup or restore, and makes no copy before a migration.
+- **Files:** `macos/Sources/ShadowCodeApp/ShadowCodeScene.swift`, `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** ShadowCodeScene.swift 83; Store.swift 249-260
+- **Evidence:**
+  - Traced (Reliability): The startup text says "Restore a known good copy." No library backup exists in the Mac sources. The backup guide covers 2.x.
+  - Traced (QA): No SQLite backup call exists. Each migration step is already transactional.
+- **Reproduction:** Open a library that fails its integrity check.
+- **Expected:** A recent copy to restore, or instructions for making one.
+- **Actual:** The only offer is to move the library aside and start empty.
+- **Customer impact:** Without an outside backup, rooms, messages and memory are lost to the app. Low likelihood, large consequence.
+- **Root cause:** Recovery was designed around keeping the damaged file.
+- **Recommended correction:** Use SQLite's backup function to keep a small rotation of verified copies. Make one before each migration. Offer restore on the damage screen.
+- **Limits on the fix:** Must not copy the file alone, which can miss the write-ahead log. Must verify a copy before it replaces an older one. Must not restore silently.
+- **Fix group:** G2, Library storage
+- **Correction status:** Open
+- **Verification method:** QA's test: open a library, add a room, make a backup, damage the original, restore, and require the room.
+- **Independent verifier:** CTO (01)
+- **Final result:** Pending
+
+#### SC-019 · A path-only delete, edit or move gets no preview and no outside check
+
+- **Reviewers and original IDs:** CISO. SEC-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Approval enforcement
+- **Description:** Missing information is treated as safe.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/ACPSession.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawToolPreview.swift`, `macos/Sources/ShadowCodeKit/Adapters/Pi/PiRPCSession.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** ACPSession.swift 231-251; OpenClawToolPreview.swift 147-160; PiRPCSession.swift 203-215; Coordinator.swift 1683
+- **Evidence:**
+  - Executed (CISO): A delete with only an outside path produced no preview and no note.
+  - Traced (CISO): Approval is then available. No shipping agent was shown to send this form.
+- **Reproduction:** Send an ACP request of kind `delete` whose input holds only an outside path.
+- **Expected:** The card names the target and allows only Deny.
+- **Actual:** A title chosen by the agent, with Approve available.
+- **Customer impact:** Consent is given without seeing the change.
+- **Root cause:** Only attached diffs are checked.
+- **Recommended correction:** For `edit`, `delete` and `move`, collect every path from the input, the tool locations and any destination. Show an inside delete as removed text. Add an outside diff for any outside path. Decline a file change that still has no diff. Apply this to Pi `edit` and `write`.
+- **Limits on the fix:** Must not apply the rule to `read`, `search`, `fetch`, `execute` or an unclear `other`. Must not follow a symlink to read an outside file for the preview.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** Path-only delete, edit and move requests, inside and outside the project, through `Coordinator.decide`.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-020 · Redaction hides executable parts of a command on the card
+
+- **Reviewers and original IDs:** CISO. SEC-C3.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Informed approval
+- **Description:** A storage rule is reused for the live decision. Long commands are also cut without a mark in the ACP path.
+- **Files:** `macos/Sources/ShadowCodeKit/Support/Redactor.swift`, `macos/Sources/ShadowCodeKit/Adapters/ACPSession.swift`, `macos/Sources/ShadowCodeKit/Adapters/Pi/PiRPCSession.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenInterpreter/AppServerSession.swift`, `macos/Sources/ShadowCodeKit/Adapters/AgentAdapter.swift`
+- **Lines:** Redactor.swift 23; ACPSession.swift 252-254; PiRPCSession.swift 217; AppServerSession.swift 316, 328-330; AgentAdapter.swift 253
+- **Evidence:**
+  - Executed (CISO): `$ BUILD_TOKEN=$(./scripts/anything.sh) make` became `$ BUILD_TOKEN=[redacted] make`.
+  - Traced (CISO): Mitigation: Open Interpreter's title shows the first 80 characters unredacted.
+- **Reproduction:** Ask to run a command that assigns a command substitution to a name containing TOKEN.
+- **Expected:** The person sees everything that will run, or can only deny.
+- **Actual:** Only `[redacted]` appears.
+- **Customer impact:** Consent is not informed.
+- **Root cause:** One text serves both storage and the live card.
+- **Recommended correction:** Carry a memory-only `liveDetail` on `PermissionAsk` beside the redacted `detail`. Keep it only while the card waits, and show it on the card. Keep replacing exact known secrets in both. If live text is missing or cut, say so and allow only Deny. Smaller safe step: allow only Deny whenever a command was changed, and say why.
+- **Limits on the fix:** Must not weaken `Redactor`. Must not write live text to the database, Activity, notifications, diagnostics or `Codable` output. Duplicate comparison must keep using the redacted text.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** The command substitution is visible live and redacted in the database. A cut command cannot be approved.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-021 · Message excerpts survive permanent room deletion
+
+- **Reviewers and original IDs:** CISO. SEC-C4.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Deletion, privacy
+- **Description:** Activity stores the first 120 characters of a message. Room deletion does not remove it.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Persistence/Store.swift`, `macos/Sources/ShadowCodeApp/Views/SidebarView.swift`
+- **Lines:** Coordinator.swift 347-370, 1367; Store.swift 56-58, 612-628, 1651-1658; SidebarView.swift 229-231
+- **Evidence:**
+  - Executed (CISO): After a purge in a disposable store, the room's Activity text was still in the database.
+  - Traced (CISO): The dialog does not mention Activity, or documents agents made for the room.
+- **Reproduction:** Send a message with a marker word. Delete the room. Wait for the purge. Search the database.
+- **Expected:** The text is gone, or the dialog says what remains.
+- **Actual:** The excerpt remains without a time limit.
+- **Customer impact:** Private text outlives a deletion the customer was told could not be undone.
+- **Root cause:** Activity has no link that deletes it with the room.
+- **Recommended correction:** In the same transaction as the room delete, run `DELETE FROM activity WHERE room_id = ? AND kind <> 'recovery'` in `purgeDeletedRooms` and `deleteRoom`. Once, remove existing non-recovery orphans. Say in the dialog that documents stay on disk.
+- **Limits on the fix:** Must not delete at the start of the 30-second Undo period. Must not delete `recovery` rows, which lead to kept copies of files. Must not remove rows with no room. No `VACUUM` is needed.
+- **Fix group:** G2, Library storage
+- **Correction status:** Open
+- **Verification method:** Purge a room and search the whole database for a marker message. Require `recovery` rows to stay.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-022 · OpenClaw's read tool passes without a path check, against the app's claim
+
+- **Reviewers and original IDs:** CISO. SEC-C11 (new in cross-examination; was CISO concern 1).
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Read confinement
+- **Description:** The app says the agent reads files in the room's project folder. ShadowCode checks nothing and sets no read limit.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawProfile.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawAdapter.swift`, `macos/Sources/ShadowCodeKit/Adapters/HermesAdapter.swift`
+- **Lines:** OpenClawProfile.swift 87, 155, 183; OpenClawAdapter.swift 60; HermesAdapter.swift 78
+- **Evidence:**
+  - Traced (CISO): `read` is in the `PASS` set. Pi asks before outside reads and nanobot refuses them. It is not confirmed that OpenClaw then reads outside the project.
+- **Reproduction:** Trace a `read` call with a path outside the project through the generated profile.
+- **Expected:** Refused, as the claim implies.
+- **Actual:** Passed without a check.
+- **Customer impact:** Outside file contents could enter a room where a cloud agent also takes part.
+- **Root cause:** A recorded decision lets reading tools pass, without a reason for the difference.
+- **Recommended correction:** Move `read` out of `PASS` and send it to the existing approval route. Resolve it with the session's `PathGuard`. Allow inside without a card. Deny outside, or when no path is given. Correct the Hermes wording unless a limit is proven.
+- **Limits on the fix:** Must not rely on OpenClaw's workspace-only setting, which points at the private profile folder. Must not add a card for each inside read. Must keep failing closed.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** Read inside, outside, through a symlink and with no path. Then check the pinned runtime with a harmless file outside a test project.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-023 · An OpenClaw card outlives the agent's wait, so a late approval is recorded but nothing is written
+
+- **Reviewers and original IDs:** CISO. SEC-C13 (new in cross-examination).
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Approval state
+- **Description:** OpenClaw stops waiting after 590 seconds. The card lasts 15 minutes by default. The withdrawal never reaches the coordinator.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawProfile.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawAdapter.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Inference/Gateway.swift`, `.ai-learning/KNOWN_ISSUES.md`
+- **Lines:** OpenClawProfile.swift 156; OpenClawAdapter.swift 224-238; Coordinator.swift 1564-1573; Gateway.swift 778-800; KNOWN_ISSUES.md 235-241
+- **Evidence:**
+  - Traced (CISO): `withdraw` denies the tool call but does not tell the coordinator, and the card sets no `expiresIn`. The known-issues note says this is guarded, which is wrong for OpenClaw.
+- **Reproduction:** Leave an OpenClaw edit card for 10 minutes, then approve it.
+- **Expected:** The card is gone or says it expired.
+- **Actual:** ShadowCode records "Approved" and nothing is written.
+- **Customer impact:** A false record, which also feeds SC-003.
+- **Root cause:** No withdrawal path from session to coordinator.
+- **Recommended correction:** Together with SC-070: give sessions one withdrawal callback into the existing `withdrawApproval(askID:)`. Set `expiresIn` just under 590 seconds for OpenClaw. Match request IDs as whole JSON values. Correct the known-issues note.
+- **Limits on the fix:** Must not record a withdrawal over a saved decision or answer the agent twice. `expireApproval` must stay limited to pending rows.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** With an injected clock, pass 590 seconds and require an expired card, no "Approved" record and one answer to the agent.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-024 · The switch labelled Hermes also grants commands to other agents
+
+- **Reviewers and original IDs:** Product, Support, CISO. CPO-C3; scope part of CX-C6 and SEC-C5.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Trust, settings
+- **Description:** The coordinator applies the same setting to any agent without its own override.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`, `macos/Sources/ShadowCodeApp/Views/AgentsView.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** SettingsView.swift 208-212; AgentsView.swift 223; Coordinator.swift 445-449
+- **Evidence:**
+  - Traced (Product): OpenCode, Pi, nanobot, OpenClaw and Open Interpreter all read the setting. An inheriting Pi agent gets `bash`. These agents are configured to ask, which limits the harm.
+- **Reproduction:** Turn the switch on. Start a supervised Pi agent that inherits the default.
+- **Expected:** The label names its scope.
+- **Actual:** Consent for one agent extends to others.
+- **Customer impact:** Customers grant more than they intended.
+- **Root cause:** The setting outgrew its first agent.
+- **Recommended correction:** Rename the section "Commands". Say it is the default for all agents, and describe the Hermes difference. Correct the caption that names Hermes on every profile. Use the same sentence and the same change as SC-008.
+- **Limits on the fix:** Must not add another switch per agent: profiles already have one. Must keep the Hermes warning.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Verify the inherited value for each adapter and the visible scope text.
+- **Independent verifier:** UX (05)
+- **Final result:** Pending
+
+#### SC-025 · Setup says models you already have are available, but only two exact files are accepted
+
+- **Reviewers and original IDs:** Product. CPO-C4.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Overclaim
+- **Description:** Import accepts a file only when its size and SHA-256 match one of two catalog entries.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`, `macos/Sources/ShadowCodeKit/Inference/ModelCatalog.swift`, `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `README.md`
+- **Lines:** OnboardingView.swift 249; ModelCatalog.swift 41, 60, 76; AppModel.swift 1208-1214; README.md 9
+- **Evidence:**
+  - Traced (Product): One entry is downloadable. The other is hidden until imported. The rendered Models page shows one card.
+- **Reproduction:** Drop any other valid GGUF file on Models.
+- **Expected:** Accurate choice before setup continues.
+- **Actual:** The app says it does not know the file.
+- **Customer impact:** Ollama and LM Studio users are promised support that does not exist.
+- **Root cause:** Copy describes a planned catalog.
+- **Recommended correction:** Delete the sentence from setup. State "listed models only" on Models and in README. Qualify the headline for the Mac app.
+- **Limits on the fix:** Must not promise arbitrary models. Must not add a list of limits to setup.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Assert setup copy against the number of downloadable entries.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-026 · Continuing during the model download ends in a dead end
+
+- **Reviewers and original IDs:** Product. CPO-C5.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Onboarding
+- **Description:** Connect marks each local agent as needing a model and never tries again when the download ends.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`, `macos/Sources/ShadowCodeApp/Model/OnboardingModel.swift`, `macos/Sources/ShadowCodeApp/Model/AppModel.swift`
+- **Lines:** OnboardingView.swift 69, 342, 358-359; OnboardingModel.swift 156-164, 220-226, 308-312; AppModel.swift 209, 685-688
+- **Evidence:**
+  - Traced (Product): The only action, Open Models, finishes setup and discards the choices. Going Back and forward recovers it.
+- **Reproduction:** Choose a local agent, start the download, continue, and wait for it to finish.
+- **Expected:** Connecting resumes.
+- **Actual:** The row still says it needs a model.
+- **Customer impact:** Setup looks broken at its slowest point.
+- **Root cause:** Connection state does not observe model installation.
+- **Recommended correction:** Label the button "Continue While Downloading" during a download. Show the progress row on Connect. Connect automatically when the model is installed. If the download fails, say so and offer Download again there.
+- **Limits on the fix:** Must not disable Continue. Must retry only `needsModel` rows, once, inside the existing connection task. Must not call `connectAll()` again. Must not lose the chosen agents.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Move a row to `needsModel`, install a synthetic model and require one connection attempt without leaving setup. Add a failed download.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-027 · The app has no route to a release, to support or to uninstall steps
+
+- **Reviewers and original IDs:** Product, Support. CPO-C6, CX-C7.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Updates, support
+- **Description:** The Help menu has one item. Settings shows a version that every build shares.
+- **Files:** `macos/Sources/ShadowCodeApp/ShadowCodeScene.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`, `macos/Resources/Help.html`, `README.md`, `SECURITY.md`
+- **Lines:** ShadowCodeScene.swift 205-211; SettingsView.swift 98, 270-279; Help.html whole file; README.md 136-137; SECURITY.md 5-6
+- **Evidence:**
+  - Traced (Product): No Mac source holds the project address or a problem-report action. README says the app does not check for updates.
+  - Traced (Support): Export Diagnostics does not say where to send the file. Correction in cross-examination: Settings does show the data folder.
+- **Reproduction:** Open the Help menu and look for a way to report a problem.
+- **Expected:** A customer can see the build, open releases, report a problem and remove the app.
+- **Actual:** Only local Help.
+- **Customer impact:** A customer on an older build cannot learn of a fix or ask anyone. The missing update check is documented.
+- **Root cause:** The 2.x update check was dropped without a replacement.
+- **Recommended correction:** Add Help links: Release Notes, Download Updates and Report a Problem. Show "Version 3.0.1 (build N)". Add Help sections "Get help" and "Remove ShadowCode" covering the app, data folder, Keychain items and Grok Bot drop folder. Add one sentence beside Export Diagnostics.
+- **Limits on the fix:** Must not check for updates automatically, attach diagnostics automatically, add a banner, or send security reports to public issues.
+- **Fix group:** G7, Help, menus and documents
+- **Correction status:** Open
+- **Verification method:** Check the menu items, their destinations, the build label and both Help sections.
+- **Independent verifier:** UX (05)
+- **Final result:** Pending
+
+#### SC-028 · SECURITY.md describes the Linux engine, not the Mac app
+
+- **Reviewers and original IDs:** CISO. SEC-C6.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Security documentation
+- **Description:** The policy explains bubblewrap and Landlock and says commands run "as your Linux user".
+- **Files:** `SECURITY.md`
+- **Lines:** SECURITY.md from "What ShadowCode is not" onward
+- **Evidence:**
+  - Traced (CISO): There is no section on Keychain use, the gateway, approvals or the lack of a system sandbox on Mac.
+- **Reproduction:** Read SECURITY.md as a Mac customer.
+- **Expected:** Accurate limits for the Mac app.
+- **Actual:** Limits of another product.
+- **Customer impact:** Mac customers cannot find accurate security limits in the official policy.
+- **Root cause:** The policy was not updated for 3.x.
+- **Recommended correction:** Add a Mac 3.x section first and label the existing text as 2.x.
+- **Limits on the fix:** Must not delete the 2.x text. Must keep the private reporting route.
+- **Fix group:** G7, Help, menus and documents
+- **Correction status:** Open
+- **Verification method:** Check that supported versions and the Mac section exist.
+- **Independent verifier:** CTO (01)
+- **Final result:** Pending
+
+#### SC-029 · Deleting a second room removes the first room's promised Undo
+
+- **Reviewers and original IDs:** QA, Support. QA-C3, CX-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Broken undo
+- **Description:** One slot holds the undo state.
+- **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/RootView.swift`, `macos/Sources/ShadowCodeApp/Views/SidebarView.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** AppModel.swift 216, 1095-1118; RootView.swift 198-221; SidebarView.swift 231; Coordinator.swift 347-379
+- **Evidence:**
+  - Executed (QA): Deleting A and then B replaced A's banner. Undo restored only B.
+  - Executed (Support): "undo offered for: second room only", then "first room back: false | undo still offered: false".
+  - Traced (Support): Dismissing the banner also removes the only undo.
+- **Reproduction:** Delete room A, then room B within 30 seconds. Press Undo twice.
+- **Expected:** Both rooms return.
+- **Actual:** Only B returns. A is purged.
+- **Customer impact:** A conversation is lost inside the promised recovery period.
+- **Root cause:** A single `pendingDeletion` value.
+- **Recommended correction:** Keep a list of pending deletions. Show the newest and return to the previous one after Undo or expiry. Support also asks for an Undo item in the Edit menu.
+- **Limits on the fix:** Must not take Command-Z from text fields. See SC-032.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Delete two and three rooms, undo each, and require all of them back.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-030 · A memory's expiry date is shown but not saved
+
+- **Reviewers and original IDs:** QA. QA-C4.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Setting not saved
+- **Description:** The date picker shows a suggested date but writes nothing until it is moved.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/WorkspaceViews.swift`
+- **Lines:** WorkspaceViews.swift 23-43
+- **Evidence:**
+  - Traced (QA): The getter supplies "30 days from now". Save clears the date when the switch is off and never fills it when on. Not clicked through.
+- **Reproduction:** Edit a memory, turn on Expires, leave the date and save.
+- **Expected:** The visible date is stored.
+- **Actual:** Nothing is stored. The memory never expires.
+- **Customer impact:** Information meant to expire is still shared with agents.
+- **Root cause:** A display default is never assigned.
+- **Recommended correction:** Assign the default date when the switch turns on.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Turn the switch on, save without touching the date, reopen and compare.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-031 · Attachments disappear when the customer leaves the room
+
+- **Reviewers and original IDs:** QA. QA-C5.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Lost input
+- **Description:** Attachments live only in the composer's view state. The saved draft holds text and mentions.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/Composer.swift`, `macos/Sources/ShadowCodeApp/Views/RoomView.swift`, `macos/Sources/ShadowCodeKit/Domain/Models.swift`
+- **Lines:** Composer.swift 171; RoomView.swift 17; Models.swift 234
+- **Evidence:**
+  - Traced (QA): The view state is discarded with the view. No note was found in the guide or known issues. Not clicked through.
+- **Reproduction:** Attach a file, type a message, open Inbox, then return.
+- **Expected:** Text and attachment remain.
+- **Actual:** Only the text returns.
+- **Customer impact:** A message can be sent without the file it refers to.
+- **Root cause:** The draft has no attachment field.
+- **Recommended correction:** Store attachment references in the draft and mark any that have gone missing.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Save and reload a draft with two files, one deleted in between.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-032 · Command-Z reverses a file conflict decision while the person is typing
+
+- **Reviewers and original IDs:** UX, Accessibility. UX-C1, A11Y-C5.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Interaction safety, keyboard
+- **Description:** A window-wide shortcut on the banner's Undo button takes the key before the text editor.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`, `macos/Sources/ShadowCodeApp/Views/RootView.swift`, `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `README.md`
+- **Lines:** InspectorView.swift 469-471; RootView.swift 208; AppModel.swift 501, 1245; Coordinator.swift 1901; README.md 39
+- **Evidence:**
+  - Executed (UX): In the real room view, the event was consumed, the draft was unchanged and the app attempted the conflict undo. The fixture was not in the database, so no file was rewritten.
+  - Executed (Accessibility): In a fixture with the same button, the button took Command-Z before a focused editor.
+  - Traced (UX, Accessibility): The undo rewrites a file on disk. The offer is reloaded at launch and has no dismiss button. The app rejects this same shortcut for the delete banner.
+- **Reproduction:** Resolve an edit conflict, type in the composer, press Command-Z.
+- **Expected:** The typing is undone.
+- **Actual:** The app tries to reverse the conflict decision.
+- **Customer impact:** An everyday key can change a file the person was not looking at. The undo does preserve unrelated edits.
+- **Root cause:** A text-editing shortcut is bound to the whole window.
+- **Recommended correction:** Remove the shortcut. Keep the visible Undo with its label and hint. Correct README line 39. To add a Dismiss button, first put the Undo row in the inspector, as README describes. If that is too large, leave Dismiss out for now.
+- **Limits on the fix:** Must not add a focus rule or give Undo another shortcut. Must not add Dismiss alone: the banner is the only route to Undo.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** With the composer focused and the banner visible, send Command-Z and require that no undo reaches the coordinator and the text changes.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-033 · The composer takes 180 points for a 40-point field
+
+- **Reviewers and original IDs:** UX. UX-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Composition
+- **Description:** The container always takes its maximum height and centres the field.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/Composer.swift`
+- **Lines:** Composer.swift 23, 248-249
+- **Evidence:**
+  - Measured (UX): From rendered images: the text sits about 79 points above the bottom edge, with about 70 empty points above and below. That is a quarter of a 560-point window.
+  - Measured (Product): The renders show about 70 blank points on each side.
+- **Reproduction:** Open any room.
+- **Expected:** A short field near the bottom that grows with the text.
+- **Actual:** About 140 wasted points.
+- **Customer impact:** Less conversation is visible. With an approval waiting, the space comes out of the conversation.
+- **Root cause:** A flexible maximum height with no limit to content.
+- **Recommended correction:** Size the container to its content within 84 to 180 points, aligned to the bottom.
+- **Limits on the fix:** Must keep room for a 130-point draft, attachments and mention suggestions. Must keep the overall cap. Must not clip Send.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** An empty draft gives a composer of at most 100 points. A long draft stops at 180. Test a room with many agents and an open mention list.
+- **Independent verifier:** Product (09)
+- **Final result:** Pending
+
+#### SC-034 · The documented Deny shortcut does nothing
+
+- **Reviewers and original IDs:** UX, Accessibility, Support. UX-C3, A11Y-C4, CX-C3.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Keyboard shortcut
+- **Description:** SwiftUI's `.delete` is character 08. A Mac Delete key sends 7F.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`, `README.md`, `macos/Resources/Help.html`, `docs/MAC_PARITY.md`
+- **Lines:** InspectorView.swift 109, 166-168; README.md 160; Help.html 31; MAC_PARITY.md 30
+- **Evidence:**
+  - Executed (UX): In the real room view, a real Command-Delete event denied nothing. Command-Y, sent the same way, worked.
+  - Executed (Accessibility): A fixture with the same declaration ignored 7F and took a synthetic 08.
+  - Executed (Support): An isolated button ignored 7F. A 7F variant responded. Not tested in the running app.
+  - Executed (Accessibility): Command-D fires with the text field focused and unfocused. It has no standard text binding and no use in the app.
+- **Reproduction:** With an approval waiting, press Command-Delete.
+- **Expected:** The request is denied, as the tooltip, Help and README say.
+- **Actual:** Nothing happens.
+- **Customer impact:** Keyboard users can approve by shortcut but not refuse.
+- **Root cause:** Key character mismatch.
+- **Recommended correction:** Use Command-D for Deny, on the first waiting card only. Ignore key repeats, with SC-007. Update the tooltip, README, Help and parity page.
+- **Limits on the fix:** Must not make Command-Delete work: it deletes to the start of a line while typing. Must not use Shift-Command-Y or Escape.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Send the real key event to a hosted card, with the composer focused and unfocused, for each documented approval shortcut.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-035 · Status, warning and hint text is too faint in light mode
+
+- **Reviewers and original IDs:** UX, Accessibility. UX-C4, A11Y-C6.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Contrast
+- **Description:** Vivid system colors are used as text ink. The composer placeholder and mention hint use tertiary text.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/ModelsView.swift`, `macos/Sources/ShadowCodeApp/Views/RoomView.swift`, `macos/Sources/ShadowCodeApp/Views/AgentsView.swift`, `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`, `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`, `macos/Sources/ShadowCodeApp/Views/AddAgentWizard.swift`, `macos/Sources/ShadowCodeApp/Views/Companion.swift`, `macos/Sources/ShadowCodeApp/Views/RuntimeInstallPanel.swift`, `macos/Sources/ShadowCodeApp/Views/GrokBotSetupView.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`, `macos/Sources/ShadowCodeApp/Views/Composer.swift`, `docs/ui-kit/design-tokens.json`
+- **Lines:** ModelsView.swift 66, 106, 153, 169-173; RoomView.swift 370, 474, 516, 644; AgentsView.swift 70, 249; InspectorView.swift 151, 157, 179, 351; OnboardingView.swift 182-183, 214-215, 257, 278-279, 342-345, 404; AddAgentWizard.swift 215, 274, 395, 622; Companion.swift 316, 344; RuntimeInstallPanel.swift 70; GrokBotSetupView.swift 27; SettingsView.swift 407; Composer.swift 214, 291; design-tokens.json 10-11
+- **Evidence:**
+  - Measured (UX): From image pixels: Preview 2.17:1, Runs well 2.19:1, Stopped 2.47:1, Waiting for approval 2.72:1.
+  - Measured (Accessibility): On white: orange 2.31, green 2.22, tertiary 1.88, red 3.57. The placeholder samples at 1.88:1 light and 2.25:1 dark. The Stopped and Waiting samples reproduce exactly.
+  - Measured (Accessibility): The kit inks fail inside `Badge` on its 14% wash: warning 4.42 and success 4.48 on white.
+- **Reproduction:** Open a room with a waiting approval in light mode.
+- **Expected:** At least 4.5:1 for small text.
+- **Actual:** About half that.
+- **Customer impact:** The labels that carry warnings are the hardest to read.
+- **Root cause:** Symbol colors are used for words.
+- **Recommended correction:** Add shared inks, light and dark: warning `#946013`/`#FFC579`, success `#23784C`/`#72D69D`, danger `#C5323B`/`#FF797F`, small secondary and hints `#586575`/`#ABB2BF`. Use them for words. Cut the `Badge` wash to 8% or use a neutral wash.
+- **Limits on the fix:** Must not recolor borders, or symbols that sit beside readable text. Must not replace every secondary label. Must keep the text view's accessibility placeholder.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Compute each ink's ratio on its real background, including the badge wash, in both appearances. Scan only `Text` and `Label` styles for raw colors.
+- **Independent verifier:** Product (09)
+- **Final result:** Pending
+
+#### SC-036 · Countdown labels hide the time from VoiceOver
+
+- **Reviewers and original IDs:** Accessibility. A11Y-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Accessibility, values
+- **Description:** `accessibilityLabel` on the text replaces its content.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`, `macos/Sources/ShadowCodeApp/Views/RootView.swift`, `macos/Sources/ShadowCodeApp/Views/Companion.swift`
+- **Lines:** InspectorView.swift 131; RootView.swift 205; Companion.swift 367
+- **Evidence:**
+  - Executed (Accessibility): In a fixture, the tree reads "Time left before it is denied automatically" and no time. Without the label it reads "9:59".
+- **Reproduction:** Read the approval, delete-undo and model-queue timers in the accessibility tree.
+- **Expected:** Label plus remaining time.
+- **Actual:** Label only.
+- **Customer impact:** A timed decision without knowing the time left.
+- **Root cause:** The label replaces the value.
+- **Recommended correction:** Keep the label and add an `accessibilityValue` with the remaining or end time.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Walk the tree of an approval card with a known expiry and require the time.
+- **Independent verifier:** UX (05)
+- **Final result:** Pending
+
+#### SC-037 · Mention suggestions and command palette highlights are silent
+
+- **Reviewers and original IDs:** Accessibility. A11Y-C3.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Accessibility, announcements
+- **Description:** The highlight moves without a focus change or an announcement.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/Composer.swift`, `macos/Sources/ShadowCodeApp/Views/WorkspaceViews.swift`
+- **Lines:** Composer.swift 274, 324-343; WorkspaceViews.swift 108
+- **Evidence:**
+  - Traced (Accessibility): Focus stays in the text view while the arrow keys change only `highlighted`. Return then inserts a suggestion instead of sending.
+- **Reproduction:** Type `@`, press Down, press Return.
+- **Expected:** Count and highlighted item spoken.
+- **Actual:** Nothing reports the list or the choice.
+- **Customer impact:** A VoiceOver user cannot tell that a list opened or which agent was chosen.
+- **Root cause:** Selection changes on an unfocused element.
+- **Recommended correction:** Announce "3 agents, Name" on open and the name on each move, with the announcer from SC-010. Do the same for the palette and its result count.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Drive `handle(.down)` with a recording announcer and compare messages.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-038 · Two errors send people to settings that do not exist
+
+- **Reviewers and original IDs:** Support. CX-C4.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Error text
+- **Description:** One names a port setting and the other a path setting. Neither exists.
+- **Files:** `macos/Sources/ShadowCodeKit/Inference/Gateway.swift`, `macos/Sources/ShadowCodeKit/Process/ManagedProcess.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`
+- **Lines:** Gateway.swift 166-167; ManagedProcess.swift 109-110; SettingsView.swift 104-137
+- **Evidence:**
+  - Traced (Support): Settings, Local Models has only a memory limit and an unload time.
+- **Reproduction:** Block the gateway's port, or move an agent program, then use it.
+- **Expected:** An instruction that can be followed.
+- **Actual:** "Choose another port in Settings › Local Models" or "Check the path in Settings".
+- **Customer impact:** A support request for each occurrence.
+- **Root cause:** Error text was never checked against real controls.
+- **Recommended correction:** For the port, say to quit and reopen ShadowCode, then restart the Mac. For the path, send people to the reconnect action in SC-039.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Check every "Settings ›" reference in error text against real page and control names.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-039 · A broken agent stays "connected" and cannot be reconnected
+
+- **Reviewers and original IDs:** Support. CX-C5.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Recovery
+- **Description:** A failed task never changes the agent's state. The profile offers only Remove Agent.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/AgentsView.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeApp/Model/WorkspaceSetupAction.swift`, `docs/USER_GUIDE.md`
+- **Lines:** AgentsView.swift 235-244; Coordinator.swift 552, 596-627, 1498-1520; WorkspaceSetupAction.swift 25; USER_GUIDE.md 9
+- **Evidence:**
+  - Traced (Support): The welcome text says to "reconnect one" and the guide says to "check the disconnected agent". Neither is possible.
+- **Reproduction:** Connect an agent, move its program, send a message.
+- **Expected:** A warning and a way to reconnect.
+- **Actual:** The agent still shows as connected.
+- **Customer impact:** The customer must remove the agent and lose its name, role and instructions.
+- **Root cause:** No state change on failure and no check action.
+- **Recommended correction:** Add Check Again to the profile. It finds the program, tests it, and updates the path and state. Mark the agent as needing attention when its program is missing.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Connect a fixture agent, move its program, send a message, then require a warning and a working Check Again.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-040 · A project cannot be removed
+
+- **Reviewers and original IDs:** Support. QA and the Principal Engineer noted it as a preference. CX-C8; QA and PSE preferences.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Data control
+- **Description:** The removal function has no caller. Saved room templates have the same gap.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/WorkspaceViews.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** WorkspaceViews.swift 168-194; Coordinator.swift 237
+- **Evidence:**
+  - Traced (Support): Projects offers New Conversation and Show in Finder only. The rendered page confirms it.
+  - Traced (Principal Engineer): If the function is used, `Store.deleteWorkspace` should also remove conflict-resolution records.
+- **Reproduction:** Open the wrong folder, then look for a way to remove it.
+- **Expected:** A Remove Project action.
+- **Actual:** None.
+- **Customer impact:** A mistake stays forever.
+- **Root cause:** The control was never built.
+- **Recommended correction:** Add "Remove Project…" with a confirmation that counts rooms and memories and says the folder is not touched. Remove conflict-resolution records too. Add template deletion.
+- **Limits on the fix:** Must not touch the project folder.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Remove a project. Its rooms, memories and conflict records go, and its folder stays.
+- **Independent verifier:** Product (09)
+- **Final result:** Pending
+
+#### SC-041 · The memory editor closes before the save succeeds
+
+- **Reviewers and original IDs:** Support. CX-C9.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Lost input
+- **Description:** Save starts the write and closes the sheet in the same step.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/WorkspaceViews.swift`, `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeKit/Support/PathGuard.swift`
+- **Lines:** WorkspaceViews.swift 36-38; AppModel.swift 1127; PathGuard.swift 84
+- **Evidence:**
+  - Traced (Support): A body over 8,000 characters is rejected after the sheet closes. An alert appears, but the text is gone.
+- **Reproduction:** Save a memory of 8,001 characters.
+- **Expected:** The sheet and text stay.
+- **Actual:** The text is lost.
+- **Customer impact:** Typed notes are lost.
+- **Root cause:** The result of the save is not awaited.
+- **Recommended correction:** Wait for the save and close only on success. Show the limit in the sheet.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Save 8,001 characters and require the sheet and text to stay.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-042 · The documented build needs a folder on the owner's drive
+
+- **Reviewers and original IDs:** CTO. CTO-C2.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Build
+- **Description:** The scripts default to an absolute path on an external volume.
+- **Files:** `macos/scripts/build-app.sh`, `macos/scripts/build-llama.sh`, `macos/scripts/install.sh`, `README.md`
+- **Lines:** build-app.sh 11; build-llama.sh 8; install.sh 13; README.md 286-300
+- **Evidence:**
+  - Executed (CTO): With an unmounted volume name, the llama.cpp step stopped with "Permission denied", exit 128. SwiftPM refused such a path for a small package. The whole app build was not run this way.
+  - Traced (Principal Engineer): Correction: README line 296 does mention the variable, but only as the output location.
+- **Reproduction:** Leave `SHADOWCODE_BUILD_ROOT` unset where that volume is absent.
+- **Expected:** README commands produce an app.
+- **Actual:** They stop with a permission error.
+- **Customer impact:** Contributors cannot build an open-source product as documented.
+- **Root cause:** A personal default was committed.
+- **Recommended correction:** Default to a per-user cache folder.
+- **Limits on the fix:** Must keep the variable: the owner's disk layout depends on it.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Search the scripts for hard-coded external volume paths, and run the build with the variable unset.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-043 · License texts for two compiled-in libraries are missing
+
+- **Reviewers and original IDs:** CTO. CTO-C3.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Licensing
+- **Description:** nlohmann/json and cpp-httplib are MIT and are inside the packaged model server. The Chief rules this a hard gate on giving the app to anyone else.
+- **Files:** `macos/scripts/build-app.sh`, `macos/THIRD_PARTY_NOTICES.md`, `scripts/build-llama.cpp.sh`
+- **Lines:** build-app.sh 61-65; THIRD_PARTY_NOTICES.md whole file; build-llama.cpp.sh 170-172
+- **Evidence:**
+  - Measured (CTO): The helper holds 259 nlohmann/json symbols and 2,872 cpp-httplib symbols. No file in the Licenses folder names either.
+  - Measured (Principal Engineer): Confirmed the 259 symbols and the missing files.
+- **Reproduction:** Search the helper's symbols and the Licenses folder for both names.
+- **Expected:** Every compiled-in component has its text.
+- **Actual:** Two do not.
+- **Customer impact:** Distribution does not meet the license terms.
+- **Root cause:** The Mac script copies only the top-level llama.cpp license.
+- **Recommended correction:** Copy both texts from the pinned checkout, extend the notices table and check the other vendored code.
+- **Limits on the fix:** No product code change is needed.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Fail assembly when an expected license file is missing or empty.
+- **Independent verifier:** CISO (03)
+- **Final result:** Pending
+
+#### SC-044 · Any existing executable is accepted as the pinned model server
+
+- **Reviewers and original IDs:** CTO. CTO-C4.
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Supply chain
+- **Description:** The build is skipped if `llama-server` is already executable.
+- **Files:** `macos/scripts/build-llama.sh`
+- **Lines:** build-llama.sh 16
+- **Evidence:**
+  - Executed (CTO): A substitute program that only returns 42 was accepted. The script exited 0.
+  - Measured (CTO): The code in build 985 is identical to the cached binary. No wrong binary was found.
+- **Reproduction:** Place any arm64 executable that links only system libraries at `build-rel/bin/llama-server`.
+- **Expected:** The helper is built from the pinned source.
+- **Actual:** The substitute is accepted.
+- **Customer impact:** An earlier or altered binary would be signed and notarized. Changed flags have no effect until the cache is deleted.
+- **Root cause:** The cache check tests existence only.
+- **Recommended correction:** Release builds start clean. Development caches are keyed by commit, flags and compiler, and a modified checkout is refused. Record the helper digest and toolchain in the receipt.
+- **Limits on the fix:** Must not force every development build to recompile llama.cpp.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Repeat the substitute case and require a rebuild or a failure.
+- **Independent verifier:** CISO (03)
+- **Final result:** Pending
+
+#### SC-045 · Tests draw the interface under a different SDK stamp from the shipped app
+
+- **Reviewers and original IDs:** Principal Engineer. PSE-X1 (ID given here; raised without a number in cross-examination).
+- **Severity:** P2. Unchanged from the original rating.
+- **Category:** Test evidence
+- **Description:** The test runners are stamped 27.0 and the app 15.0. The host decides which style is drawn. The Chief upheld this as a test-validity fault, not a customer defect.
+- **Files:** `macos/Tests/ShadowCodeAppTests/SnapshotTests.swift`
+- **Lines:** SnapshotTests.swift 7-14, 87-125
+- **Evidence:**
+  - Measured (Principal Engineer): `swiftpm-testing-helper` and `xctest` are stamped 27.0.
+  - Executed (Principal Engineer): Control code stamped 15.0, loaded into a host stamped 27.0, drew at the 27.0 sizes.
+- **Reproduction:** Compare the stamps of the test runner and the packaged app.
+- **Expected:** Images come from a host with the shipped stamp.
+- **Actual:** Tests draw the newer style. Customers get the older one.
+- **Customer impact:** A layout can pass in tests and differ in the app. ShadowCode's snapshot images show the wrong control style.
+- **Root cause:** The runner's stamp was never considered.
+- **Recommended correction:** Stamp the runner like the app and assert it. Then remake the release images, layout checks and accessibility checks.
+- **Limits on the fix:** Must not treat existing images as proof of the shipped look.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Assert that the image host's stamp equals the packaged app's stamp before images are written.
+- **Independent verifier:** UX (05)
+- **Final result:** Pending
+
+
+### P3
+
+#### SC-046 · The app is stamped with SDK 15.0 by accident
+
+- **Reviewers and original IDs:** CTO. CTO-C1.
+- **Severity:** P3. CTO rated P2. The Principal Engineer re-rated to P3, and the Chief ruled P3.
+- **Category:** Platform
+- **Description:** The stamp equals the deployment target, not the SDK used. macOS then applies older appearance rules.
+- **Files:** `macos/scripts/build-app.sh`
+- **Lines:** build-app.sh 32-35
+- **Evidence:**
+  - Measured (CTO): App and watchdog report `minos 15.0, sdk 15.0`. `llama-server` reports `sdk 27.2`. A test package gives 15.0 with the default build system and 27.0 with `--build-system native`. Title bar and toolbar: 66 points with 27.0, 52 with 15.0.
+  - Measured (Principal Engineer): The same program shows most controls smaller under 15.0. Every control tried still laid out. Nothing shows a broken feature.
+- **Reproduction:** Run `vtool -show-build` on the app's executable.
+- **Expected:** The SDK used, or a recorded choice.
+- **Actual:** The deployment target. Nothing checks it.
+- **Customer impact:** Customers see the older control style. A toolchain change could alter the interface with no source change.
+- **Root cause:** The default build system in Swift 6.4 stamps the deployment target.
+- **Recommended correction:** Record the choice and assert 15.0 in the package check.
+- **Limits on the fix:** Must not move to 27.0 in this cycle. That is a design change needing its own visual pass.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Assert `minos` and `sdk` on the app and both helpers after assembly.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-047 · An agent's own "cancelled" is shown as "Stopped by you", and a stream with no finish event as Done
+
+- **Reviewers and original IDs:** Chief. CARO-C5 of cross-examination (called CARO-X5 here, because Round 1 also has a CARO-C5).
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Correctness
+- **Description:** Both outcomes are recorded without a matching request or finish.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** Coordinator.swift 1479-1480, 1488-1494
+- **Evidence:**
+  - Traced (Chief): Trace only. Whether a real agent does either is not shown.
+- **Reproduction:** Have a scripted agent report "cancelled" with no Stop. Then end its stream with no finish event.
+- **Expected:** Failed with a plain explanation.
+- **Actual:** By trace, "Stopped by you" and Done.
+- **Customer impact:** The record credits the user, or claims success, wrongly.
+- **Root cause:** The code assumes the cause.
+- **Recommended correction:** Covered by the settle routine in Group A: "cancelled" with no request is Failed with a plain explanation, and the no-finish path uses the same routine.
+- **Limits on the fix:** Must not change a real user stop.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Both scripted cases, in the shared table test of SC-002.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-048 · One main-thread stall of 50 to 95 ms as a room starts filling
+
+- **Reviewers and original IDs:** Performance. The Chief raised the stall as a concern. PERF-C1; CARO concern 1.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Performance, main thread
+- **Description:** The wait is in returning to the main thread, not in the database.
+- **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/RoomView.swift`
+- **Lines:** AppModel.swift 512-530; RoomView.swift 200-268
+- **Evidence:**
+  - Measured (Performance): 10 of 18 fills passed 50 ms: 1 of 6 with no history, 5 of 6 at 1,000 messages and 4 of 6 at 10,000. Worst 95 ms. Database time stayed under 0.5 ms.
+  - Traced (Reliability): "At any history size" is thin for size 0: one fill, 51.8 ms.
+- **Reproduction:** Run the room probe with 230 sends and `--history 1000`.
+- **Expected:** No send waits more than 50 ms.
+- **Actual:** Usually one or two do.
+- **Customer impact:** A brief hitch. Nothing is lost.
+- **Root cause:** Partly known. It fits the first full layout. The view responsible is not proven.
+- **Recommended correction:** Add timing marks around the first publish and first layout, then fix the view they identify.
+- **Limits on the fix:** Must not shorten history on this evidence. Must not delay or drop row updates.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** Six fills each at 0, 1,000 and 10,000 messages, with 1,000-character messages added, on a quiet Mac. A strict 50 ms gate would be flaky on a busy one.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-049 · Find rescans the whole conversation about four times per keystroke
+
+- **Reviewers and original IDs:** Performance. PERF-C2.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Performance, main thread
+- **Description:** `matches` is a computed property read several times per redraw.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/RoomView.swift`
+- **Lines:** RoomView.swift 121-125, 136-142, 151
+- **Evidence:**
+  - Measured (Performance): One scan of 10,000 messages took 15 ms at 400 characters each and 45 ms at 1,500. Totals of about 60 and 180 ms per keystroke are calculated, not measured.
+  - Traced (Reliability): The repeated reads are confirmed.
+- **Reproduction:** Search a long room for text that is not there.
+- **Expected:** One scan per change of query.
+- **Actual:** About four.
+- **Customer impact:** Slow typing in Find in long rooms.
+- **Root cause:** Results are not stored.
+- **Recommended correction:** Compute matching IDs once when the query or messages change, keep them in state, and wait briefly between keystrokes.
+- **Limits on the fix:** Must not show stale matches while a reply streams.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Count scans per query change and require one.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-050 · Each streaming update redraws the entire reply
+
+- **Reviewers and original IDs:** Performance. PERF-C3.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Performance, main thread
+- **Description:** Every Markdown block is rebuilt from the full text and identified only by position.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/MarkdownView.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** MarkdownView.swift 13; Coordinator.swift 1405-1420
+- **Evidence:**
+  - Measured (Performance): One added token: 14 ms at 32 KB, 20 to 24 ms at 64 KB and 42 to 47 ms at 128 KB. Updates arrive up to every 33 ms. Parsing is at most 1.6 ms.
+- **Reproduction:** Stream a reply longer than 64 KB.
+- **Expected:** Finished paragraphs are not laid out again.
+- **Actual:** All blocks are.
+- **Customer impact:** Typing and scrolling slow down in very long replies. Replies under 8 KB are fine.
+- **Root cause:** Blocks cannot be compared.
+- **Recommended correction:** Make each block an equatable view so unchanged blocks are skipped. Slow the updates for very long replies if that is not enough.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** One token added to a 128 KB reply takes under 16 ms at the median.
+- **Independent verifier:** UX (05)
+- **Final result:** Pending
+
+#### SC-051 · Approval lookups read the whole table, including stored diffs
+
+- **Reviewers and original IDs:** Performance. PERF-C4.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Performance, database
+- **Description:** Only the ID is indexed.
+- **Files:** `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** Store.swift 46, 162-200, 249-260, 1340-1353
+- **Evidence:**
+  - Measured (Performance): Pending query: 12 ms with 1,000 approvals and 51 ms with 5,000. With two indexes, 1.6 to 1.9 ms.
+  - Measured (Reliability): At 5,000 approvals: 41.9 ms by scan, 0.00 ms with indexes. Both built in 47 ms.
+  - Executed (Reliability): Building the indexes in a full library failed with "database or disk is full".
+  - Traced (Reliability): A numbered migration raises the version to 9, and every existing build then refuses the library.
+- **Reproduction:** Ask SQLite for the query plan. It reports a scan of `approvals`.
+- **Expected:** Lookups do not grow with history.
+- **Actual:** They do.
+- **Customer impact:** A slowly growing cost off the main thread. SC-002 adds a lookup to every Stop.
+- **Root cause:** Missing indexes.
+- **Recommended correction:** Create indexes on `task_id` and `(state, created_at)` outside the numbered migrations, with `IF NOT EXISTS`, in one transaction. On failure, log and carry on, as lines 193-196 do. Land it with SC-002 and SC-003.
+- **Limits on the fix:** Must not raise `user_version`. Must not stop the library opening. Must not copy line 177, which uses a plain `try`. Must not claim the room-scoped query is fixed (6.7 ms). No third index is needed.
+- **Fix group:** G2, Library storage
+- **Correction status:** Open
+- **Verification method:** Both query plans use an index. The version stays 8. A failed index build still opens the library.
+- **Independent verifier:** CTO (01)
+- **Final result:** Pending
+
+#### SC-052 · Any change reloads the entire conversation
+
+- **Reviewers and original IDs:** Performance. PERF-C5.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Performance, large rooms
+- **Description:** Messages, tasks, tools, conflicts and memories are all read again. Quick Chat reads a full transcript to keep six messages.
+- **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`
+- **Lines:** AppModel.swift 512-530, 620-643, 785
+- **Evidence:**
+  - Measured (Performance): Median settle time: 44 ms with no history and 87 ms at 10,000 messages. Peak memory rose by about 27 MiB, with messages of about 10 characters.
+- **Reproduction:** Compare settle times at 0 and 10,000 messages.
+- **Expected:** Adding one message costs about the same in any room.
+- **Actual:** It doubles.
+- **Customer impact:** Extra work in long rooms.
+- **Root cause:** No "changed since" read exists.
+- **Recommended correction:** Load only the changed rows, or limit Quick Chat's query first as the low-risk step.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G4, App state, sidebar, memory and projects
+- **Correction status:** Open
+- **Verification method:** One new message in a 10,000-message room reads a bounded number of rows.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-053 · "Remember" fails on messages older than the latest 500
+
+- **Reviewers and original IDs:** Principal Engineer. PSE-C7.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Incorrect result
+- **Description:** `remember` searches one page of 500 messages.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** Coordinator.swift 2039-2041
+- **Evidence:**
+  - Executed (Principal Engineer): In a room of 512 messages, all visible, remembering the first answered "That message is gone."
+- **Reproduction:** Remember the first message in a room with more than 500 later ones.
+- **Expected:** The note is saved.
+- **Actual:** "That message is gone."
+- **Customer impact:** Older messages cannot be remembered.
+- **Root cause:** A page limit.
+- **Recommended correction:** Load the message by ID, as line 843 does, and check its room.
+- **Limits on the fix:** Must not skip the room check.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** The reproduction above.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-054 · Messages to Grok Bot are cut at 20,000 characters without notice
+
+- **Reviewers and original IDs:** Principal Engineer. PSE-C8.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Silent truncation
+- **Description:** A message may have 32,000 characters.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/GrokBot/GrokBotSession.swift`, `macos/Sources/ShadowCodeKit/Support/PathGuard.swift`
+- **Lines:** GrokBotSession.swift 72; PathGuard.swift 80
+- **Evidence:**
+  - Traced (Principal Engineer): The request body sends the first 20,000. Nothing tells the user or the agent.
+- **Reproduction:** Send a 25,000-character message to Grok Bot.
+- **Expected:** Sent whole or refused.
+- **Actual:** Cut.
+- **Customer impact:** The agent answers a partial message.
+- **Root cause:** A silent limit.
+- **Recommended correction:** Refuse a longer message with a clear explanation. The CTO calls this the safer fix, because the service's limit is unknown.
+- **Limits on the fix:** Must not cut silently.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** A 25,000-character message is complete or refused.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-055 · An unreadable file is recorded as successfully written
+
+- **Reviewers and original IDs:** Reliability. SRE-C4.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Recovery accuracy
+- **Description:** A failed read gives no data. That does not equal the original text, so the code takes the "was written" branch.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** Coordinator.swift 1967-1975; Store.swift 1454-1462
+- **Evidence:**
+  - Traced (Reliability): Complete trace.
+  - Traced (QA): Leaving the record `applying` makes the store refuse its approvals with "An edit from this request is being saved."
+- **Reproduction:** Stop during a conflict resolution. Reopen with the project folder unavailable.
+- **Expected:** "Could not be checked".
+- **Actual:** "Was written before ShadowCode stopped. Undo is available."
+- **Customer impact:** A false recovery record in a rare case.
+- **Root cause:** Read failure and changed text are not told apart.
+- **Recommended correction:** Use a separate "could not be checked" state, or retry while the app runs.
+- **Limits on the fix:** Must not leave the record `applying` for the whole session, as first proposed. Must keep today's behavior for a readable file with other text.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** QA's test: seed an `applying` record whose file is missing, reconcile, and require no "was written" entry. Then require that its approvals are not blocked.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-056 · A failed model deletion is hidden and its file is forgotten
+
+- **Reviewers and original IDs:** Reliability. SRE-C5.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Storage
+- **Description:** The file removal uses `try?`, then the record is deleted regardless.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** Coordinator.swift 2174-2181
+- **Evidence:**
+  - Traced (Reliability): Complete trace.
+- **Reproduction:** Delete a model whose file cannot be removed.
+- **Expected:** An error, with the model still listed.
+- **Actual:** The model disappears and its file remains.
+- **Customer impact:** Gigabytes stay on disk unseen.
+- **Root cause:** A swallowed error.
+- **Recommended correction:** Stop on any removal error except "file not found".
+- **Limits on the fix:** Must still delete the record when the file is already gone. For an imported model, must remove only the link, never its target.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** QA's test: make the models folder read-only, call `deleteModel`, and require an error and a kept record. Restore permissions in cleanup.
+- **Independent verifier:** CTO (01)
+- **Final result:** Pending
+
+#### SC-057 · A model can be deleted while an agent is using it
+
+- **Reviewers and original IDs:** CTO, Principal Engineer. CTO-X1 (ID given here; raised without a number in cross-examination); PSE concern 2.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Reliability
+- **Description:** `unloadModel` refuses while a request is active. `deleteModel` stops the server without checking.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeApp/Views/ModelsView.swift`
+- **Lines:** Coordinator.swift 2174-2188; ModelsView.swift 128-133
+- **Evidence:**
+  - Traced (CTO): The confirmation dialog does not check either.
+- **Reproduction:** Delete the model during a local agent's reply.
+- **Expected:** A refusal, as for Unload.
+- **Actual:** By trace, the server stops mid-request.
+- **Customer impact:** Running work fails.
+- **Root cause:** The guard was added to one of two paths.
+- **Recommended correction:** Apply the same refusal before stopping or deleting anything.
+- **Limits on the fix:** Must not stop the server first.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Delete during an active request and require a refusal and a live server.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-058 · A force quit during install can leave partial folders or hide the working runtime
+
+- **Reviewers and original IDs:** Reliability. SRE-C6.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Interrupted install
+- **Description:** Replacement uses two moves. Nothing cleans up at launch or at the next install.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/RuntimeInstall.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenClaw/OpenClawInstall.swift`
+- **Lines:** RuntimeInstall.swift 151, 236, 276-296; OpenClawInstall.swift 162
+- **Evidence:**
+  - Traced (Reliability): Stopping between the moves leaves only the `.old-` folder.
+  - Traced (QA): OpenClaw creates the same kind of partial folder.
+- **Reproduction:** Force quit during installation, or between the two moves.
+- **Expected:** Leftovers removed and the old runtime restored.
+- **Actual:** Leftovers stay, or the agent looks uninstalled.
+- **Customer impact:** Wasted space or a reinstall.
+- **Root cause:** No reconciliation step.
+- **Recommended correction:** At launch and at the next install, restore an `.old-` folder when the destination is missing and remove stale partial folders. Cover OpenClaw.
+- **Limits on the fix:** Must not run only at the next install. Must not delete a partial folder another install is using. Must not restore over a present runtime.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** QA's test: seed only an `.old-` folder, reconcile, and require the runtime back. Then seed both and require the current one untouched.
+- **Independent verifier:** CTO (01)
+- **Final result:** Pending
+
+#### SC-059 · Message search ignores case only for ASCII letters
+
+- **Reviewers and original IDs:** QA, Principal Engineer. QA-C6; PSE preference.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Localization
+- **Description:** SQLite's built-in `LIKE` folds only ASCII case.
+- **Files:** `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** Store.swift 836-843
+- **Evidence:**
+  - Executed (QA): For "ÜBERSICHT der Änderungen", "ÜBERSICHT" matched. "übersicht" and "änderungen" did not. Room search found "Ärger" from "ärger".
+- **Reproduction:** Search for an accented word in the other case.
+- **Expected:** A match.
+- **Actual:** Nothing.
+- **Customer impact:** Customers writing in German, French, Spanish, Greek or Russian are told nothing matches.
+- **Root cause:** ASCII-only folding.
+- **Recommended correction:** Register a Unicode-aware comparison function, or search a stored folded copy.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G2, Library storage
+- **Correction status:** Open
+- **Verification method:** The four queries above.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-060 · One test fails when the temporary folder has a long path
+
+- **Reviewers and original IDs:** QA, Chief, Principal Engineer, CTO. QA-C7, CARO-C4; PSE and CTO preferences.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Test reliability
+- **Description:** The app shows the first 300 characters of the folder. The test expects the whole path. This is a test fault.
+- **Files:** `macos/Tests/ShadowCodeKitTests/OpenInterpreterTests.swift`, `macos/Sources/ShadowCodeKit/Adapters/OpenInterpreter/AppServerSession.swift`
+- **Lines:** OpenInterpreterTests.swift 257; AppServerSession.swift 252
+- **Evidence:**
+  - Executed (QA, Principal Engineer, Chief): The baseline failed because of this test alone. It passed from a shorter folder, three runs of three for QA and for the Principal Engineer.
+- **Reproduction:** Run the suite with a temporary folder path over 300 characters.
+- **Expected:** Pass.
+- **Actual:** Fail.
+- **Customer impact:** The suite is red when the product is correct.
+- **Root cause:** The test ignores the display limit.
+- **Recommended correction:** Compare with the same 300-character prefix, and add a deliberate long-path case.
+- **Limits on the fix:** Must not change the product.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Run the full suite from short and long temporary folders with no failure.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-061 · Project screenshots cover empty states only
+
+- **Reviewers and original IDs:** Chief. CARO-C5 of Round 1.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Evidence
+- **Description:** The image test uses a project with no agents.
+- **Files:** `macos/Tests/ShadowCodeAppTests/SnapshotTests.swift`
+- **Lines:** SnapshotTests.swift 7-14, 87-125
+- **Evidence:**
+  - Traced (Chief): Source read and images viewed. None shows a conversation, running task or approval card. The comment on dark sidebars does not match them.
+  - Traced (UX): Extra states had to be rendered separately.
+- **Reproduction:** Look through the 40 snapshot images.
+- **Expected:** The product at work.
+- **Actual:** First-run and empty states.
+- **Customer impact:** The main screen's look cannot be approved from this evidence. UX says it is why SC-033 and SC-073 survived.
+- **Root cause:** The fixture has no activity.
+- **Recommended correction:** Add a fixture with a long transcript, a running task, a pending edit card, open and resolved conflicts, a failure and each setup page. Capture selection and dark labels correctly. Correct the comment. Do it with SC-045.
+- **Limits on the fix:** Must not count today's black sidebar text as a product defect.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** Render those states in light and dark, normal and compact.
+- **Independent verifier:** Accessibility (08)
+- **Final result:** Pending
+
+#### SC-062 · No CI job compiles Release or assembles the app
+
+- **Reviewers and original IDs:** CTO, Chief. CTO-C5; CARO concern 2.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** CI
+- **Description:** The Mac job runs debug tests only. README documents this.
+- **Files:** `.github/workflows/ci.yml`
+- **Lines:** ci.yml 36
+- **Evidence:**
+  - Traced (CTO): SC-046, SC-042, SC-043 and SC-044 all sit in this gap.
+  - Traced (Chief): CI also uses an older compiler and never launches the bundle.
+- **Reproduction:** Read the workflow.
+- **Expected:** Assembly and signing run per change.
+- **Actual:** They first run by hand.
+- **Customer impact:** A packaging fault reaches the release step first.
+- **Root cause:** Packaging was left manual.
+- **Recommended correction:** Add a job that runs `build-app.sh --test` with ad hoc signing and verifies the bundle. The Chief also asks for the bundle to be started.
+- **Limits on the fix:** Must not need signing secrets in CI.
+- **Fix group:** G8, Build, licensing, CI and test evidence
+- **Correction status:** Open
+- **Verification method:** The job itself, which also checks the SDK stamp and licenses.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-063 · The release page names 2.3.1 as current and omits the Mac process
+
+- **Reviewers and original IDs:** CTO. CTO-C6.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Documentation
+- **Description:** CONTRIBUTING sends everyone to the older page.
+- **Files:** `docs/RELEASING.md`, `CONTRIBUTING.md`
+- **Lines:** RELEASING.md 1-3; CONTRIBUTING.md last line
+- **Evidence:**
+  - Traced (CTO): README says 3.0.1. No product document searched describes Mac signing and notarization. The release tool's repository has no remote.
+- **Reproduction:** Follow CONTRIBUTING to the release page.
+- **Expected:** The current process.
+- **Actual:** The previous generation's.
+- **Customer impact:** Losing one disk would lose the Mac release process.
+- **Root cause:** The page was not updated.
+- **Recommended correction:** Label the page as 2.x and add a short Mac page. The CTO also asks for a remote backup of the release tool, which is outside this repository.
+- **Limits on the fix:** A label and a short page are enough.
+- **Fix group:** G7, Help, menus and documents
+- **Correction status:** Open
+- **Verification method:** Check that the documented Mac version matches Info.plist.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-064 · Mac customers get a guide that is mostly about another product
+
+- **Reviewers and original IDs:** Product, Support, Chief. CPO-C7, CX-C10; CARO preference.
+- **Severity:** P3. CPO-C7 was P3. CX-C10 was P2, re-rated to P3 by Support.
+- **Category:** Documentation
+- **Description:** The Mac part fills the first 73 of 1,370 lines. README opens with build notes.
+- **Files:** `docs/USER_GUIDE.md`, `README.md`, `docs/MAC_PARITY.md`
+- **Lines:** USER_GUIDE.md 1-76, 425, 1311; README.md 1-60, 311-597; MAC_PARITY.md row 38
+- **Evidence:**
+  - Traced (Product): The rest describes 2.x shortcuts and features the Mac app lacks. README gives two positions on 2.x packages.
+  - Traced (Support): Line 76 labels the change. README lines 361-363 disclose that no 2.x packages are published. Lines 386 and 408 still read as if they are.
+  - Traced (Records officer): Product's claim that a later part returns to Mac instructions is correct: lines 425 and 1311.
+- **Reproduction:** Read the guide as a Mac customer.
+- **Expected:** One product's instructions.
+- **Actual:** Two, mixed.
+- **Customer impact:** People follow features the Mac app lacks. The app opens its own Help page, which limits the harm.
+- **Root cause:** New text was added in front of the old manual.
+- **Recommended correction:** Add a line at the top of the guide saying where the Mac part ends. Start README with what the app is, how to install it and where to get help. Say at lines 386 and 408 that the 2.3.1 packages are not currently published.
+- **Limits on the fix:** Must not move or rename USER_GUIDE.md: many documents, `native/core/src/updates.rs:853` and two UI tests use its path. If it is split, move the Mac part out.
+- **Fix group:** G7, Help, menus and documents
+- **Correction status:** Open
+- **Verification method:** Check that the Mac part has no Ctrl shortcuts or 2.x-only features, and that every control it names exists.
+- **Independent verifier:** CTO (01)
+- **Final result:** Pending
+
+#### SC-065 · README says the setup tile shows license and Supported status
+
+- **Reviewers and original IDs:** Product. CPO-C8.
+- **Severity:** P3. P3 from Product. The Chief lists it under "taste, or not worth fixing now", without a new rating.
+- **Category:** Overclaim
+- **Description:** It shows neither.
+- **Files:** `README.md`, `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`
+- **Lines:** README.md 145-147; OnboardingView.swift 140-190
+- **Evidence:**
+  - Traced (Product): The tile shows rank or publisher, and Installed or Not installed. Support did not verify this independently.
+- **Reproduction:** Compare README with the setup tile.
+- **Expected:** Matching description.
+- **Actual:** Two promised facts are absent.
+- **Customer impact:** Minor.
+- **Root cause:** The tile was simplified later.
+- **Recommended correction:** Correct the sentence.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G7, Help, menus and documents
+- **Correction status:** Open
+- **Verification method:** Include it in the documentation label check.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-066 · A standing permission is sent when the agent offers no "once" option
+
+- **Reviewers and original IDs:** CISO. SEC-C7.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Approval enforcement
+- **Description:** Settings says such choices are treated as "allow once".
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`
+- **Lines:** Coordinator.swift 1686-1688; AppModel.swift 982-984; SettingsView.swift 205
+- **Evidence:**
+  - Traced (CISO): No shipping agent was observed doing this.
+- **Reproduction:** Send options containing only `allow_always` and `reject_once`, then approve.
+- **Expected:** Refused with a reason.
+- **Actual:** The standing option is sent.
+- **Customer impact:** It breaks an "Always on" statement.
+- **Root cause:** No check for a missing "once" option.
+- **Recommended correction:** Refuse the request and explain why.
+- **Limits on the fix:** Must not invent an option ID.
+- **Fix group:** G1, Coordinator
+- **Correction status:** Open
+- **Verification method:** Options containing only `allow_always` and `reject_once`.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-067 · Help understates what Grok Bot receives
+
+- **Reviewers and original IDs:** CISO. SEC-C8.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Disclosure
+- **Description:** The request also holds the room title and a folder path that normally contains the Mac account name.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/GrokBot/GrokBotSession.swift`, `macos/Resources/Help.html`, `README.md`
+- **Lines:** GrokBotSession.swift 67-75; Help.html 43; README.md Grok Bot note
+- **Evidence:**
+  - Traced (CISO): Help says it receives "only the message you send it".
+- **Reproduction:** Compare the request fields with Help.
+- **Expected:** They match.
+- **Actual:** Two fields are undisclosed.
+- **Customer impact:** A wrong privacy statement.
+- **Root cause:** Help was not checked against the request.
+- **Recommended correction:** Disclose both, and leave out the room title.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** Compare the request fields with the documented list.
+- **Independent verifier:** Support (10)
+- **Final result:** Pending
+
+#### SC-068 · Removing an agent leaves its private folder without saying so
+
+- **Reviewers and original IDs:** CISO. SEC-C9.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Retention
+- **Description:** Removal closes sessions and revokes credentials, but never removes the folder.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeApp/Views/AgentsView.swift`
+- **Lines:** Coordinator.swift 558-572; AgentsView.swift 267-270
+- **Evidence:**
+  - Traced (CISO): The dialog does not mention the folder.
+- **Reproduction:** Remove an agent and look for its folder.
+- **Expected:** Deleted by choice, or disclosed.
+- **Actual:** It stays silently.
+- **Customer impact:** Private data outlives the agent.
+- **Root cause:** Missing step and wording.
+- **Recommended correction:** Offer to delete the folder, or state its location and retention.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Remove an agent and check the chosen result.
+- **Independent verifier:** Reliability (07)
+- **Final result:** Pending
+
+#### SC-069 · The storage "Total" omits several data folders
+
+- **Reviewers and original IDs:** CISO. SEC-C10.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Data inventory
+- **Description:** Agent runtimes, documents, damaged-library backups and the Grok Bot drop folder are not counted.
+- **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Storage.swift`
+- **Lines:** Storage.swift 43-49
+- **Evidence:**
+  - Traced (CISO): The screen still says "Total".
+- **Reproduction:** Place a file in each folder and read the total.
+- **Expected:** All are counted.
+- **Actual:** Some are not.
+- **Customer impact:** A wrong figure.
+- **Root cause:** Categories were not added with new folders.
+- **Recommended correction:** Add the categories or rename the total.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G2, Library storage
+- **Correction status:** Open
+- **Verification method:** Place a file in each folder and compare totals.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-070 · A request withdrawn by Open Interpreter leaves its card open
+
+- **Reviewers and original IDs:** CISO, Principal Engineer. SEC-C12 (new in cross-examination); PSE concern 1.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Approval state
+- **Description:** A comment says the card is answered as withdrawn. The code only forgets the request.
+- **Files:** `macos/Sources/ShadowCodeKit/Adapters/OpenInterpreter/AppServerSession.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** AppServerSession.swift 181-185; Coordinator.swift 1456-1462, 1677-1693
+- **Evidence:**
+  - Traced (CISO): The coordinator stays suspended on the card. A later approval is recorded and nothing is sent. No ordinary trigger was found.
+- **Reproduction:** Send `serverRequest/resolved` while its card is open, then approve.
+- **Expected:** The card is withdrawn.
+- **Actual:** A false "Approved" record.
+- **Customer impact:** It fails safe for files, but the record is false.
+- **Root cause:** No withdrawal path to the coordinator.
+- **Recommended correction:** Fix with SC-023, using the same callback. Match IDs as whole JSON values, not integers only.
+- **Limits on the fix:** Must do nothing when a `resolved` notice follows a normal answer.
+- **Fix group:** G3, Agent adapters
+- **Correction status:** Open
+- **Verification method:** Withdraw before and after an answer, with integer and string IDs.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-071 · Stored approvals keep the card title and reason unredacted
+
+- **Reviewers and original IDs:** CISO. SEC-C14 (new in cross-examination).
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Data at rest
+- **Description:** `detail` is redacted. The title and the "Asked to:" reason are not.
+- **Files:** `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- **Lines:** Store.swift 1288-1296
+- **Evidence:**
+  - Traced (CISO): A command's first 80 characters can hold a credential.
+- **Reproduction:** Store an approval whose title holds a token-like value and read the row.
+- **Expected:** Redacted.
+- **Actual:** Stored as is.
+- **Customer impact:** A credential could stay in the library.
+- **Root cause:** Redaction covers one of three fields.
+- **Recommended correction:** Redact both on write.
+- **Limits on the fix:** Must not redact the live card.
+- **Fix group:** G2, Library storage
+- **Correction status:** Open
+- **Verification method:** Store a marker credential in the title and reason, then search the database.
+- **Independent verifier:** Principal Engineer (02)
+- **Final result:** Pending
+
+#### SC-072 · Agent cards in a row differ in height and top edge
+
+- **Reviewers and original IDs:** UX. UX-C5.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Alignment
+- **Description:** Grid items are centred with natural heights.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/AgentsView.swift`
+- **Lines:** AgentsView.swift 338-340
+- **Evidence:**
+  - Measured (UX): From rendered images: Grok starts at y 85 and Grok Bot at 78. AutoGPT starts at 330 and its neighbors at 337.
+- **Reproduction:** Open Agents.
+- **Expected:** Equal cards on one line.
+- **Actual:** Ragged tops.
+- **Customer impact:** A visible lack of finish. Nothing is hidden or blocked.
+- **Root cause:** Centre alignment.
+- **Recommended correction:** Align to the top and let each card fill its row. Apply the height inside the card, before its background.
+- **Limits on the fix:** Must not shorten the "not yet verified" wording to make cards match.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Render cards with short and long text and require equal frames per row.
+- **Independent verifier:** Product (09)
+- **Final result:** Pending
+
+#### SC-073 · Short diffs leave a tall blank box
+
+- **Reviewers and original IDs:** UX. UX-C6.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Spacing
+- **Description:** The height assumes 18 points a line. Lines render at about 13.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`
+- **Lines:** InspectorView.swift 304
+- **Evidence:**
+  - Measured (UX): About 60 blank points below an eight-line diff in the rendered images.
+  - Measured (Product): The render has seven rows and about 50 blank points.
+- **Reproduction:** Request approval for a short edit.
+- **Expected:** The box ends with the diff.
+- **Actual:** A blank block pushes the buttons down.
+- **Customer impact:** On a compact window the decision buttons move away from the change.
+- **Root cause:** A fixed line height.
+- **Recommended correction:** Size to the rows up to the existing maximum.
+- **Limits on the fix:** Must keep horizontal scrolling. Must not hide the last line behind a scroll bar.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Blank space below the last line is under 20 points.
+- **Independent verifier:** Accessibility (08)
+- **Final result:** Pending
+
+#### SC-074 · Tool status symbols read as "Selected" and "Dotted Circle"
+
+- **Reviewers and original IDs:** Accessibility. A11Y-C7.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Accessibility, names
+- **Description:** The symbols' default names are exposed.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/RoomView.swift`, `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`
+- **Lines:** RoomView.swift 470; InspectorView.swift 101
+- **Evidence:**
+  - Executed (Accessibility): A fixture's tree exposes `checkmark.circle` as "Selected" and `circle.dotted` as "Dotted Circle".
+- **Reproduction:** Read a tool row in the accessibility tree.
+- **Expected:** "Completed", "In progress" or "Failed".
+- **Actual:** Symbol names.
+- **Customer impact:** Misleading history in the tool log.
+- **Root cause:** No explicit value.
+- **Recommended correction:** Hide the symbol and add the status as the row's value, as the plan list does.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G5, Room, approval card and accessibility
+- **Correction status:** Open
+- **Verification method:** Assert the row value for each status.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-075 · Several failures are silent or have no next step
+
+- **Reviewers and original IDs:** Support. CX-C11.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Feedback
+- **Description:** A setting that fails to save still looks changed, including the command switch.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`, `macos/Sources/ShadowCodeApp/Views/SidebarView.swift`, `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- **Lines:** SettingsView.swift 29, 165; SidebarView.swift 138; Coordinator.swift 2041
+- **Evidence:**
+  - Traced (Support): "Issue New Key" has no confirmation or result, and it ends that agent's running work. A failed deletion check returns without a word. "That message is gone." and "Invalid waiting task." offer no next step.
+- **Reproduction:** Change a setting while the store refuses writes.
+- **Expected:** A visible error and the old value.
+- **Actual:** The control looks changed.
+- **Customer impact:** People believe a change was saved.
+- **Root cause:** Errors are dropped.
+- **Recommended correction:** Report save errors and revert the control. Confirm key replacement and show the result. Give every error a next step.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Use a failing store and require a visible error and the old value.
+- **Independent verifier:** QA (04)
+- **Final result:** Pending
+
+#### SC-076 · The Models page ignores the customer's own limits
+
+- **Reviewers and original IDs:** Support. CX-C12.
+- **Severity:** P3. Unchanged from the original rating.
+- **Category:** Accuracy
+- **Description:** The fit label uses the default budget. The unload text is fixed at 15 minutes.
+- **Files:** `macos/Sources/ShadowCodeApp/Views/ModelsView.swift`, `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`
+- **Lines:** ModelsView.swift 69, 167; SettingsView.swift 104-137
+- **Evidence:**
+  - Traced (Support): With a 4 GB limit, the 7.68 GB model still says it runs well and is then refused. The setting may be 5 to 240 minutes.
+- **Reproduction:** Set 4 GB and 60 minutes, then open Models.
+- **Expected:** Both saved values are used.
+- **Actual:** Neither is.
+- **Customer impact:** Wrong guidance.
+- **Root cause:** Defaults are read instead of settings.
+- **Recommended correction:** Read both saved values.
+- **Limits on the fix:** No limit was recorded in cross-examination.
+- **Fix group:** G6, Setup, agents, models and Settings
+- **Correction status:** Open
+- **Verification method:** Set 4 GB and 60 minutes and check both texts.
+- **Independent verifier:** Product (09)
+- **Final result:** Pending
+
+## 4. Enhancements (P4)
+
+These are not defects.
+
+| Item | Raised by | Note |
+|---|---|---|
+| Name the winning agent in the conflict banner ("Kept Hermes's edit") | UX (UX-C7, first P3) | Product re-rated to P4, because `InspectorView.swift:466` already prints both names in order. The Chief lists it as taste or not worth fixing now. If done, change display text only, keep the stored `keep_first` values, and match Activity (`Coordinator.swift:1882`) and the spoken summary. Test: the banner contains the chosen agent's name |
+| Make Hermes ask before every command | Product | Better than wording alone, but a larger change. Not needed to close SC-008 |
+| Give each distributed build its own version number | CTO | The Chief asks for the build number wherever a customer reports a problem. See SC-027 |
+| Read the version in the agent handshake from the bundle | Principal Engineer | "3.0.1" is written by hand |
+| Say whether Time Machine and other backups include conversations and agent folders | CISO | |
+| Activity retention setting | CISO | |
+| Report purge failures instead of ignoring them | CISO | |
+| Allow a message that contains only an attachment | QA | |
+| Strip local symbols and keep a separate symbol file | Performance | Cut the test program from 17.6 to 8.1 MB, or about 1.3 MB compressed |
+| Resume interrupted model downloads | Reliability | |
+| Say in README that time waiting for approval counts toward the task limit | Reliability | |
+| In-app text size control for conversations | Accessibility | |
+| Larger hit areas for small borderless chevrons and remove buttons | Accessibility | |
+| Header traits on the remaining sheet titles | Accessibility | |
+| Add Claude Code and Codex through a general agent connection | Product | Product calls this the largest commercial gap |
+| Accept any compatible GGUF with a clear "not tested" label | Product | Separate from SC-025 |
+| One recommended first agent, with one action that installs it and the model | Product | |
+| Optional, privacy-preserving update check | Product | Separate from SC-027 |
+| Hide or group agents that cannot be selected during setup | Product | |
+| Checkpoints or rewind for approved changes | Product | |
+| Mention Presentation Mode and the Quick Chat shortcut in Help | Support | |
+
+These suggestions are already inside a defect: a copy before the first migration (CTO, SC-018), one shared routine that ends a turn (Principal Engineer, SC-002), removing a project (QA and Principal Engineer, SC-040), separating the older guide (Chief, SC-064) and the path-length test (CTO and Principal Engineer, SC-060).
+
+## 5. Preferences
+
+| Item | Raised by | Note |
+|---|---|---|
+| Split `Coordinator.swift` along its sections when they next change | CTO | The Principal Engineer sees no proven benefit in splitting for size. The Chief agrees |
+| Move the 2.x trees to their own branch or repository | CTO | |
+| Put the composer, task strip and transcript on one shared column | UX | |
+| Use one maximum width for Agents (900) and Models (860) | UX | |
+| Show the star-ranking date as a localized date, and more quietly | UX, Support | |
+| One quiet brand moment in the empty main window | UX | |
+| Replace "gateway" and "127.0.0.1" on Models with "stays on this Mac" | Support | |
+| Keep Mission Control secondary until T3 Code users show demand | Product | |
+
+Performance considered changing the start-up integrity check and rejected it. The check protects data and costs about 27 ms at 68 MB.
+
+## 6. Unverified concerns
+
+None of these is counted as a defect.
+
+### Security and agents
+
+1. Whether OpenClaw itself reads outside the project, or refuses an outside write after approval. SC-022 and SC-006 cover ShadowCode's side only. (CISO)
+2. Whether Hermes stays inside the project when it reads. Its wording makes the same claim and ShadowCode has no gate. (CISO)
+3. No reviewer ran Hermes, so no unasked command was observed. SC-008 rests on the app's own text and configuration. (Product, UX)
+4. Which shipping agents send the request forms in SC-019 and SC-066, or the endings in SC-047. (CISO, Chief)
+5. Keychain items ask for "after first unlock" protection but use the login keychain, where that may not apply. A code comment may overstate protection. (CISO)
+6. The web fetcher's private-address list omits some IPv6 transition ranges. It accepts a redirect from HTTPS to HTTP. (CISO)
+7. Web page reads have a DNS rebinding gap. README documents it. (CISO)
+8. Agent versions are fixed in source and the app has no update check, so a security fix needs a new ShadowCode release that users must find. (CTO)
+
+### Data and reliability
+
+9. A truly full disk during a turn may behave like either case in SC-014. (Reliability)
+10. When a turn fails because the library is full, unsaved reply text is lost. The amount depends on the save interval. (Reliability)
+11. If expiring an approval fails in the database, the waiting agent gets no answer until the task deadline (`Coordinator.swift:1667-1668`). (Reliability)
+12. Two copies of the app on one library may mark each other's tasks as interrupted. No single-instance check was found. (Reliability)
+13. One of five damaged test libraries opened without an error. Nobody checked whether its content had changed. (Reliability)
+14. No populated library was upgraded from each older schema version. (CTO)
+15. Some stored JSON columns fall back to defaults when they cannot be read. It is not known whether a user would notice. (CTO)
+16. Opening a project may select an archived room. (QA)
+17. Opening an existing project with no rooms may try to add the same folder twice. (QA)
+18. A room title containing "/" may give an unexpected file name in the save panel. (QA)
+
+### Interface and accessibility
+
+19. The sidebar in a real window. Offscreen images show black selected rows and black dark-mode text. Accessibility reproduced this with a plain system sidebar, so it is treated as a capture artifact. A real-window picture is still missing. (QA, UX, Support, Chief, Accessibility)
+20. Secondary grey text measures about 3.95:1 in light mode. It is Apple's own color. Only caption-size instructions move to the darker ink in SC-035. (UX, Accessibility, Product)
+21. Command-Z reaching the conflict undo was shown, but no run with a stored conflict confirmed that the file is rewritten. (UX)
+22. Shift-Command-C is declared on both the conflict banner and the approval card (`InspectorView.swift:161, 456`). The result with two conflicts was not tested. (Accessibility)
+23. Messages have no heading or rotor structure, so moving between replies may be slow. (Accessibility)
+24. Memory shows an empty search result when a saved filter has no matches (`ActivityInboxMemory.swift:388-389`). It may read as a fault. (Support)
+25. "Add an Agent" and "Open a Project Folder" inside the room editor close it without mentioning typed changes (`RoomEditorSheet.swift:34, 69`). (Support)
+26. Onboarding downloads the model without the license checkbox used on Models. This may be intentional. (Product)
+27. In SC-007, nobody knows why the third room card was not approved. (Chief)
+
+### Performance, release and tests
+
+28. Performance figures use messages of about 10 characters. Real replies are far longer. This is Performance's top concern.
+29. A new agent session loads every earlier message to build at most 12,000 characters (`Coordinator.swift:1296`). It was not timed. (Performance)
+30. The view responsible for SC-048. (Performance, Chief)
+31. The in-app agent download has not been run against its real source. README says so. (Product)
+32. `release.yml` starts on any `v*` tag, including Mac tags. Nobody checked whether it is disabled on GitHub. (CTO)
+33. The published 3.0.1 download is documented as not notarized. Support expects "can't be opened" requests. (Support)
+34. About 46 skip records appear in a normal test run. They need an owner and a last-run date. (Chief)
+
+### Conditions with no test evidence
+
+- App update over an existing library, and uninstall. (QA)
+- Non-English region formats. (QA)
+- The gated login-Keychain test, the timed room session, the endurance tests, the benchmarks and four real-release install tests. (QA)
+- Bridge reconnection, agent-session timeouts, Keychain failures, document creation and diagnostics export. (Reliability)
+- Energy use over a day, memory over hours, the model helper's speed, and start-up in a normal release build. (Performance)
+- Rendered Increase Contrast and Reduce Transparency states, a keyboard run in the packaged app, and an accessibility-tree walk of every screen. (Accessibility)
+- Motion, hover states and real toolbars. (UX)
+- The conflict resolution sheet and the last steps of the agent wizard. (Support)
+- Parts of the source that reviewers said they did not read in full. Each report's section 9 lists them.
+- Notarization of this commit, hosted CI state and a full license audit. (CTO, CISO)
+
+### Raised and then refuted or withdrawn
+
+- A project folder opened from Finder during a cold launch being lost. The Chief tested a replica and withdrew it.
+- Black sidebar rows as a product defect. Accessibility refuted it as a capture artifact.
+- The baseline test failure as a product fault. It is a test fault, SC-060.
+- The Chief's Round 1 proposal to match approvals to tool calls. She withdrew it, because they share no ID.
