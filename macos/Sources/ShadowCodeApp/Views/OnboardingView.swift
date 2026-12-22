@@ -235,10 +235,11 @@ private struct LocalModelStep: View {
                     .font(.title3).fixedSize(horizontal: false, vertical: true)
                 ModelShortageText(shortage: shortage, limits: app.modelLimits)
                 if shortage == .limit { SettingsLink { Text("Open Settings…") } }
-                Text("Or go back and choose Grok, which uses an online service. You can also continue without a model.")
+                Text("You can also go back and choose Grok, which uses an online service, or continue without a model.")
             }
             Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(24)
     }
 }
