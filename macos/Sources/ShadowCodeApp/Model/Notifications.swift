@@ -27,6 +27,13 @@ public struct PlannedNotification: Equatable, Sendable {
     public var title: String
     public var body: String
     public var target: NotificationTarget
+    /// An agent is waiting for an answer, and the request runs out.
+    public var urgent = false
+
+    /// The same event as VoiceOver says it while ShadowCode is in front.
+    var announcement: String {
+        target == .inbox ? "\(title). \(body)" : "\(title)."
+    }
 }
 
 /// Decides which changes deserve a notification: a task the user sent finished or failed,
@@ -54,9 +61,18 @@ public enum NotificationPlanner {
         for approval in approvals where approval.state == .pending && !previousApprovalIDs.contains(approval.id) {
             let agent = agents[approval.agentID]?.name ?? "An agent"
             result.append(PlannedNotification(id: "approval-\(approval.id)", title: "\(agent) is waiting for you",
-                                              body: "Asks to: \(summary(approval.title)). Review it in ShadowCode.", target: .inbox))
+                                              body: "Asks to: \(summary(approval.title)). Review it in ShadowCode.", target: .inbox, urgent: true))
         }
         return result
+    }
+
+    /// Requests that ran out of time since the last look (not ones a stop or the agent closed).
+    static func expired(previousApprovalIDs: Set<String>, approvals: [ApprovalRequest], agents: [String: AgentRecord],
+                        now: Date = .now) -> [String] {
+        approvals.filter { approval in
+            approval.state == .expired && previousApprovalIDs.contains(approval.id)
+                && approval.expiresAt.map { $0 <= now.addingTimeInterval(1) } == true
+        }.map { "\(agents[$0.agentID]?.name ?? "An agent")’s request ran out of time and was denied." }
     }
 
     static func summary(_ text: String) -> String {

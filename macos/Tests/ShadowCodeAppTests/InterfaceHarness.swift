@@ -1,0 +1,194 @@
+import AppKit
+import Foundation
+import SwiftUI
+@testable import ShadowCodeApp
+@testable import ShadowCodeKit
+
+/// The real app model and coordinator with scripted agents in an isolated folder, for tests
+/// that need the product's own views.
+@MainActor final class InterfaceFixture {
+    let root: URL
+    let project: URL
+    let coordinator: Coordinator
+    let model: AppModel
+    let workspace: Workspace
+    private(set) var agents: [AgentRecord] = []
+    private(set) var spoken: [Announcer.Spoken] = []
+
+    init(agents names: [String]) async throws {
+        root = try appTestScratch.get().appendingPathComponent("sc-ui-\(UUID().uuidString.prefix(8))")
+        project = root.appendingPathComponent("Project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(), home: root,
+                                      llamaServer: nil, adapters: [.hermes: CrucibleR6AppTests.AppFakeAdapter(kind: .hermes)])
+        model = AppModel(coordinator: coordinator)
+        await model.start()
+        workspace = try await coordinator.addWorkspace(name: "Project", folder: project)
+        let passed = HealthCheck(outcome: .passed, summary: "ok", steps: [], reply: "ok", duration: .zero)
+        for name in names {
+            agents.append(try await coordinator.connect(kind: .hermes, name: name, executable: CrucibleR6AppTests.fakeAgent,
+                                                        modelID: nil, agentID: name.lowercased(), check: passed))
+        }
+        model.announcer.isFront = { true }
+        model.announcer.speak = { [weak self] in self?.spoken.append($0) }
+        await model.reloadAll()
+    }
+
+    func room(_ title: String, agents ids: [String]? = nil) async throws -> Room {
+        let room = try await coordinator.createRoom(workspaceID: workspace.id, title: title, agentIDs: ids ?? agents.map(\.id))
+        await model.reloadAll()
+        return room
+    }
+
+    /// A running task with a request waiting, stored directly: no agent process is involved.
+    @discardableResult
+    func approval(_ id: String, in room: Room, agent: AgentRecord? = nil, kind: ApprovalKind = .execute, title: String? = nil,
+                  detail: String = "", diffs: [FileDiff] = [], expiresAt: Date? = nil) async throws -> ApprovalRequest {
+        let owner = agent ?? agents[0]
+        let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: owner.id, correlationID: "c-\(id)",
+                              objective: "Work on \(id)", state: .running)
+        try await coordinator.store.createTask(task, message: nil)
+        let request = ApprovalRequest(id: id, taskID: task.id, agentID: owner.id, roomID: room.id, kind: kind, title: title ?? "Run \(id)",
+                                      detail: detail, diffs: diffs, options: [
+                                          ApprovalOption(id: "allow", kind: "allow_once", name: "Allow"),
+                                          ApprovalOption(id: "deny", kind: "reject_once", name: "Deny"),
+                                      ], state: .pending, createdAt: .now, expiresAt: expiresAt)
+        try await coordinator.store.openApproval(request)
+        await model.reloadAll()
+        return request
+    }
+
+    func close() async {
+        await model.shutdown()
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
+/// A view in a borderless window outside every display: never visible, never key.
+@MainActor final class HostedView {
+    let window: NSWindow
+    let hosting: NSView
+
+    init(_ view: some View, model: AppModel, size: CGSize = CGSize(width: 1180, height: 760), dark: Bool = false) {
+        let app = NSApplication.shared
+        let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
+        app.appearance = appearance
+        let host = NSHostingView(rootView: view.environment(model).environment(\.colorScheme, dark ? .dark : .light)
+            .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
+        hosting = host
+        host.appearance = appearance
+        window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+        window.appearance = appearance
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.frame = CGRect(origin: .zero, size: size)
+        window.orderBack(nil)
+    }
+
+    func settle(_ seconds: Double = 0.6) async {
+        let end = Date.now.addingTimeInterval(seconds)
+        while Date.now < end {
+            hosting.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    func close() { window.orderOut(nil); window.contentView = nil }
+
+    /// A hardware-like key event sent the way the window receives a shortcut.
+    @discardableResult
+    func press(_ key: CGKeyCode, _ flags: CGEventFlags = .maskCommand, repeated: Bool = false) -> Bool {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true)!
+        event.flags = flags
+        event.setIntegerValueField(.keyboardEventAutorepeat, value: repeated ? 1 : 0)
+        return window.performKeyEquivalent(with: NSEvent(cgEvent: event)!)
+    }
+
+    func views<T: NSView>(_ type: T.Type) -> [T] {
+        func walk(_ view: NSView) -> [T] { ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap(walk) }
+        return walk(hosting)
+    }
+
+    var bitmap: NSBitmapImageRep {
+        let image = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds)!
+        window.appearance!.performAsCurrentDrawingAppearance { hosting.cacheDisplay(in: hosting.bounds, to: image) }
+        return image
+    }
+
+    /// Saves a picture for the review record when SHADOWCODE_SHOTS names a folder.
+    func shoot(_ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SHADOWCODE_SHOTS"] else { return }
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+
+    // MARK: Accessibility
+
+    struct Element { var role, label, value: String }
+
+    /// What VoiceOver reads. SwiftUI builds the tree only after an assistive client asks.
+    func elements() async -> [Element] {
+        NSApplication.shared.setValue(true, forKey: "accessibilityEnhancedUserInterface")
+        await settle(0.6)
+        var found: [Element] = []
+        func read(_ object: NSObject, _ name: String) -> Any? {
+            let selector = NSSelectorFromString(name)
+            return object.responds(to: selector) ? object.perform(selector)?.takeUnretainedValue() : nil
+        }
+        func walk(_ object: NSObject, _ depth: Int) {
+            found.append(Element(role: read(object, "accessibilityRole") as? String ?? "",
+                                 label: read(object, "accessibilityLabel") as? String ?? "",
+                                 value: read(object, "accessibilityValue").map { "\($0)" } ?? ""))
+            guard depth < 60 else { return }
+            for child in read(object, "accessibilityChildren") as? [NSObject] ?? [] { walk(child, depth + 1) }
+        }
+        walk(hosting, 0)
+        return found
+    }
+}
+
+@MainActor func eventually(_ timeout: Duration = .seconds(10), _ condition: () async throws -> Bool) async rethrows -> Bool {
+    let deadline = ContinuousClock.now + timeout
+    while ContinuousClock.now < deadline {
+        if try await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    return try await condition()
+}
+
+/// An image as plain sRGB bytes. (`NSBitmapImageRep.colorAt` converts through a calibrated
+/// space and reads several percent too bright.)
+struct Pixels {
+    let width, height: Int
+    private let bytes: [UInt8]
+
+    init(_ image: CGImage) {
+        width = image.width; height = image.height
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        let (w, h) = (width, height)
+        data.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        }
+        bytes = data
+    }
+
+    /// Red, green, blue at a point measured from the top left.
+    subscript(x: Int, y: Int) -> [UInt8] { let i = (y * width + x) * 4; return Array(bytes[i..<i + 3]) }
+}
+
+/// WCAG contrast between two sRGB colours.
+func contrast(_ a: [UInt8], _ b: [UInt8]) -> Double {
+    func luminance(_ color: [UInt8]) -> Double {
+        let c = color.map { byte -> Double in
+            let v = Double(byte) / 255
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    }
+    let (x, y) = (luminance(a), luminance(b))
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+}

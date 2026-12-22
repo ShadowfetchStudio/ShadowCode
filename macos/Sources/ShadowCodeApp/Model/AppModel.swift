@@ -244,6 +244,8 @@ public final class AppModel {
     public var recoveryDismissed = false
     /// Task notifications and approval alerts (posts only when the user turned them on).
     public let notifier = TaskNotifier()
+    /// Tells VoiceOver what changed while ShadowCode is in front.
+    public let announcer = Announcer()
     private var knownTaskStates: [String: TaskState]?
     private var knownApprovalIDs: Set<String>?
     public var ready = false
@@ -709,8 +711,11 @@ public final class AppModel {
         let planned = NotificationPlanner.plan(previousStates: previousTasks, tasks: allTasks, previousApprovalIDs: previousApprovals,
                                                approvals: pendingApprovals, agents: agentDirectory,
                                                rooms: Dictionary(uniqueKeysWithValues: rooms.map { ($0.id, $0) }))
+        let expired = NotificationPlanner.expired(previousApprovalIDs: previousApprovals, approvals: approvals, agents: agentDirectory)
         knownTaskStates = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.state) })
         knownApprovalIDs = Set(pendingApprovals.map(\.id))
+        for item in planned { announcer.announce(item.announcement, urgent: item.urgent) }
+        for text in expired { announcer.announce(text) }
         if !planned.isEmpty { notifier.post(planned, appIsActive: NSApp?.isActive ?? true) }
     }
 
