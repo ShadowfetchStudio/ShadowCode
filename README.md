@@ -1,5 +1,7 @@
 # ShadowCode
 
+ShadowCode is a free, open-source app where AI agents work together on your project in shared rooms. [Install it on a Mac](#install-on-a-mac), read the [Mac guide](docs/USER_GUIDE.md#start-on-mac) or [get help](#get-help). The older 2.x app for Linux and Windows is [described below](#shadowcode-2x-for-linux-and-windows).
+
 **Mac source preview** · [Round 28](.ai-learning/CRUCIBLE_R28.md) keeps late tool updates with the turn that requested them. Long rooms now look up each message’s recipients in an index rebuilt when the task list changes.
 
 **Local verification** · 538 tests passed and 34 were skipped. In paired runs with 10,000 earlier messages, 9 of 4,000 sends exceeded 50 ms, compared with 15 on R27. Pauses while returning to the window did not improve, with eight in each version. See [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
@@ -36,7 +38,7 @@ The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older buil
 
 **Review proposed edits on the Mac source build.** Use **Review…** to read beyond the preview. Jump between changes with **Next change** and **Previous change**, or press **Escape** to leave the decision open. [See how to review a proposal](docs/USER_GUIDE.md#check-an-agents-file-edit-on-mac) and [check the latest Round 20 evidence](.ai-learning/CRUCIBLE_2026-12-19_R20.md).
 
-**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use Undo in that row (Command-Z) to revisit the decision. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. A pending approval stays in view when you resize at the end of a room. Scroll back to check an earlier message without following each new token. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
+**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use **Undo** in that row to revisit the decision. Command-Z only undoes typing. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. A pending approval stays in view when you resize at the end of a room. Scroll back to check an earlier message without following each new token. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
 
 **Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
@@ -82,12 +84,14 @@ at a time with @mentions. ShadowCode:
   app, behind a private gateway on 127.0.0.1 with a key per agent and no cloud fallback.
   Agents take turns on the model; rooms, Activity, Models and the menu bar show who has it
   and who waits.
-- **asks before anything changes.** Every file change an agent wants to make waits as an
-  approval card with the diff. Commands are off unless you allow them (Settings ›
-  Permissions), and then they ask too; the exception is Open Interpreter's read-only
-  commands inside its no-network sandbox, which run without a card and are listed in
-  Activity. A change outside the project folder can only be denied, and a request nobody
-  answers is denied after 15 minutes.
+- **asks before it changes a file.** Every file change an agent wants to make waits as an
+  approval card with the diff. A change outside the project folder can only be denied, and
+  a request nobody answers is denied after 15 minutes. Hermes, OpenCode, Pi, nanobot and
+  OpenClaw can't run commands unless you allow them (Settings › Permissions). Most agents
+  ask before each command. Hermes asks only before commands it considers dangerous; its
+  others run without a card and can change files or use the network. Open Interpreter runs
+  read-only commands without a card, inside its no-network sandbox, and Activity lists
+  them. See [what each agent does](SECURITY.md#shadowcode-3-for-mac).
 - **keeps each agent apart.** Each open-source agent runs in its own private profile
   inside ShadowCode's data folder and uses only ShadowCode's local model; your own settings
   for it, such as `~/.openclaw` or `~/.config/opencode`, are not read. Grok runs on xAI's
@@ -133,8 +137,27 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
    next to ShadowCode and confirm. You do this once. (On macOS 15 and later, Control-click ›
    Open no longer gets past this check.)
 
-ShadowCode doesn't check for updates. To update, download the new release and replace the
-app; your data stays where it is.
+ShadowCode doesn't check for updates. To update, choose **Help › Download Updates**, get
+the new release and replace the app; your data stays where it is.
+
+### Get help
+
+- **ShadowCode Help** in the Help menu covers rooms, approvals and shortcuts. The
+  [Mac guide](docs/USER_GUIDE.md#start-on-mac) has more.
+- To report a problem, open an [issue](https://github.com/ShadowfetchStudio/ShadowCode/issues).
+  Include the version and build number, your macOS version and the steps. Issues are
+  public. Read a diagnostics file before you attach it, and leave out anything private.
+- Don't describe a security problem in an issue. [Security](SECURITY.md#supported-versions-and-reporting)
+  says how to report it privately.
+
+### Remove ShadowCode
+
+Quit ShadowCode and move it from Applications to the Trash. Your rooms, settings and
+downloaded models stay on the Mac. To remove those too, delete
+`~/Library/Application Support/ShadowCode` in the Finder. That can't be undone, so export
+any conversation you want first. If you used 2.x on this Mac, its history is in the same
+folder. In Keychain Access, delete the items whose names start with "ShadowCode:". Results
+from Grok Bot stay in `~/ShadowCode Drop`.
 
 ### First run
 
@@ -143,8 +166,8 @@ Agents…** (or **Set Up Agents** in Agents) brings it back.
 
 1. **Choose agents.** Your subscriptions come first (Grok, Grok Bot), then open-source
    agents ranked by GitHub stars (a snapshot from 2026-12-15 that ships with the app), each
-   with its own logo, licence and status: Supported, Preview, Coming soon, or Not supported
-   with the reason. ShadowCode finds agents already on your Mac by looking for their programs; it
+   with its own logo and one status, such as Installed, Not installed, Preview or Coming
+   soon. ShadowCode finds agents already on your Mac by looking for their programs; it
    doesn't run anything to find them.
 2. **Local model**, only if an agent you chose needs one and none is installed. ShadowCode
    recommends one for your Mac's memory and shows its size, licence and source before
@@ -157,10 +180,10 @@ Agents…** (or **Set Up Agents** in Agents) brings it back.
 
 After that: Return sends and Shift-Return adds a line; type `@` to address one agent; ⌘K
 searches rooms, agents, memory, messages and commands. On an approval card, **Approve Once**
-(⌘Y) allows that one action, **Review…** (⌘R) shows the whole change and **Deny** (⌘⌫)
+(⌘Y) allows that one action, **Review…** (⌘R) shows the whole change and **Deny** (⌘D)
 refuses it. **Add Agent…** (⇧⌘A) adds more agents later, and **Help › ShadowCode Help**
-lists the shortcuts. You can also open a project folder, or a known `.gguf` model file,
-with ShadowCode from the Finder.
+lists the shortcuts. You can also open a project folder with ShadowCode from the Finder, or
+a `.gguf` file if it is a model listed in **Models**. Other model files are refused.
 
 ### Agents
 
@@ -206,8 +229,9 @@ run is yours. Grok Bot is the only Preview in 3.0.1.
   in under a minute).
 - **Grok** was verified live with a real Grok sign-in: web research, an approved edit, a
   denied edit and Stop. The setup's **Sign in to Grok** button itself was not run live.
-- **Grok Bot** sends only your message to the routine's webhook (the key is kept in your
-  Keychain); results come back to `~/ShadowCode Drop/Grok Bot/`. It is marked **Preview**:
+- **Grok Bot** sends your message to the routine's webhook, with the path of the folder for
+  its results. That path normally contains your Mac account name. The key is kept in your
+  Keychain; results come back to `~/ShadowCode Drop/Grok Bot/`. It is marked **Preview**:
   it has been tested only against a stand-in, not with Grok Bot itself, and it shows
   Connected only after its own check task comes back.
 - **Last live runs.** OpenCode, Pi, goose, Open Interpreter and nanobot were run live again
@@ -270,14 +294,17 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   ShadowCode wrote it, update the app. Only an unreadable library that failed to open
   offers **Move Damaged Database Aside…**. Use **Reveal Data Folder** to find your files.
   Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
-  It does not repair the original. If you see a warning about an incomplete move, keep
+  It does not repair the original. ShadowCode copies the library before an update changes its
+  format and keeps the last three copies. If there is one, the same screen offers **Restore
+  Copy**. Anything added after that copy was made is not in it, so keep your own backups too. If you see a warning about an incomplete move, keep
   all files with the displayed backup name together with the original folder.
 - When Hermes reads a web page, the address is checked before and after the request, but a
   name that changes its address in between (DNS rebinding) could still make the request
   itself reach a private address; its answer is then discarded.
 - [Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/workflows/ci.yml) builds
-  and tests the Swift package on macOS. Packaging the Mac app, sanitizer runs, endurance
-  checks and live agent tests are separate from that workflow.
+  and tests the Swift package on macOS, then assembles the Mac app with a local signature
+  and starts it. Release signing, notarization, sanitizer runs, endurance checks and live
+  agent tests are separate from that workflow.
 - Not reviewed by a person for this release: VoiceOver, keyboard-only use and the dark
   appearance (light renders and accessibility audits were automated).
 
@@ -298,6 +325,10 @@ scripts/install.sh              # build, verify, install into /Applications (kee
 INSTALL_DIR=~/Applications scripts/install.sh --skip-build   # another folder
 scripts/endurance.sh 30         # 30-minute endurance run of the shared-gateway stress test
 ```
+
+`SHADOWCODE_BUILD_ROOT` is where builds go. It defaults to
+`~/Library/Caches/ShadowCode-Build`. Set `LLAMA_SRC` to use a llama.cpp checkout you
+already have; it must be unchanged and at the pinned commit.
 
 `install.sh` refuses while ShadowCode is running (`--force` overrides). It stages the
 replacement and a copy of the current app on the destination volume. Allow room for
@@ -383,7 +414,8 @@ From 2.2.0 each release also carries Flatpak bundles for both architectures
 (`ShadowCode_VERSION_x86_64.flatpak`, `ShadowCode_VERSION_aarch64.flatpak`,
 checked with `ShadowCode_VERSION_flatpak.sha256`; see [Flatpak](docs/FLATPAK.md))
 and macOS disk images (see [macOS](#macos)).
-The 2.3.1 x86_64 packages and checksums are:
+These x86_64 packages and checksums were built for 2.3.1. They are not currently published
+here:
 
 - `ShadowCode_2.3.1_amd64.AppImage`
 - `ShadowCode_2.3.1_amd64.deb`
@@ -405,9 +437,9 @@ ran under the macOS sandbox (Seatbelt). To build the 2.x app yourself, run
 
 ### Windows
 
-Release 2.3.1 includes `ShadowCode_2.3.1_x64-setup.exe` for
-64-bit Windows 10 (version 1809 or later) and 11, with its SHA-256 checksum in
-`ShadowCode_VERSION_windows.sha256`. It installs for your user only (no
+`ShadowCode_2.3.1_x64-setup.exe` was built for 64-bit Windows 10 (version 1809 or later)
+and 11, with its SHA-256 checksum in `ShadowCode_VERSION_windows.sha256`. It is not
+currently published here. It installs for your user only (no
 administrator rights) and includes llama.cpp for local models (CPU) and the
 shell used by the Windows sandbox (busybox-w32, GPL-2.0; its complete source
 is published beside the installer as

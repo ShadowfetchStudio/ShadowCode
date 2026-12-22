@@ -27,6 +27,8 @@ jobs:
         run: |
           swift macos/scripts/promote.swift --test
           bash macos/scripts/test_install.sh
+      - name: Check the build scripts with local fixtures
+        run: bash macos/scripts/test_build.sh
       - name: Build and test Mac app packages
         working-directory: macos
         # Keep independent suites from exhausting the runner's pool while
@@ -47,6 +49,27 @@ jobs:
         env:
           SHADOWCODE_BENCH: "1"
         run: swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand
+  macos-app:
+    name: ShadowCode for Mac (assemble and start)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # The build number is the commit count.
+      # The .test app with a local (ad hoc) signature. No secrets, and nothing is published.
+      - name: Assemble the Release app
+        env:
+          SIGNING_IDENTITY: "-"
+          SHADOWCODE_BUILD_ROOT: ${{ runner.temp }}/shadowcode-build
+        run: macos/scripts/build-app.sh --test
+      - name: Check the bundle and start it
+        run: |
+          app="$RUNNER_TEMP/shadowcode-build/dist/ShadowCode Test.app"
+          macos/scripts/check-bundle.sh "$app"
+          macos/scripts/check-start.sh "$app"
+          cat "$RUNNER_TEMP/shadowcode-build/dist/ShadowCode Test-build-receipt.txt"
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

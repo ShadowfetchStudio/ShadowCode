@@ -71,6 +71,8 @@ public struct StartupFailure: Error, Sendable {
     let nextStep: String?
     let folder: URL
     let damagedDatabase: URL?
+    /// Copies ShadowCode made of the damaged library, newest first.
+    let backups: [LibraryBackup]
 
     init(_ error: Error, paths: AppPaths, libraryClosed: Bool) {
         folder = paths.root
@@ -80,11 +82,15 @@ public struct StartupFailure: Error, Sendable {
         if libraryClosed, let failure = error as? ShadowError, case .databaseDamaged = failure,
            FileManager.default.fileExists(atPath: paths.database.path) {
             reason = "ShadowCode can’t read this library."
-            nextStep = "Restore a known good copy, or move the unreadable files aside to start fresh."
+            backups = Store.backups(of: paths.database)
+            nextStep = backups.isEmpty
+                ? "ShadowCode has no copy of it. Restore the data folder from your own backup, or move the unreadable files aside to start fresh."
+                : "Restore a copy that ShadowCode made, or move the unreadable files aside to start fresh."
             damagedDatabase = paths.database
             return
         }
         damagedDatabase = nil
+        backups = []
         var directory: ObjCBool = false
         if (system.domain == NSCocoaErrorDomain && system.code == NSFileWriteOutOfSpaceError)
             || (system.domain == NSPOSIXErrorDomain && system.code == ENOSPC) {
@@ -98,6 +104,54 @@ public struct StartupFailure: Error, Sendable {
             nextStep = (error as? ShadowError)?.nextStep
         }
     }
+}
+
+/// What the damage screen can do. Each action keeps the unreadable files.
+@MainActor @Observable
+final class LibraryRecovery {
+    enum Result: Equatable {
+        case restored(kept: String)
+        case movedAside(String)
+        case failed(String)
+    }
+
+    private let database: URL?
+    private(set) var backups: [LibraryBackup]
+    private(set) var result: Result?
+    /// Why the last copy could not be used. The library was not changed.
+    private(set) var note: String?
+
+    init(_ failure: StartupFailure) { database = failure.damagedDatabase; backups = failure.backups }
+
+    var canMoveAside: Bool { database != nil && result == nil }
+    /// The newest copy that hasn't been refused.
+    var backup: LibraryBackup? { result == nil ? backups.first : nil }
+
+    func restore(_ backup: LibraryBackup) {
+        guard let database, result == nil else { return }
+        do {
+            result = .restored(kept: try Store.restoreBackup(backup, to: database).lastPathComponent)
+            note = nil
+        } catch {
+            if FileManager.default.fileExists(atPath: database.path) {
+                backups.removeAll { $0 == backup }
+                note = "The copy from \(Self.date(backup)) couldn’t be restored. The library was not changed. \(error.localizedDescription)"
+            } else {
+                result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func moveAside() {
+        guard let database, result == nil else { return }
+        do {
+            result = .movedAside(try Store.quarantineDatabase(at: database).lastPathComponent)
+        } catch {
+            result = .failed("Couldn’t move the database. \(error.localizedDescription)")
+        }
+    }
+
+    static func date(_ backup: LibraryBackup) -> String { backup.madeAt.formatted(date: .abbreviated, time: .shortened) }
 }
 
 @MainActor
@@ -120,7 +174,29 @@ public enum AppBootstrap {
     }
 }
 
-/// Menu bar commands. Everything here also has a visible control.
+/// Pages the Help menu opens in the browser. ShadowCode never loads them itself.
+enum HelpLink: CaseIterable {
+    case releaseNotes, updates, problem
+
+    var title: String {
+        switch self {
+        case .releaseNotes: "Release Notes"
+        case .updates: "Download Updates"
+        case .problem: "Report a Problem"
+        }
+    }
+
+    var url: URL {
+        let project = URL(string: "https://github.com/ShadowfetchStudio/ShadowCode")!
+        return switch self {
+        case .releaseNotes: project.appending(path: "blob/main/CHANGELOG.md")
+        case .updates: project.appending(path: "releases")
+        case .problem: URL(string: project.absoluteString + "/blob/main/README.md#get-help")!
+        }
+    }
+}
+
+/// Menu bar commands. Everything here also has a visible control, except the Help links.
 public struct ShadowCodeCommands: Commands {
     let model: AppModel
 
@@ -142,6 +218,11 @@ public struct ShadowCodeCommands: Commands {
             Button("Add Agent…") { model.showAddAgent = true }.keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Set Up Agents…") { model.showOnboarding = true }
             Button(model.bridge.isConnected ? "T3 Code Connection…" : "Connect T3 Code…") { model.bridge.openConnect() }
+        }
+        CommandGroup(after: .undoRedo) {
+            // No shortcut: Command-Z always belongs to the text being edited.
+            Button("Undo Delete Room") { model.undoDelete() }
+                .disabled(model.pendingDeletion == nil)
         }
         CommandGroup(after: .textEditing) {
             Button("Find in Conversation…") { model.showFind = true }
@@ -208,6 +289,10 @@ public struct ShadowCodeCommands: Commands {
                 NSWorkspace.shared.open(URL(fileURLWithPath: Bundle.main.path(forResource: "Help", ofType: "html") ?? "/"))
             }
             .disabled(Bundle.main.path(forResource: "Help", ofType: "html") == nil)
+            Divider()
+            ForEach(HelpLink.allCases, id: \.self) { link in
+                Button(link.title) { NSWorkspace.shared.open(link.url) }
+            }
         }
     }
 }

@@ -31,10 +31,11 @@ swift test --scratch-path "$run/debug" -j 3 --no-parallel
 python3 -B scripts/test_room_quit.py
 swift scripts/promote.swift --test
 bash scripts/test_install.sh
-SHADOWCODE_SHOTS="$run/shots" swift test --scratch-path "$run/debug" --skip-build --filter SnapshotTests
+bash scripts/test_build.sh
+scripts/shots.sh "$run/shots" --scratch-path "$run/debug" --skip-build
 ```
 
-Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. The snapshot suite renders ten interfaces at two sizes in both appearances. Include the startup recovery view at 480 × 360. In a disposable test window, verify Cancel and Escape leave unreadable bytes intact, a confirmed move preserves them in one dated backup and Quit is still available. A blocked data folder or newer library must never offer a move. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
+Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. `shots.sh` draws the snapshot suite with the app's control style. Plain `swift test` runs in a program with a newer SDK stamp, so the suite refuses to write images there. It renders ten empty interfaces, six of a room at work and five setup pages, at two sizes in both appearances. Include the startup recovery view at 480 × 360. In a disposable test window, verify Cancel and Escape leave unreadable bytes intact, a confirmed move preserves them in one dated backup and Quit is still available. A blocked data folder or newer library must never offer a move. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
 
 ## Recheck recipient selection and approval timing
 

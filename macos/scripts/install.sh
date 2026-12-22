@@ -10,7 +10,7 @@
 #   --skip-build  install the last build from the dist folder
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BUILD_ROOT="${SHADOWCODE_BUILD_ROOT:-/Volumes/NVME1TB/AI-Workspace/scratch/shadowcode-build}"
+BUILD_ROOT="${SHADOWCODE_BUILD_ROOT:-$HOME/Library/Caches/ShadowCode-Build}"
 INSTALL_DIR="${INSTALL_DIR:-/Applications}"
 FORCE=0; TEST=""; BUILD=1; NAME="ShadowCode"; BUNDLE_ID="com.shadowfetch.shadowcode"
 for argument in "$@"; do

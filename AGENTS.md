@@ -16,7 +16,7 @@ no secrets in git, no push/publish/deploy/delete outside `scratch/` without the 
 ## Build and test (Mac)
 - `cd macos && swift test` — must pass; strict Swift 6, warnings are errors.
 - `macos/scripts/build-app.sh [--test]` — Release bundle, signed, verified. Output goes to
-  `$SHADOWCODE_BUILD_ROOT` (default `/Volumes/NVME1TB/AI-Workspace/scratch/shadowcode-build`),
+  `$SHADOWCODE_BUILD_ROOT` (default `~/Library/Caches/ShadowCode-Build`),
   never inside the repository.
 - `macos/scripts/install.sh [--test] [--skip-build] [--force]` with `INSTALL_DIR`.
   Never install into /Applications or touch the Dock unless the owner asks.

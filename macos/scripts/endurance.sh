@@ -18,7 +18,7 @@ set -euo pipefail
 minutes=${1:?usage: endurance.sh MINUTES [OUTPUT_DIR]}
 here=${0:A:h}
 package=${here:h}
-root=${SHADOWCODE_BUILD_ROOT:-/Volumes/NVME1TB/AI-Workspace/scratch/shadowcode-build}
+root=${SHADOWCODE_BUILD_ROOT:-$HOME/Library/Caches/ShadowCode-Build}
 scratch=$root/endurance
 out=${2:-$root/endurance-$(date +%Y%m%d-%H%M%S)}
 interval=${INTERVAL:-30}
