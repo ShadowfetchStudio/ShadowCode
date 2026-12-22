@@ -123,6 +123,9 @@ struct AgentProfileSheet: View {
     /// The default in Settings › Permissions, for a profile that follows it.
     @State private var standingCommands = false
     @State private var failure: UserFacingError?
+    @State private var checking = false
+    @State private var checkFailure: UserFacingError?
+    @State private var confirmCheck = false
     @State private var confirmRemove = false
     @State private var saving = false
     @State private var contextBudget = 0
@@ -155,6 +158,13 @@ struct AgentProfileSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
+                if current.state != .connected {
+                    Section {
+                        Label("\(current.name) needs attention", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
+                        Text(current.lastCheckSummary).font(.callout).textSelection(.enabled)
+                        checkAgain
+                    }
+                }
                 Section {
                     HStack(spacing: 16) {
                         AgentAvatar(agent, size: 64)
@@ -245,11 +255,14 @@ struct AgentProfileSheet: View {
                 }
                 Section("Connection") {
                     LabeledContent("Runtime", value: agent.kind.displayName)
-                    LabeledContent("Program") { Text(agent.executablePath).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
-                    if let date = agent.lastCheckAt {
+                    LabeledContent("Program") { Text(current.executablePath).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
+                    if let date = current.lastCheckAt {
                         LabeledContent("Last check", value: date.formatted(date: .abbreviated, time: .shortened))
                     }
-                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                    if current.state == .connected {
+                        Text(current.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                        checkAgain
+                    }
                     Button("Remove Agent…", role: .destructive) { confirmRemove = true }
                 }
             }
@@ -276,10 +289,57 @@ struct AgentProfileSheet: View {
         }
         .task { standingCommands = (try? await model.coordinator.setting("agents.allow_commands")) == "1" }
         .confirmationDialog("Remove \(agent.name)?", isPresented: $confirmRemove) {
-            Button("Remove", role: .destructive) { model.removeAgent(agent); dismiss() }
+            Button("Remove and Keep Its Folder") { model.removeAgent(agent); dismiss() }
+            Button("Remove and Delete Its Folder", role: .destructive) { model.removeAgent(agent, deletingFolder: true); dismiss() }
         } message: {
-            Text("It leaves every room and its gateway key is revoked. Messages it wrote stay, with its name and picture.")
+            Text(Self.removalNote(folder: model.coordinator.paths.agentProfile(agent.id)))
         }
+        .confirmationDialog("Check \(agent.name) with your \(agent.kind.displayName) account?", isPresented: $confirmCheck) {
+            Button("Send Test Message") { check() }
+        } message: {
+            Text("ShadowCode sends one short message to the provider's cloud. It may be billed or count toward your plan.")
+        }
+    }
+
+    /// The agent as it is stored now: a check or a failed start changes it while the profile
+    /// is open, and must not touch what the person is editing.
+    private var current: AgentRecord { model.agents.first { $0.id == agent.id } ?? agent }
+
+    @ViewBuilder private var checkAgain: some View {
+        HStack {
+            Button("Check Again") {
+                if usesAccount { confirmCheck = true } else { check() }
+            }
+            .disabled(checking)
+            if checking { ProgressView("Checking…").controlSize(.small) }
+        }
+        if let checkFailure {
+            Text([checkFailure.message, checkFailure.nextStep].compactMap { $0 }.joined(separator: " ")).font(.callout).foregroundStyle(.warningInk)
+        }
+    }
+
+    private var usesAccount: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.usesAccount) }
+
+    private func check() {
+        checking = true
+        checkFailure = nil
+        Task {
+            defer { checking = false }
+            do {
+                let result = try await model.coordinator.checkAgent(agent.id)
+                try await model.reloadAgents()
+                model.announcer.announce(result.announcement)
+            } catch {
+                checkFailure = UserFacingError(error)
+                model.announcer.announce(checkFailure?.message ?? "")
+            }
+        }
+    }
+
+    static func removalNote(folder: URL) -> String {
+        "It leaves every room and its gateway key is revoked. Messages it wrote stay, with its name and picture. "
+            + "Its private folder may hold its settings and past sessions. If you keep it, it stays on this Mac until you delete it: "
+            + (folder.path as NSString).abbreviatingWithTildeInPath
     }
 
     func choosePicture() {

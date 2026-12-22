@@ -301,4 +301,124 @@ import Testing
         #expect(!text.contains("Runs well on this Mac"))
         await model.shutdown()
     }
+
+    @Test func aNewKeyReportsItsResult() async throws {
+        let model = try await makeModel()
+        let pi = try await connected(.pi, OnboardingTests.fakeAgent, model)
+        let before = try await model.coordinator.gateway.token(for: pi.id)
+        let result = await AgentSettings.issueKey(for: pi, coordinator: model.coordinator)
+        #expect(result == .init(issued: true, text: "Pi has a new key."))
+        #expect(try await model.coordinator.gateway.token(for: pi.id) != before)
+        #expect(await ScreenText.of(AgentSettings(), model: model).contains("Issue New Key…"), "the ellipsis says it asks first")
+        await model.shutdown()
+    }
+
+    // MARK: SC-039
+
+    /// A connected agent, saved the way Add Agent does.
+    func connected(_ kind: AgentKind, _ program: URL, _ model: AppModel) async throws -> AgentRecord {
+        let passed = HealthCheck(outcome: .passed, summary: "It replied.", steps: [], reply: "ok", duration: .zero)
+        let agent = try await model.coordinator.connect(kind: kind, name: kind.displayName, executable: program, modelID: nil,
+                                                        agentID: "agent-\(kind.rawValue)", check: passed)
+        await model.reloadAll()
+        return agent
+    }
+
+    @Test func anAgentWhoseProgramMovedShowsAWarningAndCheckAgainReconnectsIt() async throws {
+        let folder = try appTestScratch.get().appendingPathComponent("sc-moved-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent("old-agent"), new = folder.appendingPathComponent("new-agent")
+        try FileManager.default.copyItem(at: OnboardingTests.fakeAgent, to: old)
+        let model = try await makeModel([.pi: Scripted(kind: .pi, account: false, places: [old, new])])
+        var spoken: [String] = []
+        model.announcer.isFront = { true }
+        model.announcer.speak = { spoken.append($0.text) }
+        var pi = try await connected(.pi, old, model)
+        pi.role = "Reviewer"
+        try await model.coordinator.updateAgent(pi)
+        model.openProject(folder)
+        #expect(await eventually { model.currentRoom != nil })
+        let room = try #require(model.currentRoom)
+        try await model.coordinator.setParticipant(true, agentID: pi.id, roomID: room.id)
+
+        try FileManager.default.moveItem(at: old, to: folder.appendingPathComponent("elsewhere"))
+        _ = try await model.coordinator.send("Hello", roomID: room.id)
+        #expect(await eventually { model.agents.first?.state == .needsAttention })
+        let profile = HostedView(AgentProfileSheet(agent: try #require(model.agents.first)), model: model, size: CGSize(width: 520, height: 1600))
+        await profile.settle()
+        #expect(ScreenText.text(in: profile).contains("Pi needs attention"))
+        #expect(ScreenText.text(in: profile).contains(old.path), "the warning names the missing program")
+
+        // Still missing: the warning stays, and the result is spoken.
+        #expect(ScreenText.press("Check Again", in: profile))
+        #expect(await eventually { spoken.contains { $0.contains("Check failed.") } })
+        #expect(model.agents.first?.state == .needsAttention)
+
+        // Found in its new place: connected, with its role kept.
+        try FileManager.default.copyItem(at: OnboardingTests.fakeAgent, to: new)
+        await profile.settle()
+        #expect(ScreenText.press("Check Again", in: profile))
+        #expect(await eventually { model.agents.first?.state == .connected }, "\(spoken)\n\(ScreenText.text(in: profile))")
+        #expect(model.agents.first?.executablePath == new.path)
+        #expect(model.agents.first?.role == "Reviewer")
+        await profile.settle()
+        let after = ScreenText.text(in: profile)
+        #expect(!after.contains("needs attention") && after.contains(new.path))
+        #expect(await eventually { spoken.contains { $0.contains("Check passed.") } })
+        profile.close()
+        await model.shutdown()
+    }
+
+    @Test func theReconnectGuidanceNamesARealAction() {
+        #expect(WorkspaceSetupAction.reconnect.guidance.contains("Check Again"))
+    }
+
+    // MARK: SC-068
+
+    @Test func removingAnAgentSaysWhereItsFolderIsAndDeletesItOnlyWhenChosen() async throws {
+        let model = try await makeModel()
+        for deleting in [false, true] {
+            let pi = try await connected(.pi, OnboardingTests.fakeAgent, model)
+            let folder = model.coordinator.paths.agentProfile(pi.id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("history".utf8).write(to: folder.appendingPathComponent("session"))
+            let note = AgentProfileSheet.removalNote(folder: folder)
+            #expect(note.contains(folder.lastPathComponent) && note.contains("private folder"))
+            model.removeAgent(pi, deletingFolder: deleting)
+            #expect(await eventually { !model.agents.contains { $0.id == pi.id && !$0.isRemoved } })
+            if deleting { #expect(await eventually { !FileManager.default.fileExists(atPath: folder.path) }) }
+            #expect(FileManager.default.fileExists(atPath: folder.path) == !deleting)
+            #expect(model.error == nil)
+        }
+        await model.shutdown()
+    }
+
+    // MARK: Hand-offs
+
+    /// SC-010: the result of a check is spoken; focus stays where it was.
+    @Test func addAgentSpeaksTheResultOfItsCheck() async throws {
+        let model = try await makeModel([.pi: Scripted(kind: .pi)])
+        var spoken: [String] = []
+        model.announcer.isFront = { true }
+        model.announcer.speak = { spoken.append($0.text) }
+        model.addFromDirectory(.pi)
+        let wizard = HostedView(AddAgentWizard(), model: model, size: CGSize(width: 620, height: 900))
+        await wizard.settle(1)
+        #expect(ScreenText.press("Check Connection", in: wizard))
+        #expect(await eventually { !spoken.isEmpty })
+        #expect(spoken.first?.hasPrefix("Check passed.") == true, "\(spoken)")
+        wizard.close()
+        await model.shutdown()
+    }
+
+    /// SC-027: support can tell which build this is, and people know where a report goes.
+    @Test func settingsShowsTheBuildAndWhereDiagnosticsGo() async throws {
+        #expect(GeneralSettings.versionText(["CFBundleShortVersionString": "3.0.1", "CFBundleVersion": "885"]) == "3.0.1 (build 885)")
+        #expect(GeneralSettings.versionText(["CFBundleShortVersionString": "3.0.1"]) == "3.0.1")
+        let model = try await makeModel()
+        let text = await ScreenText.of(PrivacySettings(), model: model)
+        #expect(text.contains("Help › Report a Problem"))
+        #expect(text.contains("Reports are public"))
+        await model.shutdown()
+    }
 }

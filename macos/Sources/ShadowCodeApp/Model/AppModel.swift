@@ -1239,7 +1239,9 @@ public final class AppModel {
 
     public func loadModel(_ id: String) { perform { try await self.coordinator.loadModel(id) } }
 
-    public func removeAgent(_ agent: AgentRecord) { perform { try await self.coordinator.removeAgent(agent.id) } }
+    public func removeAgent(_ agent: AgentRecord, deletingFolder: Bool = false) {
+        perform { try await self.coordinator.removeAgent(agent.id, deletingFolder: deletingFolder) }
+    }
 
     public func resolveConflict(_ conflict: EditConflict, choice: EditConflictResolution) {
         perform {

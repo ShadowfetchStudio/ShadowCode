@@ -17,13 +17,20 @@ import ShadowCodeKit
         var ready = true
         var localModel = false
         var authRequired = false
+        var account = true
         /// Called before each connection, so a test can count attempts or hold one.
         var onOpen: @Sendable () async -> Void = {}
+        /// Where this agent's program may be. Set, the first one present is found and really run.
+        var places: [URL] = []
         let role = ConnectionRole.agent
-        var capabilities: AdapterCapabilities { localModel ? [.streaming, .approvals, .localModel] : [.streaming, .approvals, .usesAccount] }
+        var capabilities: AdapterCapabilities { localModel ? [.streaming, .approvals, .localModel] : account ? [.streaming, .approvals, .usesAccount] : [.streaming, .approvals] }
         let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
         func detect(home: URL) async -> Detection {
-            ready ? Detection(state: .ready, executable: OnboardingTests.fakeAgent) : Detection(state: .notInstalled, installSteps: ["Install it."])
+            if !places.isEmpty {
+                guard let found = places.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else { return Detection(state: .notInstalled) }
+                return Detection(state: .ready, executable: found)
+            }
+            return ready ? Detection(state: .ready, executable: OnboardingTests.fakeAgent) : Detection(state: .notInstalled, installSteps: ["Install it."])
         }
         func explanation() -> AdapterExplanation { UnsupportedAdapter(kind: kind).explanation() }
         func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
@@ -31,7 +38,7 @@ import ShadowCodeKit
             await onOpen()
             var environment = LaunchSpec.baseEnvironment(home: NSHomeDirectory())
             if authRequired { environment["FAKE_ACP_AUTH_REQUIRED"] = "1" }
-            let spec = LaunchSpec(executable: OnboardingTests.fakeAgent, environment: environment, workingDirectory: workingDirectory, grace: 1)
+            let spec = LaunchSpec(executable: places.isEmpty ? OnboardingTests.fakeAgent : config.executable, environment: environment, workingDirectory: workingDirectory, grace: 1)
             return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil, knownSecrets: [])
         }
     }
