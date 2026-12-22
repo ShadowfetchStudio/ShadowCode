@@ -104,6 +104,61 @@ import Testing
         await app.close()
     }
 
+    // MARK: SC-077
+
+    @Test(arguments: [false, true]) func aRoomWithOneRequestIsNeverBlank(inspector: Bool) async throws {
+        for size in [Layout.minWindow, CGSize(width: 1180, height: 760), CGSize(width: 1500, height: 1000)] {
+            let app = try await InterfaceFixture(agents: ["Ada"])
+            let room = try await app.room("One")
+            app.model.showInspector = inspector
+            try await app.approval("a", in: room)
+            app.model.selection = .room(room.id)
+            let view = HostedView(RootView(), model: app.model, size: size)
+            await view.settle(1.2)
+            #expect(await view.elements().contains { ($0.label + $0.value).contains("Ada wants to") }, "\(size)")
+            view.close()
+            await app.close()
+        }
+    }
+
+    @Test func aGrowingReplyIsFollowedOnlyFromTheEnd() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Long")
+        app.model.showInspector = false
+        app.model.selection = .room(room.id)
+        await app.model.reloadAll()
+        app.model.messages = (0..<30).map { index in
+            Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c\(index)",
+                    createdAt: .now.addingTimeInterval(Double(index)), body: String(repeating: "word \(index) ", count: 60))
+        }
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(1.5)
+        let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
+        func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
+        #expect(abs(fromEnd()) < 24, "a room opens at its end")
+        let last = try #require(app.model.messages.last).id
+        func grow(_ range: ClosedRange<Int>) async {
+            for size in range { app.model.streaming[last] = String(repeating: "grow ", count: 400 * size); await view.settle(0.3) }
+        }
+        await grow(1...3)
+        #expect(abs(fromEnd()) < 24, "the end stays in view")
+        // The person scrolls up. AppKit reports a live scroll.
+        let center = NotificationCenter.default
+        center.post(name: NSScrollView.willStartLiveScrollNotification, object: list)
+        for y in stride(from: 1200.0, through: 700, by: -100) {
+            list.contentView.scroll(to: NSPoint(x: 0, y: y))
+            list.reflectScrolledClipView(list.contentView)
+            center.post(name: NSScrollView.didLiveScrollNotification, object: list)
+            await view.settle(0.04)
+        }
+        center.post(name: NSScrollView.didEndLiveScrollNotification, object: list)
+        await view.settle(0.5)
+        await grow(4...6)
+        #expect(abs(list.contentView.bounds.minY - 700) < 2, "their place is kept: \(list.contentView.bounds.minY)")
+        view.close()
+        await app.close()
+    }
+
     // MARK: SC-037
 
     @Test func mentionSuggestionsAreSpoken() async throws {
