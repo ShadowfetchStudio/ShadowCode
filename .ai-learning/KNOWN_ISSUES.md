@@ -159,9 +159,17 @@
 19. Notifications were not shown live: turning them on asks macOS for permission, which
     UI runs must not trigger. Covered by `NotificationPlannerTests` (what is announced) and
     code review of the posting path; the owner should try the toggle once.
-20. The global Quick Chat shortcut registers system-wide while a `.test` build runs; if the
-    installed ShadowCode is running too, the second app's registration fails and Settings
-    says so (by design, not a crash).
+20. CORRECTED 2026-12-22 (SC-093). macOS does not refuse a global shortcut that another app
+    already holds, so ShadowCode can't tell and Settings no longer says it can. Measured on
+    macOS 27.3 with two throwaway programs and ⌃⌥⇧⌘F20, each registration held under two
+    seconds. The second process got "no error" when neither side, or only one side, asked
+    for an exclusive registration. It was refused (-9878, eventHotKeyExistsErr) only when
+    both asked. Inside one process the second registration was refused every time. ShadowCode
+    registers the ordinary way. The Settings caption now tells the person to choose another
+    shortcut if this one doesn't open Quick Chat, and the warning for a refusal names no
+    cause. Not measured: which of two apps gets the key press. This entry used to say that
+    the second app's registration fails and Settings says so. That was never tested and is
+    wrong. A `.test` build that runs beside the installed app registers the same shortcut.
 21. RESOLVED in 1.6: a reply whose task ended without finishing it is labelled in the room:
     "Interrupted" (cut off by a quit or crash, text as it arrived), "Stopped" (you stopped
     the task) or "Incomplete" (the task failed); no "Writing" spinner is shown for it.

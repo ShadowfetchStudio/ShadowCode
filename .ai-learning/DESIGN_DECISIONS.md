@@ -339,7 +339,9 @@ the database or UI.
 - Quick Chat: a non-activating floating `NSPanel` over any app, room picker, latest six
   messages with live streaming, Escape closes. Global shortcut via Carbon
   `RegisterEventHotKey` (no Accessibility permission), default ⌃⌥⌘Space, recordable or
-  off; a refused registration is shown, not hidden.
+  off; a refused registration is shown, not hidden. macOS does not refuse a shortcut that
+  another app holds (KNOWN_ISSUES 20), so no warning can come from that: the caption says
+  what to do when the shortcut does nothing.
 - Notifications (task finished/failed, approval waiting) are off until turned on in
   Settings, which is the only place macOS's permission prompt can come from; they post only
   while ShadowCode isn't active. A pure planner decides what is news (tests).

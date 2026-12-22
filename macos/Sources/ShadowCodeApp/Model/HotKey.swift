@@ -1,8 +1,14 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// A keyboard shortcut that works while another app is in front (Carbon hot keys: no
-/// Accessibility permission, and macOS refuses a combination another app already holds).
+/// A keyboard shortcut that works while another app is in front (Carbon hot keys, which
+/// need no Accessibility permission).
+///
+/// macOS does not refuse a combination that another app already holds. Registered the way
+/// ShadowCode and most apps do it, a second process gets "no error" as well, and nothing
+/// tells either app about the other (measured with two throwaway programs on macOS 27.3,
+/// KNOWN_ISSUES 20). Only a second registration inside the same process is refused. So
+/// `HotKeyCenter.Outcome.unavailable` can't mean "another app uses it".
 public struct GlobalShortcut: Codable, Equatable, Sendable {
     public var keyCode: UInt32
     /// Carbon modifier flags (cmdKey, optionKey, controlKey, shiftKey).
