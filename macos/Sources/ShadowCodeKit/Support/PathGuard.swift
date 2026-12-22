@@ -15,7 +15,8 @@ public struct PathGuard: Sendable {
 
     /// The resolved location, or nil when it is outside the root (or traverses a symlink loop).
     public func resolve(_ path: String) -> URL? {
-        guard !path.isEmpty, !path.contains("\0") else { return nil }
+        // Agents expand a leading "~" to a home folder, so it is never a name inside the project.
+        guard !path.isEmpty, !path.contains("\0"), !path.hasPrefix("~") else { return nil }
         let rawPath = path.hasPrefix("/") ? path : canonicalRoot + "/" + path
         guard let resolved = Self.resolveFollowingSymlinks(rawPath) else { return nil }
         let canonicalPrefix = canonicalRoot.hasSuffix("/") ? canonicalRoot : canonicalRoot + "/"

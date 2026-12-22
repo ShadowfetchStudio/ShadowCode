@@ -33,6 +33,7 @@ public actor AppServerSession: AgentSession {
     private var changes: [String: JSONValue] = [:]
     /// Open approval requests: our request id → (server's JSON-RPC id, decision vocabulary).
     private var open: [String: (rpcID: JSONValue, method: String)] = [:]
+    private var onWithdraw: (@Sendable (String) async -> Void)?
     private var messageIndex = 0
     private var inputTokens = 0
     private var outputTokens = 0
@@ -179,10 +180,10 @@ public actor AppServerSession: AgentSession {
                 lastError = Redactor.redact(params["error"]["message"].string ?? "The model request failed.", knownSecrets: knownSecrets)
             }
         case "serverRequest/resolved":
-            // The server withdrew a request (the turn ended): its card is answered as withdrawn.
-            if let id = params["requestId"].int ?? params["requestId"].string.flatMap(Int.init) {
-                open = open.filter { $0.value.rpcID != .number(Double(id)) }
-            }
+            // Also sent after our own answer; by then the request is no longer open.
+            let withdrawn = open.filter { $0.value.rpcID == params["requestId"] }.map(\.key)
+            for id in withdrawn { open[id] = nil }
+            takeDown(withdrawn)
         case "turn/completed":
             turnCompleted(params["turn"])
         default:
@@ -240,7 +241,8 @@ public actor AppServerSession: AgentSession {
     private func serverRequest(_ method: String, id rpcID: JSONValue, params: JSONValue) {
         switch method {
         case "item/fileChange/requestApproval":
-            guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], !(change.array ?? []).isEmpty else {
+            guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], let files = change.array, !files.isEmpty,
+                  files.allSatisfy({ $0["path"].string?.isEmpty == false }) else {
                 respond(rpcID, ["decision": "decline"])
                 return
             }
@@ -254,7 +256,7 @@ public actor AppServerSession: AgentSession {
                                      kind: ApprovalKind.edit.rawValue, status: "failed"))
                 return
             }
-            let requestID = "oi-\(rpcID.int ?? 0)-\(itemID)"
+            let requestID = "oi-\(rpcID.compactString)-\(itemID)"
             open[requestID] = (rpcID, method)
             turn.yield(.permission(fileAsk(requestID: requestID, changes: change, reason: params["reason"].string)))
         case "item/commandExecution/requestApproval":
@@ -262,7 +264,7 @@ public actor AppServerSession: AgentSession {
                 respond(rpcID, ["decision": "decline"])
                 return
             }
-            let requestID = "oi-\(rpcID.int ?? 0)-\(params["itemId"].string ?? "")"
+            let requestID = "oi-\(rpcID.compactString)-\(params["itemId"].string ?? "")"
             open[requestID] = (rpcID, method)
             turn.yield(.permission(commandAsk(requestID: requestID, command: command, cwd: params["cwd"].string, reason: params["reason"].string)))
         case "item/permissions/requestApproval":
@@ -313,9 +315,8 @@ public actor AppServerSession: AgentSession {
             }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        return PermissionAsk(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), detail: String(detail.prefix(20_000)),
-                             diffs: diffs, options: Self.options)
+        return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), text: details.joined(separator: "\n"),
+                                  diffs: diffs, options: Self.options, knownSecrets: knownSecrets)
     }
 
     func commandAsk(requestID: String, command: String, cwd: String?, reason: String?) -> PermissionAsk {
@@ -325,9 +326,8 @@ public actor AppServerSession: AgentSession {
             if !workspace.contains(cwd) { details.insert("Outside the project folder.", at: 0) }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        return PermissionAsk(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",
-                             detail: String(detail.prefix(20_000)), diffs: [], options: Self.options)
+        return PermissionAsk.card(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",
+                                  text: details.joined(separator: "\n"), options: Self.options, knownSecrets: knownSecrets)
     }
 
     static let options = [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
@@ -358,17 +358,28 @@ public actor AppServerSession: AgentSession {
         pending.removeAll()
         turn?.finish(throwing: error)
         turn = nil
+        takeDown(Array(open.keys))
+        open.removeAll()
+    }
+
+    /// Nobody waits for these answers any more, so their cards must not stay open.
+    private func takeDown(_ requestIDs: [String]) {
+        guard let onWithdraw, !requestIDs.isEmpty else { return }
+        Task { for id in requestIDs { await onWithdraw(id) } }
     }
 
     private func endTurn() {
         turn = nil
         turnID = nil
         for request in open.values { respond(request.rpcID, ["decision": "decline"]) }
+        takeDown(Array(open.keys))
         open.removeAll()
         changes.removeAll()
     }
 
     // MARK: AgentSession
+
+    public func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) { onWithdraw = handler }
 
     public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncStream<AgentEvent>.makeThrowingStream()

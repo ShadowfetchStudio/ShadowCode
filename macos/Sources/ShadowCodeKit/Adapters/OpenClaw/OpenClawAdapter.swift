@@ -155,6 +155,10 @@ public actor OpenClawSession: AgentSession {
     /// 1.6 live run a model given only "denied" tried the same edit six more times.
     public static let deniedReason = "The user denied this change, so it wasn't made. Don't try it again in another way: tell the user what you wanted to change and wait for their answer."
 
+    /// The guard waits 590 seconds (`WAIT_MS`), so its card must end first.
+    static let answerLimit = Duration.seconds(580)
+    static let outsideReadReason = "ShadowCode only lets you read files in the room's project folder, so this wasn't read. Ask the user if you need something else."
+
     let inner: ACPSession
     let agentID: String
     let sessionKey: String
@@ -162,18 +166,22 @@ public actor OpenClawSession: AgentSession {
     let runtime: OpenClawRuntime
     let root: URL
     let broker: OpenClawGuardBroker
+    let answerLimit: Duration
     private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
     private var asks: [String: CheckedContinuation<ToolApprovalDecision, Never>] = [:]
     private var closed = false
+    private var onWithdraw: (@Sendable (String) async -> Void)?
+
+    public func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) { onWithdraw = handler }
 
     /// The Gateway session the bridge creates for an ACP session (`acp-bridge:<id>`, seen in
     /// `session_info_update._meta.sessionKey` and in the plugin's `ctx.sessionKey`).
     static func gatewayKey(_ acpSessionID: String) -> String { "agent:main:acp-bridge:\(acpSessionID)" }
 
     init(inner: ACPSession, agentID: String, sessionKey: String, workspace: PathGuard, runtime: OpenClawRuntime, root: URL,
-         broker: OpenClawGuardBroker) {
+         broker: OpenClawGuardBroker, answerLimit: Duration = OpenClawSession.answerLimit) {
         self.inner = inner; self.agentID = agentID; self.sessionKey = sessionKey; self.workspace = workspace
-        self.runtime = runtime; self.root = root; self.broker = broker
+        self.runtime = runtime; self.root = root; self.broker = broker; self.answerLimit = answerLimit
         process = inner.managedProcess
     }
 
@@ -203,6 +211,7 @@ public actor OpenClawSession: AgentSession {
 
     private func endTurn() {
         turn = nil
+        takeDown(Array(asks.keys))
         denyAll("The turn ended before you decided.")
     }
 
@@ -215,15 +224,21 @@ public actor OpenClawSession: AgentSession {
     /// question (the tool call was cancelled) is dropped.
     func requestApproval(tool: String, params: JSONValue, toolCallID: String?) async -> ToolApprovalDecision {
         guard let turn, !closed else { return .deny("No turn is running, so the change wasn't allowed.") }
+        if tool == "read" {
+            guard let path = OpenClawToolPreview.path(params), ChangePreview.inside(path, workspace) else { return .deny(Self.outsideReadReason) }
+            return .allow
+        }
         let id = "guard-\(UUID().uuidString)"
-        let ask = OpenClawToolPreview.ask(requestID: id, tool: tool, params: params, workspace: workspace)
+        var ask = OpenClawToolPreview.ask(requestID: id, tool: tool, params: params, workspace: workspace)
         guard !ask.diffs.isEmpty else {
             return .deny("ShadowCode couldn't show this change to the user, so it wasn't allowed. Use write, edit or apply_patch with a file path.")
         }
+        ask.expiresIn = answerLimit
         turn.yield(.permission(ask))
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<ToolApprovalDecision, Never>) in
-                if Task.isCancelled { continuation.resume(returning: .deny("Withdrawn.")) } else { asks[id] = continuation }
+                asks[id] = continuation
+                if Task.isCancelled { withdraw(id) }
             }
         } onCancel: {
             Task { await self.withdraw(id) }
@@ -234,7 +249,15 @@ public actor OpenClawSession: AgentSession {
     var pendingAskIDs: [String] { Array(asks.keys) }
 
     private func withdraw(_ id: String) {
-        asks.removeValue(forKey: id)?.resume(returning: .deny("Withdrawn."))
+        guard let ask = asks.removeValue(forKey: id) else { return }
+        ask.resume(returning: .deny("Withdrawn."))
+        takeDown([id])
+    }
+
+    /// Nobody waits for these answers any more, so their cards must not stay open.
+    private func takeDown(_ requestIDs: [String]) {
+        guard let onWithdraw, !requestIDs.isEmpty else { return }
+        Task { for id in requestIDs { await onWithdraw(id) } }
     }
 
     public func answer(permission requestID: String, optionID: String?) async {

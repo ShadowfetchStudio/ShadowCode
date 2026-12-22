@@ -158,9 +158,8 @@ public enum OpenClawInstall {
                                           nextStep: "Check that the archive is complete.")
         }
         let manager = FileManager.default
-        try manager.createDirectory(at: runtimes, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let staging = runtimes.appendingPathComponent("openclaw.partial-\(UUID().uuidString.prefix(8))", isDirectory: true)
-        try manager.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let (staging, lock) = try RuntimeInstall.makeStaging(.openclaw, runtimes: runtimes)
+        defer { withExtendedLifetime(lock) {} }
         do {
             for file in pinned {
                 progress(.extracting(file.label))

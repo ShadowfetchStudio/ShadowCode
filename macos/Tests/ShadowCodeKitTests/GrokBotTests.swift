@@ -128,7 +128,24 @@ struct GrokBotTests {
         #expect(stopReason(events) == "end_turn")
         let body = try await bot.stats()["requests"][0]["body"]
         #expect(body["objective"].string == "Summarize: the plan")
-        #expect(body["room"].string == "Launch plan")
+        // Help lists what is sent, and the room's title isn't on that list.
+        #expect(Set(body.object?.keys.map { $0 } ?? []) == ["shadowcode_task", "task_id", "nonce", "objective", "deliver_to", "how_to_deliver"])
+        await session.close()
+    }
+
+    @Test func aMessageIsSentWholeOrNotAtAll() async throws {
+        let bot = try FakeGrokBot()
+        let home = temporaryDirectory("grokbot-home")
+        let adapter = GrokBotAdapter(resultTimeout: .seconds(10), limiter: GrokBotRateLimiter())
+        let session = try await adapter.openSession(config(bot, home: home), workingDirectory: home)
+        let (_, refused) = await collect(await session.prompt(String(repeating: "é", count: 25_000)))
+        #expect(refused?.localizedDescription.contains("20,000 characters") == true)
+        #expect(try await bot.stats()["requests"].array?.isEmpty != false)
+        #expect(!FileManager.default.fileExists(atPath: GrokBotAdapter.dropRoot(home: home).path), "Nothing is left behind")
+        let longest = String(repeating: "é", count: 20_000)
+        let (_, error) = await collect(await session.prompt(longest))
+        #expect(error == nil)
+        #expect(try await bot.stats()["requests"][0]["body"]["objective"].string == longest)
         await session.close()
     }
 
@@ -252,8 +269,8 @@ struct GrokBotTests {
         #expect(reply.body.contains("Done by the fake bot."))
         let body = try await bot.stats()["requests"][1]["body"]
         #expect(body["objective"].string == "Make a summary")
-        #expect(body["room"].string == "Research")
         let sent = String(decoding: try body.encoded(), as: UTF8.self)
+        #expect(!sent.contains("Research"))
         #expect(!sent.contains("private-project"))
         // The key never reaches the database.
         let database = try Data(contentsOf: c.paths.database)

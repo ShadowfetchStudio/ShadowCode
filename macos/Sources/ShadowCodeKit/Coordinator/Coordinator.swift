@@ -111,6 +111,10 @@ public actor Coordinator {
     /// Recovers interrupted work, then starts the gateway. Call once at launch.
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
+        // A runtime set aside by an interrupted install comes back before an agent looks for it.
+        let runtimes = paths.runtimes
+        RuntimeInstall.restoreInterrupted(runtimes)
+        Task.detached(priority: .utility) { RuntimeInstall.removeLeftovers(runtimes) }
         var report = try await store.recoverAfterRestart()
         try await reconcileConflictResolutions()
         // "running" is written at launch and cleared by `shutdown`; finding it set means the
@@ -934,7 +938,8 @@ public actor Coordinator {
                             reason: "Regenerated a reply")
         var task = TaskRecord(workspaceID: old.workspaceID, roomID: old.roomID, ownerAgentID: old.ownerAgentID, correlationID: old.correlationID,
                               objective: old.objective, constraints: old.constraints, expectedOutput: old.expectedOutput,
-                              dependencies: [old.id], budget: old.budget, completionCondition: old.completionCondition)
+                              budget: old.budget, completionCondition: old.completionCondition)
+        // A new version of the reply, not a retry: it depends on nothing the old one did.
         task.branchID = branch.id
         task.revisionOf = reply.revisionRoot
         return try await submit([task], message: nil, in: room, branch: branch)[0]
@@ -1092,32 +1097,65 @@ public actor Coordinator {
         return retry.task
     }
 
-    /// Collects completed tool calls and approved actions from predecessor tasks in `task.dependencies`
-    /// so a retried task never repeats an action that already succeeded before an interruption.
-    private func completedPredecessorActions(for task: TaskRecord) async -> (toolCalls: [ToolCallRecord], approvedApprovals: [ApprovalRequest]) {
-        guard !task.dependencies.isEmpty else { return ([], []) }
+    /// What the attempts before `task` did, as far as ShadowCode can tell.
+    private struct EarlierActions {
+        /// Tool calls the agent itself reported as completed.
+        var toolCalls: [ToolCallRecord] = []
+        var approvals: [ApprovalRequest] = []
+        /// Approvals whose result was seen on disk when their turn ended.
+        var completed: Set<String> = []
+    }
+
+    /// Looks back along `task.dependencies`, so a retry can tell what is already in place.
+    private func earlierActions(for task: TaskRecord) async -> EarlierActions {
+        var earlier = EarlierActions()
+        guard !task.dependencies.isEmpty else { return earlier }
         var visited: Set<String> = [task.id]
         var frontier = task.dependencies
-        var calls: [ToolCallRecord] = []
-        var approved: [ApprovalRequest] = []
         var depth = 0
         while !frontier.isEmpty && depth < 8 {
             depth += 1
             var next: [String] = []
             for predID in frontier where visited.insert(predID).inserted {
                 if let predCalls = try? await store.toolCalls(taskID: predID) {
-                    calls += predCalls.filter { $0.status == "completed" }
+                    earlier.toolCalls += predCalls.filter { $0.status == "completed" }
                 }
                 if let predApprovals = try? await store.approvals(taskID: predID) {
-                    approved += predApprovals.filter { $0.state == .approved }
+                    earlier.approvals += predApprovals.filter { $0.state == .approved }
                 }
+                earlier.completed.formUnion((try? await store.completedApprovals(taskID: predID)) ?? [])
                 if let predTask = try? await store.task(predID) {
                     next += predTask.dependencies
                 }
             }
             frontier = next
         }
-        return (calls, approved)
+        return earlier
+    }
+
+    /// Whether everything an approved edit asked for is on disk now. Approval alone never proves
+    /// that, and neither does a preview made of parts of a file, a deletion or a command.
+    /// Reads files, so it runs off the coordinator.
+    private nonisolated static func isInPlace(_ approval: ApprovalRequest) async -> Bool {
+        guard approval.kind == .edit, !approval.diffs.isEmpty else { return false }
+        return approval.diffs.allSatisfy { diff in
+            guard diff.insideWorkspace, !diff.newText.isEmpty, !diff.newText.contains("\n…\n") else { return false }
+            let url = URL(fileURLWithPath: diff.path), text = Data(diff.newText.utf8)
+            // Only a regular file of exactly this size is worth reading.
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true, values.fileSize == text.count else { return false }
+            return (try? Data(contentsOf: url)) == text
+        }
+    }
+
+    /// Records which of a turn's approved edits are really on disk. Called before the task ends, so
+    /// a later retry knows them even after the person changed the file again.
+    private func recordCompletedEdits(taskID: String) async {
+        var done: [String] = []
+        for approval in (try? await store.approvals(taskID: taskID)) ?? [] where approval.state == .approved {
+            if await Self.isInPlace(approval) { done.append(approval.id) }
+        }
+        if !done.isEmpty { try? await store.recordCompletedApprovals(done) }
     }
 
     /// Canonical fingerprint for an approval request so retries can detect and block duplicated actions.
@@ -1133,19 +1171,23 @@ public actor Coordinator {
     }
 
     private func retryRecoveryContext(for task: TaskRecord) async -> String {
-        let prior = await completedPredecessorActions(for: task)
-        guard !prior.toolCalls.isEmpty || !prior.approvedApprovals.isEmpty else { return "" }
-        var lines: [String] = ["Recovery note: A previous attempt was interrupted. These actions already completed and must NOT be repeated:"]
-        for approval in prior.approvedApprovals {
+        let earlier = await earlierActions(for: task)
+        guard !earlier.toolCalls.isEmpty || !earlier.approvals.isEmpty else { return "" }
+        var inPlace: [String] = [], unknown: [String] = []
+        for approval in earlier.approvals {
             let paths = approval.diffs.map { URL(fileURLWithPath: $0.path).lastPathComponent }.joined(separator: ", ")
-            if paths.isEmpty {
-                lines.append("- Approved \(approval.kind.label.lowercased()): \(approval.title)")
-            } else {
-                lines.append("- Approved \(approval.kind.label.lowercased()) (\(paths)): \(approval.title)")
-            }
+            let line = "- \(approval.kind.label)\(paths.isEmpty ? "" : " (\(paths))"): \(approval.title)"
+            var done = earlier.completed.contains(approval.id)
+            if !done { done = await Self.isInPlace(approval) }
+            if done { inPlace.append(line) } else { unknown.append(line) }
         }
-        for call in prior.toolCalls {
-            lines.append("- Completed tool call: \(call.title) (\(call.kind))")
+        var lines = ["Recovery note: An earlier attempt at this ended before the work was finished."]
+        if !inPlace.isEmpty { lines += ["These changes are already in place. Don't repeat them:"] + inPlace }
+        if !unknown.isEmpty {
+            lines += ["The person approved these, but ShadowCode can't confirm that they happened. Check first, and ask again if they are still needed:"] + unknown
+        }
+        if !earlier.toolCalls.isEmpty {
+            lines += ["That attempt reported these steps as finished:"] + earlier.toolCalls.map { "- \($0.title) (\($0.kind))" }
         }
         return lines.joined(separator: "\n") + "\n\n"
     }
@@ -1642,6 +1684,7 @@ public actor Coordinator {
                     try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
                     try await store.updateMessage(id: message.id, body: reply, complete: true)
                     deadlineTask?.cancel()
+                    await recordCompletedEdits(taskID: initial.id)
                     if try await store.task(initial.id)?.state.isTerminal == true {
                         break // already ended by the time limit
                     } else if let reason = budgetReason {
@@ -1659,6 +1702,7 @@ public actor Coordinator {
             }
             deadlineTask?.cancel()
             if let current = try await store.task(initial.id), current.state == .running {
+                await recordCompletedEdits(taskID: initial.id)
                 try await store.updateMessage(id: message.id, body: reply, complete: true)
                 if Task.isCancelled {
                     try await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
@@ -1673,6 +1717,7 @@ public actor Coordinator {
             let cancelled = error is CancellationError || (error as? ShadowError) == .cancelled
             if let replyID { try? await store.updateMessage(id: replyID, body: reply, complete: true) }
             try? await store.expireApprovals(taskID: initial.id)
+            await recordCompletedEdits(taskID: initial.id)
             if let current = try? await store.task(initial.id), !current.state.isTerminal {
                 if cancelled && budgetReason == nil {
                     _ = try? await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
@@ -1819,19 +1864,22 @@ public actor Coordinator {
             emit(.tasksChanged(roomID: task.roomID))
             return deny.id
         }
-        // On a retry of an interrupted task, never duplicate an action already approved in a predecessor attempt.
+        // On a retry, a file change that is already in place is not made twice. Anything else that
+        // was approved before is asked again: approval doesn't show that it happened.
         if !task.dependencies.isEmpty {
             let candidateKey = Self.actionFingerprint(kind: ask.kind, title: ask.title, detail: ask.detail, diffs: ask.diffs)
-            let prior = await completedPredecessorActions(for: task)
+            let earlier = await earlierActions(for: task)
+            let matches = earlier.approvals.filter {
+                Self.actionFingerprint(kind: $0.kind, title: $0.title, detail: $0.detail, diffs: $0.diffs) == candidateKey
+            }
+            var alreadyDone = matches.contains { earlier.completed.contains($0.id) }
+            if !alreadyDone, let match = matches.first { alreadyDone = await Self.isInPlace(match) }
             if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
                 emit(.approvalsChanged)
                 emit(.tasksChanged(roomID: task.roomID))
                 return early
             }
-            let alreadyApproved = prior.approvedApprovals.contains {
-                Self.actionFingerprint(kind: $0.kind, title: $0.title, detail: $0.detail, diffs: $0.diffs) == candidateKey
-            }
-            if alreadyApproved {
+            if alreadyDone {
                 let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows })
                 if let deny {
                     _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false)
@@ -1843,6 +1891,13 @@ public actor Coordinator {
                 emit(.approvalsChanged)
                 emit(.tasksChanged(roomID: task.roomID))
                 return deny?.id
+            }
+            if !matches.isEmpty {
+                let text = "You approved “\(ask.title)” in an earlier attempt, but ShadowCode can't confirm that it happened. Check before you approve it again."
+                try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                                correlationID: task.correlationID, contentType: .notice, body: text, taskID: task.id,
+                                                branchID: task.branchID))
+                emit(.messagesChanged(roomID: task.roomID))
             }
         }
         await activity("approval", "\(agent.name) asks: \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
@@ -2465,8 +2520,8 @@ public actor Coordinator {
     // MARK: Storage and diagnostics
 
     public func storageReport() async -> StorageReport {
-        let paths = paths
-        return await Task.detached(priority: .utility) { StorageReport.measure(paths) }.value
+        let (paths, home) = (paths, home)
+        return await Task.detached(priority: .utility) { StorageReport.measure(paths, home: home) }.value
     }
 
     public func diagnostics(appVersion: String) async throws -> String {

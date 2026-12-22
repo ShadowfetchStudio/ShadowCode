@@ -88,7 +88,7 @@ import Testing
         try Data(count: 50_000).write(to: outside)
         try FileManager.default.createSymbolicLink(at: paths.models.appendingPathComponent("linked.gguf"), withDestinationURL: outside)
         try Data("log line\n".utf8).write(to: paths.logs.appendingPathComponent("app.log"))
-        let report = StorageReport.measure(paths)
+        let report = StorageReport.measure(paths, home: paths.root)
         let models = try #require(report.items.first { $0.name == "Downloaded models" })
         #expect(models.bytes >= 100_000 && models.bytes < 150_000) // the linked file isn't counted here
         #expect(report.linkedModelBytes == 50_000)

@@ -143,16 +143,17 @@ public enum OpenClawProfile {
     /// ShadowCode's OpenClaw plugin. It runs inside the Gateway and
     /// * refuses every model request that isn't for ShadowCode's own provider (no cloud
     ///   fallback, fail closed);
-    /// * lets reading tools through, asks ShadowCode before write/edit/apply_patch (the user
-    ///   sees the diff and decides), and blocks every other tool that isn't on its list.
+    /// * asks ShadowCode before read (answered at once: only the project folder is allowed) and
+    ///   before write/edit/apply_patch (the user sees the diff and decides), and blocks every
+    ///   other tool that isn't on its list.
     /// Any failure to reach ShadowCode blocks the tool. OpenClaw's own exec approvals handle
     /// shell commands when the user allows them.
     public static let guardPlugin = #"""
     // Written by ShadowCode. Replaced every time ShadowCode starts OpenClaw.
     const APPROVAL_URL = process.env.SC_APPROVAL_URL;
     const KEY = process.env.SC_MODEL_KEY;
-    const ASK = new Set(["write", "edit", "apply_patch"]);
-    const PASS = new Set(["read", "session_status", "exec", "process"]);
+    const ASK = new Set(["read", "write", "edit", "apply_patch"]);
+    const PASS = new Set(["session_status", "exec", "process"]);
     const WAIT_MS = 590000;
 
     async function ask(tool, params, ctx) {
@@ -171,7 +172,7 @@ public enum OpenClawProfile {
     export default {
       id: "shadowcode-guard",
       name: "ShadowCode guard",
-      description: "Asks ShadowCode before file changes and keeps OpenClaw on ShadowCode's local model.",
+      description: "Asks ShadowCode before files are read or changed and keeps OpenClaw on ShadowCode's local model.",
       register(api) {
         api.on("before_model_request", async (event) => {
           if (event.provider !== "shadowcode") {
@@ -186,9 +187,9 @@ public enum OpenClawProfile {
           try {
             const answer = await ask(tool, event.params, Object.assign({}, ctx, { toolCallId: event.toolCallId || (ctx && ctx.toolCallId) }));
             if (answer && answer.decision === "allow") return;
-            return { block: true, blockReason: (answer && answer.reason) || "The user denied this change." };
+            return { block: true, blockReason: (answer && answer.reason) || "ShadowCode didn't allow this." };
           } catch (error) {
-            return { block: true, blockReason: "No approval from ShadowCode (" + (error && error.name || "error") + "), so the change wasn't made." };
+            return { block: true, blockReason: "No approval from ShadowCode (" + (error && error.name || "error") + "), so nothing was read or changed." };
           }
         }, { priority: 1000 });
       },
