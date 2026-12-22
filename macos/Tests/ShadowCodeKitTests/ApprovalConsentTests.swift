@@ -6,6 +6,7 @@ import Testing
 private struct GuardedAdapter: AgentAdapter {
     static let sessionKey = "agent:main:acp-bridge:consent"
     let broker: OpenClawGuardBroker
+    var answerLimit = OpenClawSession.answerLimit
     let kind = AgentKind.hermes
     let role = ConnectionRole.agent
     let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation]
@@ -16,7 +17,7 @@ private struct GuardedAdapter: AgentAdapter {
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
         let inner = try #require(try await FakeACPAdapter().openSession(config, workingDirectory: workingDirectory) as? ACPSession)
         let session = OpenClawSession(inner: inner, agentID: "guarded", sessionKey: Self.sessionKey, workspace: PathGuard(root: workingDirectory),
-                                      runtime: OpenClawRuntime(), root: workingDirectory, broker: broker)
+                                      runtime: OpenClawRuntime(), root: workingDirectory, broker: broker, answerLimit: answerLimit)
         await broker.register(session, key: Self.sessionKey, agentID: "guarded")
         return session
     }
@@ -60,11 +61,14 @@ private struct GuardedAdapter: AgentAdapter {
     }
 
     func make(openClaw: Bool = false) async throws -> Setup {
+        try await make(openClaw ? GuardedAdapter(broker: OpenClawGuardBroker()) : FakeACPAdapter())
+    }
+
+    func make(_ adapter: any AgentAdapter) async throws -> Setup {
         let root = temporaryDirectory("consent")
         let project = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
-        let broker = OpenClawGuardBroker()
-        let adapter: any AgentAdapter = openClaw ? GuardedAdapter(broker: broker) : FakeACPAdapter()
+        let broker = (adapter as? GuardedAdapter)?.broker ?? OpenClawGuardBroker()
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: [.hermes: adapter])
         try await coordinator.bootstrap()
@@ -348,5 +352,73 @@ private struct GuardedAdapter: AgentAdapter {
         #expect(ask.liveDetail?.text.contains("$(./x.sh) send [redacted]") == true)
         #expect(!ask.title.contains(secret) && !ask.detail.contains(secret))
         #expect(ask.detail.contains("can only be denied"))
+    }
+
+    // MARK: SC-023, SC-070
+
+    /// The scripted app-server takes its question back, or its turn ends, while the card waits.
+    @Test(arguments: ["withdrawn integer", "withdrawn string", "withdrawn ending"])
+    func aQuestionTheAgentTakesBackIsNeverApproved(prompt: String) async throws {
+        let setup = try await make(FakeAppServerAdapter())
+        let c = setup.coordinator
+        let task = try #require(try await c.send(prompt, roomID: setup.room.id).first)
+        #expect(try await eventually { try await setup.pending() != nil })
+        let card = try #require(try await setup.pending())
+        try Data().write(to: setup.project.appendingPathComponent("go"))
+        #expect(try await eventually { try await setup.pending() == nil }, "The card is taken down")
+        await #expect(throws: ShadowError.self) { try await c.decide(approvalID: card.id, optionID: "allow_once") }
+        let reply = try await setup.reply(task)
+        if prompt != "withdrawn ending" { #expect(reply == "answers=[]", "No answer follows a question that was taken back") }
+        #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.expired])
+        await c.shutdown()
+    }
+
+    @Test func aQuestionTakenBackAfterItsAnswerStaysAnswered() async throws {
+        let setup = try await make(FakeAppServerAdapter())
+        let c = setup.coordinator
+        let task = try #require(try await c.send("withdrawn late", roomID: setup.room.id).first)
+        #expect(try await eventually { try await setup.pending() != nil })
+        try await c.decide(approvalID: try #require(try await setup.pending()).id, optionID: "allow_once")
+        #expect(try await setup.reply(task) == "answers=['accept']")
+        #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.approved])
+        await c.shutdown()
+    }
+
+    static let guardedWrite: JSONValue = ["sessionKey": .string(GuardedAdapter.sessionKey), "tool": "write",
+                                          "params": ["path": "new.txt", "content": "x"]]
+
+    func askGuard(_ broker: OpenClawGuardBroker) async -> ToolApprovalDecision {
+        while true {
+            let decision = await broker.decide(agentID: "guarded", body: Self.guardedWrite)
+            if case .deny(let why) = decision, why.hasPrefix("No turn"), !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)); continue }
+            return decision
+        }
+    }
+
+    /// OpenClaw's tool call gives up, or its card's time ends first.
+    @Test(arguments: [true, false]) func anOpenClawCardNeverOutlivesTheAgentsWait(hangsUp: Bool) async throws {
+        let setup = try await make(GuardedAdapter(broker: OpenClawGuardBroker(), answerLimit: hangsUp ? OpenClawSession.answerLimit : .seconds(2)))
+        let c = setup.coordinator, broker = setup.broker
+        let task = try #require(try await c.send("HANG", roomID: setup.room.id).first)
+        #expect(try await eventually { await !broker.registeredKeys.isEmpty })
+        let call = Task { await askGuard(broker) }
+        #expect(try await eventually { try await setup.pending() != nil })
+        let card = try #require(try await setup.pending())
+        if hangsUp {
+            // The usual limit is 15 minutes; this agent waits 590 seconds.
+            let time = try #require(card.expiresAt).timeIntervalSince(card.createdAt)
+            #expect(time > 500 && time < 590)
+            call.cancel()
+        }
+        #expect(await call.value != .allow)
+        #expect(try await eventually { try await setup.pending() == nil }, "The card is taken down")
+        await #expect(throws: ShadowError.self) { try await c.decide(approvalID: card.id, optionID: "allow_once") }
+        #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.expired])
+        await c.shutdown()
+    }
+
+    @Test func theGuardWaitsLongerThanItsCard() {
+        #expect(OpenClawProfile.guardPlugin.contains("const WAIT_MS = 590000;"))
+        #expect(OpenClawSession.answerLimit < .seconds(590))
     }
 }
