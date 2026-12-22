@@ -1167,7 +1167,7 @@ public actor Coordinator {
                 .joined(separator: "\n---\n")
             return "\(kind.rawValue)|diffs|\(diffKey)"
         }
-        return "\(kind.rawValue)|\(title.trimmingCharacters(in: .whitespacesAndNewlines))|\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
+        return "\(kind.rawValue)|\(Redactor.redact(title).trimmingCharacters(in: .whitespacesAndNewlines))|\(detail.trimmingCharacters(in: .whitespacesAndNewlines))"
     }
 
     private func retryRecoveryContext(for task: TaskRecord) async -> String {
