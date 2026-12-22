@@ -33,11 +33,12 @@ public actor ActionSession: AgentSession {
     let toolbox: ActionToolbox
     let context: ActionToolbox.Context
     let broker: ActionBroker
-    private final class Turn {
+    /// A value, so a waiting call can hold its turn without sharing mutable state.
+    /// Only the actor's own copy records cancellation.
+    private struct Turn: Sendable {
+        let id = UUID()
         let events: AsyncThrowingStream<AgentEvent, Error>.Continuation
         var cancelled = false
-
-        init(_ events: AsyncThrowingStream<AgentEvent, Error>.Continuation) { self.events = events }
     }
     private var turn: Turn?
     private enum Answer { case allowed, denied, withdrawn }
@@ -63,7 +64,7 @@ public actor ActionSession: AgentSession {
             continuation.finish(throwing: ShadowError.conflict("The agent is already working on something."))
             return stream
         }
-        turn = Turn(continuation)
+        turn = Turn(events: continuation)
         let inner = inner
         Task {
             let events = await inner.prompt(text)
@@ -81,6 +82,12 @@ public actor ActionSession: AgentSession {
     private func endTurn() {
         turn = nil
         denyAll()
+    }
+
+    /// True while this turn is current and can still start work.
+    private func isActive(_ id: UUID) -> Bool {
+        guard !closed, let turn else { return false }
+        return turn.id == id && !turn.cancelled
     }
 
     private func denyAll() {
@@ -107,7 +114,7 @@ public actor ActionSession: AgentSession {
         // The waiter is stored before the card is shown, so even an instant answer finds it.
         let answer = await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<Answer, Never>) in
-                guard !Task.isCancelled, !closed, turn === owner, !owner.cancelled else {
+                guard !Task.isCancelled, isActive(owner.id) else {
                     continuation.resume(returning: .withdrawn)
                     return
                 }
@@ -120,7 +127,7 @@ public actor ActionSession: AgentSession {
             Task { await self.withdraw(id) }
         }
         switch answer {
-        case .allowed where !Task.isCancelled && !closed && turn === owner && !owner.cancelled: break
+        case .allowed where !Task.isCancelled && isActive(owner.id): break
         case .denied: return .init(text: Self.declined, isError: true, summary: "Declined: \(ask.title)")
         case .withdrawn, .allowed:
             await onWithdraw?(id)
