@@ -11,9 +11,9 @@ import ShadowCodeKit
 struct SetupSnapshotTests {
     let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHADOWCODE_SETUP_SHOTS"] ?? "/nonexistent")
 
-    func shoot(_ name: String, _ view: some View, _ model: AppModel, _ size: CGSize, dark: Bool = false) throws {
+    func shoot(_ name: String, _ view: some View, _ model: AppModel, _ size: CGSize, dark: Bool = false) async throws {
         let file = folder.appendingPathComponent("\(name)\(dark ? "-dark" : "").png")
-        #expect(try SnapshotTests().render(view, model: model, size: size, dark: dark, to: file))
+        #expect(try await SnapshotTests().render(view, model: model, size: size, dark: dark, to: file))
     }
 
     @Test func changedScreens() async throws {
@@ -24,32 +24,32 @@ struct SetupSnapshotTests {
         await setup.locate()
         setup.next()
         setup.next()
-        try shoot("setup-model", OnboardingView(onboarding: setup), model, sheet)
+        try await shoot("setup-model", OnboardingView(onboarding: setup), model, sheet)
         let qwen = ModelCatalog.qwen3_4b
         model.downloads[qwen.id] = DownloadProgress(modelID: qwen.id, phase: .downloading, received: qwen.sizeBytes / 3, total: qwen.sizeBytes)
-        try shoot("setup-model-downloading", OnboardingView(onboarding: setup), model, sheet)
+        try await shoot("setup-model-downloading", OnboardingView(onboarding: setup), model, sheet)
         setup.next()
         for _ in 0..<100 where setup.states["hermes"] != .needsModel { try await Task.sleep(for: .milliseconds(50)) }
-        try shoot("setup-connect-downloading", OnboardingView(onboarding: setup), model, sheet)
-        try shoot("setup-connect-downloading", OnboardingView(onboarding: setup), model, sheet, dark: true)
+        try await shoot("setup-connect-downloading", OnboardingView(onboarding: setup), model, sheet)
+        try await shoot("setup-connect-downloading", OnboardingView(onboarding: setup), model, sheet, dark: true)
         model.downloads[qwen.id] = DownloadProgress(modelID: qwen.id, phase: .failed("The connection was lost."), received: 0, total: qwen.sizeBytes)
-        try shoot("setup-connect-failed", OnboardingView(onboarding: setup), model, sheet)
+        try await shoot("setup-connect-failed", OnboardingView(onboarding: setup), model, sheet)
         model.downloads = [:]
 
         // A small Mac and a low limit.
         model.modelLimits = ModelLimits(physicalBytes: 8 << 30)
-        try shoot("setup-connect-8gb", OnboardingView(onboarding: setup), model, sheet)
+        try await shoot("setup-connect-8gb", OnboardingView(onboarding: setup), model, sheet)
         setup.back()
-        try shoot("setup-model-8gb", OnboardingView(onboarding: setup), model, sheet)
+        try await shoot("setup-model-8gb", OnboardingView(onboarding: setup), model, sheet)
         model.modelLimits = ModelLimits(physicalBytes: 24 << 30)
         try await model.coordinator.setSetting("models.memory_budget_gb", "4.0")
         try await model.coordinator.setSetting("models.idle_minutes", "60")
         await model.coordinator.applyModelSettings()
         await model.loadModelLimits()
-        try shoot("models-4gb-60min", ModelsView(), model, CGSize(width: 860, height: 760))
+        try await shoot("models-4gb-60min", ModelsView(), model, CGSize(width: 860, height: 760))
 
-        try shoot("agents", AgentsView(), model, CGSize(width: 900, height: 900))
-        try shoot("agents", AgentsView(), model, CGSize(width: 900, height: 900), dark: true)
+        try await shoot("agents", AgentsView(), model, CGSize(width: 900, height: 900))
+        try await shoot("agents", AgentsView(), model, CGSize(width: 900, height: 900), dark: true)
 
         // Profiles: Hermes and Pi, both with commands allowed.
         for (kind, name) in [(AgentKind.hermes, "Hermes"), (.pi, "Pi")] {
@@ -58,24 +58,24 @@ struct SetupSnapshotTests {
             agent.allowCommands = true
             try await model.coordinator.store.save(agent)
             try await model.reloadAgents()
-            try shoot("profile-\(name.lowercased())", AgentProfileSheet(agent: agent).defaultScrollAnchor(.bottom), model, CGSize(width: 520, height: 680))
+            try await shoot("profile-\(name.lowercased())", AgentProfileSheet(agent: agent).defaultScrollAnchor(.bottom), model, CGSize(width: 520, height: 680))
         }
         var broken = try #require(model.agents.first { $0.kind == .pi })
         broken.state = .needsAttention
         broken.lastCheckSummary = "Its program is no longer at /Applications/Example/pi."
         try await model.coordinator.store.save(broken)
         try await model.reloadAgents()
-        try shoot("profile-needs-attention", AgentProfileSheet(agent: broken), model, CGSize(width: 520, height: 680))
-        try shoot("settings-permissions", PermissionSettings(), model, CGSize(width: 600, height: 560))
-        try shoot("settings-permissions", PermissionSettings(), model, CGSize(width: 600, height: 560), dark: true)
-        try shoot("settings-agents", AgentSettings(), model, CGSize(width: 600, height: 560))
-        try shoot("settings-general", GeneralSettings(), model, CGSize(width: 600, height: 560))
-        try shoot("settings-privacy", PrivacySettings(), model, CGSize(width: 600, height: 700))
+        try await shoot("profile-needs-attention", AgentProfileSheet(agent: broken), model, CGSize(width: 520, height: 680))
+        try await shoot("settings-permissions", PermissionSettings(), model, CGSize(width: 600, height: 560))
+        try await shoot("settings-permissions", PermissionSettings(), model, CGSize(width: 600, height: 560), dark: true)
+        try await shoot("settings-agents", AgentSettings(), model, CGSize(width: 600, height: 560))
+        try await shoot("settings-general", GeneralSettings(), model, CGSize(width: 600, height: 560))
+        try await shoot("settings-privacy", PrivacySettings(), model, CGSize(width: 600, height: 700))
         model.openProject(project)
         for _ in 0..<100 where model.currentRoom == nil { try await Task.sleep(for: .milliseconds(50)) }
         let room = try #require(model.currentRoom)
-        try shoot("inspector-permissions", PermissionsSection(room: room).padding(), model, CGSize(width: 300, height: 220))
-        try shoot("add-agent-permissions", AgentPermissionChoices(kind: .hermes, autonomy: .constant(.supervised), allowCommands: .constant(true)).padding(24),
+        try await shoot("inspector-permissions", PermissionsSection(room: room).padding(), model, CGSize(width: 300, height: 220))
+        try await shoot("add-agent-permissions", AgentPermissionChoices(kind: .hermes, autonomy: .constant(.supervised), allowCommands: .constant(true)).padding(24),
                   model, CGSize(width: 620, height: 400))
         await model.shutdown()
     }
