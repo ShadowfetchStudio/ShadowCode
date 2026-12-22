@@ -82,4 +82,40 @@ import Testing
         try await store.deleteRoom(room.id)
         #expect(try SQLiteConnection(path: url.path).query("SELECT 1 FROM completed_approvals").isEmpty)
     }
+
+    /// Every text column of every table, so a value can't hide in one the test forgot.
+    func columns(holding marker: String) throws -> [String] {
+        let db = try SQLiteConnection(path: url.path)
+        var found: [String] = []
+        for table in try db.query("SELECT name FROM sqlite_master WHERE type = 'table'").compactMap({ $0.string("name") }) {
+            for column in try db.query("PRAGMA table_info(\(table))").compactMap({ $0.string("name") })
+            where try !db.query("SELECT 1 FROM \(table) WHERE instr(CAST(\(column) AS TEXT), ?) > 0", [marker]).isEmpty { found.append("\(table).\(column)") }
+        }
+        return found
+    }
+
+    // MARK: SC-071
+
+    @Test func aCredentialInARequestTitleIsNotStored() async throws {
+        let store = try Store(url: url)
+        let (_, task) = try await seed(store)
+        let value = "fixture-value-not-real"
+        for (id, approved) in [("a", true), ("b", false)] {
+            try await store.openApproval(request(id, task, title: "Run DEMO_TOKEN=\(value) make", detail: "$ DEMO_TOKEN=\(value) make"))
+            let decided = try await store.decide(approvalID: id, optionID: "allow", approved: approved)
+            #expect(decided.title == "Run DEMO_TOKEN=[redacted] make")
+        }
+        try await store.openApproval(request("c", task, title: "Run DEMO_TOKEN=\(value) make"))
+        _ = try await store.expireApproval("c")
+        #expect(try columns(holding: value) == [])
+        #expect(try await store.transitions(taskID: task.id).contains { $0.reason == "Asked to: Run DEMO_TOKEN=[redacted] make" })
+    }
+
+    @Test func redactingTwiceChangesNothing() {
+        for text in ["DEMO_TOKEN=fixture-value-not-real make", "{\"api_key\": \"fixture-value-not-real\"}", "PASSWORD: fixture-value-not-real"] {
+            let once = Redactor.redact(text)
+            #expect(once.contains("[redacted]") && Redactor.redact(once) == once)
+        }
+        #expect(!Redactor.redact("DEMO_TOKEN=[redacted]fixture-value-not-real").contains("fixture-value"))
+    }
 }

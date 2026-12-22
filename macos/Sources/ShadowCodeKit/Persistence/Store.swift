@@ -1315,16 +1315,18 @@ public actor Store {
                                decision: row.string("decision"), expiresAt: row.date("expires_at"))
     }
 
-    /// Stores the request and moves its task to awaiting approval together.
+    /// Stores the request and moves its task to awaiting approval together. The title and detail
+    /// are kept redacted; later reasons and Activity reuse this title.
     public func openApproval(_ approval: ApprovalRequest) throws {
+        let title = Redactor.redact(approval.title)
         try db.transaction {
             try db.run("""
                 INSERT INTO approvals(id, task_id, agent_id, room_id, kind, title, detail, diffs, options, state, created_at, expires_at)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                """, [approval.id, approval.taskID, approval.agentID, approval.roomID, approval.kind.rawValue, approval.title,
-                      approval.detail, Self.json(approval.diffs), Self.json(approval.options), approval.state.rawValue,
+                """, [approval.id, approval.taskID, approval.agentID, approval.roomID, approval.kind.rawValue, title,
+                      Redactor.redact(approval.detail), Self.json(approval.diffs), Self.json(approval.options), approval.state.rawValue,
                       approval.createdAt, approval.expiresAt])
-            _ = try transitionInTransaction(approval.taskID, to: .awaitingApproval, reason: "Asked to: \(approval.title)")
+            _ = try transitionInTransaction(approval.taskID, to: .awaitingApproval, reason: "Asked to: \(title)")
         }
     }
 
