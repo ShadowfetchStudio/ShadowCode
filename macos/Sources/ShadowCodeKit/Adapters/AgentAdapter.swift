@@ -259,6 +259,18 @@ public struct PermissionAsk: Sendable, Equatable {
     public var options: [ApprovalOption]
     /// The agent stops waiting after this long; the card expires sooner than the usual limit.
     public var expiresIn: Duration? = nil
+    /// What the person decides on, beside the redacted `detail` that is stored. Kept in memory
+    /// only while the card waits: never write it to the library, Activity, notifications or logs.
+    public var liveDetail: LiveDetail? = nil
+}
+
+/// The full text of a request for its open card. Deliberately not `Codable`.
+public struct LiveDetail: Sendable, Equatable {
+    /// Values ShadowCode knows are secret are still replaced here.
+    public var text: String
+    /// False when part of the request can't be shown; such a request can only be denied.
+    public var isComplete: Bool
+    public init(text: String, isComplete: Bool = true) { self.text = text; self.isComplete = isComplete }
 }
 
 /// A live conversation with one agent.
@@ -267,6 +279,9 @@ public protocol AgentSession: Actor {
     func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error>
     /// Answers a `.permission` event. `optionID` nil means the request was withdrawn (deny).
     func answer(permission requestID: String, optionID: String?) async
+    /// Given before the first prompt. Call it with the `requestID` of a question the agent stopped
+    /// waiting for, so its card is taken down. Safe to call after the question was answered.
+    func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) async
     /// Stops the current turn. The agent decides how quickly it stops.
     func cancel() async
     /// Ends the session and stops the agent's process.
@@ -278,6 +293,9 @@ public protocol AgentSession: Actor {
 
 extension AgentSession {
     public var rootProcessID: Int32? { nil }
+    /// Sessions whose agent never withdraws a question need no handler. Not `async`: inside async
+    /// code Swift would prefer an async default to a session's own plain method.
+    public func setWithdrawHandler(_ handler: @escaping @Sendable (String) async -> Void) {}
 }
 
 /// One kind of connection (Hermes, OpenClaw, …). Adapters never touch the database or
