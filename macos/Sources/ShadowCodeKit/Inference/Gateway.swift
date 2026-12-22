@@ -153,6 +153,11 @@ public actor InferenceGateway {
 
     // MARK: Lifecycle
 
+    private static func portUnavailable(_ error: Error) -> ShadowError {
+        .unavailable(reason: "The local model gateway couldn't open a port: \(error.localizedDescription)",
+                     nextStep: "Quit and reopen ShadowCode. If that doesn't help, restart your Mac.")
+    }
+
     /// Starts listening and returns the base URL agents use (`http://127.0.0.1:<port>/v1`).
     @discardableResult
     public func start() async throws -> URL {
@@ -163,8 +168,7 @@ public actor InferenceGateway {
         parameters.acceptLocalOnly = true
         let listener: NWListener
         do { listener = try NWListener(using: parameters) } catch {
-            throw ShadowError.unavailable(reason: "The local model gateway couldn't open a port: \(error.localizedDescription)",
-                                          nextStep: "Choose another port in Settings › Local Models.")
+            throw Self.portUnavailable(error)
         }
         let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
             let once = OnceFlag()
@@ -173,7 +177,7 @@ public actor InferenceGateway {
                 case .ready:
                     if once.take() { continuation.resume(returning: listener.port?.rawValue ?? 0) }
                 case .failed(let error):
-                    if once.take() { continuation.resume(throwing: ShadowError.processFailed("Gateway: \(error.localizedDescription)")) }
+                    if once.take() { continuation.resume(throwing: Self.portUnavailable(error)) }
                 case .cancelled:
                     if once.take() { continuation.resume(throwing: ShadowError.cancelled) }
                 default: break
