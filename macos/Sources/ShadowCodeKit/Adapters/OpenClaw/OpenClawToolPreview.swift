@@ -12,33 +12,36 @@ public enum OpenClawToolPreview {
         var notes: [String] = []
         switch tool {
         case "write":
-            if let path = path(params) {
+            if let path = path(params), let content = params["content"].string {
                 diffs.append(FileDiff(path: absolute(path, workspace), oldText: current(path, workspace),
-                                      newText: params["content"].string ?? "", insideWorkspace: workspace.contains(path)))
+                                      newText: content, insideWorkspace: ChangePreview.inside(path, workspace)))
             }
         case "edit":
-            if let path = path(params) {
-                let edits = (params["edits"].array ?? [params]).compactMap { edit -> (String, String)? in
-                    guard let old = edit["oldText"].string ?? edit["old_string"].string else { return nil }
-                    return (old, edit["newText"].string ?? edit["new_string"].string ?? "")
-                }
+            let requested = params["edits"].array ?? [params]
+            let edits = requested.compactMap { edit -> (String, String)? in
+                guard let old = edit["oldText"].string ?? edit["old_string"].string else { return nil }
+                return (old, edit["newText"].string ?? edit["new_string"].string ?? "")
+            }
+            // A part that can't be read is never left out of the card: the whole edit is refused.
+            if let path = path(params), !edits.isEmpty, edits.count == requested.count {
                 let original = current(path, workspace)
                 if let original, let applied = apply(edits, to: original) {
                     diffs.append(FileDiff(path: absolute(path, workspace), oldText: original, newText: applied,
-                                          insideWorkspace: workspace.contains(path)))
+                                          insideWorkspace: ChangePreview.inside(path, workspace)))
                 } else {
                     // The text to replace isn't in the file as it is now; show the requested
                     // replacement itself (OpenClaw will report the mismatch if approved).
                     diffs.append(FileDiff(path: absolute(path, workspace), oldText: edits.map(\.0).joined(separator: "\n…\n"),
-                                          newText: edits.map(\.1).joined(separator: "\n…\n"), insideWorkspace: workspace.contains(path)))
+                                          newText: edits.map(\.1).joined(separator: "\n…\n"), insideWorkspace: ChangePreview.inside(path, workspace)))
                     notes.append(original == nil ? "The file can't be read for a full preview; this shows the requested replacement."
                                                  : "The text to replace wasn't found exactly as written; this shows the requested replacement.")
                 }
             }
         case "apply_patch":
-            let parsed = patch(params["input"].string ?? params["patch"].string ?? "", workspace: workspace)
-            diffs = parsed.diffs
-            notes += parsed.notes
+            if let parsed = patch(params["input"].string ?? params["patch"].string ?? "", workspace: workspace) {
+                diffs = parsed.diffs
+                notes += parsed.notes
+            }
         default:
             break
         }
@@ -46,17 +49,19 @@ public enum OpenClawToolPreview {
         let verb = tool == "write" ? (diffs.first?.oldText == nil ? "Create" : "Replace") : "Edit"
         let title = names.isEmpty ? "Change files" : "\(verb) \(names.prefix(3).joined(separator: ", "))\(names.count > 3 ? " and \(names.count - 3) more" : "")"
         let outside = diffs.filter { !$0.insideWorkspace }.map(\.path)
+        if diffs.isEmpty { notes.append("ShadowCode couldn't read the whole change, so it can't be shown.") }
         if !outside.isEmpty { notes.append("Outside the project folder: \(outside.joined(separator: ", ")). ShadowCode won't approve changes there.") }
         return PermissionAsk(requestID: requestID, kind: .edit, title: String(title.prefix(200)),
                              detail: (["OpenClaw wants to use its \(tool) tool."] + notes).joined(separator: "\n"),
-                             diffs: Array(diffs.prefix(20)),
+                             diffs: diffs,
                              options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Approve"),
                                        ApprovalOption(id: "reject_once", kind: "reject_once", name: "Deny")])
     }
 
     static func path(_ params: JSONValue) -> String? {
-        let value = params["path"].string ?? params["file_path"].string ?? params["filePath"].string
-        return value?.isEmpty == false ? value : nil
+        // Two names that disagree leave it open which file the tool would change.
+        let values = Set(["path", "file_path", "filePath"].compactMap { params[$0].string }.filter { !$0.isEmpty })
+        return values.count == 1 ? values.first : nil
     }
 
     static func absolute(_ path: String, _ workspace: PathGuard) -> String {
@@ -84,58 +89,71 @@ public enum OpenClawToolPreview {
         return result
     }
 
+    static let patchLineLimit = 20_000
+
     /// The `*** Begin Patch` format: Add File (+lines), Delete File, Update File with `@@`
-    /// hunks of context (space), removed (-) and added (+) lines, optional Move to.
-    static func patch(_ input: String, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String]) {
+    /// hunks of context (space or blank), removed (-) and added (+) lines, optional Move to.
+    /// Returns nil unless every line was understood, so a file can't be missing from the card.
+    static func patch(_ input: String, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String])? {
         var diffs: [FileDiff] = []
         var notes: [String] = []
-        enum Mode { case none, add, update }
+        enum Mode { case none, add, update, ended }
         var mode = Mode.none
         var path = ""
         var moveTarget: String?
         var old: [String] = [], new: [String] = []
+        func inside(_ path: String) -> Bool { ChangePreview.inside(path, workspace) }
         func flush() {
-            guard mode != .none, !path.isEmpty else { return }
-            let inside = workspace.contains(path) && (moveTarget.map { workspace.contains($0) } ?? true)
-            switch mode {
-            case .add: diffs.append(FileDiff(path: absolute(path, workspace), oldText: nil, newText: new.joined(separator: "\n"), insideWorkspace: inside))
-            case .update: diffs.append(FileDiff(path: absolute(path, workspace), oldText: old.joined(separator: "\n"), newText: new.joined(separator: "\n"), insideWorkspace: inside))
-            case .none: break
-            }
+            guard mode == .add || mode == .update else { return }
+            diffs.append(FileDiff(path: absolute(path, workspace), oldText: mode == .add ? nil : old.joined(separator: "\n"),
+                                  newText: new.joined(separator: "\n"), insideWorkspace: inside(path) && moveTarget.map(inside) ?? true))
             mode = .none; path = ""; moveTarget = nil; old = []; new = []
         }
-        for raw in input.split(separator: "\n", omittingEmptySubsequences: false).prefix(20_000) {
-            let line = String(raw).trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
-            if line.hasPrefix("*** Add File: ") {
-                flush(); mode = .add; path = String(line.dropFirst("*** Add File: ".count))
-            } else if line.hasPrefix("*** Update File: ") {
-                flush(); mode = .update; path = String(line.dropFirst("*** Update File: ".count))
-            } else if line.hasPrefix("*** Delete File: ") {
+        // Split on bytes: Swift treats CR LF as one character, which would join two patch lines.
+        let lines = input.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        guard lines.count <= patchLineLimit else { return nil }
+        for raw in lines {
+            let line = String(decoding: raw.last == UInt8(ascii: "\r") ? raw.dropLast() : raw, as: UTF8.self)
+            func value(_ marker: String) -> String? {
+                guard line.hasPrefix(marker) else { return nil }
+                return line.dropFirst(marker.count).trimmingCharacters(in: .whitespaces)
+            }
+            if let target = value("*** Add File:") ?? value("*** Update File:") {
+                guard mode != .ended, !target.isEmpty else { return nil }
+                flush(); mode = line.hasPrefix("*** Add") ? .add : .update; path = target
+            } else if let target = value("*** Delete File:") {
+                guard mode != .ended, !target.isEmpty else { return nil }
                 flush()
-                let target = String(line.dropFirst("*** Delete File: ".count))
-                diffs.append(FileDiff(path: absolute(target, workspace), oldText: current(target, workspace) ?? "", newText: "",
-                                      insideWorkspace: workspace.contains(target)))
-                notes.append("Deletes \(target).")
-            } else if line.hasPrefix("*** Move to: ") {
-                let target = String(line.dropFirst("*** Move to: ".count))
+                let text = current(target, workspace)
+                diffs.append(FileDiff(path: absolute(target, workspace), oldText: text ?? "", newText: "", insideWorkspace: inside(target)))
+                notes.append("Deletes \(target)." + (text == nil ? " Its contents can't be shown." : ""))
+            } else if let target = value("*** Move to:") {
+                guard mode == .update, moveTarget == nil, old.isEmpty, new.isEmpty, !target.isEmpty else { return nil }
                 moveTarget = target
                 notes.append("Moves \(path) to \(target).")
-                if !workspace.contains(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
-            } else if line.hasPrefix("*** ") {
-                if line.hasPrefix("*** End Patch") { flush() }
-            } else if line.hasPrefix("@@") {
-                if mode == .update && (!old.isEmpty || !new.isEmpty) { old.append("…"); new.append("…") }
-            } else if mode == .add, line.hasPrefix("+") {
+                if !inside(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
+            } else if value("*** Begin Patch") == "" {
+                guard mode == .none, diffs.isEmpty else { return nil }
+            } else if value("*** End Patch") == "" {
+                flush(); mode = .ended
+            } else if value("*** End of File") == "" {
+                guard mode == .update else { return nil }
+            } else if line.hasPrefix("@@"), mode == .update {
+                if !old.isEmpty || !new.isEmpty { old.append("…"); new.append("…") }
+            } else if line.hasPrefix("+"), mode == .add || mode == .update {
                 new.append(String(line.dropFirst()))
-            } else if mode == .update {
-                if line.hasPrefix("+") { new.append(String(line.dropFirst())) }
-                else if line.hasPrefix("-") { old.append(String(line.dropFirst())) }
-                else if line.hasPrefix(" ") { old.append(String(line.dropFirst())); new.append(String(line.dropFirst())) }
+            } else if line.hasPrefix("-"), mode == .update {
+                old.append(String(line.dropFirst()))
+            } else if line.isEmpty || line.hasPrefix(" "), mode == .update {
+                old.append(String(line.dropFirst())); new.append(String(line.dropFirst()))
+            } else if line.allSatisfy(\.isWhitespace), mode == .none || mode == .ended {
+                continue
+            } else {
+                return nil
             }
         }
         flush()
-        if diffs.isEmpty { notes.append("The patch couldn't be read for a preview.") }
-        return (diffs, notes)
+        return diffs.isEmpty ? nil : (diffs, notes)
     }
 }
 
@@ -144,31 +162,35 @@ public enum OpenClawToolPreview {
 /// `{variant: "SearchReplace", file_path, old_string, new_string, replace_all}` with no diff
 /// content (seen live 2026-12-15); without this the card would show no change at all.
 public enum RawInputPreview {
-    public static func diffs(_ raw: JSONValue, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String]) {
-        guard let path = OpenClawToolPreview.path(raw) else { return ([], []) }
+    /// `unreadable`: the input is an edit, but part of it couldn't be read, so nothing is shown.
+    public static func diffs(_ raw: JSONValue, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], unreadable: Bool) {
+        guard let path = OpenClawToolPreview.path(raw) else { return ([], [], false) }
         let absolute = OpenClawToolPreview.absolute(path, workspace)
-        let inside = workspace.contains(path)
+        let inside = ChangePreview.inside(path, workspace)
         let original = OpenClawToolPreview.current(path, workspace)
         if let content = raw["content"].string ?? raw["contents"].string, raw["old_string"].isNull {
-            return ([FileDiff(path: absolute, oldText: original, newText: content, insideWorkspace: inside)], [])
+            return ([FileDiff(path: absolute, oldText: original, newText: content, insideWorkspace: inside)], [], false)
         }
-        let edits: [(String, String)] = (raw["edits"].array ?? [raw]).compactMap { edit in
+        let requested = raw["edits"].array ?? [raw]
+        let edits: [(String, String)] = requested.compactMap { edit in
             // goose's developer edit uses `before`/`after`.
             guard let old = edit["old_string"].string ?? edit["oldText"].string ?? edit["old_str"].string ?? edit["before"].string else { return nil }
             return (old, edit["new_string"].string ?? edit["newText"].string ?? edit["new_str"].string ?? edit["after"].string ?? "")
         }
-        guard !edits.isEmpty else { return ([], []) }
+        let listed = raw["edits"].array != nil
+        let elsewhere = listed && requested.contains { ($0["path"].string ?? $0["file_path"].string ?? path) != path }
+        guard !edits.isEmpty, edits.count == requested.count, !elsewhere else { return ([], [], listed) }
         if let original {
             let applied: String? = raw["replace_all"].bool == true
                 ? edits.reduce(original) { text, edit in edit.0.isEmpty ? text : text.replacingOccurrences(of: edit.0, with: edit.1) }
                 : OpenClawToolPreview.apply(edits, to: original)
             if let applied, applied != original {
-                return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [])
+                return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [], false)
             }
         }
         return ([FileDiff(path: absolute, oldText: edits.map(\.0).joined(separator: "\n…\n"), newText: edits.map(\.1).joined(separator: "\n…\n"),
                           insideWorkspace: inside)],
                 [original == nil ? "The file can't be read for a full preview; this shows the requested replacement."
-                                 : "The text to replace wasn't found exactly as written; this shows the requested replacement."])
+                                 : "The text to replace wasn't found exactly as written; this shows the requested replacement."], false)
     }
 }

@@ -240,7 +240,8 @@ public actor AppServerSession: AgentSession {
     private func serverRequest(_ method: String, id rpcID: JSONValue, params: JSONValue) {
         switch method {
         case "item/fileChange/requestApproval":
-            guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], !(change.array ?? []).isEmpty else {
+            guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], let files = change.array, !files.isEmpty,
+                  files.allSatisfy({ $0["path"].string?.isEmpty == false }) else {
                 respond(rpcID, ["decision": "decline"])
                 return
             }
