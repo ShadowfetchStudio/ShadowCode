@@ -202,4 +202,25 @@ import Testing
         for query in ["ubersicht", "é%", "übersicht_", "100%_y"] { #expect(try await store.searchMessages(query).isEmpty, "\(query)") }
         #expect(try await store.searchMessages("DER").count == 1)
     }
+
+    // MARK: SC-069
+
+    @Test func theStorageTotalCountsEveryFolder() throws {
+        let home = folder.appendingPathComponent("home"), paths = AppPaths(root: home.appendingPathComponent("data"))
+        try paths.prepare()
+        let files = [paths.database, paths.models.appendingPathComponent("m.gguf"), paths.agents.appendingPathComponent("a/x"),
+                     paths.logs.appendingPathComponent("l.log"), paths.root.appendingPathComponent("Avatars/p.png"),
+                     paths.runtimes.appendingPathComponent("grok/bin"), paths.documents.appendingPathComponent("r/d.pdf"),
+                     URL(fileURLWithPath: paths.database.path + ".damaged-1"), URL(fileURLWithPath: paths.database.path + ".backup-v7-1"),
+                     paths.root.appendingPathComponent("Later/new.bin"), GrokBotAdapter.dropRoot(home: home).appendingPathComponent("t/result.md")]
+        var expected: Int64 = 0
+        for file in files {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 1, count: 100_000).write(to: file)
+            expected += Int64(try file.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize ?? 0)
+        }
+        let report = StorageReport.measure(paths, home: home)
+        #expect(report.total == expected)
+        #expect(report.items.allSatisfy { $0.bytes > 0 } && Set(report.items.map(\.name)).count == report.items.count)
+    }
 }

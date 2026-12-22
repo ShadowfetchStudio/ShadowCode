@@ -2247,8 +2247,8 @@ public actor Coordinator {
     // MARK: Storage and diagnostics
 
     public func storageReport() async -> StorageReport {
-        let paths = paths
-        return await Task.detached(priority: .utility) { StorageReport.measure(paths) }.value
+        let (paths, home) = (paths, home)
+        return await Task.detached(priority: .utility) { StorageReport.measure(paths, home: home) }.value
     }
 
     public func diagnostics(appVersion: String) async throws -> String {
