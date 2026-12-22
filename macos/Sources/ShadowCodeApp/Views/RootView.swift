@@ -199,15 +199,13 @@ struct UndoDeleteBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let deletion = model.pendingDeletion {
+        if let deletion = model.deletionInBanner {
             HStack(spacing: 12) {
                 Label("Deleted “\(deletion.room.title)”", systemImage: "trash")
-                Text(timerInterval: Date.now...deletion.deadline, countsDown: true)
-                    .monospacedDigit().foregroundStyle(.secondary)
-                    .accessibilityLabel("Time left to undo")
+                SpokenTimer("Time left to undo", until: deletion.deadline).foregroundStyle(.secondary)
                 // No ⌘Z: it would take text undo away from the composer for 30 seconds.
-                Button("Undo") { model.undoDelete() }
-                Button { model.pendingDeletion = nil } label: { Image(systemName: "xmark") }
+                Button("Undo") { model.undoDelete(deletion) }
+                Button { model.closeDeletionBanner(deletion) } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Dismiss")
             }

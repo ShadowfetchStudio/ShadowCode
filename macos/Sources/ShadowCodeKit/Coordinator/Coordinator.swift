@@ -738,6 +738,10 @@ public actor Coordinator {
     public func messages(roomID: String) async throws -> [Message] {
         try await display(historyIn: roomID).transcript(roomID: roomID)
     }
+    /// The end of the conversation shown, for Quick Chat.
+    public func recentMessages(roomID: String, limit: Int) async throws -> [Message] {
+        try await store.recentTranscript(roomID: roomID, limit: limit)
+    }
     public func toolCalls(roomID: String) async throws -> [ToolCallRecord] {
         if let calls = try await store.shortToolLog(roomID: roomID) { return calls }
         return try await displayStore.toolCalls(roomID: roomID)

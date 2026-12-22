@@ -32,6 +32,8 @@ public enum RoomEditorRequest: Identifiable, Equatable {
 public struct PendingDeletion: Equatable {
     public var room: Room
     public var deadline: Date
+    /// The banner was closed. Undo in the Edit menu still works until the deadline.
+    var bannerClosed = false
 }
 
 public struct UserFacingError: Identifiable, Equatable {
@@ -85,15 +87,19 @@ public final class AppModel {
             editConflicts = []
             findMatchID = nil
             showFind = false
-            if let previous = memories.first, previous.workspaceID != currentWorkspace?.id { memories = [] }
+            if selection == .memory { loadMemories() }
             guard case .room(let id) = selection else { return }
+            // Memory follows the last room.
+            if let project = currentRoom?.workspaceID { memoryProjectID = project }
             // Remembered so a relaunch (or recovery after a crash) reopens the same room.
             if UserDefaults.standard.string(forKey: "selection.room") != id { UserDefaults.standard.set(id, forKey: "selection.room") }
             // Startup awaits its own initial read before announcing readiness.
             if ready { Task { await loadRoom(id) } }
         }
     }
-    public var messages: [Message] = []
+    public var messages: [Message] = [] { didSet { messagesRevision &+= 1 } }
+    /// Changes with `messages`, so Find can look again without comparing every message.
+    private(set) var messagesRevision = 0
     public var streaming: [String: String] = [:]
     // Group once per snapshot instead of scanning the queue for every visible prompt.
     // Dictionary(grouping:) preserves the display order within each correlation.
@@ -123,6 +129,10 @@ public final class AppModel {
     public var resolvingConflict: EditConflict?
     /// Most recent conflict resolution in this room, available for surgical Undo.
     public var lastConflictResolution: ResolvedEditConflict?
+    /// The resolution whose banner was closed. Its Undo stays in the inspector.
+    var dismissedConflictUndo = UserDefaults.standard.string(forKey: "conflict.dismissedUndo") {
+        didSet { UserDefaults.standard.set(dismissedConflictUndo, forKey: "conflict.dismissedUndo") }
+    }
     public var plans: [String: [PlanStep]] = [:]
     private(set) var roomTools = ToolHistory()
     public var toolCalls: [ToolCallRecord] {
@@ -131,7 +141,18 @@ public final class AppModel {
     }
     /// Agents with a session open right now (real process state, for the status line).
     public var liveAgentIDs: Set<String> = []
+    /// The records of `memoryWorkspace`, read while Memory is open or when they change.
     public var memories: [MemoryRecord] = []
+    /// The project Memory shows: the last room's, a remembered or found record's, or the one chosen there.
+    private var memoryProjectID: String? {
+        didSet {
+            guard memoryProjectID != oldValue else { return }
+            memories = []
+            memoriesLoaded = false
+        }
+    }
+    /// False until the first read for the project, so its page never claims to be empty.
+    private(set) var memoriesLoaded = false
     public var installedModels: [InstalledModel] = []
     public var selectedModelID: String?
     public var modelStatus: ProviderStatus = .stopped
@@ -213,7 +234,10 @@ public final class AppModel {
     public var editingAgent: AgentRecord?
     public var showCommandPalette = false
     public var showArchived = false
-    public var pendingDeletion: PendingDeletion?
+    /// Deleted rooms that can still come back, oldest first.
+    private(set) var pendingDeletions: [PendingDeletion] = []
+    /// What Undo restores next: the newest deletion.
+    public var pendingDeletion: PendingDeletion? { pendingDeletions.last }
     public var composerFocusToken = 0
     /// ⌘F in a room: the find bar and the message it is on.
     public var showFind = false
@@ -280,6 +304,27 @@ public final class AppModel {
     public var currentWorkspace: Workspace? {
         guard let room = currentRoom else { return workspaces.first }
         return workspaces.first { $0.id == room.workspaceID }
+    }
+
+    /// The project whose memory is shown.
+    public var memoryWorkspace: Workspace? { workspaces.first { $0.id == memoryProjectID } ?? workspaces.first }
+
+    /// Opens Memory on one project.
+    func showMemory(of workspaceID: String) {
+        memoryProjectID = workspaceID
+        if selection == .memory { loadMemories() } else { selection = .memory }
+    }
+
+    private func loadMemories() {
+        guard let id = memoryWorkspace?.id else { return }
+        perform { try await self.readMemories(of: id) }
+    }
+
+    private func readMemories(of id: String) async throws {
+        let latest = try await coordinator.memories(workspaceID: id)
+        guard memoryWorkspace?.id == id else { return }
+        memories = latest
+        memoriesLoaded = true
     }
 
     /// Any agent that ever appeared, removed ones included (check `isRemoved`).
@@ -501,10 +546,8 @@ public final class AppModel {
             benchmarks = try await coordinator.benchmarks()
             // The saved Undo history outlives a relaunch, so the banner offers it again.
             lastConflictResolution = try await coordinator.undoableConflictResolutions().first
-            if let id = currentWorkspace?.id {
-                let latest = try await coordinator.memories(workspaceID: id)
-                if currentWorkspace?.id == id { memories = latest }
-            }
+            if let project = currentRoom?.workspaceID { memoryProjectID = project }
+            if let id = memoryWorkspace?.id { try await readMemories(of: id) } else { memories = [] }
             if case .room(let id) = selection { await loadRoom(id) }
         } catch {
             self.error = UserFacingError(error)
@@ -526,11 +569,6 @@ public final class AppModel {
             revisionGroups = groups
             clearFinishedStreams(in: loaded)
             try await loadReview(id)
-            guard request == appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
-            if let workspace = currentWorkspace {
-                let saved = try await coordinator.memories(workspaceID: workspace.id)
-                if request == appliedRoomLoad, currentWorkspace?.id == workspace.id { memories = saved }
-            }
         } catch {
             self.error = UserFacingError(error)
         }
@@ -682,8 +720,7 @@ public final class AppModel {
         case .plan(let roomID, let agentID, let steps):
             plans["\(roomID):\(agentID)"] = steps
         case .memoryChanged(let workspaceID):
-            if currentWorkspace?.id == workspaceID, let latest = try? await coordinator.memories(workspaceID: workspaceID),
-               currentWorkspace?.id == workspaceID { memories = latest }
+            if memoryWorkspace?.id == workspaceID { try? await readMemories(of: workspaceID) }
         case .modelsChanged:
             installedModels = (try? await coordinator.installedModels()) ?? installedModels
             selectedModelID = try? await coordinator.selectedModelID()
@@ -787,7 +824,7 @@ public final class AppModel {
 
     public func loadQuickChat() async {
         guard let room = quickChatRoom else { quickTranscript = []; return }
-        let loaded = Array(((try? await coordinator.messages(roomID: room.id)) ?? []).suffix(6))
+        let loaded = (try? await coordinator.recentMessages(roomID: room.id, limit: 6)) ?? []
         guard room.id == quickChatRoom?.id else { return }
         quickTranscript = loaded
         clearFinishedStreams(in: loaded)
@@ -923,8 +960,17 @@ public final class AppModel {
         }
     }
 
+    /// The new text decides who gets it: a stored mention counts only while its name is still there.
     func editMessage(_ message: Message, newText: String) async throws {
-        try await coordinator.editMessage(message.id, newText: newText, mentions: message.mentions)
+        let everyone = Array(agentDirectory.values)
+        var mentions = MentionQuery.stillMentioned(message.mentions, in: newText, agents: everyone)
+        // An agent renamed since then can't be found by name. Unless the new text names someone
+        // else, it keeps the message instead of everyone getting it.
+        if mentions.isEmpty, newText.contains("@"), ShadowCodeKit.Coordinator.addressed(newText, mentions: [], agents: everyone).isEmpty {
+            let named = MentionQuery.stillMentioned(message.mentions, in: message.body, agents: everyone)
+            mentions = message.mentions.filter { !named.contains($0) }
+        }
+        try await coordinator.editMessage(message.id, newText: newText, mentions: mentions)
     }
 
     public func regenerate(_ message: Message) { perform { _ = try await self.coordinator.regenerate(message.id) } }
@@ -985,9 +1031,15 @@ public final class AppModel {
     }
 
     public func decide(_ approval: ApprovalRequest, allow: Bool) {
-        let option = allow ? approval.options.first { $0.kind == "allow_once" } ?? approval.options.first { $0.allows }
+        // Approve Once never sends a standing permission.
+        let option = allow ? approval.options.first { $0.kind == "allow_once" }
                            : approval.options.first { $0.kind == "reject_once" } ?? approval.options.first { !$0.allows }
-        guard let option else { return }
+        guard let option else {
+            error = UserFacingError(message: allow ? "This request can’t be approved once." : "This request can’t be answered.",
+                                    nextStep: allow ? "The agent only offers a standing permission. Deny it, then ask the agent to try another way."
+                                        : "Stop the task to end it. Requests also expire on their own.")
+            return
+        }
         perform { try await self.coordinator.decide(approvalID: approval.id, optionID: option.id) }
     }
 
@@ -1052,6 +1104,20 @@ public final class AppModel {
         try await coordinator.addWorkspace(name: folder.lastPathComponent, folder: folder)
     }
 
+    /// Removes a project's rooms and memories from ShadowCode. Its folder is never touched.
+    func removeProject(_ workspace: Workspace) {
+        perform {
+            try await self.coordinator.removeWorkspace(workspace.id)
+            self.workspaces = try await self.coordinator.workspaces()
+            self.rooms = try await self.coordinator.rooms()
+            if case .room(let id) = self.selection, !self.rooms.contains(where: { $0.id == id }) { self.selection = nil }
+            self.pendingDeletions.removeAll { $0.room.workspaceID == workspace.id }
+            if self.memoryProjectID == workspace.id { self.memoryProjectID = nil }
+            self.allTasks = try await self.coordinator.tasks()
+            try await self.loadApprovals()
+        }
+    }
+
     public func chooseProjectFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
@@ -1102,16 +1168,28 @@ public final class AppModel {
             try await self.flushDraft(room.id)
             try await self.coordinator.deleteRoom(room.id)
             if self.currentRoom?.id == room.id { self.selection = nil }
-            let deletion = PendingDeletion(room: room, deadline: .now.addingTimeInterval(Double(Coordinator.deleteUndoWindow.components.seconds)))
-            self.pendingDeletion = deletion
+            let deadline = Date.now.addingTimeInterval(Double(Coordinator.deleteUndoWindow.components.seconds))
+            self.pendingDeletions.append(PendingDeletion(room: room, deadline: deadline))
             try? await Task.sleep(for: Coordinator.deleteUndoWindow)
-            if self.pendingDeletion == deletion { self.pendingDeletion = nil }
+            self.pendingDeletions.removeAll { $0.room.id == room.id && $0.deadline == deadline }
+        }
+    }
+
+    /// The newest deletion whose banner is still open.
+    var deletionInBanner: PendingDeletion? { pendingDeletions.last { !$0.bannerClosed } }
+
+    func closeDeletionBanner(_ deletion: PendingDeletion) {
+        for index in pendingDeletions.indices where pendingDeletions[index].room.id == deletion.room.id {
+            pendingDeletions[index].bannerClosed = true
         }
     }
 
     public func undoDelete() {
-        guard let deletion = pendingDeletion else { return }
-        pendingDeletion = nil
+        if let deletion = pendingDeletion { undoDelete(deletion) }
+    }
+
+    func undoDelete(_ deletion: PendingDeletion) {
+        pendingDeletions.removeAll { $0.room.id == deletion.room.id }
         perform {
             if try await self.coordinator.undoDeleteRoom(deletion.room.id) {
                 self.rooms = try await self.coordinator.rooms()
@@ -1124,19 +1202,20 @@ public final class AppModel {
 
     public func remember(_ message: Message) {
         perform {
-            _ = try await self.coordinator.remember(messageID: message.id, roomID: message.roomID)
-            self.selection = .memory
+            let record = try await self.coordinator.remember(messageID: message.id, roomID: message.roomID)
+            self.showMemory(of: record.workspaceID)
         }
     }
 
-    public func saveMemory(_ record: MemoryRecord) { perform { try await self.coordinator.saveMemory(record) } }
+    /// The editor closes only after this returns.
+    public func saveMemory(_ record: MemoryRecord) async throws { try await coordinator.saveMemory(record) }
     public func reviewMemory(_ record: MemoryRecord, approve: Bool) {
         perform { try await self.coordinator.reviewMemory(record.id, approve: approve) }
     }
 
     /// Asks where to save, then writes the chosen memories (all when `ids` is nil).
     public func exportMemories(ids: Set<String>?, format: RoomExportFormat) {
-        guard let workspace = currentWorkspace else { return }
+        guard let workspace = memoryWorkspace else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(workspace.name) memory.\(format.fileExtension)"
         panel.allowedContentTypes = [format == .markdown ? .init(filenameExtension: "md") ?? .plainText : .json]

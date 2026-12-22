@@ -16,6 +16,7 @@ struct RoomView: View {
                 TaskStrip()
                 ComposerView(room: room).id(room.id)
             }
+            .background(ApprovalKeys(first: model.pendingApprovals.first { $0.roomID == room.id }))
             .navigationTitle(room.title)
             .navigationSubtitle(model.subtitle)
             .toolbar { RoomToolbar(room: room) }
@@ -114,15 +115,14 @@ struct RoomToolbar: ToolbarContent {
 /// ⌘F: find in this conversation (the version shown). Return: next, Shift-Return: previous.
 struct FindBar: View {
     @Environment(AppModel.self) private var model
+    @State var finder = MessageFinder()
     @State private var query = ""
-    @State private var index = 0
     @FocusState private var focused: Bool
 
-    var matches: [Message] {
-        let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return [] }
-        return model.messages.filter { $0.body.localizedCaseInsensitiveContains(needle) }
-    }
+    private struct Search: Equatable { var query: String; var revision: Int }
+
+    /// The results on screen belong to what is typed now.
+    private var current: Bool { finder.needle == MessageFinder.needle(query) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -132,14 +132,14 @@ struct FindBar: View {
                 .focused($focused)
                 .onSubmit { step(NSEvent.modifierFlags.contains(.shift) ? -1 : 1) }
                 .accessibilityLabel("Find in conversation")
-            if !query.isEmpty {
-                Text(matches.isEmpty ? "Not found" : "\(min(index, matches.count - 1) + 1) of \(matches.count)")
+            if !query.isEmpty && current {
+                Text(finder.matches.isEmpty ? "Not found" : "\(finder.index + 1) of \(finder.matches.count)")
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
             Button { step(-1) } label: { Image(systemName: "chevron.up") }
-                .disabled(matches.isEmpty).accessibilityLabel("Previous match")
+                .disabled(finder.matches.isEmpty).accessibilityLabel("Previous match")
             Button { step(1) } label: { Image(systemName: "chevron.down") }
-                .disabled(matches.isEmpty).accessibilityLabel("Next match")
+                .disabled(finder.matches.isEmpty).accessibilityLabel("Next match")
             Button("Done") { close() }
         }
         .buttonStyle(.borderless)
@@ -148,14 +148,30 @@ struct FindBar: View {
         .overlay(alignment: .bottom) { Divider() }
         .onAppear { focused = true }
         .onChange(of: model.showFind) { if model.showFind { focused = true } }
-        .onChange(of: query) { index = 0; model.findMatchID = matches.first?.id }
+        .task(id: Search(query: query, revision: model.messagesRevision)) { await search() }
         .onExitCommand { close() }
     }
 
+    /// Runs once for each change of the words or of the conversation.
+    private func search() async {
+        let typed = !current
+        if typed && !query.isEmpty {
+            // Wait for a pause in typing.
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+        }
+        guard await finder.search(query, in: model.messages), !Task.isCancelled else { return }
+        model.findMatchID = finder.currentID
+        guard typed, !query.isEmpty else { return }
+        let count = finder.matches.count
+        model.announcer.announceLatest(count == 0 ? "Not found" : "\(count) \(count == 1 ? "match" : "matches")", key: "find")
+    }
+
     func step(_ delta: Int) {
-        guard !matches.isEmpty else { return }
-        index = (index + delta + matches.count) % matches.count
-        model.findMatchID = matches[index].id
+        guard current, !finder.matches.isEmpty else { return }
+        finder.step(delta)
+        model.findMatchID = finder.currentID
+        model.announcer.announceLatest("\(finder.index + 1) of \(finder.matches.count)", key: "find")
     }
 
     func close() {
@@ -365,9 +381,8 @@ struct MessageRow: View {
                 ProgressView().controlSize(.mini).accessibilityLabel("Writing")
             }
             if let interruption {
-                Label(interruption.label, systemImage: "scissors")
+                InkLabel(interruption.label, systemImage: "scissors", ink: .warningInk, symbol: .orange)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.orange)
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .overlay(Capsule().strokeBorder(.orange.opacity(0.5)))
                     .help(interruption.detail)
@@ -466,22 +481,31 @@ struct ToolLog: View {
         if count > 0 {
             DisclosureGroup(isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 3) {
-                    ForEach(expanded ? log.calls(for: taskID) : []) { call in
-                        HStack(spacing: 6) {
-                            Image(systemName: Self.symbol(call.status)).foregroundStyle(call.status == "failed" ? .red : .secondary)
-                            Text(call.title.isEmpty ? call.kind : call.title).lineLimit(2).textSelection(.enabled)
-                            Spacer(minLength: 4)
-                            Text(call.kind).foregroundStyle(.tertiary)
-                        }
-                        .font(.caption)
-                        .accessibilityElement(children: .combine)
-                    }
+                    ForEach(expanded ? log.calls(for: taskID) : []) { ToolCallRow(call: $0) }
                 }
                 .padding(.top, 2)
             } label: {
                 Text("\(count) tool \(count == 1 ? "call" : "calls")").font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+struct ToolCallRow: View {
+    let call: ToolCallRecord
+
+    var body: some View {
+        HStack(spacing: 6) {
+            // The symbol's own name would be read as "Selected" or "Dotted Circle".
+            Image(systemName: Self.symbol(call.status)).foregroundStyle(call.status == "failed" ? .red : .secondary)
+                .accessibilityHidden(true)
+            Text(call.title.isEmpty ? call.kind : call.title).lineLimit(2).textSelection(.enabled)
+            Spacer(minLength: 4)
+            Text(call.kind).foregroundStyle(.hintInk)
+        }
+        .font(.caption)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Self.words(call.status))
     }
 
     static func symbol(_ status: String) -> String {
@@ -490,6 +514,15 @@ struct ToolLog: View {
         case "failed": "xmark.octagon"
         case "in_progress": "circle.dotted"
         default: "circle"
+        }
+    }
+
+    static func words(_ status: String) -> String {
+        switch status {
+        case "completed": "Completed"
+        case "failed": "Failed"
+        case "in_progress": "In progress"
+        default: "Waiting"
         }
     }
 }
@@ -513,7 +546,7 @@ struct EditMessageSheet: View {
                 .padding(4)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
                 .accessibilityLabel("Message")
-            if let failure { Text(failure).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            if let failure { Text(failure).foregroundStyle(.dangerInk).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -639,8 +672,9 @@ struct TaskStateLabel: View {
     }
 
     var body: some View {
-        Label(state.label, systemImage: Self.symbol(state))
+        InkLabel(state.label, systemImage: Self.symbol(state),
+                 ink: state == .failed ? .dangerInk : state == .awaitingApproval ? .warningInk : .secondary,
+                 symbol: state == .failed ? .red : state == .awaitingApproval ? .orange : .secondary)
             .font(.caption.weight(.medium))
-            .foregroundStyle(state == .failed ? .red : state == .awaitingApproval ? .orange : .secondary)
     }
 }

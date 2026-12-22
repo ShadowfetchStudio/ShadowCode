@@ -16,6 +16,22 @@ extension ShapeStyle where Self == Color {
 /// A status word on a faint wash of its own ink. A stronger wash takes the ink below 4.5:1.
 let badgeWash = 0.08
 
+/// A status label: the words in a readable ink, the symbol beside them in its vivid colour.
+struct InkLabel: View {
+    let text: String
+    let systemImage: String
+    let ink: Color
+    let symbol: Color
+
+    init(_ text: String, systemImage: String, ink: Color, symbol: Color) {
+        self.text = text; self.systemImage = systemImage; self.ink = ink; self.symbol = symbol
+    }
+
+    var body: some View {
+        Label { Text(text).foregroundStyle(ink) } icon: { Image(systemName: systemImage).foregroundStyle(symbol) }
+    }
+}
+
 enum InkColors {
     static let warning = ink(light: 0x946013, dark: 0xFFC579)
     static let success = ink(light: 0x23784C, dark: 0x72D69D)

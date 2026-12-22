@@ -96,7 +96,7 @@ import ShadowCodeKit
         let mem = MemoryRecord(workspaceID: workspace.id, scope: .workspace, kind: .observation,
                                title: "Crucible Decision", body: "Always verify backups before restart.",
                                source: "User", confidence: .high)
-        model.saveMemory(mem)
+        try await model.saveMemory(mem)
         for _ in 0..<50 where model.memories.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         let saved = try #require(model.memories.first)
         model.reviewMemory(saved, approve: true)

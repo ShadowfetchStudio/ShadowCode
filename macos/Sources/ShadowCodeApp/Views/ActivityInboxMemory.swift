@@ -262,6 +262,7 @@ struct InboxView: View {
             if model.inboxCount > 0 { filterBar }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .background(ApprovalKeys(first: approvals.first))
         .navigationTitle("Inbox")
         .navigationSubtitle(model.inboxCount == 0 ? "" : "\(model.inboxCount) \(model.inboxCount == 1 ? "item" : "items")")
         .onChange(of: model.inboxCount) { _, count in if count == 0 { filter = .all; roomID = nil } }
@@ -375,8 +376,10 @@ struct MemoryView: View {
 
     var body: some View {
         Group {
-            if model.currentWorkspace == nil {
+            if model.memoryWorkspace == nil {
                 ContentUnavailableView("No project yet", systemImage: "brain", description: Text("Open a project folder to start its memory."))
+            } else if !model.memoriesLoaded {
+                Color.clear
             } else if model.memories.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing remembered yet", systemImage: "brain")
@@ -400,6 +403,17 @@ struct MemoryView: View {
         .navigationSubtitle(subtitle)
         .searchable(text: $search, placement: .toolbar, prompt: "Search memory")
         .toolbar {
+            if model.workspaces.count > 1 {
+                ToolbarItem {
+                    Picker("Project", selection: Binding(get: { model.memoryWorkspace?.id ?? "" }, set: { model.showMemory(of: $0) })) {
+                        ForEach(model.workspaces) { Text($0.name).tag($0.id) }
+                    }
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                    .help("Choose whose memory to show")
+                    .accessibilityLabel("Project")
+                }
+            }
             ToolbarItem {
                 Picker("Show", selection: $filter) {
                     ForEach(Filter.allCases) { item in
@@ -418,7 +432,7 @@ struct MemoryView: View {
                     .disabled(model.memories.isEmpty)
                     .accessibilityLabel("Export memory")
             }
-            ToolbarItem { Button { newRecord() } label: { Label("New Memory", systemImage: "plus") }.disabled(model.currentWorkspace == nil) }
+            ToolbarItem { Button { newRecord() } label: { Label("New Memory", systemImage: "plus") }.disabled(model.memoryWorkspace == nil) }
         }
         .sheet(item: $editing) { record in MemoryEditor(record: record) }
         .sheet(item: $inspecting) { record in MemoryDetailSheet(recordID: record.id) }
@@ -431,7 +445,7 @@ struct MemoryView: View {
     }
 
     var subtitle: String {
-        guard let workspace = model.currentWorkspace else { return "" }
+        guard let workspace = model.memoryWorkspace else { return "" }
         let approved = model.memories.filter(\.isTrusted).count
         return "\(workspace.name) · \(approved) shared with agents" + (awaiting > 0 ? " · \(awaiting) awaiting review" : "")
     }
@@ -450,7 +464,7 @@ struct MemoryView: View {
     }
 
     func newRecord() {
-        guard let workspace = model.currentWorkspace else { return }
+        guard let workspace = model.memoryWorkspace else { return }
         var record = MemoryRecord(workspaceID: workspace.id, kind: .userApproved, title: "", body: "",
                                   source: "You, \(Date.now.formatted(date: .abbreviated, time: .omitted))", confidence: .high, reviewState: .reviewed)
         record.reviewedAt = .now
@@ -501,13 +515,13 @@ func inlineMarkdown(_ text: String) -> AttributedString {
 struct ReviewBadge: View {
     let state: ReviewState
     var body: some View {
-        let (symbol, color): (String, Color) = switch state {
-        case .reviewed: ("checkmark.seal.fill", .green)
-        case .needsReview: ("eye", .orange)
-        case .rejected: ("xmark.seal", .red)
-        case .expired: ("hourglass", .secondary)
+        let (symbol, color, ink): (String, Color, Color) = switch state {
+        case .reviewed: ("checkmark.seal.fill", .green, .successInk)
+        case .needsReview: ("eye", .orange, .warningInk)
+        case .rejected: ("xmark.seal", .red, .dangerInk)
+        case .expired: ("hourglass", .secondary, .secondary)
         }
-        Label(state.label, systemImage: symbol).font(.caption).foregroundStyle(color)
+        InkLabel(state.label, systemImage: symbol, ink: ink, symbol: color).font(.caption)
     }
 }
 
