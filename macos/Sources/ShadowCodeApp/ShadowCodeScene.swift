@@ -120,7 +120,29 @@ public enum AppBootstrap {
     }
 }
 
-/// Menu bar commands. Everything here also has a visible control.
+/// Pages the Help menu opens in the browser. ShadowCode never loads them itself.
+enum HelpLink: CaseIterable {
+    case releaseNotes, updates, problem
+
+    var title: String {
+        switch self {
+        case .releaseNotes: "Release Notes"
+        case .updates: "Download Updates"
+        case .problem: "Report a Problem"
+        }
+    }
+
+    var url: URL {
+        let project = URL(string: "https://github.com/ShadowfetchStudio/ShadowCode")!
+        return switch self {
+        case .releaseNotes: project.appending(path: "blob/main/CHANGELOG.md")
+        case .updates: project.appending(path: "releases")
+        case .problem: URL(string: project.absoluteString + "/blob/main/README.md#get-help")!
+        }
+    }
+}
+
+/// Menu bar commands. Everything here also has a visible control, except the Help links.
 public struct ShadowCodeCommands: Commands {
     let model: AppModel
 
@@ -142,6 +164,11 @@ public struct ShadowCodeCommands: Commands {
             Button("Add Agent…") { model.showAddAgent = true }.keyboardShortcut("a", modifiers: [.command, .shift])
             Button("Set Up Agents…") { model.showOnboarding = true }
             Button(model.bridge.isConnected ? "T3 Code Connection…" : "Connect T3 Code…") { model.bridge.openConnect() }
+        }
+        CommandGroup(after: .undoRedo) {
+            // No shortcut: Command-Z always belongs to the text being edited.
+            Button("Undo Delete Room") { model.undoDelete() }
+                .disabled(model.pendingDeletion == nil)
         }
         CommandGroup(after: .textEditing) {
             Button("Find in Conversation…") { model.showFind = true }
@@ -208,6 +235,10 @@ public struct ShadowCodeCommands: Commands {
                 NSWorkspace.shared.open(URL(fileURLWithPath: Bundle.main.path(forResource: "Help", ofType: "html") ?? "/"))
             }
             .disabled(Bundle.main.path(forResource: "Help", ofType: "html") == nil)
+            Divider()
+            ForEach(HelpLink.allCases, id: \.self) { link in
+                Button(link.title) { NSWorkspace.shared.open(link.url) }
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 # ShadowCode user guide
 
+**On a Mac**, read down to [Earlier desktop workflow](#earlier-desktop-workflow). Almost everything after that heading describes ShadowCode 2.x for Linux and Windows.
+
 ## Start on Mac
 
 In ShadowCode 3.0 for Mac, **Choose Agents** opens setup again after you skip it. Select **Get Started** to look for installed agents. Pick the connection you intend to use.
@@ -9,6 +11,8 @@ In ShadowCode 3.0 for Mac, **Choose Agents** opens setup again after you skip it
 - If setup shows **Review Agents**, open the agent list and check the disconnected agent before retrying.
 
 Use **Open a Project Folder** in the sidebar to choose your folder. Start a **New Conversation**, choose the agents who should reply and review their access in **Settings → Permissions** and each agent’s profile. Press ⌘R on an approval card to inspect a change. Escape returns to the pending request.
+
+If an agent stops working after setup, open its profile in **Agents** and choose **Check Again**.
 
 See the [Mac installation and room guide](../README.md) for more detail.
 
