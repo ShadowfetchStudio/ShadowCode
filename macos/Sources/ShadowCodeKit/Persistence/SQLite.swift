@@ -116,6 +116,15 @@ final class SQLiteConnection {
             throw Self.failure(opened, "Could not open the ShadowCode database: \(message)")
         }
         sqlite3_busy_timeout(handle, 5_000)
+        // contains_text(text, part) ignores case in every alphabet and treats both forms of an accent as one.
+        sqlite3_create_function_v2(handle, "contains_text", 2, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_DIRECTONLY, nil, { context, _, values in
+            func text(_ index: Int) -> String? {
+                guard let value = values?[index], let bytes = sqlite3_value_text(value) else { return nil }
+                return String(decoding: UnsafeBufferPointer(start: bytes, count: Int(sqlite3_value_bytes(value))), as: UTF8.self)
+            }
+            let found = text(0).flatMap { body in text(1).flatMap { body.range(of: $0, options: .caseInsensitive) } }
+            sqlite3_result_int(context, found == nil ? 0 : 1)
+        }, nil, nil, nil)
         // The writer has already configured and checked the database. A display
         // reader never migrates, creates or takes ownership of WAL maintenance.
         if readOnly { return }

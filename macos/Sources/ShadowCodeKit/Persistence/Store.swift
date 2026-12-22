@@ -893,6 +893,13 @@ public actor Store {
 
     /// Finds messages whose text contains `query` (case-insensitive), newest first.
     public func searchMessages(_ query: String, limit: Int = 30) throws -> [Message] {
+        // LIKE ignores case for ASCII letters only, but is faster.
+        guard query.utf8.allSatisfy({ $0 < 0x80 }) else {
+            return try db.query("""
+                SELECT m.* FROM messages m JOIN rooms r ON r.id = m.room_id
+                WHERE r.deleted_at IS NULL AND contains_text(m.body, ?) ORDER BY m.created_at DESC LIMIT ?
+                """, [query, limit]).map(Self.message)
+        }
         let escaped = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
             .replacingOccurrences(of: "_", with: "\\_")
         return try db.query("""

@@ -184,4 +184,22 @@ import Testing
         try await store.deleteWorkspace(room.workspaceID)
         #expect(try db.query("SELECT id FROM conflict_resolutions").compactMap { $0.string("id") } == ["other"])
     }
+
+    // MARK: SC-059
+
+    @Test func messageSearchIgnoresCaseInEveryAlphabet() async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        func add(_ body: String) async throws {
+            try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: body))
+        }
+        try await add("ÜBERSICHT der Änderungen")
+        try await add("Привет, МИР. Ελλάδα 100%_x")
+        for query in ["ÜBERSICHT", "übersicht", "änderungen", "Der ä", "u\u{308}bersicht"] {
+            #expect(try await store.searchMessages(query).map(\.body) == ["ÜBERSICHT der Änderungen"], "\(query)")
+        }
+        for query in ["привет", "мир", "ΕΛΛΆΔΑ", "ελλάδα 100%_X"] { #expect(try await store.searchMessages(query).count == 1, "\(query)") }
+        for query in ["ubersicht", "é%", "übersicht_", "100%_y"] { #expect(try await store.searchMessages(query).isEmpty, "\(query)") }
+        #expect(try await store.searchMessages("DER").count == 1)
+    }
 }
