@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 28 · 21 December 2026](CRUCIBLE_R28.md) · Keep the held-fetch regression and compare UI return delays with the routing benchmark. Live assistive checks remain open.
+
 [21 December 2026 · Endurance follow-up](R27_ENDURANCE.md) · Both room sessions and the four-hour gateway passed. The original review below records the earlier evidence.
 
 [Crucible R25](CRUCIBLE_2026-12-20_R25.md) · Build 979 (`crucible/r25` from `694dffb2`), **88/100 conditional — ACCEPTED FOR CONDITIONAL LOCAL READINESS by independent Agent 5**. Executed 5-agent Mandatory Adversarial Review Mode: fixed High `EditConflictMerge.threeWay` silent line-drop when `secondary` spans past `preferred`, High non-atomic runtime swap deletion in `RuntimeInstall`/`OpenClawInstall` (`commitDirectory` with rollback), Medium `Coordinator.addressed` misrouting of `@name-pkg`/`@name_id`/`@name.ext`, and Medium RPC `withTaskCancellationHandler` + timer cancellation in `ACPSession`/`PiRPCSession`/`AppServerSession`. Full suite `532` passed / `33` skipped / `0` failed; TSan `85/85` and ASan `85/85` clean; `0` secrets in `1,642` files. Next (R26): windowed 10k-msg UI refresh (`AppModel`/`RoomView`), `GrokBotSession.collect` `openat`/`O_NOFOLLOW`, `Gateway` `Origin: null` + `Store+Bridge` error propagation.

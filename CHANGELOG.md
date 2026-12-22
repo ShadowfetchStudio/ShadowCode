@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Mac, cancelling a turn keeps a late tool update out of the next turn. A pending action must still belong to the active turn before ShadowCode presents its approval or starts the work.
+- Long conversations now group recipient tasks once per refresh. Message order, retries and participant selection are covered by [R28 checks](.ai-learning/CRUCIBLE_R28.md).
+
 On Mac, Grok Bot waits for usable text or an accepted attachment even if a blank reply arrives first. Files whose names become identical after cleanup get distinct names.
 
 Room mentions now require a complete name. A participant named Alex will not be selected by typing `@Alex-pkg`, `@Alex_id` or `@Alex.ext` alone.

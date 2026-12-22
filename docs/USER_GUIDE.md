@@ -24,6 +24,10 @@ To review what an agent did, expand the tool count under its reply. A busy room 
 
 A blank reply keeps the task open until usable text or a supported file arrives, the wait times out or you stop waiting. A file can arrive without a message. Stopping the wait in ShadowCode leaves the remote run under Grok Bot’s control. Check its status there before sending the same task again.
 
+## After stopping a turn on Mac
+
+In the R28 source preview, a tool that finishes late cannot put its status into your next turn. Stopping a turn cannot undo an action that already started. Before retrying a file change, inspect the file and the earlier conversation to avoid applying the edit twice.
+
 ## Choose who responds on Mac
 
 In the Mac source preview, select a participant or type their full name after `@`. For example, if Alex and Sam are in the room, `@Sam, review @Alex/library` asks Sam alone to respond. A slash or backslash immediately after a name marks a path. A colon or comma still works after a mention. A longer identifier such as `@Sam-pkg`, `@Sam_id` or `@Sam.ext` does not select Sam.

@@ -1,8 +1,8 @@
 # ShadowCode
 
-**Mac source preview** · [Round 27](.ai-learning/CRUCIBLE_R27.md) keeps a Grok Bot task open when its reply contains only whitespace. A supported attachment can complete the task on its own. Conflict review preserves edits across overlapping changes, and a failed runtime replacement can restore the previous installation.
+**Mac source preview** · [Round 28](.ai-learning/CRUCIBLE_R28.md) keeps late tool updates with the turn that requested them. Long rooms now look up each message’s recipients in an index rebuilt when the task list changes.
 
-**Local verification** · 534 tests passed and 33 were skipped. In a room with 10,000 earlier messages, three of 1,000 sends exceeded 50 ms on repeat. See [endurance results](.ai-learning/R27_ENDURANCE.md), [verification instructions](macos/TESTING.md) and the [previous review](.ai-learning/CRUCIBLE_2026-12-20_R25.md).
+**Local verification** · 538 tests passed and 34 were skipped. In paired runs with 10,000 earlier messages, 9 of 4,000 sends exceeded 50 ms, compared with 15 on R27. Pauses while returning to the window did not improve, with eight in each version. See [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
 
 The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
 
