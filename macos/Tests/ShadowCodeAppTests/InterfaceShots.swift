@@ -17,6 +17,11 @@ struct InterfaceShots {
                 for (label, size) in [("default", CGSize(width: 1180, height: 760)), ("compact", CGSize(width: 820, height: 560))] where compact || label == "default" {
                     let view = HostedView(RootView(), model: model, size: size, dark: dark)
                     await view.settle(1)
+                    if name.hasSuffix("mention-list"), let text = view.views(NSTextView.self).first {
+                        text.setSelectedRange(NSRange(location: 0, length: 0))
+                        text.setSelectedRange(NSRange(location: 1, length: 0))
+                        await view.settle(0.6)
+                    }
                     try view.shoot("\(name)-\(label)-\(dark ? "dark" : "light")")
                     view.close()
                 }
