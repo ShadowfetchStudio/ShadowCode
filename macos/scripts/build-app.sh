@@ -4,14 +4,17 @@
 #
 #   scripts/build-app.sh [--test]        --test: bundle id com.shadowfetch.shadowcode.test, name "ShadowCode Test"
 #
-# Output: $SHADOWCODE_BUILD_ROOT/dist/<Name>.app (never inside the repository).
+# Output: $SHADOWCODE_BUILD_ROOT/dist/<Name>.app and <Name>-build-receipt.txt (never inside the
+# repository). The default build root is a per-user cache folder.
+# Without --test the model server is always built from a clean start.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PACKAGE="$(cd "$HERE/.." && pwd)"
-BUILD_ROOT="${SHADOWCODE_BUILD_ROOT:-/Volumes/NVME1TB/AI-Workspace/scratch/shadowcode-build}"
+BUILD_ROOT="${SHADOWCODE_BUILD_ROOT:-$HOME/Library/Caches/ShadowCode-Build}"
 BUNDLE_ID="com.shadowfetch.shadowcode"
 NAME="ShadowCode"
-if [[ "${1:-}" == "--test" ]]; then BUNDLE_ID="com.shadowfetch.shadowcode.test"; NAME="ShadowCode Test"; fi
+LLAMA_OPTION="--clean"
+if [[ "${1:-}" == "--test" ]]; then BUNDLE_ID="com.shadowfetch.shadowcode.test"; NAME="ShadowCode Test"; LLAMA_OPTION=""; fi
 DIST="$BUILD_ROOT/dist"
 APP="$DIST/$NAME.app"
 SCRATCH="$BUILD_ROOT/swift-release"
@@ -35,7 +38,8 @@ done
 BIN="$(swift build -c release --arch arm64 --package-path "$PACKAGE" --scratch-path "$SCRATCH" --show-bin-path)"
 
 echo "==> llama.cpp (Metal)"
-LLAMA="$("$HERE/build-llama.sh")"
+LLAMA="$("$HERE/build-llama.sh" $LLAMA_OPTION)"
+LLAMA_BUILD_FOLDER="$(cd "$(dirname "$LLAMA")/.." && pwd)"
 
 echo "==> Artwork"
 ART="$BUILD_ROOT/artwork"
@@ -62,15 +66,14 @@ cp "$PACKAGE"/Resources/AgentArt/*-LICENSE.txt "$APP/Contents/Resources/Licenses
 cp "$PACKAGE/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/Licenses/THIRD_PARTY_NOTICES.md"
 if [[ "${SHADOWCODE_ROOM_PROBE:-0}" == 1 ]]; then cp "$PACKAGE/Tests/Fixtures/fake_acp_agent.py" "$APP/Contents/Resources/"; fi
 cp "$PACKAGE/../LICENSE" "$APP/Contents/Resources/Licenses/ShadowCode-LICENSE.txt"
-cp "$(dirname "$LLAMA")/../../LICENSE" "$APP/Contents/Resources/Licenses/llama.cpp-LICENSE.txt"
+cp "$LLAMA_BUILD_FOLDER/licenses/"*-LICENSE.txt "$APP/Contents/Resources/Licenses/"
 BUILD_NUMBER="$(git -C "$PACKAGE" rev-list --count HEAD 2>/dev/null || echo 1)"
 sed -e "s/@BUNDLE_ID@/$BUNDLE_ID/" -e "s/@NAME@/$NAME/" -e "s/@BUILD@/$BUILD_NUMBER/" \
     "$PACKAGE/Resources/Info.plist.in" > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
-for binary in "$APP/Contents/MacOS/ShadowCode" "$APP/Contents/Helpers/"*; do
-    lipo -archs "$binary" | grep -qx arm64 || { echo "$binary is not arm64-only" >&2; exit 1; }
-done
+# Fix the design version before signing (see stamp.sh).
+"$HERE/stamp.sh" "$APP/Contents/MacOS/ShadowCode" "$APP/Contents/Helpers/shadowcode-watchdog"
 
 echo "==> Sign (inside-out, hardened runtime)"
 IDENTITY="${SIGNING_IDENTITY:-$("$HERE/signing-identity.sh")}"
@@ -82,6 +85,19 @@ codesign --force --options runtime --timestamp=none --sign "$IDENTITY" \
     --entitlements "$PACKAGE/Resources/ShadowCode.entitlements" "$APP"
 
 echo "==> Verify"
-codesign --verify --deep --strict --verbose=2 "$APP"
+"$HERE/check-bundle.sh" "$APP" >&2
+# What this app was built from and with. Digests are of the signed programs.
+receipt="$stage/receipt.txt"
+{
+    echo "app=$NAME build $BUILD_NUMBER"
+    echo "commit=$(git -C "$PACKAGE" rev-parse HEAD)"
+    echo "uncommitted_changes=$([[ -z "$(git -C "$PACKAGE" status --porcelain)" ]] && echo no || echo yes)"
+    echo "swift=$(swift --version 2>/dev/null | grep -oE 'Apple Swift version.*')"
+    sed 's/^/llama_server_/' "$LLAMA_BUILD_FOLDER/RECEIPT"
+    for binary in "$APP/Contents/MacOS/ShadowCode" "$APP/Contents/Helpers/"*; do
+        echo "signed_sha256_${binary##*/}=$(shasum -a 256 < "$binary" | cut -d' ' -f1)"
+    done
+} > "$receipt"
 swift "$HERE/promote.swift" "$APP" "$destination"
+mv "$receipt" "$DIST/$NAME-build-receipt.txt"
 echo "$destination"
