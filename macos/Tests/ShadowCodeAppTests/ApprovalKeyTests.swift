@@ -108,25 +108,110 @@ import Testing
         await app.close()
     }
 
+    /// Far longer than a test, so only the pause decides, not the speed of the Mac.
+    static let longPause = Duration.seconds(60)
+
     @Test func aDoubleClickInTheReviewSheetDoesNotReachTheCardBehindIt() async throws {
-        ApprovalGate.pause = .seconds(2)
         defer { ApprovalGate.pause = .milliseconds(750) }
         let (app, view) = try await waiting(inbox: false)
+        await view.settle(1)
         let card = try #require(await view.elements().first { $0.label == "Approve Once" })
         let behind = CGPoint(x: view.frame(of: card).midX, y: view.frame(of: card).midY)
         #expect(await view.press("Review…"))
-        await view.settle(2.5)
+        await view.settle(1.5)
         let sheet = try #require(view.window.attachedSheet)
         let button = try #require(await view.elements().first { $0.label == "Approve Once" && $0.sheet })
         let frame = view.frame(of: button)
+        ApprovalGate.pause = Self.longPause
         view.click(CGPoint(x: frame.midX, y: frame.midY), in: sheet)
-        #expect(await eventually { view.window.attachedSheet == nil })
-        for _ in 0..<3 {
-            view.click(behind, count: 2)
+        // The next card takes the answered one's place, under the pointer.
+        #expect(await eventually { view.window.attachedSheet == nil && app.model.pendingApprovals.count == 2 })
+        await view.settle(0.25)
+        for count in 1...4 {
+            view.click(behind, count: count)
             await view.settle(0.25)
         }
-        await view.settle(0.4)
         #expect(try await states(app) == [.approved: 1, .pending: 2])
+        #expect(app.model.error == nil)
+        view.close()
+        await app.close()
+    }
+
+    /// Two agents change the same line, and a third request waits behind the sheet.
+    @Test(arguments: ["Keep Ada", "Keep Bo", "Keep both Ada and Bo"]) func theConflictSheetNeedsAFreshClick(choice: String) async throws {
+        defer { ApprovalGate.pause = .milliseconds(750) }
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo", "Cy"])
+        let room = try await app.room("Edits")
+        let file = app.project.appendingPathComponent("notes.md")
+        try "Original\n".write(to: file, atomically: true, encoding: .utf8)
+        for agent in app.agents.prefix(2) {
+            try await app.approval("edit-\(agent.name)", in: room, agent: agent, kind: .edit,
+                                   diffs: [FileDiff(path: file.path, oldText: "Original\n", newText: "\(agent.name)\n", insideWorkspace: true)])
+        }
+        try await app.approval("command", in: room, agent: app.agents[2], detail: "$ make")
+        app.model.selection = .room(room.id)
+        let view = HostedView(RootView(), model: app.model)
+        #expect(await eventually { app.model.editConflicts.count == 1 })
+        await view.settle(1)
+        ApprovalGate.pause = Self.longPause
+        #expect(await view.press("Resolve Conflict…"))
+        #expect(await eventually { view.window.attachedSheet != nil })
+        await view.settle(0.8)
+        let sheet = try #require(view.window.attachedSheet)
+        let button = try #require(await view.elements().first { $0.label == choice && $0.sheet })
+        let spot = CGPoint(x: view.frame(of: button).midX, y: view.frame(of: button).midY)
+        // The sheet has just opened, so a click meant for the page does not choose a version.
+        view.click(spot, in: sheet)
+        await view.settle(0.5)
+        #expect(view.window.attachedSheet === sheet)
+        #expect(try await states(app) == [.pending: 3])
+        #expect(try String(contentsOf: file, encoding: .utf8) == "Original\n")
+        // After a pause, one click does.
+        ApprovalGate.pause = .zero
+        view.click(spot, in: sheet)
+        await view.settle(1)
+        #expect(try await states(app) == [.pending: 3])
+        ApprovalGate.pause = Self.longPause
+        view.click(spot, in: sheet)
+        #expect(await eventually { view.window.attachedSheet == nil && app.model.pendingApprovals.map(\.id) == ["command"] })
+        #expect(try String(contentsOf: file, encoding: .utf8) != "Original\n")
+        // The sheet has just closed, so the card behind it does not take a click either.
+        await view.settle(0.5)
+        let card = try #require(await view.elements().first { $0.label == "Approve Once" })
+        view.click(CGPoint(x: view.frame(of: card).midX, y: view.frame(of: card).midY))
+        await view.settle(0.5)
+        #expect(app.model.pendingApprovals.map(\.id) == ["command"])
+        #expect(app.model.error == nil)
+        view.close()
+        await app.close()
+    }
+
+    // MARK: Inbox
+
+    /// The Inbox is not a room, so its buttons cannot rely on one being open.
+    @Test func inboxButtonsWorkWithoutAnOpenRoom() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Review")
+        try await app.approval("request", in: room, detail: "$ make")
+        var failed = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: app.agents[0].id, correlationID: "failed",
+                                objective: "Broken work", state: .failed)
+        failed.branchID = room.activeBranchID
+        try await app.coordinator.store.createTask(failed, message: nil)
+        await app.model.reloadAll()
+        app.model.selection = .inbox
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(1.5)
+        #expect(app.model.attentionTasks.count == 1)
+        #expect(await view.press("Review…"))
+        #expect(await eventually { view.window.attachedSheet != nil })
+        #expect(await view.press("Close"))
+        #expect(await eventually { view.window.attachedSheet == nil })
+        #expect(await view.press("Dismiss"))
+        #expect(await eventually { app.model.attentionTasks.isEmpty })
+        #expect(app.model.selection == .inbox)
+        #expect(await view.press("In Review"))
+        #expect(app.model.selection == .room(room.id))
+        #expect(app.model.error == nil)
         view.close()
         await app.close()
     }
