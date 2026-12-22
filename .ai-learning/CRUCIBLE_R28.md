@@ -1,6 +1,6 @@
 # ShadowCode · R28 · 21 December 2026
 
-**Conditional local readiness. Hold public distribution.** Source c8e419ab and f3c69d37 on crucible/r28, from 504bc1e9. This round fixed one high-severity defect, tested an untested rollback path and removed a repeated queue scan. Pauses when the window takes back control in long rooms are still open. No release, installation, signing or notarization was part of this round. Installed and downloadable builds predate these changes.
+**Conditional local readiness. Hold public distribution.** Source c8e419ab, f3c69d37 and 2560a097 on crucible/r28, from 504bc1e9. This round fixed one high-severity defect, tested an untested rollback path and removed a repeated queue scan. Pauses when the window takes back control in long rooms are still open. No release, installation, signing or notarization was part of this round. Installed and downloadable builds predate these changes.
 
 ## Defects
 
@@ -8,6 +8,7 @@
 |---|---|---|---|
 | SC28-01 | High | Verified for the forced interleaving | A late tool result crossed into the next turn |
 | SC28-02 | Performance | Partially verified | Each visible message scanned the whole task queue |
+| SC28-03 | High | Fixed. Hosted build confirms after push | The SC28-01 fix did not compile with the hosted runner's older Swift compiler |
 | Bridge rollback | Unverified concern from R27 | Verified, no defect found | Encoding and prune failures restore the earlier state |
 
 **SC28-01.** Approve a fetch and hold it before network I/O. Cancel the turn, start another, then release the fetch. Expected: its result stays with the cancelled turn. Actual: the old tool ID appeared in the new turn. ActionSession looked up the current turn again after each suspension. It now captures the owning turn before the first suspension, checks it before showing the approval and before starting work, and sends late events only to the original stream. The regression failed on the old code (one issue in 13 checks). All 13 passed after the fix, followed by 10 of 10 replays. Cancelling does not undo work that has already started. The cancellations just before the approval card and just before dispatch were reviewed in code but not forced separately.
@@ -20,6 +21,8 @@
 | 10,500 rows | 67.91 ms | 0.88 ms |
 
 A lazy transcript shows few rows at once, so the second line is a worst case. It is not window latency.
+
+**SC28-03.** Commit 3c8ced8f passed every local check but failed to build in [hosted Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/51034094115). Local testing used only a newer compiler. That run's older compiler rejected the shared mutable turn object as a possible data race. In 2560a097, waiting calls hold an immutable value and compare its ID, and cancellation stays inside the actor. Behavior is intended to be identical. The turn regression passed 10 of 10 replays, the full suite passed again with 538 passes and 34 skips, and 20 focused tests passed under each sanitizer with one benchmark skipped. The window comparison, gateway and endurance runs used the build before this change and were not repeated. The acceptance reviewer has not seen this follow-up.
 
 **Bridge rollback.** One test writes a valid change and then a nonfinite date. Another makes pruning fail at the 2,000-event limit. Both keep the earlier data and accept the next write.
 
@@ -91,6 +94,7 @@ Product Excellence stays pending. First-time and returning human jobs were not t
 
 ## Remaining risks
 
+- Check changes with the hosted compiler before they reach main. Local checks missed SC28-03.
 - Profile the main thread during the return to the UI. This is the weakest measured area.
 - Force cancellation just before the approval card and just before dispatch.
 - Check VoiceOver, live sidebar contrast and real providers by hand.
