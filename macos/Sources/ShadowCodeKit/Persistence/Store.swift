@@ -186,6 +186,7 @@ public actor Store {
             "approvals_by_state": "CREATE INDEX IF NOT EXISTS approvals_by_state ON approvals(state, created_at)",
         ])
         try Self.updateRevisionIndex(db)
+        try Self.removeOrphanedActivity(db)
         checkpointer.attach(self)
     }
 
@@ -208,6 +209,34 @@ public actor Store {
             guard !db.hasOpenTransaction else { throw error }
             Log("store").error(failure, error.localizedDescription)
         }
+    }
+
+    /// Room history goes with its room. These two kinds stay, because they lead to
+    /// file copies in the project folder that are still there.
+    private static let roomHistory = "room_id = ? AND kind NOT IN ('recovery', 'saved copy')"
+
+    /// Earlier builds left a deleted room's activity behind, with excerpts of its messages. Runs once.
+    private static func removeOrphanedActivity(_ db: SQLiteConnection) throws {
+        do {
+            guard try db.query("SELECT 1 FROM settings WHERE key = 'activity.orphans_removed'").isEmpty else { return }
+            try db.transaction {
+                try db.execute("""
+                    DELETE FROM activity WHERE room_id IS NOT NULL AND room_id NOT IN (SELECT id FROM rooms)
+                      AND kind NOT IN ('recovery', 'saved copy');
+                    INSERT INTO settings(key, value) VALUES('activity.orphans_removed', '1');
+                    """)
+            }
+        } catch {
+            guard !db.hasOpenTransaction else { throw error }
+            Log("store").error("activity_cleanup_deferred", error.localizedDescription)
+        }
+    }
+
+    /// Call inside a transaction.
+    private func removeRoom(_ id: String) throws {
+        try db.run("DELETE FROM rooms WHERE id = ?", [id])
+        try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
+        try db.run("DELETE FROM activity WHERE \(Self.roomHistory)", [id])
     }
 
     private static func updateRevisionIndex(_ db: SQLiteConnection) throws {
@@ -389,7 +418,12 @@ public actor Store {
     }
 
     public func deleteWorkspace(_ id: String) throws {
-        try db.run("DELETE FROM workspaces WHERE id = ?", [id])
+        try db.transaction {
+            for room in try db.query("SELECT id FROM rooms WHERE workspace_id = ?", [id]).compactMap({ $0.string("id") }) {
+                try removeRoom(room)
+            }
+            try db.run("DELETE FROM workspaces WHERE id = ?", [id])
+        }
     }
 
     // MARK: Agents
@@ -638,24 +672,18 @@ public actor Store {
     }
 
     /// Permanently removes rooms deleted before `cutoff`, with their messages, tasks,
-    /// approvals and drafts (one transaction).
+    /// approvals, drafts and activity (one transaction).
     @discardableResult
     public func purgeDeletedRooms(before cutoff: Date) throws -> [String] {
         try db.transaction {
             let ids = try db.query("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", [cutoff]).compactMap { $0.string("id") }
-            for id in ids {
-                _ = try db.run("DELETE FROM rooms WHERE id = ?", [id])
-                _ = try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
-            }
+            for id in ids { try removeRoom(id) }
             return ids
         }
     }
 
     public func deleteRoom(_ id: String) throws {
-        try db.transaction {
-            _ = try db.run("DELETE FROM rooms WHERE id = ?", [id])
-            _ = try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
-        }
+        try db.transaction { try removeRoom(id) }
     }
 
     // MARK: Templates

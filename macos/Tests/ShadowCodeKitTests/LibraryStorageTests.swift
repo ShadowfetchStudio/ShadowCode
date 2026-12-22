@@ -118,4 +118,70 @@ import Testing
         }
         #expect(!Redactor.redact("DEMO_TOKEN=[redacted]fixture-value-not-real").contains("fixture-value"))
     }
+
+    // MARK: SC-021
+
+    @Test(arguments: ["purge", "room", "project"]) func deletingARoomRemovesItsActivityButKeepsSavedCopies(route: String) async throws {
+        let store = try Store(url: url)
+        let (room, task) = try await seed(store)
+        var other = Room(workspaceID: room.workspaceID, title: "Other", agentIDs: room.agentIDs)
+        if route == "project" {
+            let elsewhere = Workspace(name: "W2", rootPath: folder.path)
+            try await store.insert(elsewhere)
+            other.workspaceID = elsewhere.id
+        }
+        try await store.save(other)
+        let marker = "marker-excerpt-7731"
+        try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: marker))
+        try await store.log("task", "Hermes started: \(marker)", workspaceID: room.workspaceID, roomID: room.id, taskID: task.id)
+        try await store.log("recovery", "A late save needs attention.", workspaceID: room.workspaceID, roomID: room.id)
+        try await store.log("task", "Other room", workspaceID: other.workspaceID, roomID: other.id)
+        try await store.log("agent", "No room")
+        let original = folder.appendingPathComponent("notes.txt")
+        let copy = folder.appendingPathComponent(".notes.txt.shadowcode-saved")
+        for file in [original, copy] { try Data("text\n".utf8).write(to: file) }
+        let saved = try await store.recordRecovery(copy, original: original, roomID: room.id)
+
+        switch route {
+        case "purge":
+            try await store.markDeleted(room.id)
+            #expect(try await store.activity().contains { $0.text.contains(marker) }, "Undo must bring the whole room back")
+            #expect(try await store.purgeDeletedRooms(before: .now) == [room.id])
+        case "room": try await store.deleteRoom(room.id)
+        default: try await store.deleteWorkspace(room.workspaceID)
+        }
+        #expect(try columns(holding: marker) == [])
+        #expect(Set(try await store.activity().map(\.kind)) == ["recovery", "saved copy", "task", "agent"])
+        #expect(try await store.activity().count == 4)
+        if route != "project" {
+            let found = try await store.recoveryURL(saved)
+            #expect(found.lastPathComponent == copy.lastPathComponent, "The kept entry must still lead to the file")
+        }
+    }
+
+    @Test func activityLeftByEarlierDeletionsIsRemovedOnce() async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        try await store.log("task", "kept", roomID: room.id)
+        try await store.log("task", "left behind", roomID: "gone")
+        try await store.log("saved copy", "still useful", roomID: "gone")
+        try await store.log("agent", "no room")
+        // A library last used by a build that had no such step.
+        try await store.setSetting("activity.orphans_removed", nil)
+        #expect(try await Store(url: url).activity().map(\.text) == ["no room", "still useful", "kept"])
+    }
+
+    @Test func deletingAProjectRemovesItsConflictRecords() async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        let db = try SQLiteConnection(path: url.path)
+        for (id, roomID) in [("mine", room.id), ("other", "elsewhere")] {
+            try db.run("""
+                INSERT INTO conflict_resolutions(id, conflict_id, room_id, path, first_agent, second_agent, choice, before_text, after_text,
+                  approval_ids, state, resolved_at) VALUES(?,?,?,'a','x','y','first','b','c','[]','applied',0)
+                """, [id, id, roomID])
+        }
+        try await store.deleteWorkspace(room.workspaceID)
+        #expect(try db.query("SELECT id FROM conflict_resolutions").compactMap { $0.string("id") } == ["other"])
+    }
 }
