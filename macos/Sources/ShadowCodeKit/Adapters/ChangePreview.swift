@@ -8,8 +8,10 @@ enum ChangePreview {
 
     /// Whether an agent's path stays inside the project. Some agents drop a leading "@" before
     /// they open the file, so both readings must be inside.
+    /// A path that an agent could trim or read as a file URL names a different place than it seems to.
     static func inside(_ path: String, _ workspace: PathGuard) -> Bool {
-        workspace.contains(path) && (!path.hasPrefix("@") || workspace.contains(String(path.dropFirst())))
+        guard path == path.trimmingCharacters(in: .whitespacesAndNewlines), !path.lowercased().hasPrefix("file:") else { return false }
+        return workspace.contains(path) && (!path.hasPrefix("@") || workspace.contains(String(path.dropFirst())))
     }
 
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]

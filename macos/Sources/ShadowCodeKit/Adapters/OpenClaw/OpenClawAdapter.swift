@@ -155,6 +155,8 @@ public actor OpenClawSession: AgentSession {
     /// 1.6 live run a model given only "denied" tried the same edit six more times.
     public static let deniedReason = "The user denied this change, so it wasn't made. Don't try it again in another way: tell the user what you wanted to change and wait for their answer."
 
+    static let outsideReadReason = "ShadowCode only lets you read files in the room's project folder, so this wasn't read. Ask the user if you need something else."
+
     let inner: ACPSession
     let agentID: String
     let sessionKey: String
@@ -215,6 +217,10 @@ public actor OpenClawSession: AgentSession {
     /// question (the tool call was cancelled) is dropped.
     func requestApproval(tool: String, params: JSONValue, toolCallID: String?) async -> ToolApprovalDecision {
         guard let turn, !closed else { return .deny("No turn is running, so the change wasn't allowed.") }
+        if tool == "read" {
+            guard let path = OpenClawToolPreview.path(params), ChangePreview.inside(path, workspace) else { return .deny(Self.outsideReadReason) }
+            return .allow
+        }
         let id = "guard-\(UUID().uuidString)"
         let ask = OpenClawToolPreview.ask(requestID: id, tool: tool, params: params, workspace: workspace)
         guard !ask.diffs.isEmpty else {
