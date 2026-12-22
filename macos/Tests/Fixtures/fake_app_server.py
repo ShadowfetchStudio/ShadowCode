@@ -15,6 +15,7 @@ Turns are scripted by keyword in the prompt:
   "grants"   -> a permissions request and a user-input request.
   "slow"     -> streams text until turn/interrupt arrives, then ends "interrupted".
   "fail"     -> an error notification, then the turn fails.
+  "ENDWITH <json>" -> text, then turn/completed with exactly this turn object.
   anything else -> replies "echo: <message>".
 Each answer the client gives is echoed in the reply as "decision=<value>" or "<method>=<json>".
 """
@@ -103,6 +104,10 @@ def run(turn, text):
         diff = "@@ -1,1 +1,1 @@\n-a = 1\n+a = 10\n@@ -3,1 +3,1 @@\n-c = 3\n+c = 30\n"
         decision = file_change(turn, "fc-2", [{"path": calc, "kind": {"type": "update", "move_path": None}, "diff": diff}], None)
         message(turn, "decision=%s" % decision)
+    elif "ENDWITH" in text:
+        message(turn, "Half")
+        notify("turn/completed", {"threadId": thread_id, "turn": json.loads(text.rsplit("ENDWITH", 1)[1])})
+        return
     elif "unnamed" in text:
         changes = [{"path": "calc.py", "kind": {"type": "add"}, "diff": "x"}, {"kind": {"type": "delete"}, "diff": ""}]
         message(turn, "decision=%s" % file_change(turn, "fc-u", changes, None))

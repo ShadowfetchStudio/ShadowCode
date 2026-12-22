@@ -20,6 +20,8 @@ public enum CoordinatorEvent: Sendable, Equatable {
     case recovered(Store.RecoveryReport)
     /// The shared model slot changed: who holds it, who waits, memory pressure.
     case modelQueue(ModelQueueSnapshot)
+    /// How a task ended couldn't be saved yet; ShadowCode keeps trying. The text is for the person.
+    case notSaved(String)
 }
 
 /// The workspace coordinator (blueprint layer 2). It owns rooms, tasks, approvals,
@@ -68,7 +70,14 @@ public actor Coordinator {
         let allowCommands: Bool
     }
     private var sessions: [String: CachedSession] = [:]
+    /// Idle sessions close by elapsed time, asleep or not.
     private let deadlines = DeadlineScheduler()
+    /// A task's time limit counts working time: it stands still while the Mac sleeps.
+    private var waitForWorkLimit: @Sendable (Duration) async throws -> Void = { [scheduler = ClockScheduler(clock: SuspendingClock())] limit in
+        try await scheduler.sleep(until: scheduler.clock.now.advanced(by: limit))
+    }
+    /// Tests only: another clock for the time limit.
+    func setWaitForWorkLimit(_ wait: @escaping @Sendable (Duration) async throws -> Void) { waitForWorkLimit = wait }
     private var sessionIdle: [String: Task<Void, Never>] = [:]
     // A session accepts one prompt at a time. The first item owns the session.
     // Subsequent items stay durably queued until that turn has fully unwound.
@@ -80,8 +89,15 @@ public actor Coordinator {
     /// Open cards by the agent's request id, so a request the agent withdraws can be taken down.
     private var approvalsByAsk: [String: String] = [:]
     private var activeSessionForTask: [String: any AgentSession] = [:]
-    /// A stop requested during launch prevents the pending prompt from being sent.
-    private var stopRequested: Set<String> = []
+    /// Why a running task was told to end before its agent finished.
+    private enum EndCause {
+        case stopped
+        case limit(String)
+    }
+    /// The one end request of each running task, recorded before anything else happens. The first
+    /// cause wins. From then on nothing is sent, approved or passed on for that task.
+    private var endRequests: [String: EndCause] = [:]
+    private var endFallbacks: [String: Task<Void, Never>] = [:]
     /// Tasks currently in the middle of `retry(taskID:)` so concurrent clicks coalesce into one retry.
     private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
     private let log = Log("coordinator")
@@ -179,6 +195,8 @@ public actor Coordinator {
         for waiter in approvalWaiters.values { waiter.resume(returning: nil) }
         approvalWaiters.removeAll()
         for task in runs.values { task.cancel() }
+        for fallback in endFallbacks.values { fallback.cancel() }
+        endFallbacks.removeAll()
         for idle in sessionIdle.values { idle.cancel() }
         sessionIdle.removeAll()
         pressureWatcher = nil
@@ -1195,37 +1213,180 @@ public actor Coordinator {
     /// Stops a task: the agent is told to cancel, pending approvals expire, and the task
     /// is recorded as stopped.
     public func stop(taskID: String) async throws {
-        guard let task = try await store.task(taskID) else { return }
-        switch task.state {
-        case .queued, .paused:
+        // Recorded before anything is awaited: an approval or a launch that is already on its way sees it.
+        if endRequests[taskID] == nil { endRequests[taskID] = .stopped }
+        if runs[taskID] != nil { return await requestEnd(taskID, .stopped) }
+        defer { if runs[taskID] == nil { endRequests[taskID] = nil } }
+        // Nothing is running for it: it waits its turn, is paused, or its end was never recorded.
+        guard let task = try await store.task(taskID), !task.state.isTerminal else { return }
+        try await store.expireApprovals(taskID: taskID)
+        do {
             try await store.transition(taskID, to: .cancelled, reason: "Stopped by you.")
-        case .running, .awaitingApproval:
-            stopRequested.insert(taskID)
-            deliverApprovalDecision(taskID: taskID, optionID: nil)
-            // Ask the agent to stop; it ends the turn with "cancelled". If it doesn't within
-            // 10 seconds, the run is abandoned and the agent process is restarted next time.
-            await activeSessionForTask[taskID]?.cancel()
-            await releaseModel(ifIdle: task.ownerAgentID)
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(10))
-                await self?.abandon(taskID)
-            }
-        default:
-            return
+        } catch {
+            // It may have started and ended while this was on its way.
+            guard try await store.task(taskID)?.state.isTerminal != false else { throw error }
         }
+        if runs[taskID] != nil { await requestEnd(taskID, .stopped) }
+        emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
     }
 
+    /// The single way a running task is told to end: by the person or by a limit. `settle` records
+    /// the outcome once the agent's turn is over.
+    private func requestEnd(_ taskID: String, _ cause: EndCause) async {
+        // A limit can run out just as the turn ends; then there is nothing left to end.
+        guard runs[taskID] != nil else { return }
+        if endRequests[taskID] == nil { endRequests[taskID] = cause }
+        deliverApprovalDecision(taskID: taskID, optionID: nil)
+        // An agent that doesn't end its turn within 10 seconds is closed, and started again next time.
+        if endFallbacks[taskID] == nil {
+            endFallbacks[taskID] = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                await self?.abandon(taskID)
+            }
+        }
+        await activeSessionForTask[taskID]?.cancel()
+        try? await store.expireApprovals(taskID: taskID)
+        emit(.approvalsChanged)
+        guard let task = try? await store.task(taskID) else { return }
+        await releaseModel(ifIdle: task.ownerAgentID)
+        emit(.tasksChanged(roomID: task.roomID))
+    }
+
+    /// Gives up on an agent that ignored the end request: its run and its own session are closed.
     private func abandon(_ taskID: String) async {
         guard let run = runs[taskID] else { return }
         run.cancel()
-        if let task = try? await store.task(taskID) { await closeSession(key: Self.key(task.roomID, task.ownerAgentID)) }
+        guard let session = activeSessionForTask[taskID] else { return }
+        if let key = sessions.first(where: { $0.value.session === session })?.key {
+            await closeSession(key: key)
+        } else {
+            await session.close()
+        }
+    }
+
+    // MARK: How a turn ends
+
+    private enum TurnEnding {
+        /// The agent said its turn is over, and why.
+        case finished(String)
+        /// The agent's stream ended without saying so.
+        case silent
+        case threw(any Error)
+    }
+
+    private struct TurnOutcome {
+        var state: TaskState
+        var reason: String
+        var summary: String?
+    }
+
+    /// What a turn's end means. Only an agent that says it finished makes a task Done.
+    private static func outcome(of ending: TurnEnding, cause: EndCause?, agent name: String, reply: String) -> TurnOutcome {
+        switch cause {
+        case .stopped: return TurnOutcome(state: .cancelled, reason: "Stopped by you.")
+        case .limit(let text): return TurnOutcome(state: .failed, reason: text)
+        case nil: break
+        }
+        let partial = "The reply may be incomplete."
+        func failed(_ text: String) -> TurnOutcome { TurnOutcome(state: .failed, reason: text) }
+        switch ending {
+        case .finished("denied"):
+            return TurnOutcome(state: .succeeded, reason: "\(name) stopped after you denied a request.",
+                               summary: String((reply.isEmpty ? "Stopped after you denied a request." : reply).prefix(280)))
+        case .finished(let reason) where reason == "end_turn":
+            return TurnOutcome(state: .succeeded, reason: "Finished (\(reason)).", summary: String(reply.prefix(280)))
+        case .finished("max_tokens"): return failed("\(name) reached its model's length limit before it finished. \(partial)")
+        case .finished("max_turn_requests"): return failed("\(name) reached its own limit of steps before it finished. \(partial)")
+        case .finished("refusal"): return failed("\(name) refused to continue.")
+        case .finished("cancelled"): return failed("\(name) stopped before it finished. \(partial)")
+        case .finished(let other):
+            return failed("\(name) stopped for a reason ShadowCode doesn't know (\(Redactor.redact(String(other.prefix(60))))). \(partial)")
+        case .silent: return failed("\(name) stopped without saying it was finished. \(partial)")
+        case .threw(let error):
+            if error is CancellationError || (error as? ShadowError) == .cancelled {
+                return failed("\(name) was closed before it finished. \(partial)")
+            }
+            let next = (error as? ShadowError)?.nextStep.map { " " + $0 } ?? ""
+            return failed(Redactor.redact(error.localizedDescription + next))
+        }
+    }
+
+    /// What was collected during a turn, for `settle` to save.
+    private struct TurnRecord {
+        var agentName = "The agent"
+        var replyID: String?
+        var reply = ""
+        var turns = 0
+        var tokens = 0
+    }
+
+    /// Records how a turn ended: the only place a running task becomes Done, Failed or Stopped.
+    /// If saving fails, the outcome is kept and tried again until it is saved, so a task is never
+    /// left looking as if it still runs. Does nothing for a task that already ended or was deleted.
+    private func settle(_ task: TaskRecord, _ ending: TurnEnding, _ record: TurnRecord) async {
+        let outcome = Self.outcome(of: ending, cause: endRequests[task.id], agent: record.agentName, reply: record.reply)
+        var wait = Duration.milliseconds(250)
+        var told = false
+        while true {
+            do {
+                try await save(outcome, for: task, ending, record)
+                return
+            } catch {
+                // At quit the next launch records the work as interrupted.
+                guard !shuttingDown else { return }
+                log.error("Could not save how a task ended", "\(task.id): \(error.localizedDescription)")
+                if !told {
+                    told = true
+                    emit(.notSaved("ShadowCode couldn't save how \(record.agentName)'s task ended. It will keep trying."))
+                }
+                // Its own task: this one may be cancelled, and then sleeping would return at once.
+                let pause = wait
+                await Task.detached { try? await Task.sleep(for: pause) }.value
+                wait = min(wait * 2, .seconds(5))
+            }
+        }
+    }
+
+    private func save(_ outcome: TurnOutcome, for task: TaskRecord, _ ending: TurnEnding, _ record: TurnRecord) async throws {
+        if let replyID = record.replyID {
+            try await store.updateMessage(id: replyID, body: record.reply, complete: true)
+            try await store.recordUsage(taskID: task.id, turns: record.turns, tokens: record.tokens)
+        }
+        guard let current = try await store.task(task.id), !current.state.isTerminal else { return }
+        // Quitting records unfinished work itself.
+        if shuttingDown, outcome.state != .succeeded { return }
+        try await store.expireApprovals(taskID: task.id)
+        await recordCompletedEdits(taskID: task.id)
+        if current.state == .awaitingApproval, outcome.state == .succeeded {
+            try await store.transition(task.id, to: .running, reason: "The request was closed.")
+        }
+        try await store.transition(task.id, to: outcome.state, reason: outcome.reason, resultSummary: outcome.summary,
+                                   failureReason: outcome.state == .failed ? outcome.reason : nil)
+        if outcome.state == .failed {
+            // The room says why, next to the partial reply.
+            try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                            correlationID: task.correlationID, contentType: .error, body: outcome.reason, taskID: task.id))
+        }
+        let line = switch outcome.state {
+        case .succeeded: "\(record.agentName) finished"
+        case .cancelled: "\(record.agentName) was stopped"
+        default: "Task ended: \(outcome.reason)"
+        }
+        await activity("task", line, workspaceID: task.workspaceID, roomID: task.roomID, taskID: task.id, agentID: task.ownerAgentID)
+    }
+
+    /// A run can return before its turn began (it was paused or held). An end asked for meanwhile still counts.
+    private func honourEndRequest(_ taskID: String) async {
+        guard endRequests[taskID] != nil, let task = try? await store.task(taskID), !task.state.isTerminal else { return }
+        await settle(task, .threw(CancellationError()), TurnRecord())
+        emit(.tasksChanged(roomID: task.roomID))
     }
 
     /// Frees the model slot for an agent whose last task was stopped: a request still waiting
     /// in line (or generating) for it is dropped even if the agent doesn't drop it itself.
     private func releaseModel(ifIdle agentID: String) async {
-        let busy = ((try? await store.openTasks()) ?? []).contains { $0.ownerAgentID == agentID && $0.state.isActive && !stopRequested.contains($0.id) }
+        let busy = ((try? await store.openTasks()) ?? []).contains { $0.ownerAgentID == agentID && $0.state.isActive && endRequests[$0.id] == nil }
         if !busy { await gateway.cancel(agentID: agentID) }
     }
 
@@ -1323,6 +1484,7 @@ public actor Coordinator {
     private func launchTurn(_ ticket: TurnTicket, key: String) {
         runs[ticket.id] = Task { [weak self] in
             await self?.run(ticket, key: key)
+            await self?.honourEndRequest(ticket.id)
             await self?.runFinished(ticket.id, key: key)
         }
     }
@@ -1330,7 +1492,8 @@ public actor Coordinator {
     private func runFinished(_ id: String, key: String) {
         runs[id] = nil
         activeSessionForTask[id] = nil
-        stopRequested.remove(id)
+        endRequests[id] = nil
+        endFallbacks.removeValue(forKey: id)?.cancel()
         seenAsks[id] = nil
         withdrawnAsks[id] = nil
         guard !shuttingDown, turnsBySession[key]?.active?.id == id else { return }
@@ -1369,7 +1532,7 @@ public actor Coordinator {
             session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
         } catch {
             await actionBroker.unregister(token: actionToken)
-            if !(error is CancellationError), !shuttingDown, !stopRequested.contains(task.id) {
+            if !(error is CancellationError), !shuttingDown, endRequests[task.id] == nil {
                 let reason = programIsMissing(agent) ? "Its program is no longer at \(agent.executablePath)."
                                                      : Redactor.redact(error.localizedDescription)
                 try? await setConnection(agent.id, passed: false, summary: reason)
@@ -1405,7 +1568,7 @@ public actor Coordinator {
     }
 
     private func checkDispatch(_ id: String) throws {
-        guard !shuttingDown, !Task.isCancelled, !stopRequested.contains(id) else { throw CancellationError() }
+        guard !shuttingDown, !Task.isCancelled, endRequests[id] == nil else { throw CancellationError() }
     }
 
     private func closeSession(key: String) async {
@@ -1540,25 +1703,23 @@ public actor Coordinator {
         guard !shuttingDown, let initial = try? await store.task(id), initial.state == .queued,
               Self.key(initial.roomID, initial.ownerAgentID) == key else { return }
         let roomID = initial.roomID
-        var replyID: String?
-        var reply = ""
+        var record = TurnRecord()
+        var settled = false
         var assembler = ReplyAssembler()
         var lastSaved = ContinuousClock.now
         var hasSavedChunk = false
         var lastStreamEmit = ContinuousClock.now - .seconds(1)
         var pendingStreamEmit = false
-        var turns = 0
-        var tokens = 0
         var deadlineTask: Task<Void, Never>?
-        var budgetReason: String?
+        var wakeHold: WakeHold?
+        defer { wakeHold?.end() }
         do {
             guard let room = try await store.room(roomID),
                   let workspace = try await store.workspace(room.workspaceID),
                   let agent = try await store.agent(initial.ownerAgentID) else {
-                _ = try? await store.transition(initial.id, to: .failed, reason: "The room, workspace or agent was removed.", failureReason: "The room, workspace or agent was removed.")
-                emit(.tasksChanged(roomID: roomID))
-                return
+                throw ShadowError.notFound("The room, workspace or agent was removed.")
             }
+            record.agentName = agent.name
             // Stored before anything is sent: after a crash this task is known to be in flight.
             // The store refuses the move if the user paused or stopped the task first; then
             // nothing is sent.
@@ -1574,6 +1735,8 @@ public actor Coordinator {
                 }
                 throw error
             }
+            // Until this turn is settled, however it ends, except while it only waits for the person.
+            wakeHold = WakeHold(taskID: initial.id)
             emit(.tasksChanged(roomID: roomID))
             await activity("task", "\(agent.name) started: \(initial.objective.prefix(120))", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
             let (session, isNew) = try await session(for: initial, agent: agent, room: room, workspace: workspace)
@@ -1583,13 +1746,14 @@ public actor Coordinator {
                                   correlationID: initial.correlationID, body: "", taskID: initial.id, complete: false,
                                   branchID: initial.branchID, revisionOf: initial.revisionOf)
             try await store.insert(message)
-            replyID = message.id
+            record.replyID = message.id
             emit(.messagesChanged(roomID: roomID))
             let budget = initial.budget
-            deadlineTask = Task { [weak self, deadlines] in
-                try? await deadlines.sleep(until: .now + .seconds(budget.deadlineSeconds))
+            deadlineTask = Task { [weak self, waitForWorkLimit] in
+                try? await waitForWorkLimit(.seconds(budget.deadlineSeconds))
                 guard !Task.isCancelled else { return }
-                await self?.budgetExceeded(initial.id, session: session)
+                let limit = Duration.seconds(budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
+                await self?.requestEnd(initial.id, .limit("Stopped at the time limit of \(limit)."))
             }
             // Agents reached over the internet through a webhook (Grok Bot) get only the
             // person's message: no project path, memory or room history leaves this Mac.
@@ -1607,7 +1771,7 @@ public actor Coordinator {
             let prefix = context.isEmpty ? "" : context.replacingOccurrences(
                 of: boundary, with: "The user's new message:\\n") + boundary
             let prompt = prefix + initial.objective
-            turns = 1
+            record.turns = 1
             let key = Self.key(roomID, agent.id)
             guard let entry = sessions[key], entry.session === session else { throw CancellationError() }
             try await store.validateDispatch(initial, autonomy: agent.autonomy, allowCommands: entry.allowCommands)
@@ -1615,23 +1779,23 @@ public actor Coordinator {
             guard sessions[key]?.session === session else { throw CancellationError() }
             let events = await session.prompt(prompt)
             // Stop can also arrive during the actor hop into prompt().
-            if shuttingDown || stopRequested.contains(initial.id) { await session.cancel() }
+            if shuttingDown || endRequests[initial.id] != nil { await session.cancel() }
             for try await event in events {
                 try Task.checkCancellation()
                 switch event {
                 case .text(let text, let messageID):
                     assembler.append(text, messageID: messageID)
-                    reply = assembler.text
+                    record.reply = assembler.text
                     let now = ContinuousClock.now
                     if now - lastStreamEmit >= .milliseconds(33) {
-                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
                         lastStreamEmit = now
                         pendingStreamEmit = false
                     } else {
                         pendingStreamEmit = true
                     }
                     if !hasSavedChunk || now - lastSaved > .milliseconds(750) {
-                        try await store.updateMessage(id: message.id, body: reply, complete: false)
+                        try await store.updateMessage(id: message.id, body: record.reply, complete: false)
                         hasSavedChunk = true
                         lastSaved = now
                     }
@@ -1639,18 +1803,17 @@ public actor Coordinator {
                     break
                 case .toolCall(let callID, let title, let kind, let status):
                     if pendingStreamEmit {
-                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
                         pendingStreamEmit = false
                     }
                     try? await store.recordToolCall(taskID: initial.id, roomID: roomID, callID: callID, title: title, kind: kind,
                                                     status: status.isEmpty ? "pending" : status)
                     emit(.toolCalls(roomID: roomID))
-                    turns += 1
-                    try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
+                    record.turns += 1
+                    try await store.recordUsage(taskID: initial.id, turns: record.turns, tokens: record.tokens)
                     await activity("tool", "\(agent.name): \(title)", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
-                    if turns > budget.maxTurns {
-                        budgetReason = "Stopped at the limit of \(budget.maxTurns) turns."
-                        await session.cancel()
+                    if record.turns > budget.maxTurns, endRequests[initial.id] == nil {
+                        await requestEnd(initial.id, .limit("Stopped at the limit of \(budget.maxTurns) turns."))
                     }
                 case .toolUpdate(let callID, let status, _):
                     if !status.isEmpty {
@@ -1662,95 +1825,56 @@ public actor Coordinator {
                     emit(.plan(roomID: roomID, agentID: agent.id, steps: steps))
                     emit(.tasksChanged(roomID: roomID))
                 case .usage(let used, _):
-                    tokens = max(tokens, used)
-                    try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
-                    if tokens > budget.maxTokens {
-                        budgetReason = "Stopped at the limit of \(budget.maxTokens.formatted()) tokens."
-                        await session.cancel()
+                    record.tokens = max(record.tokens, used)
+                    try await store.recordUsage(taskID: initial.id, turns: record.turns, tokens: record.tokens)
+                    if record.tokens > budget.maxTokens, endRequests[initial.id] == nil {
+                        await requestEnd(initial.id, .limit("Stopped at the limit of \(budget.maxTokens.formatted()) tokens."))
                     }
                 case .permission(let ask):
                     if pendingStreamEmit {
-                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
                         pendingStreamEmit = false
                     }
+                    // An open card is no reason to keep the Mac awake. Each task holds its own, so
+                    // another one that works still does.
+                    wakeHold?.end()
+                    wakeHold = nil
                     let option = await requestApproval(ask, task: initial, agent: agent)
-                    await session.answer(permission: ask.requestID, optionID: option)
+                    wakeHold = WakeHold(taskID: initial.id)
+                    // An end asked for after the answer still wins: the agent is not told yes.
+                    await session.answer(permission: ask.requestID, optionID: shuttingDown || endRequests[initial.id] != nil ? nil : option)
                 case .finished(let stopReason, let input, let output):
                     if pendingStreamEmit {
-                        emit(.streaming(roomID: roomID, messageID: message.id, body: reply))
+                        emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))
                         pendingStreamEmit = false
                     }
-                    tokens = max(tokens, input + output)
-                    try await store.recordUsage(taskID: initial.id, turns: turns, tokens: tokens)
-                    try await store.updateMessage(id: message.id, body: reply, complete: true)
+                    record.tokens = max(record.tokens, input + output)
                     deadlineTask?.cancel()
-                    await recordCompletedEdits(taskID: initial.id)
-                    if try await store.task(initial.id)?.state.isTerminal == true {
-                        break // already ended by the time limit
-                    } else if let reason = budgetReason {
-                        try await store.transition(initial.id, to: .failed, reason: reason, failureReason: reason)
-                    } else if stopReason == "denied" {
-                        try await store.transition(initial.id, to: .succeeded, reason: "\(agent.name) stopped after you denied a request.",
-                                                   resultSummary: String((reply.isEmpty ? "Stopped after you denied a request." : reply).prefix(280)))
-                    } else if stopReason == "cancelled" {
-                        try await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
-                    } else {
-                        try await store.transition(initial.id, to: .succeeded, reason: "Finished (\(stopReason)).",
-                                                   resultSummary: String(reply.prefix(280)))
-                    }
+                    await settle(initial, .finished(stopReason), record)
+                    settled = true
                 }
             }
             deadlineTask?.cancel()
-            if let current = try await store.task(initial.id), current.state == .running {
-                await recordCompletedEdits(taskID: initial.id)
-                try await store.updateMessage(id: message.id, body: reply, complete: true)
-                if Task.isCancelled {
-                    try await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
-                } else {
-                    try await store.transition(initial.id, to: .succeeded, reason: "Finished.", resultSummary: String(reply.prefix(280)))
-                }
-            }
+            if !settled { await settle(initial, Task.isCancelled ? .threw(CancellationError()) : .silent, record) }
             scheduleIdleClose(Self.key(roomID, agent.id))
-            await activity("task", "\(agent.name) finished", workspaceID: workspace.id, roomID: roomID, taskID: initial.id, agentID: agent.id)
         } catch {
             deadlineTask?.cancel()
-            let cancelled = error is CancellationError || (error as? ShadowError) == .cancelled
-            if let replyID { try? await store.updateMessage(id: replyID, body: reply, complete: true) }
-            try? await store.expireApprovals(taskID: initial.id)
-            await recordCompletedEdits(taskID: initial.id)
-            if let current = try? await store.task(initial.id), !current.state.isTerminal {
-                if cancelled && budgetReason == nil {
-                    _ = try? await store.transition(initial.id, to: .cancelled, reason: "Stopped by you.")
-                } else {
-                    let next = (error as? ShadowError)?.nextStep.map { " " + $0 } ?? ""
-                    let reason = budgetReason ?? Redactor.redact(error.localizedDescription + next)
-                    _ = try? await store.transition(initial.id, to: .failed, reason: reason, failureReason: reason)
-                    let notice = Message(workspaceID: initial.workspaceID, roomID: roomID, sender: .system, recipient: .user,
-                                         correlationID: initial.correlationID, contentType: .error, body: reason, taskID: initial.id)
-                    try? await store.insert(notice)
-                }
-            }
             let key = Self.key(roomID, initial.ownerAgentID)
-            if !cancelled { await closeSession(key: key) }
-            else if !shuttingDown, sessions[key] != nil { scheduleIdleClose(key) }
-            await activity("task", "Task ended: \(error.localizedDescription)", roomID: roomID, taskID: initial.id, agentID: initial.ownerAgentID)
+            let cancelled = error is CancellationError || (error as? ShadowError) == .cancelled
+            if cancelled {
+                await settle(initial, .threw(error), record)
+                if !shuttingDown, sessions[key] != nil { scheduleIdleClose(key) }
+            } else {
+                // The agent may still be working (say, a reply couldn't be saved). It is closed
+                // at once, not after the outcome is saved.
+                async let closed: Void = closeSession(key: key)
+                await settle(initial, .threw(error), record)
+                await closed
+            }
         }
         emit(.messagesChanged(roomID: roomID))
         emit(.tasksChanged(roomID: roomID))
         emit(.approvalsChanged)
-    }
-
-    private func budgetExceeded(_ taskID: String, session: any AgentSession) async {
-        guard let task = try? await store.task(taskID), task.state.isActive else { return }
-        let limit = Duration.seconds(task.budget.deadlineSeconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
-        let reason = "Stopped at the time limit of \(limit)."
-        stopRequested.insert(taskID)
-        deliverApprovalDecision(taskID: taskID, optionID: nil)
-        try? await store.expireApprovals(taskID: taskID)
-        if task.state == .awaitingApproval { _ = try? await store.transition(taskID, to: .running, reason: "Approval expired at the time limit.") }
-        _ = try? await store.transition(taskID, to: .failed, reason: reason, failureReason: reason)
-        await session.cancel()
-        emit(.tasksChanged(roomID: task.roomID))
     }
 
     // MARK: Approvals
@@ -1813,8 +1937,8 @@ public actor Coordinator {
             waiter.resume(returning: optionID)
             return
         }
-        // A nil answer (withdrawal without a reject option) is itself a decision.
-        earlyApprovalDecisions.updateValue(optionID, forKey: taskID)
+        // A nil answer (withdrawal without a reject option) is itself a decision. The first one counts.
+        if !earlyApprovalDecisions.keys.contains(taskID) { earlyApprovalDecisions.updateValue(optionID, forKey: taskID) }
     }
 
     public func approvalExpiry() async -> Duration {
@@ -1823,17 +1947,31 @@ public actor Coordinator {
         return .seconds(max(1, min(minutes, 24 * 60)) * 60)
     }
 
+    /// Shows a card and waits for its answer. However that ends, no card stays open behind it.
     private func requestApproval(_ ask: PermissionAsk, task: TaskRecord, agent: AgentRecord) async -> String? {
-        guard !shuttingDown, !stopRequested.contains(task.id) else { return nil }
+        let approvalID = newID()
+        let option = await answerOnCard(ask, approvalID: approvalID, task: task, agent: agent)
+        if endRequests[task.id] != nil {
+            // Not `expireApproval`: that would move the task back to Running.
+            try? await store.expireApprovals(taskID: task.id)
+        } else {
+            _ = try? await store.expireApproval(approvalID)
+        }
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: task.roomID))
+        return option
+    }
+
+    private func answerOnCard(_ ask: PermissionAsk, approvalID: String, task: TaskRecord, agent: AgentRecord) async -> String? {
+        guard !shuttingDown, endRequests[task.id] == nil else { return nil }
         let configured = await approvalExpiry()
         let expiry = ask.expiresIn.map { min($0, configured) } ?? configured
-        let approval = ApprovalRequest(id: newID(), taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
+        let approval = ApprovalRequest(id: approvalID, taskID: task.id, agentID: agent.id, roomID: task.roomID, kind: ask.kind,
                                        title: ask.title, detail: ask.detail, diffs: ask.diffs, options: ask.options,
                                        state: .pending, createdAt: .now, expiresAt: Date.now.addingTimeInterval(expiry.seconds))
         let deadline = ContinuousClock.now.advanced(by: expiry)
         // A committed card can be answered before openApproval returns to this actor.
         guard pendingApprovalByTask[task.id] == nil else { return nil }
-        let approvalID = approval.id
         let askKey = "\(task.id):\(ask.requestID)"
         seenAsks[task.id, default: []].insert(ask.requestID)
         // The agent stopped waiting while this question was still on its way here.
@@ -1852,22 +1990,17 @@ public actor Coordinator {
             liveTitles[approvalID] = nil
         }
         do { try await store.openApproval(approval) } catch { return nil }
+        if shuttingDown || endRequests[task.id] != nil { return nil }
         expiryTask = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
             await self?.expire(approvalID)
         }
         // A read-only agent's requests are denied at once and recorded, never shown as a card.
         let current = try? await store.agent(agent.id)
-        if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
-            emit(.approvalsChanged)
-            emit(.tasksChanged(roomID: task.roomID))
-            return early
-        }
+        if let early = earlyApprovalDecisions.removeValue(forKey: task.id) { return early }
         if current?.autonomy == .readOnly, let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows }) {
             _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false)
             await activity("approval", "Denied automatically (\(agent.name) is read only): \(ask.title)", roomID: task.roomID, taskID: task.id, agentID: agent.id)
-            emit(.approvalsChanged)
-            emit(.tasksChanged(roomID: task.roomID))
             return deny.id
         }
         // On a retry, a file change that is already in place is not made twice. Anything else that
@@ -1880,22 +2013,12 @@ public actor Coordinator {
             }
             var alreadyDone = matches.contains { earlier.completed.contains($0.id) }
             if !alreadyDone, let match = matches.first { alreadyDone = await Self.isInPlace(match) }
-            if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
-                emit(.approvalsChanged)
-                emit(.tasksChanged(roomID: task.roomID))
-                return early
-            }
+            if let early = earlyApprovalDecisions.removeValue(forKey: task.id) { return early }
             if alreadyDone {
                 let deny = ask.options.first(where: { $0.kind == "reject_once" }) ?? ask.options.first(where: { !$0.allows })
-                if let deny {
-                    _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false)
-                } else {
-                    _ = try? await store.expireApproval(approvalID)
-                }
+                if let deny { _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false) }
                 await activity("approval", "Skipped duplicate action already completed before interruption: \(ask.title)",
                                roomID: task.roomID, taskID: task.id, agentID: agent.id)
-                emit(.approvalsChanged)
-                emit(.tasksChanged(roomID: task.roomID))
                 return deny?.id
             }
             if !matches.isEmpty {
@@ -1910,18 +2033,9 @@ public actor Coordinator {
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         if let hook = beforeApprovalWait { await hook(approvalID) }
-        let option: String?
-        if let early = earlyApprovalDecisions.removeValue(forKey: task.id) {
-            option = early
-        } else if shuttingDown || stopRequested.contains(task.id) {
-            _ = try? await store.expireApproval(approvalID)
-            option = nil
-        } else {
-            option = await withCheckedContinuation { approvalWaiters[task.id] = $0 }
-        }
-        emit(.approvalsChanged)
-        emit(.tasksChanged(roomID: task.roomID))
-        return option
+        if let early = earlyApprovalDecisions.removeValue(forKey: task.id) { return early }
+        if shuttingDown || endRequests[task.id] != nil { return nil }
+        return await withCheckedContinuation { approvalWaiters[task.id] = $0 }
     }
 
     private static func refusal(_ options: [ApprovalOption]) -> String? {
@@ -1962,11 +2076,18 @@ public actor Coordinator {
             throw ShadowError.conflict("This request was already answered or has expired.")
         }
         guard let option = pending.options.first(where: { $0.id == optionID }) else { throw ShadowError.invalidInput("Unknown choice.") }
+        let ending = ShadowError.conflict("This task is ending, so its request can't be answered any more.")
         if option.allows, let reason = denyOnlyReason(pending) { throw ShadowError.denied(reason) }
         // "Always" choices would bypass future cards; this release approves one action at a time.
         let effective = option.allows ? Self.onceOption(pending.options)?.id ?? optionID : optionID
+        guard endRequests[pending.taskID] == nil else { throw ending }
         try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
         await activity("approval", "\(option.allows ? "Approved" : "Denied"): \(pending.title)", roomID: pending.roomID, taskID: pending.taskID, agentID: pending.agentID)
+        // The end came while the answer was being saved: the agent hears no, whatever was chosen.
+        guard endRequests[pending.taskID] == nil else {
+            emit(.approvalsChanged)
+            throw ending
+        }
         deliverApprovalDecision(taskID: pending.taskID, approvalID: approvalID, optionID: effective)
         emit(.approvalsChanged)
     }
@@ -2243,8 +2364,15 @@ public actor Coordinator {
     /// Settles resolutions interrupted between journaling and recording: if the file still has
     /// its earlier bytes the write never happened, otherwise the resolution stays undoable.
     private func reconcileConflictResolutions() async throws {
-        for record in try await store.conflictResolutions(state: .applying, limit: Int.max) {
-            let disk = try? Data(contentsOf: URL(fileURLWithPath: record.path))
+        let unfinished = try await store.conflictResolutions(state: .applying, limit: Int.max)
+        for record in try await unfinished + store.conflictResolutions(state: .unchecked, limit: Int.max) {
+            guard let disk = try? Data(contentsOf: URL(fileURLWithPath: record.path)) else {
+                // A missing disk or folder says nothing about the edit. The next launch looks again.
+                if try await store.markConflictResolutionUnchecked(record.id) {
+                    try await store.log("recovery", "A conflict resolution in \(record.fileName) couldn't be checked, because the file can't be read. Open the file to see which version it has.")
+                }
+                continue
+            }
             if disk == Data(record.beforeResolutionText.utf8) {
                 try await store.discardConflictResolution(record.id)
                 try await store.log("recovery", "A conflict resolution in \(record.fileName) stopped before writing the file. Nothing changed.")
@@ -2452,8 +2580,19 @@ public actor Coordinator {
 
     public func deleteModel(_ id: String) async throws {
         guard let model = try await store.installedModels().first(where: { $0.id == id }) else { return }
+        guard await gateway.stats.active == 0 else {
+            throw ShadowError.unavailable(reason: "An agent is using the model right now.", nextStep: "Wait for it to finish or stop its work, then delete the model.")
+        }
         await provider.stop()
-        try? FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
+        do {
+            // For an imported model this is a link; the person's own file stays.
+            try FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Already gone: only the record is left to remove.
+        } catch {
+            throw ShadowError.unavailable(reason: "\(model.name) couldn't be deleted: \(error.localizedDescription)",
+                                          nextStep: "Check the permissions of ShadowCode's models folder, then try again.")
+        }
         try await store.deleteModel(id)
         if try await store.setting("local_model_id") == id { try await store.setSetting("local_model_id", nil) }
         emit(.modelsChanged)

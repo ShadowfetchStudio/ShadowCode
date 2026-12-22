@@ -16,6 +16,8 @@ actor ScriptedSession: AgentSession {
     private(set) var answers: [String?] = []
     private(set) var cancels = 0
     private(set) var closed = false
+    /// The agent was told yes after it had been told to stop. Never acceptable.
+    private(set) var allowedAfterCancel = false
     private var onWithdraw: (@Sendable (String) async -> Void)?
 
     init(folder: URL, obeysCancel: Bool, behaviour: @escaping Behaviour) {
@@ -67,6 +69,7 @@ actor ScriptedSession: AgentSession {
     func answer(permission requestID: String, optionID: String?) async {
         guard let waiter = asks.removeValue(forKey: requestID) else { return }
         answers.append(optionID)
+        if optionID == "allow", cancels > 0 { allowedAfterCancel = true }
         waiter.resume(returning: optionID)
     }
 
@@ -101,6 +104,16 @@ extension PermissionAsk {
 
     static func command(_ text: String, options: [ApprovalOption] = onceOptions) -> PermissionAsk {
         PermissionAsk(requestID: newID(), kind: .execute, title: "Run a command", detail: "$ \(text)", diffs: [], options: options)
+    }
+}
+
+extension Store {
+    /// A disk that refuses every write, until it is turned off again.
+    func setWritesFail(_ fail: Bool) throws { try db.execute("PRAGMA query_only = \(fail ? 1 : 0)") }
+    /// The task is deleted in the same step as writes start working again.
+    func deleteTaskAsWritesReturn(_ id: String) throws {
+        try setWritesFail(false)
+        try db.run("DELETE FROM tasks WHERE id = ?", [id])
     }
 }
 
@@ -144,11 +157,11 @@ struct ScriptedRoom {
 
     static let passed = HealthCheck(outcome: .passed, summary: "ok", steps: [], reply: "ok", duration: .zero)
 
-    init(_ adapters: [ScriptedAdapter], root: URL = temporaryDirectory(), title: String = "Room") async throws {
+    init(_ adapters: [any AgentAdapter], root: URL = temporaryDirectory(), title: String = "Room") async throws {
         self.root = root
         folder = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.kind, $0 as any AgentAdapter) })
+        self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.kind, $0) })
         coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                       home: root, llamaServer: nil, adapters: self.adapters)
         _ = try await coordinator.bootstrap()
