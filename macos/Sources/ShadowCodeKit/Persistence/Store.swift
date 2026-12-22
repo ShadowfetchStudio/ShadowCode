@@ -161,7 +161,10 @@ public actor Store {
         """,
     ]
 
-    public init(url: URL) throws {
+    public init(url: URL) throws { try self.init(url: url) { _ in } }
+
+    /// `configure` runs on the open connection before anything is written. Tests use it to limit the library's size.
+    init(url: URL, configure: (SQLiteConnection) throws -> Void) throws {
         self.url = url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -171,12 +174,40 @@ public actor Store {
         connection.onWalGrowth = { checkpointer.schedule() }
         db = connection
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        try configure(db)
         try Self.migrate(db)
-        // Optional lookup index only. Existing version 8 clients can still
-        // open the store. SQLite includes the integer primary key in it.
-        try db.execute("CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)")
+        // Additions that version 8 builds ignore. They stay outside the numbered
+        // migrations, because a higher version would lock those builds out.
+        try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])
+        // SQLite includes the integer primary key in each index.
+        try Self.addOptional(db, "lookup_indexes_deferred", [
+            "transitions_by_task": "CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)",
+            "approvals_by_task": "CREATE INDEX IF NOT EXISTS approvals_by_task ON approvals(task_id)",
+            "approvals_by_state": "CREATE INDEX IF NOT EXISTS approvals_by_state ON approvals(state, created_at)",
+        ])
         try Self.updateRevisionIndex(db)
         checkpointer.attach(self)
+    }
+
+    /// Approved requests whose change was confirmed when the turn settled. Approval alone never adds a row.
+    private static let completionTable = """
+        CREATE TABLE IF NOT EXISTS completed_approvals (
+            approval_id TEXT PRIMARY KEY REFERENCES approvals(id) ON DELETE CASCADE,
+            completed_at REAL NOT NULL)
+        """
+
+    /// The library works without these. A failure, such as a full disk, is logged
+    /// and tried again at the next launch, but never continues inside a transaction.
+    private static func addOptional(_ db: SQLiteConnection, _ failure: StaticString, _ additions: KeyValuePairs<String, String>) throws {
+        do {
+            // An ordinary launch adds nothing, so it takes no write lock.
+            let missing = try additions.filter { try db.query("SELECT 1 FROM sqlite_master WHERE name = ?", [$0.key]).isEmpty }
+            guard !missing.isEmpty else { return }
+            try db.transaction { for addition in missing { try db.execute(addition.value) } }
+        } catch {
+            guard !db.hasOpenTransaction else { throw error }
+            Log("store").error(failure, error.localizedDescription)
+        }
     }
 
     private static func updateRevisionIndex(_ db: SQLiteConnection) throws {
@@ -1353,6 +1384,29 @@ public actor Store {
         var rows = try db.query("SELECT rowid AS seq, * FROM approvals WHERE task_id = ?", [taskID])
         rows.sort(by: Self.earlier)
         return rows.compactMap(Self.approval)
+    }
+
+    /// Records that these approved requests took effect. Call it when their turn settles, with the
+    /// requests whose result was checked. Requests that were not approved are ignored.
+    func recordCompletedApprovals(_ ids: [String]) throws {
+        guard !ids.isEmpty else { return }
+        try db.transaction {
+            try db.execute(Self.completionTable)
+            for id in ids {
+                try db.run("""
+                    INSERT OR IGNORE INTO completed_approvals(approval_id, completed_at)
+                    SELECT id, ? FROM approvals WHERE id = ? AND state = 'approved'
+                    """, [Date.now, id])
+            }
+        }
+    }
+
+    /// The approved requests of a task that are known to have taken effect.
+    func completedApprovals(taskID: String) throws -> Set<String> {
+        guard try !db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'completed_approvals'").isEmpty else { return [] }
+        return Set(try db.query("""
+            SELECT c.approval_id FROM completed_approvals c JOIN approvals a ON a.id = c.approval_id WHERE a.task_id = ?
+            """, [taskID]).compactMap { $0.string("approval_id") })
     }
 
     /// Avoid opening the display reader for an empty inbox. A conflict
