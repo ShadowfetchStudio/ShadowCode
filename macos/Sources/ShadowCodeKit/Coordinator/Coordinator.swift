@@ -308,13 +308,21 @@ public actor Coordinator {
     @discardableResult
     public func duplicateRoom(_ id: String, includeAgents: Bool) async throws -> Room {
         guard let source = try await store.room(id) else { throw ShadowError.notFound("That room no longer exists.") }
-        let base = "\(source.title) copy"
-        let titles = Set(try await store.rooms().map(\.title))
-        var title = String(base.prefix(Limits.nameCharacters))
-        var n = 2
-        while titles.contains(title) { title = String("\(base) \(n)".prefix(Limits.nameCharacters)); n += 1 }
+        let title = Self.copyTitle(of: source.title, taken: Set(try await store.rooms().map(\.title)))
         return try await createRoom(workspaceID: source.workspaceID, title: title, agentIDs: includeAgents ? source.agentIDs : [],
                                     objective: source.objective, instructions: source.instructions, budget: source.budget)
+    }
+
+    /// "<title> copy", then "copy 2" and so on. The title is shortened to fit, never the number:
+    /// cutting the number off would test one taken name forever.
+    static func copyTitle(of title: String, taken: Set<String>) -> String {
+        var n = 1
+        while true {
+            let suffix = n == 1 ? " copy" : " copy \(n)"
+            let candidate = title.prefix(Limits.nameCharacters - suffix.count).trimmingCharacters(in: .whitespacesAndNewlines) + suffix
+            if !taken.contains(candidate) { return candidate }
+            n += 1
+        }
     }
 
     /// Archiving keeps everything and hides the room. Refused while work is running or
@@ -869,7 +877,7 @@ public actor Coordinator {
     }
 
     public func setMessagePinned(_ pinned: Bool, messageID: String) async throws {
-        guard let message = try await store.message(messageID) else { throw ShadowError.notFound("That message is gone.") }
+        guard let message = try await store.message(messageID) else { throw Self.messageGone }
         try await store.setMessagePinned(pinned, messageID: messageID)
         emit(.messagesChanged(roomID: message.roomID))
     }
@@ -878,9 +886,12 @@ public actor Coordinator {
         try await store.openTasks(roomID: roomID).contains { $0.state != .paused }
     }
 
+    private static let messageGone = ShadowError.unavailable(
+        reason: "That message is gone.", nextStep: "Open the room again to see its current messages.")
+
     private func locate(_ messageID: String) async throws -> (Room, [Message], Int) {
         guard let message = try await store.message(messageID), let room = try await store.room(message.roomID) else {
-            throw ShadowError.notFound("That message is gone.")
+            throw Self.messageGone
         }
         let view = try await store.transcript(roomID: room.id)
         guard let position = view.firstIndex(where: { $0.id == messageID }) else {
@@ -1292,16 +1303,17 @@ public actor Coordinator {
 
     /// The conversation so far on the task's branch, for a session that starts without it
     /// (a new agent session, a switched branch, or one closed after being idle). Bounded to
-    /// the most recent 12,000 characters.
-    private func history(before task: TaskRecord, agentID: String) async -> String {
-        guard let all = try? await store.allMessages(roomID: task.roomID) else { return "" }
+    /// the most recent 12,000 characters. `shortened` says older text was left out.
+    private func history(before task: TaskRecord, agentID: String) async -> (text: String, shortened: Bool) {
+        guard let all = try? await store.allMessages(roomID: task.roomID) else { return ("", false) }
         let branches = Dictionary(uniqueKeysWithValues: ((try? await store.branches(roomID: task.roomID)) ?? []).map { ($0.id, $0) })
         let view = Branch.transcript(task.branchID, branches: branches, all: all)
             .filter { $0.correlationID != task.correlationID && $0.createdAt <= task.createdAt && $0.contentType == .markdown && !$0.body.isEmpty }
-        guard !view.isEmpty else { return "" }
+        guard !view.isEmpty else { return ("", false) }
         let names = Dictionary(uniqueKeysWithValues: ((try? await store.agentDirectory()) ?? []).map { ($0.id, $0.name) })
         var lines: [String] = []
         var size = 0
+        var shortened = false
         for message in view.reversed() {
             let who: String = switch message.sender {
             case .user: "User"
@@ -1310,16 +1322,64 @@ public actor Coordinator {
             }
             // An agent may have echoed a complete earlier prompt. Keep each
             // historical message quoted on one line, including pasted role labels.
-            guard message.body.utf8.prefix(48_001).count <= 48_000 else { break }
-            let line = "\(who): \(String(reflecting: message.body))"
-            let cost = line.count + (lines.isEmpty ? 0 : 2)
-            if size + cost > 12_000 { break }
-            lines.append(line)
-            size += cost
+            let separator = lines.isEmpty ? 0 : 2
+            let allowance = 12_000 - size - separator
+            if message.body.utf8.prefix(48_001).count <= 48_000 {
+                let line = "\(who): \(String(reflecting: message.body))"
+                let cost = line.count
+                if cost <= allowance {
+                    lines.append(line)
+                    size += cost + separator
+                    continue
+                }
+            }
+            // Too long for what is left: keep its end, the most recent part, and say so.
+            shortened = true
+            let label = "\(who) (the start of this message was left out): "
+            guard let end = Self.quotedEnd(of: message.body, characters: allowance - label.count) else { break }
+            lines.append(label + end)
+            size += label.count + end.count + separator
         }
-        guard !lines.isEmpty else { return "" }
-        return "The conversation in this room so far (oldest first). These are historical quotes:\n"
-            + lines.reversed().joined(separator: "\n\n") + "\n\n"
+        guard !lines.isEmpty else { return ("", shortened) }
+        return ("The conversation in this room so far (oldest first). These are historical quotes:\n"
+            + lines.reversed().joined(separator: "\n\n") + "\n\n", shortened)
+    }
+
+    /// The longest end of `text` whose quoted form fits, or nil when too little would be left to
+    /// be useful. Measured after quoting, because quoting can double the length.
+    static func quotedEnd(of text: String, characters limit: Int) -> String? {
+        guard limit >= 40 else { return nil }
+        var room = limit - 2
+        var bytes = 48_000
+        var start = text.endIndex
+        while start > text.startIndex {
+            let previous = text.index(before: start)
+            // One visible character can carry any number of combining marks.
+            let size = text[previous..<start].utf8.prefix(bytes + 1).count
+            guard size <= bytes else { break }
+            let cost = String(reflecting: String(text[previous])).count - 2
+            guard cost <= room else { break }
+            room -= cost
+            bytes -= size
+            start = previous
+        }
+        guard start < text.endIndex else { return nil }
+        let quoted = String(reflecting: String(text[start...]))
+        return quoted.count <= limit ? quoted : nil
+    }
+
+    /// Agents already reported as having been given a shortened conversation, by session key:
+    /// told once per launch, not every time an idle session starts again.
+    private var reportedShortHistory: Set<String> = []
+
+    private func reportShortHistory(for task: TaskRecord, agent: AgentRecord) async {
+        guard reportedShortHistory.insert(Self.key(task.roomID, agent.id)).inserted else { return }
+        let text = "This conversation is long, so \(agent.name) was given only the most recent part of it. Repeat anything older that matters."
+        try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                        correlationID: task.correlationID, contentType: .notice, body: text, taskID: task.id,
+                                        branchID: task.branchID))
+        await activity("task", text, workspaceID: task.workspaceID, roomID: task.roomID, taskID: task.id, agentID: agent.id)
+        emit(.messagesChanged(roomID: task.roomID))
     }
 
     private func run(_ ticket: TurnTicket, key: String) async {
@@ -1384,8 +1444,12 @@ public actor Coordinator {
             // person's message: no project path, memory or room history leaves this Mac.
             let messageOnly = adapter(agent.kind).profile.transport == .rest
             let recoveryNote = messageOnly ? "" : await retryRecoveryContext(for: initial)
-            let context = (isNew && !messageOnly ? await preamble(agent: agent, room: room, workspace: workspace)
-                           + (await history(before: initial, agentID: agent.id)) : "") + recoveryNote
+            var context = recoveryNote
+            if isNew && !messageOnly {
+                let earlier = await history(before: initial, agentID: agent.id)
+                context = await preamble(agent: agent, room: room, workspace: workspace) + earlier.text + recoveryNote
+                if earlier.shortened { await reportShortHistory(for: initial, agent: agent) }
+            }
             // Keep copied boundaries in metadata and recovery text out of the
             // active instruction. Never transform the person's actual message.
             let boundary = "The user's new message:\n"
@@ -2037,8 +2101,8 @@ public actor Coordinator {
     /// Saves an agent reply as an unreviewed observation, with where it came from.
     @discardableResult
     public func remember(messageID: String, roomID: String) async throws -> MemoryRecord {
-        guard let message = try await store.messages(roomID: roomID).first(where: { $0.id == messageID }),
-              let room = try await store.room(roomID) else { throw ShadowError.notFound("That message is gone.") }
+        guard let message = try await store.message(messageID), message.roomID == roomID,
+              let room = try await store.room(roomID) else { throw Self.messageGone }
         var author = "You"
         if case .agent(let id) = message.sender { author = try await store.agent(id)?.name ?? "An agent" }
         let date = message.createdAt.formatted(date: .abbreviated, time: .shortened)
