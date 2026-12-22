@@ -20,7 +20,8 @@ public enum Redactor {
             #"\bhf_[A-Za-z0-9]{30,}"#,
             #"\bxox[abposr]-[A-Za-z0-9\-]{10,}"#,
             #"(?i)\bbearer\s+[A-Za-z0-9._\-~+/]{12,}=*"#,
-            #"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*)["']?\s*[=:]\s*["']?[^\s"',}\]]{8,}"#,
+            // Skips a value that is already the placeholder, so redacting twice changes nothing.
+            #"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*)["']?\s*[=:]\s*["']?(?!\[redacted\](?:[\s"',}\]]|$))(?:\[redacted\])?[^\s"',}\]]{8,}"#,
         ]
         return sources.compactMap { try? NSRegularExpression(pattern: $0) }
     }()
@@ -43,7 +44,12 @@ public enum Redactor {
     /// Redacts and also removes values the caller knows are secret (for example a token
     /// this process generated), even when they match no pattern.
     public static func redact(_ text: String, knownSecrets: [String]) -> String {
-        var result = redact(text)
+        hide(knownSecrets, in: redact(text))
+    }
+
+    /// Replaces only these exact values. For text a person must read in full before deciding.
+    static func hide(_ knownSecrets: [String], in text: String) -> String {
+        var result = text
         for secret in knownSecrets where secret.count >= 8 {
             result = result.replacingOccurrences(of: secret, with: placeholder)
         }

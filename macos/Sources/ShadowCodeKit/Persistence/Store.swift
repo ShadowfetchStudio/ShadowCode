@@ -161,7 +161,10 @@ public actor Store {
         """,
     ]
 
-    public init(url: URL) throws {
+    public init(url: URL) throws { try self.init(url: url) { _ in } }
+
+    /// `configure` runs on the open connection before anything is written. Tests use it to limit the library's size.
+    init(url: URL, freeSpace: (URL) -> Int64 = Store.freeSpace, configure: (SQLiteConnection) throws -> Void) throws {
         self.url = url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -171,12 +174,81 @@ public actor Store {
         connection.onWalGrowth = { checkpointer.schedule() }
         db = connection
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-        try Self.migrate(db)
-        // Optional lookup index only. Existing version 8 clients can still
-        // open the store. SQLite includes the integer primary key in it.
-        try db.execute("CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)")
+        try configure(db)
+        let version = try db.userVersion()
+        var backup: URL?
+        if version > 0, version < Self.migrations.count {
+            // Each step below undoes itself if it fails, so a missing copy never keeps the library closed.
+            do { backup = try Self.backUp(db, at: url, freeSpace: freeSpace) } catch {
+                Log("store").error("library_backup_failed", error.localizedDescription)
+            }
+        }
+        do { try Self.migrate(db) } catch {
+            // Nothing changed, so this copy adds nothing. Repeated failures would push out older copies.
+            if let backup, (try? db.userVersion()) == version { try? FileManager.default.removeItem(at: backup) }
+            throw error
+        }
+        // Additions that version 8 builds ignore. They stay outside the numbered
+        // migrations, because a higher version would lock those builds out.
+        try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])
+        // SQLite includes the integer primary key in each index.
+        try Self.addOptional(db, "lookup_indexes_deferred", [
+            "transitions_by_task": "CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)",
+            "approvals_by_task": "CREATE INDEX IF NOT EXISTS approvals_by_task ON approvals(task_id)",
+            "approvals_by_state": "CREATE INDEX IF NOT EXISTS approvals_by_state ON approvals(state, created_at)",
+        ])
         try Self.updateRevisionIndex(db)
+        try Self.removeOrphanedActivity(db)
         checkpointer.attach(self)
+    }
+
+    /// Approved requests whose change was confirmed when the turn settled. Approval alone never adds a row.
+    private static let completionTable = """
+        CREATE TABLE IF NOT EXISTS completed_approvals (
+            approval_id TEXT PRIMARY KEY REFERENCES approvals(id) ON DELETE CASCADE,
+            completed_at REAL NOT NULL)
+        """
+
+    /// The library works without these. A failure, such as a full disk, is logged
+    /// and tried again at the next launch, but never continues inside a transaction.
+    private static func addOptional(_ db: SQLiteConnection, _ failure: StaticString, _ additions: KeyValuePairs<String, String>) throws {
+        do {
+            // An ordinary launch adds nothing, so it takes no write lock.
+            let missing = try additions.filter { try db.query("SELECT 1 FROM sqlite_master WHERE name = ?", [$0.key]).isEmpty }
+            guard !missing.isEmpty else { return }
+            try db.transaction { for addition in missing { try db.execute(addition.value) } }
+        } catch {
+            guard !db.hasOpenTransaction else { throw error }
+            Log("store").error(failure, error.localizedDescription)
+        }
+    }
+
+    /// Room history goes with its room. These two kinds stay, because they lead to
+    /// file copies in the project folder that are still there.
+    private static let roomHistory = "room_id = ? AND kind NOT IN ('recovery', 'saved copy')"
+
+    /// Earlier builds left a deleted room's activity behind, with excerpts of its messages. Runs once.
+    private static func removeOrphanedActivity(_ db: SQLiteConnection) throws {
+        do {
+            guard try db.query("SELECT 1 FROM settings WHERE key = 'activity.orphans_removed'").isEmpty else { return }
+            try db.transaction {
+                try db.execute("""
+                    DELETE FROM activity WHERE room_id IS NOT NULL AND room_id NOT IN (SELECT id FROM rooms)
+                      AND kind NOT IN ('recovery', 'saved copy');
+                    INSERT INTO settings(key, value) VALUES('activity.orphans_removed', '1');
+                    """)
+            }
+        } catch {
+            guard !db.hasOpenTransaction else { throw error }
+            Log("store").error("activity_cleanup_deferred", error.localizedDescription)
+        }
+    }
+
+    /// Call inside a transaction.
+    private func removeRoom(_ id: String) throws {
+        try db.run("DELETE FROM rooms WHERE id = ?", [id])
+        try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
+        try db.run("DELETE FROM activity WHERE \(Self.roomHistory)", [id])
     }
 
     private static func updateRevisionIndex(_ db: SQLiteConnection) throws {
@@ -358,7 +430,12 @@ public actor Store {
     }
 
     public func deleteWorkspace(_ id: String) throws {
-        try db.run("DELETE FROM workspaces WHERE id = ?", [id])
+        try db.transaction {
+            for room in try db.query("SELECT id FROM rooms WHERE workspace_id = ?", [id]).compactMap({ $0.string("id") }) {
+                try removeRoom(room)
+            }
+            try db.run("DELETE FROM workspaces WHERE id = ?", [id])
+        }
     }
 
     // MARK: Agents
@@ -607,24 +684,18 @@ public actor Store {
     }
 
     /// Permanently removes rooms deleted before `cutoff`, with their messages, tasks,
-    /// approvals and drafts (one transaction).
+    /// approvals, drafts and activity (one transaction).
     @discardableResult
     public func purgeDeletedRooms(before cutoff: Date) throws -> [String] {
         try db.transaction {
             let ids = try db.query("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", [cutoff]).compactMap { $0.string("id") }
-            for id in ids {
-                _ = try db.run("DELETE FROM rooms WHERE id = ?", [id])
-                _ = try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
-            }
+            for id in ids { try removeRoom(id) }
             return ids
         }
     }
 
     public func deleteRoom(_ id: String) throws {
-        try db.transaction {
-            _ = try db.run("DELETE FROM rooms WHERE id = ?", [id])
-            _ = try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
-        }
+        try db.transaction { try removeRoom(id) }
     }
 
     // MARK: Templates
@@ -834,6 +905,13 @@ public actor Store {
 
     /// Finds messages whose text contains `query` (case-insensitive), newest first.
     public func searchMessages(_ query: String, limit: Int = 30) throws -> [Message] {
+        // LIKE ignores case for ASCII letters only, but is faster.
+        guard query.utf8.allSatisfy({ $0 < 0x80 }) else {
+            return try db.query("""
+                SELECT m.* FROM messages m JOIN rooms r ON r.id = m.room_id
+                WHERE r.deleted_at IS NULL AND contains_text(m.body, ?) ORDER BY m.created_at DESC LIMIT ?
+                """, [query, limit]).map(Self.message)
+        }
         let escaped = query.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "%", with: "\\%")
             .replacingOccurrences(of: "_", with: "\\_")
         return try db.query("""
@@ -1284,16 +1362,18 @@ public actor Store {
                                decision: row.string("decision"), expiresAt: row.date("expires_at"))
     }
 
-    /// Stores the request and moves its task to awaiting approval together.
+    /// Stores the request and moves its task to awaiting approval together. The title and detail
+    /// are kept redacted; later reasons and Activity reuse this title.
     public func openApproval(_ approval: ApprovalRequest) throws {
+        let title = Redactor.redact(approval.title)
         try db.transaction {
             try db.run("""
                 INSERT INTO approvals(id, task_id, agent_id, room_id, kind, title, detail, diffs, options, state, created_at, expires_at)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
-                """, [approval.id, approval.taskID, approval.agentID, approval.roomID, approval.kind.rawValue, approval.title,
-                      approval.detail, Self.json(approval.diffs), Self.json(approval.options), approval.state.rawValue,
+                """, [approval.id, approval.taskID, approval.agentID, approval.roomID, approval.kind.rawValue, title,
+                      Redactor.redact(approval.detail), Self.json(approval.diffs), Self.json(approval.options), approval.state.rawValue,
                       approval.createdAt, approval.expiresAt])
-            _ = try transitionInTransaction(approval.taskID, to: .awaitingApproval, reason: "Asked to: \(approval.title)")
+            _ = try transitionInTransaction(approval.taskID, to: .awaitingApproval, reason: "Asked to: \(title)")
         }
     }
 
@@ -1353,6 +1433,29 @@ public actor Store {
         var rows = try db.query("SELECT rowid AS seq, * FROM approvals WHERE task_id = ?", [taskID])
         rows.sort(by: Self.earlier)
         return rows.compactMap(Self.approval)
+    }
+
+    /// Records that these approved requests took effect. Call it when their turn settles, with the
+    /// requests whose result was checked. Requests that were not approved are ignored.
+    func recordCompletedApprovals(_ ids: [String]) throws {
+        guard !ids.isEmpty else { return }
+        try db.transaction {
+            try db.execute(Self.completionTable)
+            for id in ids {
+                try db.run("""
+                    INSERT OR IGNORE INTO completed_approvals(approval_id, completed_at)
+                    SELECT id, ? FROM approvals WHERE id = ? AND state = 'approved'
+                    """, [Date.now, id])
+            }
+        }
+    }
+
+    /// The approved requests of a task that are known to have taken effect.
+    func completedApprovals(taskID: String) throws -> Set<String> {
+        guard try !db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'completed_approvals'").isEmpty else { return [] }
+        return Set(try db.query("""
+            SELECT c.approval_id FROM completed_approvals c JOIN approvals a ON a.id = c.approval_id WHERE a.task_id = ?
+            """, [taskID]).compactMap { $0.string("approval_id") })
     }
 
     /// Avoid opening the display reader for an empty inbox. A conflict

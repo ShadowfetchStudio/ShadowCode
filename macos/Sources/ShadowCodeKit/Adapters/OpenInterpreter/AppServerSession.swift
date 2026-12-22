@@ -240,7 +240,8 @@ public actor AppServerSession: AgentSession {
     private func serverRequest(_ method: String, id rpcID: JSONValue, params: JSONValue) {
         switch method {
         case "item/fileChange/requestApproval":
-            guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], !(change.array ?? []).isEmpty else {
+            guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], let files = change.array, !files.isEmpty,
+                  files.allSatisfy({ $0["path"].string?.isEmpty == false }) else {
                 respond(rpcID, ["decision": "decline"])
                 return
             }
@@ -313,9 +314,8 @@ public actor AppServerSession: AgentSession {
             }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        return PermissionAsk(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), detail: String(detail.prefix(20_000)),
-                             diffs: diffs, options: Self.options)
+        return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), text: details.joined(separator: "\n"),
+                                  diffs: diffs, options: Self.options, knownSecrets: knownSecrets)
     }
 
     func commandAsk(requestID: String, command: String, cwd: String?, reason: String?) -> PermissionAsk {
@@ -325,9 +325,8 @@ public actor AppServerSession: AgentSession {
             if !workspace.contains(cwd) { details.insert("Outside the project folder.", at: 0) }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        return PermissionAsk(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",
-                             detail: String(detail.prefix(20_000)), diffs: [], options: Self.options)
+        return PermissionAsk.card(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",
+                                  text: details.joined(separator: "\n"), options: Self.options, knownSecrets: knownSecrets)
     }
 
     static let options = [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),

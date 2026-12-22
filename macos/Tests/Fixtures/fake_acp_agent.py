@@ -26,6 +26,8 @@ Prompts containing a keyword select a behaviour:
   GOOSEEDIT <name> like goose 1.63.0 in approve mode: a permission request whose tool kind is
                  "other" and whose rawInput is path + before/after (no diff content); then
                  GOOSESHELL's request: kind "other", rawInput {command}; both rejected or not, ends
+  RAWASK <json>  ask permission with exactly this toolCall object, then reply
+                 "outcome:<optionId or outcome>"
   otherwise      reply "Echo: <prompt>" in three chunks
   MCPCALL <tool> <json> call ShadowCode's tool server from session/new (initialize, tools/list,
                  tools/call) and reply "tool:<isError>:<text>"; "no tools" if none was offered
@@ -88,6 +90,21 @@ def run_prompt(rid, sid, full_text):
     # Keywords are read from the user's new message only, not from replayed room history.
     marker = "The user's new message:\n"
     text = full_text.split(marker, 1)[1] if marker in full_text else full_text
+    if "RAWASK" in text:
+        next_id[0] += 1
+        pid_ = next_id[0]
+        send({"jsonrpc": "2.0", "id": pid_, "method": "session/request_permission", "params": {
+            "sessionId": sid,
+            "options": [{"kind": "allow_once", "name": "Allow once", "optionId": "allow"},
+                        {"kind": "reject_once", "name": "Deny", "optionId": "deny"}],
+            "toolCall": json.loads(text.split("RAWASK", 1)[1])}})
+        with answer_ready:
+            while pid_ not in answers and not cancelled.is_set():
+                answer_ready.wait(0.1)
+        outcome = answers.get(pid_, {}).get("outcome", {})
+        chunk(sid, "outcome:%s" % (outcome.get("optionId") or outcome.get("outcome")))
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     if "MCPCALL" in text:
         rest = text.split("MCPCALL", 1)[1].strip()
         tool, _, args = rest.partition(" ")
@@ -177,7 +194,8 @@ def run_prompt(rid, sid, full_text):
         for _ in range(2):
             send({"jsonrpc": "2.0", "id": 79, "method": "session/request_permission", "params": {
                 "sessionId": sid, "options": [{"kind": "reject_once", "name": "Deny", "optionId": "deny"}],
-                "toolCall": {"toolCallId": "dup", "title": "write_file: dup.txt", "kind": "edit"}}})
+                "toolCall": {"toolCallId": "dup", "title": "write_file: dup.txt", "kind": "edit",
+                             "content": [{"type": "diff", "path": "dup.txt", "oldText": None, "newText": "x"}]}}})
         raw("[" * 10000 + "]" * 10000)
         raw('{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"%s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"%s"}}}}' % (sid, "x" * (9 << 20)))
         chunk(sid, "survived")

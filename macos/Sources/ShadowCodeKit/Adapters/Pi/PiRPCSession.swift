@@ -193,31 +193,41 @@ public actor PiRPCSession: AgentSession {
             try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
             return
         }
+        guard let ask = ask(id: id, tool: call.name, args: call.args) else {
+            try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
+            turn.yield(.toolCall(id: "\(toolCallID)-declined", title: ChangePreview.declined(Self.title(call.name, call.args)),
+                                 kind: ApprovalKind.edit.rawValue, status: "failed"))
+            return
+        }
         openDialogs.insert(id)
-        turn.yield(.permission(ask(id: id, tool: call.name, args: call.args)))
+        turn.yield(.permission(ask))
     }
 
-    func ask(id: String, tool: String, args: JSONValue) -> PermissionAsk {
+    /// The card for one tool call, or nil for a file change that can't be shown in full.
+    func ask(id: String, tool: String, args: JSONValue) -> PermissionAsk? {
         var diffs: [FileDiff] = []
         var details: [String] = []
         switch tool {
         case "edit", "write":
             let preview = RawInputPreview.diffs(args, workspace: workspace)
-            diffs = preview.diffs
-            details = preview.notes
+            guard !preview.unreadable,
+                  let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], workspace: workspace) else { return nil }
+            diffs = whole.diffs
+            details = whole.notes + preview.notes
         case "bash":
             if let command = args["command"].string { details.append("$ " + command) }
         default:
             if let path = args["path"].string { details.append(path) }
             if let pattern = args["pattern"].string { details.append("Pattern: \(pattern)") }
         }
-        if let path = args["path"].string, !workspace.contains(path) {
+        if diffs.isEmpty, let path = args["path"].string, !ChangePreview.inside(path, workspace) {
             details.insert("Outside the project folder.", at: 0)
         }
-        let detail = Redactor.redact(details.joined(separator: "\n"), knownSecrets: knownSecrets)
-        return PermissionAsk(requestID: id, kind: Self.kind(tool), title: Self.title(tool, args), detail: String(detail.prefix(20_000)),
-                             diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
-                                                     ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")])
+        return PermissionAsk.card(requestID: id, kind: Self.kind(tool), title: Self.title(tool, args), text: details.joined(separator: "\n"),
+                                  diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
+                                                          ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")],
+                                  knownSecrets: knownSecrets,
+                                  missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : nil)
     }
 
     static func kind(_ tool: String) -> ApprovalKind {
