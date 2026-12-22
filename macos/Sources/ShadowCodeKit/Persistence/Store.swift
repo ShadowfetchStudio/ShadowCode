@@ -164,7 +164,7 @@ public actor Store {
     public init(url: URL) throws { try self.init(url: url) { _ in } }
 
     /// `configure` runs on the open connection before anything is written. Tests use it to limit the library's size.
-    init(url: URL, configure: (SQLiteConnection) throws -> Void) throws {
+    init(url: URL, freeSpace: (URL) -> Int64 = Store.freeSpace, configure: (SQLiteConnection) throws -> Void) throws {
         self.url = url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -175,7 +175,19 @@ public actor Store {
         db = connection
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         try configure(db)
-        try Self.migrate(db)
+        let version = try db.userVersion()
+        var backup: URL?
+        if version > 0, version < Self.migrations.count {
+            // Each step below undoes itself if it fails, so a missing copy never keeps the library closed.
+            do { backup = try Self.backUp(db, at: url, freeSpace: freeSpace) } catch {
+                Log("store").error("library_backup_failed", error.localizedDescription)
+            }
+        }
+        do { try Self.migrate(db) } catch {
+            // Nothing changed, so this copy adds nothing. Repeated failures would push out older copies.
+            if let backup, (try? db.userVersion()) == version { try? FileManager.default.removeItem(at: backup) }
+            throw error
+        }
         // Additions that version 8 builds ignore. They stay outside the numbered
         // migrations, because a higher version would lock those builds out.
         try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import SQLite3
 import Synchronization
@@ -395,6 +396,39 @@ final class SQLiteConnection {
 
     func clearGrowthReported() {
         growthReported = false
+    }
+
+    func byteCount() throws -> Int64 {
+        Int64(try query("PRAGMA page_count").first?.int("page_count") ?? 0) * Int64(try query("PRAGMA page_size").first?.int("page_size") ?? 0)
+    }
+
+    /// Copies the whole library, including changes still in the write-ahead log, to a new private file.
+    func copy(to path: String) throws {
+        let file = open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
+        guard file >= 0 else { throw ShadowError.storage("Could not create a copy of the library.") }
+        close(file)
+        var target: OpaquePointer?
+        defer {
+            sqlite3_close(target)
+            // Apple's SQLite leaves the shared-memory file behind after the change below.
+            for suffix in ["-wal", "-shm"] { unlink(path + suffix) }
+        }
+        var result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil)
+        if result == SQLITE_OK {
+            guard let backup = sqlite3_backup_init(target, "main", handle, "main") else {
+                throw Self.failure(sqlite3_errcode(target), "Could not copy the library.")
+            }
+            let copied = sqlite3_backup_step(backup, -1)
+            result = sqlite3_backup_finish(backup)
+            if result == SQLITE_OK, copied != SQLITE_DONE { result = copied }
+        }
+        // One file, without a write-ahead log beside it. The connection that wrote
+        // the copy doesn't know yet that the copied pages ask for one.
+        sqlite3_close(target)
+        target = nil
+        if result == SQLITE_OK { result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) }
+        if result == SQLITE_OK { result = sqlite3_exec(target, "PRAGMA journal_mode = DELETE", nil, nil, nil) }
+        guard result == SQLITE_OK else { throw Self.failure(result, "Could not copy the library.") }
     }
 
     func userVersion() throws -> Int { try query("PRAGMA user_version").first?.int("user_version") ?? 0 }

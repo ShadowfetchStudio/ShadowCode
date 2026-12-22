@@ -223,4 +223,95 @@ import Testing
         #expect(report.total == expected)
         #expect(report.items.allSatisfy { $0.bytes > 0 } && Set(report.items.map(\.name)).count == report.items.count)
     }
+
+    // MARK: SC-018
+
+    /// A library as version 7 left it, with one room.
+    func olderLibrary() async throws -> Room {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        let db = try SQLiteConnection(path: url.path)
+        try db.execute("DROP TABLE conflict_resolutions; PRAGMA user_version = 7")
+        return room
+    }
+
+    func leftovers() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.contains(".partial-") }
+    }
+
+    @Test func aCopyIsMadeBeforeTheFormatChangesAndCanBeRestored() async throws {
+        let room = try await olderLibrary()
+        #expect(Store.backups(of: url).isEmpty)
+        do {
+            let store = try Store(url: url)
+            #expect(try await store.schemaVersion() == 8)
+        }
+        let backup = try #require(Store.backups(of: url).first)
+        #expect(Store.backups(of: url).count == 1 && backup.schema == 7)
+        #expect(abs(backup.madeAt.timeIntervalSinceNow) < 60)
+        #expect(try FileManager.default.attributesOfItem(atPath: backup.url.path)[.posixPermissions] as? Int == 0o600)
+        let kept = try Data(contentsOf: backup.url)
+
+        // An ordinary launch makes no copy.
+        do { _ = try Store(url: url) }
+        #expect(Store.backups(of: url) == [backup])
+
+        for suffix in ["-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + suffix) }
+        let junk = Data(repeating: 0x41, count: 40_000)
+        try junk.write(to: url)
+        #expect(throws: ShadowError.self) { try Store(url: url) }
+        let damaged = try Store.restoreBackup(backup, to: url)
+        #expect(try Data(contentsOf: damaged) == junk, "The unreadable library is kept")
+        #expect(try Data(contentsOf: backup.url) == kept, "So is the copy")
+        let restored = try Store(url: url)
+        #expect(try await restored.rooms().map(\.id) == [room.id])
+        #expect(try await restored.schemaVersion() == 8)
+        #expect(try leftovers() == [])
+    }
+
+    @Test func aDamagedCopyIsNeverRestored() async throws {
+        _ = try await olderLibrary()
+        do { _ = try Store(url: url) }
+        let backup = try #require(Store.backups(of: url).first)
+        try Data(repeating: 0x41, count: 40_000).write(to: backup.url)
+        let library = try Data(contentsOf: url)
+        #expect(throws: ShadowError.self) { try Store.restoreBackup(backup, to: url) }
+        #expect(try Data(contentsOf: url) == library)
+        #expect(try leftovers() == [])
+    }
+
+    @Test func aFullDiskNeverBlocksTheLaunch() async throws {
+        let room = try await olderLibrary()
+        let store = try Store(url: url, freeSpace: { _ in 1_000 }) { _ in }
+        #expect(try await store.rooms().map(\.id) == [room.id])
+        #expect(try await store.schemaVersion() == 8)
+        #expect(try Store.backups(of: url).isEmpty && leftovers().isEmpty)
+    }
+
+    @Test func onlyThreeCopiesAreKeptAndAFailedOneRemovesNothing() async throws {
+        _ = try await olderLibrary()
+        let db = try SQLiteConnection(path: url.path)
+        var made: [URL] = []
+        for _ in 0..<4 {
+            made.append(try Store.backUp(db, at: url))
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(Store.backups(of: url).map(\.url.lastPathComponent) == made.dropFirst().reversed().map(\.lastPathComponent))
+        let before = Store.backups(of: url)
+        try Data("stopped".utf8).write(to: URL(fileURLWithPath: url.path + ".partial-1"))
+        #expect(throws: ShadowError.self) { try Store.backUp(db, at: url, freeSpace: { _ in 0 }) }
+        #expect(Store.backups(of: url) == before)
+        #expect(try leftovers() == [])
+    }
+
+    /// Launches that keep failing must not push out the copies that matter.
+    @Test func aFormatChangeThatFailsLeavesNoCopy() async throws {
+        _ = try await olderLibrary()
+        let db = try SQLiteConnection(path: url.path)
+        let earlier = try Store.backUp(db, at: url)
+        try db.execute("CREATE TABLE conflict_resolutions(x)") // The step from 7 to 8 now fails.
+        for _ in 0..<4 { #expect(throws: ShadowError.self) { try Store(url: url) } }
+        #expect(Store.backups(of: url).map(\.url.lastPathComponent) == [earlier.lastPathComponent])
+        #expect(try db.userVersion() == 7)
+    }
 }
