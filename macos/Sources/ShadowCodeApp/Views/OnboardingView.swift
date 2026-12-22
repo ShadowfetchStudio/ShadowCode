@@ -179,8 +179,8 @@ struct AgentTile: View {
     /// One status per tile, so it always fits.
     var badge: (text: String, tint: Color) {
         switch entry.support {
-        case .supported: installed ? ("Installed", .green) : ("Not installed", .secondary)
-        case .preview: installed ? ("Installed · preview", .orange) : ("Preview", .orange)
+        case .supported: installed ? ("Installed", .successInk) : ("Not installed", .secondary)
+        case .preview: installed ? ("Installed · preview", .warningInk) : ("Preview", .warningInk)
         case .comingSoon: installed ? ("Installed · coming soon", .secondary) : ("Coming soon", .secondary)
         case .notSupported: ("Not supported", .secondary)
         }
@@ -212,7 +212,7 @@ struct Badge: View {
         Text(text).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 6).padding(.vertical, 2)
             .foregroundStyle(tint == .secondary ? Color.secondary : tint)
-            .background((tint == .secondary ? Color.secondary : tint).opacity(0.14), in: Capsule())
+            .background((tint == .secondary ? Color.secondary : tint).opacity(badgeWash), in: Capsule())
     }
 }
 
