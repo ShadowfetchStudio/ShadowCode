@@ -2,9 +2,17 @@
 
 | | |
 |---|---|
-| Phase | 2 of 8, independent reviews |
+| Phase | 3 of 8, cross-examination |
 | Round | 1 |
 | Baseline | 92eb5ffc |
+| Weighted score, Round 1 | 74.95 |
+| Defects corrected / verified | 0 / 0 |
 | Verdict | None yet |
 
-Scores, defects and test totals are filled in when the reviews are complete. Nothing here is a result until it cites evidence.
+## Round 1 scores
+
+| CTO | Principal | CISO | QA | UX | Performance | Reliability | Accessibility | Product | Support | Chief (separate) |
+|---|---|---|---|---|---|---|---|---|---|---|
+|77|72|76|77|74|81|80|66|66|68|71|
+
+Findings are not yet merged, so defect totals wait for 13-DEFECT-REGISTER.md. Nothing here is a result until it cites evidence.

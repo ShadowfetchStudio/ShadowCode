@@ -1,0 +1,158 @@
+# 09 · Accessibility review · ShadowCode for Mac
+
+Reviewer 08, Amelia Foster, Accessibility Engineering Director. Round 1, baseline commit 92eb5ffc. Paths are under `macos/Sources/ShadowCodeApp/`.
+
+## 1. Executive summary
+
+The static accessibility work is good: native controls, thorough labels, spoken diff rows, menu commands for most actions and Reduce Motion support. The weak part is change over time. The app never tells VoiceOver that anything happened.
+
+**Who would struggle, and what removes the barrier?**
+
+| Customer | Barrier | What removes it |
+|---|---|---|
+| Blind developer using VoiceOver | No spoken cue for an approval request, a finished or failed reply, or a failed check. An unanswered approval is denied after 15 minutes by default | Announce those events (C1) |
+| Same person, answering in time | The countdown reads as a label with no time (C2) | Expose the remaining time as the value |
+| Same person, mentioning an agent | Suggestions open and change silently, and Return changes meaning (C3) | Announce the count and the highlighted agent |
+| Keyboard-only developer | The documented Deny shortcut does not respond to the Delete key (C4). ⌘Z in the message box can revert a file instead of typing (C5) | Fix the key and scope the shortcut |
+| Low-vision developer in light mode | Orange warnings are 2.31:1 and the message placeholder is 1.88:1 (C6) | Darker semantic inks |
+
+Score: **66 / 100**. Recommendation: **reject for release until C1 to C6 are closed**.
+
+## 2. Scoring criteria (locked) and initial score
+
+Scope note: spoken review by a person is out of scope by the owner's decision. It has no weight here. Its share of criterion 1 was reassigned to what the accessibility tree and source can show.
+
+| # | Criterion | Weight | Score | Why |
+|---|---|---:|---:|---|
+| 1 | Names, roles and values in the accessibility tree | 20 | 16 | Labels are thorough. Three countdowns lose their value, tool status is misnamed |
+| 2 | Status changes and errors announced | 20 | 6 | No announcement call exists. Points are for system alerts and a labelled Inbox badge |
+| 3 | Keyboard completion and shortcut safety | 20 | 14 | Broad menus and shortcuts. Deny is dead, ⌘Z collides, ⇧⌘C is declared twice |
+| 4 | Contrast (4.5:1 text, 3:1 non-text) | 15 | 9 | Primary text passes. Orange, green and tertiary text fail in light mode |
+| 5 | Meaning without colour | 10 | 9 | Diffs say Added and Removed, states carry words. Tool rows rely on a symbol |
+| 6 | Reduce Motion, Reduce Transparency, Increase Contrast | 8 | 7 | Reduce Motion honoured. Colours are system colours with no stronger custom inks |
+| 7 | Text size and target size | 7 | 5 | System text styles, but captions down to 10 pt and some small borderless icons |
+| | **Total** | **100** | **66** | |
+
+## 3. Areas inspected
+
+Room, composer, find bar, sidebar, inspector, approval card, diff rows, conflict and undo banners, Mission Control, Companion, Quick Chat, Inbox, Activity, Memory, command palette, Settings, Add Agent (most of it), menus, notifications. Partly read: onboarding. Searched but not read in full: Agents, Models, Grok setup, room editor, runtime install.
+
+## 4. Evidence collected
+
+- Baseline images viewed: room (light default, dark compact) and Inbox (light default). Pixels sampled from them.
+- Search of the app, kit and app-shell sources for announcement and accessibility notification calls: none.
+- Existing tests filtered by Accessibility, Contrast and Onboarding: 6 tests in 1 suite passed.
+- Standalone fixtures that repeat the product's declarations, without launching the product:
+  - accessibility tree of a timer text with a label, and of the status symbols
+  - key events sent to an in-process window containing a text editor and the same shortcut buttons
+  - WCAG ratios for resolved system colours
+- **Refuted:** the near-black sidebar rows and black selection in the baseline images. A plain system sidebar with no ShadowCode code renders the same way through the same capture method. This is a capture artefact, not a product defect.
+
+| Colour on white, light mode | Ratio | On dark text background |
+|---|---:|---:|
+| System orange | 2.31 | 7.47 |
+| System green | 2.22 | 8.25 |
+| Tertiary label | 1.88 | 2.26 |
+| Secondary label | 3.95 | 5.89 |
+| System red | 3.57 | 4.86 |
+
+## 5. Confirmed deficiencies
+
+| ID | Severity | Category | Location | Summary |
+|---|---|---|---|---|
+| A11Y-C1 | P1 | Announcements | `Model/Notifications.swift:104` and all of the app | No event is announced to VoiceOver |
+| A11Y-C2 | P2 | Values | `Views/InspectorView.swift:131`, `Views/RootView.swift:205`, `Views/Companion.swift:367` | Countdown labels hide the time |
+| A11Y-C3 | P2 | Announcements | `Views/Composer.swift:274`, `Views/WorkspaceViews.swift:108` | Suggestion and palette highlights are silent |
+| A11Y-C4 | P2 | Keyboard | `Views/InspectorView.swift:167` | Documented ⌘⌫ Deny does not respond to the Delete key |
+| A11Y-C5 | P2 | Keyboard | `Views/InspectorView.swift:471` | ⌘Z while typing reverts a resolved file conflict |
+| A11Y-C6 | P2 | Contrast | several, listed below | Warning and hint text fails in light mode |
+| A11Y-C7 | P3 | Names | `Views/RoomView.swift:470` | Tool status symbols read as "Selected" and "Dotted Circle" |
+
+### A11Y-C1 · P1 · Nothing is announced
+- **Evidence:** no `AccessibilityNotification` or `NSAccessibility.post` in any app source. `Notifications.swift:104` returns early when the app is active, and notifications are off by default (line 75).
+- **Reproduction (code trace):** default settings, app in front, VoiceOver focus in the message box. An agent asks to edit a file. The card appears at the end of the conversation and the badge changes. No announcement or notification is posted. After 15 minutes the request is denied.
+- **Expected:** a short announcement for a new approval, its expiry, a finished or failed reply, find results, and check results in Add Agent.
+- **Actual:** silence. The user has to go looking.
+- **Impact:** the core loop, ask then approve then read, cannot be followed without repeated manual checking.
+- **Root cause:** foreground feedback was designed for sight only. The comment says the badge and room already show the change.
+- **Correction:** one announcer fed by the same planned events as notifications, active when the app is in front. Approvals at high priority. Coalesce, and never announce streaming text.
+- **Regression test:** inject a recording announcer. Assert exactly one message for a new approval, a finished reply, a failed reply and an expiry, and none for streamed chunks.
+
+### A11Y-C2 · P2 · Countdown without the time
+- **Evidence:** executed. With the label, the tree reads "Time left before it is denied automatically" and no time. The same text without a label reads "9:59".
+- **Expected:** label plus remaining time. **Actual:** label only, on the approval, delete-undo and model-queue timers.
+- **Impact:** a timed decision without knowing the time left.
+- **Root cause:** `accessibilityLabel` on text replaces its content.
+- **Correction:** keep the label and add an `accessibilityValue` with the remaining time or the end time.
+- **Regression test:** walk the tree of an approval card with a known expiry and assert that the time is present.
+
+### A11Y-C3 · P2 · Silent suggestion lists
+- **Evidence:** code trace. Focus stays in the text view while ↑ and ↓ change only `highlighted` (Composer 324 to 343). Return then inserts a suggestion instead of sending. The palette uses the same pattern.
+- **Reproduction:** type `@`, press ↓, press Return. Nothing reports that a list opened or which agent was chosen.
+- **Expected:** count and highlighted item spoken. **Actual:** only a selected trait on an unfocused element.
+- **Root cause:** the selection moves without a focus change or an announcement.
+- **Correction:** announce "3 agents, Name" on open and the name on each move, using C1's announcer. Do the same for the palette and its result count.
+- **Regression test:** drive `handle(.down)` with a recording announcer and compare messages.
+
+### A11Y-C4 · P2 · Deny shortcut does not work with the Delete key
+- **Evidence:** executed with the same button declaration. A real Delete key event carries character 0x7F. The button did not take it, with or without text focus. It took a synthetic 0x08, and the ⌘Y control worked in every case.
+- **Expected:** ⌘⌫ denies, as the tooltip and README say. **Actual:** no response.
+- **Impact:** keyboard users can approve by shortcut but not refuse.
+- **Root cause:** `KeyEquivalent.delete` is 0x08 and is not matched to 0x7F for buttons inside a view.
+- **Correction:** do not simply make ⌘⌫ work, because it is also "delete to start of line" in the message box. Move Deny to a menu command with a key that text editing does not use, and update the help and README.
+- **Regression test:** send the real key code and character to a hosted card, once with the composer focused and once without.
+
+### A11Y-C5 · P2 · ⌘Z reverts a file while typing
+- **Evidence:** executed. With a text editor focused, the window's button took ⌘Z before the editor. `undoLastConflictResolution` then rewrites the file on disk. The offer is reloaded from saved history at launch (`Model/AppModel.swift:501`) and has no dismiss button.
+- **Reproduction:** resolve a conflict, type a message, press ⌘Z to undo a word.
+- **Expected:** the word is undone. **Actual:** the file resolution is undone.
+- **Mitigation already present:** the undo preserves unrelated edits and is recorded in Activity.
+- **Root cause:** a window-wide text-editing shortcut. The delete banner avoids this on purpose (`RootView.swift:208`).
+- **Correction:** remove the shortcut from the banner button and add a dismiss button.
+- **Regression test:** with the composer focused and the banner visible, send ⌘Z and assert that no undo call reaches the coordinator.
+
+### A11Y-C6 · P2 · Low-contrast text in light mode
+- **Evidence:** computed ratios above. Sampled placeholder pixels: 1.88:1 light, 2.25:1 dark.
+- **Where, orange text (2.31):** `InspectorView.swift:151,157`, `RoomView.swift:370,644`, `Companion.swift:316,344`, `AddAgentWizard.swift:274,395,622`, `AgentsView.swift:249`, `RuntimeInstallPanel.swift:70`, `OnboardingView.swift:183,279,343,345,404`.
+- **Where, green text (2.22):** `ModelsView.swift:106,169`, `OnboardingView.swift:182,257,278`.
+- **Where, tertiary text (1.88):** `Composer.swift:214,291`, `RoomView.swift:474`. The placeholder is the visible explanation for a disabled Send button.
+- **Expected:** at least 4.5:1. **Impact:** the least readable text carries the warnings.
+- **Root cause:** vivid system colours used as text ink.
+- **Correction:** add warning, success and hint inks with light and dark values of at least 4.5:1. Keep vivid colours for symbols that have text beside them.
+- **Regression test:** compute the ratio of each ink against window and text backgrounds in both appearances.
+
+### A11Y-C7 · P3 · Misnamed tool status
+- **Evidence:** executed. `checkmark.circle` is exposed as "Selected" and `circle.dotted` as "Dotted Circle".
+- **Expected:** "Completed", "In progress", "Failed". **Impact:** misleading history in the tool log.
+- **Correction:** hide the symbol and add the status as the row's value, as the plan list already does (`InspectorView.swift:101`).
+- **Regression test:** assert the row value for each status.
+
+## 6. Concerns needing verification
+
+1. ⇧⌘C is declared on both the conflict banner and the approval card (`InspectorView.swift:161,456`). Both open the same conflict in the usual case. The outcome with two conflicts was not tested.
+2. Secondary labels measure 3.95:1 in light mode, sampled in empty states and the 10 pt status line. This is Apple's own colour, so it is listed here and not as a defect.
+3. Messages have no heading or rotor structure, so moving between replies in a long room may be slow.
+4. Find reports "Not found" only on screen. It should be covered by C1.
+
+## 7. Preferences and P4
+
+- An in-app text size control for conversations.
+- Larger hit areas for the small borderless chevrons and remove buttons.
+- Header traits on the remaining sheet titles.
+
+## 8. Required tests
+
+- The regression tests listed for C1 to C7.
+- An accessibility-tree walk of every baseline fixture that fails on an unnamed control.
+- A contrast test over semantic inks.
+- Keyboard-event tests with the composer focused for every window shortcut that text editing also uses.
+
+## 9. Unverified areas
+
+Full reading of Agents, Models, Grok setup, room editor and runtime install views. Rendered Increase Contrast and Reduce Transparency states. An end-to-end keyboard run in the packaged app: the results for C4 and C5 come from fixtures that hosted the same button declarations.
+
+Out of scope: spoken VoiceOver review by a person, first-time human users, paid agent accounts.
+
+## 10. Initial release recommendation
+
+**Reject.** One P1 and five P2 defects are open. All have contained corrections, and C1 to C3 share one small component.

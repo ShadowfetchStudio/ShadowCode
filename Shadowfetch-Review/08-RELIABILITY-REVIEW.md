@@ -1,0 +1,135 @@
+# ShadowCode: Reliability Review
+
+Reviewer 07, Nathan Brooks, Site Reliability Engineering Director. Round 1. Scope: the Mac app in `macos/`.
+
+## 1. Executive summary
+
+ShadowCode protects user files and its library unusually well. File replacement is a guarded swap that keeps a rescue copy, library changes are transactional, a newer library is refused instead of altered, and interrupted tasks are settled at the next launch.
+
+The weak points come after something fails. If the library refuses every write during a turn, the task stays "running" with no error, and Stop cannot clear it until the app is reopened. The Mac app keeps no backup of its library, although its damage screen tells people to restore one. Sleep also counts against a task's time limit, and nothing keeps the Mac awake while agents work.
+
+Score: **80 / 100**. No P0 or P1 found. Three P2 and three P3 defects confirmed.
+
+## 2. Scoring criteria (locked) and initial score
+
+| Criterion | Weight | Score | Reason |
+| --- | ---: | ---: | --- |
+| Data integrity and atomic writes | 25 | 24 | Transactions, guarded swaps, rescue copies, staged installs. Loses a point for C4's false record. |
+| Failure surfacing and resource exhaustion | 20 | 15 | Clear "full" and "damaged" messages at open and send. A refused write during a turn is swallowed (C1). |
+| Crash and interrupted-work recovery | 20 | 17 | Relaunch settles tasks correctly. C1 needs a relaunch; C6 leaves folders behind. |
+| Lifecycle: quit, sleep, wake | 10 | 6 | Quit is careful. Sleep is not handled (C2). |
+| Backup, migration and rollback | 15 | 10 | Newer schemas are refused and migrations are transactional. No library backup and no copy before migration (C3). |
+| Network, timeouts and retry | 5 | 4 | Bounded timeouts and restarts. An interrupted model download starts again from zero. |
+| Diagnostics and recovery documentation | 5 | 4 | The README covers full, newer and damaged libraries, but not how to back up. |
+| **Total** | **100** | **80** | |
+
+Out-of-scope checks carry no weight, so nothing needed redistribution.
+
+## 3. Areas inspected
+
+SQLite wrapper, store and migrations; most of the coordinator; guarded replace, retired files and recovery copies; helper-process handling and the watchdog; model downloads; runtime installs; startup, export and quit paths; deadlines; recovery documentation. The local model provider and gateway were checked by search for timeouts and restarts, not read in full.
+
+## 4. Evidence collected
+
+- **Executed, library refuses all writes.** A small program linked to the built app library used a disposable library and a fake agent. SQLite's `query_only` made every write fail mid-turn, then writes were allowed again. Result: 8 s after the failure, `running` with no reason; 2 s after recovery, `running`; 13 s after Stop, `running`; after relaunch, `failed`.
+- **Executed, library at its size limit.** The same program capped the page count instead. The task correctly became `failed` with "The ShadowCode library or its disk is full." The reply kept only 8 characters and stayed marked incomplete.
+- **Not executed:** a truly full volume. The automated permission check blocked a run that would have filled a 16 MB disposable disk image. It was not attempted another way.
+- **Coordinator's baseline:** the kit suite ran 483 tests with one failure, `activityShowsSandboxedCommandsAndBlanketAccessDeclines` (OpenInterpreterTests.swift:257). The app suite ran 89 tests and passed. The room probe reported 230 paused, 1 interrupted, and no writes.
+- **Reviewer's test batch:** reliability-related suites. The kit part ran 133 tests with one failure, the same test as in the baseline. The app part ran 4 tests and passed. The coordinator attributes that failure to the temporary folder path used by the board: the test compares exact paths. It is not counted as a product defect here.
+- No screens were viewed. Statements about the interface come from source.
+
+## 5. Confirmed deficiencies
+
+| ID | Severity | Category | Location | Defect |
+| --- | --- | --- | --- | --- |
+| SRE-C1 | P2 | Failure handling | Coordinator.swift:1498-1518, 1072-1073 | A task sticks at "running" when its failure cannot be saved, and Stop does nothing |
+| SRE-C2 | P2 | Lifecycle | Coordinator.swift:1378-1382; DeadlineScheduler.swift | Sleep uses up a task's time limit, and nothing prevents idle sleep during work |
+| SRE-C3 | P2 | Backup and recovery | ShadowCodeScene.swift:83; Store.swift:249-260 | Damage advice says to restore a copy the Mac app never makes or explains |
+| SRE-C4 | P3 | Recovery accuracy | Coordinator.swift:1967-1975 | An unreadable file is recorded as successfully written |
+| SRE-C5 | P3 | Storage | Coordinator.swift:2177-2178 | A failed model deletion is hidden and its file is forgotten |
+| SRE-C6 | P3 | Interrupted install | RuntimeInstall.swift:151, 236, 276-296 | A force quit can leave partial folders, or remove the working runtime |
+
+### SRE-C1
+- **Evidence:** executed, see section 4.
+- **Reproduction:** start a turn, make all library writes fail, let the agent send text, restore writes, then choose Stop.
+- **Expected:** the task ends with a visible reason once writes work, or Stop ends it.
+- **Actual:** it stays "running" until relaunch.
+- **Impact:** a false status and a dead Stop button. Room actions that require idle agents stay blocked. A new message in the same room did succeed.
+- **Limits:** proven when every write is refused. At SQLite's own size limit the failure was recorded properly. Which of the two a full disk produces is unverified.
+- **Root cause:** every write in the error handler uses `try?`. The run is then removed, so `abandon` returns early because no run exists.
+- **Smallest complete correction:** keep the unsaved outcome in memory, show an error, and retry the save. Make Stop settle a running task that has no live run.
+- **Regression test:** the executed sequence above, asserting a terminal state without a relaunch.
+
+### SRE-C2
+- **Evidence:** complete code trace. The deadline uses `ContinuousClock`, which advances during sleep. A search of the Mac sources found no sleep assertion and no sleep or wake observer.
+- **Reproduction (traced):** with the default 15-minute limit, start a task, let the Mac sleep for 20 minutes, then wake it.
+- **Expected:** the limit measures working time, and idle sleep does not interrupt active work.
+- **Actual:** on wake the task fails with "Stopped at the time limit of 15 minutes."
+- **Impact:** unattended work, a core use, stops and gives a misleading reason. Raising the limit in settings helps only partly.
+- **Root cause:** one wall-clock deadline covers both agent work and suspended time.
+- **Smallest complete correction:** hold an idle-sleep activity while a task runs, use a suspending clock for the work limit, and keep the continuous clock for approval expiry.
+- **Regression test:** inject a clock and advance suspended time; the task must keep its remaining budget. Assert the activity begins and ends with running work.
+
+### SRE-C3
+- **Evidence:** the startup text at line 83 says "Restore a known good copy." The Mac sources contain no library backup or restore. The backup guide covers the 2.x app. Migrations run without first copying the library.
+- **Reproduction (traced):** open a library that fails its integrity check.
+- **Expected:** a recent copy to restore, or instructions for making one.
+- **Actual:** unless the person has an outside backup, the only offer is to move the library aside and start empty.
+- **Impact:** all rooms, messages and memory are lost to the app. Likelihood is low; the consequence is large.
+- **Root cause:** recovery was designed around preserving the damaged file, not around having a good one.
+- **Smallest complete correction:** use SQLite's backup function to keep a small rotation of verified copies, always make one before migration, and offer restore on the damage screen.
+- **Regression test:** damage a library, restore the latest copy, and compare rooms and messages.
+
+### SRE-C4
+- **Evidence:** a failed read gives no data, which does not equal the original text, so the code takes the "was written" branch.
+- **Reproduction (traced):** stop during a conflict resolution, then reopen with the project folder unavailable.
+- **Expected / actual:** "could not be checked" / "was written before ShadowCode stopped. Undo is available."
+- **Impact:** a false recovery record in a rare case.
+- **Correction:** treat a read failure as unknown and leave the record pending.
+- **Regression test:** reconcile with a missing file; the record must stay pending.
+
+### SRE-C5
+- **Evidence:** the file removal uses `try?`, then the database record is deleted regardless.
+- **Reproduction (traced):** delete a model whose file cannot be removed.
+- **Expected / actual:** an error with the model still listed / the model disappears and its multi-gigabyte file remains.
+- **Correction:** stop on any removal error except "file not found."
+- **Regression test:** delete from a read-only models folder and assert an error and a kept record.
+
+### SRE-C6
+- **Evidence:** staging folders are removed only by the same run's error handler. A search found no cleanup at launch or at the next install. Replacement uses two moves, so stopping between them leaves only the `.old-` folder.
+- **Reproduction (traced):** force quit during installation, or between the two moves.
+- **Expected / actual:** leftovers removed and the old runtime restored / leftovers stay, or the agent appears uninstalled.
+- **Impact:** wasted space, or a reinstall.
+- **Correction:** at the next install, restore an `.old-` folder when the destination is missing and remove stale partial folders.
+- **Regression test:** seed both leftover states and run the reconciliation.
+
+## 6. Concerns needing verification
+
+- A truly full volume during a turn may behave like either case in section 4.
+- When a turn fails because the library is full, unsaved reply text is lost. The amount depends on the save interval.
+- If expiring an approval fails in the database, the waiting agent is not answered until the task deadline (Coordinator.swift:1667-1668).
+- Two copies of the app opening one library may mark each other's tasks as interrupted. No single-instance check was found.
+- In the damage test's output, one of five libraries with overwritten pages opened without an error. Whether its content had changed was not checked.
+
+## 7. Preferences and P4 enhancements
+
+- Resume interrupted model downloads.
+- State in the README that time waiting for approval counts toward the task limit.
+
+## 8. Required tests
+
+1. SRE-C1 sequence with all writes refused, and with the size limit.
+2. Suspended-time test for deadlines, and the idle-sleep activity.
+3. Backup, damage and restore round trip, including a copy before migration.
+4. Conflict reconciliation with an unreadable file.
+5. Failed model deletion.
+6. Leftover runtime folders after an interrupted install.
+
+## 9. Unverified areas
+
+- In scope but not fully covered: bridge reconnection, agent-session timeouts, Keychain failures, document creation and diagnostics export.
+- Out of scope: real microphones and cameras, live broadcasts, paid providers and agent accounts, a clean second Mac, older Macs, physical drive removal, power loss, spoken VoiceOver review, first-time users.
+
+## 10. Initial release recommendation
+
+**Reject for now (80, below 95).** No data-loss blocker was found. Correct C1, C2 and C3 and add their tests before the next round.

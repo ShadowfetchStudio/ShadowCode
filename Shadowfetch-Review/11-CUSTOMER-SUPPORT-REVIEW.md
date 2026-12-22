@@ -1,0 +1,187 @@
+# ShadowCode: customer experience and support review
+
+Reviewer 10, Sophia Mitchell, Director of Customer Experience and Support. Round 1. Mac app only.
+
+## 1. Executive summary
+
+What would make a customer uninstall this? Losing track of what they told it, and finding nobody to ask. Two problems cause that today.
+
+- The Memory page always shows the oldest project. In any other project, "Remember This" sends you to a page that says "Nothing remembered yet". The note exists, but you can't review it, so agents never see it.
+- There is no way to contact support from the app, its help page or the Mac part of the guide, and nothing explains uninstalling.
+
+The rest is better than average. Destructive actions use clear confirmations, approvals show the change, a damaged database has a real recovery screen, and most errors say what to do next. Four errors or documents point to controls that do not exist or do not work.
+
+**Initial score: 68 / 100. Recommendation: do not release until CX-C1 is fixed.** CX-C2 to CX-C8 should follow in the same round.
+
+## 2. Scoring criteria and initial score
+
+Criteria and weights are locked for later rounds. Checks the owner removed from scope carry no weight.
+
+| # | Criterion | Weight | Score | Why |
+| --- | --- | ---: | ---: | --- |
+| 1 | First run: next step is obvious, terms are explained | 15 | 13 | The welcome screen offers two clear choices. Permission wording is too broad (C6). |
+| 2 | Actions do what their labels promise | 20 | 12 | Memory opens the wrong project (C1). The Deny shortcut does nothing (C3). |
+| 3 | Error messages say what happened and what to do | 15 | 12 | Most do. Two name settings that do not exist (C4), and some have no next step (C11). |
+| 4 | Undo, confirmation and recovery | 20 | 15 | Strong confirmations and database recovery. A promised undo can vanish (C2), and typed notes can be lost (C9). |
+| 5 | Help and documents match the app | 10 | 6 | Help matches most menus. The guide is mostly for another product (C10). |
+| 6 | Support path, diagnostics, uninstall | 10 | 4 | Diagnostics export exists. Contact and uninstall do not (C7). |
+| 7 | Control over data: export, delete, disconnect | 10 | 6 | Room and memory export are good. Projects cannot be removed (C8) and agents cannot be reconnected (C5). |
+| | **Total** | **100** | **68** | |
+
+## 3. Areas inspected
+
+Welcome and onboarding, sidebar, rooms, composer, approvals, Inbox, Activity, Memory, Projects, Models, Agents, agent wizard, Grok Bot setup, room editor, Settings, Quick Chat, menu bar panel, menus, error text across the core library, recovery screen, `Help.html`, `README.md`, `USER_GUIDE.md`, `MAC_PARITY.md` and the reporting section of `SECURITY.md`. The conflict resolution sheet and the end of the agent wizard were only skimmed.
+
+## 4. Evidence collected
+
+- **Executed:** a small program linked to the built app modules, using temporary folders, an in-memory secret store and no agents. It opened projects A and B, remembered a message in B, then deleted two rooms. Output:
+  - `Memory page project: ProjectA | records shown: 0`, then `stored in B: 1 state: needsReview`
+  - `undo offered for: second room only`, then `first room back: false | undo still offered: false`
+- **Executed:** an offscreen SwiftUI button declared like Deny. A hardware-style Command-Delete event (character 7F) was not handled. Command-Return on a neighbouring button was. A button declared with character 7F responded to Command-Delete.
+- **Viewed:** light, dark or compact renders of Welcome, Room, Memory, Projects, Agents, Models, Inbox, Activity, Settings and Recovery. Selected sidebar rows render as black blocks in these images. I treat that as a capture limitation, not a finding.
+- **Read:** the coordinator's baseline. 483 core tests ran with one failure, in the Open Interpreter activity test, and 89 app tests passed. I did not run the suite myself.
+- **Checked by search:** every control named in `Help.html` against the source.
+
+## 5. Confirmed deficiencies
+
+| ID | Severity | Category | Defect |
+| --- | --- | --- | --- |
+| CX-C1 | P1 | Wrong result | Memory page only shows the oldest project |
+| CX-C2 | P2 | Undo | A second room deletion removes the first room's promised undo |
+| CX-C3 | P2 | Shortcut | Documented ⌘⌫ for Deny does nothing |
+| CX-C4 | P2 | Errors | Two errors send people to settings that do not exist |
+| CX-C5 | P2 | Recovery | A broken agent stays "connected" and cannot be reconnected |
+| CX-C6 | P2 | Safety wording | Command permission is described three different ways |
+| CX-C7 | P2 | Support | No contact path or uninstall instructions |
+| CX-C8 | P2 | Data control | A project cannot be removed |
+| CX-C9 | P2 | Lost input | Memory editor closes before the save succeeds |
+| CX-C10 | P2 | Documents | Mac customers get a guide mostly about another app |
+| CX-C11 | P3 | Feedback | Several failures are silent or have no next step |
+| CX-C12 | P3 | Accuracy | Models page ignores the customer's own limits |
+
+### CX-C1. Memory page only shows the oldest project (P1)
+- **Files:** `ShadowCodeApp/Model/AppModel.swift:278-281`, `:88-89`, `:682-684`, `:1120-1125`; `Views/ActivityInboxMemory.swift:380-387`, `:452-458`; `Views/WorkspaceViews.swift:95-97`; `ShadowCodeKit/Persistence/Store.swift:347-348`.
+- **Repro (executed):** open project A, then B. In B's room choose Remember on a message.
+- **Expected:** Memory opens on B with the new note awaiting review. **Actual:** it opens on A with "Nothing remembered yet".
+- **Impact:** with two or more projects, notes for all but the oldest cannot be reviewed, edited, exported or deleted. Unreviewed notes are never shared with agents, so the feature fails. "New Memory" on that page saves to the wrong project. Search results lead to the same dead end.
+- **Root cause:** without a selected room, the current project falls back to the first project in creation order, and Memory is never a room.
+- **Smallest complete correction:** store a memory project ID. Set it from the last room, from Remember and from search results, load that project's records on entry, and add a project picker to the page.
+- **Regression test:** the executed scenario above, plus search and New Memory in project B.
+
+### CX-C2. Second deletion removes the first undo (P2)
+- **Files:** `AppModel.swift:1095-1118`; `Views/SidebarView.swift:231`; `Views/RootView.swift:198-221`; purge at `Coordinator.swift:347-379`.
+- **Repro (executed):** delete room A, then room B within 30 seconds, then Undo. Only B returns. **Expected:** both are recoverable for the promised 30 seconds.
+- **Impact:** a room is lost although the dialog said "You can undo for 30 seconds". Dismissing the banner also removes the only undo.
+- **Root cause:** one pending deletion slot. The core could still restore A, but no control reaches it.
+- **Correction:** keep a list of pending deletions, and show Undo for each or for all. Add Undo to the Edit menu.
+- **Regression test:** delete two rooms, undo twice, and expect both back.
+
+### CX-C3. The Deny shortcut does nothing (P2)
+- **Files:** `Views/InspectorView.swift:166-168`; `Resources/Help.html:31`; `docs/MAC_PARITY.md:30`.
+- **Evidence:** the shortcut uses SwiftUI's `.delete`, which is character 8. The Delete key sends 7F. In the isolated host the button did not respond, while a 7F variant did. This was not tested in the running app.
+- **Impact:** the tooltip and Help promise a quick refusal. A keyboard user presses it and the request keeps waiting.
+- **Correction:** pick a shortcut that works and does not clash with text editing. ⌘⌫ normally deletes to the start of the line, so simply making it work would let someone deny a request while typing. Update Help and the tooltip.
+- **Regression test:** send a hardware-style event to a hosted approval card with the composer focused and unfocused.
+
+### CX-C4. Errors name settings that do not exist (P2)
+- **Files:** `ShadowCodeKit/Inference/Gateway.swift:166-167`; `ShadowCodeKit/Process/ManagedProcess.swift:109-110`; actual settings at `Views/SettingsView.swift:104-137`.
+- **Trace:** if the gateway cannot open a port, the error says "Choose another port in Settings › Local Models". That page has only a memory limit and an unload time. If an agent program has moved, the error says "Check the path in Settings". No path setting exists.
+- **Impact:** a support ticket for each occurrence, because the instruction cannot be followed.
+- **Correction:** for the port, say to quit and reopen ShadowCode, then restart the Mac. For the path, send people to a working reconnect action (CX-C5).
+- **Regression test:** a table of every "Settings ›" reference in error text checked against real page and control names.
+
+### CX-C5. A broken agent cannot be reconnected (P2)
+- **Files:** `Views/AgentsView.swift:235-244`; `Coordinator.swift:552`, `:596-627`, `:1498-1520`; `Model/WorkspaceSetupAction.swift:25`; `docs/USER_GUIDE.md:9`.
+- **Trace:** connecting stores the state as connected. A failed task records the task failure and closes the session, but never changes the agent. The profile offers only "Remove Agent…". The welcome text says to "reconnect one", and the guide says to "check the disconnected agent".
+- **Impact:** after an agent update moves its program, the customer must remove it and lose its name, role and instructions.
+- **Correction:** add Check Again to the profile, which finds the program, tests it, and updates the path and state. Mark the agent as needing attention when its program is missing.
+- **Regression test:** connect a fixture agent, move its program, send a message, then expect a warning and a working Check Again.
+
+### CX-C6. Command permission is described inconsistently (P2)
+- **Files:** `README.md:85-89`; `Views/SettingsView.swift:203-211`; `Views/OnboardingView.swift:95`; `Views/AgentsView.swift:223`; scope at `Coordinator.swift:445-448`.
+- **Trace:** the README says allowed commands "ask too". Settings says Hermes "runs other commands without asking". Onboarding promises "every change waits for your approval". The switch sits under "Hermes" but applies to every agent type, and every agent's profile describes Hermes.
+- **Impact:** a command can change files. Someone who trusts the README will grant more than they intended.
+- **Correction:** name the section "Commands" and write one accurate sentence per agent type. Reuse it in Settings, profiles and the README. Qualify the onboarding promise.
+- **Regression test:** compare the text for each agent type with a shared table built from its real behavior.
+
+### CX-C7. No contact path or uninstall instructions (P2)
+- **Files:** `ShadowCodeScene.swift:205-210`; `Resources/Help.html`; `README.md`; `docs/USER_GUIDE.md`. `SECURITY.md:5-6` covers security reports only.
+- **Trace:** the Help menu has one item. Neither Help nor the Mac guide says where to report a problem, where data lives, or how to remove the data folder, Keychain keys and the Grok Bot drop folder. Export Diagnostics does not say where to send the file.
+- **Correction:** add Help › Report a Problem with a link to the issues page and a reminder to review diagnostics. Add "Get help" and "Remove ShadowCode" sections to Help.
+- **Regression test:** assert that the menu item exists and that Help contains both sections.
+
+### CX-C8. A project cannot be removed (P2)
+- **Files:** `Views/WorkspaceViews.swift:168-194`; unused `Coordinator.swift:237`.
+- **Repro:** open the wrong folder. Projects offers New Conversation and Show in Finder only, as the render confirms. The removal function has no caller. Saved room templates have the same gap.
+- **Impact:** a mistake stays forever, and if it was the first project it is also the one Memory shows (CX-C1).
+- **Correction:** add "Remove Project…" with a confirmation that counts rooms and memories and says the folder is not touched. Add template deletion.
+- **Regression test:** remove a project, and check that its rooms and memories go and its folder stays.
+
+### CX-C9. A failed memory save loses the text (P2)
+- **Files:** `Views/WorkspaceViews.swift:36-38`; limit at `PathGuard.swift:84`.
+- **Trace:** Save starts the write and closes the sheet in the same step. A body over 8,000 characters is then rejected. An alert appears, but the text is gone.
+- **Correction:** wait for the save and close only on success. Show the limit in the sheet.
+- **Regression test:** save 8,001 characters and expect the sheet and text to stay.
+
+### CX-C10. The guide is mostly for another app (P2)
+- **Files:** `docs/USER_GUIDE.md:74` to the end of its 1,370 lines; `README.md:3-9`.
+- **Trace:** Mac sections fill the first 73 lines. The rest covers the earlier desktop product with Ctrl shortcuts and controls the Mac app lacks. One heading marks the change. The README opens with internal round numbers and test counts.
+- **Correction:** move the older guide to its own file. Start the README with what the app does, how to install it and how to get help.
+- **Regression test:** check that every shortcut and bold control in the Mac guide exists in the Mac source.
+
+### CX-C11. Silent failures and dead-end messages (P3)
+- **Files:** `Views/SettingsView.swift:29`, `:165`; `Views/SidebarView.swift:138`; `Coordinator.swift:2041`.
+- **Trace:** a setting that fails to save still looks changed, including the command switch. "Issue New Key" has no confirmation or result, and it ends that agent's running work. A failed deletion check returns without a word. "That message is gone." and "Invalid waiting task." offer no next step.
+- **Correction:** report save errors and revert the control. Confirm key replacement and show the result. Give every error a next step.
+- **Regression test:** use a failing store and expect a visible error and the old value.
+
+### CX-C12. Models page ignores the customer's limits (P3)
+- **Files:** `Views/ModelsView.swift:69`, `:167`; `Views/SettingsView.swift:104-137`.
+- **Trace:** the "Runs well on this Mac" label uses the default budget, not the chosen limit. With a 4 GB limit, the 7.68 GB model still says it runs well and is then refused. The page also says "15 quiet minutes" when the setting may be 5 to 240.
+- **Correction:** read both saved values.
+- **Regression test:** set 4 GB and 60 minutes and check both texts.
+
+## 6. Concerns needing verification
+
+- The Memory page shows an empty search result when a saved filter, such as Rejected, has no matches (`ActivityInboxMemory.swift:388-389`). The wording may read as a fault.
+- "Add an Agent" and "Open a Project Folder" inside the room editor close it without mentioning typed changes (`RoomEditorSheet.swift:34`, `:69`).
+- The published 3.0.1 download is documented as not notarized, and there is no update check. Expect "can't be opened" tickets until that changes.
+
+## 7. Preferences and P4 enhancements
+
+- Mention Presentation Mode and the Quick Chat shortcut in Help.
+- Replace "gateway" and "127.0.0.1" on the Models page with "stays on this Mac".
+- Show the date of the star ranking more quietly, because it ages quickly.
+
+### Ten hypothetical one-star reviews
+
+These are invented examples. No customer wrote them.
+
+1. **"It forgets everything."** "I hit Remember and the page says nothing is remembered." Observed, CX-C1. Prevent: open the right project.
+2. **"Undo is a lie."** "I tidied up two chats and only got one back." Observed, CX-C2. Prevent: undo for each room.
+3. **"Deny doesn't deny."** "The help says ⌘⌫. The request just sat there." Observed in isolation, CX-C3. Prevent: a tested shortcut.
+4. **"Go to a setting that isn't there."** "It told me to choose another port. There is no port setting." Observed, CX-C4. Prevent: check error text against real controls.
+5. **"Agent updated, everything broke."** "I had to delete it and retype all my instructions." Observed, CX-C5. Prevent: Check Again.
+6. **"It ran commands without asking."** "The README said it would ask." Observed wording, CX-C6. Prevent: one accurate explanation.
+7. **"No support. At all."** "The Help menu has one item and no contact." Observed, CX-C7. Prevent: Report a Problem.
+8. **"Stuck with the wrong folder."** "I opened my Downloads folder by mistake and can't remove it." Observed, CX-C8. Prevent: Remove Project.
+9. **"Ate my notes."** "I pasted a long style guide, pressed Save and got an error. The text was gone." Observed, CX-C9. Prevent: close after success.
+10. **"The manual is for a different app."** "Half the guide says Ctrl and shows buttons I don't have." Observed, CX-C10. Prevent: a Mac-only guide.
+
+## 8. Required tests
+
+- Memory with two projects: remember, search, new note, review, export and delete.
+- Two and three room deletions within the undo window.
+- Approval shortcuts with hardware-style events, with the composer focused and unfocused.
+- Every control named in errors, Help and the Mac guide exists.
+- Missing agent program, then reconnect without losing the profile.
+- Settings and memory saves against a failing store.
+
+## 9. Unverified areas
+
+- CX-C3 in the packaged app, the conflict resolution sheet, and the last steps of the agent wizard.
+- Out of scope by the owner's decision: real microphones and cameras, live broadcasts, paid providers and agent accounts, a clean second Mac, older Macs, physical drive removal, power loss, spoken VoiceOver review, and first-time human users.
+
+## 10. Initial release recommendation
+
+**Reject for this round.** CX-C1 breaks a headline feature for anyone with two projects. Fix it, then CX-C2 to CX-C10, and rescore against the same criteria.
