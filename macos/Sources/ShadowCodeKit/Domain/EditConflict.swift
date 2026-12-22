@@ -228,6 +228,10 @@ public enum EditConflictDetector {
             }
             let distinct = latestByAgent.values.sorted { ($0.approval.createdAt, $0.approval.id) < ($1.approval.createdAt, $1.approval.id) }
             guard distinct.count >= 2 else { continue }
+            // Approved edits to this file in the order they were approved.
+            let approved = entries.filter { $0.approval.state == .approved }.enumerated()
+                .map { (at: $1.approval.decidedAt ?? $1.approval.createdAt, order: $0, text: $1.diff.newText) }
+                .sorted { ($0.at, $0.order) < ($1.at, $1.order) }
 
             for i in 0..<distinct.count {
                 for j in (i + 1)..<distinct.count {
@@ -236,6 +240,12 @@ public enum EditConflictDetector {
                     // At least one side must be pending, or both approved with differing final text.
                     guard a.approval.state == .pending || b.approval.state == .pending || a.diff.newText != b.diff.newText else { continue }
                     guard a.diff.newText != b.diff.newText else { continue }
+                    // Made in turn: `b` starts from the file as the latest edit approved before it
+                    // left it, so it already contains `a` (or whatever replaced `a`).
+                    if a.approval.state == .approved, (a.approval.decidedAt ?? a.approval.createdAt) <= b.approval.createdAt,
+                       let start = b.diff.oldText,
+                       let latest = approved.last(where: { $0.at <= b.approval.createdAt }),
+                       latest.text.utf8.elementsEqual(start.utf8) { continue }
                     let nameA = agents[a.approval.agentID]?.name ?? "Agent A"
                     let nameB = agents[b.approval.agentID]?.name ?? "Agent B"
                     if let conflict = buildConflict(roomID: roomID, path: path,
