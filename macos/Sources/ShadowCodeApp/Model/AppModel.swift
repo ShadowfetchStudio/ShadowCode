@@ -55,6 +55,9 @@ public struct UserFacingError: Identifiable, Equatable {
         self.message = message
         self.nextStep = nextStep
     }
+
+    /// The message and what to do next, as VoiceOver says them.
+    var spoken: String { [message, nextStep].compactMap { $0 }.joined(separator: " ") }
 }
 
 /// An approval that was held back because files changed after the request was made. The person
@@ -315,6 +318,7 @@ public final class AppModel {
         menuBarEnabled = settings.object(forKey: MenuBarSetting.key) as? Bool ?? MenuBarSetting.defaultValue
         quickChatRoomID = settings.string(forKey: "quickChat.room")
         bridge = BridgeModel(bridge: coordinator.bridge, store: coordinator.store)
+        bridge.announce = { [weak self] in self?.announcer.announce($0) }
         bridge.onConnected = { [weak self] in self?.selection = .missionControl }
     }
 
@@ -406,9 +410,12 @@ public final class AppModel {
             do {
                 _ = try await coordinator.setUpOpenClaw(from: folder, progress: report)
                 self.openClawSetup = nil
+                self.announcer.announce("OpenClaw is installed.")
                 done(await coordinator.detect(.openclaw))
             } catch {
-                self.openClawSetup?.failure = UserFacingError(error)
+                let failure = UserFacingError(error)
+                self.openClawSetup?.failure = failure
+                self.announcer.announce(failure.spoken)
             }
         }
     }
@@ -453,11 +460,14 @@ public final class AppModel {
                 }
                 let detection = await coordinator.detect(kind)
                 self.runtimeInstalls[kind] = nil
+                self.announcer.announce("\(release.name) is installed.")
                 done(detection)
             } catch ShadowError.cancelled {
                 self.runtimeInstalls[kind] = nil
             } catch {
-                self.runtimeInstalls[kind]?.failure = UserFacingError(error)
+                let failure = UserFacingError(error)
+                self.runtimeInstalls[kind]?.failure = failure
+                self.announcer.announce(failure.spoken)
             }
         }
     }

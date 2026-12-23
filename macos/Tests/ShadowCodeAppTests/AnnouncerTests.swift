@@ -70,4 +70,72 @@ import Testing
         try await Task.sleep(for: .milliseconds(400))
         #expect(spoken.count == 2)
     }
+
+    // MARK: SC-109
+
+    /// Every message, one for each result, for a model whose app is in front.
+    private final class Heard { var all: [String] = [] }
+    private func listen(_ model: AppModel) -> Heard {
+        let heard = Heard()
+        model.announcer.isFront = { true }
+        model.announcer.speak = { heard.all.append($0.text) }
+        return heard
+    }
+
+    @Test func firstSetupSpeaksHowEachAgentsConnectionEnded() async throws {
+        typealias Scripted = OnboardingTests.ScriptedAdapter
+        let (model, _) = try await OnboardingTests().makeModel([.hermes: Scripted(kind: .hermes, localModel: true), .pi: Scripted(kind: .pi),
+                                                                .goose: Scripted(kind: .goose, authRequired: true),
+                                                                .opencode: Scripted(kind: .opencode, ready: false)])
+        model.modelLimits = ModelLimits(physicalBytes: 24 << 30)
+        let heard = listen(model)
+        let setup = try #require(model.onboarding)
+        for (id, words) in [("pi", "Pi: Connected."), ("hermes", "Hermes Agent: Needs a local model."), ("goose", "goose: "),
+                            ("opencode", "OpenCode: Not installed on this Mac.")] {
+            heard.all = []
+            await setup.connect(try #require(AgentDirectory.entry(id)))
+            #expect(await eventually(.seconds(3)) { !heard.all.isEmpty }, "nothing was said about \(id)")
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(heard.all.count == 1 && heard.all.first?.hasPrefix(words) == true, "\(heard.all)")
+            #expect(heard.all.first?.contains("Asking") == false, "only the end is spoken")
+        }
+        await model.shutdown()
+    }
+
+    @Test func grokBotSetupSpeaksHowItsTestEnded() async throws {
+        let app = try appTestScratch.get().appendingPathComponent("gb-\(UUID().uuidString.prefix(8))/Grok Bot.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let adapter = GrokBotAdapter(checkTimeout: .seconds(10), limiter: GrokBotRateLimiter(),
+                                     transport: OnboardingTests.simulatedGrokBot(key: "fake-routine-key"), app: app)
+        let (model, _) = try await OnboardingTests().makeModel([.grokBot: adapter])
+        let heard = listen(model)
+        let onboarding = try #require(model.onboarding)
+        onboarding.setUpGrokBot(try #require(AgentDirectory.entry("grokbot")))
+        let setup = try #require(onboarding.grokBotSetup)
+        setup.webhook = "https://example.invalid/routines/trigger"
+        for (key, words) in [("wrong-routine-key", "refused the webhook key"), ("fake-routine-key", "Connected.")] {
+            heard.all = []
+            setup.key = key
+            setup.startTest()
+            #expect(await eventually(.seconds(12)) { !heard.all.isEmpty }, "nothing was said")
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(heard.all.count == 1 && heard.all.first?.contains(words) == true, "\(heard.all)")
+        }
+        #expect(onboarding.states["grokbot"]?.isConnected == true)
+        await model.shutdown()
+    }
+
+    @Test func aFailedAgentDownloadIsSpoken() async throws {
+        let (model, project) = try await AppModelTests().makeModel()
+        let heard = listen(model)
+        var release = try #require(RuntimeInstall.release(for: .opencode))
+        // Refused before anything is fetched.
+        release.url = project.appending(path: "fixture")
+        model.installRuntime(release) { _ in Issue.record("Fixture was installed") }
+        #expect(await eventually(.seconds(3)) { !heard.all.isEmpty }, "nothing was said")
+        let failure = try #require(model.runtimeInstalls[release.kind]?.failure)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(heard.all.count == 1 && heard.all.first?.contains(failure.message) == true, "\(heard.all)")
+        await model.shutdown()
+    }
 }

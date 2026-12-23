@@ -360,31 +360,21 @@ private struct ConnectRow: View {
         .accessibilityLabel("\(entry.name) setup")
     }
 
-    /// Why this agent waits, matching what the step can offer.
-    private var modelNote: String {
-        if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready." }
-        return switch app.modelLimits.shortage {
-        case .mac: "Needs more memory than this Mac has. Go back to choose another agent, or continue without it."
-        case .limit: "Needs a higher memory limit. Raise it in Settings › Local Models."
-        case nil: "Needs a local model. Download it above to connect."
-        }
-    }
-
     @ViewBuilder var status: some View {
+        let note = onboarding.note(for: state)
         switch state {
-        case .waiting: Text("Waiting…").foregroundStyle(.secondary)
-        case .checking(let text): HStack(spacing: 6) { ProgressView().controlSize(.small); Text(text) }.foregroundStyle(.secondary)
-        case .connected(_, let detail):
-            Label { Text("Connected. \(detail)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+        case .waiting, .needsSetup: Text(note).foregroundStyle(.secondary)
+        case .checking: HStack(spacing: 6) { ProgressView().controlSize(.small); Text(note) }.foregroundStyle(.secondary)
+        case .connected:
+            Label { Text(note) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
         case .notInstalled(let steps):
             VStack(alignment: .leading, spacing: 2) {
-                Text("Not installed on this Mac.").foregroundStyle(.secondary)
+                Text(note).foregroundStyle(.secondary)
                 ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.hintInk) }
             }
-        case .needsModel: Text(modelNote).foregroundStyle(.warningInk)
-        case .needsSignIn(let text): Text("Sign in to Grok to continue. \(text)").foregroundStyle(.warningInk).lineLimit(3)
-        case .needsSetup: Text("Set up a routine in Grok Bot: three short steps, then a test.").foregroundStyle(.secondary)
-        case .failed(let text): Text(text).foregroundStyle(.warningInk).lineLimit(3).textSelection(.enabled)
+        case .needsModel: Text(note).foregroundStyle(.warningInk)
+        case .needsSignIn: Text(note).foregroundStyle(.warningInk).lineLimit(3)
+        case .failed: Text(note).foregroundStyle(.warningInk).lineLimit(3).textSelection(.enabled)
         }
     }
 

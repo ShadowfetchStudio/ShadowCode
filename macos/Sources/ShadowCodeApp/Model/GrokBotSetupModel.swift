@@ -54,23 +54,35 @@ public final class GrokBotSetupModel {
         test = Task { await runTest() }
     }
 
+    /// How a test ended: shown on the sheet and spoken once.
+    private func finish(_ result: State) {
+        state = result
+        switch result {
+        case .connected(let detail): app.announcer.announce("Connected. \(detail)")
+        case .failed(let text): app.announcer.announce(text)
+        case .editing, .testing: break
+        }
+    }
+
     func runTest() async {
         let coordinator = app.coordinator
         do {
             try await coordinator.saveGrokBotRoutine(agentID: agentID, webhook: webhook, key: key)
         } catch {
-            state = .failed(error.localizedDescription)
+            guard !Task.isCancelled else { return }
+            finish(.failed(error.localizedDescription))
             return
         }
         let detection = await coordinator.detect(.grokBot)
+        guard !Task.isCancelled else { return }
         guard let executable = detection.executable else {
-            state = .failed("Grok Bot isn't installed on this Mac. Install it, sign in, then test again.")
+            finish(.failed("Grok Bot isn't installed on this Mac. Install it, sign in, then test again."))
             return
         }
         let check = await coordinator.checkConnection(kind: .grokBot, executable: executable, modelID: nil, agentID: agentID)
         guard !Task.isCancelled else { return }
         guard check.outcome == .passed else {
-            state = .failed(check.summary)
+            finish(.failed(check.summary))
             return
         }
         do {
@@ -78,10 +90,11 @@ public final class GrokBotSetupModel {
                                                        agentID: agentID, check: check)
             try await app.reloadAgents()
             key = ""  // Kept only in the Keychain from here on.
-            state = .connected("Grok Bot ran your routine and its result came back to this Mac.")
+            finish(.connected("Grok Bot ran your routine and its result came back to this Mac."))
             onConnected(record.id)
         } catch {
-            state = .failed(error.localizedDescription)
+            guard !Task.isCancelled else { return }
+            finish(.failed(error.localizedDescription))
         }
     }
 
@@ -89,7 +102,7 @@ public final class GrokBotSetupModel {
     public func stopTest() {
         test?.cancel()
         test = nil
-        state = .failed("Stopped waiting. Grok Bot may still finish that run in its own app; test again when you're ready.")
+        finish(.failed("Stopped waiting. Grok Bot may still finish that run in its own app; test again when you're ready."))
     }
 
     /// Closing without a connection forgets the pasted address and key.

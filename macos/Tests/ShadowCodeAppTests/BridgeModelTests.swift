@@ -87,6 +87,28 @@ private final class FakeT3Server: @unchecked Sendable {
         await model.shutdown()
     }
 
+    /// SC-109: the result of the connection test is spoken once, passed or not.
+    @Test func theConnectionTestsResultIsSpoken() async throws {
+        let fake = try FakeT3Server()
+        let model = try await makeModel()
+        var spoken: [String] = []
+        model.announcer.isFront = { true }
+        model.announcer.speak = { spoken.append($0.text) }
+        let bridge = model.bridge
+        bridge.openURL = { url in Task { _ = try? await URLSession.shared.data(from: url) } }
+        for (address, words) in [("http://192.168.1.50:3773", "https"), (fake.base.absoluteString, "Connection test passed.")] {
+            spoken = []
+            bridge.address = address
+            bridge.beginSignIn()
+            #expect(try await waitFor { bridge.step != .starting && !spoken.isEmpty }, "nothing was said")
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(spoken.count == 1 && spoken.first?.contains(words) == true, "\(spoken)")
+        }
+        #expect(BridgeText.result(BridgeCheck(steps: [.init(name: "Sign in", detail: "Done", passed: true), .init(name: "Read projects", detail: "Refused", passed: false)], projects: []))
+            == "Connection test failed. Read projects: Refused")
+        await model.shutdown()
+    }
+
     @Test func aBadAddressExplainsWhatToDo() async throws {
         let model = try await makeModel()
         let bridge = model.bridge
