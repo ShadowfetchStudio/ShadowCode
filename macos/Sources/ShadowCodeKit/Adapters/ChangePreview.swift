@@ -11,8 +11,11 @@ enum ChangePreview {
 
     /// Why a change to one of these names can only be denied although it is inside the project, or nil.
     static func rewritten(_ names: [String], _ workspace: PathGuard) -> String? {
-        guard names.contains(where: workspace.isRewritten) else { return nil }
-        return "This name contains an unusual space, so ShadowCode can't tell which file would change. It can only be denied."
+        switch names.lazy.compactMap(workspace.rewriting).first {
+        case nil: nil
+        case .space: "This name contains an unusual space, so ShadowCode can't tell which file would change. It can only be denied."
+        case .ending: "The agent may change the ending of this name, so another file could change. It can only be denied."
+        }
     }
 
     /// The same, for the names in a tool's input.

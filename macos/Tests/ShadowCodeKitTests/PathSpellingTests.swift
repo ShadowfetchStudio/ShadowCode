@@ -13,16 +13,19 @@ import Testing
             let base = temporaryDirectory("spelling")
             root = base.appendingPathComponent(name); outside = base.appendingPathComponent("outside")
             let files = FileManager.default
-            for folder in [root, outside, root.appendingPathComponent("sub"), root.appendingPathComponent("@scope")] {
+            for folder in [root, outside, root.appendingPathComponent("sub"), root.appendingPathComponent("@scope"), root.appendingPathComponent("Al's")] {
                 try files.createDirectory(at: folder, withIntermediateDirectories: true)
             }
             try Data("secret".utf8).write(to: outside.appendingPathComponent("secret.txt"))
-            for name in ["link", "my link", "Shot 5\u{202F}PM.png", "Bob\u{2019}s", "link)"] {
+            for name in ["link", "my link", "Shot 5\u{202F}PM.png", "Bob\u{2019}s", "link)", "Ann's.txt", "9\u{202F}PM notes",
+                         "plan.docx", "x\u{B2}\u{1680} y", "Al's/Al\u{2019}s", "Gone\u{2019}s"] {
                 try files.createSymbolicLink(at: root.appendingPathComponent(name), withDestinationURL: outside.appendingPathComponent("secret.txt"))
             }
             try files.createSymbolicLink(at: root.appendingPathComponent("away"), withDestinationURL: outside)
             try files.createDirectory(at: root.appendingPathComponent("sub/deep"), withIntermediateDirectories: true)
             try files.createSymbolicLink(at: root.appendingPathComponent("shortcut"), withDestinationURL: root.appendingPathComponent("sub/deep"))
+            // The exact name is a link to nothing, so an agent goes on to the similar name.
+            try files.createSymbolicLink(at: root.appendingPathComponent("Gone's"), withDestinationURL: root.appendingPathComponent("nothing"))
             for name in Self.existing { try Data("x".utf8).write(to: root.appendingPathComponent(name)) }
         }
 
@@ -49,6 +52,13 @@ import Testing
                 "my\\ link", "..\\outside\\secret.txt", "~\\x", "away\\secret.txt",
                 "\u{FF20}" + secret, "\u{FF5E}/x", "\u{FF0E}\u{FF0E}/outside/secret.txt", "\u{FF4C}ink",
                 "Shot 5 PM.png", "Bob's", "Bob's/", "Bob's%2F.", "shortcut/../link", root.path + "/shortcut/../link",
+                "Ann\u{2019}s.txt", "Ann\u{2018}s.txt", "@Ann\u{2019}s.txt", "Bob\u{2018}s", "Al's/Al's", "Al's/Al\u{2018}s", "Gone's",
+                "9 PM notes", "9\u{A0}PM notes", "9\u{2003}PM notes", "sub/../9 PM notes",
+                "plan.docodex", "plan.docxodex", "plan.DOCcodex", "plan.docxcodex", "@plan.docodex", "sub/../plan.docodex",
+                "a\u{1680}b.txt", "x\u{B2}\u{1680}\u{A0}y", "sub/\u{1680}/a.txt",
+                "new/", root.path + "/new/", root.path + "/a.txt/",
+                "media://inbound/x", "MEDIA: media://inbound/x", "Media:media://inbound/x", "media : MEDIA://inbound/x",
+                "../\(root.lastPathComponent)/a.txt", "sub/../../\(root.lastPathComponent)/a.txt",
                 "../\u{301}x", "away/\u{301}x", "/\u{301}x", "../\u{1F3FB}x", "\u{600}/../../x",
             ]
         }
@@ -59,6 +69,8 @@ import Testing
                 "user@example.txt", "icon@2x.png", "a file with spaces.txt", "Ünïcödé/naïve café.md", "e\u{301}te\u{301}.txt", "日本語/ファイル.txt",
                 "👨‍👩‍👧 family.txt", "می‌خواهم.txt", "50%20off.txt", "100%.txt", "a&b #1, (copy).txt", "Bob's notes.txt", "$id.tsx", "file.txt", "files/a.txt",
                 "a:b.txt", "back~up.txt", "notes~", "..hidden", "-dash.txt", "\"quoted\".txt",
+                "5 PM notes.txt", "Screenshot 2026-12-21 at 5.01.22 PM.png", "\u{201C}Bob\u{2019}s\u{201D} plan.txt", "O'Neil's.txt", "old.docx", "deck.xodex",
+                "new.docodex", "MEDIA: kit.txt", "media/a.txt", "2026-12-21 9 AM.txt",
             ]
         }
     }
@@ -70,14 +82,14 @@ import Testing
     }
 
     /// The folder's own name is not the agent's spelling: whatever it holds, files in it stay usable.
-    @Test(arguments: ["Bob's App", "50%20 off", "a <b> \\ c", "Ｗｉｄｅ", "(copy) \"x\"", "@home", "5 PM.app", "Project (1)"])
+    @Test(arguments: ["Bob's App", "50%20 off", "a <b> \\ c", "Ｗｉｄｅ", "(copy) \"x\"", "@home", "5 PM.app", "Project (1)", "Caf\u{E9}", "Cafe\u{301} 2"])
     func projectsWithUnusualNamesStillWork(_ name: String) throws {
         let place = try Place(name), scope = PathGuard(root: place.root)
         for path in place.ordinary { #expect(ChangePreview.inside(path, scope), "\(path.debugDescription)") }
         for path in place.doubtful { #expect(!ChangePreview.inside(path, scope), "\(path.debugDescription)") }
     }
 
-    @Test(.enabled("needs Node.js") { await TestNode.isUsable() }, arguments: ["project", "Bob's App", "50%20 off", "Project (1)"])
+    @Test(.enabled("needs Node.js") { await TestNode.isUsable() }, arguments: ["project", "Bob's App", "50%20 off", "Project (1)", "Caf\u{E9}", "Cafe\u{301} 2"])
     func piAsksAboutEveryDoubtfulRead(_ name: String) async throws {
         let place = try Place(name), base = place.outside
         func json(_ value: some Encodable) throws -> String { String(decoding: try JSONEncoder().encode(value), as: UTF8.self) }
@@ -174,6 +186,71 @@ import Testing
         await pi.close()
         // Other agents open the name as it is written.
         #expect(ChangePreview.inside("Rapport\u{A0}: 2026.md", PathGuard(root: place.root)))
+    }
+
+    /// SEC-C19: Pi tries similar names on the whole path, so the project folder's own name changes too.
+    @Test(arguments: [("Bob's App", "Bob\u{2019}s App"), ("At 5 PM.app", "At 5\u{202F}PM.app")])
+    func aNeighbourWithASimilarNameIsNotTheProject(_ name: String, _ similar: String) async throws {
+        let place = try PathSpellingTests.Place(name), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
+        let neighbour = place.root.deletingLastPathComponent().appendingPathComponent(similar)
+        try FileManager.default.createDirectory(at: neighbour, withIntermediateDirectories: true)
+        for file in ["s.txt", "a.txt"] { try Data("neighbour".utf8).write(to: neighbour.appendingPathComponent(file)) }
+        #expect(!ChangePreview.inside("s.txt", scope) && !ChangePreview.inside(place.root.path + "/s.txt", scope))
+        #expect(ChangePreview.inside("a.txt", scope) && ChangePreview.inside("other.txt", scope))
+        guard await TestNode.isUsable() else { return }
+        let runner = place.outside.appendingPathComponent("run.mjs")
+        try PiAdapter.gate.write(to: place.outside.appendingPathComponent("gate.mjs"), atomically: true, encoding: .utf8)
+        let cwd = String(decoding: try JSONEncoder().encode(place.root.path), as: UTF8.self)
+        try """
+        import gate from "./gate.mjs";
+        let handler;
+        gate({ on(name, fn) { handler = fn; } });
+        const asked = [];
+        for (const path of ["s.txt", \(cwd) + "/s.txt", "a.txt", "other.txt"]) {
+          let count = 0;
+          await handler({ toolName: "read", toolCallId: "1", input: { path } }, { cwd: \(cwd), ui: { async select() { count += 1; return "Reject"; } } });
+          asked.push(count === 1);
+        }
+        console.log(JSON.stringify(asked));
+        """.write(to: runner, atomically: true, encoding: .utf8)
+        let printed = try #require(await TestNode.output([runner.path], home: place.outside))
+        #expect(try JSONDecoder().decode([Bool].self, from: Data(printed.utf8)) == [true, true, false, false])
+    }
+
+    /// The agent may change another file than the one it names, so the card could show the wrong one:
+    /// SC-022 for Office endings.
+    @Test func aChangeThatCouldReachAnotherFileCanOnlyBeDenied() async throws {
+        let place = try PathSpellingTests.Place(), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
+        let pi = try await PiTests().session(place.root)
+        let ending = "The agent may change the ending of this name, so another file could change. It can only be denied."
+        let names = [("report.docodex", ending), ("sub/deck.PPTXODEX", ending), ("sheet.xlscodex", ending), ("t.docxcodex", ending)]
+        func check(_ ask: PermissionAsk, _ reason: String, _ what: String) {
+            #expect(!ask.diffs.isEmpty && ask.diffs.allSatisfy { $0.insideWorkspace }, "\(what)")
+            #expect(!ask.options.contains { $0.allows } && ask.options.contains { !$0.allows }, "\(what)")
+            #expect(ask.detail.hasPrefix(reason) && ask.liveDetail?.denyReason == reason, "\(what)")
+        }
+        func patch(_ body: String) -> PermissionAsk {
+            OpenClawToolPreview.ask(requestID: "1", tool: "apply_patch", params: ["input": .string("*** Begin Patch\n\(body)\n*** End Patch\n")], workspace: scope)
+        }
+        for (name, reason) in names {
+            let calls: [(String, JSONValue)] = [("write", ["path": .string(name), "content": "y"]),
+                                                ("edit", ["path": .string(name), "edits": [["oldText": "x", "newText": "y"]]])]
+            for (tool, params) in calls {
+                check(OpenClawToolPreview.ask(requestID: "1", tool: tool, params: params, workspace: scope), reason, "OpenClaw \(tool) \(name)")
+                check(try #require(await pi.ask(id: "1", tool: tool, args: params)), reason, "Pi \(tool) \(name)")
+            }
+            for body in ["*** Add File: \(name)\n+y", "*** Update File: \(name)\n@@\n-x\n+y", "*** Delete File: \(name)",
+                         "*** Update File: a.txt\n*** Move to: \(name)\n@@\n-x\n+y"] { check(patch(body), reason, body) }
+        }
+        // The same files by a name that no agent changes: the card has the old text and can be approved.
+        for name in ["a.txt", "./a.txt", "sub/../a.txt", "./@scope/index.ts", place.root.path + "/@scope/index.ts"] {
+            let write: JSONValue = ["path": .string(name), "content": "y"]
+            for ask in [OpenClawToolPreview.ask(requestID: "1", tool: "write", params: write, workspace: scope),
+                        try #require(await pi.ask(id: "1", tool: "write", args: write))] {
+                #expect(ask.options.contains { $0.allows } && ask.diffs.first?.oldText == "x" && ask.diffs.count == 1, "\(name)")
+            }
+        }
+        await pi.close()
     }
 
     /// OpenInterpreter's card used to put the project folder in front of a name before checking it.
