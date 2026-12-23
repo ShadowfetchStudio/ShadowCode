@@ -37,8 +37,29 @@ public struct GrokBuildAdapter: AgentAdapter {
             costNote: "Uses your Grok account. Each message, including the connection check, counts toward your plan's usage or is billed by xAI.")
     }
 
+    /// What Grok Build is given each time it starts, for its sign-in as for its work. HOME is
+    /// where it keeps the sign-in and looks for it. PATH has its own folder and macOS's
+    /// (`open`, which command-line programs use to open the browser, is in /usr/bin). Nothing
+    /// else of ShadowCode's own environment is passed on.
+    static func environment(executable: URL, home: URL) -> [String: String] {
+        LaunchSpec.baseEnvironment(home: home.path, extraPath: [executable.deletingLastPathComponent().path])
+    }
+
+    /// Starts Grok Build's own sign-in, which opens the browser itself. ShadowCode doesn't see
+    /// the credentials. Call only when the person asks.
+    public static func startSignIn(_ executable: URL, home: URL) throws {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = ["login"]
+        process.environment = environment(executable: executable, home: home)
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+    }
+
     public func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
-        let environment = LaunchSpec.baseEnvironment(home: config.home.path, extraPath: [config.executable.deletingLastPathComponent().path])
+        let environment = Self.environment(executable: config.executable, home: config.home)
         let spec = LaunchSpec(executable: config.executable, arguments: ["agent", "stdio"], environment: environment,
                               workingDirectory: workingDirectory)
         try FileManager.default.createDirectory(at: config.profileDirectory, withIntermediateDirectories: true)

@@ -930,5 +930,11 @@ gets the person's real things.
   images (macOS 27.3). A drive that can't lock opens its library as before, without this
   protection, and two Macs with one library on a network drive were not tested. A version
   from before this change takes no lock, so it can still share a library with a newer one.
+- **Grok sign-in (SC-096).** `grok login` was the one program started with the app's whole
+  environment and its HOME. `GrokBuildAdapter.environment` now builds what both the sign-in
+  and the agent get: HOME (where Grok Build keeps the sign-in), PATH (its own folder and
+  macOS's, which has `open`), locale, TMPDIR and USER. The adapter has found a real sign-in
+  with exactly this set (TEST_HISTORY, 2026-12-15). `open` reaches macOS without anything
+  else from the environment (tried with an app name that does not exist).
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.

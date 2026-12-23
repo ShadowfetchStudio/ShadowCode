@@ -327,7 +327,9 @@
     Add Agent sheet and the onboarding sheet open; no automated test drives the menu yet.
 34. Onboarding's Grok sign-in runs `grok login` in the background and relies on Grok
     Build opening the browser; not exercised live (the owner's account must not be used
-    by an agent). Covered by a test with a stand-in.
+    by an agent). Covered by a test with a stand-in. Since 2026-12-22 (SC-096) it runs with the
+    home folder and the clean environment that the adapter uses afterwards, not with the
+    app's own. Still not exercised live, before or after that change.
 35. GitHub star counts in the directory are a snapshot from 2026-12-15 shipped with the
     app; they are not refreshed online (no network calls on launch).
 36. Grok Bot's live round trip hasn't run: it needs the owner to create the routine, paste
