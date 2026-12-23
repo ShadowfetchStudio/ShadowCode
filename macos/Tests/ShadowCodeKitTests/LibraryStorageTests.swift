@@ -203,6 +203,45 @@ import Testing
         #expect(try await store.searchMessages("DER").count == 1)
     }
 
+    // MARK: SC-105
+
+    @Test func messageSearchFindsAlphabetsOutsideTheFirstPlane() async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        for body in ["\u{1E900}\u{1E901} Adlam", "Vérifié 👩‍💻"] {
+            try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: body))
+        }
+        #expect(try await store.searchMessages("\u{1E922}\u{1E923}").count == 1)
+        #expect(try await store.searchMessages("VÉRIFIÉ 👩‍💻").count == 1)
+    }
+
+    /// A word that is in no message makes the search read every one. The limit is what Swift's own
+    /// comparison takes for the same texts at that moment, so a busy Mac slows both sides.
+    @Test(arguments: [("Le système naïf vérifie chaque fichier avant de démarrer. ", "introuvablé"),
+                      ("Система проверяет каждый файл перед запуском. ", "небывалое"),
+                      ("システムは起動前に各ファイルを確認します。", "見つからない")])
+    func messageSearchIsFastInEveryAlphabet(sentence: String, word: String) async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        let body = String(String(repeating: sentence, count: 1_000 / sentence.count + 1).prefix(1_000))
+        for index in 0..<1_000 {
+            try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user,
+                                           correlationID: "c", body: body + "\(index)"))
+        }
+        var search: [Duration] = [], comparison: [Duration] = []
+        for _ in 0..<3 {
+            let start = ContinuousClock.now
+            let found = try await store.searchMessages(word).count
+            let middle = ContinuousClock.now
+            let expected = (0..<1_000).filter { (body + "\($0)").range(of: word, options: .caseInsensitive) != nil }.count
+            search.append(start.duration(to: middle))
+            comparison.append(middle.duration(to: .now))
+            #expect(found == 0 && expected == 0)
+        }
+        print("SEARCH \(word): \(search.min()!) against \(comparison.min()!)")
+        #expect(search.min()! * 2 < comparison.min()!)
+    }
+
     // MARK: SC-069
 
     @Test func theStorageTotalCountsEveryFolder() throws {
