@@ -280,8 +280,8 @@ import Testing
 
     enum Order: CaseIterable { case together, windowFirst, pageFirst }
 
-    /// macOS 15 keeps the last visible line in place when the window gets shorter. This does the same by hand, in one
-    /// update and in two, right after the person scrolled. They keep their first line each time, and may scroll on.
+    /// macOS 15 pushes the page up when the window gets shorter, by a little more than that when it does so afterwards.
+    /// This does the same by hand, in one update and in two, right after the person scrolled. They keep their first line each time, and may scroll on.
     @Test(arguments: Order.allCases, [-27.0, 27]) func anotherWindowHeightDoesNotPushWhatSomeoneReads(order: Order, change: Double) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let page = GrowingPage()
@@ -300,7 +300,7 @@ import Testing
         for time in 1...3 {
             let height = 300 + change * Double(time)
             func push() {
-                list.contentView.scroll(to: NSPoint(x: 0, y: 600 - change))
+                list.contentView.scroll(to: NSPoint(x: 0, y: 600 - change * (order == .windowFirst ? 27.0 / 22 : 1)))
                 list.reflectScrolledClipView(list.contentView)
             }
             if order == .pageFirst { push(); await view.settle(0.03) }

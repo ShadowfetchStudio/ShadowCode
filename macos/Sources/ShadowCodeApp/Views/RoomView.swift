@@ -283,25 +283,28 @@ struct PinnedStrip: View {
         }
     }
 
-    /// Where the page was before the changes of the last half second. A scroll by the person starts again.
-    private var before: (at: ContinuousClock.Instant, reach: Reach)?
+    /// Where the page was before changes that follow each other closely. A scroll by the person starts again.
+    private var before: (start: ContinuousClock.Instant, last: ContinuousClock.Instant, reach: Reach)?
 
     /// Tests read here what the system reported.
     static var trace: ((String) -> Void)?
 
-    /// The place to go back to when only a new height of the window moved the page. macOS 15 then keeps the last
-    /// visible line in place, so a row more in the task strip pushed up what someone was reading.
-    /// The window and the page can change together or one after the other, in either order.
+    /// The place to go back to when a new height of the window moved the page. macOS 15 keeps the end of the view
+    /// about where it was, so a row more in the task strip pushed up what someone was reading.
+    /// On macOS 15.8 the window got 22 points shorter, and a moment later the page moved by 27. Either can come first.
     fileprivate func pushed(from old: Reach, to new: Reach) -> CGFloat? {
         let time = ContinuousClock.now
         guard time - jumped > .milliseconds(500) else { return nil }
         // AppKit tells of a person's scroll a moment before the page has moved.
-        if before.map({ time - $0.at > .milliseconds(500) || lastLiveScroll > $0.at - .milliseconds(100) }) ?? true { before = (time, old) }
-        guard let from = before?.reach, isReadingBack, abs(new.window - from.window) >= 0.5,
-              abs(new.end - from.end) < 1, abs(new.top - from.top) >= 1 else { return nil }
-        // The next row can come before the page is back.
-        before = (time, Reach(height: new.height, top: from.top, end: from.top + new.window))
-        return from.top
+        if let known = before, time - known.last < .milliseconds(300), lastLiveScroll < known.start - .milliseconds(100), !Self.scrollKeyIsRecent() {
+            before?.last = time
+        } else {
+            before = (time, time, old)
+        }
+        guard let from = before?.reach, isReadingBack else { return nil }
+        // Shorter pushes up, higher pushes down, and by little more than the window changed.
+        let shorter = from.window - new.window, moved = new.top - from.top
+        return abs(moved) >= 1 && moved * shorter > 0 && abs(moved) <= abs(shorter) * 1.5 ? from.top : nil
     }
 
     /// Where the page has to go. `GrowthFollower` scrolls there when it sees a new one.
