@@ -222,16 +222,28 @@ struct PinnedStrip: View {
     /// The person left the end. Being near it is then not enough.
     fileprivate var left = false
     /// How far the end is below the view.
-    private var gap: CGFloat = 0
+    private var gap: CGFloat { now?.gap ?? 0 }
+    private var now: Reach?
     fileprivate var lastLiveScroll = ContinuousClock.now - .seconds(60)
     private var lastJump = ContinuousClock.now - .seconds(60)
     private var catchUp: Task<Void, Never>?
+    private var wayBack: Task<Void, Never>?
+    private var jumped = ContinuousClock.now - .seconds(60)
 
     /// New content must not move the page.
-    var isReadingBack: Bool { left && gap > 24 }
+    var isReadingBack: Bool { left && (gap > 24 || ContinuousClock.now - lastJump < .milliseconds(500)) }
+
+    /// The app itself goes somewhere. The way back to where the person was is then not wanted.
+    func jump() {
+        wayBack?.cancel()
+        turn += 1
+        before = nil
+        jumped = .now
+    }
 
     /// The app itself brings something further up into view.
     func leave() {
+        jump()
         catchUp?.cancel()
         follows = false
         left = true
@@ -252,7 +264,7 @@ struct PinnedStrip: View {
 
     fileprivate func moved(from old: Reach, to new: Reach) {
         guard new.height > 0 else { return }
-        gap = new.gap
+        now = new
         let sameWindow = abs(new.window - old.window) < 0.5
         // A page that is opening can settle a little by itself, and a bounce at the end goes up too.
         // However slowly a person scrolls up, the next line must not take the page away from them.
@@ -281,38 +293,57 @@ struct PinnedStrip: View {
     /// visible line in place, so a row more in the task strip pushed up what someone was reading.
     /// The window and the page can change together or one after the other, in either order.
     fileprivate func pushed(from old: Reach, to new: Reach) -> CGFloat? {
-        let now = ContinuousClock.now
+        let time = ContinuousClock.now
+        guard time - jumped > .milliseconds(500) else { return nil }
         // AppKit tells of a person's scroll a moment before the page has moved.
-        if before.map({ now - $0.at > .milliseconds(500) || lastLiveScroll > $0.at - .milliseconds(100) }) ?? true { before = (now, old) }
+        if before.map({ time - $0.at > .milliseconds(500) || lastLiveScroll > $0.at - .milliseconds(100) }) ?? true { before = (time, old) }
         guard let from = before?.reach, isReadingBack, abs(new.window - from.window) >= 0.5,
               abs(new.end - from.end) < 1, abs(new.top - from.top) >= 1 else { return nil }
         // The next row can come before the page is back.
-        before = (now, Reach(height: new.height, top: from.top, end: from.top + new.window))
+        before = (time, Reach(height: new.height, top: from.top, end: from.top + new.window))
         return from.top
     }
 
+    /// Where the page has to go. `GrowthFollower` scrolls there when it sees a new one.
+    /// Without a place, that is the end.
+    fileprivate struct Wanted: Equatable { var back: CGFloat? = nil, turn: Int }
+    private var turn = 0
+    private var home: CGFloat = 0
     private var askedFor: CGFloat?
     private var nudge: CGFloat = 0.5
 
-    fileprivate func goBack(_ position: Binding<ScrollPosition>, to top: CGFloat) {
+    /// The person or the app can have gone elsewhere since. The page can also have grown again: going to the end it had
+    /// would then go up, and look like the person leaving.
+    fileprivate func destination(_ wanted: Wanted) -> CGFloat? {
+        guard wanted.turn == turn, let now else { return nil }
+        if let back = wanted.back { return isReadingBack ? back : nil }
+        // A place, not the edge: a position that already is the edge doesn't scroll again.
+        return follows && gap > 1 ? now.height - now.window : nil
+    }
+
+    // Both wait for the layout to end, and neither scrolls by itself. A scroll in a layout, or one from outside
+    // `onChange` in the same update as a new message, can make SwiftUI lay out the page forever.
+
+    fileprivate func goBack(to top: CGFloat, _ want: @escaping (Wanted) -> Void) {
         let asked = ContinuousClock.now
-        catchUp?.cancel()
-        catchUp = Task {
+        wayBack?.cancel()
+        wayBack = Task {
             guard !Task.isCancelled, isReadingBack, lastLiveScroll < asked else { return }
-            // The same place as last time would not scroll again. Half a point up, and the next time down, is not seen.
-            if abs(top - (askedFor ?? -1)) < 0.25 { nudge = -nudge; askedFor = top + nudge } else { askedFor = top }
-            position.wrappedValue.scrollTo(y: askedFor ?? top)
+            // The same place as last time would not scroll again. Half a point up or down is not seen.
+            if let last = askedFor, abs(top - last) <= 1 { nudge = -nudge; askedFor = home + nudge } else { home = top; askedFor = top }
+            turn += 1
+            want(Wanted(back: askedFor ?? top, turn: turn))
         }
     }
 
-    /// Never inside a layout: a scroll there, in the same update as another one, can make SwiftUI lay out the page forever.
-    fileprivate func catchUp(_ position: Binding<ScrollPosition>, height: CGFloat, window: CGFloat) {
+    fileprivate func catchUp(_ want: @escaping (Wanted) -> Void) {
         catchUp?.cancel()
         catchUp = Task {
             // Leaving the end cancels this, or the next change of the page does with its own.
             guard !Task.isCancelled, follows, gap > 1 else { return }
-            // A place, not the edge: a position that already is the edge doesn't scroll again.
-            position.wrappedValue.scrollTo(y: height - window)
+            turn += 1
+            want(Wanted(turn: turn))
+            Self.trace?("catch up")
         }
     }
 }
@@ -322,6 +353,7 @@ private struct GrowthFollower: ViewModifier {
     @Binding var position: ScrollPosition
     let place: PagePlace
     let systemDoes: Bool
+    @State private var wanted: PagePlace.Wanted?
 
     func body(content: Content) -> some View {
         content.onScrollGeometryChange(for: PagePlace.Reach.self) {
@@ -329,13 +361,14 @@ private struct GrowthFollower: ViewModifier {
         } action: { old, new in
             place.moved(from: old, to: new)
             if !systemDoes, place.follows, new.gap > 1, new.height > old.height || abs(new.window - old.window) >= 0.5 {
-                place.catchUp($position, height: new.height, window: new.window)
+                place.catchUp { wanted = $0 }
             } else if !systemDoes, let top = place.pushed(from: old, to: new) {
-                place.goBack($position, to: top)
+                place.goBack(to: top) { wanted = $0 }
                 PagePlace.trace?("back to \(top)")
             }
             PagePlace.trace?("top \(old.top) → \(new.top), end \(old.end) → \(new.end), height \(old.height) → \(new.height), back \(place.isReadingBack)")
         }
+        .onChange(of: wanted) { if let top = wanted.flatMap(place.destination) { position.scrollTo(y: top) } }
         // Sent for a trackpad, a wheel and the scroll bar, and not for what the app does.
         .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in place.lastLiveScroll = .now }
     }
@@ -357,6 +390,7 @@ struct ConversationView: View {
     @Environment(\.approvalGate) private var gate
     /// On its way to the message asked for, on systems that need a moment first.
     @State private var opening: Task<Void, Never>?
+    @State private var ready: String?
 
     /// The system keeps to the end of a growing page, and can be sent to a message while the page
     /// opens. Seen on macOS 27, and not on macOS 15. macOS 26 was not tried.
@@ -450,8 +484,12 @@ struct ConversationView: View {
                 opening?.cancel()
                 opening = Task {
                     try? await Task.sleep(for: .milliseconds(50))
-                    if !Task.isCancelled, model.scrollTarget == id { show(id) }
+                    if !Task.isCancelled { ready = id }
                 }
+            }
+            .onChange(of: ready) {
+                if let id = ready, model.scrollTarget == id { show(id) }
+                ready = nil
             }
             .onDisappear { opening?.cancel() }
         }
@@ -463,7 +501,9 @@ struct ConversationView: View {
     }
 
     private func showEnd() {
-        if model.findMatchID == nil, target == nil { position.scrollTo(edge: .bottom) }
+        guard model.findMatchID == nil, target == nil else { return }
+        place.jump()
+        position.scrollTo(edge: .bottom)
     }
 
     func scroll(to id: String, anchor: UnitPoint) {

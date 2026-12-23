@@ -205,12 +205,13 @@ import Testing
         await app.close()
     }
 
-    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; var height: CGFloat = 300; let place = PagePlace() }
+    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; var height: CGFloat = 300; var showsEnd = false; let place = PagePlace() }
     struct GrowingPageView: View {
         @Bindable var page: GrowingPage
         var body: some View {
             let list = ScrollView { VStack(spacing: 0) { ForEach(0..<page.rows, id: \.self) { Text("Row \($0)").frame(height: 30) } } }.scrollPosition($page.position)
             Group { if page.follows { list.followsGrowth($page.position, place: page.place, systemDoes: false) } else { list } }
+                .onChange(of: page.rows) { if page.showsEnd { page.position.scrollTo(edge: .bottom) } }
                 .frame(height: page.height).frame(maxHeight: .infinity, alignment: .top)
         }
     }
@@ -315,6 +316,60 @@ import Testing
         NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
         await view.settle(0.3)
         #expect(abs(list.contentView.bounds.minY - 627) < 2, "a later scroll stays: \(list.contentView.bounds.minY)")
+        view.close()
+        await app.close()
+    }
+
+    /// A message the person sends can add a row to the task strip at the same moment. Going there counts, not the way back.
+    @Test(arguments: [false, true], [false, true]) func aJumpIsNotUndoneByAnotherWindowHeight(end: Bool, rowFirst: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 400))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        page.position.scrollTo(y: 900)
+        await view.settle(0.3)
+        list.contentView.scroll(to: NSPoint(x: 0, y: 600))
+        list.reflectScrolledClipView(list.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
+        await view.settle(0.3)
+        func row() {
+            page.height = 273
+            view.hosting.layoutSubtreeIfNeeded()
+            list.contentView.scroll(to: NSPoint(x: 0, y: 627))
+            list.reflectScrolledClipView(list.contentView)
+            view.hosting.layoutSubtreeIfNeeded()
+        }
+        func jump() {
+            if end { page.place.jump(); page.position.scrollTo(edge: .bottom) } else { page.place.leave(); page.position.scrollTo(y: 90) }
+        }
+        if rowFirst { row(); jump() } else { jump(); row() }
+        await view.settle(0.5)
+        let top = list.contentView.bounds.minY
+        #expect(abs(top - 600) > 2, "not back at the old place: \(top)")
+        if rowFirst { #expect(abs(top - (end ? 927 : 90)) < 2, "\(top)") }
+        view.close()
+        await app.close()
+    }
+
+    /// The next message comes while the page still catches up with the last one. That once made SwiftUI lay out the
+    /// page forever, so a failure here can be a run that stops.
+    @Test(.timeLimit(.minutes(1))) func messagesRightAfterEachOtherAreFollowed() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        page.position.scrollTo(y: 900)
+        await view.settle(0.3)
+        // In the same update as the scroll, before it is drawn.
+        var same = 0
+        PagePlace.trace = { if $0 == "catch up", same < 20 { same += 1; page.showsEnd = true; page.rows += 1 } }
+        defer { PagePlace.trace = nil }
+        for _ in 1...20 { page.showsEnd = false; page.rows += 1; await view.settle(0.05) }
+        #expect(same > 0)
+        await view.settle(0.3)
+        #expect(abs(list.documentView!.frame.height - list.contentView.bounds.maxY) < 2, "\(list.contentView.bounds)")
         view.close()
         await app.close()
     }
