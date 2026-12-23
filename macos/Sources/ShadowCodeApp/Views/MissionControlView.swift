@@ -38,7 +38,7 @@ struct MissionControlView: View {
             ContentUnavailableView {
                 Label("T3 Code sign-in ended", systemImage: "person.crop.circle.badge.exclamationmark")
             } description: {
-                Text("Sign-ins last 30 days and can be revoked in T3 Code. The threads below the last refresh are still shown in Settings › ShadowBridge.")
+                Text("Sign-ins last 30 days and can be revoked in T3 Code. The threads below the last refresh are still shown in Settings › ShadowBridge.").foregroundStyle(.hintInk)
             } actions: {
                 Button("Reconnect…") { bridge.openConnect() }.buttonStyle(.borderedProminent)
             }
@@ -46,7 +46,7 @@ struct MissionControlView: View {
             ContentUnavailableView {
                 Label("Choose projects to share", systemImage: "checklist")
             } description: {
-                Text("ShadowCode reads only the T3 Code projects you choose.")
+                Text("ShadowCode reads only the T3 Code projects you choose.").foregroundStyle(.hintInk)
             } actions: {
                 Button("Choose Projects…") { bridge.chooseProjects() }.buttonStyle(.borderedProminent)
             }
@@ -54,7 +54,7 @@ struct MissionControlView: View {
             ContentUnavailableView {
                 Label("No threads yet", systemImage: "point.3.connected.trianglepath.dotted")
             } description: {
-                Text("Threads started in \(ListFormatter.localizedString(byJoining: snapshot.scopedProjects.map(\.title))) appear here, with their status and model.")
+                Text("Threads started in \(ListFormatter.localizedString(byJoining: snapshot.scopedProjects.map(\.title))) appear here, with their status and model.").foregroundStyle(.hintInk)
             } actions: {
                 Button("Refresh") { bridge.refresh() }
             }
@@ -156,7 +156,7 @@ private struct ThreadList: View {
         .overlay {
             if bridge.groups.allSatisfy(\.threads.isEmpty) && bridge.filter != .all {
                 ContentUnavailableView("No \(bridge.filter.rawValue.lowercased()) threads", systemImage: "line.3.horizontal.decrease.circle",
-                                       description: Text("Choose All to see every thread."))
+                                       description: Text("Choose All to see every thread.").foregroundStyle(.hintInk))
             }
         }
     }
@@ -412,7 +412,7 @@ struct ThreadDetailView: View {
             }
         } else {
             ContentUnavailableView("Thread not found", systemImage: "questionmark.circle",
-                                   description: Text("It may have been removed in T3 Code, or its project is no longer shared."))
+                                   description: Text("It may have been removed in T3 Code, or its project is no longer shared.").foregroundStyle(.hintInk))
         }
     }
 
@@ -569,7 +569,7 @@ struct ConnectT3Sheet: View {
             Text("ShadowCode reads only these projects. Others are never listed, streamed or stored.")
             if bridge.snapshot.availableProjects.isEmpty {
                 ContentUnavailableView("No projects in T3 Code", systemImage: "folder",
-                                       description: Text("Add a project in T3 Code, then choose Refresh."))
+                                       description: Text("Add a project in T3 Code, then choose Refresh.").foregroundStyle(.hintInk))
                 Button("Refresh") { bridge.refresh() }
             }
             ForEach(bridge.snapshot.availableProjects) { project in

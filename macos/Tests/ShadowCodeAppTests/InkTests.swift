@@ -469,6 +469,23 @@ import Testing
         await app.close()
     }
 
+    /// A11Y-R4-1: an empty page's explanation says what will appear there or what to do.
+    @Test(arguments: [false, true]) func emptyPagesExplanationsRead(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        for (view, words) in [(AnyView(InboxView()), "Requests to change files or run commands"),
+                              (AnyView(MemoryView()), "Add a note, or choose Remember"),
+                              (AnyView(ActivityView()), "Each message you send to an agent")] {
+            let hosted = HostedView(view, model: app.model, size: CGSize(width: 900, height: 700), dark: dark)
+            #expect(await eventually(.seconds(5)) { await hosted.elements().contains { ($0.label + $0.value).contains(words) } }, "No “\(words)”")
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            let element = try #require(elements.last { ($0.label + $0.value).contains(words) }, "No “\(words)”")
+            let ratio = try #require(Self.wordRatio(of: element, in: hosted, pixels), "“\(words)” is outside the picture")
+            #expect(ratio >= 4.5, "“\(words)”, dark \(dark): \(ratio)")
+            hosted.close()
+        }
+        await app.close()
+    }
+
     /// What a request is about, and the time left, decide whether it can still be answered, so they read as well
     /// as the note under Approve Once, which has the size of every other small explanation.
     @Test(arguments: [false, true]) func aRequestsTitleAndTimeLeftReadOnItsCard(dark: Bool) async throws {

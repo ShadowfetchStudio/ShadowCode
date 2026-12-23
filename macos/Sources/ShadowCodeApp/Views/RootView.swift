@@ -283,7 +283,7 @@ struct DetailView: View {
                 RoomView().id(id)
             } else {
                 ContentUnavailableView("Room not found", systemImage: "bubble.left.and.bubble.right",
-                                       description: Text("It may have been deleted."))
+                                       description: Text("It may have been deleted.").foregroundStyle(.hintInk))
             }
         case .inbox: InboxView()
         case .activity: ActivityView()
@@ -307,7 +307,7 @@ struct WelcomeView: View {
         ContentUnavailableView {
             Label("Different agents. One workspace.", systemImage: "person.3.sequence")
         } description: {
-            Text(step.guidance)
+            Text(step.guidance).foregroundStyle(.hintInk)
         } actions: {
             Group {
                 switch step {

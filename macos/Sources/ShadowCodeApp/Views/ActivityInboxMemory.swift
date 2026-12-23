@@ -67,13 +67,13 @@ struct ActivityView: View {
         if items.isEmpty {
             switch section {
             case .working: ContentUnavailableView("No agent is working", systemImage: "circle.dotted",
-                                                  description: Text("Each message you send to an agent becomes a task here, in any room."))
+                                                  description: Text("Each message you send to an agent becomes a task here, in any room.").foregroundStyle(.hintInk))
             case .waiting: ContentUnavailableView("Nothing is waiting for you", systemImage: "hand.raised",
-                                                  description: Text("Requests to change files or run commands appear here and in the Inbox."))
+                                                  description: Text("Requests to change files or run commands appear here and in the Inbox.").foregroundStyle(.hintInk))
             case .done: ContentUnavailableView("Nothing finished yet", systemImage: "checkmark.circle",
-                                               description: Text("Finished tasks are kept here with their result."))
+                                               description: Text("Finished tasks are kept here with their result.").foregroundStyle(.hintInk))
             default: ContentUnavailableView("No failed tasks", systemImage: "checkmark.seal",
-                                            description: Text("Tasks that fail or are stopped show here with the reason."))
+                                            description: Text("Tasks that fail or are stopped show here with the reason.").foregroundStyle(.hintInk))
             }
         } else {
             List {
@@ -99,7 +99,7 @@ struct ActivityView: View {
     var log: some View {
         if model.activity.isEmpty {
             ContentUnavailableView("No activity yet", systemImage: "clock.arrow.circlepath",
-                                   description: Text("Connections, tasks, approvals and downloads are recorded here, with secrets removed."))
+                                   description: Text("Connections, tasks, approvals and downloads are recorded here, with secrets removed.").foregroundStyle(.hintInk))
         } else if events.isEmpty {
             ContentUnavailableView.search(text: search)
         } else {
@@ -307,12 +307,12 @@ struct InboxView: View {
         Group {
             if model.inboxCount == 0 {
                 ContentUnavailableView("Nothing needs you", systemImage: "tray",
-                                       description: Text("Requests to change files or run commands, and tasks that couldn't finish, appear here."))
+                                       description: Text("Requests to change files or run commands, and tasks that couldn't finish, appear here.").foregroundStyle(.hintInk))
             } else if approvals.isEmpty && failures.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing matches these filters", systemImage: "line.3.horizontal.decrease.circle")
                 } description: {
-                    Text("\(model.inboxCount) \(model.inboxCount == 1 ? "item is" : "items are") hidden by the filters.")
+                    Text("\(model.inboxCount) \(model.inboxCount == 1 ? "item is" : "items are") hidden by the filters.").foregroundStyle(.hintInk)
                 } actions: {
                     Button("Show Everything") { filter = .all; roomID = nil }
                 }
@@ -384,14 +384,14 @@ struct MemoryView: View {
     var body: some View {
         Group {
             if model.memoryWorkspace == nil {
-                ContentUnavailableView("No project yet", systemImage: "brain", description: Text("Open a project folder to start its memory."))
+                ContentUnavailableView("No project yet", systemImage: "brain", description: Text("Open a project folder to start its memory.").foregroundStyle(.hintInk))
             } else if !model.memoriesLoaded {
                 Color.clear
             } else if model.memories.isEmpty {
                 ContentUnavailableView {
                     Label("Nothing remembered yet", systemImage: "brain")
                 } description: {
-                    Text("Add a note, or choose Remember on an agent's reply. A remembered reply waits for your review before agents see it.")
+                    Text("Add a note, or choose Remember on an agent's reply. A remembered reply waits for your review before agents see it.").foregroundStyle(.hintInk)
                 } actions: {
                     Button("New Memory…") { newRecord() }
                 }
@@ -399,7 +399,7 @@ struct MemoryView: View {
                 ContentUnavailableView {
                     Label("Nothing under “\(filter)”", systemImage: "line.3.horizontal.decrease.circle")
                 } description: {
-                    Text("This project has other notes.")
+                    Text("This project has other notes.").foregroundStyle(.hintInk)
                 } actions: {
                     Button("Show All") { model.memoryFilter = Filter.all.rawValue }
                 }

@@ -290,7 +290,7 @@ struct AddAgentWizard: View {
                         Label("No local model yet", systemImage: "cpu")
                     } description: {
                         if let shortage = model.modelLimits.shortage { ModelShortageText(shortage: shortage, limits: model.modelLimits) }
-                        else { Text("Download a free model first. It stays on this Mac.") }
+                        else { Text("Download a free model first. It stays on this Mac.").foregroundStyle(.hintInk) }
                     } actions: {
                         if model.modelLimits.shortage == nil { Button("Open Models") { model.selection = .models; dismiss() } }
                     }

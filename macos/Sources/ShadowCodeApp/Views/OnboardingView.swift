@@ -319,7 +319,7 @@ private struct OnboardingConnectStep: View {
     var body: some View {
         if onboarding.chosen.isEmpty {
             ContentUnavailableView("No agents chosen", systemImage: "person.crop.circle.badge.questionmark",
-                                   description: Text("Go back to choose agents, or continue and add them later in Agents."))
+                                   description: Text("Go back to choose agents, or continue and add them later in Agents.").foregroundStyle(.hintInk))
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
