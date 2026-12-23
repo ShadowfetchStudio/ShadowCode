@@ -6,13 +6,8 @@ enum ChangePreview {
     /// What Activity says when a change is refused without a card.
     static func declined(_ title: String) -> String { "Declined, because ShadowCode couldn't show the change: \(title)" }
 
-    /// Whether an agent's path stays inside the project. Some agents drop a leading "@" before
-    /// they open the file, so both readings must be inside.
-    /// A path that an agent could trim or read as a file URL names a different place than it seems to.
-    static func inside(_ path: String, _ workspace: PathGuard) -> Bool {
-        guard path == path.trimmingCharacters(in: .whitespacesAndNewlines), !path.lowercased().hasPrefix("file:") else { return false }
-        return workspace.contains(path) && (!path.hasPrefix("@") || workspace.contains(String(path.dropFirst())))
-    }
+    /// Whether an agent's path stays inside the project, however the agent may read it.
+    static func inside(_ path: String, _ workspace: PathGuard) -> Bool { workspace.containsEveryReading(of: path) }
 
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]
     private static let sourceKeys = ["source", "src", "from", "old_path", "oldPath"]

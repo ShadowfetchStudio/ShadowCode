@@ -113,7 +113,7 @@ public struct OpenClawAdapter: AgentAdapter {
                                                    knownSecrets: [modelKey, endpoint.token])
             guard let acpID = await inner.acpSessionID else { throw ShadowError.processFailed("OpenClaw didn't start a session.") }
             let session = OpenClawSession(inner: inner, agentID: config.agentID, sessionKey: OpenClawSession.gatewayKey(acpID),
-                                          workspace: PathGuard(root: workingDirectory), runtime: runtime, root: layout.root, broker: broker)
+                                          workspace: PathGuard(root: workingDirectory, agentRewritesSpaces: true), runtime: runtime, root: layout.root, broker: broker)
             await broker.register(session, key: OpenClawSession.gatewayKey(acpID), agentID: config.agentID)
             return session
         } catch {
@@ -161,7 +161,7 @@ public actor OpenClawSession: AgentSession {
 
     /// The guard waits 590 seconds (`WAIT_MS`), so its card must end first.
     static let answerLimit = Duration.seconds(580)
-    static let outsideReadReason = "ShadowCode only lets you read files in the room's project folder, so this wasn't read. Ask the user if you need something else."
+    static let outsideReadReason = "ShadowCode only lets you read files in the room's project folder, by their plain path, so this wasn't read. Ask the user if you need something else."
 
     let inner: ACPSession
     let agentID: String

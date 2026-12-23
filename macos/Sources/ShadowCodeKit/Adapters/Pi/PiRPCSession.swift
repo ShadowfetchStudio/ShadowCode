@@ -53,7 +53,7 @@ public actor PiRPCSession: AgentSession {
 
     private init(process: ManagedProcess, workingDirectory: URL, knownSecrets: [String]) {
         self.process = process
-        self.workspace = PathGuard(root: workingDirectory)
+        self.workspace = PathGuard(root: workingDirectory, agentRewritesSpaces: true)
         self.knownSecrets = knownSecrets
     }
 
@@ -221,7 +221,7 @@ public actor PiRPCSession: AgentSession {
             if let pattern = args["pattern"].string { details.append("Pattern: \(pattern)") }
         }
         if diffs.isEmpty, let path = args["path"].string, !ChangePreview.inside(path, workspace) {
-            details.insert("Outside the project folder.", at: 0)
+            details.insert(workspace.contains(path) ? "This path may lead outside the project folder." : "Outside the project folder.", at: 0)
         }
         return PermissionAsk.card(requestID: id, kind: Self.kind(tool), title: Self.title(tool, args), text: details.joined(separator: "\n"),
                                   diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),

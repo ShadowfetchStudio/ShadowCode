@@ -266,7 +266,7 @@ public actor ACPSession: AgentSession {
             diffs = preview.diffs
             details = preview.notes + details
             alsoNames = preview.alsoNames
-        } else if let path = toolCall["rawInput"]["path"].string, unspecified, !workspace.contains(path) {
+        } else if let path = toolCall["rawInput"]["path"].string, unspecified, !ChangePreview.inside(path, workspace) {
             details.insert("Outside the project folder: \(path)", at: 0)
         }
         let ask = PermissionAsk.card(

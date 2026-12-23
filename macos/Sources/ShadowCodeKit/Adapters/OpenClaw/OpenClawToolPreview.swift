@@ -119,7 +119,8 @@ public enum OpenClawToolPreview {
             let line = String(decoding: raw.last == UInt8(ascii: "\r") ? raw.dropLast() : raw, as: UTF8.self)
             func value(_ marker: String) -> String? {
                 guard line.hasPrefix(marker) else { return nil }
-                return line.dropFirst(marker.count).trimmingCharacters(in: .whitespaces)
+                // Only plain spaces: any other kind stays in the name, so it can be refused.
+                return line.dropFirst(marker.count).trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
             }
             if let target = value("*** Add File:") ?? value("*** Update File:") {
                 guard mode != .ended, !target.isEmpty else { return nil }

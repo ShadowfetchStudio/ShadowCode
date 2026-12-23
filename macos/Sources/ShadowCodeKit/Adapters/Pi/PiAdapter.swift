@@ -131,20 +131,62 @@ public struct PiAdapter: AgentAdapter {
       }
       return current;
     }
+    // Pi rewrites a path before it opens it: it drops a leading "@", expands "~", reads file URLs
+    // and turns unusual spaces into plain ones. So every way to read the path must stay inside.
+    // The same rule as PathGuard.containsEveryReading in ShadowCode.
+    const OPENING = new Set("@\\"'`([{\\u2018\\u201C");
+    const CLOSING = new Set("\\"'`)]}>\\u2019\\u201D");
+    function decoded(text) {
+      return text.replace(/(%[0-9a-f]{2})+/gi, (run) => Buffer.from(run.replaceAll("%", ""), "hex").toString("utf8"));
+    }
+    function exists(file) {
+      try { fs.lstatSync(file); return true; } catch { return false; }
+    }
     function inside(cwd, p) {
       if (p === undefined || p === null || p === "") return true;
       if (typeof p !== "string") return false;
-      if (p.includes("\\0") || p === "~" || p.startsWith("~/") || p.startsWith("~\\\\")) return false;
       const root = resolveReal(path.resolve(cwd));
       if (!root) return false;
-      const raw = path.isAbsolute(p) ? p : root + path.sep + p;
-      const full = resolveReal(raw);
-      if (!full) return false;
-      return full === root || full.startsWith(root + path.sep);
+      const full = (file) => (path.isAbsolute(file) ? file : root + path.sep + file);
+      const contains = (file) => {
+        const real = resolveReal(full(file));
+        return real !== null && (real === root || root === path.sep || real.startsWith(root + path.sep));
+      };
+      const seen = new Set([p]);
+      const open = [p];
+      while (open.length > 0) {
+        const reading = open.pop();
+        // The project's own folder is not the agent's spelling.
+        const folder = [root, path.resolve(cwd)].map((name) => name + path.sep).find((name) => reading.startsWith(name)) ?? "";
+        const rest = reading.slice(folder.length);
+        if (/[^\\P{White_Space} ]|\\p{Cc}|\\p{Cs}/u.test(reading) || /^[ \\p{Cf}]|[ \\p{Cf}]$|</u.test(rest)) return false;
+        if (folder === "" && (rest === "" || /^(~|file:|[a-z][a-z0-9+.-]*:\\/)/i.test(rest))) return false;
+        if (!contains(reading)) return false;
+        // Pi tries these names when there is no file by the name it was given.
+        let names = [reading];
+        names = names.concat(names.map((name) => name.replace(/ (AM|PM)\\./gi, "\\u202F$1.")));
+        names = names.concat(names.map((name) => name.replaceAll("'", "\\u2019")));
+        names = names.concat(names.map((name) => name.normalize("NFD")));
+        if (!exists(full(reading)) && names.some((name) => exists(full(name)) && !contains(name))) return false;
+        const others = [rest.normalize("NFKC"), rest.replace(/\\p{Cf}/gu, ""), decoded(rest), rest.replaceAll("\\\\", "/"), rest.replaceAll("\\\\", "")];
+        if (CLOSING.has(rest.slice(-1))) others.push(rest.slice(0, -1));
+        if (folder === "" && OPENING.has(rest[0])) others.push(rest.slice(1));
+        // Pi also tidies "..", from the text alone: another place when the folder before it is a link.
+        const tidied = path.normalize(reading);
+        const next = [...others.map((other) => folder + other), tidied === "/" ? tidied : tidied.replace(/\\/$/, "")];
+        for (const other of next) {
+          if (seen.has(other)) continue;
+          seen.add(other);
+          if (seen.size > 128) return false;
+          open.push(other);
+        }
+      }
+      return true;
     }
     export default function (pi) {
       pi.on("tool_call", async (event, ctx) => {
-        if (READ_ONLY.has(event.toolName) && inside(ctx.cwd, event.input?.path)) return;
+        const named = ["path", "file_path", "filePath", "file"].map((key) => event.input?.[key]);
+        if (READ_ONLY.has(event.toolName) && named.every((value) => inside(ctx.cwd, value))) return;
         const choice = await ctx.ui.select("\(PiRPCSession.approvalPrefix)" + event.toolCallId, ["\(PiRPCSession.allowValue)", "\(PiRPCSession.rejectValue)"]);
         if (choice === "\(PiRPCSession.allowValue)") return;
         return { block: true, reason: "The person reviewing this in ShadowCode declined it." };
