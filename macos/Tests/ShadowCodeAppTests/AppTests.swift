@@ -393,6 +393,61 @@ private func removeAppTestScratch() {
         await model.shutdown()
     }
 
+    /// CPO-C9: the same folder through a link or with other capitals, and after only its capitals changed.
+    @Test func aKnownFolderIsFoundHoweverItsPathIsWritten() async throws {
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let room = try #require(model.currentRoom)
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: room.workspaceID, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        let link = project.deletingLastPathComponent().appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: project)
+        let capitals = project.deletingLastPathComponent().appendingPathComponent("PROJECT")
+        let ignoresCase = FileManager.default.fileExists(atPath: capitals.path)
+        func check(_ folder: URL, _ how: String) async throws {
+            model.selection = .agents
+            model.openProject(folder)
+            #expect(await eventually { model.currentRoom != nil })
+            #expect(model.currentRoom?.id == room.id && model.workspaces.count == 1, "\(how)")
+            #expect(try await model.project(for: folder).id == room.workspaceID, "\(how)")
+        }
+        try await check(link, "through a link")
+        if ignoresCase {
+            try await check(capitals, "with other capitals")
+            try FileManager.default.moveItem(at: project, to: capitals)
+            try await check(capitals, "renamed to other capitals")
+        }
+        // A different folder with the same name is another project.
+        let other = project.deletingLastPathComponent().appendingPathComponent("elsewhere/project")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        #expect(try await model.project(for: other).id != room.workspaceID)
+        await model.shutdown()
+    }
+
+    /// Two opens at the same moment, such as from the Finder and the open panel, share one project.
+    @Test func openingAFolderTwiceAtOnceMakesOneProject() async throws {
+        let (model, project) = try await makeModel()
+        for round in 0..<5 {
+            let folder = project.appendingPathComponent("folder-\(round)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            async let first = model.project(for: folder)
+            async let second = model.project(for: folder)
+            #expect(try await first.id == second.id)
+            #expect(try await model.coordinator.workspaces().count == round + 1)
+        }
+        await model.shutdown()
+    }
+
+    /// Earlier versions could add a folder twice. The project with its memories is the one that opens.
+    @Test func ofTwoProjectsForAFolderTheOneWithMemoriesIsUsed() async throws {
+        let (model, project) = try await makeModel()
+        let empty = Workspace(name: "project", rootPath: project.path, createdAt: .now.addingTimeInterval(-60)), full = Workspace(name: "project", rootPath: project.path)
+        for workspace in [empty, full] { try await model.coordinator.store.insert(workspace) }
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: full.id, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        #expect(try await model.project(for: project).id == full.id)
+        await model.shutdown()
+    }
+
     @Test func openingAKnownFolderSkipsArchivedRooms() async throws {
         let (model, project) = try await makeModel()
         model.openProject(project)

@@ -255,6 +255,7 @@ public actor Coordinator {
 
     public func workspaces() async throws -> [Workspace] { try await store.workspaces() }
 
+    /// The folder's project: the one it already has, or a new one.
     @discardableResult
     public func addWorkspace(name: String, folder: URL) async throws -> Workspace {
         let clean = try Limits.name(name, field: "Workspace name")
@@ -262,8 +263,8 @@ public actor Coordinator {
         guard folder.isFileURL, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw ShadowError.invalidInput("Choose an existing folder.")
         }
-        let workspace = Workspace(name: clean, rootPath: folder.standardizedFileURL.path)
-        try await store.insert(workspace)
+        let (workspace, added) = try await store.workspace(for: folder, name: clean)
+        guard added else { return workspace }
         await activity("workspace", "Added workspace \(clean)", workspaceID: workspace.id)
         emit(.workspacesChanged)
         return workspace

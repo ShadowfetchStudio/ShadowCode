@@ -176,6 +176,14 @@ public struct Workspace: Sendable, Codable, Identifiable, Equatable {
     public init(id: String = newID(), name: String, rootPath: String, createdAt: Date = .now) {
         self.id = id; self.name = name; self.rootPath = rootPath; self.createdAt = createdAt
     }
+
+    /// Whether this is `folder`'s project, however the path is written: through a link, or with
+    /// other capitals. A folder that is missing is compared by its path.
+    public func isAt(_ folder: URL) -> Bool {
+        if rootPath == folder.standardizedFileURL.path { return true }
+        var mine = stat(), other = stat()
+        return stat(rootPath, &mine) == 0 && stat(folder.path, &other) == 0 && mine.st_dev == other.st_dev && mine.st_ino == other.st_ino
+    }
 }
 
 public struct Room: Sendable, Codable, Identifiable, Equatable {

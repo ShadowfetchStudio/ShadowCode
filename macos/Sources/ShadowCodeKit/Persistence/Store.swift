@@ -438,6 +438,16 @@ public actor Store {
                    [workspace.id, workspace.name, workspace.rootPath, workspace.createdAt])
     }
 
+    /// The project that already has `folder`, or a new one. Looked up and added in one step, so
+    /// two opens at the same moment share one project. Of several, one with memories comes first.
+    func workspace(for folder: URL, name: String) throws -> (workspace: Workspace, added: Bool) {
+        let known = try workspaces().filter { $0.isAt(folder) }
+        if let found = try known.first(where: { try !memories(workspaceID: $0.id).isEmpty }) ?? known.first { return (found, false) }
+        let new = Workspace(name: name, rootPath: folder.standardizedFileURL.path)
+        try insert(new)
+        return (new, true)
+    }
+
     public func deleteWorkspace(_ id: String) throws {
         try db.transaction {
             for room in try db.query("SELECT id FROM rooms WHERE workspace_id = ?", [id]).compactMap({ $0.string("id") }) {

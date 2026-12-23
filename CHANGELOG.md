@@ -23,7 +23,7 @@ On Mac, setup and Models take your Mac's memory and your limits into account bef
 
 On Mac, an agent's profile has **Check Again**. If its program has moved, **Locate** lets you choose it, for OpenClaw and nanobot too. If you choose another agent's program, ShadowCode names it and asks for the right one. When you remove an agent, you choose what happens to its folder. Signing in to Grok uses the same home folder as the agent.
 
-On Mac, opening a folder you already added goes to its project and keeps its memories, even if you archived or deleted its rooms.
+On Mac, opening a folder you already added goes to its project and keeps its memories, even if you archived or deleted its rooms, or reach the folder through a link or with different capitals.
 
 On Mac, you can remove a project or delete a room template. Each deleted room keeps its own Undo. Attachments stay with a room's draft. An edited message goes only to the agents its new text names. Very long messages are shortened in an agent's history instead of emptying it.
 

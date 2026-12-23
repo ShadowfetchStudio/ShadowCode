@@ -1162,9 +1162,7 @@ public final class AppModel {
 
     /// The folder's project. A known folder keeps its project and memories; a new one gets a project.
     func project(for folder: URL) async throws -> Workspace {
-        let path = folder.standardizedFileURL.path
-        if let known = try await coordinator.workspaces().first(where: { $0.rootPath == path }) { return known }
-        return try await coordinator.addWorkspace(name: folder.lastPathComponent, folder: folder)
+        try await coordinator.addWorkspace(name: folder.lastPathComponent, folder: folder)
     }
 
     /// Removes a project's rooms and memories from ShadowCode. Its folder is never touched.
@@ -1197,7 +1195,8 @@ public final class AppModel {
     public func openProject(_ url: URL) {
         perform {
             // Earlier versions could add a folder twice, so look in every project that has it.
-            let known = Set(self.workspaces.filter { $0.rootPath == url.standardizedFileURL.path }.map(\.id))
+            // Off the main thread: a project may be on a slow network drive.
+            let known = await Task.detached { [workspaces = self.workspaces] in Set(workspaces.filter { $0.isAt(url) }.map(\.id)) }.value
             if let room = self.rooms.first(where: { known.contains($0.workspaceID) && !$0.isArchived }) {
                 self.selection = .room(room.id)
                 return
