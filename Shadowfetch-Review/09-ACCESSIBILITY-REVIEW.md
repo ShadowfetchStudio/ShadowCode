@@ -340,3 +340,25 @@ Score: **98.5 / 100** (95 before this batch). Recommendation: **approve**. No op
 - The sidebar and the pages inside the main window do not follow the simulated setting.
 - Nobody listened to VoiceOver. On return to the app it also reads the window, and may talk over the result.
 - The label of Memory's Export menu could not be read, because it is in the window's toolbar.
+
+### Empty pages, checked at dc3909e3
+
+**A11Y-R4-1: PARTLY CORRECTED. One explanation was missed. Score: 98.5 (unchanged).**
+
+I read every empty page in the app and measured the ones below in a throwaway copy, in the control style the app ships with. Every description uses the hint ink except the one in the last row. The system's own search page is left as it is, which is fine.
+
+| Page | Light | Dark |
+|---|---:|---:|
+| Empty room | 5.03 | 6.01 |
+| First page (its "choose a room" text) | 5.03 | 6.01 |
+| ShadowBridge: no threads, choose projects, sign-in ended | 5.03 | 6.01 |
+| Add Agent, model step: "Download a free model first…" | 5.03 | 6.01 |
+| **Add Agent, model step: the memory limit is too low, or the Mac has under 16 GB** | **3.34** | 5.52 |
+
+**What remains (P3, light mode only):** `AddAgentWizard.swift:292` shows `ModelShortageText` in the empty page without the hint ink, beside the corrected line 293. This is the text that says why no model can be used and where to raise the limit.
+- **Correction:** add `.foregroundStyle(.hintInk)` to `ModelShortageText` on that line. First-time setup also uses this text, outside an empty page, and needs no change.
+- **Test:** `emptyPagesExplanationsRead` passed, light and dark. It covers the Inbox, Memory and Activity, so it does not catch this one.
+
+**New defects:** none. A11Y-R4-2 (P4, no points) was not looked at again.
+
+**Score:** contrast stays at 14.5 of 15 until that line is corrected, which would make the total 99. The other point still needs one recorded keyboard-only run of the packaged app.

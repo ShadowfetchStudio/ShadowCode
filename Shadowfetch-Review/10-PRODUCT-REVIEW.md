@@ -360,3 +360,44 @@ After the two corrections: 95, or 98 with the owner's decisions settled. After b
 **Not checked.** What the Open panel or the Finder passes for a link, a real network drive, real agents or downloads, and tests on the merged code.
 
 **Recommendation: conditionally ready.** Correct CPO-C10 and CPO-C11, and read the sentences on paths and approvals once they are final.
+
+### Project folder corrections
+
+Merged version dc3909e3. Same criteria and weights.
+
+**Score: 95/100. With the owner's two decisions settled: 98/100.** CPO-C10 and CPO-C11 are corrected, and I found no new defect. This score replaces the one under "Last batch". Truthful claims is 20 of 20 again, and completeness is 15 of 15. The other criteria are unchanged.
+
+| ID | Result | Evidence |
+|---|---|---|
+| CPO-C10 | **Verified** | My failing cases now pass: after the link moves, Y opens its own project and X opens its own, with its note. That holds with and without active rooms, whichever was added first. A project added through a link now keeps the folder's own path |
+| CPO-C11 | **Verified** | The README and the Mac guide name the preferences file, and its name matches the app's identifier. I did not delete the file to try it |
+
+I repeated all earlier cases, and none got worse. Folders are now compared before the store is asked, which answers my concern about a slow drive. The engineer's test for it passes. I did not try a real network drive.
+
+**Projects that an older version stored with a link as their path.** X holds the first notes, and the link was later pointed at Y.
+
+| Case | Result |
+|---|---|
+| The link still leads to X; open X or the link | The same project, with its memories |
+| The link moved to Y, which has its own project; open Y | Y's own project |
+| The same; open the old link itself | The old project, with the notes about X |
+| The same; open Y with other capitals or through another link | The old project, if it has an active room. Without one, Y's own |
+| The link moved to Y, which has no project; open Y | The old project, with the notes about X |
+| X has two old projects, one by its path and one by the link | Each path opens its own project. The memories stay in the one that has them, even if the other is empty |
+
+So an older project can still show notes about X while its link leads to Y. I count this as a limit and took no points: it needs a library from an older version and a link that was pointed elsewhere since, the stored link does lead to Y, and nothing is lost. The app cannot know where the link led before. The fourth row can be improved: when the opened path has no exact match, look for a project with the folder's real path before comparing identities.
+
+**Every remaining deduction**
+
+| Points | Reason | Who can remove it |
+|---:|---|---|
+| 1 | The only downloadable model can't write Open Interpreter's patches unaided | A live run with a local model, or a stronger model offered |
+| 1 | Install has not yet downloaded an agent from GitHub in testing | One live run |
+| 2 | The public build is not notarized | Owner |
+| 1 | This version is not on GitHub's main | Owner |
+
+If both live runs succeed: 97, or 100 with the owner's decisions settled.
+
+**Tests.** 51 tests on projects, setup, help and storage passed on the merged version, and the check on the owner's settings and library was clean. I did not run the whole package at this version.
+
+**Recommendation: ready in my area**, once the sentences on paths and approvals in the release notes have been read against the final code. I did not reread them here. The push and the notarized build are the owner's decisions.

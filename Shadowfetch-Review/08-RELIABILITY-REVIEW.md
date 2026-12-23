@@ -208,22 +208,22 @@ Tests: 136 selected tests passed in both test folders. The first run ended with 
 
 ## After Round 2
 
-Version reviewed: `c1f279d4`, compared with `9ab34eae`. Same criteria and weights. Score: **94.5 / 100** (Round 2: 94). No P0, P1 or P2 is open in this area. SRE-C7 is corrected. One new P3 was found, and it came with these corrections.
+Versions reviewed: `c1f279d4`, compared with `9ab34eae`, then `dc3909e3` for SRE-C8 and the backup text. Same criteria and weights. Score at `dc3909e3`: **96 / 100** (Round 2: 94; `c1f279d4`: 94.5). No defect is open in this area. SRE-C7 and SRE-C8 are corrected.
 
 ### Score
 
 | Criterion | Weight | Round 2 | Now | Reason |
 | --- | ---: | ---: | ---: | --- |
 | Data integrity and atomic writes | 25 | 25 | 25 | No fault found. |
-| Failure surfacing and resource exhaustion | 20 | 18 | 18.5 | SRE-C7 is corrected (+1). SRE-C8 is new (-0.5). |
+| Failure surfacing and resource exhaustion | 20 | 18 | 19 | SRE-C7 is corrected. SRE-C8, found at `c1f279d4`, is corrected too. |
 | Crash and interrupted-work recovery | 20 | 20 | 20 | Kills around an approval, an unsaved ending and adding a project all recovered. |
 | Lifecycle: quit, sleep, wake | 10 | 9 | 9 | No real sleep was run. |
 | Backup, migration and rollback | 15 | 13 | 13 | Unchanged: no copy is made between format changes. |
 | Network, timeouts and retry | 5 | 5 | 5 | Not tested again. |
-| Diagnostics and recovery documentation | 5 | 4 | 4 | Unchanged: the README says to keep your own backups, not how. |
-| **Total** | **100** | **94** | **94.5** | |
+| Diagnostics and recovery documentation | 5 | 4 | 5 | The README now says how to back up and go back, and the steps work. |
+| **Total** | **100** | **94** | **96** | |
 
-### Results
+### Results at `c1f279d4`
 
 Project tests: 115 passed in two groups, covering approvals, recovery, endings, storage, search, room lifecycle and start failures. The 14 room-quit script tests passed. "Own program" is a small program linked to the built engine, with temporary folders, keys in memory and scripted agents. It ran three times with the same results.
 
@@ -240,9 +240,9 @@ Project tests: 115 passed in two groups, covering approvals, recovery, endings, 
 
 In two of my cases the agent also replied while saving was refused. Those tasks ended as Failed with the database error, and the reply was kept in the room. My program expected Succeeded. I do not count this as a defect, because the message is true.
 
-### New defect
+### Defect found at `c1f279d4`, now corrected
 
-**SRE-C8 (P3): opening any folder makes every save wait for the slowest project drive.** `Store.swift`, `workspace(for:name:)`, and `Workspace.isAt` in `Models.swift`. New in `75626722`.
+**SRE-C8 (P3, corrected in `10449dff`): opening any folder makes every save wait for the slowest project drive.** `Store.swift`, `workspace(for:name:)`, and `Workspace.isAt` in `Models.swift`. New in `75626722`.
 
 - **Reproduction (executed, simulated drive):** in my own program, a check of one project's folder was made to take 3 seconds, as a slow network drive might. I then opened an unrelated folder and saved a message 0.2 seconds later.
 - **Expected:** the message is saved at once.
@@ -251,21 +251,40 @@ In two of my cases the agent also replied while saving was refused. Those tasks 
 - **Impact:** with a project on a slow or unreachable network drive, opening a folder holds up messages, approvals and task endings until the drive answers. Nothing is lost.
 - **Smallest correction:** compare the folders before entering the store. Then, in the one step that adds the project, look again only for the paths already found and for projects added since.
 
+### Corrections checked at `dc3909e3`
+
+Project tests: 58 passed in two groups (storage, handoff, recovery, projects and start failures), among them the three written for these changes. An earlier run of mine with a wider choice of tests was stopped partway, because I had deleted its build folder while it was still running. It is not counted. My own program ran its project and backup cases three times with the same results, and its earlier full run once more.
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| SRE-C8, CTO-C7: slow drive | VERIFIED | The same case again, with one project's folder taking 3 seconds to answer. A message was saved in under 1 ms (2.8 s before), and a whole agent turn took 0.02 s meanwhile. Only the opening itself waited, for 3 s. |
+| Exact path | VERIFIED | Opening both known folders again asked the slow drive nothing and took under 1 ms. |
+| Simultaneous adds | VERIFIED | 200 opens at once of 40 folders, each in five spellings, while another project was removed: one project for each folder, in 0.15 s. 60 opens of one folder in six spellings also gave one project, as did 8 kills while adding. |
+| Endless loop | None found | The look-up repeats only when a project was added since the last look, so each repeat needs another real addition. It can't repeat by itself. |
+| Removed while comparing | VERIFIED | When the matching project was removed in between, one new project was added, and the next opening found it. |
+| README backup steps | VERIFIED | Files only, with a temporary data folder: closed the library, copied the whole folder, removed a project with its room, closed, and put the copy back. Messages, memories, projects and agents were the same as before, and the integrity check passed. |
+
+The first two approval cases still print a failure in my program, for the reason given above. That is my program's expectation, not a defect.
+
+Two notes, with no points taken:
+
+- Appearance, notification and shortcut choices are in the preferences file, not in the backed-up folder. The uninstall text says where that file is. The backup text could say that these choices aren't included.
+- From reading only: `Coordinator.addWorkspace` still checks that the chosen folder exists on the coordinator itself. If that same folder's drive stops answering at that moment, other work would wait. This is older than these corrections, and I didn't run it.
+
 ### Remaining deductions
 
 | Points | Kind | Reason |
 | ---: | --- | --- |
-| 0.5 | Code | SRE-C8 |
 | 2 | Code | No checked copy is made between format changes, so the damage screen may have nothing to restore |
-| 1 | Text | The README does not say how to back up: quit ShadowCode, then copy the whole data folder |
 | 1 | Owner | A truly full disk during a turn has not been run. The rules forbid it, so the owner would have to allow a small disposable volume. |
 | 1 | Owner | No real sleep and wake was run. It needs one supervised sleep longer than a task's limit. |
 
 ### Not checked
 
+- The backup steps with the app itself, or a copy made by the Finder to another disk. I copied the folder with the system's file copy on one disk.
 - A real network drive, a full disk, a real sleep, power loss, real agents and Keychain failures. My runs with the library at its own size limit still managed to save the card's ending, so they did not test a refusal. The refused writes did.
 - The rest of the changes in this range (path rules, setup, text and accessibility) belong to other reviewers. I read parts of them only.
 
 ### Recommendation
 
-**Conditionally ready from a reliability point of view; half a point below 95.** Nothing found here blocks a release. Correcting SRE-C8, or adding the two sentences about backups, would bring the score to 95 or more.
+**Ready from a reliability point of view, at 96.** No defect is open in this area. Of the 4 points left, 2 need code (a checked copy between format changes) and 2 need the owner (a full disk and a real sleep).
