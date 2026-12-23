@@ -54,14 +54,35 @@ extension Store {
         return copy
     }
 
+    /// Whether a copy reads back whole.
+    public static func isUsable(_ backup: LibraryBackup) -> Bool { (try? verify(backup.url, schema: backup.schema)) != nil }
+
+    /// Throws unless the closed library at `url` is still damaged. The damage screen may have been
+    /// open for days, and another copy of ShadowCode may have repaired the library meanwhile.
+    /// `open` is what a start does: only damage that it meets too is worth a repair.
+    static func checkStillDamaged(_ url: URL, open: (URL) throws -> Void = { _ = try Store(url: $0) }) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            // Without writing first, so that a damaged library is kept as it is.
+            let db = try SQLiteConnection(path: url.path, readOnly: true)
+            guard try db.query("PRAGMA quick_check(1)").first?.string("quick_check") == "ok" else { return }
+        } catch ShadowError.databaseDamaged {
+            return
+        }
+        do { try open(url) } catch ShadowError.databaseDamaged { return }
+        throw ShadowError.conflict("This library opens again. Quit and reopen ShadowCode.")
+    }
+
     /// Puts a copy in place of a library that can't be read. Call only when the person asks, with
-    /// the library closed. The unreadable files are kept, and so is the copy. Returns where they went.
+    /// the library closed. The unreadable files are kept, and so is the copy. Returns where they
+    /// went. Refuses a library that another copy has open or that can be read again.
     public static func restoreBackup(_ backup: LibraryBackup, to url: URL) throws -> URL {
         let manager = FileManager.default
         // Another copy may have repaired and opened the library since this one failed to.
         let lock = try LibraryLock.take(url.deletingLastPathComponent())
         defer { withExtendedLifetime(lock) {} }
         try verify(backup.url, schema: backup.schema)
+        try checkStillDamaged(url)
         let partial = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString.prefix(8))")
         defer { try? manager.removeItem(at: partial) }
         try manager.copyItem(at: backup.url, to: partial)

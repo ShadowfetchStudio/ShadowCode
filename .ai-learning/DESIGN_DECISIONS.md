@@ -936,7 +936,10 @@ gets the person's real library, settings and saved keys.
   "ShadowCode is already open with this library." and touches nothing. The lock is on the
   folder, so there is no lock file to go stale: macOS drops it when the process ends, also
   after a force quit. It is close-on-exec, so agents never hold it. The damage screen takes
-  the same lock before it moves or restores files. Checked on APFS, HFS+, exFAT and FAT32
+  the same lock before it moves or restores files, and then
+  checks that the library is still damaged: another copy may have repaired it, taken new work
+  and quit while the screen stood open. It drops a copy from its list only when that copy
+  can't be read, so a refusal never makes it offer an older one. Checked on APFS, HFS+, exFAT and FAT32
   images (macOS 27.3). A drive that can't lock opens its library as before, without this
   protection, and two Macs with one library on a network drive were not tested. A version
   from before this change takes no lock, so it can still share a library with a newer one.

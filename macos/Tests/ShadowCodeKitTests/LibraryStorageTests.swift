@@ -269,6 +269,28 @@ import Testing
         #expect(try leftovers() == [])
     }
 
+    /// SC-092: only a library that a start still refuses as damaged is moved or replaced.
+    @Test func onlyALibraryThatIsStillDamagedIsRepaired() async throws {
+        _ = try await olderLibrary()
+        do { _ = try Store(url: url) }
+        let backup = try #require(Store.backups(of: url).first)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasSuffix("-wal") && !$0.hasSuffix("-shm") }
+        #expect(throws: ShadowError.self) { try Store.restoreBackup(backup, to: url) }
+        #expect(throws: ShadowError.self) { try Store.quarantineDatabase(at: url) }
+        let after = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { !$0.hasSuffix("-wal") && !$0.hasSuffix("-shm") }
+        #expect(Set(after) == Set(names), "nothing was moved, copied or left behind")
+        #expect(Store.isUsable(backup))
+        // Its pages are in order, but a start that finds it damaged offers the repair. So the repair goes on.
+        try Store.checkStillDamaged(url) { _ in throw ShadowError.databaseDamaged("made up") }
+        // Another reason, such as a full disk or a newer format, is no reason to move it.
+        #expect(throws: ShadowError.self) { try Store.checkStillDamaged(url) { _ in throw ShadowError.storage("made up") } }
+        do {
+            let db = try SQLiteConnection(path: url.path)
+            try db.execute("PRAGMA user_version = 1000000")
+        }
+        #expect { try Store.quarantineDatabase(at: url) } throws: { $0.localizedDescription.contains("newer ShadowCode") }
+    }
+
     @Test func aDamagedCopyIsNeverRestored() async throws {
         _ = try await olderLibrary()
         do { _ = try Store(url: url) }

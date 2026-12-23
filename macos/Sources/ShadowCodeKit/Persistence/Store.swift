@@ -339,11 +339,13 @@ public actor Store {
 
     /// Moves a damaged database and its WAL/SHM sidecar files aside with a timestamped suffix
     /// (preserving all data, never deleting) so a fresh database can be opened at `url`.
+    /// Refuses a library that another copy has open or that can be read again.
     @discardableResult
     public static func quarantineDatabase(at url: URL) throws -> URL {
         // Another copy may have repaired and opened the library since this one failed to.
         let lock = try LibraryLock.take(url.deletingLastPathComponent())
         defer { withExtendedLifetime(lock) {} }
+        try checkStillDamaged(url)
         return try quarantineDatabase(at: url, move: FileManager.default.moveItem(at:to:))
     }
 

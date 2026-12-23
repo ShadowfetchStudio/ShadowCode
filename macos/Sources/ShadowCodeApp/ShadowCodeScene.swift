@@ -118,13 +118,13 @@ final class LibraryRecovery {
     private let database: URL?
     private(set) var backups: [LibraryBackup]
     private(set) var result: Result?
-    /// Why the last copy could not be used. The library was not changed.
+    /// Why the last attempt to restore changed nothing.
     private(set) var note: String?
 
     init(_ failure: StartupFailure) { database = failure.damagedDatabase; backups = failure.backups }
 
     var canMoveAside: Bool { database != nil && result == nil }
-    /// The newest copy that hasn't been refused.
+    /// The newest copy that hasn't turned out to be unusable.
     var backup: LibraryBackup? { result == nil ? backups.first : nil }
 
     func restore(_ backup: LibraryBackup) {
@@ -134,7 +134,8 @@ final class LibraryRecovery {
             note = nil
         } catch {
             if FileManager.default.fileExists(atPath: database.path) {
-                backups.removeAll { $0 == backup }
+                // Another reason, such as a library that is open, says nothing about the copy.
+                if !Store.isUsable(backup) { backups.removeAll { $0 == backup } }
                 note = "The copy from \(Self.date(backup)) couldn’t be restored. The library was not changed. \(error.localizedDescription)"
             } else {
                 result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")

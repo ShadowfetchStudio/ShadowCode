@@ -184,6 +184,7 @@ import Testing
         other.restore(try #require(other.backup))
         #expect(other.result == nil)
         #expect(other.note?.contains("already open with this library") == true)
+        #expect(other.backup == one.backups.first, "nothing is wrong with the newest copy")
         other.moveAside()
         guard case .failed(let reason) = other.result else {
             Issue.record("The open library was moved: \(String(describing: other.result))")
@@ -194,6 +195,34 @@ import Testing
         #expect(try FileManager.default.contentsOfDirectory(atPath: paths.root.path).sorted() == files)
         #expect(try await reopened.coordinator.store.setting("fixture") == "kept")
         await reopened.coordinator.shutdown()
+    }
+
+    /// SC-092: the first copy has quit again. The library is whole and has new work in it.
+    @Test func aDamageScreenLeftOpenDoesNotReplaceARepairedLibrary() async throws {
+        let paths = try await damagedLibrary(copies: ["20261201-080000-000", "20261220-080000-000"])
+        let one = LibraryRecovery(try failedOpen(paths))
+        let restoring = LibraryRecovery(try failedOpen(paths)), moving = LibraryRecovery(try failedOpen(paths))
+        one.restore(try #require(one.backup))
+        guard case .success(let reopened) = AppBootstrap.open(paths: paths, secrets: MemorySecretStore(), home: paths.root) else {
+            Issue.record("The restored library did not open")
+            return
+        }
+        try await reopened.coordinator.store.setSetting("fixture", "new work")
+        await reopened.coordinator.shutdown()
+
+        let newest = try #require(restoring.backup)
+        restoring.restore(newest)
+        #expect(restoring.result == nil)
+        #expect(restoring.note?.contains("opens again") == true)
+        #expect(restoring.backup == newest)
+        moving.moveAside()
+        guard case .failed(let reason) = moving.result else {
+            Issue.record("The repaired library was moved: \(String(describing: moving.result))")
+            return
+        }
+        #expect(reason.contains("opens again"))
+        let store = try Store(url: paths.database)
+        #expect(try await store.setting("fixture") == "new work")
     }
 
     /// SC-082: a copy that must not start says why in one line, with what to change.
