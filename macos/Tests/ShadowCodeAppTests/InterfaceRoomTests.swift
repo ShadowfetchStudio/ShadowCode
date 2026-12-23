@@ -121,7 +121,13 @@ import Testing
         }
     }
 
-    @Test func aGrowingReplyIsFollowedOnlyFromTheEnd() async throws {
+    /// What macOS does by itself, and what the app does on versions that don't.
+    nonisolated static let systems: [Bool] = if #available(macOS 27, *) { [true, false] } else { [false] }
+
+    @Test(arguments: systems) func aGrowingReplyIsFollowedOnlyFromTheEnd(system: Bool) async throws {
+        let current = ConversationView.isCurrentSystem
+        ConversationView.isCurrentSystem = system
+        defer { ConversationView.isCurrentSystem = current }
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("Long")
         app.model.showInspector = false
@@ -136,8 +142,8 @@ import Testing
         let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
         func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
         #expect(abs(fromEnd()) < 24, "a room opens at its end")
+        var seen = ["opened \(fromEnd()), insets \(list.contentInsets.top) \(list.contentInsets.bottom)"]
         let last = try #require(app.model.messages.last).id
-        var seen: [String] = []
         func grow(_ range: ClosedRange<Int>) async {
             for size in range {
                 app.model.streaming[last] = String(repeating: "grow ", count: 400 * size)
@@ -167,7 +173,10 @@ import Testing
     }
 
     /// A room opened at an older message stays there while a reply arrives.
-    @Test func aRoomOpenedAtAnOlderMessageStaysThere() async throws {
+    @Test(arguments: systems) func aRoomOpenedAtAnOlderMessageStaysThere(system: Bool) async throws {
+        let current = ConversationView.isCurrentSystem
+        ConversationView.isCurrentSystem = system
+        defer { ConversationView.isCurrentSystem = current }
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("Long")
         app.model.showInspector = false
@@ -214,11 +223,12 @@ import Testing
         await view.settle(0.5)
         let list = try #require(view.views(NSScrollView.self).first)
         func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
-        page.position.scrollTo(y: 900)
+        // A little short of the end, as a room can be on macOS 15 when it has opened.
+        page.position.scrollTo(y: 880)
         await view.settle(0.4)
-        #expect(abs(fromEnd()) < 2)
+        #expect(abs(fromEnd() - 20) < 2)
         for _ in 0..<3 { page.rows += 5; await view.settle(0.3) }
-        #expect(abs(fromEnd() - (follows ? 0 : 450)) < 2, "\(fromEnd()) from the end")
+        #expect(abs(fromEnd() - (follows ? 0 : 470)) < 2, "\(fromEnd()) from the end")
         page.position.scrollTo(y: 300)
         await view.settle(0.4)
         page.rows += 5
@@ -267,7 +277,10 @@ import Testing
     }
 
     /// A waiting request shows the page before the messages are read. The message asked for still comes into view.
-    @Test(arguments: [false, true]) func aRoomWithARequestOpensAtTheMessageAskedFor(waiting: Bool) async throws {
+    @Test(arguments: [false, true], systems) func aRoomWithARequestOpensAtTheMessageAskedFor(waiting: Bool, system: Bool) async throws {
+        let current = ConversationView.isCurrentSystem
+        ConversationView.isCurrentSystem = system
+        defer { ConversationView.isCurrentSystem = current }
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("Long"), other = try await app.room("Other")
         var ids: [String] = []

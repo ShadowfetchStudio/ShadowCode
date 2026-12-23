@@ -220,22 +220,38 @@ private struct GrowthFollower: ViewModifier {
     @Binding var position: ScrollPosition
     @State private var state = Following()
 
-    private final class Following { var on = false }
-    private struct Reach: Equatable { var height, top, end: CGFloat }
+    private final class Following {
+        var on = false
+        /// The person left the end. Being near it is then not enough.
+        var left = false
+        var lastLiveScroll = ContinuousClock.now - .seconds(60)
+    }
+    private struct Reach: Equatable {
+        var height, top, end: CGFloat
+        var gap: CGFloat { height - end }
+    }
 
     func body(content: Content) -> some View {
         content.onScrollGeometryChange(for: Reach.self) { Reach(height: $0.contentSize.height, top: $0.visibleRect.minY, end: $0.visibleRect.maxY) } action: { old, new in
+            guard new.height > 0 else { return }
             let sameWindow = abs((new.end - new.top) - (old.end - old.top)) < 0.5
-            if new.height - new.end <= 1 {
-                state.on = new.height > 0
-            } else if new.top < old.top, new.height >= old.height, sameWindow {
-                // However slowly: the next line must not take the page away from the person.
+            // A page that is opening can settle a little by itself, and a bounce at the end goes up too.
+            // However slowly a person scrolls up, the next line must not take the page away from them.
+            let live = ContinuousClock.now - state.lastLiveScroll < .seconds(1)
+            if new.gap > 1, new.top < old.top, new.height >= old.height, sameWindow, old.gap > -0.5, live || new.gap > 24 {
                 state.on = false
-            } else if state.on, new.height > old.height || !sameWindow {
+                state.left = true
+            } else if new.gap <= 1 || new.gap <= 24 && (!state.left || new.top > old.top && new.height == old.height) {
+                state.on = true
+                state.left = false
+            }
+            if state.on, new.gap > 1, new.height > old.height || !sameWindow {
                 // A place, not the edge: a position that already is the edge doesn't scroll again.
                 position.scrollTo(y: new.height - (new.end - new.top))
             }
         }
+        // Sent for a trackpad, a wheel and the scroll bar, and not for what the app does.
+        .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in state.lastLiveScroll = .now }
     }
 }
 
@@ -257,7 +273,8 @@ struct ConversationView: View {
 
     /// The system keeps to the end of a growing page, and can be sent to a message while the page
     /// opens. Seen on macOS 27, and not on macOS 15. macOS 26 was not tried.
-    static let isCurrentSystem = if #available(macOS 27, *) { true } else { false }
+    /// Tests also set it to false on macOS 27.
+    static var isCurrentSystem = if #available(macOS 27, *) { true } else { false }
 
     /// The message asked for, once it is on the page: a waiting request can show the page before its messages are read.
     private var target: String? {
