@@ -75,11 +75,6 @@ import Testing
 private final class ClickableWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var isKeyWindow: Bool { true }
-    /// A list tracks a click with its own event loop, which would end the test process. The button is already up.
-    override func nextEvent(matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode, dequeue: Bool) -> NSEvent? {
-        NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: -1, y: -1), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                           windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)
-    }
 }
 
 @MainActor final class HostedView {
@@ -151,17 +146,29 @@ private final class ClickableWindow: NSWindow {
         return (window.attachedSheet.flatMap { $0.frame.contains(screen) && element.sheet ? $0 : nil } ?? window).convertFromScreen(screen)
     }
 
-    /// A mouse click sent the way the window receives one.
+    /// A mouse click sent the way the window receives one. SwiftUI takes the end of the click from the window. A list,
+    /// and an AppKit button, wait for it in an event loop of their own, which would never return here or would end the
+    /// test process. (On macOS 15 a SwiftUI button with a border is an AppKit button.) For as long as the click lasts,
+    /// any window that asks is told that the button came up where it went down.
     func click(_ point: CGPoint, count: Int = 1, in target: NSWindow? = nil) {
         let target = target ?? window
+        func event(_ type: NSEvent.EventType) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: count,
+                               pressure: type == .leftMouseDown ? 1 : 0)!
+        }
+        var taken = false
+        let method = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.nextEvent(matching:until:inMode:dequeue:)))!
+        let answer: @convention(block) (NSWindow, UInt, NSDate?, NSString, Bool) -> NSEvent? = { _, _, _, _, _ in
+            MainActor.assumeIsolated { taken = true }
+            return event(.leftMouseUp)
+        }
+        let original = method_setImplementation(method, imp_implementationWithBlock(answer))
+        defer { method_setImplementation(method, original) }
         // AppKit may stop the current run loop after a click in a list. It must not be the test runner's.
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] where !taken {
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
-                MainActor.assumeIsolated {
-                    target.sendEvent(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                        windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: count,
-                                                        pressure: type == .leftMouseDown ? 1 : 0)!)
-                }
+                MainActor.assumeIsolated { target.sendEvent(event(type)) }
             }
             // A real press lasts a moment.
             CFRunLoopRunInMode(.defaultMode, 0.06, false)

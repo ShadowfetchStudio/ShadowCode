@@ -66,7 +66,11 @@ jobs:
           persist-credentials: false
       - name: Build and test the app's views
         working-directory: macos
-        run: swift test --no-parallel --filter '^ShadowCodeAppTests\.'
+        # A filter that matches nothing also ends with success, so the log must show that tests ran.
+        run: |
+          set -o pipefail
+          swift test --no-parallel --filter '^ShadowCodeAppTests\.' 2>&1 | tee "$RUNNER_TEMP/app-tests.log"
+          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/app-tests.log" || { echo "No app test ran" >&2; exit 1; }
       - name: Show where a program crashed
         if: failure()
         run: python3 -B macos/scripts/crash-reports.py

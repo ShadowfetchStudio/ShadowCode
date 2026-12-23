@@ -1,0 +1,50 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import ShadowCodeApp
+@testable import ShadowCodeKit
+
+/// The simulated click itself. A control can wait for the end of a click in an event loop of its
+/// own, and which controls do so differs between macOS versions. This one always does, so a click
+/// that reaches only the other kind shows here on every version.
+@MainActor @Suite(.serialized) struct ClickHarnessTests {
+    private final class WaitingButton: NSView {
+        var presses = 0
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) {
+            // The time limit is for a click that never ends: the test then fails instead of waiting.
+            guard let end = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: Date(timeIntervalSinceNow: 1),
+                                              inMode: .eventTracking, dequeue: true), end.type == .leftMouseUp else { return }
+            if bounds.contains(convert(end.locationInWindow, from: nil)) { presses += 1 }
+        }
+    }
+
+    /// A window the harness did not make, as a sheet is.
+    private final class OtherWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
+        override var isKeyWindow: Bool { true }
+    }
+
+    @Test(arguments: [false, true]) func aClickPressesAButtonThatWaitsForItsEnd(inAnotherWindow: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let size = CGSize(width: 300, height: 200)
+        let view = HostedView(Color.clear, model: app.model, size: size)
+        let button = WaitingButton(frame: CGRect(x: 100, y: 80, width: 100, height: 32))
+        let other = OtherWindow(contentRect: CGRect(origin: CGPoint(x: -30_000, y: -30_000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        other.isReleasedWhenClosed = false
+        (inAnotherWindow ? other.contentView! : view.hosting).addSubview(button)
+        if inAnotherWindow { other.orderBack(nil) }
+        await view.settle(0.3)
+        let target = inAnotherWindow ? other : view.window
+        let middle = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        for count in 1...3 {
+            view.click(middle, in: target)
+            #expect(button.presses == count)
+        }
+        view.click(CGPoint(x: 5, y: 5), in: target)
+        #expect(button.presses == 3, "a click beside the button pressed it")
+        other.orderOut(nil)
+        view.close()
+        await app.close()
+    }
+}
