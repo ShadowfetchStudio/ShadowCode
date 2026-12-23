@@ -257,6 +257,20 @@ import Testing
         await pi.close()
     }
 
+    /// OpenClaw trims a patch line before it reads the marker and takes the name exactly as it follows.
+    @Test func aPatchCantHideAMoveOrANameBehindSpaces() throws {
+        let place = try PathSpellingTests.Place(), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
+        for body in ["*** Update File: a.txt\n *** Move to: ../x\n@@\n-x\n+y", "*** Update File: a.txt\n  *** Move to: b.txt\n-x\n+y",
+                     "*** Update File: a.txt\n \u{FEFF}\u{A0}*** Move to: b.txt\n-x\n+y",
+                     "*** Update File:  a.txt\n@@\n-x\n+y", "*** Add File:   new.txt\n+y", "*** Delete File:  a.txt"] {
+            let ask = OpenClawToolPreview.ask(requestID: "1", tool: "apply_patch",
+                                              params: ["input": .string("*** Begin Patch\n\(body)\n*** End Patch\n")], workspace: scope)
+            #expect(ask.diffs.isEmpty || ask.diffs.contains { !$0.insideWorkspace }, "\(body.debugDescription)")
+        }
+        let context = "*** Begin Patch\n*** Update File: a.txt\n@@\n x\n *** Move to: b.txt\n+y\n*** End Patch\n"
+        #expect(OpenClawToolPreview.patch(context, workspace: scope)?.diffs.count == 1, "text of the file itself")
+    }
+
     /// OpenInterpreter's card used to put the project folder in front of a name before checking it.
     @Test func openInterpretersNamesAreCheckedAsWritten() async throws {
         let session = try await OpenInterpreterTests().session(temporaryDirectory("oi-names"))
