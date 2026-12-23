@@ -13,7 +13,7 @@ import Testing
         var pattern: String {
             switch self {
             case .folder:
-                #"\bAppPaths\.standard\b|\bpaths: (try )?\.standard\b|\bAppBootstrap\.makeModel\b|"#
+                #"\bAppPaths\.standard\b|\bpaths:\s*(try[?!]?\s+)?\.standard\b|\bAppBootstrap\.makeModel\b|"#
                     + Self.typeFirst("AppPaths", #"standard\b"#)
             case .keychain: #"\bKeychain(\.init)?\(|"# + Self.typeFirst("Keychain", #"init\("#)
             // `open` makes an app model on the shared settings.
@@ -44,6 +44,12 @@ import Testing
          "the Quick Chat shortcut is kept in the standard settings only; the test saves the value and puts it back"),
         ("StartupFailureTests.swift", .settings,
          "tests AppBootstrap.open itself, with a temporary folder and a secret store in memory; an app model it makes only reads the shared settings, and no test here changes a choice of that model"),
+        ("StartupFailureTests.swift", .folder,
+         "checks that a library folder that is not a full path is refused; nothing is opened"),
+        ("AppPathsTests.swift", .folder,
+         "tests the rule for the standard folder itself; it looks only at the answer and creates nothing"),
+        ("StartChoicesTests.swift", .folder,
+         "tests AppBootstrap.makeModel itself, with made-up identifiers and a temporary folder for the home and the library"),
     ]
 
     /// The lines of one test file that reach something shared.
@@ -93,6 +99,7 @@ import Testing
         ("let c = try Coordinator(paths: AppPaths.standard(), secrets: MemorySecretStore())", Reach.folder),
         ("let c = try Coordinator(paths: .standard(), secrets: MemorySecretStore())", .folder),
         ("let c = try Coordinator(paths: try .standard(), secrets: MemorySecretStore())", .folder),
+        ("let c = Coordinator(paths: try! .standard(), secrets: MemorySecretStore())", .folder),
         ("let paths = AppPaths.standard(bundleID: nil, environment: [:])", .folder),
         ("let result = AppBootstrap.makeModel()", .folder),
         ("let paths: AppPaths = .standard()", .folder),
