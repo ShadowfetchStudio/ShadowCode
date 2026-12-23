@@ -1397,11 +1397,12 @@ public actor Store {
 
     // MARK: Approvals
 
+    /// Titles stored by older versions weren't redacted, so they are here.
     private static func approval(_ row: SQLRow) -> ApprovalRequest? {
         guard let kind = ApprovalKind(rawValue: row.string("kind") ?? ""),
               let state = ApprovalState(rawValue: row.string("state") ?? "") else { return nil }
         return ApprovalRequest(id: row.string("id") ?? "", taskID: row.string("task_id") ?? "", agentID: row.string("agent_id") ?? "",
-                               roomID: row.string("room_id") ?? "", kind: kind, title: row.string("title") ?? "",
+                               roomID: row.string("room_id") ?? "", kind: kind, title: Redactor.redact(row.string("title") ?? ""),
                                detail: row.string("detail") ?? "", diffs: decode([FileDiff].self, row.string("diffs"), default: []),
                                options: decode([ApprovalOption].self, row.string("options"), default: []), state: state,
                                createdAt: row.date("created_at") ?? .now, decidedAt: row.date("decided_at"),

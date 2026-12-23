@@ -132,7 +132,8 @@ public struct PiAdapter: AgentAdapter {
       return current;
     }
     // Pi rewrites a path before it opens it: it drops a leading "@", expands "~", reads file URLs
-    // and turns unusual spaces into plain ones. So every way to read the path must stay inside.
+    // and turns unusual spaces into plain ones. When there is no such file, it tries similar names.
+    // So every way to read the path must stay inside.
     // The same rule as PathGuard.containsEveryReading in ShadowCode.
     const OPENING = new Set("@\\"'`([{\\u2018\\u201C");
     const CLOSING = new Set("\\"'`)]}>\\u2019\\u201D");
@@ -142,6 +143,18 @@ public struct PiAdapter: AgentAdapter {
     function exists(file) {
       try { fs.lstatSync(file); return true; } catch { return false; }
     }
+    // Not the Ogham space mark, which agents leave as it is; inside() refuses it.
+    const plainSpaces = (text) => text.replace(/[\\u00A0\\u2000-\\u200A\\u202F\\u205F\\u3000]/g, " ");
+    // PathGuard.similar: the names agents try when there is no file by the name they were given.
+    function similar(text) {
+      let names = [text];
+      const also = (...changes) => { names = [...new Set([...names, ...names.flatMap((name) => changes.map((change) => change(name)))])]; };
+      also(plainSpaces);
+      also((name) => name.replace(/ (AM|PM)\\./gi, "\\u202F$1."), (name) => name.replace(/ (?=(?:AM|PM)\\b)/gi, "\\u202F"));
+      also((name) => name.replace(/[\\u2018\\u2019]/g, "'"), (name) => name.replace(/['\\u2018]/g, "\\u2019"), (name) => name.replaceAll("'", "\\u2019"));
+      also((name) => name.normalize("NFC"), (name) => name.normalize("NFD"));
+      return names;
+    }
     function inside(cwd, p) {
       if (p === undefined || p === null || p === "") return true;
       if (typeof p !== "string") return false;
@@ -149,8 +162,9 @@ public struct PiAdapter: AgentAdapter {
       if (!root) return false;
       const full = (file) => (path.isAbsolute(file) ? file : root + path.sep + file);
       const contains = (file) => {
-        const real = resolveReal(full(file));
-        return real !== null && (real === root || root === path.sep || real.startsWith(root + path.sep));
+        // To macOS, composed and decomposed accents are the same name.
+        const real = resolveReal(full(file))?.normalize("NFC"), home = root.normalize("NFC");
+        return real !== undefined && (real === home || root === path.sep || real.startsWith(home + path.sep));
       };
       const seen = new Set([p]);
       const open = [p];
@@ -160,22 +174,26 @@ public struct PiAdapter: AgentAdapter {
         const own = [root, path.resolve(cwd)].filter((name) => name !== path.sep);
         const folder = own.find((name) => reading === name) ?? own.map((name) => name + path.sep).find((name) => reading.startsWith(name)) ?? "";
         const rest = reading.slice(folder.length);
-        if (/[\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]/u.test(rest) || /^[\\p{Zs}\\p{Cf}]|[\\p{Zs}\\p{Cf}]$|</u.test(rest)) return false;
-        if (folder === "" && (rest === "" || /^(~|file:|[a-z][a-z0-9+.-]*:\\/)/i.test(rest))) return false;
+        if (/[\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]/u.test(rest) || /^[\\p{Zs}\\p{Cf}]|[\\p{Zs}\\p{Cf}]$|<|\\u1680/u.test(rest)) return false;
+        if (/^\\/*\\.\\.(\\/|$)/.test(path.normalize(rest))) return false;
+        if (folder === "" && (rest === "" || /^(~|file:|(media\\s*:\\s*)?[a-z][a-z0-9+.-]*:\\/)/i.test(rest))) return false;
         if (!contains(reading)) return false;
-        // Pi tries these names when there is no file by the name it was given.
-        let names = [reading];
-        names = names.concat(names.map((name) => name.replace(/ (AM|PM)\\./gi, "\\u202F$1.")));
-        names = names.concat(names.map((name) => name.replaceAll("'", "\\u2019")));
-        names = names.concat(names.map((name) => name.normalize("NFD")));
-        if (!exists(full(reading)) && names.some((name) => exists(full(name)) && !contains(name))) return false;
+        const last = rest.lastIndexOf("/") + 1;
+        if ([...similar(rest), ...similar(rest.slice(last)).map((name) => rest.slice(0, last) + name)].some((name) => !contains(folder + name))) return false;
+        // OpenClaw can open another name than one that ends in "/" when there is no such folder.
+        if (reading.endsWith("/") && !fs.existsSync(full(reading))) return false;
+        // Pi changes the project folder's own name too, which can name a folder beside it.
+        const places = path.isAbsolute(reading) ? [reading] : own.map((name) => name + path.sep + reading);
+        if (places.some((place) => !fs.existsSync(place) && similar(place).some((name) => exists(name) && !contains(name)))) return false;
         const others = [rest.normalize("NFKC"), rest.replace(/\\p{Cf}/gu, ""), decoded(rest), rest.replaceAll("\\\\", "/"), rest.replaceAll("\\\\", "")];
+        // OpenClaw corrects these endings: "x.docodex" becomes "x.docx".
+        others.push(rest.replace(/\\.(doc|ppt|xls)x?c?odex$/i, (_, kind) => "." + kind.toLowerCase() + "x"));
         if (CLOSING.has(rest.slice(-1))) others.push(rest.slice(0, -1));
         if (folder === "" && OPENING.has(rest[0])) others.push(rest.slice(1));
         // Pi also tidies "..", from the text alone: another place when the folder before it is a link.
         const tidied = path.normalize(reading);
         // Unusual spaces, such as the narrow one in the names of screenshots, become plain in the whole path.
-        const next = [...others.map((other) => folder + other), reading.replace(/\\p{Zs}/gu, " "), tidied === "/" ? tidied : tidied.replace(/\\/$/, "")];
+        const next = [...others.map((other) => folder + other), plainSpaces(reading), tidied === "/" ? tidied : tidied.replace(/\\/$/, "")];
         for (const other of next) {
           if (seen.has(other)) continue;
           seen.add(other);

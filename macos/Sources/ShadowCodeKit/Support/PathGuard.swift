@@ -81,7 +81,8 @@ public struct PathGuard: Sendable {
 }
 
 /// Agents rewrite a path before they open it: they drop a leading "@", expand "~", read file
-/// URLs, decode "%2F", turn unusual spaces into plain ones and drop quotes or leftover markup.
+/// URLs, decode "%2F", turn unusual spaces into plain ones, correct Office endings, drop quotes or leftover markup
+/// and try similar names when there is no such file.
 /// Pi's gate (`PiAdapter.gate`) holds the same rule in JavaScript; `PathSpellingTests` runs one table on both.
 extension PathGuard {
     /// Whether the path stays inside the folder however an agent may read it. False when in doubt.
@@ -90,7 +91,7 @@ extension PathGuard {
         // Compared as bytes: to Swift, composed and decomposed accents are equal.
         var seen: Set<[UInt8]> = [Array(path.utf8)]
         while let reading = open.popLast() {
-            guard isPlain(reading), contains(reading), !fallsBackOutside(reading) else { return false }
+            guard isPlain(reading), contains(reading), !hasSimilarNameOutside(reading) else { return false }
             for next in otherReadings(reading) where seen.insert(Array(next.utf8)).inserted {
                 guard seen.count <= 128 else { return false }
                 open.append(next)
@@ -116,12 +117,14 @@ extension PathGuard {
         guard !rest.unicodeScalars.contains(where: { breaks.contains($0.properties.generalCategory) }),
               ![rest.unicodeScalars.first, rest.unicodeScalars.last].contains(where: { trimmed.contains($0?.properties.generalCategory) }),
               // Markup left over from a tool call, such as "</arg_value>>".
-              !rest.unicodeScalars.contains("<") else { return false }
+              !rest.unicodeScalars.contains("<"), !rest.unicodeScalars.contains("\u{1680}") else { return false }
+        // Worked out from the text, it starts above the folder, which the agent may know by another name.
+        guard Self.components(Self.tidied(rest)).first != ".." else { return false }
         // A mark joined to one of these hides it from code that compares whole characters.
         guard !rest.contains(where: { $0.unicodeScalars.count > 1 && $0.unicodeScalars.contains { "/@~:%\\".unicodeScalars.contains($0) } }) else { return false }
         guard folder.isEmpty else { return true }
         return !rest.isEmpty && rest.unicodeScalars.first != "~"
-            && rest.range(of: "^(file:|[a-z][a-z0-9+.-]*:/)", options: [.regularExpression, .caseInsensitive]) == nil
+            && rest.range(of: "^(file:|(media\\s*:\\s*)?[a-z][a-z0-9+.-]*:/)", options: [.regularExpression, .caseInsensitive]) == nil
     }
 
     private static let opening = Set("@\"'`([{\u{2018}\u{201C}".unicodeScalars)
@@ -133,6 +136,7 @@ extension PathGuard {
                         String(String.UnicodeScalarView(rest.unicodeScalars.filter { $0.properties.generalCategory != .format })),
                         Self.percentDecoded(rest),
                         rest.replacingOccurrences(of: "\\", with: "/"), rest.replacingOccurrences(of: "\\", with: "")]
+        if let corrected = Self.endingCorrected(rest) { readings.append(corrected) }
         if let last = rest.unicodeScalars.last, Self.closing.contains(last) { readings.append(String(rest.unicodeScalars.dropLast())) }
         if folder.isEmpty, let first = rest.unicodeScalars.first, Self.opening.contains(first) {
             readings.append(String(rest.unicodeScalars.dropFirst()))
@@ -141,12 +145,10 @@ extension PathGuard {
     }
 
     /// Every other kind of space, such as the narrow one in the names of screenshots, made plain.
+    /// Agents leave out one, the Ogham space mark, so `isPlain` refuses it.
     private static func plainSpaces(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.map { $0.properties.generalCategory == .spaceSeparator ? " " : $0 }))
+        String(String.UnicodeScalarView(text.unicodeScalars.map { $0.properties.generalCategory == .spaceSeparator && $0 != "\u{1680}" ? " " : $0 }))
     }
-
-    /// Whether the agent changes a space in this name, which can make it the name of another file in the folder.
-    func isRewritten(_ path: String) -> Bool { agentRewritesSpaces && !Self.plainSpaces(path).utf8.elementsEqual(path.utf8) }
 
     /// Without ".", ".." and extra slashes, worked out from the text alone. That is another place
     /// than the system finds when a folder before the ".." is a link.
@@ -174,16 +176,79 @@ extension PathGuard {
         return String(decoding: result, as: UTF8.self)
     }
 
-    /// Pi looks for a file under similar names when there is none by the name it was given: the
-    /// narrow space of screenshots, a curly apostrophe, decomposed accents.
-    private func fallsBackOutside(_ path: String) -> Bool {
-        func exists(_ path: String) -> Bool { var info = stat(); return lstat(full(path), &info) == 0 }
-        var names = [path]
-        names += names.map { $0.replacingOccurrences(of: " (AM|PM)\\.", with: "\u{202F}$1.", options: [.regularExpression, .caseInsensitive]) }
-        names += names.map { $0.replacingOccurrences(of: "'", with: "\u{2019}") }
-        names += names.map(\.decomposedStringWithCanonicalMapping)
-        let others = names.filter { !$0.utf8.elementsEqual(path.utf8) }
-        return !others.isEmpty && !exists(path) && others.contains { exists($0) && !contains($0) }
+    /// OpenClaw corrects these endings: "x.docodex" becomes "x.docx". Nil when there is nothing to correct.
+    private static func endingCorrected(_ text: String) -> String? {
+        let bytes = Array(text.utf8), lower = bytes.map { (65...90).contains($0) ? $0 + 32 : $0 }
+        for kind in ["doc", "ppt", "xls"] {
+            for tail in ["odex", "codex", "xodex", "xcodex"] where lower.reversed().starts(with: ".\(kind)\(tail)".utf8.reversed()) {
+                return String(decoding: bytes.dropLast(kind.utf8.count + tail.utf8.count), as: UTF8.self) + kind + "x"
+            }
+        }
+        return nil
+    }
+
+    /// The similar names agents try when there is no file by the name they were given. OpenClaw
+    /// changes the last part of a path and Pi all of it: plain spaces, the narrow space before AM
+    /// and PM, straight or curly apostrophes, composed or decomposed accents.
+    private static func similar(_ text: String) -> [String] {
+        var names = [text]
+        func also(_ changes: [(String) -> String]) {
+            var seen = Set(names.map { Array($0.utf8) })
+            for name in names { for change in changes { let new = change(name); if seen.insert(Array(new.utf8)).inserted { names.append(new) } } }
+        }
+        func quotes(_ from: Set<Unicode.Scalar>, _ to: Unicode.Scalar) -> (String) -> String {
+            { String(String.UnicodeScalarView($0.unicodeScalars.map { from.contains($0) ? to : $0 })) }
+        }
+        also([plainSpaces])
+        also([{ narrowed($0, beforeDot: true) }, { narrowed($0, beforeDot: false) }])
+        also([quotes(["\u{2018}", "\u{2019}"], "'"), quotes(["'", "\u{2018}"], "\u{2019}"), quotes(["'"], "\u{2019}")])
+        also([\.precomposedStringWithCanonicalMapping, \.decomposedStringWithCanonicalMapping])
+        return names
+    }
+
+    /// The narrow space macOS puts before AM and PM: Pi expects a full stop after them, OpenClaw the end of the word.
+    private static func narrowed(_ text: String, beforeDot: Bool) -> String {
+        var scalars = Array(text.unicodeScalars)
+        for index in scalars.indices where scalars[index] == " " && index + 2 < scalars.count {
+            guard "AaPp".unicodeScalars.contains(scalars[index + 1]), "Mm".unicodeScalars.contains(scalars[index + 2]) else { continue }
+            let after = index + 3 < scalars.count ? scalars[index + 3] : nil
+            let endsWord = after.map { !($0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || $0 == "_")) } ?? true
+            if beforeDot ? after == "." : endsWord { scalars[index] = "\u{202F}" }
+        }
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    /// Whether a similar name that an agent may try leads outside the folder.
+    private func hasSimilarNameOutside(_ path: String) -> Bool {
+        let (folder, rest) = split(path)
+        let start = rest.utf8.lastIndex(of: UInt8(ascii: "/")).map { rest.utf8.index(after: $0) } ?? rest.startIndex
+        let before = String(decoding: rest.utf8[..<start], as: UTF8.self), last = String(decoding: rest.utf8[start...], as: UTF8.self)
+        let names = Self.similar(rest) + Self.similar(last).map { before + $0 }
+        if names.contains(where: { !contains(folder + $0) }) { return true }
+        // Without such a folder, OpenClaw cuts a full path that ends in "/" one character late: "ab/" can open "aab".
+        if path.utf8.last == UInt8(ascii: "/"), access(full(path), F_OK) != 0 { return true }
+        // Pi changes the project folder's own name too, which can name a folder beside it.
+        guard agentRewritesSpaces else { return false }
+        let places = path.utf8.first == UInt8(ascii: "/") ? [path] : rootSpellings.map { $0 + "/" + path }
+        return places.contains { place in
+            var info = stat()
+            return access(place, F_OK) != 0 && Self.similar(place).contains { lstat($0, &info) == 0 && !contains($0) }
+        }
+    }
+
+    /// How an agent can change this name into the name of another file in the folder.
+    enum Rewriting { case space, at, ending, linkedFolder }
+
+    /// Nil when the agent opens the file by the name it gave, as far as ShadowCode can tell.
+    func rewriting(of path: String) -> Rewriting? {
+        guard agentRewritesSpaces else { return nil }
+        if !Self.plainSpaces(path).utf8.elementsEqual(path.utf8) { return .space }
+        // OpenClaw keeps the "@" when such a file or folder exists at that moment, and Pi never does.
+        if path.utf8.first == UInt8(ascii: "@") { return .at }
+        if Self.endingCorrected(path) != nil { return .ending }
+        // Both work ".." out from the text; the card follows links.
+        if let real = resolve(path)?.path, resolve(Self.tidied(path))?.path.utf8.elementsEqual(real.utf8) != true { return .linkedFolder }
+        return nil
     }
 }
 

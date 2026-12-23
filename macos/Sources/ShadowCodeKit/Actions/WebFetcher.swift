@@ -150,6 +150,15 @@ public struct WebFetcher: Sendable {
         return nil
     }
 
+    /// Why a redirect isn't followed, or nil. A secure page never leads to one that isn't.
+    func redirectRefusal(from source: URL?, to target: URL?) -> String? {
+        guard let target else { return "A redirect had no address." }
+        if target.scheme?.lowercased() == "http", source?.scheme?.lowercased() != "http" {
+            return "The page is on a secure connection and redirects to one that isn't."
+        }
+        return check(target).map { "A redirect was refused: \($0)" }
+    }
+
     public func fetch(_ url: URL) async throws -> Page {
         if let reason = check(url) { throw ShadowError.denied(reason) }
         let configuration = URLSessionConfiguration.ephemeral
@@ -247,7 +256,7 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
                     newRequest request: URLRequest) async -> URLRequest? {
         let count = lock.withLock { redirects += 1; return redirects }
         let reason: String? = count > fetcher.maxRedirects ? "The page redirected too many times."
-            : request.url.map { fetcher.check($0).map { "A redirect was refused: \($0)" } } ?? "A redirect had no address."
+            : fetcher.redirectRefusal(from: response.url, to: request.url)
         if let reason {
             lock.withLock { _refusal = reason }
             task.cancel()
