@@ -96,7 +96,11 @@ Pull request 2, on runners with macOS 15.8.3 for the Mac jobs.
 |---|---|---|
 | `46a5b9c9` | 51323425649 | **Both Mac jobs crashed** (SC-117): the tests, and the tool that draws the app's pictures while the Release app was assembled. The other jobs passed |
 | `dada19b4` | 51331341711 | Assemble and start passed. The single Swift test job was cancelled at its 45-minute limit, so it gave no test result |
-| `c27ac60d` | 51338652519 | As of 13:17 UTC on 23 December: engine tests, assemble and start, and packaging passed. Both app-test jobs, ui and flatpak were still running |
+| `c27ac60d` | 51338652519 | Engine tests, assemble and start, ui, flatpak and packaging passed. **Both app-test jobs gave no result:** the coordinator cancelled the run at 13:35 UTC on 23 December because the shipped-style job had stood still for 30 minutes. See below |
+
+**The app tests at `c27ac60d`.** Before it stood still, the shipped-style job showed that `avatarsAndLogosDoNotContainEachOther` passed on macOS 15.8.3. Then all four cases of `quickClicksAnswerOneRequest` failed, because no simulated click answered a request. `aDoubleClickInTheReviewSheetDoesNotReachTheCardBehindIt` never ended. The log of the other app-test job had no test output.
+
+The likely cause is the tests' simulated click, not the app. A control can wait for the end of a click in an event loop of its own. The simulated click told such a control in the main window that the button came up outside it, and told one in a sheet nothing. SwiftUI's own buttons on macOS 27 do not wait that way, so nothing failed here. `ClickHarnessTests` has a button that always waits. On macOS 27 it failed in both kinds of window with the old click and passes with the corrected one. That macOS 15 uses such buttons here is an inference until the jobs pass there.
 
 The baseline `92eb5ffc` had passed on a macOS 15 runner on 22 December, with the loop already present. The Chief's explanation is that this run drew the pictures one at a time and skipped the picture suite. A passing job proves only what its tests draw.
 

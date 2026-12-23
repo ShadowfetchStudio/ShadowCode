@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | GitHub found a crash on macOS 15, SC-117. It is corrected in the code. The app tests on macOS 15 had not finished when this was written |
+| Phase | GitHub found a crash on macOS 15, SC-117. It is corrected in the code. The app tests have not yet passed on macOS 15: their simulated clicks did not work there. That is corrected in the tests and awaits a new run |
 | Baseline | 92eb5ffc |
 | Version under review | `dada19b4`. After it only the CI jobs (`c27ac60d`), the release notes (`6f918b0b`) and the records changed |
 | **Verdict** | **CONDITIONALLY APPROVED** for `dada19b4`, for the owner's own use on the owner's own Mac with macOS 27 only. Not approved for macOS 15, for release or for anyone else. See `20-FINAL-RELEASE-DECISION.md` |
@@ -15,7 +15,7 @@
 | Findings | 164 (141 verified, 9 by trace, 13 open, 1 withdrawn) |
 | Complete check of `dada19b4` | Every step passed on this Mac, with macOS 27.3: 1,176 tests listed (684 engine, 245 app, 247 app in the shipped control style), 1,140 ran and passed, 36 were skipped, none failed. File 16 names the skipped kinds |
 | Earlier versions | `52cb8547` and `46a5b9c9` have SC-117 and must not be used on macOS 15. `dcbed274` also has SEC-C24 and should not be used at all. Their approvals no longer apply |
-| GitHub | Pull request 2 tested the reviewed version for the first time and found SC-117, a crash on macOS 15.8.3. At `c27ac60d` the engine tests passed and the assembled app started there with an empty library. The app-test, ui and flatpak jobs had not finished when the Chief ruled, at 13:17 UTC on 23 December |
+| GitHub | Pull request 2 tested the reviewed version for the first time and found SC-117, a crash on macOS 15.8.3. At `c27ac60d` the engine tests passed and the assembled app started there with an empty library. ui and flatpak passed too. Both app-test jobs gave no result, because of a fault in the tests' simulated clicks. File 16 has the details |
 | Released versions | 3.0.0 and 3.0.1 contain SC-117, and their pages say "macOS 15 or later". Whether to warn people there is the owner's decision |
 
 ## Scores
