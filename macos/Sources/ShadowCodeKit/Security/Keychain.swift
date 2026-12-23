@@ -78,7 +78,8 @@ public struct Keychain: SecretStore {
     }
 }
 
-/// For tests and previews only.
+/// Keys kept in memory and gone when the program ends. For tests, previews, and a test
+/// build that runs with a private library (`AppBootstrap.secretStore`).
 public final class MemorySecretStore: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: String] = [:]

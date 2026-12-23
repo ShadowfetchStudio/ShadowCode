@@ -904,5 +904,10 @@ gets the person's real things.
   (compiled in) and starts that set `SHADOWCODE_SKIP_SYSTEM_UI` (check-start.sh, room-quit.py)
   register no global shortcut and add no menu bar item (`SystemPresence`). A test build that
   a person opens by hand still does both, because that is how they are tried.
+- **Saved keys (SC-084).** `AppBootstrap.secretStore`: a test build that was given a private
+  library keeps agent keys and tokens in memory. The Keychain does not move with the library,
+  so such a run left its keys in the login Keychain under the test name. They are gone when
+  it quits: a second start on the same private library asks for them again. A test build
+  opened by hand and every other copy keep the Keychain, each under its own identifier.
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.

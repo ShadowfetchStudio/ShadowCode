@@ -178,10 +178,19 @@ public enum AppBootstrap {
         let paths: AppPaths
         // `checkStart` has already ended such a start. Never go on with another folder.
         do { paths = try AppPaths.standard() } catch { refuse(error) }
-        let service = Bundle.main.bundleIdentifier ?? "com.shadowfetch.shadowcode.dev"
-        let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
-            ?? URL(fileURLWithPath: NSHomeDirectory())
-        return open(paths: paths, secrets: Keychain(service: service), home: home)
+        let bundleID = Bundle.main.bundleIdentifier
+        let environment = ProcessInfo.processInfo.environment
+        let home = environment["HOME"].map { URL(fileURLWithPath: $0) } ?? URL(fileURLWithPath: NSHomeDirectory())
+        return open(paths: paths, secrets: secretStore(bundleID: bundleID, environment: environment), home: home)
+    }
+
+    /// Where this copy keeps agent keys and tokens: the login Keychain, under the copy's own
+    /// identifier. A test build that was given a private library keeps them in memory
+    /// instead. The Keychain belongs to the person's account and does not move with the
+    /// library, so such a run would otherwise leave its keys there under the test name.
+    static func secretStore(bundleID: String?, environment: [String: String]) -> SecretStore {
+        if bundleID?.hasSuffix(".test") == true, environment["SHADOWCODE_HOME"] != nil { return MemorySecretStore() }
+        return Keychain(service: bundleID ?? "com.shadowfetch.shadowcode.dev")
     }
 
     static func open(paths: AppPaths, secrets: SecretStore, home: URL) -> Result<AppModel, StartupFailure> {
