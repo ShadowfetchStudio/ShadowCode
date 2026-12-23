@@ -24,6 +24,8 @@ sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize vm.loadavg
 df -h "$run"
 ```
 
+These variables do not separate everything. macOS keeps settings and saved keys per bundle identifier, wherever the library and the home folder are. Start only a build made with `--test`. The released app refuses to start when `SHADOWCODE_HOME` is set.
+
 The normal local tests use temporary stores and scripted agents. Run developer and provider opt-ins separately. Keep real accounts and login Keychain tests out of local offline runs.
 
 ```bash

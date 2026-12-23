@@ -60,4 +60,29 @@ import ShadowCodeKit
             #expect(error.localizedDescription.contains("full path"))
         }
     }
+
+    // MARK: SC-083
+
+    @Test func theReleasedAppRefusesAPrivateLibrary() {
+        // Its settings and saved keys stay the person's real ones wherever the library is.
+        #expect(folder(Self.released, ["SHADOWCODE_HOME": Self.privateLibrary]) == nil)
+        #expect(folder(Self.released, ["SHADOWCODE_HOME": ""]) == nil)
+        #expect(folder(Self.released, ["SHADOWCODE_HOME": "relative/library"]) == nil)
+        // Without the variable it opens its own library as before.
+        #expect(folder(Self.released, ["HOME": "/made-up/home"]) == "ShadowCode")
+        // Test builds and other copies may still be given a private library.
+        let name = URL(fileURLWithPath: Self.privateLibrary).lastPathComponent
+        #expect(folder(Self.testBuild, ["SHADOWCODE_HOME": Self.privateLibrary]) == name)
+        #expect(folder(Self.madeUp, ["SHADOWCODE_HOME": Self.privateLibrary]) == name)
+    }
+
+    @Test func theReleasedAppsRefusalNamesTheVariableAndTheTestBuild() {
+        do {
+            _ = try paths(Self.released, ["SHADOWCODE_HOME": Self.privateLibrary])
+            Issue.record("The released app accepted a private library")
+        } catch {
+            #expect(error.localizedDescription.contains("SHADOWCODE_HOME"))
+            #expect(error.localizedDescription.contains("test build"))
+        }
+    }
 }

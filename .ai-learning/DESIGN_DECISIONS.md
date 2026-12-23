@@ -894,5 +894,11 @@ gets the person's real things.
   path (empty, relative) used to be ignored, and the copy went on with its default folder.
   Now `standard` throws. The program's entry point (`ShadowCodeLauncher`, which runs before
   SwiftUI and AppKit exist) prints one line and exits with status 2.
+- **The released app refuses `SHADOWCODE_HOME` (SC-083).** The variable moves the library and
+  nothing else, so a released build that got a private library still used the person's real
+  settings and saved keys. It happened once: a tracing tool that was told to start a test
+  build started the installed app. That start now ends in the entry point, before a setting
+  is read. No script, guide or CI step starts the released app with the variable, so moving
+  settings and keys with the folder as well would have been code that nothing uses.
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.
