@@ -1,127 +1,209 @@
 # Defect register · ShadowCode for Mac
 
-Round 1, merged. Baseline 92eb5ffc. This file merges reports 02 to 12, the test matrix (14) and the cross-examination. It adds no new judgment. Statuses were updated on 22 December 2026, up to commit `adff15ec` on `review/sc-ui`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `dd54dc81`.
 
-**79 defects and 1 withdrawn report. 75 are corrected and wait for verification, 1 is being corrected and 3 are open.** Round 1 found 76. SC-077 to SC-080 were added during corrections.
+**No P0, P1 or P2 is open. One P3 is open: SC-099, which waits for the owner.** The other open items are P4. The final complete check of `dd54dc81` was still running when this was written. The last complete check that passed was on `49554e3e`.
 
-| Severity | Corrected, verification pending | Being corrected | Open | Withdrawn | Total |
+| Severity | Verified | Verified by trace | Open | Withdrawn | Total |
 |---|---:|---:|---:|---:|---:|
-| P1 | 11 | 1 | 0 | 0 | 12 |
-| P2 | 35 | 0 | 0 | 0 | 35 |
-| P3 | 28 | 0 | 3 | 0 | 31 |
-| Not rated (SC-077) | 1 | 0 | 0 | 0 | 1 |
-| None (SC-078) | 0 | 0 | 0 | 1 | 1 |
-| **All** | 75 | 1 | 3 | 1 | 80 |
+| P1 | 12 | 0 | 0 | 0 | 12 |
+| P2 | 39 | 0 | 0 | 0 | 39 |
+| P2 or P3 | 1 | 0 | 0 | 0 | 1 |
+| P3 | 59 | 2 | 1 | 0 | 62 |
+| P4 | 1 | 0 | 7 | 0 | 8 |
+| Not rated | 16 | 0 | 0 | 0 | 16 |
+| None | 0 | 0 | 0 | 1 | 1 |
+| **All** | 128 | 2 | 8 | 1 | 139 |
 
-SC-080's P1 is provisional and is counted under P1.
-
-**No reviewer has checked any correction yet.** A status here rests on the engineers' own records. The rows in `15-CORRECTION-LOG.md` say what each engineer claims, and `16-REGRESSION-REPORT.md` covers the test runs.
+Findings that repeat another one are counted once. "Not rated" means that no severity is recorded in any source. SC-077 has two proposed ratings, and the Chief has to rule.
 
 How to read it:
 
+- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected.
 - **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
 - Severity shown is after cross-examination. The Chief's rulings are applied. Changes are listed in the entry.
 - `PSE-X1`, `CTO-X1` and `CARO-X5` are labels made for this register. The first two were raised without a number. The third is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
 - Line numbers refer to the baseline. The corrections have moved many of them.
-- **Corrected, verification pending** means an engineer says it is corrected and named a commit. **Open** is followed by the reason.
-- An independent verifier is a reviewer who did not raise the defect. If that person makes the fix, another must verify it.
+- SC-001 to SC-080 were in the product before this review. Section 1b gives the origin of everything later.
+- **A limit of the checking.** The plan was that a reviewer who did not raise a defect would verify it. In 52 of the first 80 cases the only verifier is a reviewer who had raised it: SC-008, SC-013, SC-014, SC-015, SC-016, SC-017, SC-018, SC-019, SC-020, SC-021, SC-023, SC-024, SC-025, SC-026, SC-027, SC-028, SC-029, SC-030, SC-031, SC-032, SC-033, SC-034, SC-035, SC-036, SC-037, SC-038, SC-039, SC-042, SC-043, SC-044, SC-046, SC-049, SC-050, SC-051, SC-056, SC-057, SC-058, SC-059, SC-062, SC-063, SC-064, SC-065, SC-066, SC-067, SC-068, SC-069, SC-071, SC-072, SC-073, SC-074, SC-075, SC-076. No one verified a correction of their own.
 - Disagreements are in `18-CROSS-EXAMINATION.md`.
 
 ## 1. Summary
 
 | ID | Severity | Title | Source findings | Fix group | Status |
 |---|---|---|---|---|---|
-| SC-001 | P1 | Duplicating a room with a long name hangs the coordinator | PSE-C1, QA-C1 | G1 | Corrected, verification pending |
-| SC-002 | P1 | Stop with an approval card open leaves a dead card or a false failure | PSE-C2 | G1 | Corrected, verification pending |
-| SC-003 | P1 | Retry refuses an approved action that never happened and calls it completed | PSE-C3, CARO-C1 | G1 | Corrected, verification pending |
-| SC-004 | P1 | An edited message still goes to the agent that was removed | QA-C2 | G4 | Corrected, verification pending |
-| SC-005 | P1 | The Memory page only shows the oldest project | CX-C1 | G4 | Corrected, verification pending |
-| SC-006 | P1 | Files after the first 20 are dropped from the card and from the outside-project check | SEC-C1 | G3 | Corrected, verification pending |
-| SC-007 | P1 | Holding Command-Y approves several requests | A11Y-C8 (new in cross-examination) | G5 | Corrected, verification pending |
-| SC-008 | P1 | The app says Supervised agents always ask before commands, but Hermes may not | CPO-C1, SEC-C5, CX-C6 | G6 | Corrected, verification pending |
-| SC-009 | P1 | Setup recommends a 2.5 GB model that an 8 GB Mac cannot load | CPO-C2 | G6 | Corrected, verification pending |
-| SC-010 | P1 | No event is announced to VoiceOver | A11Y-C1 | G5 | Corrected, verification pending |
-| SC-011 | P2 | Cut-off and refused replies are recorded as finished | CARO-C2 | G1 | Corrected, verification pending |
-| SC-012 | P2 | One long reply removes all history from the next session | CARO-C3 | G1 | Corrected, verification pending |
-| SC-013 | P2 | After a time, turn or token limit, an agent that ignores cancel blocks its queue | PSE-C4 | G1 | Corrected, verification pending |
-| SC-014 | P2 | A task stays "running" when its failure cannot be saved, and Stop does nothing | SRE-C1 | G1 | Corrected, verification pending |
-| SC-015 | P2 | Regenerate is treated as an interrupted retry and denies the same edit | PSE-C5 | G1 | Corrected, verification pending |
-| SC-016 | P2 | An edit built on another agent's applied edit is shown as a conflict | PSE-C6 | G1 | Corrected, verification pending |
-| SC-017 | P2 | Sleep uses up a task's time limit, and nothing prevents idle sleep during work | SRE-C2 | G1 | Corrected, verification pending |
-| SC-018 | P2 | The damage screen tells people to restore a copy the app never makes | SRE-C3 | G2 | Corrected, verification pending |
-| SC-019 | P2 | A path-only delete, edit or move gets no preview and no outside check | SEC-C2 | G3 | Corrected, verification pending |
-| SC-020 | P2 | Redaction hides executable parts of a command on the card | SEC-C3 | G3 | Corrected, verification pending |
-| SC-021 | P2 | Message excerpts survive permanent room deletion | SEC-C4 | G2 | Corrected, verification pending |
-| SC-022 | P2 | OpenClaw's read tool passes without a path check, against the app's claim | SEC-C11 (new in cross-examination; was CISO concern 1) | G3 | Corrected, verification pending |
-| SC-023 | P2 | An OpenClaw card outlives the agent's wait, so a late approval is recorded but nothing is written | SEC-C13 (new in cross-examination) | G3 | Corrected, verification pending |
-| SC-024 | P2 | The switch labelled Hermes also grants commands to other agents | CPO-C3; scope part of CX-C6 and SEC-C5 | G6 | Corrected, verification pending |
-| SC-025 | P2 | Setup says models you already have are available, but only two exact files are accepted | CPO-C4 | G6 | Corrected, verification pending |
-| SC-026 | P2 | Continuing during the model download ends in a dead end | CPO-C5 | G6 | Corrected, verification pending |
-| SC-027 | P2 | The app has no route to a release, to support or to uninstall steps | CPO-C6, CX-C7 | G7 | Corrected, verification pending |
-| SC-028 | P2 | SECURITY.md describes the Linux engine, not the Mac app | SEC-C6 | G7 | Corrected, verification pending |
-| SC-029 | P2 | Deleting a second room removes the first room's promised Undo | QA-C3, CX-C2 | G4 | Corrected, verification pending |
-| SC-030 | P2 | A memory's expiry date is shown but not saved | QA-C4 | G4 | Corrected, verification pending |
-| SC-031 | P2 | Attachments disappear when the customer leaves the room | QA-C5 | G5 | Corrected, verification pending |
-| SC-032 | P2 | Command-Z reverses a file conflict decision while the person is typing | UX-C1, A11Y-C5 | G5 | Corrected, verification pending |
-| SC-033 | P2 | The composer takes 180 points for a 40-point field | UX-C2 | G5 | Corrected, verification pending |
-| SC-034 | P2 | The documented Deny shortcut does nothing | UX-C3, A11Y-C4, CX-C3 | G5 | Corrected, verification pending |
-| SC-035 | P2 | Status, warning and hint text is too faint in light mode | UX-C4, A11Y-C6 | G5 | Corrected, verification pending |
-| SC-036 | P2 | Countdown labels hide the time from VoiceOver | A11Y-C2 | G5 | Corrected, verification pending |
-| SC-037 | P2 | Mention suggestions and command palette highlights are silent | A11Y-C3 | G5 | Corrected, verification pending |
-| SC-038 | P2 | Two errors send people to settings that do not exist | CX-C4 | G6 | Corrected, verification pending |
-| SC-039 | P2 | A broken agent stays "connected" and cannot be reconnected | CX-C5 | G6 | Corrected, verification pending |
-| SC-040 | P2 | A project cannot be removed | CX-C8; QA and PSE preferences | G4 | Corrected, verification pending |
-| SC-041 | P2 | The memory editor closes before the save succeeds | CX-C9 | G4 | Corrected, verification pending |
-| SC-042 | P2 | The documented build needs a folder on the owner's drive | CTO-C2 | G8 | Corrected, verification pending |
-| SC-043 | P2 | License texts for two compiled-in libraries are missing | CTO-C3 | G8 | Corrected, verification pending |
-| SC-044 | P2 | Any existing executable is accepted as the pinned model server | CTO-C4 | G8 | Corrected, verification pending |
-| SC-045 | P2 | Tests draw the interface under a different SDK stamp from the shipped app | PSE-X1 (ID given here; raised without a number in cross-examination) | G8 | Corrected, verification pending |
-| SC-046 | P3 | The app is stamped with SDK 15.0 by accident | CTO-C1 | G8 | Corrected, verification pending |
-| SC-047 | P3 | An agent's own "cancelled" is shown as "Stopped by you", and a stream with no finish event as Done | CARO-C5 of cross-examination (called CARO-X5 here, because Round 1 also has a CARO-C5) | G1 | Corrected, verification pending |
-| SC-048 | P3 | One main-thread stall of 50 to 95 ms as a room starts filling | PERF-C1; CARO concern 1 | G4 | Open: cause unproven |
-| SC-049 | P3 | Find rescans the whole conversation about four times per keystroke | PERF-C2 | G5 | Corrected, verification pending |
-| SC-050 | P3 | Each streaming update redraws the entire reply | PERF-C3 | G5 | Corrected, verification pending |
-| SC-051 | P3 | Approval lookups read the whole table, including stored diffs | PERF-C4 | G2 | Corrected, verification pending |
-| SC-052 | P3 | Any change reloads the entire conversation | PERF-C5 | G4 | Open: first step only |
-| SC-053 | P3 | "Remember" fails on messages older than the latest 500 | PSE-C7 | G1 | Corrected, verification pending |
-| SC-054 | P3 | Messages to Grok Bot are cut at 20,000 characters without notice | PSE-C8 | G3 | Corrected, verification pending |
-| SC-055 | P3 | An unreadable file is recorded as successfully written | SRE-C4 | G1 | Corrected, verification pending |
-| SC-056 | P3 | A failed model deletion is hidden and its file is forgotten | SRE-C5 | G1 | Corrected, verification pending |
-| SC-057 | P3 | A model can be deleted while an agent is using it | CTO-X1 (ID given here; raised without a number in cross-examination); PSE concern 2 | G1 | Corrected, verification pending |
-| SC-058 | P3 | A force quit during install can leave partial folders or hide the working runtime | SRE-C6 | G3 | Corrected, verification pending |
-| SC-059 | P3 | Message search ignores case only for ASCII letters | QA-C6; PSE preference | G2 | Corrected, verification pending |
-| SC-060 | P3 | One test fails when the temporary folder has a long path | QA-C7, CARO-C4; PSE and CTO preferences | G8 | Corrected, verification pending |
-| SC-061 | P3 | Project screenshots cover empty states only | CARO-C5 of Round 1 | G8 | Corrected, verification pending |
-| SC-062 | P3 | No CI job compiles Release or assembles the app | CTO-C5; CARO concern 2 | G8 | Open: job never run on GitHub |
-| SC-063 | P3 | The release page names 2.3.1 as current and omits the Mac process | CTO-C6 | G7 | Corrected, verification pending |
-| SC-064 | P3 | Mac customers get a guide that is mostly about another product | CPO-C7, CX-C10; CARO preference | G7 | Corrected, verification pending |
-| SC-065 | P3 | README says the setup tile shows license and Supported status | CPO-C8 | G7 | Corrected, verification pending |
-| SC-066 | P3 | A standing permission is sent when the agent offers no "once" option | SEC-C7 | G1 | Corrected, verification pending |
-| SC-067 | P3 | Help understates what Grok Bot receives | SEC-C8 | G3 | Corrected, verification pending |
-| SC-068 | P3 | Removing an agent leaves its private folder without saying so | SEC-C9 | G6 | Corrected, verification pending |
-| SC-069 | P3 | The storage "Total" omits several data folders | SEC-C10 | G2 | Corrected, verification pending |
-| SC-070 | P3 | A request withdrawn by Open Interpreter leaves its card open | SEC-C12 (new in cross-examination); PSE concern 1 | G3 | Corrected, verification pending |
-| SC-071 | P3 | Stored approvals keep the card title and reason unredacted | SEC-C14 (new in cross-examination) | G2 | Corrected, verification pending |
-| SC-072 | P3 | Agent cards in a row differ in height and top edge | UX-C5 | G6 | Corrected, verification pending |
-| SC-073 | P3 | Short diffs leave a tall blank box | UX-C6 | G5 | Corrected, verification pending |
-| SC-074 | P3 | Tool status symbols read as "Selected" and "Dotted Circle" | A11Y-C7 | G5 | Corrected, verification pending |
-| SC-075 | P3 | Several failures are silent or have no next step | CX-C11 | G6 | Corrected, verification pending |
-| SC-076 | P3 | The Models page ignores the customer's own limits | CX-C12 | G6 | Corrected, verification pending |
-| SC-077 | Not rated | A room with a short conversation could open blank | None; interface engineer | G5 | Corrected, verification pending |
+| SC-001 | P1 | Duplicating a room with a long name hangs the coordinator | PSE-C1, QA-C1 | G1 | Verified: Principal Engineer (03), Reliability (08) |
+| SC-002 | P1 | Stop with an approval card open leaves a dead card or a false failure | PSE-C2 | G1 | Verified: Principal Engineer (03), QA (05) |
+| SC-003 | P1 | Retry refuses an approved action that never happened and calls it completed | PSE-C3, CARO-C1 | G1 | Verified: Principal Engineer (03), Reliability (08) |
+| SC-004 | P1 | An edited message still goes to the agent that was removed | QA-C2 | G4 | Verified: Principal Engineer (03), QA (05) |
+| SC-005 | P1 | The Memory page only shows the oldest project | CX-C1 | G4 | Verified: QA (05), Support (11) |
+| SC-006 | P1 | Files after the first 20 are dropped from the card and from the outside-project check | SEC-C1 | G3 | Verified: CISO (04), QA (05) |
+| SC-007 | P1 | Holding Command-Y approves several requests | A11Y-C8 (new in cross-examination) | G5 | Verified: UX (06), Accessibility (09) |
+| SC-008 | P1 | The app says Supervised agents always ask before commands, but Hermes may not | CPO-C1, SEC-C5, CX-C6 | G6 | Verified: CISO (04), Product (10) |
+| SC-009 | P1 | Setup recommends a 2.5 GB model that an 8 GB Mac cannot load | CPO-C2 | G6 | Verified: Performance (07), Product (10) |
+| SC-010 | P1 | No event is announced to VoiceOver | A11Y-C1 | G5 | Verified: UX (06), Accessibility (09) |
+| SC-011 | P2 | Cut-off and refused replies are recorded as finished | CARO-C2 | G1 | Verified: Reliability (08) |
+| SC-012 | P2 | One long reply removes all history from the next session | CARO-C3 | G1 | Verified: Reliability (08) |
+| SC-013 | P2 | After a time, turn or token limit, an agent that ignores cancel blocks its queue | PSE-C4 | G1 | Verified: Principal Engineer (03) |
+| SC-014 | P2 | A task stays "running" when its failure cannot be saved, and Stop does nothing | SRE-C1 | G1 | Verified: Reliability (08) |
+| SC-015 | P2 | Regenerate is treated as an interrupted retry and denies the same edit | PSE-C5 | G1 | Verified: Principal Engineer (03) |
+| SC-016 | P2 | An edit built on another agent's applied edit is shown as a conflict | PSE-C6 | G1 | Verified: Principal Engineer (03) |
+| SC-017 | P2 | Sleep uses up a task's time limit, and nothing prevents idle sleep during work | SRE-C2 | G1 | Verified: Reliability (08) |
+| SC-018 | P2 | The damage screen tells people to restore a copy the app never makes | SRE-C3 | G2 | Verified: Reliability (08) |
+| SC-019 | P2 | A path-only delete, edit or move gets no preview and no outside check | SEC-C2 | G3 | Verified: CISO (04) |
+| SC-020 | P2 | Redaction hides executable parts of a command on the card | SEC-C3 | G3 | Verified: CISO (04) |
+| SC-021 | P2 | Message excerpts survive permanent room deletion | SEC-C4 | G2 | Verified: CISO (04) |
+| SC-022 | P2 | OpenClaw's read tool passes without a path check, against the app's claim | SEC-C11 (new in cross-examination; was CISO concern 1) | G3 | Verified: Principal Engineer (03), CISO (04) |
+| SC-023 | P2 | An OpenClaw card outlives the agent's wait, so a late approval is recorded but nothing is written | SEC-C13 (new in cross-examination) | G3 | Verified: CISO (04) |
+| SC-024 | P2 | The switch labelled Hermes also grants commands to other agents | CPO-C3; scope part of CX-C6 and SEC-C5 | G6 | Verified: CISO (04) |
+| SC-025 | P2 | Setup says models you already have are available, but only two exact files are accepted | CPO-C4 | G6 | Verified: Product (10) |
+| SC-026 | P2 | Continuing during the model download ends in a dead end | CPO-C5 | G6 | Verified: Product (10) |
+| SC-027 | P2 | The app has no route to a release, to support or to uninstall steps | CPO-C6, CX-C7 | G7 | Verified: Support (11) |
+| SC-028 | P2 | SECURITY.md describes the Linux engine, not the Mac app | SEC-C6 | G7 | Verified: CISO (04) |
+| SC-029 | P2 | Deleting a second room removes the first room's promised Undo | QA-C3, CX-C2 | G4 | Verified: QA (05) |
+| SC-030 | P2 | A memory's expiry date is shown but not saved | QA-C4 | G4 | Verified: QA (05) |
+| SC-031 | P2 | Attachments disappear when the customer leaves the room | QA-C5 | G5 | Verified: QA (05) |
+| SC-032 | P2 | Command-Z reverses a file conflict decision while the person is typing | UX-C1, A11Y-C5 | G5 | Verified: Accessibility (09) |
+| SC-033 | P2 | The composer takes 180 points for a 40-point field | UX-C2 | G5 | Verified: UX (06) |
+| SC-034 | P2 | The documented Deny shortcut does nothing | UX-C3, A11Y-C4, CX-C3 | G5 | Verified: Accessibility (09) |
+| SC-035 | P2 | Status, warning and hint text is too faint in light mode | UX-C4, A11Y-C6 | G5 | Verified: UX (06), Accessibility (09) |
+| SC-036 | P2 | Countdown labels hide the time from VoiceOver | A11Y-C2 | G5 | Verified: Accessibility (09) |
+| SC-037 | P2 | Mention suggestions and command palette highlights are silent | A11Y-C3 | G5 | Verified: Accessibility (09) |
+| SC-038 | P2 | Two errors send people to settings that do not exist | CX-C4 | G6 | Verified: Support (11) |
+| SC-039 | P2 | A broken agent stays "connected" and cannot be reconnected | CX-C5 | G6 | Verified: Support (11) |
+| SC-040 | P2 | A project cannot be removed | CX-C8; QA and PSE preferences | G4 | Verified: QA (05) |
+| SC-041 | P2 | The memory editor closes before the save succeeds | CX-C9 | G4 | Verified: QA (05) |
+| SC-042 | P2 | The documented build needs a folder on the owner's drive | CTO-C2 | G8 | Verified: CTO (02) |
+| SC-043 | P2 | License texts for two compiled-in libraries are missing | CTO-C3 | G8 | Verified: CTO (02) |
+| SC-044 | P2 | Any existing executable is accepted as the pinned model server | CTO-C4 | G8 | Verified: CTO (02) |
+| SC-045 | P2 | Tests draw the interface under a different SDK stamp from the shipped app | PSE-X1 (ID given here; raised without a number in cross-examination) | G8 | Verified: CTO (02) |
+| SC-046 | P3 | The app is stamped with SDK 15.0 by accident | CTO-C1 | G8 | Verified: CTO (02) |
+| SC-047 | P3 | An agent's own "cancelled" is shown as "Stopped by you", and a stream with no finish event as Done | CARO-C5 of cross-examination (called CARO-X5 here, because Round 1 also has a CARO-C5) | G1 | Verified: Principal Engineer (03) |
+| SC-048 | P4 (was P3) | One main-thread stall of 50 to 95 ms as a room starts filling | PERF-C1; CARO concern 1 | G4 | Open |
+| SC-049 | P3 | Find rescans the whole conversation about four times per keystroke | PERF-C2 | G5 | Verified: Performance (07) |
+| SC-050 | P3 | Each streaming update redraws the entire reply | PERF-C3 | G5 | Verified: Performance (07) |
+| SC-051 | P3 | Approval lookups read the whole table, including stored diffs | PERF-C4 | G2 | Verified: Performance (07) |
+| SC-052 | P4 (was P3) | Any change reloads the entire conversation | PERF-C5 | G4 | Open |
+| SC-053 | P3 | "Remember" fails on messages older than the latest 500 | PSE-C7 | G1 | Verified: QA (05) |
+| SC-054 | P3 | Messages to Grok Bot are cut at 20,000 characters without notice | PSE-C8 | G3 | Verified: CISO (04) |
+| SC-055 | P3 | An unreadable file is recorded as successfully written | SRE-C4 | G1 | Verified: Principal Engineer (03) |
+| SC-056 | P3 | A failed model deletion is hidden and its file is forgotten | SRE-C5 | G1 | Verified: Reliability (08) |
+| SC-057 | P3 | A model can be deleted while an agent is using it | CTO-X1 (ID given here; raised without a number in cross-examination); PSE concern 2 | G1 | Verified: CTO (02) |
+| SC-058 | P3 | A force quit during install can leave partial folders or hide the working runtime | SRE-C6 | G3 | Verified: Reliability (08) |
+| SC-059 | P3 | Message search ignores case only for ASCII letters | QA-C6; PSE preference | G2 | Verified: QA (05) |
+| SC-060 | P3 | One test fails when the temporary folder has a long path | QA-C7, CARO-C4; PSE and CTO preferences | G8 | Verified: CTO (02) |
+| SC-061 | P3 | Project screenshots cover empty states only | CARO-C5 of Round 1 | G8 | Verified: CTO (02) |
+| SC-062 | P3 | No CI job compiles Release or assembles the app | CTO-C5; CARO concern 2 | G8 | Verified by trace: CTO (02) |
+| SC-063 | P3 | The release page names 2.3.1 as current and omits the Mac process | CTO-C6 | G7 | Verified: CTO (02) |
+| SC-064 | P3 | Mac customers get a guide that is mostly about another product | CPO-C7, CX-C10; CARO preference | G7 | Verified: Product (10), Support (11) |
+| SC-065 | P3 | README says the setup tile shows license and Supported status | CPO-C8 | G7 | Verified by trace: Product (10) |
+| SC-066 | P3 | A standing permission is sent when the agent offers no "once" option | SEC-C7 | G1 | Verified: CISO (04) |
+| SC-067 | P3 | Help understates what Grok Bot receives | SEC-C8 | G3 | Verified: CISO (04) |
+| SC-068 | P3 | Removing an agent leaves its private folder without saying so | SEC-C9 | G6 | Verified: CISO (04) |
+| SC-069 | P3 | The storage "Total" omits several data folders | SEC-C10 | G2 | Verified: CISO (04) |
+| SC-070 | P3 | A request withdrawn by Open Interpreter leaves its card open | SEC-C12 (new in cross-examination); PSE concern 1 | G3 | Verified: Principal Engineer (03) |
+| SC-071 | P3 | Stored approvals keep the card title and reason unredacted | SEC-C14 (new in cross-examination) | G2 | Verified: CISO (04) |
+| SC-072 | P3 | Agent cards in a row differ in height and top edge | UX-C5 | G6 | Verified: UX (06) |
+| SC-073 | P3 | Short diffs leave a tall blank box | UX-C6 | G5 | Verified: UX (06) |
+| SC-074 | P3 | Tool status symbols read as "Selected" and "Dotted Circle" | A11Y-C7 | G5 | Verified: Accessibility (09) |
+| SC-075 | P3 | Several failures are silent or have no next step | CX-C11 | G6 | Verified: Support (11) |
+| SC-076 | P3 | The Models page ignores the customer's own limits | CX-C12 | G6 | Verified: Support (11) |
+| SC-077 | P2 or P3 | A room with a short conversation could open blank | None; interface engineer | G5 | Verified: Principal Engineer (03), UX (06) |
 | SC-078 | None | Withdrawn: "Resolve Conflict" on an Inbox card does nothing | None; interface engineer | None | Withdrawn |
-| SC-079 | P1 | Stop could lose to an approval that was already on its way | None; Coordinator engineer | G1 | Corrected, verification pending |
-| SC-080 | P1, provisional | Approving an edit could silently replace newer content in the file | None; Coordinator engineer | G5 | Being corrected |
+| SC-079 | P1 | Stop could lose to an approval that was already on its way | None; Coordinator engineer | G1 | Verified: Principal Engineer (03), QA (05) |
+| SC-080 | P1 | Approving an edit could silently replace newer content in the file | None; Coordinator engineer | G5 | Verified: Principal Engineer (03), QA (05), UX (06), Performance (07), Accessibility (09) |
 
-**Corrected items with a part that still needs someone:**
+**Verified items with a part that still needs someone:**
 
 - SC-009: Models still lets a person download a model marked "Too large for this Mac".
-- SC-018: no customer has a library copy until the next format change.
-- SC-022: Open Interpreter makes the same claim about reading, and nobody checked it.
+- SC-018: a person has no library copy until the next format change.
 - SC-027: Report a Problem opens a README section on `main`. That section must be pushed before a release.
 - SC-028: the owner has to turn on private reporting on GitHub.
 - SC-043: two credited projects, YaRN and ggllm.cpp, have no license text on this Mac. Whether the app may be given out is the owner's decision.
+- SC-062: the job has never run on GitHub.
 - SC-075: two of its messages have no test.
 - SC-078, withdrawn: whether an Inbox card should say that its edit overlaps another one needs a decision.
+
+## 1b. Found after Round 1's merge
+
+SC-081 to SC-099 come from an audit of how a test, a script or a second copy could reach a person's real data. SC-100 to SC-116 come from Round 2. The rest were found while corrections were checked, and keep the reviewer's number.
+
+**Origin.** "Older" means that the fault was in the product before this review. "Our correction" means that a correction in this review caused it.
+
+| ID | Severity | Title | Source | Origin | Commits | Verified by | Status |
+|---|---|---|---|---|---|---|---|
+| SC-081 | Not rated | App tests ran in a control style that customers don't get | Isolation audit | Older | `dc4e1c3e`, `494b139b` | CTO (02), QA (05) | Verified |
+| SC-082 | Not rated | A copy that is not the released app could open the real library | Isolation audit | Older | `8f45dd06`, `807ecfa8` | Principal Engineer (03), CISO (04) | Verified |
+| SC-083 | Not rated | The released app accepted a private library or home but used the real settings | Isolation audit | Older | `f91cfac7`, `99c45707`, `ff220418` | CISO (04), Reliability (08); cost by Performance (07) | Verified |
+| SC-084 | Not rated | Test builds and old notes could use the login Keychain | Isolation audit | Older | `15338bf6`, `c2a36a70`, `f907c75e`, `58b4abfe`, `ff220418` | CISO (04) | Verified |
+| SC-085 | Not rated | A test build ran the person's real agents with their sign-in | Isolation audit | Older | `020f6507`, `5a3d6b8a`, `b3798476` | CISO (04) | Verified |
+| SC-086 | Not rated | A test build searched the login Keychain for a signing key | Isolation audit | Older | `4a223f5b` | CTO (02) | Verified |
+| SC-087 | Not rated | Variables left in a shell started the real Grok during tests | Isolation audit | Older | `76a46f9d` | QA (05) | Verified |
+| SC-088 | Not rated | The start check accepted a probe build and started it | Isolation audit | Our correction: the script came with SC-062 | `9b11da42` | CTO (02) | Verified |
+| SC-089 | Not rated | Scripted starts took the global shortcut and added a menu bar item | Isolation audit | Older | `3d0517b4`, `b9bc7139` | Reliability (08) | Verified |
+| SC-090 | Not rated | Tests depended on installed programs and passed them the whole shell environment | Isolation audit | Older | `7fde4fd8` | QA (05) | Verified |
+| SC-091 | Not rated | A connection test listened on every network interface | Isolation audit | Older | `f9757029` | QA (05) | Verified |
+| SC-092 | Not rated | Two open copies could use one library and mark each other's work as failed | Isolation audit | Older | `a7ebc971`, `ce0c3a22` | Principal Engineer (03), QA (05), UX (06), Performance (07), Reliability (08), Product (10), Support (11); Accessibility (09) by trace | Verified |
+| SC-093 | Not rated | Settings promised a warning about shortcut conflicts that can't be given | Isolation audit | Older | `a9adde69`, `50648f9f` | UX (06), Product (10), Support (11) | Verified |
+| SC-094 | Not rated | Test runs shared remembered choices in one settings store | Isolation audit | Older | `90e7ebb6` | Principal Engineer (03) | Verified |
+| SC-095 | P3 | Five older Rust test files started real agent programs | Isolation audit | Older | `8ca009b5`, `ebb29fd8`, `9f934e2a` | Two independent checkers, by running; CTO (02) by trace | Verified |
+| SC-096 | Not rated | The Grok sign-in inherited the app's whole environment and home | Isolation audit | Older | `f50eedc6` | CISO (04) | Verified |
+| SC-097 | Not rated | Nothing stopped a test from reaching the installed app's data | Isolation audit | Older | `5ff21448`, `450d34ab`, `de61a935`, `71f77ecd` | Principal Engineer (03) | Verified |
+| SC-098 | P4 | Other Rust tests start the person's shell or code tools | SC-095 checker | Older | None | CISO (04) agreed with the rating. Nothing was changed | Open |
+| SC-099 | P3 | Two Rust tests print `OPENAI_API_KEY` when it is set | SC-095 work | Older | None | CISO (04) agreed with the rating. Nothing was changed | Open |
+| SC-100 | P2 | Pi could read, and both agents could be allowed to write, outside the project through odd spellings | SEC-C15, SEC-C16 | Older | `7564dd7a`, `f1af426f`, `5a8b5a3c` | Principal Engineer (03), CISO (04) | Verified |
+| SC-101 | P3 | Retry said a change was in place after the person had put the file back | PSE-R2-1 | Older | `98f5034e` | Principal Engineer (03), CISO (04) | Verified |
+| SC-102 | P3 | A deleted room stays in earlier library copies, and the dialog did not say so | SEC-C17 | Our correction: SC-018 makes the copies | `0f0cfebb` | CISO (04), Support (11) | Verified |
+| SC-103 | P3 | Opening a known folder made a second project or opened an archived room | QA-C8 | Older | `8be3ad8c` | Product (10) | Verified |
+| SC-104 | P3 | Remember failed when a message's first line held only spaces | QA-C9 | Older | `bd4fdb23`, `467218aa` | Principal Engineer (03), CISO (04) | Verified |
+| SC-105 | P3 | Search was about 130 times slower for other alphabets and held up saving | PERF-C7 | Our correction: SC-059 | `8b0178d3`, `e1c34487` | Performance (07), Reliability (08) | Verified |
+| SC-106 | P3 | Checking a file kept the whole file in memory | PERF-C8 | Older | `c58303ab` | Performance (07), Reliability (08) | Verified |
+| SC-107 | P3 | A long code block was redrawn whole on every update | PERF-C6 | Older; SC-035's colours added about 20% | `b2a26cc3` | Performance (07) | Verified |
+| SC-108 | P3 | A request that couldn't be saved as expired left its agent waiting | SRE-C7 | Older | `cc9f4693`, `5330c0f1`, `c75d5707` | Principal Engineer (03), CISO (04), Reliability (08) | Verified |
+| SC-109 | P3 | Results of several setup steps were not announced | A11Y-R2-1 | Older | `6a89f143` | Accessibility (09) | Verified |
+| SC-110 | P3 | The inspector said commands are off when two agents can run them | Product, Round 2, A | Our correction: SC-008 | `48804468` | Product (10) | Verified |
+| SC-111 | P3 | "Connects when the model is ready" was untrue once setup closed | Product, Round 2, B | Older loss; the sentence came with SC-026 | `13f2bb70` | Product (10) | Verified |
+| SC-112 | P3 | The release notes left out this review's customer changes | Product, Round 2, C | Our omission | `e18b7b44` | Product (10) | Verified |
+| SC-113 | P3 | A remembered note could be hidden by the saved filter | CX-R2-1 | Older | `ccd62689`, `f1d63f72` | Support (11), Accessibility (09) | Verified |
+| SC-114 | P3 | An agent added with Locate couldn't be pointed at its moved program | CX-R2-2 | Older | `58e3b4c0` | Support (11), Accessibility (09) | Verified |
+| SC-115 | P3 | No support route when the app can't start | CX-R2-3 | Older | `ce69eb18` | Support (11), Accessibility (09) | Verified |
+| SC-116 | P3 | The diagnostics file did not name the build | CX-R2-4 | Older | `78f40e82` | Support (11) | Verified |
+| PSE-R3-1 | P2 | Files with unusual spaces in their names, such as screenshots, counted as outside the project | Principal Engineer | Our correction: SC-100 | `f1af426f` | Principal Engineer (03) | Verified |
+| PSE-R3-2 | P3 | An approval could be recorded although the agent was told no | Principal Engineer | Left over from SC-108 | `5330c0f1` | Principal Engineer (03), Reliability (08) | Verified |
+| PSE-R3-3 | P3 | For up to 5 seconds after the library recovered, a new request could be refused unseen | Principal Engineer | Left over from SC-108 | `c75d5707` | Principal Engineer (03), Reliability (08) | Verified |
+| PSE-R3-4 | P3 | Remember failed with a tab or Windows line endings | Principal Engineer | Older | `467218aa` | Principal Engineer (03) | Verified |
+| SEC-C15 | P2 | Pi reads outside the project without asking | CISO | Older | See SC-100 | CISO (04) | Counted under SC-100 |
+| SEC-C16 | P2 | A write outside the project can be approved | CISO | Older | See SC-100 | CISO (04) | Counted under SC-100 |
+| SEC-C17 | P3 | Deleted rooms stay in library copies | CISO | Our correction: SC-018 | See SC-102 | CISO (04) | Counted under SC-102 |
+| SEC-C18 | P2 | A card could name the wrong file, or call a file new that would be replaced | CISO | Older | `9ab0bd76`, `53c4e20d`, `e90855c8`, `00c68ba3` | CISO (04) | Verified |
+| SEC-C19 | P4 | Pi could read from a neighbouring folder with nearly the same name | CISO | Older | `5a8b5a3c` | CISO (04) | Verified |
+| SEC-C20 | P2 | Pi's card could show one change while Pi made another | CISO | Older | `2bbd977f` | CISO (04) | Verified |
+| CPO-C9 | P3 | A known folder got a second project when its path was written another way | Product | Older | `75626722` | Product (10), Reliability (08) | Verified |
+| CPO-C10 | P3 | A link that was pointed elsewhere could open another folder's project and memories | Product | Our correction: CPO-C9 | `68134c44` | Product (10) | Verified |
+| CPO-C11 | P3 | The removal steps left some settings behind without saying so | Product | Older | `68134c44` | Product (10) | Verified |
+| SRE-C8, CTO-C7 | P3 | Opening a folder made every save wait for the slowest project drive | Reliability, CTO | Our correction: CPO-C9 | `10449dff` | Reliability (08); CTO (02) by trace | Verified |
+| PERF-C9 | P3 | Search missed whole words in Burmese, Kannada and Sinhala | Performance | Our correction: SC-105 | `e1c34487` | Performance (07) | Verified |
+| PERF-C10 | P4 | Approval cards and long rooms wait for a running search | Performance | Our correction: SC-105 | None | Not corrected | Open |
+| PERF-C11 | P4 | An unfinished code block can lose its colour once | Performance | Our correction: SC-107 | None | Not corrected | Open |
+| PERF-C12 | P4 | A few Kannada and Sinhala words are missed when two forms of a letter are mixed | Performance | Our correction: what is left of PERF-C9 | None | Not corrected | Open |
+| A11Y-R3-1 | P3 | A result that arrived behind another app was never spoken | Accessibility | Older | `17abb758` | Accessibility (09) | Verified |
+| A11Y-R3-2 | P3 | Larger instructions and a request's title were too faint in light mode | Accessibility | Older | `e8439a8c` | Accessibility (09) | Verified |
+| A11Y-R3-3 | P3 | With Increase Contrast, some words got harder to read | Accessibility | Our correction: SC-035's inks had no value for that setting | `9999bd38` | Accessibility (09), with simulated settings | Verified |
+| A11Y-R4-1 | P3 | Explanations on empty pages were too faint in light mode | Accessibility | Older | `f1d63f72`, `c81962b8` | Accessibility (09) | Verified |
+| A11Y-R4-2 | P4 | Numbers in a Quick Chat code block are 4.26:1 in dark mode with Increase Contrast | Accessibility | Not caused by the new inks | None | Not corrected | Open |
+| A11Y-R4-3 | P3 | Five more sentences were too faint in light mode | Accessibility | Older | `dd54dc81` | Accessibility (09) | Verified |
+| CX-R3-1 | P3 | Locate was offered for OpenClaw and nanobot, where it couldn't work | Support | Our correction: SC-114 | `7f7d0390` | Support (11) | Verified |
+| CX-R3-2 | P3 | Another agent's program could pass as this agent | Support | Older in Add Agent; Locate added a second way | `4274fb13` | Support (11), CISO (04) | Verified |
+
+**Notes**
+
+- **SC-095** was verified by running. Two independent checkers counted stand-in agents: 27, 18, 9, 20 and 9 starts before, none after. The CTO read the change. Commit `9f934e2a` also stops one test file from using a personal OpenRouter key. The owner was asked only about agents and should be told.
+- **SC-099** was shown by running with a placeholder key. Two Rust tests in `data_care.rs` fail and print the key when `OPENAI_API_KEY` is set. Nothing is sent and the Mac app is not affected. The correction is one line and needs the owner's permission. Until then, do not run those tests with that variable set.
+- **SC-105** made search fast again. The slowness came from SC-059.
+- **SEC-C18** is about names that start with "@", patches, and files that a card called new although they would be replaced.
+- **SEC-C20** was verified at `2bbd977f`, which was merged after the last complete check that passed.
+- **A11Y-R4-3** was verified at `dd54dc81`. The result is at the end of `09-ACCESSIBILITY-REVIEW.md`.
+- The last changes to the customer texts, `a6832dfc`, have no verification record. Product had asked to read these sentences again.
 
 ## 2. Fix groups
 
@@ -138,7 +220,7 @@ Each file has one owner. When a defect needs a change in another group's file, t
 | G7 | Help, menus and documents | `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/*`, `.ai-learning/KNOWN_ISSUES.md`, `macos/Resources/Help.html`, `ShadowCodeScene.swift` | SC-027, SC-028, SC-063, SC-064, SC-065 |
 | G8 | Build, licensing, CI and test evidence | `macos/scripts/*`, `macos/THIRD_PARTY_NOTICES.md`, `.github/workflows/ci.yml`, `SnapshotTests.swift`, `OpenInterpreterTests.swift` | SC-042, SC-043, SC-044, SC-045, SC-046, SC-060, SC-061, SC-062 |
 
-SC-077 to SC-080 were added later. SC-079 was corrected by the G1 engineer. SC-077 was corrected, and SC-080 is being corrected, by the engineer for G4 and G5.
+SC-077 to SC-080 were added later. SC-079 was corrected by the G1 engineer. SC-077 and SC-080 were corrected by the engineer for G4 and G5. Later findings are in section 1b and have no group here.
 
 In this table, `Coordinator`, `Persistence`, `Adapters`, `Support`, `Domain`, `Inference` and `Process` are folders in `macos/Sources/ShadowCodeKit/`. `Model`, `Views` and `ShadowCodeScene.swift` are in `macos/Sources/ShadowCodeApp/`.
 
@@ -220,10 +302,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Reserve room for the actual suffix each time. Shorten the base, trim it, add the suffix, then compare the trimmed name.
 - **Limits on the fix:** Must not assume a one-digit number.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Duplicate rooms with names of 72, 73, 74, 75, 78, 79 and 80 characters, including multi-byte characters, with a time limit. Make enough copies to reach each failure. Require unique names within the limit.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. Principal Engineer (03), Reliability (08).
 
 #### SC-002 · Stop with an approval card open leaves a dead card or a false failure
 
@@ -246,10 +328,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Follow the Chief's Group A design, listed under G1. Record the cause, answer the waiter with nil, cancel the session, then call `expireApprovals(taskID:)`. Every early return in `requestApproval` expires its card. `decide` refuses once an end request exists, checked again immediately before the write.
 - **Limits on the fix:** Must not expire cards before answering the waiter, as first proposed: an approval already saved could reach the agent after Stop. Must not use `expireApproval(_:)`, which moves the task back to Running. Must not show a limit as "Stopped by you".
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** One table test: Stop, time, turn and token limits and quit, each with and without an open card, with cooperative and uncooperative agents, and with failing writes. Check task, cards, queue, process and message. Add Stop while a card opens, and Approve against Stop with no file write after Stop.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03), QA (05).
 
 #### SC-003 · Retry refuses an approved action that never happened and calls it completed
 
@@ -273,10 +355,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Skip a file only if the whole file equals an approved full-file text, or a completion record written when the turn settled says so. Otherwise show the card and mention the earlier approval. Commands always ask again. Add the record with `IF NOT EXISTS`. Reword the recovery note. Read the file off the coordinator, with a size limit.
 - **Limits on the fix:** Must not treat approval as completion. Must not treat joined preview fragments as proof. Must not rely on a current match alone. Must not approve the repeated action automatically. Must not raise `user_version`. Must not weaken the existing duplicate test.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commits `ef1c07b0`, `96c72cfe`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `ef1c07b0`, `96c72cfe`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Approve, then kill before the write, for an edit and for a command. Require a card on Retry, and require that approving it writes the file. Add app quit between approval and action. Keep the completed-duplicate test in `CrucibleR6Tests.swift` unchanged.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03), Reliability (08).
 
 #### SC-004 · An edited message still goes to the agent that was removed
 
@@ -296,10 +378,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Keep only stored mentions whose agent name is still in the new text. Use the same filter as the composer.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Edit A to B, remove the only mention, and edit after A has left. Check the recipients each time.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. Principal Engineer (03), QA (05).
 
 #### SC-005 · The Memory page only shows the oldest project
 
@@ -320,10 +402,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Store a memory project ID. Set it from the last room, from Remember and from search results. Load that project's records on entry. Add a project picker.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Repeat the reproduction, then test search, New Memory, review, export and delete in project B.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. QA (05), Support (11).
 
 #### SC-006 · Files after the first 20 are dropped from the card and from the outside-project check
 
@@ -344,10 +426,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Remove `prefix(20)` from the OpenClaw diffs and the ACP content loop. Have the patch parser report whether it consumed everything. Deny if it passed 20,000 lines or met a line it does not recognize. Deny a multi-file request if any change has no path, including in Open Interpreter.
 - **Limits on the fix:** Must not compute "outside" only for the interface. Must not add "and N more" while leaving Approve on. Must not refuse legal blank context lines or the end-of-file marker. No database or button change is needed.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commit `65ac0481`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `65ac0481`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** 21 files with only the last outside, through `Coordinator.decide`, for OpenClaw and ACP: approval must be impossible. 21 inside files must all show and be approvable.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. CISO (04), QA (05).
 
 #### SC-007 · Holding Command-Y approves several requests
 
@@ -368,10 +450,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Ignore repeats for Approve and Deny. Require a fresh press for a newly promoted card. The guard should also stop a quick double press landing on a card that has only just appeared.
 - **Limits on the fix:** Must not remove the shortcut. Must not add a confirmation.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `c4d59fa7`, `a8187f53`, `f765bb91`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c4d59fa7`, `a8187f53`, `f765bb91`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Three cards, one press plus seven repeats, exactly one decision, in the Inbox and in a room.
-- **Independent verifier:** CISO (03)
-- **Final result:** Pending
+- **Independent verifier:** CISO (04)
+- **Final result:** VERIFIED. UX (06), Accessibility (09).
 
 #### SC-008 · The app says Supervised agents always ask before commands, but Hermes may not
 
@@ -396,10 +478,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Use one accurate sentence per agent kind and command setting in the profile, Settings, wizard, inspector, onboarding, README and Help. Say that a Hermes command can change files and use the network without a card. Text alone closes this defect. Make it in the same change as SC-024.
 - **Limits on the fix:** Must not weaken the wording for agents that do ask. Must not claim Hermes now asks for everything. Must not turn commands on by default. Must not add a dialog.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `8af52193`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `8af52193`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** For Hermes with commands allowed, assert on each screen that no text promises approval for every command or file change. Compare each agent kind's text with a shared table of real behavior. Check README and Help for the Hermes exception.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. CISO (04), Product (10).
 
 #### SC-009 · Setup recommends a 2.5 GB model that an 8 GB Mac cannot load
 
@@ -420,10 +502,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Return no recommendation when the only result is `tooLarge`. Replace the card with one plain message: local agents need more memory, go Back to choose Grok, or continue without a model. Change the Connect row, which would still say "Download one". Correct the model summary and the error advice.
 - **Limits on the fix:** Must not require `fits`: a 16 GB Mac is `tight` and would lose its only model. Must not raise the memory budget. Must not leave a blank step or add a new one.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `8af52193`, `fcc31148`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `8af52193`, `fcc31148`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** At 8 GB, require no recommendation and no Download button. Check 16, 18, 24 and 32 GB. Pass the memory budget in, because `OnboardingTests.swift:134` depends on the test Mac. Replace the test at `AgentDirectoryTests.swift:95`, which expects Qwen at 1 GiB.
-- **Independent verifier:** Performance (06)
-- **Final result:** Pending
+- **Independent verifier:** Performance (07)
+- **Final result:** VERIFIED. Performance (07), Product (10).
 
 #### SC-010 · No event is announced to VoiceOver
 
@@ -444,10 +526,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add one announcer fed by the same planned events as notifications, active when the app is in front. Give approvals high priority and coalesce the rest. Include find results and Add Agent check results.
 - **Limits on the fix:** Must not announce streaming text.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `936d4852`, `c4d59fa7`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `936d4852`, `c4d59fa7`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Inject a recording announcer. Require exactly one message for a new approval, a finished reply, a failed reply and an expiry, and none for streamed chunks.
-- **Independent verifier:** UX (05)
-- **Final result:** Pending
+- **Independent verifier:** UX (06)
+- **Final result:** VERIFIED. UX (06), Accessibility (09).
 
 
 ### P2
@@ -471,10 +553,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** In the shared settle routine, make `max_tokens`, `max_turn_requests`, `refusal` and unknown reasons Failed with a plain explanation. Offer Continue or Retry.
 - **Limits on the fix:** Must keep "denied" as it is today. Must not land before SC-003: it sends more people to Retry.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commits `5bdd2ee8`, `f0f8ed1a`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `5bdd2ee8`, `f0f8ed1a`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** One case per stop reason, through the coordinator and the notification planner. Check state, attention, text and notification.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-012 · One long reply removes all history from the next session
 
@@ -495,10 +577,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Trim an oversized message to its remaining allowance with an omission mark, then continue. Change both `break` statements. Measure after quoting. Tell the user when context was shortened.
 - **Limits on the fix:** Must not break the rule that each message is quoted on one line.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Newest message at 11,999, 12,001 and 48,001 bytes, each with older messages behind it. Check the prompt the agent receives.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-013 · After a time, turn or token limit, an agent that ignores cancel blocks its queue
 
@@ -521,10 +603,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Send Stop and all three limits through one `requestEnd` routine, which schedules the fallback once per task. The recorded cause decides the result.
 - **Limits on the fix:** Must not record a limit as a user stop. The fallback must close only the session that belonged to that task.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Repeat the reproduction for all three limits. The second message must finish, and the first task must keep its limit reason.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. Principal Engineer (03).
 
 #### SC-014 · A task stays "running" when its failure cannot be saved, and Stop does nothing
 
@@ -546,10 +628,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Keep the unsaved outcome in memory, show an error and retry the save. Cover `budgetExceeded`. Let Stop settle a running task that has no live run. Shutdown keeps its own path.
 - **Limits on the fix:** Must not let Stop settle a task directly while a run exists, or two paths will end one task.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** QA's test: make writes fail mid-turn with the `query_only` method, restore them, call `stop`, and require a terminal state without relaunching. The page limit does not trigger the defect.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-015 · Regenerate is treated as an interrupted retry and denies the same edit
 
@@ -570,10 +652,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Drop the dependency and keep `revisionOf`, which already links them.
 - **Limits on the fix:** Must leave `dependencies` in place for Retry. Does not replace SC-003.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `ef1c07b0`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `ef1c07b0`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Regenerate a reply with an approved edit and require a normal card.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03).
 
 #### SC-016 · An edit built on another agent's applied edit is shown as a conflict
 
@@ -595,10 +677,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Follow the chain of approved edits. Skip the earlier approved edits when the new edit starts from the latest approved text for that file.
 - **Limits on the fix:** Must not skip every approved edit. Two edits from the same original must still conflict. Must not cover only two agents.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Two and three agents in sequence give no conflict. Two edits from the same original still do.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03).
 
 #### SC-017 · Sleep uses up a task's time limit, and nothing prevents idle sleep during work
 
@@ -619,10 +701,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Hold an idle-sleep activity while a task runs. Use a clock that pauses during sleep for the work limit only. Make this change after Group A.
 - **Limits on the fix:** Must not change approval expiry, which stays on elapsed time. Must not change idle-session closing. Must release the activity on failure and Stop.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commits `f6b3b224`, `2b8de843`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `f6b3b224`, `2b8de843`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** QA's test: with an injected clock, advance elapsed time by 20 minutes and working time by none. The 15-minute task must still be running. A second test counts activity begin and end calls.
-- **Independent verifier:** Performance (06)
-- **Final result:** Pending
+- **Independent verifier:** Performance (07)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-018 · The damage screen tells people to restore a copy the app never makes
 
@@ -643,10 +725,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Use SQLite's backup function to keep a small rotation of verified copies. Make one before each migration. Offer restore on the damage screen.
 - **Limits on the fix:** Must not copy the file alone, which can miss the write-ahead log. Must verify a copy before it replaces an older one. Must not restore silently.
 - **Fix group:** G2, Library storage
-- **Correction status:** Corrected, verification pending. Commits `310d0872`, `f89cb632`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `310d0872`, `f89cb632`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** QA's test: open a library, add a room, make a backup, damage the original, restore, and require the room.
-- **Independent verifier:** CTO (01)
-- **Final result:** Pending
+- **Independent verifier:** CTO (02)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-019 · A path-only delete, edit or move gets no preview and no outside check
 
@@ -667,10 +749,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** For `edit`, `delete` and `move`, collect every path from the input, the tool locations and any destination. Show an inside delete as removed text. Add an outside diff for any outside path. Decline a file change that still has no diff. Apply this to Pi `edit` and `write`.
 - **Limits on the fix:** Must not apply the rule to `read`, `search`, `fetch`, `execute` or an unclear `other`. Must not follow a symlink to read an outside file for the preview.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commit `65ac0481`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `65ac0481`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Path-only delete, edit and move requests, inside and outside the project, through `Coordinator.decide`.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-020 · Redaction hides executable parts of a command on the card
 
@@ -691,10 +773,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Carry a memory-only `liveDetail` on `PermissionAsk` beside the redacted `detail`. Keep it only while the card waits, and show it on the card. Keep replacing exact known secrets in both. If live text is missing or cut, say so and allow only Deny. Smaller safe step: allow only Deny whenever a command was changed, and say why.
 - **Limits on the fix:** Must not weaken `Redactor`. Must not write live text to the database, Activity, notifications, diagnostics or `Codable` output. Duplicate comparison must keep using the redacted text.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commits `b4eb972e`, `d8246619`, `c4d59fa7`, `12dfe07e`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `b4eb972e`, `d8246619`, `c4d59fa7`, `12dfe07e`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** The command substitution is visible live and redacted in the database. A cut command cannot be approved.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-021 · Message excerpts survive permanent room deletion
 
@@ -715,10 +797,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** In the same transaction as the room delete, run `DELETE FROM activity WHERE room_id = ? AND kind <> 'recovery'` in `purgeDeletedRooms` and `deleteRoom`. Once, remove existing non-recovery orphans. Say in the dialog that documents stay on disk.
 - **Limits on the fix:** Must not delete at the start of the 30-second Undo period. Must not delete `recovery` rows, which lead to kept copies of files. Must not remove rows with no room. No `VACUUM` is needed.
 - **Fix group:** G2, Library storage
-- **Correction status:** Corrected, verification pending. Commits `77349b31`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `77349b31`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Purge a room and search the whole database for a marker message. Require `recovery` rows to stay.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-022 · OpenClaw's read tool passes without a path check, against the app's claim
 
@@ -738,10 +820,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Move `read` out of `PASS` and send it to the existing approval route. Resolve it with the session's `PathGuard`. Allow inside without a card. Deny outside, or when no path is given. Correct the Hermes wording unless a limit is proven.
 - **Limits on the fix:** Must not rely on OpenClaw's workspace-only setting, which points at the private profile folder. Must not add a card for each inside read. Must keep failing closed.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commit `4f26a36e`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `4f26a36e`. See `15-CORRECTION-LOG.md`. It was reopened in Round 2 and corrected again in `7564dd7a`, `f1af426f` and `5a8b5a3c`.
 - **Verification method:** Read inside, outside, through a symlink and with no path. Then check the pinned runtime with a harmless file outside a test project.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. Principal Engineer (03) at `cc9f4693`. CISO (04) found the last part closed at `859c04b0`: 180,130 of the 200,000 reads tried on the two agents would have left the project, and none got through.
 
 #### SC-023 · An OpenClaw card outlives the agent's wait, so a late approval is recorded but nothing is written
 
@@ -761,10 +843,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Together with SC-070: give sessions one withdrawal callback into the existing `withdrawApproval(askID:)`. Set `expiresIn` just under 590 seconds for OpenClaw. Match request IDs as whole JSON values. Correct the known-issues note.
 - **Limits on the fix:** Must not record a withdrawal over a saved decision or answer the agent twice. `expireApproval` must stay limited to pending rows.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commits `40eade5e`, `d8246619`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `40eade5e`, `d8246619`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** With an injected clock, pass 590 seconds and require an expired card, no "Approved" record and one answer to the agent.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-024 · The switch labelled Hermes also grants commands to other agents
 
@@ -784,10 +866,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Rename the section "Commands". Say it is the default for all agents, and describe the Hermes difference. Correct the caption that names Hermes on every profile. Use the same sentence and the same change as SC-008.
 - **Limits on the fix:** Must not add another switch per agent: profiles already have one. Must keep the Hermes warning.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commit `8af52193`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `8af52193`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Verify the inherited value for each adapter and the visible scope text.
-- **Independent verifier:** UX (05)
-- **Final result:** Pending
+- **Independent verifier:** UX (06)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-025 · Setup says models you already have are available, but only two exact files are accepted
 
@@ -807,10 +889,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Delete the sentence from setup. State "listed models only" on Models and in README. Qualify the headline for the Mac app.
 - **Limits on the fix:** Must not promise arbitrary models. Must not add a list of limits to setup.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `8af52193`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `8af52193`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Assert setup copy against the number of downloadable entries.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED. Product (10).
 
 #### SC-026 · Continuing during the model download ends in a dead end
 
@@ -830,10 +912,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Label the button "Continue While Downloading" during a download. Show the progress row on Connect. Connect automatically when the model is installed. If the download fails, say so and offer Download again there.
 - **Limits on the fix:** Must not disable Continue. Must retry only `needsModel` rows, once, inside the existing connection task. Must not call `connectAll()` again. Must not lose the chosen agents.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commit `8af52193`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `8af52193`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Move a row to `needsModel`, install a synthetic model and require one connection attempt without leaving setup. Add a failed download.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Product (10).
 
 #### SC-027 · The app has no route to a release, to support or to uninstall steps
 
@@ -854,10 +936,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add Help links: Release Notes, Download Updates and Report a Problem. Show "Version 3.0.1 (build N)". Add Help sections "Get help" and "Remove ShadowCode" covering the app, data folder, Keychain items and Grok Bot drop folder. Add one sentence beside Export Diagnostics.
 - **Limits on the fix:** Must not check for updates automatically, attach diagnostics automatically, add a banner, or send security reports to public issues.
 - **Fix group:** G7, Help, menus and documents
-- **Correction status:** Corrected, verification pending. Commits `0a37a6c8`, `8af52193`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `0a37a6c8`, `8af52193`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Check the menu items, their destinations, the build label and both Help sections.
-- **Independent verifier:** UX (05)
-- **Final result:** Pending
+- **Independent verifier:** UX (06)
+- **Final result:** VERIFIED. Support (11).
 
 #### SC-028 · SECURITY.md describes the Linux engine, not the Mac app
 
@@ -877,10 +959,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add a Mac 3.x section first and label the existing text as 2.x.
 - **Limits on the fix:** Must not delete the 2.x text. Must keep the private reporting route.
 - **Fix group:** G7, Help, menus and documents
-- **Correction status:** Corrected, verification pending. Commits `3dbf5444`, `6f1d08bf`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `3dbf5444`, `6f1d08bf`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Check that supported versions and the Mac section exist.
-- **Independent verifier:** CTO (01)
-- **Final result:** Pending
+- **Independent verifier:** CTO (02)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-029 · Deleting a second room removes the first room's promised Undo
 
@@ -902,10 +984,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Keep a list of pending deletions. Show the newest and return to the previous one after Undo or expiry. Support also asks for an Undo item in the Edit menu.
 - **Limits on the fix:** Must not take Command-Z from text fields. See SC-032.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Corrected, verification pending. Commits `c4d59fa7`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c4d59fa7`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Delete two and three rooms, undo each, and require all of them back.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-030 · A memory's expiry date is shown but not saved
 
@@ -925,10 +1007,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Assign the default date when the switch turns on.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Turn the switch on, save without touching the date, reopen and compare.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-031 · Attachments disappear when the customer leaves the room
 
@@ -948,10 +1030,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Store attachment references in the draft and mark any that have gone missing.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `96147a2f`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `96147a2f`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Save and reload a draft with two files, one deleted in between.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-032 · Command-Z reverses a file conflict decision while the person is typing
 
@@ -973,10 +1055,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Remove the shortcut. Keep the visible Undo with its label and hint. Correct README line 39. To add a Dismiss button, first put the Undo row in the inspector, as README describes. If that is too large, leave Dismiss out for now.
 - **Limits on the fix:** Must not add a focus rule or give Undo another shortcut. Must not add Dismiss alone: the banner is the only route to Undo.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `c4d59fa7`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c4d59fa7`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** With the composer focused and the banner visible, send Command-Z and require that no undo reaches the coordinator and the text changes.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Accessibility (09).
 
 #### SC-033 · The composer takes 180 points for a 40-point field
 
@@ -997,10 +1079,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Size the container to its content within 84 to 180 points, aligned to the bottom.
 - **Limits on the fix:** Must keep room for a 130-point draft, attachments and mention suggestions. Must keep the overall cap. Must not clip Send.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `c4d59fa7`, `12dfe07e`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c4d59fa7`, `12dfe07e`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** An empty draft gives a composer of at most 100 points. A long draft stops at 180. Test a room with many agents and an open mention list.
-- **Independent verifier:** Product (09)
-- **Final result:** Pending
+- **Independent verifier:** Product (10)
+- **Final result:** VERIFIED. UX (06).
 
 #### SC-034 · The documented Deny shortcut does nothing
 
@@ -1023,10 +1105,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Use Command-D for Deny, on the first waiting card only. Ignore key repeats, with SC-007. Update the tooltip, README, Help and parity page.
 - **Limits on the fix:** Must not make Command-Delete work: it deletes to the start of a line while typing. Must not use Shift-Command-Y or Escape.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `c4d59fa7`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c4d59fa7`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Send the real key event to a hosted card, with the composer focused and unfocused, for each documented approval shortcut.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Accessibility (09).
 
 #### SC-035 · Status, warning and hint text is too faint in light mode
 
@@ -1048,10 +1130,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add shared inks, light and dark: warning `#946013`/`#FFC579`, success `#23784C`/`#72D69D`, danger `#C5323B`/`#FF797F`, small secondary and hints `#586575`/`#ABB2BF`. Use them for words. Cut the `Badge` wash to 8% or use a neutral wash.
 - **Limits on the fix:** Must not recolor borders, or symbols that sit beside readable text. Must not replace every secondary label. Must keep the text view's accessibility placeholder.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `936d4852`, `8af52193`, `c4d59fa7`, `252c7e51`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `936d4852`, `8af52193`, `c4d59fa7`, `252c7e51`. See `15-CORRECTION-LOG.md`. It was reopened because it failed in the control style customers get, and corrected again in `42e285d0`, `f76977e2`, `bd9ceec7`, `9ab34eae` and `26c05658`.
 - **Verification method:** Compute each ink's ratio on its real background, including the badge wash, in both appearances. Scan only `Text` and `Label` styles for raw colors.
-- **Independent verifier:** Product (09)
-- **Final result:** Pending
+- **Independent verifier:** Product (10)
+- **Final result:** VERIFIED. UX (06) and Accessibility (09) in Round 2, in the shipped control style. Accessibility (09) verified the captions at `e18b7b44`.
 
 #### SC-036 · Countdown labels hide the time from VoiceOver
 
@@ -1071,10 +1153,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Keep the label and add an `accessibilityValue` with the remaining or end time.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Walk the tree of an approval card with a known expiry and require the time.
-- **Independent verifier:** UX (05)
-- **Final result:** Pending
+- **Independent verifier:** UX (06)
+- **Final result:** VERIFIED. Accessibility (09).
 
 #### SC-037 · Mention suggestions and command palette highlights are silent
 
@@ -1094,10 +1176,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Announce "3 agents, Name" on open and the name on each move, with the announcer from SC-010. Do the same for the palette and its result count.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Drive `handle(.down)` with a recording announcer and compare messages.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Accessibility (09).
 
 #### SC-038 · Two errors send people to settings that do not exist
 
@@ -1117,10 +1199,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** For the port, say to quit and reopen ShadowCode, then restart the Mac. For the path, send people to the reconnect action in SC-039.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `3d4ecf84`, tests in `8af52193`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `3d4ecf84`, tests in `8af52193`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Check every "Settings ›" reference in error text against real page and control names.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Support (11).
 
 #### SC-039 · A broken agent stays "connected" and cannot be reconnected
 
@@ -1140,10 +1222,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add Check Again to the profile. It finds the program, tests it, and updates the path and state. Mark the agent as needing attention when its program is missing.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `d8246619`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `d8246619`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Connect a fixture agent, move its program, send a message, then require a warning and a working Check Again.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. Support (11).
 
 #### SC-040 · A project cannot be removed
 
@@ -1164,10 +1246,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add "Remove Project…" with a confirmation that counts rooms and memories and says the folder is not touched. Remove conflict-resolution records too. Add template deletion.
 - **Limits on the fix:** Must not touch the project folder.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Corrected, verification pending. Commits `d8246619`, `77349b31`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `d8246619`, `77349b31`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Remove a project. Its rooms, memories and conflict records go, and its folder stays.
-- **Independent verifier:** Product (09)
-- **Final result:** Pending
+- **Independent verifier:** Product (10)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-041 · The memory editor closes before the save succeeds
 
@@ -1187,10 +1269,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Wait for the save and close only on success. Show the limit in the sheet.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Save 8,001 characters and require the sheet and text to stay.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-042 · The documented build needs a folder on the owner's drive
 
@@ -1211,10 +1293,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Default to a per-user cache folder.
 - **Limits on the fix:** Must keep the variable: the owner's disk layout depends on it.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Search the scripts for hard-coded external volume paths, and run the build with the variable unset.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-043 · License texts for two compiled-in libraries are missing
 
@@ -1235,10 +1317,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Copy both texts from the pinned checkout, extend the notices table and check the other vendored code.
 - **Limits on the fix:** No product code change is needed.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Fail assembly when an expected license file is missing or empty.
-- **Independent verifier:** CISO (03)
-- **Final result:** Pending
+- **Independent verifier:** CISO (04)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-044 · Any existing executable is accepted as the pinned model server
 
@@ -1259,10 +1341,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Release builds start clean. Development caches are keyed by commit, flags and compiler, and a modified checkout is refused. Record the helper digest and toolchain in the receipt.
 - **Limits on the fix:** Must not force every development build to recompile llama.cpp.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Repeat the substitute case and require a rebuild or a failure.
-- **Independent verifier:** CISO (03)
-- **Final result:** Pending
+- **Independent verifier:** CISO (04)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-045 · Tests draw the interface under a different SDK stamp from the shipped app
 
@@ -1283,10 +1365,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Stamp the runner like the app and assert it. Then remake the release images, layout checks and accessibility checks.
 - **Limits on the fix:** Must not treat existing images as proof of the shipped look.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `028bf4f6`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `028bf4f6`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Assert that the image host's stamp equals the packaged app's stamp before images are written.
-- **Independent verifier:** UX (05)
-- **Final result:** Pending
+- **Independent verifier:** UX (06)
+- **Final result:** VERIFIED. CTO (02).
 
 
 ### P3
@@ -1310,10 +1392,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Record the choice and assert 15.0 in the package check.
 - **Limits on the fix:** Must not move to 27.0 in this cycle. That is a design change needing its own visual pass.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `b3118feb`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Assert `minos` and `sdk` on the app and both helpers after assembly.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-047 · An agent's own "cancelled" is shown as "Stopped by you", and a stream with no finish event as Done
 
@@ -1333,15 +1415,15 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Covered by the settle routine in Group A: "cancelled" with no request is Failed with a plain explanation, and the no-finish path uses the same routine.
 - **Limits on the fix:** Must not change a real user stop.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5bdd2ee8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Both scripted cases, in the shared table test of SC-002.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03).
 
 #### SC-048 · One main-thread stall of 50 to 95 ms as a room starts filling
 
 - **Reviewers and original IDs:** Performance. The Chief raised the stall as a concern. PERF-C1; CARO concern 1.
-- **Severity:** P3. Unchanged from the original rating.
+- **Severity:** P4. Performance lowered it from P3 after Round 2.
 - **Category:** Performance, main thread
 - **Description:** The wait is in returning to the main thread, not in the database.
 - **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/RoomView.swift`
@@ -1357,10 +1439,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add timing marks around the first publish and first layout, then fix the view they identify.
 - **Limits on the fix:** Must not shorten history on this evidence. Must not delay or drop row updates.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Open: cause unproven. No code was changed. Adding one message to an open room took 4.0 to 20.0 ms of layout, so the stall was not seen, but the packaged room probe was not run.
+- **Correction status:** Open. The product was not changed. Commit `5d88d77b` gave the room probe messages of real length, and the stall was measured again.
 - **Verification method:** Six fills each at 0, 1,000 and 10,000 messages, with 1,000-character messages added, on a quiet Mac. A strict 50 ms gate would be flaky on a busy one.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** NOT FIXED. Performance (07) lowered it to P4 after measuring messages of real length: 1 of 6 fills passed 50 ms with 1,000 earlier messages and 2 of 6 with 10,000. The worst was 56 ms. It says that no customer would notice.
 
 #### SC-049 · Find rescans the whole conversation about four times per keystroke
 
@@ -1381,10 +1463,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Compute matching IDs once when the query or messages change, keep them in state, and wait briefly between keystrokes.
 - **Limits on the fix:** Must not show stale matches while a reply streams.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Count scans per query change and require one.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Performance (07).
 
 #### SC-050 · Each streaming update redraws the entire reply
 
@@ -1404,10 +1486,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Make each block an equatable view so unchanged blocks are skipped. Slow the updates for very long replies if that is not enough.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `b815fbd5`, test in `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `b815fbd5`, test in `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** One token added to a 128 KB reply takes under 16 ms at the median.
-- **Independent verifier:** UX (05)
-- **Final result:** Pending
+- **Independent verifier:** UX (06)
+- **Final result:** VERIFIED. Performance (07).
 
 #### SC-051 · Approval lookups read the whole table, including stored diffs
 
@@ -1430,15 +1512,15 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Create indexes on `task_id` and `(state, created_at)` outside the numbered migrations, with `IF NOT EXISTS`, in one transaction. On failure, log and carry on, as lines 193-196 do. Land it with SC-002 and SC-003.
 - **Limits on the fix:** Must not raise `user_version`. Must not stop the library opening. Must not copy line 177, which uses a plain `try`. Must not claim the room-scoped query is fixed (6.7 ms). No third index is needed.
 - **Fix group:** G2, Library storage
-- **Correction status:** Corrected, verification pending. Commit `96c72cfe`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `96c72cfe`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Both query plans use an index. The version stays 8. A failed index build still opens the library.
-- **Independent verifier:** CTO (01)
-- **Final result:** Pending
+- **Independent verifier:** CTO (02)
+- **Final result:** VERIFIED. Performance (07).
 
 #### SC-052 · Any change reloads the entire conversation
 
 - **Reviewers and original IDs:** Performance. PERF-C5.
-- **Severity:** P3. Unchanged from the original rating.
+- **Severity:** P4. Performance lowered it from P3 after Round 2.
 - **Category:** Performance, large rooms
 - **Description:** Messages, tasks, tools, conflicts and memories are all read again. Quick Chat reads a full transcript to keep six messages.
 - **Files:** `macos/Sources/ShadowCodeApp/Model/AppModel.swift`
@@ -1453,10 +1535,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Load only the changed rows, or limit Quick Chat's query first as the low-risk step.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G4, App state, sidebar, memory and projects
-- **Correction status:** Open: first step only. Commit `c4d59fa7`. Quick Chat and Memory read less. The room still reads every message on any change.
+- **Correction status:** Open. Commit `c4d59fa7`. Quick Chat and Memory read less. The room still reads every message on any change.
 - **Verification method:** One new message in a 10,000-message room reads a bounded number of rows.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** NOT DONE beyond the first step. Performance (07) lowered it to P4: a full read of 10,000 messages takes 13 ms, off the main thread.
 
 #### SC-053 · "Remember" fails on messages older than the latest 500
 
@@ -1476,10 +1558,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Load the message by ID, as line 843 does, and check its room.
 - **Limits on the fix:** Must not skip the room check.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `5612634b`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** The reproduction above.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-054 · Messages to Grok Bot are cut at 20,000 characters without notice
 
@@ -1499,10 +1581,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Refuse a longer message with a clear explanation. The CTO calls this the safer fix, because the service's limit is unknown.
 - **Limits on the fix:** Must not cut silently.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commit `c866e2cb`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c866e2cb`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** A 25,000-character message is complete or refused.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-055 · An unreadable file is recorded as successfully written
 
@@ -1523,10 +1605,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Use a separate "could not be checked" state, or retry while the app runs.
 - **Limits on the fix:** Must not leave the record `applying` for the whole session, as first proposed. Must keep today's behavior for a readable file with other text.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `bd28687d`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `bd28687d`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** QA's test: seed an `applying` record whose file is missing, reconcile, and require no "was written" entry. Then require that its approvals are not blocked.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. Principal Engineer (03).
 
 #### SC-056 · A failed model deletion is hidden and its file is forgotten
 
@@ -1546,10 +1628,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Stop on any removal error except "file not found".
 - **Limits on the fix:** Must still delete the record when the file is already gone. For an imported model, must remove only the link, never its target.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `bd28687d`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `bd28687d`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** QA's test: make the models folder read-only, call `deleteModel`, and require an error and a kept record. Restore permissions in cleanup.
-- **Independent verifier:** CTO (01)
-- **Final result:** Pending
+- **Independent verifier:** CTO (02)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-057 · A model can be deleted while an agent is using it
 
@@ -1569,10 +1651,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Apply the same refusal before stopping or deleting anything.
 - **Limits on the fix:** Must not stop the server first.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `bd28687d`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `bd28687d`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Delete during an active request and require a refusal and a live server.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-058 · A force quit during install can leave partial folders or hide the working runtime
 
@@ -1593,10 +1675,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** At launch and at the next install, restore an `.old-` folder when the destination is missing and remove stale partial folders. Cover OpenClaw.
 - **Limits on the fix:** Must not run only at the next install. Must not delete a partial folder another install is using. Must not restore over a present runtime.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commit `501930ca`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `501930ca`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** QA's test: seed only an `.old-` folder, reconcile, and require the runtime back. Then seed both and require the current one untouched.
-- **Independent verifier:** CTO (01)
-- **Final result:** Pending
+- **Independent verifier:** CTO (02)
+- **Final result:** VERIFIED. Reliability (08).
 
 #### SC-059 · Message search ignores case only for ASCII letters
 
@@ -1616,10 +1698,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Register a Unicode-aware comparison function, or search a stored folded copy.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G2, Library storage
-- **Correction status:** Corrected, verification pending. Commit `88fd4060`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `88fd4060`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** The four queries above.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED. QA (05).
 
 #### SC-060 · One test fails when the temporary folder has a long path
 
@@ -1639,10 +1721,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Compare with the same 300-character prefix, and add a deliberate long-path case.
 - **Limits on the fix:** Must not change the product.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `d3c94636`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `d3c94636`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Run the full suite from short and long temporary folders with no failure.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-061 · Project screenshots cover empty states only
 
@@ -1663,10 +1745,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add a fixture with a long transcript, a running task, a pending edit card, open and resolved conflicts, a failure and each setup page. Capture selection and dark labels correctly. Correct the comment. Do it with SC-045.
 - **Limits on the fix:** Must not count today's black sidebar text as a product defect.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected, verification pending. Commit `028bf4f6`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `028bf4f6`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Render those states in light and dark, normal and compact.
-- **Independent verifier:** Accessibility (08)
-- **Final result:** Pending
+- **Independent verifier:** Accessibility (09)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-062 · No CI job compiles Release or assembles the app
 
@@ -1687,10 +1769,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add a job that runs `build-app.sh --test` with ad hoc signing and verifies the bundle. The Chief also asks for the bundle to be started.
 - **Limits on the fix:** Must not need signing secrets in CI.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Open: job never run on GitHub. Commit `8fdafcab`. The same commands passed on one Mac.
+- **Correction status:** Corrected. Commit `8fdafcab`. The same commands passed on one Mac. The job has never run on GitHub.
 - **Verification method:** The job itself, which also checks the SDK stamp and licenses.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED BY TRACE. CTO (02). The same commands passed on this Mac. A run on GitHub needs the owner to push.
 
 #### SC-063 · The release page names 2.3.1 as current and omits the Mac process
 
@@ -1710,10 +1792,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Label the page as 2.x and add a short Mac page. The CTO also asks for a remote backup of the release tool, which is outside this repository.
 - **Limits on the fix:** A label and a short page are enough.
 - **Fix group:** G7, Help, menus and documents
-- **Correction status:** Corrected, verification pending. Commit `f4126465`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `f4126465`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Check that the documented Mac version matches Info.plist.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED. CTO (02).
 
 #### SC-064 · Mac customers get a guide that is mostly about another product
 
@@ -1735,10 +1817,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add a line at the top of the guide saying where the Mac part ends. Start README with what the app is, how to install it and where to get help. Say at lines 386 and 408 that the 2.3.1 packages are not currently published.
 - **Limits on the fix:** Must not move or rename USER_GUIDE.md: many documents, `native/core/src/updates.rs:853` and two UI tests use its path. If it is split, move the Mac part out.
 - **Fix group:** G7, Help, menus and documents
-- **Correction status:** Corrected, verification pending. Commit `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Check that the Mac part has no Ctrl shortcuts or 2.x-only features, and that every control it names exists.
-- **Independent verifier:** CTO (01)
-- **Final result:** Pending
+- **Independent verifier:** CTO (02)
+- **Final result:** VERIFIED. Product (10) by trace, Support (11).
 
 #### SC-065 · README says the setup tile shows license and Supported status
 
@@ -1758,10 +1840,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Correct the sentence.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G7, Help, menus and documents
-- **Correction status:** Corrected, verification pending. Commit `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Include it in the documentation label check.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED BY TRACE. Product (10) by trace.
 
 #### SC-066 · A standing permission is sent when the agent offers no "once" option
 
@@ -1781,10 +1863,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Refuse the request and explain why.
 - **Limits on the fix:** Must not invent an option ID.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commits `d8246619`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `d8246619`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Options containing only `allow_always` and `reject_once`.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-067 · Help understates what Grok Bot receives
 
@@ -1804,10 +1886,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Disclose both, and leave out the room title.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commits `c866e2cb`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c866e2cb`, `0a37a6c8`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Compare the request fields with the documented list.
-- **Independent verifier:** Support (10)
-- **Final result:** Pending
+- **Independent verifier:** Support (11)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-068 · Removing an agent leaves its private folder without saying so
 
@@ -1827,10 +1909,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Offer to delete the folder, or state its location and retention.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `d8246619`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `d8246619`, `c7a29bab`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Remove an agent and check the chosen result.
-- **Independent verifier:** Reliability (07)
-- **Final result:** Pending
+- **Independent verifier:** Reliability (08)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-069 · The storage "Total" omits several data folders
 
@@ -1850,10 +1932,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add the categories or rename the total.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G2, Library storage
-- **Correction status:** Corrected, verification pending. Commit `4bfee114`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `4bfee114`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Place a file in each folder and compare totals.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. CISO (04).
 
 #### SC-070 · A request withdrawn by Open Interpreter leaves its card open
 
@@ -1873,10 +1955,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Fix with SC-023, using the same callback. Match IDs as whole JSON values, not integers only.
 - **Limits on the fix:** Must do nothing when a `resolved` notice follows a normal answer.
 - **Fix group:** G3, Agent adapters
-- **Correction status:** Corrected, verification pending. Commits `40eade5e`, `d8246619`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `40eade5e`, `d8246619`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Withdraw before and after an answer, with integer and string IDs.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03).
 
 #### SC-071 · Stored approvals keep the card title and reason unredacted
 
@@ -1896,10 +1978,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Redact both on write.
 - **Limits on the fix:** Must not redact the live card.
 - **Fix group:** G2, Library storage
-- **Correction status:** Corrected, verification pending. Commits `c0127eaf`, `0f8ddca7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c0127eaf`, `0f8ddca7`. See `15-CORRECTION-LOG.md`. Titles stored by older versions are redacted when they are read, since `7b065800`.
 - **Verification method:** Store a marker credential in the title and reason, then search the database.
-- **Independent verifier:** Principal Engineer (02)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03)
+- **Final result:** VERIFIED. CISO (04). The part about older titles was verified by reading.
 
 #### SC-072 · Agent cards in a row differ in height and top edge
 
@@ -1919,10 +2001,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Align to the top and let each card fill its row. Apply the height inside the card, before its background.
 - **Limits on the fix:** Must not shorten the "not yet verified" wording to make cards match.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `9e0dbeb8`, test in `8af52193`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `9e0dbeb8`, test in `8af52193`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Render cards with short and long text and require equal frames per row.
-- **Independent verifier:** Product (09)
-- **Final result:** Pending
+- **Independent verifier:** Product (10)
+- **Final result:** VERIFIED. UX (06).
 
 #### SC-073 · Short diffs leave a tall blank box
 
@@ -1943,10 +2025,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Size to the rows up to the existing maximum.
 - **Limits on the fix:** Must keep horizontal scrolling. Must not hide the last line behind a scroll bar.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `c4d59fa7`, `12dfe07e`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `c4d59fa7`, `12dfe07e`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Blank space below the last line is under 20 points.
-- **Independent verifier:** Accessibility (08)
-- **Final result:** Pending
+- **Independent verifier:** Accessibility (09)
+- **Final result:** VERIFIED. UX (06).
 
 #### SC-074 · Tool status symbols read as "Selected" and "Dotted Circle"
 
@@ -1966,10 +2048,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Hide the symbol and add the status as the row's value, as the plan list does.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `c4d59fa7`. See `15-CORRECTION-LOG.md`. It was reopened because it failed in the control style customers get, and corrected again in `2db17901`, `e99ecbc4` and `9ab34eae`.
 - **Verification method:** Assert the row value for each status.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Accessibility (09).
 
 #### SC-075 · Several failures are silent or have no next step
 
@@ -1989,10 +2071,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Report save errors and revert the control. Confirm key replacement and show the result. Give every error a next step.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commits `5612634b`, `bd28687d`, `8af52193`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `5612634b`, `bd28687d`, `8af52193`, `c4d59fa7`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Use a failing store and require a visible error and the old value.
-- **Independent verifier:** QA (04)
-- **Final result:** Pending
+- **Independent verifier:** QA (05)
+- **Final result:** VERIFIED. Support (11).
 
 #### SC-076 · The Models page ignores the customer's own limits
 
@@ -2012,10 +2094,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Read both saved values.
 - **Limits on the fix:** No limit was recorded in cross-examination.
 - **Fix group:** G6, Setup, agents, models and Settings
-- **Correction status:** Corrected, verification pending. Commit `8af52193`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `8af52193`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Set 4 GB and 60 minutes and check both texts.
-- **Independent verifier:** Product (09)
-- **Final result:** Pending
+- **Independent verifier:** Product (10)
+- **Final result:** VERIFIED. Support (11).
 
 ### Added during corrections
 
@@ -2024,7 +2106,7 @@ The correction engineers found these after the baseline. They sit outside the se
 #### SC-077 · A room with a short conversation could open blank
 
 - **Reviewers and original IDs:** None. Found by the interface engineer while correcting SC-033.
-- **Severity:** Not rated. No reviewer or coordinator rating is recorded.
+- **Severity:** Not settled. The Principal Engineer proposes P3 and UX proposes P2. The Chief has to rule.
 - **Category:** Room display
 - **Description:** A short conversation could stay blank after the composer or the task strip changed height while the room opened.
 - **Files:** `macos/Sources/ShadowCodeApp/Views/RoomView.swift`
@@ -2040,10 +2122,10 @@ The correction engineers found these after the baseline. They sit outside the se
 - **Recommended correction:** Set all three positions.
 - **Limits on the fix:** A person who has scrolled up must keep their place.
 - **Fix group:** G5, Room, approval card and accessibility
-- **Correction status:** Corrected, verification pending. Commits `12dfe07e`, `ac332c9f`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commits `12dfe07e`, `ac332c9f`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Open rooms with one request and with short conversations, many times, at several window sizes.
-- **Independent verifier:** Principal Engineer (02), UX (05)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03), UX (06)
+- **Final result:** VERIFIED. Principal Engineer (03) and UX (06). In 48 rooms at three sizes, none was blank.
 
 #### SC-078 · Withdrawn: "Resolve Conflict" on an Inbox card does nothing
 
@@ -2079,15 +2161,15 @@ The correction engineers found these after the baseline. They sit outside the se
 - **Recommended correction:** One gate per turn that every session writes its answer through. Stop closes it in the same step.
 - **Limits on the fix:** An answer that was sent before Stop must stay approved.
 - **Fix group:** G1, Coordinator
-- **Correction status:** Corrected, verification pending. Commit `314ca9bf`. See `15-CORRECTION-LOG.md`.
+- **Correction status:** Corrected. Commit `314ca9bf`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** Block a session, approve, press Stop, and require no write and an expired record. Repeat the race under load.
-- **Independent verifier:** Principal Engineer (02), QA (04)
-- **Final result:** Pending
+- **Independent verifier:** Principal Engineer (03), QA (05)
+- **Final result:** VERIFIED. Principal Engineer (03), QA (05).
 
 #### SC-080 · Approving an edit could silently replace newer content in the file
 
 - **Reviewers and original IDs:** None. Found by the Coordinator engineer in answer to a question about overlapping edits.
-- **Severity:** P1, provisional
+- **Severity:** P1. The rating was provisional, and nobody has changed it
 - **Category:** Data loss, approval safety
 - **Description:** Approve never compared the card with the file on disk. If the file had changed since the edit was proposed, the edit replaced the newer content without a word.
 - **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Coordinator/NewerChanges.swift` (new), `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/ApprovalKeys.swift`, `macos/Sources/ShadowCodeApp/Views/RootView.swift`, and the adapters that name files
@@ -2103,10 +2185,10 @@ The correction engineers found these after the baseline. They sit outside the se
 - **Recommended correction:** Note the state of each named file when the card is made. Compare again on approval, and ask if anything differs.
 - **Limits on the fix:** An unchanged file must need no extra step. Deny must never be checked.
 - **Fix group:** Made by the interface engineer (G5), who was given the Coordinator and storage files for this item.
-- **Correction status:** Being corrected. Commit `adff15ec` is on `review/sc-ui`. The engineer now records it as fixed, with limits, and the log of a complete run on it shows 600 engine and 174 app tests passing. The coordinator has not moved the status yet.
+- **Correction status:** Corrected. Commit `adff15ec`. See `15-CORRECTION-LOG.md`.
 - **Verification method:** A second agent's edit, a manual change, a deleted file, a created file, and another change after the warning. In the room and in the Inbox.
-- **Independent verifier:** QA (04), Principal Engineer (02), UX (05), Performance (06), Accessibility (08)
-- **Final result:** Pending
+- **Independent verifier:** QA (05), Principal Engineer (03), UX (06), Performance (07), Accessibility (09)
+- **Final result:** VERIFIED. Principal Engineer (03), QA (05), UX (06), Performance (07), Accessibility (09).
 
 ## 4. Enhancements (P4)
 
@@ -2155,7 +2237,15 @@ Performance considered changing the start-up integrity check and rejected it. Th
 
 ## 6. Unverified concerns
 
-None of these is counted as a defect.
+None of these was counted as a defect in Round 1. The list is kept as it was. Later work settled some of them:
+
+- Number 1, in part: the read and write path rules were checked against the two agents' own path code (SC-022, SC-100). No live agent was run.
+- Number 6: redirects from HTTPS to HTTP are refused since `e8a46458`. Number 7 stays, as a documented limit.
+- Number 11 became SC-108, number 12 became SC-092, and numbers 16 and 17 became SC-103.
+- Number 14: the CTO's own check of versions 1 to 6 passed. The project's tests still cover version 7 only.
+- Number 20: explanations now use the darker ink (SC-035, A11Y-R3-2, A11Y-R4-1, A11Y-R4-3).
+- Number 24 became SC-113.
+- Number 28: the room probe now uses messages of real length. See SC-048.
 
 ### Security and agents
 

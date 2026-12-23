@@ -1,8 +1,37 @@
 # Regression report · ShadowCode for Mac
 
-Written on 22 December 2026. It covers the corrections from tag `board1-before-fixes` to `adff15ec` on `review/sc-ui`.
+Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `dd54dc81`.
 
-**These are the engineers' own runs. No reviewer has repeated them.** The records officer ran nothing and read the totals from the run logs. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline.
+**The last complete check that passed was on `49554e3e`. The complete check of `dd54dc81` was still running when this was written.** Three changes came in between: `2bbd977f` (SEC-C20), `a6832dfc` (customer texts) and `dd54dc81` (A11Y-R4-3).
+
+**Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. Three P4s remain.** The table is below.
+
+The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline.
+
+## Regressions that our corrections caused
+
+Reviewers found these after the corrections were merged. Faults that engineers removed before anyone else saw them are in `15-CORRECTION-LOG.md`.
+
+| Regression | Severity | Caused by | Corrected by | Status |
+|---|---|---|---|---|
+| **Unusual spaces.** Files such as screenshots counted as outside the project, and the card said so (PSE-R3-1) | P2 | SC-100, `7564dd7a` | `f1af426f` | Verified |
+| **Unusual spaces, second fault.** One rare space mark let a read leave the project without a card (part of SC-022) | P2 | The correction above, `f1af426f` | `5a8b5a3c` | Verified |
+| **Search speed.** Searching in other alphabets became about 130 times slower and held up saving (SC-105) | P3 | SC-059, `88fd4060` | `8b0178d3` | Verified |
+| **Search results.** Whole words in Burmese, Kannada and Sinhala were missed (PERF-C9) | P3 | SC-105, `8b0178d3` | `e1c34487` | Verified |
+| **Slow drive.** Opening a folder made every save wait for the slowest project drive (SRE-C8, CTO-C7) | P3 | CPO-C9, `75626722` | `10449dff` | Verified |
+| **Link mix-up.** A link pointed elsewhere opened another folder's project and memories (CPO-C10) | P3 | CPO-C9, `75626722` | `68134c44` | Verified |
+| Deleted rooms stayed in the new library copies, and the dialog did not say so (SC-102, SEC-C17) | P3 | SC-018 | `0f0cfebb` | Verified |
+| Long code blocks were redrawn about 20% more slowly (part of SC-107) | P3 | SC-035 | `b2a26cc3` | Verified. Finished blocks keep the small extra cost |
+| The inspector said commands are off when two agents can run them (SC-110) | P3 | SC-008 | `48804468` | Verified |
+| Setup promised that a waiting agent connects, also after setup closed (SC-111) | P3 | The sentence came with SC-026. The fault is older | `13f2bb70` | Verified |
+| Words lost contrast with Increase Contrast on (A11Y-R3-3) | P3 | SC-035's inks | `9999bd38` | Verified, with simulated settings |
+| Locate was offered where it couldn't work (CX-R3-1) | P3 | SC-114, `58e3b4c0` | `7f7d0390` | Verified |
+| The start check started a probe build (SC-088) | Not rated | SC-062's new script | `9b11da42` | Verified |
+| Approval cards and long rooms wait for a running search (PERF-C10) | P4 | SC-105 | None | **Open** |
+| An unfinished code block can lose its colour once (PERF-C11) | P4 | SC-107 | None | **Open** |
+| A few Kannada and Sinhala words are still missed (PERF-C12) | P4 | SC-105 | None | **Open** |
+
+PSE-R3-2 and PSE-R3-3 were gaps that SC-108 left open. No source calls them regressions.
 
 ## Complete runs
 
@@ -23,6 +52,15 @@ Written on 22 December 2026. It covers the corrections from tag `board1-before-f
 | SC-079 before its commit | 586 | 168 | **Failed:** 4 engine and 12 app issues. The new check refused cards with no running task | `fix-sc-core-72816` |
 | SC-079, `314ca9bf` | 586 | 168 | Passed | `fix-sc-core-98587` |
 | Interface with SC-080, `adff15ec` | 600 | 174 | Passed | `fix-sc-ui-4709` |
+| Isolation work, `ce0c3a22` | 615 | 192 | Passed | `fix-sc-core-7518` |
+| **Round 2 version, `9ab34eae`** | 619 | 212, and 214 in the shipped style | Passed. The coordinator's complete check | Reports 05 to 11 cite it |
+| Path, retry and memory corrections, `cc9f4693` | 642 | not in this run | Passed | `sc-core-final-kit` |
+| Search and speed corrections, `b2a26cc3` | 637 | 216 | Passed | `fix-sc-data-93923` |
+| Setup corrections, `be3790e4` | 636 | 241, and 241 in the shipped style | Passed. Product repeated the ordinary run | `fix-sc-setup-53450` |
+| Path rule, `e8a46458` | 657 | not in this run | Passed | `r4-kit2` |
+| Agents' own field names, `2bbd977f` | 669 | not in this run | Passed | `r6-kit` |
+| **All branches but the last three changes, `49554e3e`** | 667 | 244, and 246 in the shipped style | Passed, with every script, both packages, the start check and the room probe. The check of the owner's folders was clean | `rehearsal-code` |
+| **Final version, `dd54dc81`** | | | **Running when this was written** | |
 
 `review/board-1` at `650db6ca` has the same content as `b66504af`. No complete run on `review/board-1` itself is recorded after the failed build.
 
@@ -32,7 +70,8 @@ Written on 22 December 2026. It covers the corrections from tag `board1-before-f
 |---|---|---|
 | `approveAndStopAtTheSameMomentNeverWritesAfterStop` | Once in a complete run at `f765bb91`. Under load, 75 of 83 runs were flagged | A test fault, and a real gap beside it. Both were corrected in `314ca9bf`. After that, 300 runs under load had no failure |
 | A room with one request opens blank (SC-077) | Now and then at 760 by 560 | Corrected in `ac332c9f`. 36 combinations drew |
-| `oneMoreWordInALongReplyIsCheap` (SC-050) | No failure recorded | It measures time, so a very busy Mac may make it fail |
+| `oneMoreWordInALongReplyIsCheap` (SC-050) | Once, in UX's run in the shipped style on a busy Mac | It measures time. Alone it passed three times out of three |
+| `findReadsTheMessagesOncePerChange`, `attachedFilesStayWithTheDraftAndMissingOnesAreMarked`, `thePaletteSpeaksResultsAndMoves` | With the load above 100, also on the starting code | They use fixed waits, so they can fail again on a very busy Mac. They passed at ordinary load |
 
 The interface engineer also cites a failure of the first test on `review/sc-core`, in `fix-sc-core-37976`. That log ends four minutes before the SC-002 correction was committed, and five other tests of that correction fail in it. It looks like the planned run on the old code, so it should not be counted as a second intermittent failure.
 
@@ -68,12 +107,17 @@ A reviewer should check that these do not surprise people.
 - OpenClaw can no longer read outside the project, which includes its own skill files.
 - Grok Bot refuses a message over 20,000 characters.
 - A retry asks again for commands, and for edits it can't confirm.
-- Approving an edit whose file has changed asks first (SC-080, being corrected).
+- Approving an edit whose file has changed asks first (SC-080).
+- A second copy of the app does not open a library that is already open.
+- A change with an odd file name, or with field names the agent's tool doesn't use, can only be denied or is declined without a card.
+- Code is one colour while it is being written.
+- Agents have to be signed in again inside a test build.
 - Release builds always start clean and take several minutes longer.
 
 ## Not tested
 
-- The older Swift 6 compiler on GitHub's macos-15 runner, and the new CI job.
-- Real agents, real VoiceOver, an installed app, a real sleep and a real model download.
-- The packaged room probe for SC-048.
-- The packaged test app was built, checked and started at `0a37a6c8` only, before the damage screen and before the branches were merged.
+- GitHub: the older Swift 6 compiler on its macos-15 runner, and the new jobs. They have not run for this version.
+- Real agents, real VoiceOver, the released app, a real sleep, a truly full disk, a network drive and a real model download.
+- Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
+- The complete Rust test suite. Five of its files were run in isolation for SC-095.
+- The packaged test app at `dd54dc81`. At `49554e3e` it was built, checked and started, and the room probe passed.

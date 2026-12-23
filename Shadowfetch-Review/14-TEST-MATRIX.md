@@ -14,6 +14,66 @@ Prepared by Reviewer 04, Rebecca Lawson. Companion to `05-QA-REVIEW.md`.
 
 Baseline totals: 483 ShadowCodeKit tests in 105 suites with 1 issue, and 89 ShadowCodeApp tests in 24 suites with none. Totals include gated tests that reported "skipped". The packaged-app probe exited 0.
 
+## Update of 23 December 2026
+
+Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `49554e3e`: 667 engine and 244 app tests, and 246 app tests in the control style customers get. The complete check of `dd54dc81` was still running. The names an agent's tool uses (SEC-C20) came after `49554e3e`. `ChangeNamesTests` covers them and passed in the CISO's run at `2bbd977f`.
+
+### Baseline rows that were open
+
+| Row | Condition | Round 1 | Test now | Result now |
+| --- | --- | --- | --- | --- |
+| 1. Migration | Filled library from each older format | Not in the matrix before | None in the project beyond version 7. The CTO ran versions 1 to 6 in a check of its own | Not run by the project |
+| 1. Update | New app over old app, library kept | Not run | MISSING | Not run |
+| 1. Uninstall | What remains and how to remove it | Not run | `theMacGuideCoversMemoryModelsAndRemoval` checks the text only | Text passed. The removal itself was not run |
+| 2. Open project | Only an archived room exists | Not run | `openingAKnownFolderSkipsArchivedRooms` | Passed |
+| 2. Remove project | Any | Not run | `removingAProjectTakesItsRoomsAndMemoriesButNotItsFolder`, `aProjectWithWorkIsNotRemoved` | Passed |
+| 2. Duplicate setup | Titles of 76 and 80 characters | Reproduced defect | `copiesOfLongRoomNamesFinishAndStayUnique` | Passed |
+| 2. Delete | Second room within the undo window | Reproduced defect | `everyDeletedRoomKeepsItsUndo` | Passed |
+| 2. Export | Title containing "/" in the save panel | Not run | MISSING | Not run |
+| 3. Edit message | Mention changed from A to B | Reproduced defect | `anEditedMessageGoesOnlyToTheAgentsItNames` | Passed |
+| 3. Edit message | Addressed agent has left | Reproduced defect | `aMessageCanBeEditedAfterItsAgentLeftTheRoom` | Passed |
+| 3. Draft | Attachments after leaving the room | Not run | `attachedFilesStayWithTheDraftAndMissingOnesAreMarked` | Passed |
+| 4. Activity | Declined blanket-access request | Failed in the baseline | `activityShowsSandboxedCommandsAndBlanketAccessDeclines` | Passed |
+| 6. Keychain | Real login Keychain | Not run | Gated | Not run |
+| 6. Room session | Timed soak | Not run | Gated | Not run |
+| 7. Memory | Expires on, default date accepted | Not run | `turningOnExpiresSavesTheDateShown` | Passed |
+| 7. Search | Accented letters, other case | Reproduced defect | `messageSearchIgnoresCaseInEveryAlphabet` | Passed |
+| 8. Sidebar | Selected row readable | Not run | UX and Accessibility measured the shipped-style pictures: 4.71 light, 6.55 dark | Measured in pictures. Not seen in a live window |
+| 8. Localization | Non-English region formats | Not run | MISSING | Not run |
+
+### New conditions
+
+| Feature | Condition | Test | Result |
+| --- | --- | --- | --- |
+| Stop | Approval on its way when Stop is pressed | `stopBeatsAnApprovalTheSessionHasNotTakenYet` | Passed |
+| Approval | File changed since the card was made | `aChangeAfterTheProposalIsNotReplacedSilently`, `aSecondAgentsEditDoesNotReplaceTheFirst` | Passed |
+| Approval | Held keys and quick clicks | `aHeldKeyAnswersOneRequest`, `quickClicksAnswerOneRequest` | Passed |
+| Approval | Odd spellings of a path, in Swift and in Pi's gate | `aDoubtfulSpellingIsNeverInsideTheProject`, `piAsksAboutEveryDoubtfulRead` | Passed |
+| Approval | Names with unusual spaces or a leading "@" | `aChangeToANameTheyRewriteCanOnlyBeDeniedAndSaysWhy`, `aChangeThatCouldReachAnotherFileCanOnlyBeDenied` | Passed |
+| Approval | A file that would be replaced | `aReplacedFileIsNeverCalledNew` | Passed |
+| Approval | Library can't save the end of a request | `anEndedCardThatCannotBeSavedStillAnswersTheAgent`, `aRequestTheAgentWasRefusedIsNeverRecordedAsApproved` | Passed |
+| Retry | Person put the file back | `anEditThePersonUndidIsLeftAloneAndSaidSo` | Passed |
+| Library | Two open copies | `aSecondCopyLeavesTheFirstCopysWorkAlone`, `aLibraryOpensAgainAfterTheCopyThatHadItWasKilled` | Passed |
+| Library | Copy before a format change, and restore | `aCopyIsMadeBeforeTheFormatChangesAndCanBeRestored` | Passed |
+| Library | Slow project drive | `savesDoNotWaitForASlowProjectDrive` | Passed |
+| Projects | Known folder through a link, other capitals, twice at once | `aKnownFolderIsFoundHoweverItsPathIsWritten`, `openingAFolderTwiceAtOnceMakesOneProject` | Passed |
+| Projects | Link pointed at another folder | `aLinkThatLeadsElsewhereKeepsProjectsApart` | Passed |
+| Search | Speed in other alphabets, and saving meanwhile | `messageSearchIsFastInEveryAlphabet`, `searchReadsMessagesBesideTheWriter`, `messageSearchFindsTheStartOfAJoinedWord` | Passed |
+| Memory use | Checksum of a large file | `aChecksumDoesNotKeepTheFileInMemory` | Passed |
+| Agents | Moved program, and another agent's program | `locateReconnectsAnAgentWhoseProgramMovedToAnUnusualFolder`, `anotherAgentsProgramIsRefusedInLocateAndInAddAgent` | Passed |
+| Memory | Remembered note under a saved filter | `aRememberedNoteIsListedWhateverMemoryShowedLast` | Passed |
+| VoiceOver text | Setup results, also behind another app | `firstSetupSpeaksHowEachAgentsConnectionEnded`, `aResultThatCameInTheBackgroundIsSpokenWhenTheAppIsInFrontAgain` | Passed |
+| Contrast | Explanations, badges, links, code, Increase Contrast | `smallExplanationsReadWhereTheAppDrawsThem`, `emptyPagesExplanationsRead`, `inksReadOnTheStrongerFillsOfIncreaseContrast` | Passed |
+| Release | Released app and real library | `onlyTheReleasedAppUsesTheRealLibrary`, `noTestReachesWhatTheInstalledAppUses` | Passed |
+
+### Still without a test
+
+- The five sentences of A11Y-R4-3, and the picture of the "already open" message.
+- The confirming click of Delete Template.
+- A successful agent install being spoken.
+- The packaged app with the keyboard only, a real sleep, a full disk and a network drive.
+- The jobs on GitHub. They have never run for this version.
+
 ## 1. Launch, setup and migration
 
 | Feature | Condition | Test | Result |

@@ -1,13 +1,13 @@
 # Correction log · ShadowCode for Mac
 
-Written on 22 December 2026 from the five engineers' records and the commits from tag `board1-before-fixes` to `adff15ec` on `review/sc-ui`.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `dd54dc81`.
 
-**Everything in the last two columns is the engineer's own claim. No reviewer has checked any of it.** The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
+**Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
-- There is one row per defect with a correction: 78 rows. SC-048 has no row, because no code was changed. SC-078 has none, because it was withdrawn.
+- The tables from P1 to "Added during corrections" have one row per defect in SC-001 to SC-080 that was corrected: 78 rows. SC-048 has no row, because the product was not changed. SC-078 has none, because it was withdrawn. The later corrections have their own section below.
 - **Failed on the old code first?** "Yes" means the engineer recorded a failure or a measurement on the old code. "In part" means only some tests did, or the failure was shown another way. "No" means none is recorded. Totals: 52 yes, 15 in part, 11 no.
 - `Kit/` is `macos/Sources/ShadowCodeKit/` and `App/` is `macos/Sources/ShadowCodeApp/`. A file named without a folder belongs to one of the two.
-- When this was written, these commits were on `review/sc-ui` but not yet on `review/board-1`: `252c7e51`, `ac332c9f`, `a8187f53`, `f765bb91`, `314ca9bf` and `adff15ec`.
+- All commits named here are in `dd54dc81`.
 - All agents were scripted stand-ins. No real agent, account, installed app or VoiceOver session was used.
 
 ## P1
@@ -106,14 +106,74 @@ Written on 22 December 2026 from the five engineers' records and the commits fro
 |---|---|---|---|---|---|---|---|
 | SC-077 | The conversation set no scroll position of its own for its first draw, size changes and short content. | All three scroll anchors are set. The first try (`12dfe07e`) set only one, and a room with one request could still open blank now and then. | App/Views/RoomView.swift | InterfaceRoomTests: `aRoomWithOneRequestIsNeverBlank`, `aGrowingReplyIsFollowedOnlyFromTheEnd` | `12dfe07e`, `ac332c9f` | In part | Before: Blank now and then at 760 by 560 after the first try. The engineer says the original layout had the same fault, but records no separate run on it. After: It drew in all 36 combinations of room, size and content tried. Limit: Hosted test windows only. Not checked in an installed app. |
 | SC-079 | The Coordinator checked for Stop and then called the session. If the session was busy, Stop could land in between. | Each turn has one gate. Stop, a limit or quitting closes it, and every session writes its answer through it. An approval the agent never heard is stored as expired. | Kit/Coordinator/Coordinator.swift, Kit/Adapters/AgentAdapter.swift and every session file, Kit/Actions/ActionSession.swift, Kit/Persistence/Store.swift | CoordinatorEndingTests: `stopBeatsAnApprovalTheSessionHasNotTakenYet`, `anApprovalSentBeforeStopStaysApproved`, `theRecordSaysWhatTheAgentWasTold`; AnswerGateTests (2 tests, 7 paths) | `314ca9bf` | In part | Before: On the old code a blocked session was still told yes after Stop, and wrote the file. 211 of 600 raced approvals were stored as approved although the agent never heard them. The new tests were checked by putting the old behavior back: all failed except `anApprovalSentBeforeStopStaysApproved`, which guards the other direction. After: Pass. Under load, 18,000 rounds of the original race and 75 runs of the busy-session test had 0 failures. Limit: An answer already handed to the agent's program can't be taken back. |
-| SC-080 (being corrected) | The Coordinator recorded the answer and told the agent yes. It never looked at the files. | Being corrected. When a card is made, the state of each named file is noted. If a file differs on approval, nothing is approved and an alert offers Cancel, Deny and Approve Anyway. | Kit/Coordinator/Coordinator.swift, Kit/Coordinator/NewerChanges.swift (new), App/Model/AppModel.swift, ApprovalKeys, RootView, adapters | ChangedFileTests (14 tests), ApprovalWarningTests (5 tests and pictures) | `adff15ec` | In part | Before: Engine: 9 of the 12 tests written by then failed with 40 issues; two later tests were not run on the old code. App: 4 of 5 failed with 12 issues when the comparison was switched off. After: The log of a complete run on this commit shows 600 engine and 174 app tests passing. Limit: Commands name no files, so their changes are not checked. A change after the agent has its answer can't be caught. Not tried with a real agent. |
+| SC-080 | The Coordinator recorded the answer and told the agent yes. It never looked at the files. | When a card is made, the state of each named file is noted. If a file differs on approval, nothing is approved and an alert offers Cancel, Deny and Approve Anyway. | Kit/Coordinator/Coordinator.swift, Kit/Coordinator/NewerChanges.swift (new), App/Model/AppModel.swift, ApprovalKeys, RootView, adapters | ChangedFileTests (14 tests), ApprovalWarningTests (5 tests and pictures) | `adff15ec` | In part | Before: Engine: 9 of the 12 tests written by then failed with 40 issues; two later tests were not run on the old code. App: 4 of 5 failed with 12 issues when the comparison was switched off. After: The log of a complete run on this commit shows 600 engine and 174 app tests passing. Limit: Commands name no files, so their changes are not checked. A change after the agent has its answer can't be caught. Not tried with a real agent. |
+
+## Later corrections
+
+These followed the isolation audit, Round 2 and the later checks. "Failed on the old code first?" is again the engineer's claim. "Not recorded here" means that the records officer found no such run in the record or did not look it up.
+
+| ID | Cause | Change | Commit | Regression test | Failed on the old code first? |
+|---|---|---|---|---|---|
+| SC-022, second and third time | The check knew one or two readings of a path. The agents rewrite it further before they open it. | Every reading must stay inside the project. The rule exists in Swift and in Pi's gate, and one table of spellings tests both. A change that could reach another file can only be denied. | `7564dd7a`, `5a8b5a3c` | PathSpellingTests; `aChangeThatCouldReachAnotherFileCanOnlyBeDenied` | Yes |
+| SC-035, again | The colours were tested in a newer control style than the app has. Captions had been left out. | Darker inks for status words, code, links and symbols. Explaining captions use the hint ink. | `42e285d0`, `f76977e2`, `bd9ceec7`, `9ab34eae`, `26c05658` | `badgeWordsReadOnACardAndOnTheGreyWindow`, `smallExplanationsReadWhereTheAppDrawsThem` | Yes |
+| SC-074, again | In the shipped style, a row with selectable text lost its role and its value. | The row is marked as text. Failed checks name the step. | `2db17901`, `e99ecbc4`, `9ab34eae` | `toolRowsInARoomAreTextThatSaysHowEachCallWent` | Yes |
+| SC-071, older titles | Titles stored before the correction kept their text. | They are redacted when they are read. | `7b065800` | `anOlderRequestTitleIsRedactedWhenItIsRead` | Not recorded here |
+| SC-081 | The app tests ran only in a runner with a newer stamp than the app. | A script runs them all in the shipped style, and CI runs it too. | `dc4e1c3e`, `494b139b` | `shipped-style-tests.sh` | Yes |
+| SC-082 | Any copy that was not a test build got the real library. | Only the released identifier gets it. Others have their own folder and refuse the real one. | `8f45dd06`, `807ecfa8` | `onlyTheReleasedAppUsesTheRealLibrary`, `noOtherCopyIsGivenTheReleasedAppsLibrary` | Yes |
+| SC-083 | A private library does not move settings and keys. | The released app refuses a private library or home, and an empty home value. | `f91cfac7`, `99c45707`, `ff220418` | `theReleasedAppRefusesAPrivateLibrary`, `theReleasedAppRefusesAPrivateHomeFolder` | Yes |
+| SC-084 | The Keychain does not move with the library, and old notes gave Keychain commands. | A test build with a private library keeps keys in memory. The notes forbid the commands. | `15338bf6`, `c2a36a70`, `f907c75e`, `58b4abfe`, `ff220418` | `aTestBuildWithAPrivateLibraryKeepsKeysInMemory` | Yes |
+| SC-085 | Agents were given the app's own home. | A test build gives its agents a private home. | `020f6507`, `5a3d6b8a`, `b3798476` | `aTestBuildNeverRunsAgentsInThePersonsOwnHome` | Yes |
+| SC-086 | The test build looked for a signing key. | It is signed ad hoc and makes no Keychain call. | `4a223f5b` | `test_build.sh` | Yes |
+| SC-087 | Two or three variables were enough to start the real Grok. | The setup clears them, and the person's own account needs a second consent. | `76a46f9d` | `theDocumentedSetupClearsEveryLiveOptIn` | Yes |
+| SC-088 | The script did not look for a probe build. | It refuses one before starting it. | `9b11da42` | `test_check_start.sh` | Yes |
+| SC-089 | Every copy took the shortcut and the menu bar. | Scripted starts and probe builds take neither. | `3d0517b4`, `b9bc7139` | `probeBuildsAndScriptedStartsLeaveTheShortcutAndMenuBarAlone` | Yes |
+| SC-090 | Tests looked in shared program folders and passed on the whole environment. | The folders are a parameter. Node gets a path and a temporary home. | `7fde4fd8` | `nodeIsStartedWithOnlyPathAndATemporaryHome` | Yes |
+| SC-091 | The test's listener had no limits. | It listens on this Mac only. | `f9757029` | The connection test checks its own listener | Yes |
+| SC-092 | Nothing stopped two copies from using one library. | The app locks the library first. A second copy says so and touches nothing. | `a7ebc971`, `ce0c3a22` | TwoCopiesTests | Yes |
+| SC-093 | macOS does not report a shortcut that another app holds. | The text no longer promises a warning. | `a9adde69`, `50648f9f` | `theShortcutTextPromisesNoWarningAboutOtherApps` | Yes |
+| SC-094 | The app model always used the standard settings. | The store is a parameter, and tests use one in memory. | `90e7ebb6` | `whatTheModelRemembersGoesToItsOwnStore` | Yes |
+| SC-095 | Five Rust test files left agents on. | They switch agents off and check it. One also no longer uses a personal OpenRouter key. | `8ca009b5`, `ebb29fd8`, `9f934e2a` | The five test files | Yes, by the checkers |
+| SC-096 | The Grok sign-in inherited everything from the app. | It gets the adapter's home and a clean environment. | `f50eedc6` | `grokSignInUsesTheAdaptersHomeAndACleanEnvironment` | Yes |
+| SC-097 | Tests were private by habit only. | A test reads the test files and fails when one could reach real data. | `5ff21448`, `450d34ab`, `de61a935`, `71f77ecd` | `noTestReachesWhatTheInstalledAppUses` | Yes |
+| SC-100, SEC-C15, SEC-C16, PSE-R3-1, SEC-C19 | Same cause as SC-022, in Pi's gate and in OpenClaw's writes. The first correction refused every unusual space. | Same rule as SC-022. Unusual spaces are read as plain ones, except one that the agents keep, which is refused. | `7564dd7a`, `f1af426f`, `5a8b5a3c` | `piAsksAboutEveryDoubtfulRead`, `aChangeToANameTheyRewriteCanOnlyBeDeniedAndSaysWhy`, `aNeighbourWithASimilarNameIsNotTheProject` | Yes |
+| SC-101 | The record of a finished edit was used without looking at the file. | The agent and the room are told that the change was undone. The file is left alone. | `98f5034e` | `anEditThePersonUndidIsLeftAloneAndSaidSo` | Yes |
+| SC-102, SEC-C17 | Library copies keep what is deleted later. | The question says so when a copy exists. | `0f0cfebb` | `deletionsNameTheLibraryCopiesThatStay` | Yes |
+| SC-103 | Only a project with a room was recognised. | A known folder opens its first active room, or gets a new room in its own project. | `8be3ad8c` | `openingAKnownFolderKeepsItsProjectAndItsMemories` | Yes |
+| SC-104, PSE-R3-4 | The title was the first line before trimming. | The title is the first line with something to read. | `bd4fdb23`, `467218aa` | `aMessageThatStartsWithSpacesCanBeRemembered` | Yes |
+| SC-105, PERF-C9 | SC-059's comparison was slow and ran on the connection that saves. The first correction lost some words. | A faster comparison on the reading connection. When it finds nothing, a second one compares sign by sign. | `8b0178d3`, `e1c34487` | `messageSearchIsFastInEveryAlphabet`, `messageSearchFindsTheStartOfAJoinedWord` | Yes |
+| SC-106 | Pieces of the file were released only at the end. | Each piece is released at once. | `c58303ab` | `aChecksumDoesNotKeepTheFileInMemory` | Yes |
+| SC-107 | A code block is one block, so each word coloured all of it. | It is coloured when it is finished. | `b2a26cc3` | `codeIsColouredWhenItsBlockIsFinished`, `oneMoreWordInALongCodeBlockCostsLess` | Yes |
+| SC-108, PSE-R3-2, PSE-R3-3 | The code returned when saving failed, before telling the agent. | The agent is told no first. Saving is tried again, and a refused request can't be recorded as approved. | `cc9f4693`, `5330c0f1`, `c75d5707` | `anEndedCardThatCannotBeSavedStillAnswersTheAgent`, `aQuestionRightAfterAnUnsavedEndingStillGetsItsCard` | Yes |
+| SC-109 | Results were set in many places and not spoken. | One place in each flow sets the result and speaks it once. | `6a89f143` | `firstSetupSpeaksHowEachAgentsConnectionEnded` | Yes |
+| SC-110 | One sentence was shown for every agent. | It says that most agents can't run commands unless allowed. | `48804468` | `theInspectorDoesNotSayCommandsAreOffForEveryAgent` | Yes |
+| SC-111 | The row did not say that setup must stay open. | It says so, and names Agents as the other way. | `13f2bb70` | `connectShowsTheDownloadAndOffersItAgainAfterAFailure` | Yes |
+| SC-112 | The release notes had not been touched since the review began. | They cover the review. | `e18b7b44` | `releaseNotesDescribeWhatPeopleSee` | Yes |
+| SC-113 | The remembered filter hid a new note. | Remember shows all notes. An empty filter names itself. | `ccd62689` | `aRememberedNoteIsListedWhateverMemoryShowedLast` | Yes |
+| SC-114, CX-R3-1 | Check Again looks only in the usual places. Locate then offered what it couldn't do for two agents. | The profile offers Locate. It now works for OpenClaw and nanobot. | `58e3b4c0`, `7f7d0390` | `locateReconnectsAnAgentWhoseProgramMovedToAnUnusualFolder`, `aCopyInAnUnusualFolderCanBeLocated` | Yes |
+| SC-115 | The Help menu needs an open library. | The failure screen has Report a Problem. | `ce69eb18` | `theFailureScreenOffersAWayToReportAProblem` | Yes |
+| SC-116 | Only the version was passed on. | The file names version and build. | `78f40e82` | `theDiagnosticsFileNamesTheBuild` | Yes |
+| SEC-C18 | A name with "@" or odd spaces in a patch could mean another file. A replaced file was called new. | Such changes can only be denied, and a card says when it replaces a file. | `9ab0bd76`, `53c4e20d`, `e90855c8`, `00c68ba3` | `aPatchCantHideAMoveOrANameBehindSpaces`, `anEditBesideTheListIsNeverLeftOut`, `aReplacedFileIsNeverCalledNew` | Yes |
+| SEC-C20 | The card read field names that Pi ignores. | Each agent has its own names. Anything else is declined without a card. | `2bbd977f` | `eachAgentIsReadByItsOwnNamesOnly`, `namesPiIgnoresNeverReachACard` | Yes |
+| CPO-C9 | Paths were compared as text, in two steps. | The folder itself is compared, and the project is added in one step. | `75626722` | `aKnownFolderIsFoundHoweverItsPathIsWritten` | Yes |
+| SRE-C8, CTO-C7 | CPO-C9's correction asked every project's drive inside the store. | Folders are compared before the store is asked. A known path needs no comparison. | `10449dff` | `savesDoNotWaitForASlowProjectDrive` | Not recorded here |
+| CPO-C10, CPO-C11 | A project added through a link kept the link as its path. The removal steps left out the preferences file. | The folder's own path is kept, and an exact path wins. The guides name the file. | `68134c44` | `aLinkThatLeadsElsewhereKeepsProjectsApart` | Not recorded here |
+| A11Y-R3-1 | The announcer dropped everything while another app was in front. | Results wait and are spoken once on return. | `17abb758` | `aResultThatCameInTheBackgroundIsSpokenWhenTheAppIsInFrontAgain` | Yes |
+| A11Y-R3-2, A11Y-R4-1, A11Y-R4-3 | Explanations used the system's light grey. | They use the hint ink. | `e8439a8c`, `f1d63f72`, `c81962b8`, `dd54dc81` | `largerInstructionsAndNextStepsRead`, `emptyPagesExplanationsRead`. None for `dd54dc81` | Yes for the first. Not recorded here for the others |
+| A11Y-R3-3 | The inks had no value for Increase Contrast. | Each has a stronger value. | `9999bd38` | `inksReadOnTheStrongerFillsOfIncreaseContrast` | Yes |
+| CX-R3-2 | The name an agent gives was only shown. | It is compared. Another known agent is refused. | `4274fb13` | `anotherAgentsProgramIsRefusedInLocateAndInAddAgent` | Yes |
+| No number: icon menus | macOS read the symbol's own name. | The menus say what they are for. Accessibility verified it. | `422a30ea` | `iconMenusSayWhatTheyAreFor` | Yes |
+| No number: web reads | A redirect from HTTPS to HTTP was accepted. | It is refused. The CISO verified it by reading, and its test passed. | `e8a46458` | `aRedirectFromHTTPSToHTTPIsRefused` | Not recorded here |
+| No number: customer texts | The README began with build notes, and some refusals gave no next step. Later, texts on approvals, backups and removal lagged behind the code. | Rewritten. Product and Support verified `be3790e4`. **No record covers `a6832dfc`.** | `be3790e4`, `a6832dfc` | `theReadmeStartsWithInstallingAndNamesRealActions`, `refusalsSayWhatToDoNext` | Yes for `be3790e4` |
 
 ## No correction made
 
 | ID | Reason |
 |---|---|
-| SC-048 | The cause is not proven. The engineer added one message to an open room, five times per case. Layout took 4.0 to 20.0 ms and drawing up to 2.2 ms. These were not real sends, and the packaged room probe was not run. The stall is neither explained nor disproved. |
+| SC-048 | The cause is not proven. The engineer added one message to an open room, five times per case. Layout took 4.0 to 20.0 ms and drawing up to 2.2 ms. These were not real sends, and the packaged room probe was not run. The stall is neither explained nor disproved. **Later:** `5d88d77b` gave the room probe messages of real length. The stall was measured again (worst 56 ms) and Performance lowered it to P4. |
 | SC-078 | Withdrawn. The conflict button never appears in the Inbox. |
+| SC-052 | Only the first step was made. The rest is not small or safe enough. Now P4. |
+| SC-098, SC-099 | Outside what the owner allowed in the Rust tests. |
+| PERF-C10, PERF-C11, PERF-C12, A11Y-R4-2 | P4. See `19-REMAINING-IMPROVEMENTS.md`. |
 
 ## Intermittent failures
 
@@ -136,10 +196,13 @@ Written on 22 December 2026 from the five engineers' records and the commits fro
 | Merging the setup and documents branches | Each compiled alone but not together, and the merged test build failed | `55355d32` |
 | SC-079, before its commit | Cards with no running task behind them were refused | Corrected before `314ca9bf` |
 | SC-080, first version | During a conflict review's save, the person saw the file warning and not the real reason | Corrected before `adff15ec` |
+| SC-035, first version of the symbol colours | The symbol of a chosen thread sank into the blue selection | Corrected before `bd9ceec7` |
+
+The regressions that reviewers found later are in `16-REGRESSION-REPORT.md`.
 
 ## Notes on the records
 
 - Commit `f6a5190b` is titled SC-032, but it opens the mention list for the review pictures. The mention list belongs to SC-033 and SC-037. It changes test code only.
 - `c4d59fa7` corrects more than twenty items at once, so none of them can be undone alone.
 - `82ad0d44`, which the storage engineer cites for SC-020, is a merge.
-- SC-080 is marked "Being corrected" at the coordinator's direction. While this log was being written, the engineer recorded it as fixed in `adff15ec`, with limits, and a complete run passed. The coordinator decides when the status moves.
+- SC-080 was marked "Being corrected" in the first version of this log. Five reviewers verified it in Round 2.

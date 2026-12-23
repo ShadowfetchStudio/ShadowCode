@@ -362,3 +362,44 @@ I read every empty page in the app and measured the ones below in a throwaway co
 **New defects:** none. A11Y-R4-2 (P4, no points) was not looked at again.
 
 **Score:** contrast stays at 14.5 of 15 until that line is corrected, which would make the total 99. The other point still needs one recorded keyboard-only run of the packaged app.
+
+### Last grey text, checked at 49554e3e
+
+**A11Y-R4-1: VERIFIED. Score: 98.5.** One new finding takes the half point that this one gives back.
+
+I opened Add Agent at its model step in a throwaway copy, in the control style the app ships with.
+
+| Model step, no local model | Light | Dark |
+|---|---:|---:|
+| A model fits: "Download a free model first…" | 5.03 | 6.01 |
+| The memory limit is too low | 5.03 (was 3.34) | 6.01 |
+| The Mac has under 16 GB | 5.03 (was 3.34) | 6.01 |
+
+Open Models still shows only when a model fits. `emptyPagesExplanationsRead` passed, light and dark. It now covers this page with room for a model and on a small Mac.
+
+**The search.** I listed every use of the system grey in the app's views, and every place where the system applies it by itself. All empty-page descriptions now use the hint ink, except the system's own search page. `ModelShortageText` has one other use, in first-time setup, in the ordinary text colour. Most of the remaining grey is times, counts, names, paths, short states and field labels, which I have accepted throughout. A few lines are not:
+
+**A11Y-R4-3 · P3 · Some whole sentences outside empty pages are still 3.3:1 in light mode**
+- **Measured:** the reason a task failed, in Activity (`ActivityInboxMemory.swift:173`, 3.34); quoted text in an agent's reply (`MarkdownView.swift:65`, 3.34); "Download cancelled. Nothing was installed." (`ModelsView.swift:185`, 3.33). All pass in dark mode, at 4.99 or better.
+- **Read, same grey:** a room's instructions (`InspectorView.swift:52`) and the text of an earlier memory version (`ActivityInboxMemory.swift:598`).
+- **Note:** older than this correction. My earlier lists should have included them.
+- **Impact:** light mode only. The failure reason can also be read in the task's details in the inspector, in the danger ink.
+- **Correction:** use the hint ink on these five lines.
+
+**Remaining deductions:** 0.5 for A11Y-R4-3, and 1 because there is no recorded keyboard-only run of the packaged app, which code cannot remove. A11Y-R4-2 (P4) takes no points.
+
+### Last five sentences, checked at dd54dc81
+
+**A11Y-R4-3: VERIFIED. Score: 99.** This replaces the score and the deductions above.
+
+The five lines were measured in a separate copy, in the control style the app ships with. The minimum is 4.5:1.
+
+| | Light | Dark |
+|---|---:|---:|
+| Range over the five lines | 4.67 to 6.23 | 5.26 to 7.82 |
+
+The tightest is "Download cancelled. Nothing was installed.", at 4.67 in light mode.
+
+**Suggestion, P4, no points:** no test covers these five lines.
+
+**Remaining deduction:** 1 point, because there is no recorded keyboard-only run of the packaged app. A11Y-R4-2 stays open as P4 and takes no points.
