@@ -145,3 +145,74 @@ Out of scope: real agent accounts, microphones, a second or older Mac, power los
 ## 10. Initial release recommendation
 
 **Reject.** Fix QA-C1 and QA-C2 first, then QA-C3 to QA-C5. All five corrections are small and local, and the recovery work beneath them is strong. I will rescore against the same criteria once the regression tests run.
+
+## Round 2 (final)
+
+Version `9ab34eae`, 22 December 2026, compared with `111b4ca0`. Same criteria and weights as Round 1.
+
+**Score: 96.5 / 100. Recommendation: approve on quality grounds.** All 18 corrections assigned to me hold. I found two new P3 defects. Both are in older code; no correction caused them.
+
+| Criterion | Weight | Round 1 | Final | What is still missing |
+| --- | ---: | ---: | ---: | --- |
+| Core workflow correctness | 25 | 19 | 24 | QA-C8 |
+| Boundaries and unexpected input | 20 | 12 | 19.5 | QA-C9 |
+| State, persistence and recovery | 20 | 17 | 19.5 | No filled library from each older format was updated |
+| Automated coverage and regression protection | 15 | 13 | 14 | No GitHub run of this version (0.5); test gaps (0.5) |
+| Empty, loading and error states | 10 | 9 | 10 | |
+| Localization and window sizes | 10 | 7 | 9.5 | Other region formats were not tried |
+| **Total** | **100** | **77** | **96.5** | |
+
+### Remaining deductions
+
+| Points | Reason | What would restore them |
+| ---: | --- | --- |
+| 1 | QA-C8: opening a known folder can make a second project | The correction and a test |
+| 0.5 | QA-C9: Remember fails on a message whose first line is blank | The correction and a test |
+| 0.5 | Updating a filled library from each older format is not tested | One stored sample per format, opened by the current app |
+| 0.5 | This version has not run on GitHub, because it has not been pushed. That is the owner's decision; with it settled and green the score is 97 | One green run |
+| 0.5 | No test opens a known project that has no active room. The confirming click of Delete Template is not tested. The isolation guard exempts whole files, not single lines | Three small tests or changes |
+| 0.5 | No screen was checked with another region's dates and numbers | One interface run with a non-English region |
+
+### Results
+
+My runs: the main suites (213 tests), the setup and isolation suites (150 tests), and the approval, Stop, changed-file and two-copy suites (37 tests) five times in all. One of those was with 24 extra busy processes, at a load of up to 27. No test failed. One of three simultaneous runs ended with an error because I had started three builds in one folder; its 37 tests passed. Every run left the owner's folders clean.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-002 | Verified | The table of endings passes. The end is recorded before anything is awaited, and every early return expires its card |
+| SC-004 | Verified | A to B, an agent that left, and a renamed agent all pass |
+| SC-005 | Verified | Remember, search and the project picker pass. The picture shows the second project's note |
+| SC-006 | Verified | 21 files with the last one outside, for both routes, can only be denied. 21 inside files are all shown |
+| SC-029 | Verified | Two and three deletions all come back, also after the banner is closed |
+| SC-030 | Verified | The test turns the switch on, saves without touching the date and reads it back |
+| SC-031 | Verified | Draft files survive. My program also kept a draft that holds only a file |
+| SC-040 | Verified | Rooms, memories and conflict records go, the folder stays, and a busy project is refused |
+| SC-041 | Verified | The sheet stays open with its text when saving fails |
+| SC-053 | Verified | An old message can be remembered. A neighbouring case fails: QA-C9 |
+| SC-059 | Verified | My program found accented German in its other Unicode form, Greek and Russian in the other case |
+| SC-079 | Verified | Five runs, one under load. No approval reached an agent after Stop |
+| SC-080 | Verified | Second agent, manual change, deleted, created and changed again after the warning. In the room and in the Inbox, by click, key and review sheet |
+| SC-081 | Verified | The complete check ran 214 app tests in the shipped style and all passed. The CI step runs the project's own script. By reading, it fails on a failed test, an early stop and no tests; I ran its exit-status line alone and it kept the failure. The GitHub step itself has not run |
+| SC-087 | Verified | The documented setup clears every live variable in bash and zsh. The person's own home needs a separate consent |
+| SC-090 | Verified | Node gets PATH and a temporary home only. The shared folders are left out of the tests. The app still looks there |
+| SC-091 | Verified | The listener is bound to this Mac and checked before it starts |
+| SC-092 | Verified | The second copy is refused. The first copy's task keeps running and its waiting card can still be approved. My program and a killed holder confirmed the lock |
+
+### New defects
+
+**QA-C8 (P3): opening a known project folder can make a second project, or open an archived room.** `ShadowCodeApp/Model/AppModel.swift:1179-1187`. Round 1 listed both as unverified concerns. Both are now executed.
+- Delete the only room of a project, then open its folder again. The app then has two projects with the same name and folder. The approved memory of the first is not shared in the new room, and no message says so.
+- With an older archived room and a newer active one, opening the folder shows the archived room.
+- Root cause: a known project is reused only if it has a room, and the first room is taken whatever its state.
+- Smallest correction: look for the project by folder first. Open its first active room, or make a room in that same project. Setup's folder step (`OnboardingModel.swift:312`) needs the same lookup; that part is from reading.
+
+**QA-C9 (P3): Remember fails when a message's first line holds only spaces.** `ShadowCodeKit/Coordinator/Coordinator.swift:2547`. The message "  ⏎Plan: ship it" gives "Title can't be empty.", although the customer was never asked for a title. Replies are stored without trimming, so an agent can cause this. Nothing is lost, and the note can be typed by hand. Smallest correction: trim the message before taking its first line.
+
+### Not checked
+
+- Real agents and accounts, the login Keychain, and two packaged copies opened side by side.
+- An update over a library made by each earlier release, uninstall, and drives that cannot lock.
+- Other region formats.
+- The GitHub workflow, and the older compiler it uses.
+- The speed of non-English search in a very large library.
+- I read the coordinator's complete check but did not repeat it. I did not click through the packaged app.

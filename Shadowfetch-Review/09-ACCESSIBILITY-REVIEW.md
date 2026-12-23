@@ -156,3 +156,63 @@ Out of scope: spoken VoiceOver review by a person, first-time human users, paid 
 ## 10. Initial release recommendation
 
 **Reject.** One P1 and five P2 defects are open. All have contained corrections, and C1 to C3 share one small component.
+
+## Round 2 (final)
+
+Version 9ab34eae. Same criteria and weights as Round 1. Score: **93 / 100** (Round 1: 66). No decision that belongs to the owner costs points here.
+
+| # | Criterion | Weight | Round 1 | Round 2 | What is still missing |
+|---|---|---:|---:|---:|---|
+| 1 | Names, roles and values | 20 | 16 | 19 | Icon-only menus carry the label "More" or "filter" and the right words only as a title. Which one VoiceOver speaks is not known |
+| 2 | Status changes and errors announced | 20 | 6 | 18 | Results of several setup steps are silent (A11Y-R2-1) |
+| 3 | Keyboard completion and shortcut safety | 20 | 14 | 19 | No complete keyboard-only run in the packaged app |
+| 4 | Contrast | 15 | 9 | 14 | Small secondary text with facts, such as the time left on a request, is 3.84:1 in light mode |
+| 5 | Meaning without colour | 10 | 9 | 10 | |
+| 6 | Reduce Motion, Reduce Transparency, Increase Contrast | 8 | 7 | 7 | Increase Contrast and Reduce Transparency were never drawn and looked at |
+| 7 | Text size and target size | 7 | 5 | 6 | The explanation under Approve Once is about 10 pt |
+| | **Total** | **100** | **66** | **93** | |
+
+### Evidence
+- My own run: `fix-test.sh sc-core` with the approval key, announcer, ink, interface, setup and approval warning suites. 85 tests passed (3 engine, 82 app), exit 0. The owner check was clean.
+- The coordinator's complete check of this version: 619 engine and 212 app tests passed in the ordinary style, 214 app tests passed in the shipped style (SDK stamp 15.0).
+- I measured pixels in the shipped-style pictures and computed the ink ratios again.
+- Element listings made by an earlier checker in both styles. I read them and did not make them again.
+
+### Results
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-007 | VERIFIED | One press plus 14 repeats answers one request, for Approve and Deny, in a room and the Inbox. Double presses, quick clicks, the review sheet and the conflict sheet are covered |
+| SC-010 | VERIFIED | A request, a finished reply, a failure and an expiry are each spoken once. Streamed text is never spoken. Find and the Add Agent check are spoken. Setup results outside this correction are A11Y-R2-1 |
+| SC-032 | VERIFIED | Command-Z stays with the text while the banner is shown. Undo stays in the inspector after the banner is closed |
+| SC-034 | VERIFIED | Command-D denies with and without the message box focused. Command-Delete stays with the text |
+| SC-035 | VERIFIED | Ink tests pass in both styles. The waiting hand on the selected row measures 4.71 light and 6.55 dark in the shipped-style pictures. In a focused list it takes the selected-text colour, which is tested |
+| SC-036 | VERIFIED | The time left is the spoken value |
+| SC-037 | VERIFIED | Mention list and palette speak the count, the first name and each move |
+| SC-074 | VERIFIED | In the shipped style a tool row is text with the value Completed, In progress, Failed or Waiting. Room rows say Pinned, Paused and Archived. The agent's picture in a memory's details is now hidden. That one line was checked by reading; no test covers it |
+| SC-080, the warning | VERIFIED | The alert's title and message are in the accessibility tree. Return and Escape leave the request waiting. Command-Y never picks Approve Anyway, and a press made too early asks again |
+| SC-092, the message | VERIFIED BY TRACE | The test covers the refusal and that no repair is offered. By reading: a heading, plain text in the primary colour and two named buttons. It says where to look and what to do. Command-Q works. I did not draw this screen |
+
+### New defect
+
+**A11Y-R2-1 · P3 · The result of several setup steps is not announced.** Not caused by a correction.
+- **Where:** `GrokBotSetupModel.swift:53-84` with `GrokBotSetupView.swift` (`status`), `BridgeModel.swift:141` with the T3 Code sheet, `OnboardingView.swift` (`status`), `RuntimeInstallPanel.swift` (`status`, failure set at `AppModel.swift:460`), and the damage screen in `RootView.swift` (`recovery.result` and `recovery.note`).
+- **What happens:** the person presses Test Connection for Grok Bot. The state goes from testing to connected or failed, and only text on the screen changes. The same happens after the T3 Code connection test, after agents connect in first setup, when a download fails, and when a library copy was or was not restored. A VoiceOver user has to search for the answer.
+- **Evidence:** complete trace. None of these files calls the announcer, and none of these results is sent through the planned events or an alert. The Add Agent and agent profile checks do call it.
+- **Smallest correction:** call the existing announcer once when each of these states becomes final. The damage screen has no app model, so it needs an announcer of its own.
+- **Test:** a recording announcer, one message for each final result.
+
+### Remaining deductions
+Seven points: 2 for A11Y-R2-1, and 1 each for menu names, the missing keyboard run, small secondary text, the undrawn display settings and the 10 pt explanation.
+
+These cost nothing: link buttons that do not change while pressed, code words under a yellow accent, and the dotted "working" symbol of a chosen thread in a list without the keyboard (2.79, measured by the engineer; its name is spoken).
+
+### Not checked
+- Speech. Nobody listened to VoiceOver; attributes and recorded announcements were read.
+- A keyboard-only run of the packaged app, and the outcome of Shift-Command-C with two conflicts.
+- Increase Contrast, Reduce Transparency, and accent colours other than this Mac's.
+- The picture of the "already open" message.
+- The accessibility tests on GitHub: this version has not run there. I hold no points for it.
+
+### Recommendation
+**Approve for release from the accessibility side.** All my Round 1 defects are closed and none was reopened. A11Y-R2-1 is a P3 and can follow in the next update.

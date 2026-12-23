@@ -148,3 +148,85 @@ Out of scope: the owner's excluded list, including spoken VoiceOver review, firs
 ## 10. Initial release recommendation
 
 **Reject for this round.** The score is 74 against a minimum of 95. The structure is right and the faults are contained. UX-C1 to UX-C4 come first; UX-C5 to UX-C7 are short finishing work.
+
+## Round 2 (final)
+
+Version reviewed: `9ab34eae`, compared with `111b4ca0` and with Round 1. The criteria and weights are the ones locked in section 2.
+
+**Score: 98/100. Recommendation: approve from the interface side.** All four conditions of Round 1 (UX-C1 to UX-C4) are met. One new P3 is open and does not block a release.
+
+### Score
+
+| Criterion | Weight | Round 1 | Round 2 | Reason |
+| --- | ---: | ---: | ---: | --- |
+| First impression and brand | 15 | 13 | 14 | The room, setup and Models pages look finished. One point held: no live window was seen. |
+| Hierarchy, composition and spacing | 20 | 14 | 20 | Composer, agent grid and change box are corrected. |
+| Typography, colour and contrast | 15 | 9 | 14 | Status words, badges, links and code read in both styles. Small explanations in light mode do not (UX-C8). |
+| Consistency and platform conventions | 15 | 12 | 15 | Command-Z belongs to the text again. |
+| Feedback and states | 15 | 13 | 15 | A changed file and a library that is already open are both explained, with a next step. |
+| Navigation and safe interaction | 15 | 9 | 15 | One press answers one request, and Deny has a working key. |
+| Responsive layout, light and dark | 5 | 4 | 5 | Compact and default sizes hold in both appearances. |
+| **Total** | **100** | **74** | **98** | |
+
+### Remaining deductions
+
+| Points | Reason | What would restore them |
+| ---: | --- | --- |
+| 1 | Not checked: the real toolbar, sidebar material and motion in a live window | One look at the packaged test app on screen, light and dark |
+| 1 | UX-C8: caption-size explanations at 3.75 to 3.85:1 in light mode | Use the existing hint ink for them |
+
+No points are held for the owner's decisions, for GitHub not having run, or for P4 ideas.
+
+### Results
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-007 | VERIFIED | Held keys, double presses, quick clicks and requests out of view, in the room and the Inbox. Real key and mouse events in hosted windows, both control styles. |
+| SC-010 | VERIFIED | The announcer tests pass in both styles: requests, replies, failures and expiry are each announced once, and streaming text never. Not heard with VoiceOver. |
+| SC-033 | VERIFIED | An empty composer is 84 to 100 points high and a long draft stops at 180. The field stays in view with 14 agents in the mention list. |
+| SC-035 | VERIFIED | All contrast tests pass in the customers' style. My own measurements are below. The remaining captions are UX-C8. |
+| SC-072 | VERIFIED | The row test passes, and the final Agents and setup pictures show equal cards. |
+| SC-073 | VERIFIED | 1, 7 and 60 lines, short and long: less than 20 blank points, and no last line cut off. |
+| SC-077 | VERIFIED | The blank-room test ran eight extra times in the customers' style: 48 rooms at three sizes, none blank. |
+| SC-080 | VERIFIED | Click, key and review sheet, in the room and the Inbox. Return and Escape leave the request waiting. A repeated press never approves. The pictures are clear in light and dark. |
+| SC-092 (message) | VERIFIED | The screen says that ShadowCode is already open, where to look and what to do. It offers no repair. |
+| SC-093 (text) | VERIFIED | The caption promises no warning and says what to do. It wraps cleanly in the final Settings picture. |
+
+**SC-077 severity: I propose P2.** A waiting request could be invisible in its room, so a person could miss it until it expired. It came and went, no data was lost, and the Inbox still showed the request.
+
+**The waiting hand (`9ab34eae`).** The project's test uses a plain list, so I drew the same row in a sidebar list with the app's design version:
+
+| Row | Light before | Light now | Dark before | Dark now |
+| --- | ---: | ---: | ---: | ---: |
+| Not selected | 2.08 | 4.73 | 6.76 | 8.79 |
+| Selected | 1.71 | 3.89 | 4.19 | 5.44 |
+| Selected, list has the keyboard | 1.53 | 3.57 | 2.03 | 3.96 |
+
+A symbol needs 3:1. In the final room pictures the hand on the selected row measures 4.71 and 6.55, and the selected room's name 5.98 in light.
+
+### New defect
+
+**UX-C8 (P3): small explanations are still too faint in light mode.**
+- **Where:** `SettingsView.swift:532` and the other captions on that page, `InspectorView.swift:46`, and the captions on Models, Agents and setup.
+- **Evidence:** measured in the final pictures, in the customers' style. Settings, including the new shortcut advice: 3.85:1. Models: 3.75 and 3.80. Agents: 3.80. Setup: 3.76 and 3.80. The minimum for small text is 4.5. Settings in dark mode measures 5.58.
+- **Why it counts:** cross-examination X-25 left secondary grey alone except for caption-size instructions, which were to take the darker ink. The composer hint and the approval note did, and the note measures 7.04. These captions did not.
+- **Not a regression:** they were this grey in Round 1, where I listed secondary grey as a concern.
+- **Smallest correction:** use `.hintInk` for captions that explain or instruct. Leave times, counts and names as they are.
+
+### Tests
+
+- My run at this version: 149 tests in 17 suites passed in the ordinary style.
+- My run in the customers' style: 75 tests, 74 passed. `oneMoreWordInALongReplyIsCheap` missed its 16 ms limit on the busy Mac. Alone it passed three times out of three, at 4.4, 12.7 and 8.5 ms. I do not count it as a defect.
+- The coordinator's complete run: 619 engine and 212 app tests passed in the ordinary style, and 214 app tests in the customers' style.
+
+### Small notes, no points
+
+- The "already open" message ends with "open this one again". That window is still open, so the person has to press Quit in it first. "Quit both, then open this one" would be exact.
+- The conflict banner still says "Keep second agent's edit" (UX-C7, rated P4).
+
+### Not checked
+
+- A live window on screen: real toolbar, sidebar material, hover, motion, and accent colours other than this Mac's.
+- VoiceOver speech.
+- Real agent accounts.
+- A picture of the "already open" screen. I read its text and layout in the code, and its test passed.

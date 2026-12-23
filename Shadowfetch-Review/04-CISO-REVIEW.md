@@ -171,3 +171,107 @@ The regression tests above, a full-database deletion scan, pinned-runtime read c
 ## 10. Initial release recommendation
 
 **Reject for now.** The foundations merit trust and the corrections are contained. Fix SEC-C1 to SEC-C6, verify them independently, and rescore with the same criteria.
+
+## Round 2 (final)
+
+Version `9ab34eae`, compared with `111b4ca0`. **Score: 89/100. With the owner's decisions settled: 92/100.**
+
+**Recommendation: do not release yet.** Nineteen of my twenty corrections hold. One is reopened, and its cause also opens two other holes in the project-folder limit. All three are small corrections in two files. No credential exposure was found, and no way for this version's tests to reach the owner's data.
+
+### Scores
+
+Same criteria and weights as Round 1.
+
+| Criterion | Weight | Round 1 | Round 2 | Why |
+| --- | ---: | ---: | ---: | --- |
+| Access control and approval enforcement | 20 | 13 | 15 | Every file is shown and checked, standing permissions are refused, and late approvals are not recorded. Some path spellings still get past the folder check. |
+| Credential storage and handling | 15 | 14 | 14.5 | Test builds with a private library keep keys in memory. The Grok sign-in no longer gets the app's whole environment. |
+| Local service authentication and network boundaries | 15 | 14 | 14 | No change. |
+| Platform hardening and supply chain | 15 | 13 | 13 | No change to the public build. |
+| Privacy disclosures and security documentation | 15 | 9 | 14 | The Mac section, the command rules and the Grok Bot disclosure are accurate. |
+| Retention, deletion and data at rest | 10 | 5 | 8.5 | Activity goes with its room, removal names the agent's folder and the total counts everything. |
+| Diagnostic and logging privacy | 10 | 8 | 10 | The live text and the stored text are now separate. |
+| **Total** | **100** | **76** | **89** | |
+
+### Remaining deductions
+
+| Points | Reason | What restores them |
+| ---: | --- | --- |
+| 2 | SEC-C16: a write outside the project can be approved | Its correction |
+| 1.5 | SC-022 reopened: OpenClaw can read outside the project | Its correction |
+| 1.5 | SEC-C15: Pi can read outside the project without asking | Its correction |
+| 0.5 | Two agent descriptions promise a read limit that does not hold | The same two corrections |
+| 1 | SEC-C17: deleted rooms stay in earlier library copies, and the dialog does not say so | One sentence in the dialog, or removing the copies |
+| 0.5 | Approval titles stored before SC-071 stay unredacted | Redact them once at launch, or say so |
+| 1 | Web reads: the documented DNS rebinding gap, and a redirect from https to http is accepted | Connect to the checked address, and refuse the downgrade |
+| 1.5 | The public build is not notarized (owner) | A signed and notarized build |
+| 0.5 | CI has not run on this version (owner: not pushed yet) | A passing run |
+| 0.5 | Private reporting is off on GitHub (owner) | Turn it on |
+| 0.5 | SC-099: two older Rust tests can print a key from the environment when they fail (owner) | Permission for the one-line correction |
+
+### Results
+
+Tests: 221 passed in my first run and 96 in the second. None failed, and the check of the owner's folders was clean both times.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-006 | VERIFIED | 21-file tests for OpenClaw and ACP passed through the coordinator. Nothing is trimmed before the check. |
+| SC-008 | VERIFIED | One sentence per agent feeds every screen. The screen and document tests passed. |
+| SC-019 | VERIFIED | Path-only delete, edit and move tests passed. My own delete and move to a plain outside path gave a card marked outside. SEC-C16 is the neighbouring case. |
+| SC-020 | VERIFIED | The hidden part shows live and is redacted in the library. Cut commands can only be denied. |
+| SC-021 | VERIFIED | Activity goes with the room in one step, and old leftovers are removed once. SEC-C17 is the neighbouring case. |
+| SC-022 | **REOPENED** | See below. |
+| SC-023 | VERIFIED | The card ends at 580 seconds and the guard at 590. Tested with a short limit, not the full wait. |
+| SC-024 | VERIFIED | Settings says the default is for all agents. The profile shows the inherited value. |
+| SC-028 | VERIFIED | The Mac section comes first, and its command table matches the adapters. |
+| SC-054 | VERIFIED | Over 20,000 characters is refused and nothing is sent. |
+| SC-066 | VERIFIED | Without a "once" option, only Deny is accepted. |
+| SC-067 | VERIFIED | The request fields match Help and README. The room title is gone. |
+| SC-068 | VERIFIED | The folder is kept or deleted by choice, and only inside the agents folder. |
+| SC-069 | VERIFIED | Every entry is counted. Unknown ones go to "Other files". |
+| SC-071 | VERIFIED | The title, the detail and the reason are redacted before they are written. |
+| SC-082 | VERIFIED | Only the released identifier gets the real library. A path inside it, in other letter case, was refused in my own run. |
+| SC-083 | VERIFIED | Empty and blank home values and an empty library value were refused in my own run. Includes `ff220418`. |
+| SC-084 | VERIFIED | Both parts. The notes forbid keychain commands and a test guards them. The memory store is used, and an empty identifier gets the development name. |
+| SC-085 | VERIFIED | Test builds and copies without an identifier use a private home for agents. |
+| SC-096 | VERIFIED | The sign-in gets the adapter's home and a clean environment. The real sign-in was not run. |
+
+### New and reopened defects
+
+**How the three path defects were checked.** I called ShadowCode's real functions with a harmless file outside a throwaway project. I then gave the same paths to the path functions taken from the pinned OpenClaw 2026.12.8 source and the pinned Pi 1.10.0 program. No agent was started. In both agents, the path that ShadowCode took for a place inside the project led to the outside file. OpenClaw's step was simplified for relative names that start with "@", which these cases do not use.
+
+**SC-022 reopened, P2. OpenClaw still reads outside the project without a card.**
+- **Where:** `Adapters/ChangePreview.swift:13-14`, used at `Adapters/OpenClaw/OpenClawAdapter.swift:233-236`.
+- **Input:** a read of `@file:///full/path/outside.txt`. ShadowCode refuses `file:` and `@/path`, but not the two together. It answers "inside", so the read is allowed. OpenClaw drops the "@", opens the file address and returns the outside file.
+- **Second route:** a link in the project that leads outside, named with a different kind of space or with the ending `</arg_value>>`. ShadowCode sees a name that does not exist. OpenClaw corrects the name and follows the link.
+- **Correction:** return the checked full path to the guard and let it replace the tool's path. Until then, refuse `file:` after "@", other Unicode spaces and that ending, and allow a read only if exactly that file exists.
+
+**SEC-C15, P2. Pi reads outside the project without asking.**
+- **Where:** `Adapters/Pi/PiAdapter.swift:134-144`.
+- **Input:** `@/full/path`, `@~/file`, `file:///full/path`, or a name with a non-breaking space that leads to a link. The gate did not ask. A plain outside path did ask.
+- **Impact:** Pi runs with the person's own home folder, so `@~/…` reaches private files. The app says Pi cannot "read outside the project folder without asking". The text could enter a room where a cloud agent also works. The gate is older than this review. The "@" correction was made in the Swift check only.
+- **Correction:** make the gate read a path as Pi does before it checks it. Ask when unsure.
+
+**SEC-C16, P2. A write outside the project can be approved.**
+- **Where:** `Adapters/ChangePreview.swift:13-14`, used by the OpenClaw and Pi previews.
+- **Input:** a write to `@file:///full/path/outside.txt`. The card is marked inside, says "Create", calls an existing file new and offers Approve. The address both agents would write to is the outside file.
+- **Impact:** Settings lists "File edits outside the room's project folder are refused" as always on. The odd path is visible on the card, which lowers the risk but does not remove it.
+- **Correction:** the same as SC-022. Test each spelling for read, write and edit, for both agents.
+
+**SEC-C17, P3. A deleted room stays in earlier library copies.**
+- **Where:** `Persistence/LibraryBackup.swift:49-53`; `Views/SidebarView.swift:229-243`.
+- **Trace:** an update that changes the library's format keeps a full copy, and up to three stay without a time limit. Deleting a room changes only the current library. The dialog names what stays but not these copies. SC-018 added the copies, so this came with a correction. SECURITY.md does mention that copies exist.
+- **Correction:** say it in the dialog, or remove older copies when a room is deleted for good.
+
+### The two questions
+
+- **Can OpenClaw read outside the project through skill files or another tool?** Not through skill files: a skill file on disk outside the project is refused by the same check, and built-in skill text comes from memory. Yes through the read tool, as above. With commands allowed, an approved command can also read outside. SECURITY.md says not to treat the project folder as a limit on reading, but the text in the app suggests one.
+- **Does Open Interpreter keep to the project folder?** Its settings allow reading only the project and the system files that tools need, with no writing and no network. The project's records say an outside read was refused in a live run. I did not repeat that run. The app's short text leaves out the system files.
+
+### Not checked
+
+- No real agent, account, sign-in, Keychain item, shipped app or probe was started.
+- The three path defects were not run through a live OpenClaw or Pi.
+- Whether Open Interpreter replaces an existing file when its patch says "add" or "move". If it does, the card would not show the old text.
+- The packaged test app in the coordinator's complete check was not finished when I wrote this. Its Swift tests had passed (619 and 212).
+- CI on GitHub, notarization, and the full 590-second wait.

@@ -151,3 +151,66 @@ Live window appearance under each SDK stamp, hosted CI state, notarization of th
 ## 10. Initial release recommendation
 
 **Reject at 77.** The minimum is 95. Four P2 items are open. All are in build scripts, packaging or documents, and none needs an application redesign.
+
+## Round 2 (final)
+
+Version checked: 9ab34eae. The previous review state was 111b4ca0. Criteria and weights are those locked in Round 1.
+
+**Score: 95/100. With the owner's open decisions settled: 96.5. Recommendation: approve the source. Do not publish until the Checks workflow has passed on GitHub and the owner has decided the licensing question.**
+
+### Scores
+
+| # | Criterion | Weight | Round 1 | Round 2 |
+|---|---|---:|---:|---:|
+| 1 | Architecture, boundaries and technical decisions | 20 | 18 | 19 |
+| 2 | Data formats and migration readiness | 15 | 14 | 14.5 |
+| 3 | Dependencies, pins and license obligations | 15 | 11 | 14 |
+| 4 | Build and release reproducibility | 15 | 10 | 14 |
+| 5 | Platform and toolchain compatibility | 15 | 10 | 15 |
+| 6 | Maintainability and five-year sustainability | 10 | 8 | 9 |
+| 7 | Engineering and release documentation | 10 | 6 | 9.5 |
+| | **Total** | **100** | **77** | **95** |
+
+### Remaining deductions
+
+| Points | Criterion | Reason | What restores them |
+|---:|---:|---|---|
+| 1 | 1 | `Coordinator.swift` grew from 2,282 to 2,806 lines. Sixteen registered defects belong to that group, so the size has a real cost | Move one closed area, such as local models, into its own type when it next changes |
+| 0.5 | 2 | The project tests the upgrade from version 7 only. Versions 1 to 6 passed in my own check, but nothing in the project protects them | One test that upgrades a filled library from every version |
+| 1 | 3 | The license texts for the YaRN and ggllm.cpp code are missing. The notices say so. **Owner's decision** | Obtain the texts, or decide in writing how to handle them |
+| 1 | 4 | Neither Mac CI job has run on GitHub for this version | One passing run of Checks |
+| 1 | 6 | Agent versions are fixed in the source, and the app does not say when one is out of date. A security fix for an agent needs a new ShadowCode release that people must find | A stated upkeep routine, or a notice in the app |
+| 0.5 | 7 | The separate release tool had no remote copy in Round 1. I did not look again. **Owner's decision** | Back it up remotely |
+
+### Results
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-042 | VERIFIED | The build script test passed in the complete run. It builds the model server with no build folder set and requires the per-user cache. The other two scripts use the same default, by reading. I did not run a whole app build with the variable unset |
+| SC-043 | VERIFIED | The assembled test app passed the bundle check, with 17 third-party texts. I compared the program's symbols and the pinned source with the notices and found no other unlisted component. The two missing texts are counted above |
+| SC-044 | VERIFIED | The script test replaces the program, changes the flags and alters the checkout. Each case is rebuilt or refused. Release builds start clean, and the receipt records commit, compiler, SDK and digests |
+| SC-045 | VERIFIED | `shots.sh` drew 84 pictures in a runner stamped 15.0. The snapshot test refuses any other stamp |
+| SC-046 | VERIFIED | The assembled test app passed the check that requires 15.0. The script test refuses a program stamped 26.0 |
+| SC-057 | VERIFIED | `aModelInUseIsNotDeleted` passed. The refusal comes before the stop and the deletion. A request that arrives during the stop can still fail; that is a small, stated limit |
+| SC-060 | VERIFIED | The test passed for a short and a long folder |
+| SC-061 | VERIFIED | The pictures now show a long conversation, a waiting edit, conflicts, failures and setup. I looked at two |
+| SC-062 | VERIFIED BY TRACE | The job builds, checks and starts the Release test app. The same three commands passed here on this version. The job has never run on GitHub |
+| SC-063 | VERIFIED | The release page starts with the Mac process. The version test passed |
+| SC-081 | VERIFIED | The app tests now also run in the shipped control style: 214 passed. CI has a step for it. With a stand-in runner, the project's script ended with an error for a failed test, a crash, no tests, an early end and a wrong stamp, so CI would fail |
+| SC-086 | VERIFIED | With a stand-in for the Keychain program, a test build made no call and got an ad hoc signature. A normal build still looks for an identity. A mistyped option is refused |
+| SC-088 | VERIFIED | With stand-in apps, the old script started a probe build. The new one refuses it before starting it, and still starts a plain test build |
+| SC-095 | VERIFIED BY TRACE | I read the change and the run logs and did not run cargo, as instructed. All five test files switch agents off and assert it. The logs show 10, 14, 9, 32 and 17 passed. The two failures in a later log come from a placeholder key and are SC-099 |
+
+I also ran 99 focused tests on this version. All passed, and the check of the owner's folders was clean. My migration check took the project's own steps, filled a library at each of versions 1 to 7 and upgraded it to 8. No row changed, and each result matched a new library's structure. It used SQLite directly, not the app.
+
+### New defects
+
+None. I looked for regressions in the new start rules, the library lock, the restore path and the build scripts.
+
+### Not checked
+
+- Any run on GitHub, or on macOS 15 with an older Xcode. The stamped runner is therefore unproven there.
+- A release build, notarization, and a complete app build with no variables set.
+- Clippy and the complete Rust crate.
+- The probe steps at the end of the complete run, which had not finished when I wrote this.
+- Whether a person would notice stored values that cannot be decoded and fall back to defaults.

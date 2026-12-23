@@ -158,3 +158,88 @@ All files are under `macos/Sources/ShadowCodeKit`.
 ## 10. Initial release recommendation
 
 **Reject this baseline.** Correct PSE-C1 to C6, add the tests and get a clean full suite. The fixes are contained, and I expect a much higher score once they are proven.
+
+## Round 2 (final)
+
+Version reviewed: `9ab34eae`. Criteria and weights are those locked in Round 1. There was no scored round for this product between Round 1 and this one.
+
+**Score: 94 / 100. Approve.** All 17 assigned corrections are verified. No P0, P1 or P2 is open in my area. One P3 is new. Running CI on this version needs a push, which is the owner's decision; settled, the score would be 95.
+
+### Score
+
+| Criterion | Weight | Round 1 | Final | Change |
+|---|---:|---:|---:|---|
+| Correctness of the core logic | 30 | 18 | 29 | PSE-C1, C3, C5, C6 and C7 are gone |
+| Concurrency and lifecycle | 20 | 15 | 19 | One way to end a turn, and one gate for every answer |
+| Error handling and honest reporting | 15 | 11 | 14 | Unknown results are called unknown, except in the case below |
+| Type, memory and compiler safety | 10 | 9 | 9 | Still 12 `@unchecked Sendable`. No forced casts, no build warnings in my build |
+| Structure, readability, dead code | 10 | 8 | 9 | The unused function is now used. The ways to end a task share one routine |
+| Regression protection for risky paths | 15 | 11 | 14 | Every Round 1 reproduction in my assigned list has a test that checks the outcome |
+| **Total** | **100** | **72** | **94** | |
+
+### Remaining deductions
+
+| Points | Reason | What would restore them |
+|---:|---|---|
+| 1 | Correctness: Retry refuses an edit without a card although the file no longer holds it (PSE-R2-1) | Correct PSE-R2-1 |
+| 1 | Honest reporting: in the same case the agent is told the change is "already in place" | The same correction |
+| 1 | Concurrency: the library lock was shown with other processes and a simulated refusal, not with two real copies of the app or a real network drive | One run of each |
+| 1 | Type safety: 12 `@unchecked Sendable` rest on reasoning, not on the compiler | Replace those that a `Mutex` can carry |
+| 1 | Structure: `Coordinator.swift` grew from 2,282 to 2,806 lines. The version "3.0.1" is still written by hand in two agent handshakes and as a default in the bridge client | Read the version from the bundle. Move approvals out when they next change |
+| 1 | Regression protection: CI has not run on this version. **Owner's decision** | A green run after the push |
+
+### Results
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-001 | VERIFIED | Suite passed. My own sweep of names of 1 to 80 characters, 12 copies each, with plain, accented and wide characters: no repeat, no name over the limit |
+| SC-002 | VERIFIED | Ending suite passed. My own program: Stop with an open card and an agent that ignores it gives Stopped, no open card and no file |
+| SC-003 | VERIFIED | Recovery suite passed: an edit that was approved but not written is asked again, and so is every command. The neighbouring case is PSE-R2-1 |
+| SC-004 | VERIFIED | Interface state suite passed: changed, removed, departed and renamed recipients |
+| SC-013 | VERIFIED | My own program: time, turn and token limits against an agent that ignores cancel. The next message succeeded each time |
+| SC-015 | VERIFIED | Suite passed. An ordinary card, no recovery note |
+| SC-016 | VERIFIED | Suite passed, with three agents in turn and with real conflicts still found |
+| SC-047 | VERIFIED | Suite passed. Only a stated normal end makes a task Done |
+| SC-055 | VERIFIED | Suite passed. An unreadable file is "couldn't be checked", and is looked at again at the next launch |
+| SC-070 | VERIFIED | Consent suite passed, including a question withdrawn before its card opens |
+| SC-077 | VERIFIED | Room suite passed, including the blank-room test. All three scroll anchors are set |
+| SC-079 | VERIFIED | Gate and ending suites passed. I read every session's `answer`: each hands an approval over inside the gate. The two that answer over another connection check the gate again |
+| SC-080 | VERIFIED | Changed-file suite passed. By reading: the comparison and the note after it have no gap between them, and a warning covers only the exact state it described |
+| SC-082 | VERIFIED | Suite passed. My own program: the released library was refused through a link, its target on another drive, a volume-and-inode path, other letter case and a decomposed name, and before it exists |
+| SC-092 | VERIFIED | Suite passed: a killed holder, a child program that outlives the app, a drive that can't lock. My own program: a library opened through a link is refused |
+| SC-094 | VERIFIED | Small and safe. Same keys, same defaults, same store in the app. Making a model writes nothing |
+| SC-097 | VERIFIED | Suite passed. `try!`, `try?` and a line break before `.standard()` are found. The exceptions name tests that use made-up identifiers and temporary folders, or put the value back |
+
+The coordinator's two late changes for SC-097 do what they say.
+
+**SC-077 severity:** I propose P3. It came now and then, hid text without losing it, and scrolling brought it back.
+
+### New defect
+
+**PSE-R2-1 (P3). Retry says a change is in place after the person has put the file back.** `Coordinator.swift`, `retryRecoveryContext` and `answerOnCard`.
+
+- **Reproduce (executed):** a file holds "old". Approve an edit to "new", let the agent write it, then let the turn fail. Put "old" back. Press Retry.
+- **Result:** no card. The edit is denied and the file still holds "old". The task is Done. The agent's note says "These changes are already in place. Don't repeat them". Nothing in the room says that the edit was skipped; only Activity does.
+- **Why it is not a reopened SC-003:** leaving a finished edit alone after the person changed the file was decided in cross-examination, and a test requires it. That protects the person's file. The false statement and the silence are not part of that decision. The behaviour is older than this review's corrections.
+- **Smallest correction:** when the record says "done" but the file no longer matches, tell the agent that the change was made and the person has changed the file since, and put one notice in the room.
+
+### Smaller points, no deduction (P4)
+
+- The guard for SC-097 does not see a folder chosen in a condition, the installed app's settings opened by name, or its library written as a plain path. No present test does any of these.
+- `shutdown` gives up the library lock without waiting for cancelled runs. I found this by reading. In 150 quits in the middle of a reply, no message or task changed afterwards.
+
+### Runs
+
+- My runs: 92 engine tests; 58 app and isolation tests; 50 tests for changed files, the gate, hand-offs and recovery. All passed.
+- The complete check of this version, by the coordinator: 619 engine and 212 app tests passed, 214 passed in the control style customers get, and the packaged test app passed its start and room checks. I read those results and did not repeat them.
+
+### Not checked
+
+- Two real copies of the app, a real network drive, a real Mac sleep, real agent accounts.
+- The older Swift compiler on the GitHub runner.
+- SC-080 with real agents. SC-094 with real saved settings, which I read only.
+- Most views, the model downloader and the Rust code.
+
+### Recommendation
+
+**Approve for release once CI is green on this version.** PSE-R2-1 can follow later.

@@ -133,3 +133,75 @@ SQLite wrapper, store and migrations; most of the coordinator; guarded replace, 
 ## 10. Initial release recommendation
 
 **Reject for now (80, below 95).** No data-loss blocker was found. Correct C1, C2 and C3 and add their tests before the next round.
+
+## Round 2 (final)
+
+Version reviewed: `9ab34eae`. Same criteria and weights as Round 1. No separate Round 2 section was written for the earlier merge, so Round 1 is the comparison.
+
+Score: **94 / 100** (Round 1: 80). No P0, P1 or P2 is open in this area. One P3 defect was confirmed. No decision that belongs to the owner costs points here, and none are held because GitHub has not run this version.
+
+### Score
+
+| Criterion | Weight | Round 1 | Final | Reason |
+| --- | ---: | ---: | ---: | --- |
+| Data integrity and atomic writes | 25 | 24 | 25 | An unreadable file is no longer recorded as written. Two copies can no longer change one library. |
+| Failure surfacing and resource exhaustion | 20 | 15 | 18 | An unsaved ending is kept, reported and saved later. SRE-C7 and the full-disk gap remain. |
+| Crash and interrupted-work recovery | 20 | 17 | 20 | Start after a kill, Retry and interrupted installs all recover correctly. |
+| Lifecycle: quit, sleep, wake | 10 | 6 | 9 | The limit counts working time and idle sleep is held off. No real sleep was tried. |
+| Backup, migration and rollback | 15 | 10 | 13 | Checked copies before a format change, and a restore that asks first. No copy exists between format changes. |
+| Network, timeouts and retry | 5 | 4 | 5 | The one point was for resuming model downloads, which section 7 lists as an enhancement. Such ideas cost nothing in this round. |
+| Diagnostics and recovery documentation | 5 | 4 | 4 | The README advises keeping backups but does not say how. |
+| **Total** | **100** | **80** | **94** | |
+
+### Remaining deductions
+
+| Points | Reason | What would restore them |
+| ---: | --- | --- |
+| 1 | SRE-C7: a request whose expiry can't be saved is never answered | Answer the agent even when saving fails, and test it |
+| 1 | A truly full disk during a turn has not been run. Only refused writes and the library's size limit were. | One run on a small disposable volume |
+| 1 | No real sleep and wake was run | One supervised sleep longer than a task's limit |
+| 2 | Copies are made only when the format changes. A person whose library already has the current format has none, so the damage screen has nothing to restore. | Also make a checked copy now and then, for example weekly at launch |
+| 1 | The README says "keep your own backups" but not how | Two sentences: quit ShadowCode, then copy the whole data folder |
+
+### Results
+
+Tests: 136 selected tests passed in both test folders. The first run ended with status 1 because another build had locked the build database; the second ended with 0. The coordinator's complete check also passed: 619 engine tests, 212 app tests, 214 app tests in the shipped control style, the start check, and the room probe.
+
+"Own program" below is a small program linked to the built engine. It used a temporary folder, keys in memory and scripted agents.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-001 | VERIFIED | Names of the failing lengths, with multi-part characters, gave unique copies within 80 characters. The number is never cut. |
+| SC-003 | VERIFIED | Own program: an edit was approved, then the process was killed before writing. Retry showed the card again, and approving it wrote the file. |
+| SC-011 | VERIFIED | Every known ending has a test. An unknown one becomes Failed. |
+| SC-012 | VERIFIED | A long message is shortened and the older ones that fit are kept. The room says so. |
+| SC-014 | VERIFIED | The Round 1 sequence was repeated. The task ended after writes returned. Quitting during the fault did not hang, and the next start marked the task as failed. |
+| SC-017 | VERIFIED | Tested with a controlled clock and with the system's own list of sleep holds. A real sleep was not run. |
+| SC-018 | VERIFIED | Copy, damage and restore tests passed. The screen no longer promises a copy that does not exist. |
+| SC-056 | VERIFIED | A model whose file can't be removed stays listed. A missing file still clears the record. |
+| SC-058 | VERIFIED | Both leftover states were tested, for launch and for the next install. A running install is protected. |
+| SC-083 | VERIFIED | The released identifier is refused with a private library, a private home or an empty home value. The real released app was not started. |
+| SC-089 | VERIFIED | A start that may not use them takes no shortcut and adds no menu bar item. The scripts set the variable. |
+| SC-092 | VERIFIED | Own program, two processes: the second was refused; after a kill the library opened at once and recovered; it opened again after a normal quit. |
+
+### New defect
+
+**SRE-C7 (P3): a request that can't be recorded as expired leaves its agent waiting.** `Coordinator.swift`, `expire`. This was a concern in section 6. It is now confirmed, and it was there before these corrections.
+
+- **Reproduction (executed):** open a card with a 1-second expiry, refuse all library writes for 2 seconds, then allow them again.
+- **Expected:** the agent is told no and the card closes.
+- **Actual:** 20 seconds later the task still waited and the card was still open. Deny was refused with "This request expired." The agent had heard nothing. Stop did end it.
+- **Why:** `try?` drops the failed save and returns before the agent is answered. Nothing tries again.
+- **Impact:** a card that can't be answered, until Stop or the task's time limit. It needs a failed write at the moment of expiry, so it is unlikely. Nothing is approved and no data is lost.
+- **Smallest correction:** deliver the refusal even when saving fails. `requestApproval` already tries the save again afterwards.
+
+### Not checked
+
+- A real sleep and wake, a truly full disk, network drives, and power loss.
+- Two packaged app copies side by side. The lock was tested with two processes that use the real engine.
+- The exit status of the real released app when it refuses to start.
+- Real agents, the bridge against a live service, and Keychain failures.
+
+### Recommendation
+
+**Conditionally ready from a reliability point of view; one point below 95.** Nothing found here blocks a release. Correcting SRE-C7 with a test, or adding the backup instructions, would bring the score to 95.

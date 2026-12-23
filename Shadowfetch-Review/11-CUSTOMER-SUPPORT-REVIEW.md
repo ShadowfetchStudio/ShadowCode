@@ -185,3 +185,77 @@ These are invented examples. No customer wrote them.
 ## 10. Initial release recommendation
 
 **Reject for this round.** CX-C1 breaks a headline feature for anyone with two projects. Fix it, then CX-C2 to CX-C10, and rescore against the same criteria.
+
+## Round 2 (final)
+
+Version reviewed: `9ab34eae`, compared with `111b4ca0`. This is the second scored round of this report, after Round 1.
+
+**Score: 94 / 100** (Round 1: 68). It would be 94.5 with the publication step below done. All nine assigned corrections hold. I found four older gaps (P3), all outside the corrections themselves.
+
+### Score by criterion
+
+| # | Criterion | Weight | Round 1 | Round 2 |
+| --- | --- | ---: | ---: | ---: |
+| 1 | First run: next step is obvious, terms are explained | 15 | 13 | 14.5 |
+| 2 | Actions do what their labels promise | 20 | 12 | 19 |
+| 3 | Error messages say what happened and what to do | 15 | 12 | 14.5 |
+| 4 | Undo, confirmation and recovery | 20 | 15 | 19 |
+| 5 | Help and documents match the app | 10 | 6 | 9 |
+| 6 | Support path, diagnostics, uninstall | 10 | 4 | 8 |
+| 7 | Control over data: export, delete, disconnect | 10 | 6 | 10 |
+| | **Total** | **100** | **68** | **94** |
+
+### Remaining deductions
+
+| Points | Criterion | Reason | What would restore them |
+| ---: | --- | --- | --- |
+| 0.5 | 1 | I judged setup from tests, code and pictures. Nobody walked it in a running app for this review | One observed walk through setup in the packaged test app |
+| 1 | 2 | CX-R2-1, a remembered note can be hidden by a saved filter | Show the new note |
+| 0.5 | 3 | A few refusals still give no next step, such as "That message isn't in the version of the conversation you're looking at." | Add one sentence to each |
+| 1 | 4 | CX-R2-2, no way to point an existing agent at its moved program | Locate in the profile |
+| 1 | 5 | README still puts round numbers and test counts straight after its first paragraph. The Mac part of the guide has nothing on Memory, Models or removing the app, and sends readers to README | Move the build notes down, and link the guide to the matching Help topics |
+| 1 | 6 | CX-R2-3, no support route when the app can't start | Help links on the failure screen |
+| 0.5 | 6 | CX-R2-4, the diagnostics file lacks the build number | Write both numbers |
+| 0.5 | 6 | Owner's step: Report a Problem opens a README section that is not on the public main branch yet | Push it before the release |
+
+### Results
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-005 (second verifier) | VERIFIED | Remember, search, the project picker, New Memory, review and delete were run with two projects. All stayed on the right project. CX-R2-1 is a separate cause with a similar symptom |
+| SC-027 | VERIFIED | The three Help links, the build label and both Help sections exist, and their tests pass. Limits: CX-R2-3 and CX-R2-4 |
+| SC-038 | VERIFIED | Both errors name real actions. A test compares each "Settings ›" direction with the real pages |
+| SC-039 | VERIFIED | A moved program gives a warning. Check Again reconnects the agent and keeps its role. Saving the open profile afterwards does not restore the old path (read in the code). Limit: CX-R2-2 |
+| SC-064 | VERIFIED | The guide's first line says where the Mac part ends. README opens with what the app is, how to install it and where to get help. I compared every bold control name in Help, the Mac part of the guide and the Mac part of README with the source. None named a missing ShadowCode control |
+| SC-075 | VERIFIED | A refused save restores the old value, explains why and works again later. A new key reports its result. The deletion check and the unreadable waiting message have no test, so I checked those two by reading |
+| SC-076 | VERIFIED | With 4 GB and 60 minutes saved, Models shows both and says "Over your memory limit" |
+| SC-092 (message) | VERIFIED | The second copy says that ShadowCode is already open, where to look, and to quit the other copy first. It offers no repair. The first copy's work and approval stay usable. The library opens after a quit or a kill. README explains it |
+| SC-093 | VERIFIED | The caption says another app can share the shortcut without a warning and what to do then. The refusal text names no invented cause. The known-issues entry agrees |
+
+My test run: 131 tests passed (54 engine, 77 app), and the owner check was clean. An earlier attempt overlapped another build in the same folder ("database is locked") and failed two source-guard tests, with 16 issues. The repeat passed, so I don't count it as a defect. The complete run for this version reports 619 engine and 212 app tests passed.
+
+### New defects
+
+**CX-R2-1. A remembered note can be hidden by the saved Memory filter (P3, older fault).** `Views/ActivityInboxMemory.swift:352`, `:370-376`, `:394-395`; `Model/AppModel.swift`, `remember` and `showMemory`. Trace: choose Show › Approved in Memory. The choice is stored. Later choose Remember This… on a reply. The note is saved as awaiting review and Memory opens, but the filter leaves the note out. If the project has other notes but none approved, the page shows the system's empty search result although nothing was searched. The subtitle does say "1 awaiting review", which limits the harm. Smallest correction: `remember` sets the filter to All, and an empty filter gets its own text with a Show All button. Round 1 listed the empty result as a concern.
+
+**CX-R2-2. An agent added with Locate can't be pointed at its new place (P3, older fault, recorded as a limit of SC-039).** `Views/AgentsView.swift:309-320`; `Coordinator.swift:674-688`; `Views/AddAgentWizard.swift:558`. Trace: add Hermes, Grok or OpenCode with Locate from an unusual folder, then move that folder. Check Again searches only the usual places. It answers that the old path "isn't a program ShadowCode can run", with no next step. The only way on is to remove the agent and type its name, role and instructions again. Smallest correction: offer Locate beside Check Again when the program is missing.
+
+**CX-R2-3. No support route when the app can't start (P3, older fault).** `ShadowCode/ShadowCodeMain.swift:61-63`; `Views/RootView.swift`, `StartupFailureView`. Trace: a library that can't be opened leads to the failure screen. The app's commands, Help menu included, exist only after a successful start. The screen offers Reveal Data Folder, Quit and, for damage, the repairs. ShadowCode Help, Report a Problem and Export Diagnostics are missing when a customer most needs them. Smallest correction: keep the Help commands in both cases, or add Report a Problem to the screen.
+
+**CX-R2-4. The diagnostics file does not name the build (P3, older fault).** `Views/SettingsView.swift`, `PrivacySettings`; `Coordinator/Storage.swift:73`. Trace: Export Diagnostics passes only the short version, so the file says "Version: 3.0.1". The Settings code itself notes that several builds share one version and that support needs both numbers. Smallest correction: pass `GeneralSettings.versionText`.
+
+P4, no points: removing the data folder leaves appearance, shortcut and notification choices in macOS preferences, while Help says that step removes the settings too. The empty Memory page says "Remember", and the menu says "Remember This…".
+
+I found no regression caused by the corrections.
+
+### Not checked
+
+- The packaged app, clicked through by hand, including the second-copy window and the Help menu on the failure screen.
+- The Help links on the public site, and any result from GitHub.
+- The new-key confirmation as pressed on screen.
+- The parts of the guide about 2.x.
+- Real agents and accounts, a clean second Mac and spoken VoiceOver.
+
+### Recommendation
+
+**Approve from customer support, on one condition:** publish README's "Get help" section before or with the release, because Report a Problem opens it. CX-R2-1 to CX-R2-4 are small and can follow in the next update.

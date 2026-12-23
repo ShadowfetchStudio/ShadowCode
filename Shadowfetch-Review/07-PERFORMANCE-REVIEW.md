@@ -146,3 +146,86 @@ Out of scope: microphones and cameras, live broadcasts, paid providers and accou
 ## 10. Initial release recommendation
 
 **Not yet at the 95 minimum.** Nothing in my area is severe enough to block release on its own. Fix PERF-C2 and C4 first because they are small and certain. Then find the view behind PERF-C1.
+
+## Round 2 (final)
+
+22 December 2026, commit 9ab34eae. Same criteria and weights.
+
+**Score: 87/100** (Round 1: 81). No P0, P1 or P2 in my area. Two P3 corrections are still open by plan, and I found three more P3 defects. Two of those three came from corrections in this review.
+
+| Criterion | Weight | Round 1 | Round 2 | Why |
+|---|---:|---:|---:|---|
+| Launch and idle cost | 15 | 14 | 14 | The app's start step took 230 to 260 ms for a new library. The new lock and start check add almost nothing |
+| Main-thread responsiveness | 25 | 18 | 21 | Find and long prose replies are fixed. SC-048 is open, and long code blocks got slower |
+| Large rooms and database | 20 | 15 | 16 | Approval lookups are fixed. SC-052 is open, and some searches now hold up the library |
+| Memory | 10 | 9 | 8 | Checking a 2.5 GB file takes 2.4 GB of memory |
+| Background and network work | 10 | 9 | 10 | No new polling. The session read I was unsure about takes about 13 ms in a 10,000-message room |
+| Installed size | 10 | 8 | 10 | 42 MB. The only deduction was for symbols, which I had listed as a P4 idea, and those cost nothing |
+| Repeatable performance evidence | 10 | 8 | 8 | See the deductions |
+
+### Remaining deductions
+
+| Points | Reason | What would restore them |
+|---:|---|---|
+| 1 | Time to a usable window in an ordinary release build is unmeasured | That measurement on a quiet Mac |
+| 2 | SC-048: the cause of the stall is unproven, and this version was not measured with earlier messages in the room | Six fills each at 1,000 and 10,000 messages with none over 50 ms, or the cause found and fixed |
+| 2 | PERF-C6: a long code block is redrawn whole | Correct it |
+| 2 | SC-052: the room reads every message on any change | Read only the changed rows |
+| 2 | PERF-C7: searches with accents or other alphabets are slow and block the library | Correct it |
+| 2 | PERF-C8: file checks keep the whole file in memory | Correct it |
+| 2 | The room probe still uses messages of about 10 characters, and its final run had no earlier messages | Add 1,000-character messages and the two history sizes |
+
+No points are held for owner decisions or because GitHub has not run this version.
+
+### Results for my assigned corrections
+
+The 75 tests I selected passed. My timings come from optimized builds of the old and new code, run in turn at a load of 5 to 7.
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-009 | VERIFIED | All four tests passed. At 8 GB there is no recommendation and no Download button. 16, 18, 24 and 32 GB keep the model |
+| SC-048 | NOT DONE | No fix was made. In the coordinator's final probe, 6 of 6 fills stayed under 50 ms (worst 34 ms), but only in an empty room. Round 1 saw most stalls at 1,000 and 10,000 messages |
+| SC-049 | VERIFIED | One scan per change. The main thread was never away for more than 2.1 ms during a 39 ms scan of 10,000 messages |
+| SC-050 | VERIFIED | One word added to a 128 KB prose reply: 30.9 ms before, 3.0 ms now. The nearby case it misses is PERF-C6 |
+| SC-051 | VERIFIED | With 5,000 stored approvals (195 MB): 39.9 ms before, 0.07 ms now. The first start after the update took about 50 ms longer, once |
+| SC-052 | NOT DONE | The first step works: Quick Chat's read went from 15.4 ms to 0.03 ms. The room still reads all messages, 13 ms for 10,000, off the main thread |
+| SC-080, cost | VERIFIED | Each check took 0.2 ms for one 20 KB file, 6 ms for 50 such files and 25 ms for one 64 MB file. Twenty 64 MB files took 0.55 s. It runs off the main thread and off the coordinator |
+| SC-083, cost | VERIFIED | 0.01 ms for the released app and 1 ms for a test copy with its own library |
+| SC-092, cost | VERIFIED | 0.03 ms to take the lock and 0.02 ms to be refused. It does not wait or poll |
+
+### New defects
+
+**PERF-C6 · P3 · A long code block is redrawn whole on every update, and more slowly than before**
+
+- **Place:** `Views/MarkdownView.swift`, `CodeBlockView` and `SyntaxHighlighter`.
+- **What happens:** SC-050 skips finished blocks, but a code block is one block. Each update colours and lays out all of it.
+- **Evidence:** One word added to a 32 KB block (about 480 lines) took 42 ms before and 52 to 58 ms now. At 16 KB it went from about 22 to 27 ms. Updates can arrive every 33 ms. Putting the system colours back was faster in all seven paired runs at 32 KB, usually by about 20%, so the SC-035 colours cause the added time.
+- **Smallest correction:** Send updates less often while a long block grows, or colour it only when it is finished.
+- **Regression test:** The existing long-reply test, with one 32 KB code block.
+
+**PERF-C7 · P3 · Search Everything is about 130 times slower for words with accents or other alphabets**
+
+- **Place:** `Persistence/SQLite.swift`, `contains_text`, used by `Store.searchMessages`. Caused by the SC-059 correction.
+- **What happens:** The search runs on the store that also saves, so every save waits for it. Each pause in typing can start another search.
+- **Evidence:** 10,000 messages of 1,000 characters. An English word took 6 to 9 ms, "naïve" 0.8 s and Russian or Japanese words 1.2 s. The old code took 6 ms but missed some matches. A draft save started during the search waited 0.8 to 1.2 s.
+- **Smallest correction:** Compare through `NSString`, which took 3.5 instead of 73 microseconds per message with the same option. Better still, also use the display reader's connection.
+- **Regression test:** Search a 10,000-message library for a non-English word and save a draft at the same time, with a limit on both.
+
+**PERF-C8 · P3, older fault · Checking a file's checksum keeps the whole file in memory**
+
+- **Place:** `Coordinator/AppPaths.swift`, `FileHash.sha256`.
+- **What happens:** The file is read in 8 MB pieces, but the pieces are not released until the end. This happens after each model download, on Macs that may have only 16 GB. SC-080 now uses the same code.
+- **Evidence:** A 2.5 GB file raised memory from 2 to 2,393 MiB. With each piece in an `autoreleasepool`, the peak was 11 MiB and the time and checksum did not get worse. The SC-080 check of twenty 64 MB files added about 1 GB.
+- **Smallest correction:** That `autoreleasepool`.
+- **Regression test:** Check a large sparse file and limit the memory added.
+
+### Not checked
+
+- The room probe with 1,000 or 10,000 earlier messages, and with realistic message lengths, on this version.
+- Time to a usable window in an ordinary release build.
+- Energy over a day, memory over several hours, and the local model helper's speed.
+- The lock and file checks on network drives.
+
+### Recommendation
+
+**Conditional.** Nothing in my area blocks release. Correct PERF-C7 and PERF-C8 first, because both are small and the first came from this review. Then PERF-C6. The score stays below the 95 minimum until SC-048 and SC-052 are closed too.

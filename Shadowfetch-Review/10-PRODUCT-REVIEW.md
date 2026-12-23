@@ -174,3 +174,68 @@ These change the product and are not defects.
 ## 10. Initial release recommendation
 
 **Reject for release at 66/100.** Correct C1 and C2 first, then C3 to C6. These are small, contained changes. Broader provider support should be decided separately and does not block this review.
+
+## Round 2 (final)
+
+Version 9ab34eae, compared with 92eb5ffc (Round 1) and 111b4ca0. Same criteria and weights. There was no product score between Round 1 and this one.
+
+**Score: 92/100. If the owner's two open decisions were settled: 95/100.** The P1 and P2 defects assigned to me are corrected. Three new P3 defects remain. None blocks a release.
+
+| Criterion | Weight | Round 1 | Final | Reason |
+|---|---:|---:|---:|---|
+| Value and differentiation | 20 | 15 | 19 | Narrow provider choice is a P4 matter and no longer costs points. The one local model on offer is weak for real edits |
+| Truthful claims and trust | 20 | 11 | 19 | Hermes, model and shortcut wording is now true. One new sentence in the room inspector is not |
+| Time to first successful outcome | 20 | 13 | 16 | Setup no longer offers a model that can't load, and it connects after a download. Installing is still long |
+| Completeness of the core job | 15 | 11 | 15 | Review, conflicts, recovery and one open copy per library hold. More models and rewind are P4 |
+| Discoverability and simplicity | 10 | 8 | 9.5 | The guide says where the Mac part ends. README still puts pages of build notes before the install steps |
+| Updates, support and retention | 15 | 8 | 13.5 | Help leads to updates, release notes and support. The notes and the release itself are behind |
+| **Total** | **100** | **66** | **92** | |
+
+### Remaining deductions
+
+| Points | Criterion | Reason | Restored by |
+|---:|---|---|---|
+| 1 | Value | README says Qwen3 4B can't write Open Interpreter's patches unaided and may answer from history instead of acting. It is the only model the app downloads | Evidence of a local model completing an edit unaided with each supported agent |
+| 1 | Truthful claims | New defect A | Correct the sentence |
+| 2 | Time to outcome | The public build is not notarized. It needs System Settings and Open Anyway. **Owner's decision** | Publish a notarized build |
+| 1 | Time to outcome | README says no agent has been downloaded from GitHub inside the app | One live run of Install |
+| 1 | Time to outcome | New defect B | Keep the promise after setup closes, or change the sentence |
+| 0.5 | Discoverability | README places its build notes and recovery details before the install section | Move them below Install |
+| 1 | Updates | This version is not on GitHub, so its checks have not run there and no customer can get it. **Owner's decision** | Push it and see the checks pass |
+| 0.5 | Updates | New defect C | Add the notes |
+
+### Results
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-008 | VERIFIED | `noScreenPromisesARequestBeforeEveryHermesCommand` and `everyAgentsConsentTextMatchesHowItBehaves` pass. I read every use of the shared rule. Add Agent saves "off" as a real refusal, so an "on" default can't override it. New defect A is a neighbouring sentence about other agents |
+| SC-009 | VERIFIED | `recommendedModelFitsTheMac`, `setupOnASmallMacOffersNoDownloadAndSaysWhatToDo` and `aLowMemoryLimitPointsToTheLimitNotTheMac` pass. An 8 GB Mac gets no download and is offered Grok. A 16 GB Mac keeps its model |
+| SC-025 | VERIFIED | `setupDoesNotPromiseOtherModelsAndModelsStatesTheLimit` passes. README says other model files are refused |
+| SC-026 | VERIFIED | The three tests for a finished, late and failed download pass. Setup stays open and keeps the chosen agents. New defect B is the case after setup closes |
+| SC-064 | VERIFIED BY TRACE | The guide's second line says where the Mac part ends. That part has no Ctrl shortcut, Compare or Rewind. README opens with purpose, install and help, and says no 2.x packages are published. The link test passes |
+| SC-065 | VERIFIED BY TRACE | README now describes a logo and one status, as the tile code and the rendered setup picture show. No test covers the sentence |
+| SC-092 | VERIFIED | All five `TwoCopiesTests` and the startup tests pass. The second copy names the cause, says where to look, offers Quit and offers no repair. It takes no shortcut and adds no menu bar item. A killed copy leaves no lock |
+| SC-093 | VERIFIED | `theShortcutTextPromisesNoWarningAboutOtherApps` passes. Settings says that there is no warning, what a customer may notice and what to do |
+
+I ran 68 tests in seven suites for these areas, then a second set with the Open Interpreter, goose, startup and shortcut-registration tests. All passed. The coordinator's complete run of the same version passed 619 engine and 212 app tests, and 214 app tests in the control style customers get. The shortcut wording result comes from that run.
+
+### New defects
+
+**A. P3 · The room inspector says commands are off when two local agents can run them.** `InspectorView.swift:498` tells every room "Commands are off unless you allow them." Open Interpreter runs read-only commands with the setting off and without a card. goose can run commands after a request, whatever the setting. `SECURITY.md` and README say so. Trace: put Open Interpreter in a room, leave the setting off and ask it to read a file. It runs `cat` with no card, as `aReadOnlyCommandThatRunsWithoutACardIsStillListed` shows. The SC-008 correction added this sentence. The sandbox prevents changes and network use, and Activity lists the command, so it is not P2. Correction: show the command rule of each agent in the room, or say "Most agents can't run commands unless you allow them."
+
+**B. P3 · "Connects when the model is ready" stops being true when setup closes.** `OnboardingView.swift` shows that sentence while Continue is enabled. Trace: choose only Hermes, start the download, continue twice and open the first room. `createRoom` adds only connected agents, so the room is empty. `finish()` closes setup and `AppModel.swift:244` discards it. When the model arrives, `onboarding?.modelsChanged()` has nothing to call. Hermes is never connected and no message says so. The customer can add it by hand. The loss is older than this review; the sentence is new. Correction: add "Keep setup open", or "If you continue, add it later in Agents."
+
+**C. P3 · Release notes leave out this round's customer changes.** Help › Release Notes opens `CHANGELOG.md`, which was last changed before the review began. Its Unreleased section does not mention the rule of one open copy, Restore Copy, the command wording or the new Help links. Correction: add these before release.
+
+README's First run section also still names an Open Models action on Connect that is gone. It costs no points.
+
+### Not checked
+
+- Two real copies of the app side by side, or real key presses with two apps.
+- Network drives, or one library used from two Macs.
+- Real agents, real downloads, real sign-ins, elapsed time to a first reply, and the live GitHub pages.
+- Defects A and B in a running app. A rests on the screen's source and passing agent tests, and B on a complete trace.
+
+### Recommendation
+
+**Conditionally ready.** Nothing in my area blocks release. Correct A, B and C first; each is a few words. Then push this version, see its checks pass and publish a notarized build.
