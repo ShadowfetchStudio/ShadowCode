@@ -1,14 +1,16 @@
 # Remaining improvements · ShadowCode for Mac
 
-Updated on 23 December 2026, for `dd54dc81`. No P0, P1 or P2 is open. Nothing in this file has been done.
+Updated on 23 December 2026, for `ef06da3b`. No P0, P1 or P2 is open. Nothing in this file has been done.
 
-Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence, and the Chief may reject them.
+**The Chief's rulings.** SC-099 may stay, with the warning below. The P4s may stay: "The reasons given are fair." That no library copy exists until the format changes may stay as a stated limit. She calls it the first improvement she would make next. She ruled before QA's, UX's and her own new P4s were added here, but asked for QA's three and her two to be added.
+
+Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
 ## Open P3
 
 | ID | What | Why it may stay |
 |---|---|---|
-| SC-099 | Two Rust tests print `OPENAI_API_KEY` when it is set | Only developers run them, and only with that variable set. Nothing is sent and the Mac app is not affected. The one-line correction needs the owner's permission |
+| SC-099 | Two Rust tests print `OPENAI_API_KEY` when it is set | Only developers run them, and only with that variable set. Nothing is sent and the Mac app is not affected. The one-line correction needs the owner's permission. **Until then, nobody should run those tests with the key set or share their output** |
 
 ## Open P4
 
@@ -32,6 +34,15 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | UX-C7 | The conflict banner says "Keep second agent's edit" without a name | It prints both names in order |
 | Small contrast cases | Code words under a yellow accent in dark mode are 4.18:1. The "working" symbol of a chosen thread is 2.79:1 | They need an unusual setting or state, and the symbol's name is spoken |
 | Older Activity titles | Titles stored in Activity before SC-071 are not redacted | They stay on this Mac |
+| Chief, 1 | A finished reply without text appears as an empty message | Seen in the Chief's own run. She takes up to 0.5 points for this and the next one |
+| Chief, 2 | An agent file that can't be run is reported as "no longer at" its place | Seen in the Chief's own run. The agent does not start, and only the reason is wrong |
+| QA, 1 | `aChangeThatCannotBeShownIsDeclinedNotAsked` can hang and not fail | A real fault would still stop the run, but without saying why. It needs a time limit |
+| QA, 2 | Titles of an agent's tool calls are stored and shown without hiding secrets | Older. The card, Activity and the new notice do hide them. QA took no points |
+| QA, 3 | Opening a known folder twice at once makes two rooms, if it has no active room | Older. The project stays one |
+| UX, 1 | With commands off, Open Interpreter's refused command gets no notice | It follows the person's own setting, and the attempt is listed as a tool call |
+| UX, 2 | No test covers Open Interpreter's "Change files" refusal or how notices are drawn | UX read both. The Chief takes part of 0.5 points for the first |
+| UX, note, not rated | One line in the inspector about a settled conflict is still 3.80:1 in light mode | The banner gives the result in readable text |
+| UX, note, not rated | A card that can only be denied still ends with "Approve Once allows this action only." | The reason is clear and Approve Once is off |
 
 ## Recommendations that would return points
 
@@ -40,13 +51,16 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | Make a checked library copy now and then, for example weekly at launch | Reliability | 2 |
 | Move a closed area out of `Coordinator.swift`, now 2,907 lines | CTO, Principal Engineer | 1 each |
 | A written routine for updating the fixed agent versions. It must check the path rule and the field names again | CTO | 1 |
-| Tests that upgrade a filled library from versions 1 to 6 | CTO, QA | 0.5 each |
+| Tests that upgrade a filled library from versions 1 to 6 | CTO, QA, Chief | 0.5 each |
 | Fewer `@unchecked Sendable` types (12 now) | Principal Engineer | 1 |
 | Close the DNS rebinding gap in web reads. It is documented | CISO | 0.5 |
-| Measure the time to a usable window in an ordinary release build | Performance | 1 |
+| Measure the time to a usable window in an ordinary release build | Performance, Chief | 1 and 0.5 |
 | One interface run with another region's dates and numbers | QA | 0.5 |
 | One recorded run of the packaged test app with the keyboard only | Accessibility | 1 |
 | One observed walk through setup in the packaged test app | Support | 0.5 |
+| Show the Chief one picture of the new "declined without asking you" notice | Chief | 0.5 |
+| Correct the empty message and the wrong reason for an agent file, with tests | Chief | 0.5 |
+| See the app in a live window | UX | 1 |
 | Show the library lock with two real app copies | Principal Engineer | 1 |
 
 The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
@@ -67,8 +81,8 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 
 | Decision | What waits for it |
 |---|---|
-| Notarize the public build | CISO 1.5 points, Product 2 |
-| Push this version and see its checks pass on GitHub | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Product 1. SC-062 has never run there |
+| Notarize the public build | CISO 1.5 points, Product 2, Chief 0.5 |
+| Allow a pull request or a push to `main`, so that the checks run on GitHub. `dd54dc81` is there on `review/board-1`, but the jobs do not run for that branch. A pull request is not a release | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
 | Publish README's "Get help" section before or with the release | Support 0.5. Report a Problem opens it |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |

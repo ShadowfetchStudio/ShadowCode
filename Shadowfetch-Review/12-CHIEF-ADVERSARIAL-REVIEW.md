@@ -129,3 +129,44 @@ Coordinator paths are under `macos/Sources/ShadowCodeKit/Coordinator/`. Session 
 ## 10. Initial release recommendation
 
 **Blocked.** Correct C1 before release. Correct C2 and C3 in the same change set, because all three make the app misreport what an agent did or knows. The production minimum is 95. I will reassess only against executed tests.
+
+## Final review
+
+Commit `ef06da3b`, 23 December 2026. Provisional. Same criteria and weights as Round 1. The text is taken from `20-FINAL-RELEASE-DECISION.md`, which has the verdict, the conditions and the reasons.
+
+**Score: 94.5/100 (Round 1: 71). Verdict: VERIFICATION INCOMPLETE.** The gate asks for 97 from the Chief.
+
+### Score
+
+Round 1 criteria, unchanged. Round 1 total: 71.
+
+| Area | Points | Round 1 | Now | Why points are missing | What returns them |
+|---|---:|---:|---:|---|---|
+| The core workflow tells the truth, completes and recovers | 25 | 16 | 24.5 | 0.5: a finished reply without text appears as an empty message, and an agent file that can't be run is reported as "no longer at" its place. I saw both | A correction, with tests |
+| Modules agree with each other | 20 | 15 | 19.5 | 0.5: upgrades are tested only from library format 7, not from 1 to 6 | Those tests |
+| Tests would catch a real failure | 20 | 15 | 19 | 0.5: the Mac jobs have never run on GitHub. 0.5: one test can hang instead of failing, and the refusal of an unclear "Change files" request from Open Interpreter has no test | A passing GitHub run returns the first half |
+| Documents match behaviour | 10 | 8 | 9.5 | 0.5: the records describe `dd54dc81`, and the customer texts changed in `a6832dfc` have no reviewer's record | Corrected records and one reviewer's reading |
+| What ships is what was tested | 10 | 7 | 8.5 | 0.5: packaging of `ef06da3b` is unfinished. 0.5: the Release assembly has run only on this Mac. 0.5: no notarized build exists, so what a customer would download has not been checked | The local check, a GitHub run and a notarized build, 0.5 each |
+| Measured performance | 10 | 7 | 9 | 0.5: the time to a usable window was not measured. 0.5: some sends take up to 56 ms, and a 64 KB code block still causes stalls | A measurement returns the first half |
+| Pictures of the real interface | 5 | 3 | 4.5 | 0.5: there is no picture of the new "declined without asking you" notice | One picture I can view |
+| **Total** | **100** | **71** | **94.5** | | |
+
+No deduction is for anything the owner removed from scope.
+
+### Round 1 findings
+
+| ID | Register | Result |
+| --- | --- | --- |
+| CARO-C1 | SC-003 | Corrected. She approved, killed the program and chose Retry. A new card appeared and the file was written |
+| CARO-C2 | SC-011 | Corrected. A reply cut at the limit and a refusal are both marked failed |
+| CARO-C3 | SC-012 | Corrected, within the documented limit of 12,000 characters |
+| CARO-C4 | SC-060 | Corrected. Verified by the CTO |
+| CARO-C5 | SC-061 | Corrected. Verified by the CTO |
+
+### New findings
+
+Both are P4, from her own runs: a finished reply without text appears as an empty message, and an agent file that can't be run is reported as "no longer at" its place.
+
+### Note from the records officer
+
+Two of her three corrections to the records were made after she wrote this. File 17 now has the current scores, and Product's reading of the texts in `a6832dfc` is recorded in file 10. The third, the statement about who verified what, stands in file 13. She has not scored again.

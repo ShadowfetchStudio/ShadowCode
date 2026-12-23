@@ -282,3 +282,67 @@ Version checked: c1f279d4, compared with 9ab34eae. Criteria and weights are unch
 ### Recommendation
 
 **Approve the architecture. Do not release this version yet.** First merge the path correction after Security has verified it, then repeat the complete run on the merged result. Correcting CTO-C7 returns the score to 95. It should be done before release if it stays this small.
+
+## Final check
+
+Added from the reviewer's own record on 23 December 2026. This score replaces the ones above.
+
+Read at 49554e3e, plus 2bbd977f on review/sc-path. By reading only: I built nothing, ran no test and changed nothing in the product. Criteria and weights are those of Round 1.
+
+**Score: 95/100. With the owner's decisions settled: 97.5.** It is the same with or without 2bbd977f.
+
+### CTO-C7: CLOSED (10449dff)
+
+- `Store.workspace(at:...)` no longer asks the disk about any folder. The comparison runs outside the Coordinator and the database writer, so saves don't wait.
+- An exact path match is found from the text alone, so a known project opens without waiting for another drive.
+- Two opens at once still share one project. The writer refuses to add when a project it wasn't told about has appeared, and the Coordinator compares again.
+- The test holds one folder's answer for two seconds, saves meanwhile and opens the known path. The Reliability reviewer measured under 1 ms for a save, against 2.8 s before.
+- **Left over, P4, no points:** I also asked for a time limit, and there is none. Opening a folder that isn't known by its exact path still waits for a drive that doesn't answer. Only that opening waits.
+
+### Merged since c1f279d4
+
+No architectural regression. The library format, dependencies, CI and packaging scripts did not change. Older approval titles are redacted in the one place where rows are read. "New file" is now one property, used by every view.
+
+### SEC-C20 design (2bbd977f): sound, merge after Security's check
+
+- **Right rule.** Each agent has an allowed set of names. Other names that may hold a change, and values of the wrong type, refuse the request instead of guessing.
+- **Right place.** One value describes an agent and one function reads it. The adapters pass it in, and Pi and OpenClaw share it. The old lists of alternative names are gone.
+- **Unknown agents** get exactly one complete set or a refusal. That is stricter than before.
+- **Cost.** The sets belong to pinned versions. If an agent renames a field, its edits are declined until the table is updated. That is the safe way to fail, but it adds to the upkeep point below. Grok Build's set rests on one live observation.
+- **P4, no points:** the type and its reader sit in `OpenClawToolPreview.swift` although five agents use them. Give them a file of their own when that code next changes.
+- It merges with 49554e3e without conflicts, by a trial merge that touched no branch.
+
+### New findings
+
+No P0 to P3 defects. The two P4 notes above cost no points.
+
+### Scores
+
+| # | Criterion | Weight | Round 1 | Round 2 | c1f279d4 | Final |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Architecture, boundaries and technical decisions | 20 | 18 | 19 | 18.5 | 19 |
+| 2 | Data formats and migration readiness | 15 | 14 | 14.5 | 14.5 | 14.5 |
+| 3 | Dependencies, pins and license obligations | 15 | 11 | 14 | 14 | 14 |
+| 4 | Build and release reproducibility | 15 | 10 | 14 | 14 | 14 |
+| 5 | Platform and toolchain compatibility | 15 | 10 | 15 | 15 | 15 |
+| 6 | Maintainability and five-year sustainability | 10 | 8 | 9 | 9 | 9 |
+| 7 | Engineering and release documentation | 10 | 6 | 9.5 | 9.5 | 9.5 |
+| | **Total** | **100** | **77** | **95** | **94.5** | **95** |
+
+### Deductions
+
+| Points | Criterion | Reason | Who |
+|---:|---:|---|---|
+| 1 | 1 | `Coordinator.swift` keeps growing: 2,907 lines, against 2,282 in Round 1 | Code |
+| 0.5 | 2 | Upgrade tests start from version 7 only, not 1 to 6 | Code |
+| 1 | 6 | No stated upkeep routine for fixed agent versions, and no notice when one is out of date. The routine must recheck the path rule and the field names | Code |
+| 1 | 3 | License texts for the YaRN and ggllm.cpp code are missing | Owner |
+| 1 | 4 | The Mac jobs have not passed on GitHub for this version, which needs a push | Owner |
+| 0.5 | 7 | The separate release tool has no remote copy | Owner |
+
+### Not checked
+
+- The result of the full check on 49554e3e. It was still running.
+- Any test of 2bbd977f. The engineer reports 669 core tests passed. I did not run them or see the log.
+- The agents' own code. I rely on the engineer and Security for the field names.
+- Packaging, a release build, GitHub, real agents, and the view changes beyond a skim.

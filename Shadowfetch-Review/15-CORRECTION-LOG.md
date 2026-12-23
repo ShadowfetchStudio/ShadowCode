@@ -1,13 +1,13 @@
 # Correction log · ShadowCode for Mac
 
-Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `dd54dc81`.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `ef06da3b`.
 
 **Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
 - The tables from P1 to "Added during corrections" have one row per defect in SC-001 to SC-080 that was corrected: 78 rows. SC-048 has no row, because the product was not changed. SC-078 has none, because it was withdrawn. The later corrections have their own section below.
 - **Failed on the old code first?** "Yes" means the engineer recorded a failure or a measurement on the old code. "In part" means only some tests did, or the failure was shown another way. "No" means none is recorded. Totals: 52 yes, 15 in part, 11 no.
 - `Kit/` is `macos/Sources/ShadowCodeKit/` and `App/` is `macos/Sources/ShadowCodeApp/`. A file named without a folder belongs to one of the two.
-- All commits named here are in `dd54dc81`.
+- All commits named here are in `ef06da3b`.
 - All agents were scripted stand-ins. No real agent, account, installed app or VoiceOver session was used.
 
 ## P1
@@ -161,9 +161,10 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | A11Y-R3-2, A11Y-R4-1, A11Y-R4-3 | Explanations used the system's light grey. | They use the hint ink. | `e8439a8c`, `f1d63f72`, `c81962b8`, `dd54dc81` | `largerInstructionsAndNextStepsRead`, `emptyPagesExplanationsRead`. None for `dd54dc81` | Yes for the first. Not recorded here for the others |
 | A11Y-R3-3 | The inks had no value for Increase Contrast. | Each has a stronger value. | `9999bd38` | `inksReadOnTheStrongerFillsOfIncreaseContrast` | Yes |
 | CX-R3-2 | The name an agent gives was only shown. | It is compared. Another known agent is refused. | `4274fb13` | `anotherAgentsProgramIsRefusedInLocateAndInAddAgent` | Yes |
+| UX-C9 | A refusal by ShadowCode was marked like a person's Deny, and its reason went only to Activity. | The room says that ShadowCode declined and why. Nobody is blamed. Notices are plain text. | `a0c2166a`, `cb4a3862` | `theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed`, `openClawsRefusedChangeIsReportedToo` | Not recorded here. QA put the fault back, and new tests failed |
 | No number: icon menus | macOS read the symbol's own name. | The menus say what they are for. Accessibility verified it. | `422a30ea` | `iconMenusSayWhatTheyAreFor` | Yes |
 | No number: web reads | A redirect from HTTPS to HTTP was accepted. | It is refused. The CISO verified it by reading, and its test passed. | `e8a46458` | `aRedirectFromHTTPSToHTTPIsRefused` | Not recorded here |
-| No number: customer texts | The README began with build notes, and some refusals gave no next step. Later, texts on approvals, backups and removal lagged behind the code. | Rewritten. Product and Support verified `be3790e4`. **No record covers `a6832dfc`.** | `be3790e4`, `a6832dfc` | `theReadmeStartsWithInstallingAndNamesRealActions`, `refusalsSayWhatToDoNext` | Yes for `be3790e4` |
+| No number: customer texts | The README began with build notes, and some refusals gave no next step. Later, texts on approvals, backups and removal lagged behind the code. | Rewritten. Product and Support verified `be3790e4`. Product verified `a6832dfc` at `dd54dc81`. | `be3790e4`, `a6832dfc` | `theReadmeStartsWithInstallingAndNamesRealActions`, `refusalsSayWhatToDoNext` | Yes for `be3790e4` |
 
 ## No correction made
 

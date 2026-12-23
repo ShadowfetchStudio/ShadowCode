@@ -398,6 +398,8 @@ The five lines were measured in a separate copy, in the control style the app sh
 |---|---:|---:|
 | Range over the five lines | 4.67 to 6.23 | 5.26 to 7.82 |
 
+The highest light value, 6.23, is the text of an earlier memory version. It was read from the picture, and so was its dark value, 6.31. The automatic measure had also picked up the bold label beside it, which gave 12.15 and 9.90.
+
 The tightest is "Download cancelled. Nothing was installed.", at 4.67 in light mode.
 
 **Suggestion, P4, no points:** no test covers these five lines.

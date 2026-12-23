@@ -420,3 +420,60 @@ Tests: 132 passed, none failed, and the check of the owner's folders was clean.
 | 0.5 | SC-099 | Owner (permission for one line) |
 
 No live agent was run.
+
+## Final check of SEC-C20 and SEC-C18
+
+Added from the reviewer's own record on 23 December 2026. This score replaces the ones above. `2bbd977f` has since been merged. The script names refer to the reviewer's own programs, which are not in this repository.
+
+Checked version: 2bbd977f on review/sc-path (contains 00c68ba3). Product unchanged. The integrated branch (49554e3e) contains 00c68ba3 but NOT 2bbd977f: SEC-C20 stays open in the release until that commit is merged.
+
+| Item | Verdict |
+|---|---|
+| SEC-C20, a card reads only the agent's own names (2bbd977f) | VERIFIED |
+| SEC-C18, a replaced file is never called new (00c68ba3) | VERIFIED |
+| A JSON key given twice | Recorded limit, P4, not an open defect |
+
+**Score: 96.5 with 2bbd977f merged (99.5 with the owner's decisions). Without it: 95.5.** No P0 to P3 security defect is open in the checked version.
+
+### 1. The four cases
+Compiled product code. Each case was read as Pi, OpenClaw, goose, Grok Build, OpenCode and an agent with unknown names (Hermes, nanobot): 24 of 24 can't be approved. No card text is shown. Nine further mixtures (other capitals or underscores, a `patch` beside `content`, two different paths, wrong types): 53 of 54 refused. The other is `content: false` with `contents: "x"` from an agent whose names aren't known. It shows "x". Neither Hermes nor nanobot relies on this route: they attach their own diff.
+A name on neither list (`body`, for example) beside `content` is ignored. The card shows `content`, which is what the known agents write.
+Pi and OpenClaw ran through the product's own functions in tests; for the others the script repeats ACPSession's steps, and ChangeNamesTests covers the whole route for goose. No live agent was run.
+
+### 2. Honest changes
+14 of 14 honest writes and edits (every agent, including goose before/after, Grok Build with and without replace_all, Pi's list and single form) gave an approvable card with the right old and new text.
+36 writes (6 agents, 6 kinds of target): a missing file is new; a text file shows its old text; binary, too large and unreadable files say "Replaces an existing file" with the reason; a folder says so. All stay approvable. Open Interpreter: covered by its product test, which passed. Writes outside the project, directly or by link: 18 of 18 not approvable, outside text never read.
+Minor, no action needed: OpenClaw's title for a write to a folder's name is "Replace dir"; the note under it is right.
+
+Tests, one run in the test slot: 176 and 6 tests passed, exit 0, owner check clean. ChangeNamesTests and ExistingFileCardTests were in it.
+
+### 3. Fuzzers
+| Script | Cases | Result |
+|---|---|---|
+| run.mjs, fuzz2.mjs 100000 21 | paths | 0 let through (Pi 84,059 and OpenClaw 96,146 requests led outside) |
+| fuzz3.mjs 40000 5 | edits, writes, patches | 0 wrong files or texts for Pi and OpenClaw; 20 patch alarms |
+| fuzz3-own.mjs 30000 6 | own names only | 0 wrong; 26 patch alarms |
+| fuzz3-pos.mjs 60000 5 (mine) | same as fuzz3 | 0 wrong |
+
+The engineer is right about the alarms. My old script took "no old text" to mean "added file". My new version compares each patch step with the diff at the same position (file, new text, old text against the disk, "new" against the disk). It also ran the old check: 31 alarms, all 31 explained by an add over an existing file, with nothing wrong on the card. Pi: 848 approvable changes carried out, 0 differ (before the correction 1,634 of 4,083 differed).
+
+### 4. A key given twice
+Confirmed: our decoder keeps the first value. Pi, OpenClaw and OpenCode are JavaScript, Hermes and nanobot are Python: all hold the request as an object with one value per name before sending it. goose's program is built with Rust's serde_json and holds tool arguments as such a map; that is my reading of the program's names, not of its source. Grok Build stays unknown.
+Rating: P4, recorded limit. There is no known agent through which it can happen, and it would need an agent that forwards the model's raw text unparsed. It costs no points. Recommended later: refuse a message that gives a key twice, in JSONValue.decode, which closes it for every agent.
+
+### 5. CHANGELOG
+True of this code: path checks, Pi's read gate, move targets and no reading ahead outside the project; the approval timer; "Every file in a change is shown and checked" (a file whose content can't be shown is named with the reason, and one that can't be checked is said to be); "OpenClaw and Pi can no longer reach files outside the project through unusual spellings of a path"; the Hermes sentence (read in the code, not run). The last three are in the integrated branch's CHANGELOG, not yet in this branch's. Nothing false found. Neither CHANGELOG mentions these two corrections; one optional sentence: "A change that would replace a file says so, and a change ShadowCode can't read with certainty is declined."
+
+### Score, same criteria
+| Category | Max | Before | Now |
+|---|---:|---:|---:|
+| Access control | 20 | 19 | 20 |
+| Credential storage | 15 | 14.5 | 14.5 |
+| Local service and network | 15 | 14.5 | 14.5 |
+| Platform hardening | 15 | 13 | 13 |
+| Privacy disclosures | 15 | 14.5 | 14.5 |
+| Retention | 10 | 10 | 10 |
+| Diagnostic privacy | 10 | 10 | 10 |
+| **Total** | **100** | **95.5** | **96.5** |
+
+Left: 0.5 DNS rebinding in web reads (code, documented, acceptable for release). Owner's decisions, 3 points: 1.5 not notarized, 0.5 CI not run, 0.5 private reporting off, 0.5 SC-099.

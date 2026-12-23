@@ -16,7 +16,7 @@ Baseline totals: 483 ShadowCodeKit tests in 105 suites with 1 issue, and 89 Shad
 
 ## Update of 23 December 2026
 
-Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `49554e3e`: 667 engine and 244 app tests, and 246 app tests in the control style customers get. The complete check of `dd54dc81` was still running. The names an agent's tool uses (SEC-C20) came after `49554e3e`. `ChangeNamesTests` covers them and passed in the CISO's run at `2bbd977f`.
+Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `dd54dc81`: 673 engine and 244 app tests, and 246 app tests in the control style customers get. The row marked `cb4a3862` came later. File 00 has the state of the last check.
 
 ### Baseline rows that were open
 
@@ -65,10 +65,15 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 | VoiceOver text | Setup results, also behind another app | `firstSetupSpeaksHowEachAgentsConnectionEnded`, `aResultThatCameInTheBackgroundIsSpokenWhenTheAppIsInFrontAgain` | Passed |
 | Contrast | Explanations, badges, links, code, Increase Contrast | `smallExplanationsReadWhereTheAppDrawsThem`, `emptyPagesExplanationsRead`, `inksReadOnTheStrongerFillsOfIncreaseContrast` | Passed |
 | Release | Released app and real library | `onlyTheReleasedAppUsesTheRealLibrary`, `noTestReachesWhatTheInstalledAppUses` | Passed |
+| Approval | Field names that the agent's own tool doesn't use (SEC-C20) | `eachAgentIsReadByItsOwnNamesOnly`, `namesPiIgnoresNeverReachACard` | Passed |
+| Room | ShadowCode declines a change itself (UX-C9), `cb4a3862` | `theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed`, `openClawsRefusedChangeIsReportedToo` | Passed in the coordinator's run of 676 engine tests |
 
 ### Still without a test
 
 - The five sentences of A11Y-R4-3, and the picture of the "already open" message.
+- Open Interpreter's "Change files" refusal, and how ShadowCode's notices are drawn.
+- A time limit in `aChangeThatCannotBeShownIsDeclinedNotAsked`. If the refusal breaks, the test hangs and does not fail.
+- An upgrade of a filled library from formats 1 to 6.
 - The confirming click of Delete Template.
 - A successful agent install being spoken.
 - The packaged app with the keyboard only, a real sleep, a full disk and a network drive.

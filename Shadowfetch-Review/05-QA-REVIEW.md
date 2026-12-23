@@ -216,3 +216,54 @@ My runs: the main suites (213 tests), the setup and isolation suites (150 tests)
 - The GitHub workflow, and the older compiler it uses.
 - The speed of non-English search in a very large library.
 - I read the coordinator's complete check but did not repeat it. I did not click through the packaged app.
+
+## Final check
+
+Added from the reviewer's own record on 23 December 2026. This score replaces the one above.
+
+Tested at `a0c2166a`, 23 December 2026, in my own copy. `cb4a3862` and `ef06da3b` came during this review. I read `cb4a3862` but did not run it.
+
+**Score: 98/100 (96.5 in Round 2), 98.5 once GitHub passes. Recommendation: approve on quality grounds, if the final complete check passes.**
+
+### Verified
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| QA-C8 (SC-103) | **Closed** | After its only room was deleted, the folder kept its project. I opened it with a trailing slash, through `..`, in the other Unicode form, in capitals and through a link: one project and one room each time. An archived room is skipped |
+| QA-C9 (SC-104) | **Closed** | Six of my own messages that start with blank lines, direction marks, form feeds or 5,000 invisible characters all give "Plan: ship it" |
+| SEC-C20, `ChangeNamesTests` | **Good tests** | With the check for foreign names removed, four of its tests fail |
+| `ExistingFileCardTests` | **Pass** | By reading they cover files that are not text, too large or locked, and folders, for OpenClaw, Pi and Open Interpreter |
+| UX-C9, `DeclinedChangeTests` | **Works, one gap at `a0c2166a`** | One notice per turn, nobody blamed, a secret in the title is hidden. The agent's reply is kept |
+| Helper change in `ApprovalConsentTests` | **Honest** | `reply` now skips ShadowCode's own notices. It still requires the agent's exact answer, and an absent answer fails |
+
+I also put five faults into my copy, one for each correction. Each made at least one of the new tests fail.
+
+- **Gap at `a0c2166a`:** Open Interpreter's refusals still didn't appear in the room. `cb4a3862` corrects it, and tests the case of a request for a whole folder. I found no test for its other refusal, "Change files".
+
+### New findings (all P4, no points taken)
+
+1. **A test can hang instead of fail.** When I removed the refusal, `aChangeThatCannotBeShownIsDeclinedNotAsked` got a card and waited for an answer forever. A real regression would stop the whole run without saying why. Give it a time limit, or stop at the first card.
+2. **Titles of an agent's tool calls are stored and shown without hiding secrets.** The approval card, the activity log and the new notice hide them. `Store.recordToolCall` doesn't. Older than these commits. I saw it with a made-up key in a title.
+3. **Opening a known folder twice at once makes two rooms** when it has no active room. The project stays one. Older.
+
+### Score
+
+| Criterion | Weight | Round 2 | Final | Missing |
+| --- | ---: | ---: | ---: | --- |
+| Core workflow correctness | 25 | 24 | 25 | |
+| Boundaries and unexpected input | 20 | 19.5 | 20 | |
+| State, persistence and recovery | 20 | 19.5 | 19.5 | No filled library from each older format is updated in a test. Format 7 to 8 is |
+| Automated coverage and regression protection | 15 | 14 | 14 | No GitHub run (0.5). Small gaps (0.5): the confirming click of Delete Template, an isolation guard that exempts whole files, and finding 1 |
+| Empty, loading and error states | 10 | 10 | 10 | |
+| Localization and window sizes | 10 | 9.5 | 9.5 | No screen checked with another region's formats |
+| **Total** | **100** | **96.5** | **98** | |
+
+### Complete checks (read, not repeated)
+
+- `49554e3e`: every step passed. 667, 244 and 246 tests.
+- `dd54dc81`: every step passed. 673, 244 and 246 tests.
+- `ef06da3b`: still running when I last looked, no failure so far.
+
+**For the score to hold:** the complete check passes on the final version, including `cb4a3862`. Any product change after that needs its own check.
+
+**Not checked:** real agents and accounts, the packaged app by hand, and how the plain-text notices look.

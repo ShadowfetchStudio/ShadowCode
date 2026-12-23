@@ -401,3 +401,11 @@ If both live runs succeed: 97, or 100 with the owner's decisions settled.
 **Tests.** 51 tests on projects, setup, help and storage passed on the merged version, and the check on the owner's settings and library was clean. I did not run the whole package at this version.
 
 **Recommendation: ready in my area**, once the sentences on paths and approvals in the release notes have been read against the final code. I did not reread them here. The push and the notarized build are the owner's decisions.
+
+### Final texts, checked at dd54dc81
+
+*Where this comes from: the reviewer reported this result to the coordinator directly. There is no separate record file. The records officer wrote it down from the coordinator's message.*
+
+**The customer texts changed in `a6832dfc`: VERIFIED.** The reviewer read all eight after they were applied. All are true of the code at `dd54dc81`.
+
+**Final score: 95/100.** The remaining deductions are those listed above.

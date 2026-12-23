@@ -230,3 +230,96 @@ A symbol needs 3:1. In the final room pictures the hand on the selected row meas
 - VoiceOver speech.
 - Real agent accounts.
 - A picture of the "already open" screen. I read its text and layout in the code, and its test passed.
+
+## Final review
+
+Added from the reviewer's own record on 23 December 2026. The follow-up at the end gives the final score, 99.
+
+Version reviewed: `dd54dc81`, compared with `9ab34eae`. Pictures: the complete check of `49554e3e`, in the control style customers get. Same criteria and weights.
+
+**Score: 98/100. Recommendation: approve from the interface side.** One new P3 is open. It does not block a release.
+
+| Criterion | Weight | Round 1 | Round 2 | Final | Reason |
+| --- | ---: | ---: | ---: | ---: | --- |
+| First impression and brand | 15 | 13 | 14 | 14 | One point still held: I have not seen a live window. |
+| Hierarchy, composition and spacing | 20 | 14 | 20 | 20 | No new fault in the pages I viewed. |
+| Typography, colour and contrast | 15 | 9 | 14 | 15 | UX-C8 is corrected. |
+| Consistency and platform conventions | 15 | 12 | 15 | 15 | No change. |
+| Feedback and states | 15 | 13 | 15 | 14 | A request ShadowCode declines itself is not explained in view (UX-C9). |
+| Navigation and safe interaction | 15 | 9 | 15 | 15 | No new fault found. |
+| Responsive layout, light and dark | 5 | 4 | 5 | 5 | No new fault found. |
+| **Total** | **100** | **74** | **98** | **98** | |
+
+### UX-C8: VERIFIED
+
+Measured in light mode. The minimum is 4.5:1.
+
+| Text | Round 2 | Now |
+| --- | ---: | ---: |
+| Settings captions | 3.85 | 6.23 |
+| Models explanations | 3.75 to 3.80 | 5.33 to 6.63 |
+| Agents explanations and status | 3.80 | 5.33 to 5.80 |
+| Setup explanations | 3.76 to 3.80 | 5.59 to 5.80 |
+| Request title and time left | not measured | 7.04 |
+
+The same texts measure 5.26 to 7.20 in dark mode. The five sentences changed in `dd54dc81` are read in the code only: the pictures are older. They use the same ink.
+
+### What changed since Round 2
+
+| Change | Result | Evidence |
+| --- | --- | --- |
+| Card says a file is replaced, or why its text can't be shown | Good | `replaced-true`: "Replaces an existing file. Its current content isn't shown, because it isn't text." A new file still says "(new file)". |
+| Card that can only be denied | Good | `card-hidden-text`: the reason is clear and Approve Once is off. The reasons for unusual names were read in the code. |
+| Request declined without a card | **UX-C9** | Trace |
+| No local model | Good, by reading | Says why and what to do. It offers Open Models only when a download can help. |
+| Remove Project | Good, by reading | Counts what is deleted, says it can't be undone, that project files stay, and when older library copies remain. The button was seen, the question was not. |
+| Search | By reading | The interface is unchanged. I did not test the results or speed. |
+| Memory filter with nothing under it | Good, by reading | Says other notes exist and offers Show All. |
+
+### New defect
+
+**UX-C9 (P3, 1 point): when ShadowCode declines a request itself, the room does not say so, and one message blames the person.**
+- **Repro, by trace:** an agent that uses this connection asks for a file change that ShadowCode can't show in full. ShadowCode declines without a card. An agent that then ends its turn as "cancelled", as Grok Build does, takes the path below.
+- **Actual:** the explanation is only in Activity and inside the folded "1 tool call" line. The task becomes Done with the reason "stopped after you denied a request". If the agent wrote nothing, the finish notification says "Stopped after you denied a request."
+- **Expected:** the room says that ShadowCode declined the change and why. Nothing says that the person did it.
+- **Cause:** `ACPSession.swift:264` sets the same mark as a person's Deny. Line 377 turns it into "denied", and `Coordinator.swift:1335` writes the sentence.
+- **Smallest correction:** keep the two cases apart, and put the existing "Declined, because ShadowCode couldn't show the change" sentence in the room as a notice.
+- **Regression test:** decline a change without a card, end the turn as "cancelled", and check the room's text and the task's reason.
+- **Not a regression:** the same code was in `9ab34eae`, and I missed it.
+
+### SC-077 severity
+
+P2, because a waiting approval could be invisible in the room where the person must answer it, and it is denied when its time runs out.
+
+### Small notes, no points
+
+- The inspector's "Ada and Bo: Keep first agent's edit." still uses the old grey: 3.80:1 in light mode. The banner says the result in readable text.
+- A card that can only be denied still ends with "Approve Once allows this action only."
+
+### Not checked
+
+- A live window: real toolbar, sidebar material, hover and motion.
+- Any test or app run of my own on this version. UX-C9 was not reproduced by running it.
+- Pictures of the no-local-model page, the Remove Project question, search results, and the five texts changed in `dd54dc81`.
+- Search results and speed.
+
+Out of scope: the owner's excluded list, including spoken VoiceOver review and real agent accounts.
+
+## Follow-up: UX-C9 checks
+
+**First correction (a0c2166a): not fully verified, 98/100.** Read in full. The room notice was right for ACP agents, Pi and OpenClaw. Open Interpreter's own refusals still did not reach the room (P3, 1 point). Two P4 notes: notices were drawn as Markdown, and Pi was told that a person had declined.
+
+**Second correction (cb4a3862): UX-C9 VERIFIED.** Read in full.
+
+- Both Open Interpreter file-change refusals now reach the room, each with its own reason. A test checks the room notice for blanket write access. I found no test for the missing-details refusal.
+- Notices are plain text in the room and Quick Chat, with no Retry button. No test covers how they are drawn.
+- Pi's wording no longer blames the person.
+- Test evidence is the coordinator's log, not a run of mine: 676 kit tests and 20 selected app tests passed.
+
+**Quiet command refusal in Open Interpreter: not the same fault. P4, no points.** With commands off, the refusal follows the person's own setting, and the attempted command is still listed as a tool call. A request with no command text is a rare malformed case. Suggestion: add an Activity line such as "Declined: commands are off for this agent".
+
+Other P4 notes, no points: the missing-details notice ends in the generic "Change files", and the doc comment for `AgentEvent` now sits above `DeclinedRequest`.
+
+**Final score: 99/100.** The point for UX-C9 is returned. One point stays held because I did not see a live window.
+
+Not checked: a live window or picture of the notice, any build or test run of my own on cb4a3862, and a full run from refusal to the end of a turn.

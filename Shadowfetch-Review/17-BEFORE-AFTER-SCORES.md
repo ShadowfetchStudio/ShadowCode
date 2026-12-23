@@ -1,8 +1,10 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for `dd54dc81`.
+Updated on 23 December 2026, for `ef06da3b`.
 
-**The weighted total is 96.4. It does not reach 97.** It is 0.6 points short. Every reviewer is at 95 or more, which was the other score requirement. The total is provisional until the final complete check of `dd54dc81` passes. The Chief's verdict is pending.
+**The weighted total is 96.725. It does not reach 97.** It is 0.275 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them.
+
+**The Chief's own score is 94.5. It does not reach 97 either.** It is 2.5 points short. Her verdict in `20-FINAL-RELEASE-DECISION.md` is provisional: VERIFICATION INCOMPLETE.
 
 ## Totals
 
@@ -11,18 +13,18 @@ Updated on 23 December 2026, for `dd54dc81`.
 | CTO | 10 | 77 | 95 | **95** | 9.5 |
 | Principal Engineer | 15 | 72 | 94 | **96** | 14.4 |
 | CISO | 15 | 76 | 89 | **96.5** | 14.475 |
-| QA | 15 | 77 | 96.5 | **96.5** | 14.475 |
-| UX | 10 | 74 | 98 | **98** | 9.8 |
+| QA | 15 | 77 | 96.5 | **98** | 14.7 |
+| UX | 10 | 74 | 98 | **99** | 9.9 |
 | Performance | 10 | 81 | 87 | **95** | 9.5 |
 | Reliability | 10 | 80 | 94 | **96** | 9.6 |
 | Accessibility | 5 | 66 | 93 | **99** | 4.95 |
 | Product | 5 | 66 | 92 | **95** | 4.75 |
 | Support | 5 | 68 | 94 | **99** | 4.95 |
-| **Weighted total** | **100** | **74.95** | **93.275** | **96.4** | **96.4** |
+| **Weighted total** | **100** | **74.95** | **93.275** | **96.725** | **96.725** |
 
-The Chief scores separately and carries no weight. Her Round 1 score was 71. Her later score is pending.
+The Chief scores separately and carries no weight. Her Round 1 score was 71 and her score now is 94.5. She gave none in Round 2.
 
-**If the owner's open decisions were settled, the reviewers' own figures would give 97.7.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them.
+**If the owner's open decisions were settled, the reviewers' own figures would give 98.025.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.125, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
 ## What each score rests on
 
@@ -31,17 +33,17 @@ The Chief scores separately and carries no weight. Her Round 1 score was 71. Her
 | CTO | Read at `49554e3e` and `2bbd977f` | 1 size of the Coordinator, 0.5 upgrade tests, 1 upkeep of agent versions, 2.5 owner |
 | Principal Engineer | `467218aa` | 1 lock not shown with two real app copies, 1 twelve unchecked types, 1 size of the Coordinator, 1 no GitHub run |
 | CISO | `2bbd977f` | 0.5 DNS rebinding, 3 owner |
-| QA | Round 2, `9ab34eae` | See the note on QA |
-| UX | Round 2, `9ab34eae` | 1 live window, 1 captions that were corrected later (UX-C8) |
+| QA | `a0c2166a`; `cb4a3862` read only | 0.5 upgrade tests from older formats, 0.5 no GitHub run, 0.5 small test gaps, 0.5 other region formats |
+| UX | `cb4a3862`, by reading; pictures from `49554e3e` | 1 no live window seen |
 | Performance | `c1f279d4` | 1 start-up time not measured, 1 SC-048, 1 long code blocks, 1 SC-052, 1 PERF-C10 |
 | Reliability | `dc3909e3` | 2 no library copy between format changes, 2 owner |
 | Accessibility | `dd54dc81` | 1 no recorded keyboard-only run |
-| Product | `dc3909e3` | 1 local model with Open Interpreter, 1 live install, 3 owner |
+| Product | `dd54dc81` | 1 local model with Open Interpreter, 1 live install, 3 owner |
 | Support | `be3790e4` | 0.5 nobody walked setup in the running app, 0.5 owner |
 
-- **QA** has not scored again since Round 2. Its 96.5 still leaves out 1 point for QA-C8 and 0.5 for QA-C9. Other reviewers have since verified both corrections (SC-103, SC-104). The other 2 points are upgrade tests from older formats, a run on GitHub, small test gaps and other region formats. QA's score also depends on the final complete check.
-- **UX** has not scored again since Round 2 either. Accessibility has since verified the captions that cost it a point.
-- **CTO and CISO:** their last scores come from separate check records. Reports 02 and 04 in this folder still end at 94.5 and 95.5.
+- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. It says that 98 holds only if the complete check passes on the final version.
+- **UX** returned the point for the captions. It then took and returned one for UX-C9.
+- **Product** checked the final customer texts and reported its result to the coordinator directly. File 10 says so.
 - **Accessibility** gained 0.5 when A11Y-R4-3 was verified. One earlier point, in text size, corrected its own scoring and was not an improvement in the product.
 - Nobody gained points for new features.
 

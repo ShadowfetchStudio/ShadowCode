@@ -1,31 +1,29 @@
 # Defect register · ShadowCode for Mac
 
-This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `dd54dc81`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `ef06da3b`.
 
-**No P0, P1 or P2 is open. One P3 is open: SC-099, which waits for the owner.** The other open items are P4. The final complete check of `dd54dc81` was still running when this was written. The last complete check that passed was on `49554e3e`.
+**No P0, P1 or P2 is open. One P3 is open: SC-099, which waits for the owner.** The other open items are P4. Every step of the complete check passed on `dd54dc81`. File 00 has the state of the check of `ef06da3b`.
 
 | Severity | Verified | Verified by trace | Open | Withdrawn | Total |
 |---|---:|---:|---:|---:|---:|
 | P1 | 12 | 0 | 0 | 0 | 12 |
-| P2 | 39 | 0 | 0 | 0 | 39 |
-| P2 or P3 | 1 | 0 | 0 | 0 | 1 |
-| P3 | 59 | 2 | 1 | 0 | 62 |
+| P2 | 46 | 0 | 0 | 0 | 46 |
+| P3 | 70 | 2 | 1 | 0 | 73 |
 | P4 | 1 | 0 | 7 | 0 | 8 |
-| Not rated | 16 | 0 | 0 | 0 | 16 |
 | None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 128 | 2 | 8 | 1 | 139 |
+| **All** | 129 | 2 | 8 | 1 | 140 |
 
-Findings that repeat another one are counted once. "Not rated" means that no severity is recorded in any source. SC-077 has two proposed ratings, and the Chief has to rule.
+Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080 and SC-081 to SC-099. Small P4s without a number are in `19-REMAINING-IMPROVEMENTS.md`.
 
 How to read it:
 
 - **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected.
 - **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
-- Severity shown is after cross-examination. The Chief's rulings are applied. Changes are listed in the entry.
+- Severity shown is after cross-examination. The Chief's rulings are applied, also those in file 20. Changes are listed in the entry.
 - `PSE-X1`, `CTO-X1` and `CARO-X5` are labels made for this register. The first two were raised without a number. The third is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
 - Line numbers refer to the baseline. The corrections have moved many of them.
 - SC-001 to SC-080 were in the product before this review. Section 1b gives the origin of everything later.
-- **A limit of the checking.** The plan was that a reviewer who did not raise a defect would verify it. In 52 of the first 80 cases the only verifier is a reviewer who had raised it: SC-008, SC-013, SC-014, SC-015, SC-016, SC-017, SC-018, SC-019, SC-020, SC-021, SC-023, SC-024, SC-025, SC-026, SC-027, SC-028, SC-029, SC-030, SC-031, SC-032, SC-033, SC-034, SC-035, SC-036, SC-037, SC-038, SC-039, SC-042, SC-043, SC-044, SC-046, SC-049, SC-050, SC-051, SC-056, SC-057, SC-058, SC-059, SC-062, SC-063, SC-064, SC-065, SC-066, SC-067, SC-068, SC-069, SC-071, SC-072, SC-073, SC-074, SC-075, SC-076. No one verified a correction of their own.
+- **A limit of the checking.** The plan was that a reviewer who did not raise a defect would verify it. In 52 of the first 80 cases the only verifier is a reviewer who had raised it: SC-008, SC-013, SC-014, SC-015, SC-016, SC-017, SC-018, SC-019, SC-020, SC-021, SC-023, SC-024, SC-025, SC-026, SC-027, SC-028, SC-029, SC-030, SC-031, SC-032, SC-033, SC-034, SC-035, SC-036, SC-037, SC-038, SC-039, SC-042, SC-043, SC-044, SC-046, SC-049, SC-050, SC-051, SC-056, SC-057, SC-058, SC-059, SC-062, SC-063, SC-064, SC-065, SC-066, SC-067, SC-068, SC-069, SC-071, SC-072, SC-073, SC-074, SC-075, SC-076. No engineer verified a correction of their own. At the end, the Chief also ran SC-001, SC-002, SC-003, SC-006, SC-007, SC-011, SC-012, SC-079, SC-080 and UX-C9 herself, and all passed.
 - Disagreements are in `18-CROSS-EXAMINATION.md`.
 
 ## 1. Summary
@@ -108,7 +106,7 @@ How to read it:
 | SC-074 | P3 | Tool status symbols read as "Selected" and "Dotted Circle" | A11Y-C7 | G5 | Verified: Accessibility (09) |
 | SC-075 | P3 | Several failures are silent or have no next step | CX-C11 | G6 | Verified: Support (11) |
 | SC-076 | P3 | The Models page ignores the customer's own limits | CX-C12 | G6 | Verified: Support (11) |
-| SC-077 | P2 or P3 | A room with a short conversation could open blank | None; interface engineer | G5 | Verified: Principal Engineer (03), UX (06) |
+| SC-077 | P2 | A room with a short conversation could open blank | None; interface engineer | G5 | Verified: Principal Engineer (03), UX (06) |
 | SC-078 | None | Withdrawn: "Resolve Conflict" on an Inbox card does nothing | None; interface engineer | None | Withdrawn |
 | SC-079 | P1 | Stop could lose to an approval that was already on its way | None; Coordinator engineer | G1 | Verified: Principal Engineer (03), QA (05) |
 | SC-080 | P1 | Approving an edit could silently replace newer content in the file | None; Coordinator engineer | G5 | Verified: Principal Engineer (03), QA (05), UX (06), Performance (07), Accessibility (09) |
@@ -132,30 +130,30 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 
 | ID | Severity | Title | Source | Origin | Commits | Verified by | Status |
 |---|---|---|---|---|---|---|---|
-| SC-081 | Not rated | App tests ran in a control style that customers don't get | Isolation audit | Older | `dc4e1c3e`, `494b139b` | CTO (02), QA (05) | Verified |
-| SC-082 | Not rated | A copy that is not the released app could open the real library | Isolation audit | Older | `8f45dd06`, `807ecfa8` | Principal Engineer (03), CISO (04) | Verified |
-| SC-083 | Not rated | The released app accepted a private library or home but used the real settings | Isolation audit | Older | `f91cfac7`, `99c45707`, `ff220418` | CISO (04), Reliability (08); cost by Performance (07) | Verified |
-| SC-084 | Not rated | Test builds and old notes could use the login Keychain | Isolation audit | Older | `15338bf6`, `c2a36a70`, `f907c75e`, `58b4abfe`, `ff220418` | CISO (04) | Verified |
-| SC-085 | Not rated | A test build ran the person's real agents with their sign-in | Isolation audit | Older | `020f6507`, `5a3d6b8a`, `b3798476` | CISO (04) | Verified |
-| SC-086 | Not rated | A test build searched the login Keychain for a signing key | Isolation audit | Older | `4a223f5b` | CTO (02) | Verified |
-| SC-087 | Not rated | Variables left in a shell started the real Grok during tests | Isolation audit | Older | `76a46f9d` | QA (05) | Verified |
-| SC-088 | Not rated | The start check accepted a probe build and started it | Isolation audit | Our correction: the script came with SC-062 | `9b11da42` | CTO (02) | Verified |
-| SC-089 | Not rated | Scripted starts took the global shortcut and added a menu bar item | Isolation audit | Older | `3d0517b4`, `b9bc7139` | Reliability (08) | Verified |
-| SC-090 | Not rated | Tests depended on installed programs and passed them the whole shell environment | Isolation audit | Older | `7fde4fd8` | QA (05) | Verified |
-| SC-091 | Not rated | A connection test listened on every network interface | Isolation audit | Older | `f9757029` | QA (05) | Verified |
-| SC-092 | Not rated | Two open copies could use one library and mark each other's work as failed | Isolation audit | Older | `a7ebc971`, `ce0c3a22` | Principal Engineer (03), QA (05), UX (06), Performance (07), Reliability (08), Product (10), Support (11); Accessibility (09) by trace | Verified |
-| SC-093 | Not rated | Settings promised a warning about shortcut conflicts that can't be given | Isolation audit | Older | `a9adde69`, `50648f9f` | UX (06), Product (10), Support (11) | Verified |
-| SC-094 | Not rated | Test runs shared remembered choices in one settings store | Isolation audit | Older | `90e7ebb6` | Principal Engineer (03) | Verified |
+| SC-081 | P2 | App tests ran in a control style that customers don't get | Isolation audit | Older | `dc4e1c3e`, `494b139b` | CTO (02), QA (05) | Verified |
+| SC-082 | P2 | A copy that is not the released app could open the real library | Isolation audit | Older | `8f45dd06`, `807ecfa8` | Principal Engineer (03), CISO (04) | Verified |
+| SC-083 | P2 | The released app accepted a private library or home but used the real settings | Isolation audit | Older | `f91cfac7`, `99c45707`, `ff220418` | CISO (04), Reliability (08); cost by Performance (07) | Verified |
+| SC-084 | P3 | Test builds and old notes could use the login Keychain | Isolation audit | Older | `15338bf6`, `c2a36a70`, `f907c75e`, `58b4abfe`, `ff220418` | CISO (04) | Verified |
+| SC-085 | P2 | A test build ran the person's real agents with their sign-in | Isolation audit | Older | `020f6507`, `5a3d6b8a`, `b3798476` | CISO (04) | Verified |
+| SC-086 | P3 | A test build searched the login Keychain for a signing key | Isolation audit | Older | `4a223f5b` | CTO (02) | Verified |
+| SC-087 | P3 | Variables left in a shell started the real Grok during tests | Isolation audit | Older | `76a46f9d` | QA (05) | Verified |
+| SC-088 | P3 | The start check accepted a probe build and started it | Isolation audit | Our correction: the script came with SC-062 | `9b11da42` | CTO (02) | Verified |
+| SC-089 | P3 | Scripted starts took the global shortcut and added a menu bar item | Isolation audit | Older | `3d0517b4`, `b9bc7139` | Reliability (08) | Verified |
+| SC-090 | P3 | Tests depended on installed programs and passed them the whole shell environment | Isolation audit | Older | `7fde4fd8` | QA (05) | Verified |
+| SC-091 | P3 | A connection test listened on every network interface | Isolation audit | Older | `f9757029` | QA (05) | Verified |
+| SC-092 | P2 | Two open copies could use one library and mark each other's work as failed | Isolation audit | Older | `a7ebc971`, `ce0c3a22` | Principal Engineer (03), QA (05), UX (06), Performance (07), Reliability (08), Product (10), Support (11); Accessibility (09) by trace | Verified |
+| SC-093 | P3 | Settings promised a warning about shortcut conflicts that can't be given | Isolation audit | Older | `a9adde69`, `50648f9f` | UX (06), Product (10), Support (11) | Verified |
+| SC-094 | P3 | Test runs shared remembered choices in one settings store | Isolation audit | Older | `90e7ebb6` | Principal Engineer (03) | Verified |
 | SC-095 | P3 | Five older Rust test files started real agent programs | Isolation audit | Older | `8ca009b5`, `ebb29fd8`, `9f934e2a` | Two independent checkers, by running; CTO (02) by trace | Verified |
-| SC-096 | Not rated | The Grok sign-in inherited the app's whole environment and home | Isolation audit | Older | `f50eedc6` | CISO (04) | Verified |
-| SC-097 | Not rated | Nothing stopped a test from reaching the installed app's data | Isolation audit | Older | `5ff21448`, `450d34ab`, `de61a935`, `71f77ecd` | Principal Engineer (03) | Verified |
+| SC-096 | P3 | The Grok sign-in inherited the app's whole environment and home | Isolation audit | Older | `f50eedc6` | CISO (04) | Verified |
+| SC-097 | P2 | Nothing stopped a test from reaching the installed app's data | Isolation audit | Older | `5ff21448`, `450d34ab`, `de61a935`, `71f77ecd` | Principal Engineer (03) | Verified |
 | SC-098 | P4 | Other Rust tests start the person's shell or code tools | SC-095 checker | Older | None | CISO (04) agreed with the rating. Nothing was changed | Open |
 | SC-099 | P3 | Two Rust tests print `OPENAI_API_KEY` when it is set | SC-095 work | Older | None | CISO (04) agreed with the rating. Nothing was changed | Open |
 | SC-100 | P2 | Pi could read, and both agents could be allowed to write, outside the project through odd spellings | SEC-C15, SEC-C16 | Older | `7564dd7a`, `f1af426f`, `5a8b5a3c` | Principal Engineer (03), CISO (04) | Verified |
 | SC-101 | P3 | Retry said a change was in place after the person had put the file back | PSE-R2-1 | Older | `98f5034e` | Principal Engineer (03), CISO (04) | Verified |
 | SC-102 | P3 | A deleted room stays in earlier library copies, and the dialog did not say so | SEC-C17 | Our correction: SC-018 makes the copies | `0f0cfebb` | CISO (04), Support (11) | Verified |
-| SC-103 | P3 | Opening a known folder made a second project or opened an archived room | QA-C8 | Older | `8be3ad8c` | Product (10) | Verified |
-| SC-104 | P3 | Remember failed when a message's first line held only spaces | QA-C9 | Older | `bd4fdb23`, `467218aa` | Principal Engineer (03), CISO (04) | Verified |
+| SC-103 | P3 | Opening a known folder made a second project or opened an archived room | QA-C8 | Older | `8be3ad8c` | QA (05), Product (10) | Verified |
+| SC-104 | P3 | Remember failed when a message's first line held only spaces | QA-C9 | Older | `bd4fdb23`, `467218aa` | Principal Engineer (03), CISO (04), QA (05) | Verified |
 | SC-105 | P3 | Search was about 130 times slower for other alphabets and held up saving | PERF-C7 | Our correction: SC-059 | `8b0178d3`, `e1c34487` | Performance (07), Reliability (08) | Verified |
 | SC-106 | P3 | Checking a file kept the whole file in memory | PERF-C8 | Older | `c58303ab` | Performance (07), Reliability (08) | Verified |
 | SC-107 | P3 | A long code block was redrawn whole on every update | PERF-C6 | Older; SC-035's colours added about 20% | `b2a26cc3` | Performance (07) | Verified |
@@ -168,6 +166,7 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | SC-114 | P3 | An agent added with Locate couldn't be pointed at its moved program | CX-R2-2 | Older | `58e3b4c0` | Support (11), Accessibility (09) | Verified |
 | SC-115 | P3 | No support route when the app can't start | CX-R2-3 | Older | `ce69eb18` | Support (11), Accessibility (09) | Verified |
 | SC-116 | P3 | The diagnostics file did not name the build | CX-R2-4 | Older | `78f40e82` | Support (11) | Verified |
+| UX-C9 | P3 | When ShadowCode declined a request itself, the room said nothing, and a task that ended because of it said that the person had denied it | UX | Older | `a0c2166a`, `cb4a3862` | UX (06), by reading. QA (05) ran the first part; the Chief ran it with an agent connection | Verified |
 | PSE-R3-1 | P2 | Files with unusual spaces in their names, such as screenshots, counted as outside the project | Principal Engineer | Our correction: SC-100 | `f1af426f` | Principal Engineer (03) | Verified |
 | PSE-R3-2 | P3 | An approval could be recorded although the agent was told no | Principal Engineer | Left over from SC-108 | `5330c0f1` | Principal Engineer (03), Reliability (08) | Verified |
 | PSE-R3-3 | P3 | For up to 5 seconds after the library recovered, a new request could be refused unseen | Principal Engineer | Left over from SC-108 | `c75d5707` | Principal Engineer (03), Reliability (08) | Verified |
@@ -201,9 +200,10 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 - **SC-099** was shown by running with a placeholder key. Two Rust tests in `data_care.rs` fail and print the key when `OPENAI_API_KEY` is set. Nothing is sent and the Mac app is not affected. The correction is one line and needs the owner's permission. Until then, do not run those tests with that variable set.
 - **SC-105** made search fast again. The slowness came from SC-059.
 - **SEC-C18** is about names that start with "@", patches, and files that a card called new although they would be replaced.
-- **SEC-C20** was verified at `2bbd977f`, which was merged after the last complete check that passed.
+- **SEC-C20** was verified at `2bbd977f`. It is part of `dd54dc81`, whose complete check passed.
 - **A11Y-R4-3** was verified at `dd54dc81`. The result is at the end of `09-ACCESSIBILITY-REVIEW.md`.
-- The last changes to the customer texts, `a6832dfc`, have no verification record. Product had asked to read these sentences again.
+- **UX-C9** also covered refusals by OpenClaw and Open Interpreter, which the room did not show. Open Interpreter's second refusal, "Change files", has no test.
+- The last changes to the customer texts, `a6832dfc`, were verified by Product (10) at `dd54dc81`. The reviewer reported this to the coordinator directly.
 
 ## 2. Fix groups
 
@@ -1772,7 +1772,7 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Correction status:** Corrected. Commit `8fdafcab`. The same commands passed on one Mac. The job has never run on GitHub.
 - **Verification method:** The job itself, which also checks the SDK stamp and licenses.
 - **Independent verifier:** Principal Engineer (03)
-- **Final result:** VERIFIED BY TRACE. CTO (02). The same commands passed on this Mac. A run on GitHub needs the owner to push.
+- **Final result:** VERIFIED BY TRACE. CTO (02). The same commands passed on this Mac. GitHub runs the jobs only for a pull request or a push to `main`, which the owner has to allow.
 
 #### SC-063 · The release page names 2.3.1 as current and omits the Mac process
 
@@ -2106,7 +2106,7 @@ The correction engineers found these after the baseline. They sit outside the se
 #### SC-077 · A room with a short conversation could open blank
 
 - **Reviewers and original IDs:** None. Found by the interface engineer while correcting SC-033.
-- **Severity:** Not settled. The Principal Engineer proposes P3 and UX proposes P2. The Chief has to rule.
+- **Severity:** P2, by the Chief's ruling. The Principal Engineer had proposed P3 and UX P2. A waiting approval could be out of sight, but nothing was lost.
 - **Category:** Room display
 - **Description:** A short conversation could stay blank after the composer or the task strip changed height while the room opened.
 - **Files:** `macos/Sources/ShadowCodeApp/Views/RoomView.swift`
@@ -2169,7 +2169,7 @@ The correction engineers found these after the baseline. They sit outside the se
 #### SC-080 · Approving an edit could silently replace newer content in the file
 
 - **Reviewers and original IDs:** None. Found by the Coordinator engineer in answer to a question about overlapping edits.
-- **Severity:** P1. The rating was provisional, and nobody has changed it
+- **Severity:** P1, made final by the Chief. It could silently replace a person's newer work.
 - **Category:** Data loss, approval safety
 - **Description:** Approve never compared the card with the file on disk. If the file had changed since the edit was proposed, the edit replaced the newer content without a word.
 - **Files:** `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`, `macos/Sources/ShadowCodeKit/Coordinator/NewerChanges.swift` (new), `macos/Sources/ShadowCodeApp/Model/AppModel.swift`, `macos/Sources/ShadowCodeApp/Views/ApprovalKeys.swift`, `macos/Sources/ShadowCodeApp/Views/RootView.swift`, and the adapters that name files

@@ -8,12 +8,11 @@
 
 ## Status on 23 December 2026
 
-- Phase 2 started on 22 December 2026. Round 1, the corrections, Round 2 and the later checks are done. The version under review is `dd54dc81`.
-- The final complete check of `dd54dc81` was running when this was written. `49554e3e` is the last version that passed one.
-- **Still to do:** record the result of that check in files 00, 16 and 17, then the Chief's report and `20`. The verdict is pending.
-- The weighted total is 96.4, below the 97 that the board requires. No P0, P1 or P2 is open.
-- Reports 02 and 04 do not yet hold their reviewers' last sections (scores 95 and 96.5).
-- `a6832dfc` changed the README, SECURITY.md, the Mac guide and the release notes. No reviewer's record covers it yet.
+- Phase 2 started on 22 December 2026. Round 1, the corrections, Round 2 and the later checks are done. The version under review is `ef06da3b`.
+- Every step of the complete check passed on `dd54dc81`, which is on GitHub on `review/board-1`. The jobs there run only for a pull request or a push to `main`.
+- `ef06da3b` adds only UX-C9 and a moved comment. File 00 has the state of its check. When it ends, update files 00 and 16, and ask the Chief to score again. Files 12 and 20 are hers.
+- The weighted total is 96.725 and the Chief's score is 94.5. The board requires 97 for both. No P0, P1 or P2 is open.
+- Her verdict and conditions are in `20-FINAL-RELEASE-DECISION.md`. If the product code changes, the complete check starts again.
 - App tests must also run in the control style customers get: `macos/scripts/shipped-style-tests.sh`. The ordinary runner hides contrast and VoiceOver faults.
 - Do not run the Rust tests in `data_care.rs` with `OPENAI_API_KEY` set. They would print it (SC-099).
 - Owner's decisions are listed in `19-REMAINING-IMPROVEMENTS.md`. The owner allowed changes in five Rust test files (SC-095), and nothing else in the 2.x code.
