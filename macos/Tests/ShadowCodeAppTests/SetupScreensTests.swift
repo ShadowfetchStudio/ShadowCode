@@ -245,6 +245,8 @@ import Testing
         let during = await ScreenText.of(OnboardingView(onboarding: setup), model: model)
         #expect(during.contains("Downloading…"))
         #expect(during.contains("Connects when the model is ready."))
+        // SC-111: only while setup is open. Closed, nothing connects the agent.
+        #expect(during.contains("Keep setup open until then, or add it later in Agents."))
         #expect(!during.contains("Open Models"), "leaving setup would lose the chosen agents")
         model.downloads[qwen.id] = DownloadProgress(modelID: qwen.id, phase: .failed("The connection was lost."), received: 0, total: qwen.sizeBytes)
         let failed = await ScreenText.of(OnboardingView(onboarding: setup), model: model)

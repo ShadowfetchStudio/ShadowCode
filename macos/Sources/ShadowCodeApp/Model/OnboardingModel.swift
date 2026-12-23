@@ -240,7 +240,7 @@ public final class OnboardingModel {
 
     /// Why an agent waits for a model, matching what the step can offer.
     private var modelNote: String {
-        if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready." }
+        if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready. Keep setup open until then, or add it later in Agents." }
         return switch app.modelLimits.shortage {
         case .mac: "Needs more memory than this Mac has. Go back to choose another agent, or continue without it."
         case .limit: "Needs a higher memory limit. Raise it in Settings › Local Models."
