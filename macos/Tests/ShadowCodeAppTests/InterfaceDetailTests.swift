@@ -180,6 +180,52 @@ import Testing
         await app.close()
     }
 
+    /// The result of a connection check: a tick or a cross alone tells a VoiceOver user nothing.
+    @Test func aConnectionCheckSaysWhichStepFailed() async throws {
+        let app = try await InterfaceFixture(agents: [])
+        let check = HealthCheck(outcome: .failed, summary: "The agent did not answer.", steps: [
+            .init(name: "Find the program", passed: true, detail: "/opt/agent"), .init(name: "Start a session", passed: false, detail: "No reply")], reply: nil, duration: .zero)
+        let view = HostedView(CheckResultView(check: check).padding(20), model: app.model, size: CGSize(width: 420, height: 300))
+        let elements = await view.elements()
+        for (name, words) in [("Find the program", "Find the program: passed. /opt/agent"), ("Start a session", "Start a session: failed. No reply")] {
+            let found = elements.filter { ($0.label + $0.value).contains(name) }
+            #expect(found.count == 1 && found[0].role == "AXStaticText" && found[0].label + found[0].value == words,
+                    "\(name): \(found.map { "\($0.role) \($0.label) | \($0.value)" })")
+        }
+        #expect(!elements.contains { $0.value == "No reply" || $0.value == "/opt/agent" }, "a step's detail is read with its name, not again")
+        view.close()
+        await app.close()
+    }
+
+    /// An agent's picture beside its name would be read as the name a second time, and a tool
+    /// call without a title already shows its kind in the title's place.
+    @Test func aRowReadsANameOnce() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Work"), agent = app.agents[0]
+        let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id, correlationID: "c-once", objective: "Sort the files", state: .running)
+        func read(_ view: some View) async -> [String] {
+            let hosted = HostedView(view.padding(), model: app.model, size: CGSize(width: 520, height: 260))
+            let words = await hosted.elements().map { $0.label.isEmpty ? $0.value : $0.label }
+            hosted.close()
+            return words
+        }
+        for (place, words) in [("a compact task", await read(CompactTaskRow(task: task))), ("an agent's row", await read(ConnectedAgentRow(agent: agent))),
+                               ("a mention", await read(ComposerView(room: room).suggestion(agent, chosen: false))), ("an activity row", await read(ActivityTaskRow(task: task)))] {
+            let names = words.flatMap { $0.components(separatedBy: ", ") }.filter { $0 == "Ada" }
+            #expect(names.count == 1, "\(place): \(words)")
+        }
+        let approval = try await app.approval("a", in: room)
+        let card = await read(ApprovalCard(approval: approval))
+        #expect(card.contains { $0.hasPrefix("Ada wants to") } && !card.contains("Ada"), "a request's card: \(card)")
+
+        for (title, words) in [("", "execute"), ("Read notes.md", "Read notes.md, execute")] {
+            let call = ToolCallRecord(id: 1, taskID: "t", roomID: "r", callID: "c", title: title, kind: "execute", status: "failed", startedAt: .now, updatedAt: .now)
+            let row = await read(ToolCallRow(call: call))
+            #expect(row.contains(words), "a tool call titled \"\(title)\": \(row)")
+        }
+        await app.close()
+    }
+
     /// The other rows that are read as one element and hold selectable text, and the memory bar.
     /// Each is text in every style, with all of its words where VoiceOver looks for them.
     @Test func rowsReadAsOneElementAreText() async throws {

@@ -608,6 +608,10 @@ struct CheckResultView: View {
                 } icon: {
                     Image(systemName: step.passed ? "checkmark" : "xmark").foregroundStyle(step.passed ? .successInk : .dangerInk)
                 }
+                // The tick or cross is the only sign of how the step went, so say it.
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(step.name): \(step.passed ? "passed" : "failed"). \(step.detail)")
+                .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
             }
             if let reply = check.reply {
                 Text("Reply: “\(reply)”").font(.callout).textSelection(.enabled)

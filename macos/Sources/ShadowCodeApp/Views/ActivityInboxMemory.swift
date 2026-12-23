@@ -154,7 +154,7 @@ struct ActivityTaskRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 26) }
+            if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 26).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(agentName).font(.headline)

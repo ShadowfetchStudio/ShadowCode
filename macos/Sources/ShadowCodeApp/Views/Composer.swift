@@ -316,7 +316,7 @@ struct ComposerView: View {
     func suggestion(_ agent: AgentRecord, chosen: Bool) -> some View {
         Button { insert(agent) } label: {
             HStack(spacing: 8) {
-                AgentAvatar(agent, size: 18)
+                AgentAvatar(agent, size: 18).accessibilityHidden(true)
                 Text(agent.name)
                 if !agent.role.isEmpty { Text(agent.role).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()

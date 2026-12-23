@@ -512,7 +512,8 @@ struct ToolCallRow: View {
                 .accessibilityHidden(true)
             Text(call.title.isEmpty ? call.kind : call.title).lineLimit(2).textSelection(.enabled)
             Spacer(minLength: 4)
-            Text(call.kind).foregroundStyle(.hintInk)
+            // Without a title, the kind already stands in its place.
+            if !call.title.isEmpty { Text(call.kind).foregroundStyle(.hintInk) }
         }
         .font(.caption)
         .accessibilityElement(children: .combine)

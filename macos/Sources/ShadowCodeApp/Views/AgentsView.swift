@@ -55,6 +55,7 @@ struct ConnectedAgentRow: View {
                     .overlay(alignment: .bottomTrailing) {
                         if let accent = agent.accent { AccentDot(name: accent, size: 10) }
                     }
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(agent.name).font(.headline)
