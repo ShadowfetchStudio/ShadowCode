@@ -92,6 +92,19 @@ class RoomRecoveryChecks(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "transcript"):
             check_store(self.root, "verify", 2, history=2)
 
+    def test_long_prior_messages_are_checked_whole(self):
+        bodies = [probe["earlier"](i, 1000) for i in range(2)]
+        self.assertEqual([(len(b), b[:9]) for b in bodies], [(1000, "Earlier 0"), (1000, "Earlier 1")])
+        self.assertEqual(probe["launch_environment"](self.root, "quit", 2, 2, 1000)["SHADOWCODE_PROBE_LENGTH"], "1000")
+        self.db.execute("DELETE FROM messages")
+        self.db.executemany("INSERT INTO messages VALUES ('user', ?, NULL)", [(b,) for b in bodies])
+        self.db.execute("INSERT INTO messages SELECT 'user', objective, id FROM tasks ORDER BY id")
+        self.db.commit()
+        check_store(self.root, "quit", 2, history=2, length=1000)
+        self.db.executescript("UPDATE messages SET body=substr(body, 1, 999) WHERE rowid=2;")
+        with self.assertRaisesRegex(RuntimeError, "transcript"):
+            check_store(self.root, "quit", 2, history=2, length=1000)
+
     def test_quit_and_reopen_preserve_each_objective(self):
         for mode in ("quit", "verify"):
             check_store(self.root, mode, 2)
