@@ -57,20 +57,30 @@ enum ChangePreview {
     }
 
     /// What a card says when something is already at the place a file is moved to, or nil. Whether the
-    /// agent would replace it isn't known. Renaming only the capitals of a name finds the same file.
-    static func replaced(byMovingTo target: String, from sources: Set<FileID>, _ workspace: PathGuard) -> String? {
-        guard let there = FileID(target, workspace), !sources.contains(there) else { return nil }
-        return "There is already something at \(OpenClawToolPreview.absolute(target, workspace)). This move may replace it."
+    /// agent would replace it isn't known.
+    static func replaced(byMovingTo target: String, from sources: MoveSources) -> String? {
+        let place = OpenClawToolPreview.absolute(target, sources.workspace)
+        // Under another name it is the file itself: only the capitals change.
+        guard let there = sources.file(target), !(sources.names[there] ?? []).contains(where: { $0 != place }) else { return nil }
+        return "There is already something at \(place). This move may replace it."
     }
 
-    /// Which file on which disk a name leads to now; nil when there is none, or outside the project.
-    struct FileID: Hashable {
-        let disk: dev_t, number: ino_t
+    /// The files a request moves, looked up once for all its targets.
+    struct MoveSources {
+        struct File: Hashable { let disk: dev_t, number: ino_t }
+        let workspace: PathGuard
+        private(set) var names: [File: Set<String>] = [:]
 
-        init?(_ path: String, _ workspace: PathGuard) {
+        init(_ paths: [String], _ workspace: PathGuard) {
+            self.workspace = workspace
+            for path in paths { if let file = file(path) { names[file, default: []].insert(OpenClawToolPreview.absolute(path, workspace)) } }
+        }
+
+        /// What a name leads to now; nil when nothing is there, or outside the project.
+        func file(_ path: String) -> File? {
             var info = stat()
             guard ChangePreview.inside(path, workspace), let url = workspace.resolve(path), lstat(url.path, &info) == 0 else { return nil }
-            (disk, number) = (info.st_dev, info.st_ino)
+            return File(disk: info.st_dev, number: info.st_ino)
         }
     }
 
@@ -117,7 +127,6 @@ enum ChangePreview {
                 seen.formUnion([source, target])
             }
         }
-        lazy var moved = Set((sources + given.map(\.path)).compactMap { FileID($0, workspace) })
         for path in sources + destinations where !inside(path, workspace) || !seen.contains(location(path)) {
             let place = location(path)
             if !inside(path, workspace) {
@@ -132,9 +141,20 @@ enum ChangePreview {
             } else if !given.isEmpty {
                 notes.append("Also names \(place).")
                 also.append(place)
-                if destinations.contains(path), let replaced = replaced(byMovingTo: path, from: moved, workspace) { notes.append(replaced) }
             }
             seen.insert(place)
+        }
+        if !given.isEmpty, !destinations.isEmpty {
+            // `locations` lists the target too, and a diff can be for either name, so neither says what is moved
+            // when the input does. A diff for the target doesn't say either that a file there is replaced.
+            let named = paths(input, pathKeys + (isMove ? sourceKeys : []))
+            let moved = MoveSources(named.isEmpty ? given.map(\.path) : named, workspace)
+            var checked: Set<String> = []
+            for target in destinations where checked.insert(location(target)).inserted {
+                // An edit may give the same name twice.
+                if !isMove, !named.contains(where: { location($0) != location(target) }) { continue }
+                if let replaced = replaced(byMovingTo: target, from: moved) { notes.append(replaced) }
+            }
         }
         guard !diffs.isEmpty else { return nil }
         if !outside.isEmpty { notes.insert("Outside the project folder: \(outside.joined(separator: ", "))", at: 0) }

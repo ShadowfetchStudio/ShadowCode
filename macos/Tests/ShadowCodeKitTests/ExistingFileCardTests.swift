@@ -103,6 +103,19 @@ import Testing
             #expect(openClaw(name).contains(warning(name)), "OpenClaw \(name)")
             #expect(try acp(name).contains(warning(name)), "ACP \(name)")
         }
+        // An agent may list the target among its locations, or send the diff for it, or both.
+        func acp(diffFor name: String, _ input: JSONValue, _ locations: [String]) throws -> String {
+            let diff = FileDiff(path: place.root.appendingPathComponent(name).path, oldText: "old\n", newText: "new\n", insideWorkspace: true)
+            return try #require(ChangePreview.complete([diff], kind: "move", input: input, locations: locations, files: CardFiles(place.scope))).notes.joined(separator: "\n")
+        }
+        for name in ["a.txt", "b.txt"] {
+            for locations in [[], ["b.txt"], ["a.txt", "b.txt"]] {
+                for input: JSONValue in [["path": "a.txt", "new_path": "b.txt"], ["from": "a.txt", "to": "./b.txt"], ["to": "b.txt"]] {
+                    #expect(try acp(diffFor: name, input, locations).contains(warning("b.txt")), "\(name) \(locations) \(input.compactString)")
+                }
+            }
+        }
+        #expect(try !acp(diffFor: "A.txt", ["path": "a.txt", "new_path": "A.txt"], ["a.txt", "A.txt"]).contains("already something"))
         // Nothing is there, or only the file itself: this disk may ignore capitals.
         for name in ["new.txt", "A.txt"] {
             for text in [await openInterpreter(name), openClaw(name), try acp(name)] { #expect(!text.contains("already something"), "\(text)") }
@@ -110,6 +123,23 @@ import Testing
         // Outside the project ShadowCode doesn't look.
         #expect(!openClaw("/etc/hosts").contains("already something"))
         await session.close()
+    }
+
+    /// PSE-R4-2: every exact match is replaced, also where Swift sees one character.
+    @Test func replacingEveryMatchFindsLineEndsAndPartsOfEmoji() throws {
+        let root = temporaryDirectory("every"), scope = PathGuard(root: root)
+        for (text, old, new, expected) in [
+            ("a\r\nfoo\r\nb\nfoo\n", "\nfoo", "\nbar", "a\r\nbar\r\nb\nbar\n"),
+            ("a\r\n\nb\n\nc\n", "\n\n", "\n", "a\r\nb\nc\n"),
+            ("👩 👩\u{200D}💻", "👩", "X", "X X\u{200D}💻"),
+            ("a\r\nfoo\r\n", "\nfoo", "\nbar", "a\r\nbar\r\n"),
+            ("e\u{301} \u{E9}", "\u{E9}", "e", "e\u{301} e"),
+            ("aaaa", "aa", "", ""), ("xax", "x", "yy", "yyayy")] {
+            try Data(text.utf8).write(to: root.appendingPathComponent("a.txt"))
+            let raw: JSONValue = ["file_path": "a.txt", "old_string": .string(old), "new_string": .string(new), "replace_all": true]
+            let shown = RawInputPreview.diffs(raw, names: .grokBuild, workspace: scope)
+            #expect(shown.diffs.first.map { Array($0.newText.utf8) } == Array(expected.utf8) && shown.notes.isEmpty, "\(text.debugDescription)")
+        }
     }
 
     /// PERF-C15: each source is looked up once, not once for every destination.

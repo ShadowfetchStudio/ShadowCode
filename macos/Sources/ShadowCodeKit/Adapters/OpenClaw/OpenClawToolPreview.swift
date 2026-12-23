@@ -188,7 +188,7 @@ public enum OpenClawToolPreview {
                 moveTarget = target
                 moves.append(target); names.append(target)
                 notes.append("Moves \(path) to \(target).")
-                if let replaced = ChangePreview.replaced(byMovingTo: target, from: Set([ChangePreview.FileID(path, workspace)].compactMap { $0 }), workspace) { notes.append(replaced) }
+                if let replaced = ChangePreview.replaced(byMovingTo: target, from: .init([path], workspace)) { notes.append(replaced) }
                 if !inside(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
             } else if value("*** Begin Patch") == "" {
                 guard mode == .none, diffs.isEmpty else { return nil }
@@ -300,6 +300,26 @@ public struct ChangeNames: Sendable, Equatable {
 /// `{variant: "SearchReplace", file_path, old_string, new_string, replace_all}` with no diff
 /// content (seen live 2026-12-15); without this the card would show no change at all.
 public enum RawInputPreview {
+    /// Replaces the exact bytes, as agents do. Swift compares whole characters, so it doesn't find a
+    /// line feed after a carriage return. Nil when the result would be longer than `limit`.
+    static func replacingAll(_ edit: ChangeNames.Reading.Replacement, in text: String, limit: Int) -> String? {
+        let text = Array(text.utf8), old = Array(edit.old.utf8), new = Array(edit.new.utf8)
+        var result: [UInt8] = []
+        let whole = text.withUnsafeBufferPointer { text in
+            var from = 0
+            while from < text.count, let found = memmem(text.baseAddress! + from, text.count - from, old, old.count) {
+                let at = UnsafeRawPointer(text.baseAddress!).distance(to: UnsafeRawPointer(found))
+                result += text[from..<at]
+                result += new
+                from = at + old.count
+                if result.count > limit { return false }
+            }
+            result += text[from...]
+            return result.count <= limit
+        }
+        return whole ? String(decoding: result, as: UTF8.self) : nil
+    }
+
     /// `names`: what the agent's tools use; nil when that isn't known.
     /// `unreadable`: the input is a change, but it isn't certain what the agent would make of it, so nothing is shown.
     public static func diffs(_ raw: JSONValue, names: ChangeNames? = nil, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], unreadable: Bool) {
@@ -319,14 +339,11 @@ public enum RawInputPreview {
                 // Replacing every match can turn a short request into any amount of text.
                 if every {
                     for edit in edits where !edit.old.isEmpty {
-                        let text = applied ?? "", growth = edit.new.utf8.count - edit.old.utf8.count
-                        // Matches are only counted when so many could fit in the text that it might grow too long.
-                        if growth > 0, text.utf8.count / edit.old.utf8.count > (CardFiles.limit - text.utf8.count) / growth,
-                           text.utf8.count + (text.components(separatedBy: edit.old).count - 1) * growth > CardFiles.limit { return ([], [], true) }
-                        applied = text.replacingOccurrences(of: edit.old, with: edit.new)
+                        applied = applied.flatMap { replacingAll(edit, in: $0, limit: CardFiles.limit) }
                     }
+                    guard applied != nil else { return ([], [], true) }
                 } else { applied = OpenClawToolPreview.apply(edits, to: original) }
-                if let applied, applied != original {
+                if let applied, !applied.utf8.elementsEqual(original.utf8) {
                     return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [], false)
                 }
             }
