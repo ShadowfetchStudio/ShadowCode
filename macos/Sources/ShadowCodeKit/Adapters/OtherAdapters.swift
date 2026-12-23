@@ -65,7 +65,7 @@ public struct GrokBuildAdapter: AgentAdapter {
         try FileManager.default.createDirectory(at: config.profileDirectory, withIntermediateDirectories: true)
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory,
                                           stderrLog: config.profileDirectory.appendingPathComponent("shadowcode-acp.log"),
-                                          knownSecrets: [config.actionServer?.token ?? ""], actionServer: config.actionServer)
+                                          knownSecrets: [config.actionServer?.token ?? ""], actionServer: config.actionServer, changeNames: .grokBuild)
     }
 
     public func check(_ config: ConnectionConfig) async -> HealthCheck {

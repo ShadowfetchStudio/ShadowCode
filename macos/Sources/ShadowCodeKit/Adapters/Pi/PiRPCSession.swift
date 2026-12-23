@@ -210,7 +210,7 @@ public actor PiRPCSession: AgentSession {
         switch tool {
         case "edit", "write":
             missing = ChangePreview.rewritten(in: args, workspace)
-            let preview = RawInputPreview.diffs(args, workspace: workspace)
+            let preview = RawInputPreview.diffs(args, names: tool == "write" ? .piWrite : .piEdit, workspace: workspace)
             guard !preview.unreadable,
                   let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], workspace: workspace) else { return nil }
             diffs = ChangePreview.withExisting(whole.diffs, workspace)

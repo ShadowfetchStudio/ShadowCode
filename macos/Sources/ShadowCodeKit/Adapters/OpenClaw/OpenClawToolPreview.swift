@@ -14,18 +14,13 @@ public enum OpenClawToolPreview {
         var missing = ChangePreview.rewritten(in: params, workspace)
         switch tool {
         case "write":
-            if let path = path(params), let content = params["content"].string {
+            if let path = path(params), case .whole(let content) = ChangeNames.piWrite.read(params) {
                 diffs.append(FileDiff(path: absolute(path, workspace), oldText: current(path, workspace),
                                       newText: content, insideWorkspace: ChangePreview.inside(path, workspace)))
             }
         case "edit":
-            let requested = params["edits"].array ?? [params]
-            let edits = requested.compactMap { edit -> (String, String)? in
-                guard let old = edit["oldText"].string ?? edit["old_string"].string else { return nil }
-                return (old, edit["newText"].string ?? edit["new_string"].string ?? "")
-            }
             // A part that can't be read is never left out of the card: the whole edit is refused.
-            if let path = path(params), !edits.isEmpty, edits.count == requested.count, !hasEditBesideList(params) {
+            if let path = path(params), case .edits(let edits, _) = ChangeNames.piEdit.read(params) {
                 let original = current(path, workspace)
                 if let original, let applied = apply(edits, to: original) {
                     diffs.append(FileDiff(path: absolute(path, workspace), oldText: original, newText: applied,
@@ -33,8 +28,8 @@ public enum OpenClawToolPreview {
                 } else {
                     // The text to replace isn't in the file as it is now; show the requested
                     // replacement itself (OpenClaw will report the mismatch if approved).
-                    diffs.append(FileDiff(path: absolute(path, workspace), oldText: edits.map(\.0).joined(separator: "\n…\n"),
-                                          newText: edits.map(\.1).joined(separator: "\n…\n"), insideWorkspace: ChangePreview.inside(path, workspace)))
+                    diffs.append(FileDiff(path: absolute(path, workspace), oldText: edits.map(\.old).joined(separator: "\n…\n"),
+                                          newText: edits.map(\.new).joined(separator: "\n…\n"), insideWorkspace: ChangePreview.inside(path, workspace)))
                     notes.append(partial(path, workspace))
                 }
             }
@@ -62,15 +57,13 @@ public enum OpenClawToolPreview {
                                   missing: missing, alsoNames: alsoNames)
     }
 
-    static func path(_ params: JSONValue) -> String? {
-        // Two names that disagree leave it open which file the tool would change.
-        let values = Set(["path", "file_path", "filePath"].compactMap { params[$0].string }.filter { !$0.isEmpty })
-        return values.count == 1 ? values.first : nil
-    }
+    static let pathNames = ["path", "file_path", "filePath"]
 
-    /// Pi and OpenClaw add a replacement written beside the list of edits to that list.
-    static func hasEditBesideList(_ params: JSONValue) -> Bool {
-        !params["edits"].isNull && ["oldText", "old_string", "old_str"].contains { params[$0].string != nil }
+    static func path(_ params: JSONValue) -> String? {
+        // Names that disagree, or one that isn't text, leave it open which file the tool would change.
+        let given = pathNames.map { params[$0] }.filter { !$0.isNull }
+        let values = Set(given.compactMap(\.string).filter { !$0.isEmpty })
+        return values.count == 1 && given.allSatisfy { $0.string != nil } ? values.first : nil
     }
 
     static func absolute(_ path: String, _ workspace: PathGuard) -> String {
@@ -117,13 +110,14 @@ public enum OpenClawToolPreview {
     }
 
     /// Applies each replacement once, in order; nil when one doesn't match exactly once.
-    static func apply(_ edits: [(String, String)], to text: String) -> String? {
+    static func apply(_ edits: [ChangeNames.Reading.Replacement], to text: String) -> String? {
         guard !edits.isEmpty else { return nil }
         var result = text
-        for (old, new) in edits {
+        for edit in edits {
+            let old = edit.old
             guard !old.isEmpty, let range = result.range(of: old),
                   result.range(of: old, range: range.upperBound..<result.endIndex) == nil else { return nil }
-            result.replaceSubrange(range, with: new)
+            result.replaceSubrange(range, with: edit.new)
         }
         return result
     }
@@ -213,39 +207,114 @@ public enum OpenClawToolPreview {
     }
 }
 
+/// The names one agent's file tools use for the text of a change. Agents ignore names that are not
+/// theirs, so a card made from such a name could show another change than the one that is made.
+public struct ChangeNames: Sendable, Equatable {
+    /// The whole new text of a file.
+    var whole: String?
+    var old: String?, new: String?
+    /// Whether `edits` lists several replacements.
+    var list = false
+    /// The switch that replaces every match.
+    var every: String?
+
+    /// Pi 1.10.0 and OpenClaw 2026.12.8 (their source).
+    static let piWrite = ChangeNames(whole: "content")
+    static let piEdit = ChangeNames(old: "oldText", new: "newText", list: true)
+    /// goose 1.63.0's developer tools (its program).
+    static let goose = ChangeNames(whole: "content", old: "before", new: "after")
+    /// Grok Build 1.0.112 (seen live 2026-12-15; its source is not public).
+    static let grokBuild = ChangeNames(whole: "content", old: "old_string", new: "new_string", every: "replace_all")
+    /// OpenCode sends its own diff for an edit, so only a write is read here.
+    static let openCode = ChangeNames(whole: "content")
+    /// For an agent whose names aren't known: a request that uses exactly one of these sets is read.
+    static let any = [ChangeNames(whole: "content"), ChangeNames(whole: "contents"), piEdit, goose.pair,
+                      ChangeNames(old: "old_string", new: "new_string", list: true, every: "replace_all"),
+                      ChangeNames(old: "old_str", new: "new_str", list: true),
+                      ChangeNames(old: "oldString", new: "newString", list: true, every: "replaceAll")]
+    private var pair: ChangeNames { ChangeNames(old: old, new: new) }
+
+    /// Names that make a request a change to a file, compared without "_" and capitals.
+    private static let changes: Set = ["content", "contents", "edits", "before", "after",
+                                       "oldstring", "newstring", "oldtext", "newtext", "oldstr", "newstr"]
+    /// Other names that may hold text of a change, or say how often it is made.
+    private static let more: Set = ["text", "newcontent", "newcontents", "filecontent", "filetext", "patch", "patchtext", "diff",
+                                    "search", "find", "replace", "replacement", "with", "insert", "inserttext", "changes", "operations",
+                                    "replaceall"]
+    private static func plain(_ name: String) -> String { name.replacingOccurrences(of: "_", with: "").lowercased() }
+
+    enum Reading: Equatable {
+        case whole(String)
+        case edits([Replacement], every: Bool)
+        struct Replacement: Equatable { var old: String, new: String }
+    }
+
+    static func isChange(_ raw: JSONValue) -> Bool {
+        (raw.object ?? [:]).contains { !$0.value.isNull && changes.contains(plain($0.key)) }
+    }
+
+    /// The change as the agent will read it. Nil when another name that may hold text is present, or
+    /// a value isn't of the type the agent expects: then it isn't certain what the agent would do.
+    func read(_ raw: JSONValue) -> Reading? {
+        let own = [whole, old, new, list ? "edits" : nil, every].compactMap { $0 }
+        guard let given = raw.object?.filter({ !$0.value.isNull && $0.value != .bool(false) }),
+              !given.keys.contains(where: { !own.contains($0) && Self.changes.union(Self.more).contains(Self.plain($0)) }) else { return nil }
+        var all = false
+        if let every, !raw[every].isNull {
+            guard let value = raw[every].bool else { return nil }
+            all = value
+        }
+        // Null counts as absent, false doesn't.
+        let named = [whole, old, new, list ? "edits" : nil].compactMap { $0 }.filter { !raw[$0].isNull }
+        if let whole, named == [whole] { return raw[whole].string.map(Reading.whole) }
+        if let old, let new, named == [old, new] {
+            guard let before = raw[old].string, let after = raw[new].string else { return nil }
+            return .edits([.init(old: before, new: after)], every: all)
+        }
+        guard named == ["edits"], let entries = raw["edits"].array, !entries.isEmpty else { return nil }
+        let single = ChangeNames(old: old, new: new)
+        let path = OpenClawToolPreview.path(raw).map(JSONValue.string)
+        var edits: [Reading.Replacement] = []
+        for entry in entries {
+            // An edit of the list may not name another file.
+            guard OpenClawToolPreview.pathNames.allSatisfy({ entry[$0].isNull || entry[$0] == path }),
+                  case .edits(let one, _) = single.read(entry) else { return nil }
+            edits += one
+        }
+        return .edits(edits, every: all)
+    }
+}
+
 /// Diffs for an ACP permission request whose `toolCall.content` carries none, built from the
 /// tool's `rawInput`. Grok Build 1.0.112 sends `{variant: "Write", file_path, content}` and
 /// `{variant: "SearchReplace", file_path, old_string, new_string, replace_all}` with no diff
 /// content (seen live 2026-12-15); without this the card would show no change at all.
 public enum RawInputPreview {
-    /// `unreadable`: the input is an edit, but part of it couldn't be read, so nothing is shown.
-    public static func diffs(_ raw: JSONValue, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], unreadable: Bool) {
-        guard let path = OpenClawToolPreview.path(raw) else { return ([], [], false) }
+    /// `names`: what the agent's tools use; nil when that isn't known.
+    /// `unreadable`: the input is a change, but it isn't certain what the agent would make of it, so nothing is shown.
+    public static func diffs(_ raw: JSONValue, names: ChangeNames? = nil, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], unreadable: Bool) {
+        guard ChangeNames.isChange(raw), OpenClawToolPreview.pathNames.contains(where: { !raw[$0].isNull }) else { return ([], [], false) }
+        // Each set refuses the names of the others, so at most one of them can read the request.
+        guard let path = OpenClawToolPreview.path(raw),
+              let change = (names.map { [$0] } ?? ChangeNames.any).lazy.compactMap({ $0.read(raw) }).first else { return ([], [], true) }
         let absolute = OpenClawToolPreview.absolute(path, workspace)
         let inside = ChangePreview.inside(path, workspace)
         let original = OpenClawToolPreview.current(path, workspace)
-        if let content = raw["content"].string ?? raw["contents"].string, raw["old_string"].isNull {
+        switch change {
+        case .whole(let content):
             return ([FileDiff(path: absolute, oldText: original, newText: content, insideWorkspace: inside)], [], false)
-        }
-        let requested = raw["edits"].array ?? [raw]
-        let edits: [(String, String)] = requested.compactMap { edit in
-            // goose's developer edit uses `before`/`after`.
-            guard let old = edit["old_string"].string ?? edit["oldText"].string ?? edit["old_str"].string ?? edit["before"].string else { return nil }
-            return (old, edit["new_string"].string ?? edit["newText"].string ?? edit["new_str"].string ?? edit["after"].string ?? "")
-        }
-        let listed = raw["edits"].array != nil
-        let elsewhere = listed && requested.contains { ($0["path"].string ?? $0["file_path"].string ?? path) != path }
-        guard !edits.isEmpty, edits.count == requested.count, !elsewhere, !OpenClawToolPreview.hasEditBesideList(raw) else { return ([], [], listed) }
-        if let original {
-            let applied: String? = raw["replace_all"].bool == true
-                ? edits.reduce(original) { text, edit in edit.0.isEmpty ? text : text.replacingOccurrences(of: edit.0, with: edit.1) }
-                : OpenClawToolPreview.apply(edits, to: original)
-            if let applied, applied != original {
-                return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [], false)
+        case .edits(let edits, let every):
+            if let original {
+                let applied: String? = every
+                    ? edits.reduce(original) { text, edit in edit.old.isEmpty ? text : text.replacingOccurrences(of: edit.old, with: edit.new) }
+                    : OpenClawToolPreview.apply(edits, to: original)
+                if let applied, applied != original {
+                    return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [], false)
+                }
             }
+            return ([FileDiff(path: absolute, oldText: edits.map(\.old).joined(separator: "\n…\n"),
+                              newText: edits.map(\.new).joined(separator: "\n…\n"), insideWorkspace: inside)],
+                    [OpenClawToolPreview.partial(path, workspace)], false)
         }
-        return ([FileDiff(path: absolute, oldText: edits.map(\.0).joined(separator: "\n…\n"), newText: edits.map(\.1).joined(separator: "\n…\n"),
-                          insideWorkspace: inside)],
-                [OpenClawToolPreview.partial(path, workspace)], false)
     }
 }
