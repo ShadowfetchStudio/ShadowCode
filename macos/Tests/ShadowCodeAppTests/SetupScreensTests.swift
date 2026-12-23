@@ -75,6 +75,17 @@ import Testing
         await model.shutdown()
     }
 
+    /// SC-110: Open Interpreter and goose can run commands while the setting is off.
+    @Test func theInspectorDoesNotSayCommandsAreOffForEveryAgent() async throws {
+        let model = try await makeModel()
+        model.openProject(model.coordinator.home.appendingPathComponent("project"))
+        #expect(await eventually { model.currentRoom != nil })
+        let text = await ScreenText.of(PermissionsSection(room: try #require(model.currentRoom)), model: model)
+        #expect(!text.contains("Commands are off"))
+        #expect(text.contains("Most agents can't run commands unless you allow them."))
+        await model.shutdown()
+    }
+
     @Test func aProfileFollowingSettingsShowsTheInheritedCommandRule() async throws {
         let model = try await makeModel()
         try await model.coordinator.setSetting("agents.allow_commands", "1")
