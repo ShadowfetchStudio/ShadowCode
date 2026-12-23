@@ -65,6 +65,15 @@ public struct NanobotAdapter: AgentAdapter {
         return python
     }
 
+    /// The Python to run. A person who locates nanobot chooses its launcher script, not the Python behind it.
+    static func python(for program: URL) throws -> URL {
+        if let python = interpreter(of: program) { return python }
+        guard program.lastPathComponent != "nanobot" else {
+            throw ShadowError.processFailed("ShadowCode couldn't tell which Python runs \(program.path). Choose the python program in the folder nanobot is installed in.")
+        }
+        return program
+    }
+
     public func explanation() -> AdapterExplanation {
         AdapterExplanation(
             whatItIs: "nanobot is a lightweight open-source personal agent from HKUDS. It reads files, edits them and can run commands.",
@@ -134,6 +143,8 @@ public struct NanobotAdapter: AgentAdapter {
     }
 
     public func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
+        var config = config
+        config.executable = try Self.python(for: config.executable)
         let (arguments, environment) = try prepareProfile(config, workingDirectory: workingDirectory)
         let spec = LaunchSpec(executable: config.executable, arguments: arguments, environment: environment,
                               workingDirectory: workingDirectory, grace: 5)

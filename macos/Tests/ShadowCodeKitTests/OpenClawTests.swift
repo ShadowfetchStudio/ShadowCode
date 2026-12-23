@@ -57,6 +57,41 @@ import Testing
         #expect(detection.state == .notInstalled)
         #expect(detection.installSteps.first?.contains("Set Up from Archive") == true)
     }
+
+    /// CX-R3-1: a copy that the search can't find, chosen with Locate, laid out as npm installs it.
+    @Test func aCopyInAnUnusualFolderCanBeLocated() async throws {
+        let home = temporaryDirectory(), prefix = home.appendingPathComponent("Tools/node-24")
+        let package = prefix.appendingPathComponent("lib/node_modules/openclaw"), bin = prefix.appendingPathComponent("bin")
+        for folder in [package, bin] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let launcher = package.appendingPathComponent("openclaw.mjs"), node = bin.appendingPathComponent("node"), link = bin.appendingPathComponent("openclaw")
+        func write(_ text: String, _ file: URL) throws {
+            try Data(text.utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        try write("#!/usr/bin/env node\n", launcher)
+        try write("#!/bin/sh\necho v24.24.0\n", node)
+        try write(#"{"name": "openclaw", "version": "2026.12.8"}"#, package.appendingPathComponent("package.json"))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: launcher)
+        let adapter = OpenClawAdapter(runtimes: home.appendingPathComponent("Runtimes"), sharedFolders: [])
+        func found(_ program: URL) async throws -> OpenClawInstallation {
+            try await adapter.installation(for: ConnectionConfig(agentID: "a", executable: program, modelID: nil, profileDirectory: home.appendingPathComponent("profile"),
+                                                                 gatewayBaseURL: nil, gatewayToken: nil, contextLength: 4096, home: home))
+        }
+        for program in [launcher, link] {
+            let installation = try await found(program)
+            #expect(installation.launcher.lastPathComponent == "openclaw.mjs" && installation.version == "2026.12.8")
+            #expect(installation.node.path.hasSuffix("node-24/bin/node"))
+        }
+
+        // Anything else is refused with what to choose, or what to install.
+        let other = bin.appendingPathComponent("other")
+        try write("#!/bin/sh\n", other)
+        await #expect { _ = try await found(other) } throws: { $0.localizedDescription.contains("isn't OpenClaw. Choose openclaw.mjs") }
+        try write("#!/bin/sh\necho v22.11.0\n", node)
+        await #expect { _ = try await found(launcher) } throws: {
+            $0.localizedDescription.contains("(found v22.11.0)") && $0.localizedDescription.contains("Install one, then choose Check Again.")
+        }
+    }
 }
 
 @Suite struct OpenClawProfileTests {

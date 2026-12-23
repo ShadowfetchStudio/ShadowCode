@@ -60,6 +60,35 @@ import Testing
     /// gives; `resolvingSymlinksInPath` and `standardizedFileURL` turn it back into `/var/...`.
     func resolved(_ url: URL) -> String { url.path }
 
+    /// CX-R3-1: people locate nanobot by its launcher script. The Python named in it is what runs.
+    @Test func aLocatedLauncherRunsThroughItsPython() async throws {
+        let root = temporaryDirectory("nanobot-locate")
+        let launcher = root.appendingPathComponent("nanobot"), python = root.appendingPathComponent("python3")
+        // Records its arguments, then answers as an agent does.
+        try Data("""
+        #!/bin/sh
+        printf '%s\\n' "$@" > '\(root.path)/arguments'
+        exec /usr/bin/python3 '\(Fixtures.fakeAgent.path)'
+        """.utf8).write(to: python)
+        func write(_ head: String) throws {
+            try Data("#!\(head)\nprint('the launcher itself')\n".utf8).write(to: launcher)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launcher.path)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: python.path)
+        try write(python.path)
+        let config = ConnectionConfig(agentID: "a", executable: launcher, modelID: nil, profileDirectory: root.appendingPathComponent("profile"),
+                                      gatewayBaseURL: URL(string: "http://127.0.0.1:5555/v1"), gatewayToken: "sc-local-test", contextLength: 4096, home: root)
+        let result = await ConnectionCheck.run(adapter: NanobotAdapter(), config: config)
+        #expect(result.outcome == .passed, "\(result.summary)")
+        let arguments = try? String(contentsOf: root.appendingPathComponent("arguments"), encoding: .utf8)
+        #expect(arguments?.hasPrefix("-I\n") == true && arguments?.contains(NanobotGate.fileName) == true, "the approval step must run")
+
+        // A launcher that doesn't say which Python it uses is refused, never run.
+        try write("/usr/bin/env python3")
+        let refused = await ConnectionCheck.run(adapter: NanobotAdapter(), config: config)
+        #expect(refused.outcome == .failed && refused.summary.contains("Choose the python program"), "\(refused.summary)")
+    }
+
     @Test func readsInsideTheProjectRunUnaskedAndOthersAreRefused() throws {
         let gate = try makeGate()
         for (name, arguments) in [("read_file", ["path": "calc.py"]), ("list_dir", [:]), ("grep", ["pattern": "add", "path": "."]),

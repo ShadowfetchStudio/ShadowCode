@@ -30,12 +30,24 @@ public enum OpenClawInstall {
                                                   sharedFolders: sharedFolders) else {
             return .failure(.notInstalled)
         }
+        return await installation(program, home: home, sharedFolders: sharedFolders)
+    }
+
+    /// The copy a person pointed at, wherever it is. Its package must say that it is OpenClaw.
+    static func located(_ program: URL, home: URL, sharedFolders: [String]) async -> Result<OpenClawInstallation, Problem> {
+        guard packageVersion(near: program.resolvingSymlinksInPath()) != nil else { return .failure(.unrecognized(program)) }
+        return await installation(program, home: home, sharedFolders: sharedFolders)
+    }
+
+    private static func installation(_ program: URL, home: URL, sharedFolders: [String]) async -> Result<OpenClawInstallation, Problem> {
         let launcher = program.resolvingSymlinksInPath()
         guard launcher.lastPathComponent.hasSuffix(".mjs") || launcher.lastPathComponent == "openclaw" else {
             return .failure(.unrecognized(program))
         }
-        // Prefer the Node next to the program (npm global installs put both in one bin folder).
-        let candidates = [program.deletingLastPathComponent().appendingPathComponent("node"),
+        // Prefer the Node next to the program (npm global installs put both in one bin folder), then
+        // the one it was installed with (<prefix>/lib/node_modules/openclaw and <prefix>/bin/node).
+        let prefix = (0..<4).reduce(launcher) { url, _ in url.deletingLastPathComponent() }
+        let candidates = [program.deletingLastPathComponent().appendingPathComponent("node"), prefix.appendingPathComponent("bin/node"),
                           ExecutableSearch.find("node", home: home, sharedFolders: sharedFolders)].compactMap { $0 }
         var tried: [String] = []
         for node in candidates where FileManager.default.isExecutableFile(atPath: node.path) {
