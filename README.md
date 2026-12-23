@@ -259,8 +259,12 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
   It does not repair the original. ShadowCode copies the library before an update changes its
   format and keeps the last three copies. If there is one, the same screen offers **Restore
-  Copy**. Anything added after that copy was made is not in it, so keep your own backups too. If you see a warning about an incomplete move, keep
-  all files with the displayed backup name together with the original folder.
+  Copy**. Anything added after that copy was made is not in it, so keep your own backups too:
+  quit ShadowCode, then copy the whole `~/Library/Application Support/ShadowCode` folder to
+  another disk. To go back, quit ShadowCode and put that folder back in the same place. Keys
+  stay in your login Keychain and aren't in the copy, and neither are your project folders. If
+  you see a warning about an incomplete move, keep all files with the displayed backup name
+  together with the original folder.
 - On **main**, only one copy of ShadowCode can have a library open. A second copy, such as a
   download opened beside the installed app, says that ShadowCode is already open and changes
   nothing. Quit the other copy first to use it. On a drive that can't lock files (some

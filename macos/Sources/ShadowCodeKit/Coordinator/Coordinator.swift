@@ -258,12 +258,25 @@ public actor Coordinator {
     /// The folder's project: the one it already has, or a new one.
     @discardableResult
     public func addWorkspace(name: String, folder: URL) async throws -> Workspace {
+        try await addWorkspace(name: name, folder: folder, isAt: { $0.isAt($1) })
+    }
+
+    @discardableResult
+    func addWorkspace(name: String, folder: URL, isAt: @escaping @Sendable (Workspace, URL) -> Bool) async throws -> Workspace {
         let clean = try Limits.name(name, field: "Workspace name")
         var isDirectory: ObjCBool = false
         guard folder.isFileURL, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw ShadowError.invalidInput("Choose an existing folder.")
         }
-        let (workspace, added) = try await store.workspace(for: folder, name: clean)
+        var result: (workspace: Workspace, added: Bool)?
+        while result == nil {
+            let all = try await store.workspaces(), path = folder.standardizedFileURL.path
+            // The same path needs no look at the disk, which may be a network drive that doesn't answer.
+            var matching = Set(all.filter { $0.rootPath == path }.map(\.id))
+            if matching.isEmpty { matching = await Task.detached { Set(all.filter { isAt($0, folder) }.map(\.id)) }.value }
+            result = try await store.workspace(for: folder, name: clean, matching: matching, compared: Set(all.map(\.id)))
+        }
+        guard let (workspace, added) = result else { throw CancellationError() }
         guard added else { return workspace }
         await activity("workspace", "Added workspace \(clean)", workspaceID: workspace.id)
         emit(.workspacesChanged)
