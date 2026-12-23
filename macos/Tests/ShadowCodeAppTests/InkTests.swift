@@ -474,7 +474,9 @@ import Testing
         let app = try await InterfaceFixture(agents: ["Ada"])
         for (view, words) in [(AnyView(InboxView()), "Requests to change files or run commands"),
                               (AnyView(MemoryView()), "Add a note, or choose Remember"),
-                              (AnyView(ActivityView()), "Each message you send to an agent")] {
+                              (AnyView(ActivityView()), "Each message you send to an agent"),
+                              (AnyView(NoLocalModelPage(limits: ModelLimits(physicalBytes: 8 << 30)) {}), "need a Mac with 16 GB"),
+                              (AnyView(NoLocalModelPage(limits: ModelLimits(physicalBytes: 64 << 30)) {}), "Download a free model first")] {
             let hosted = HostedView(view, model: app.model, size: CGSize(width: 900, height: 700), dark: dark)
             #expect(await eventually(.seconds(5)) { await hosted.elements().contains { ($0.label + $0.value).contains(words) } }, "No “\(words)”")
             let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
