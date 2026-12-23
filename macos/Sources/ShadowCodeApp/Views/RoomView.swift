@@ -517,6 +517,11 @@ struct ToolCallRow: View {
         .font(.caption)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Self.words(call.status))
+        // The title can be selected. With the app's design version (scripts/stamp.sh), a combined
+        // element that holds selectable text gets no role, and macOS then files these words as a
+        // value description and leaves the value empty. Marked as text, the row reads the same in
+        // every style: its label names the call, its value says how the call went.
+        .accessibilityAddTraits(.isStaticText)
     }
 
     static func symbol(_ status: String) -> String {

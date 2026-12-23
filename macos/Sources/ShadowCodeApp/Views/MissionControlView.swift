@@ -391,6 +391,7 @@ struct ThreadDetailView: View {
                                         if item.truncated { Text("Shortened by T3 Code.").font(.caption2).foregroundStyle(.hintInk) }
                                     }
                                     .accessibilityElement(children: .combine)
+                                    .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

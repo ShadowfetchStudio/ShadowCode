@@ -197,6 +197,7 @@ struct MemoryBar: View {
         }
         .frame(height: 10)
         .accessibilityElement()
+        .accessibilityAddTraits(.isStaticText) // without a role the value is left empty: see ToolCallRow
         .accessibilityLabel("Memory in use")
         .accessibilityValue("\(snapshot.usedBytes.formatted(.byteCount(style: .memory))) of \(snapshot.totalBytes.formatted(.byteCount(style: .memory)))")
     }

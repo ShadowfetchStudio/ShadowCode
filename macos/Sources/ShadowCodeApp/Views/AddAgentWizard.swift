@@ -664,6 +664,7 @@ struct OpenClawSetupPanel: View {
                         Text(file.sha256).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
                 }
             }
             .font(.caption)
