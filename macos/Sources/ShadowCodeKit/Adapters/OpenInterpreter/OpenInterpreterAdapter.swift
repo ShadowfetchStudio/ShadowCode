@@ -23,7 +23,7 @@ import Foundation
 ///   Every file change asks with its diff; a command that needs more asks with the exact
 ///   command line (declined without asking unless commands are allowed).
 /// * No update check, analytics, feedback, history, hooks, memories, apps, plugins, web
-///   search or subagents, and HTTPS closed (`HTTPS_PROXY` at a closed loopback port).
+///   search or subagents, and HTTP and HTTPS closed (a proxy at a closed loopback port).
 public struct OpenInterpreterAdapter: AgentAdapter {
     public let kind = AgentKind.openinterpreter
     public let role = ConnectionRole.agent
@@ -217,7 +217,7 @@ public struct OpenInterpreterAdapter: AgentAdapter {
         var environment = LaunchSpec.baseEnvironment(home: home.path, extraPath: [config.executable.deletingLastPathComponent().path])
         environment["CODEX_HOME"] = codexHome.path
         environment["SHADOWCODE_GATEWAY_KEY"] = token
-        for name in ["HTTPS_PROXY", "https_proxy"] { environment[name] = GooseAdapter.closedProxy }
+        for name in GooseAdapter.proxyNames { environment[name] = GooseAdapter.closedProxy }
         for name in ["NO_PROXY", "no_proxy"] { environment[name] = "127.0.0.1,localhost,::1" }
         environment["NO_COLOR"] = "1"
         return environment

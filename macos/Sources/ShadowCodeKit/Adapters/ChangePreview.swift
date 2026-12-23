@@ -97,6 +97,11 @@ enum ChangePreview {
     private static let sourceKeys = ["source", "src", "from", "old_path", "oldPath"]
     private static let destinationKeys = ["destination", "dest", "new_path", "newPath", "move_path", "movePath"]
 
+    /// Whether a card for a change shows this field of the input as a path or as text of the change.
+    static func reads(_ name: String, isMove: Bool) -> Bool {
+        (pathKeys + destinationKeys + (isMove ? sourceKeys + ["to", "target"] : [])).contains(name) || ChangeNames.isText(name)
+    }
+
     /// The paths in a tool's input: at the top level, in a nested argument object, and in each listed edit.
     private static func paths(_ raw: JSONValue, _ keys: [String]) -> [String] {
         var objects = [raw] + ["arguments", "args", "input", "params", "parameters"].map { raw[$0] }
@@ -174,9 +179,11 @@ enum ChangePreview {
 
 /// Where a command runs, as every command card says it.
 enum CommandFolder {
+    static let names = ["workdir", "cwd", "working_directory", "workingDirectory"]
+
     /// OpenCode sends `workdir` and Open Interpreter `cwd`; Hermes, OpenClaw and Pi leave the folder out.
     static func read(_ input: JSONValue, locations: [String] = [], _ workspace: PathGuard) -> (text: String, outside: Bool, missing: String?) {
-        let given = ["workdir", "cwd", "working_directory", "workingDirectory"].map { input[$0] }.filter { !$0.isNull }
+        let given = names.map { input[$0] }.filter { !$0.isNull }
         // OpenCode reads "~" as the home folder and "machine:/path" as a place on that machine.
         func isElsewhere(_ path: String) -> Bool { path.range(of: "^(~|[^/]*:[~/])", options: .regularExpression) != nil }
         func full(_ path: String) -> String {
@@ -184,18 +191,15 @@ enum CommandFolder {
         }
         // As the agent wrote it: with the project's folder in front, "~" would look like a name inside it.
         let outside = (given.compactMap(\.string) + locations).contains { !$0.isEmpty && (isElsewhere($0) || !ChangePreview.inside($0, workspace)) }
-        var named = Set(given.compactMap(\.string).map(full))
+        let named = Set(given.compactMap(\.string).map(full))
         guard given.allSatisfy({ $0.string != nil }) else {
             return ("The folder for this command isn't written as text.", false, "ShadowCode can't read which folder this runs in, so it can only be denied.")
         }
         guard named.count <= 1 else {
             return ("In \(named.sorted().joined(separator: " or "))", false, "The agent names more than one folder for this command, so it can only be denied.")
         }
-        if named.isEmpty {
-            var directory: ObjCBool = false
-            named = Set(locations.map(full).filter { FileManager.default.fileExists(atPath: $0, isDirectory: &directory) && directory.boolValue })
-        }
-        guard named.count == 1, let path = named.first else { return ("The agent didn't say which folder this runs in.", false, nil) }
+        // A folder among the request's locations isn't said to be the one the command runs in.
+        guard let path = named.first else { return ("The agent didn't say which folder this runs in.", outside, nil) }
         return ("In \(path)", outside || !ChangePreview.inside(path, workspace), nil)
     }
 }

@@ -270,7 +270,7 @@ public actor AppServerSession: AgentSession {
             }
             let requestID = "oi-\(rpcID.compactString)-\(params["itemId"].string ?? "")"
             open[requestID] = (rpcID, method)
-            turn.yield(.permission(commandAsk(requestID: requestID, command: command, cwd: params["cwd"].string, reason: params["reason"].string)))
+            turn.yield(.permission(commandAsk(requestID: requestID, command: command, cwd: params["cwd"], reason: params["reason"].string)))
         case "item/permissions/requestApproval":
             respond(rpcID, ["permissions": [:], "scope": "turn"])   // grants nothing
         case "item/tool/requestUserInput":
@@ -334,14 +334,14 @@ public actor AppServerSession: AgentSession {
                                   alsoNames: (changes.array ?? []).compactMap { $0["kind"]["move_path"].string })
     }
 
-    func commandAsk(requestID: String, command: String, cwd: String?, reason: String?) -> PermissionAsk {
+    func commandAsk(requestID: String, command: String, cwd: JSONValue, reason: String?) -> PermissionAsk {
         var details = ["$ " + Self.display(command)]
-        let place = CommandFolder.read(["cwd": cwd.map(JSONValue.string) ?? .null], workspace)
+        let place = CommandFolder.read(["cwd": cwd], workspace)
         details.append(place.text)
         if place.outside { details.insert("Outside the project folder.", at: 0) }
         if let reason, !reason.isEmpty { details.append(reason) }
         return PermissionAsk.card(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",
-                                  text: details.joined(separator: "\n"), options: Self.options, knownSecrets: knownSecrets)
+                                  text: details.joined(separator: "\n"), options: Self.options, knownSecrets: knownSecrets, missing: place.missing)
     }
 
     static let options = [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),

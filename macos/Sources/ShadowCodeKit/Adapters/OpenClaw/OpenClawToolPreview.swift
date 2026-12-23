@@ -259,6 +259,8 @@ public struct ChangeNames: Sendable, Equatable {
         struct Replacement: Equatable { var old: String, new: String }
     }
 
+    static func isText(_ name: String) -> Bool { changes.union(more).contains(plain(name)) }
+
     static func isChange(_ raw: JSONValue) -> Bool {
         (raw.object ?? [:]).contains { !$0.value.isNull && changes.contains(plain($0.key)) }
     }

@@ -221,7 +221,7 @@ public actor ACPSession: AgentSession {
         }
         var diffs: [FileDiff] = []
         var details: [String] = [], notes: [String] = []
-        var unreadable = false
+        var unreadable = false, holdsOther = false
         let files = CardFiles(workspace)
         var alsoNames: [String] = []
         for content in toolCall["content"].array ?? [] {
@@ -231,10 +231,15 @@ public actor ACPSession: AgentSession {
                                       insideWorkspace: ChangePreview.inside(path, workspace)))
             } else if let text = content["content"]["text"].string {
                 details.append(text)
+            } else {
+                holdsOther = true
             }
         }
+        let attached = !diffs.isEmpty
+        // The names in the input that the card shows in a form of its own.
+        var shown: Set<String> = []
         let command = Self.command(toolCall["rawInput"])
-        if let command { details.insert("$ " + command, at: 0) }
+        if let command { details.insert("$ " + command.line, at: 0); shown.formUnion(command.names) }
         // Agents that send kind "other" for everything (goose) still get a diff when the
         // input is a file edit or write.
         let unspecified = (toolCall["kind"].string ?? "other") == "other"
@@ -244,8 +249,8 @@ public actor ACPSession: AgentSession {
             notes = preview.notes
             unreadable = unreadable || preview.unreadable
         }
-        if let url = toolCall["rawInput"]["url"].string, toolCall["kind"].string == "fetch" { details.insert(url, at: 0) }
-        if let query = toolCall["rawInput"]["query"].string { details.insert("Search: \(query)", at: 0) }
+        if let url = toolCall["rawInput"]["url"].string, toolCall["kind"].string == "fetch" { details.insert(url, at: 0); shown.insert("url") }
+        if let query = toolCall["rawInput"]["query"].string { details.insert("Search: \(query)", at: 0); shown.insert("query") }
         var kind: ApprovalKind = switch toolCall["kind"].string {
         case "edit", "delete", "move": .edit
         case "execute": .execute
@@ -261,11 +266,22 @@ public actor ACPSession: AgentSession {
             let locations = (toolCall["locations"].array ?? []).compactMap { $0["path"].string }
             let place = CommandFolder.read(toolCall["rawInput"], locations: locations, workspace)
             missing = place.missing
+            shown.formUnion(CommandFolder.names)
             // Not twice, when the agent wrote the same line itself.
             details.removeAll { $0 == place.text }
             details.insert(place.text, at: min(1, details.count))
             if place.outside { details.insert("Outside the project folder.", at: 0) }
         }
+        let unsaid = kind == .execute && details.isEmpty && notes.isEmpty
+        let others = kind == .edit && attached && command == nil ? []
+            : Self.others(toolCall, except: { shown.contains($0) || kind == .edit && ChangePreview.reads($0, isMove: toolCall["kind"].string == "move") },
+                          locations: kind != .edit)
+        if kind == .execute, command == nil, !unsaid {
+            details.append("ShadowCode can't read a command in this request." + (others.isEmpty ? "" : " All its input:"))
+        }
+        details += others
+        if holdsOther { details.append("The agent also sent something ShadowCode can't show here.") }
+        if details.isEmpty, diffs.isEmpty, kind != .edit, !unsaid { details = ["The agent sent no details about this request."] }
         let title = String((toolCall["title"].string ?? "Use a tool").prefix(200))
         if kind == .edit || unreadable {
             // The diffs an agent attaches may not cover every file it names.
@@ -286,13 +302,30 @@ public actor ACPSession: AgentSession {
         let ask = PermissionAsk.card(
             requestID: key, kind: kind, title: title, notes: notes.joined(separator: "\n"), text: details.joined(separator: "\n"),
             diffs: ChangePreview.withExisting(diffs, files), options: options,
-            knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
-            missing: kind == .execute && details.isEmpty && notes.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : missing, alsoNames: alsoNames)
+            knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil || !others.isEmpty,
+            missing: unsaid ? "The agent didn't say what it would run, so this can only be denied." : missing, alsoNames: alsoNames)
         turn.yield(.permission(ask))
     }
 
+    /// Everything in a request that its card doesn't show in another form, one field a line. goose, for example,
+    /// cuts a long web address in its title.
+    private static func others(_ toolCall: JSONValue, except isShown: (String) -> Bool, locations: Bool) -> [String] {
+        // On one line each, so a value can't pass for another field.
+        func line(_ text: String) -> String { text.contains(where: \.isNewline) ? JSONValue.string(text).compactString : text }
+        let input = toolCall["rawInput"]
+        let fields = input.object ?? [:]
+        var lines = input.isNull || input.object != nil ? [] : [input.compactString]
+        lines += fields.sorted { $0.key < $1.key }.filter { !$0.value.isNull && !isShown($0.key) }
+            .map { "\(line($0.key)): \($0.value.string.map(line) ?? $0.value.compactString)" }
+        if locations {
+            let said = Set(fields.values.compactMap(\.string))
+            lines += (toolCall["locations"].array ?? []).compactMap { $0["path"].string }.filter { !said.contains($0) }.map { "Location: " + line($0) }
+        }
+        return lines
+    }
+
     /// The whole command line: agents send it as text, as a list, or as a program with `args`.
-    private static func command(_ input: JSONValue) -> String? {
+    private static func command(_ input: JSONValue) -> (line: String, names: [String])? {
         func words(_ value: JSONValue) -> [String] {
             (value.array ?? []).map { word in
                 guard let text = word.string else { return word.compactString }
@@ -302,7 +335,7 @@ public actor ACPSession: AgentSession {
         }
         for key in ["command", "cmd"] where !input[key].isNull {
             let line = ([input[key].string].compactMap { $0 } + words(input[key]) + words(input["args"])).joined(separator: " ")
-            if !line.isEmpty { return line }
+            if !line.isEmpty { return (line, [key, "args"]) }
         }
         return nil
     }

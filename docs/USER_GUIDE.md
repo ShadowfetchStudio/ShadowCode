@@ -355,7 +355,9 @@ shows exactly what it would do. A file change shows its diff against the file
 as it is now (the whole content for a new file), the first lines first with
 **Show all** for the rest. A command shows the full command and the folder it
 runs in. In ShadowCode for Mac, some agents, such as Hermes, OpenClaw and Pi, don't
-say which folder; the card then tells you so. Keyboard shortcuts never approve anything. The card appears in the
+say which folder; the card then tells you so. On Mac, any other request shows
+everything the agent sent with it. If a card doesn't make clear what would
+happen, choose **Deny**. Keyboard shortcuts never approve anything. The card appears in the
 conversation as soon as the agent asks.
 
 Every card also says, in one plain sentence, what the action does

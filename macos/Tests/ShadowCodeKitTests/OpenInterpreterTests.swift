@@ -188,7 +188,7 @@ struct OpenInterpreterTests {
         #expect(environment["CODEX_HOME"] == codex.path)
         #expect(environment["HOME"] == config.profileDirectory.appendingPathComponent("home").path, "never the person's ~/.codex")
         #expect(environment["SHADOWCODE_GATEWAY_KEY"] == "sc-local-test-value")
-        #expect(environment["HTTPS_PROXY"] == GooseAdapter.closedProxy && environment["https_proxy"] == GooseAdapter.closedProxy)
+        for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] { #expect(environment[name] == GooseAdapter.closedProxy) }
         #expect(environment["NO_PROXY"]?.contains("127.0.0.1") == true)
         #expect(environment.keys.allSatisfy { !$0.hasSuffix("_API_KEY") }, "no cloud keys reach it")
 

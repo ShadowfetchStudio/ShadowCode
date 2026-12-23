@@ -135,7 +135,7 @@ public struct NanobotAdapter: AgentAdapter {
         if config.allowCommands { arguments.append("--allow-commands") }
         var environment = LaunchSpec.baseEnvironment(home: home.path, extraPath: [config.executable.deletingLastPathComponent().path])
         environment["SHADOWCODE_GATEWAY_KEY"] = token
-        for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] { environment[name] = GooseAdapter.closedProxy }
+        for name in GooseAdapter.proxyNames { environment[name] = GooseAdapter.closedProxy }
         for name in ["NO_PROXY", "no_proxy"] { environment[name] = "127.0.0.1,localhost,::1" }
         environment["NO_COLOR"] = "1"
         environment["PYTHONDONTWRITEBYTECODE"] = "1"

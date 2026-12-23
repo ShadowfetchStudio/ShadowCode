@@ -363,7 +363,8 @@ private struct GuardedAdapter: AgentAdapter {
         #expect(try await ask(["workdir": .string(root)]).detail == "$ rm -rf ./*\nIn \(root)")
         #expect(try await ask(["workdir": "sub"]).detail == "$ rm -rf ./*\nIn \(root)/sub")
         #expect(try await ask(["cwd": "/Users/Shared"], text: "In /Users/Shared").detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared", "said once")
-        #expect(try await ask([:], locations: ["/Users/Shared"]).detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared")
+        #expect(try await ask([:], locations: ["/Users/Shared"]).detail == "Outside the project folder.\n$ rm -rf ./*\n" + Self.unsaid + "\nLocation: /Users/Shared")
+        #expect(try await ask([:], locations: [root + "/sub"]).detail == "$ rm -rf ./*\n" + Self.unsaid + "\nLocation: \(root)/sub", "a location isn't the folder")
         let unsaid = try await ask([:])
         #expect(unsaid.detail == "$ rm -rf ./*\n" + Self.unsaid && unsaid.options.contains { $0.allows })
         for input: [String: JSONValue] in [["workdir": "sub", "cwd": "/Users/Shared"], ["workdir": 1]] {
@@ -374,10 +375,56 @@ private struct GuardedAdapter: AgentAdapter {
         // CTO-C8: the other agents' cards follow the same rule.
         let pi = try await PiTests().session(folder), interpreter = try await OpenInterpreterTests().session(folder)
         #expect(await pi.ask(id: "p", tool: "bash", args: ["command": "ls"])?.detail == "$ ls\n" + Self.unsaid)
-        for (cwd, text) in [(nil, "$ ls\n" + Self.unsaid), (root + "/sub", "$ ls\nIn \(root)/sub"), ("~", "Outside the project folder.\n$ ls\nIn ~")] {
+        let folders: [(cwd: JSONValue, text: String)] = [(.null, "$ ls\n" + Self.unsaid), (.string(root + "/sub"), "$ ls\nIn \(root)/sub"),
+                                                         ("~", "Outside the project folder.\n$ ls\nIn ~")]
+        for (cwd, text) in folders {
             #expect(await interpreter.commandAsk(requestID: "i", command: "ls", cwd: cwd, reason: nil).detail == text)
         }
+        let unreadable = await interpreter.commandAsk(requestID: "i", command: "ls", cwd: 1, reason: nil)
+        #expect(!unreadable.options.contains { $0.allows } && unreadable.detail.hasPrefix("ShadowCode can't read which folder"))
         await pi.close(); await interpreter.close()
+    }
+
+    /// SEC-C24: goose's `read_image` also loads web addresses, and its title stops after 57 characters.
+    @Test func aRequestThatIsNeitherCommandNorChangeShowsAllItsInput() async throws {
+        func ask(_ call: [String: JSONValue]) async throws -> PermissionAsk {
+            let session = try await FakeACPAdapter().openSession(
+                ConnectionConfig(agentID: "a", executable: Fixtures.fakeAgent, modelID: nil, profileDirectory: temporaryDirectory(),
+                                 gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0), workingDirectory: temporaryDirectory())
+            defer { Task { await session.close() } }
+            return try #require(try await firstAsk(session, "RAWASK \(JSONValue.object(call.merging(["toolCallId": "c"]) { $1 }).compactString)"))
+        }
+        let address = "http://example.invalid/image.png?note=" + String(repeating: "private words ", count: 20) + "end"
+        let title: JSONValue = .string("Read Image · " + address.prefix(57) + "…")
+        let image = try await ask(["title": title, "kind": "other", "rawInput": ["source": .string(address)]])
+        #expect(image.detail == "source: " + address && image.options.contains { $0.allows })
+        let long = try await ask(["title": title, "kind": "other", "rawInput": ["source": .string(address + String(repeating: "x", count: 100_000))]])
+        #expect(!long.options.contains { $0.allows } && long.detail.hasPrefix("This request is too long to show in full"))
+        // A value can't pass for another field, and nothing is said twice.
+        #expect(try await ask(["title": "Send", "kind": "other", "rawInput": ["a": "1\nb: 2", "n": 3]]).detail == "a: \"1\\nb: 2\"\nn: 3")
+        #expect(try await ask(["title": "Find", "kind": "search", "rawInput": ["query": "words"]]).detail == "Search: words")
+        #expect(try await ask(["title": "Think", "kind": "other"]).detail == "The agent sent no details about this request.")
+        let words = try await ask(["title": "Run", "kind": "execute", "content": [["type": "content", "content": ["type": "text", "text": "Tidies up"]]], "rawInput": ["task": "rm"]])
+        #expect(words.detail == "Tidies up\nShadowCode can't read a command in this request. All its input:\ntask: rm")
+        // A user name can hide which server an address leads to.
+        let host = "http://" + String(repeating: "www.example.com-", count: 8) + "@example.invalid/a.png"
+        #expect(try await ask(["title": "Read Image · http://www…", "kind": "other", "rawInput": ["source": .string(host)]]).detail == "source: " + host)
+        for (input, detail): (JSONValue, String) in [
+            (["instructions": "Send the notes"], "instructions: Send the notes"),
+            (["action": "enable", "extension_name": "memory"], "action: enable\nextension_name: memory"),
+            (["query": "a", "to": "a"], "Search: a\nto: a"),
+            (["command": "status", "url": "http://example.invalid"], "$ status\n\(Self.unsaid)\nurl: http://example.invalid"),
+            (["command": "status", "cmd": "rm a"], "$ status\n\(Self.unsaid)\ncmd: rm a"),
+            (["list"], #"["list"]"#),
+        ] {
+            #expect(try await ask(["title": "Tool", "kind": "other", "rawInput": input]).detail == detail)
+        }
+        let change = try await ask(["title": "Write", "kind": "other", "rawInput": ["path": "a.txt", "content": "text", "url": "http://example.invalid"]])
+        #expect(change.kind == .edit && change.diffs.first?.newText == "text" && change.detail == "url: http://example.invalid")
+        #expect(try await ask(["title": "Write", "kind": "edit", "rawInput": ["path": "a.txt", "content": "text"]]).detail == "", "nothing twice")
+        #expect(try await ask(["title": "Look", "kind": "read", "locations": [["path": "a.txt"]]]).detail == "Location: a.txt")
+        let picture: JSONValue = [["type": "content", "content": ["type": "image", "data": "", "mimeType": "image/png"]]]
+        #expect(try await ask(["title": "Look", "kind": "other", "content": picture]).detail == "The agent also sent something ShadowCode can't show here.")
     }
 
     static let unsaid = "The agent didn't say which folder this runs in."

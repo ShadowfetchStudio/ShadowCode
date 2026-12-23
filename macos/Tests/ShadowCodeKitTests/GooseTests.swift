@@ -18,9 +18,10 @@ struct GooseTests {
         #expect(environment["OPENAI_BASE_PATH"] == "v1/chat/completions")
         #expect(environment["OPENAI_API_KEY"] == "sc-local-test-value")
         #expect(environment["GOOSE_TELEMETRY_ENABLED"] == "false")
-        #expect(environment["HTTPS_PROXY"] == "http://127.0.0.1:9" && environment["https_proxy"] == "http://127.0.0.1:9",
-                "no HTTPS out of the Mac (goose's models.dev catalog fetch)")
-        #expect(environment["NO_PROXY"]?.contains("127.0.0.1") == true && environment["HTTP_PROXY"] == nil)
+        for name in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
+            #expect(environment[name] == "http://127.0.0.1:9", "nothing out of the Mac (goose's models.dev catalog fetch, read_image)")
+        }
+        #expect(environment["NO_PROXY"]?.contains("127.0.0.1") == true, "the gateway stays reachable")
         #expect(environment.keys.filter { $0.hasSuffix("_API_KEY") } == ["OPENAI_API_KEY"], "no other provider's key")
     }
 

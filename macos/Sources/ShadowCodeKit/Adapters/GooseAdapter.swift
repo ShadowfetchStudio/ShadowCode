@@ -15,7 +15,8 @@ import Foundation
 ///   the gateway token as `OPENAI_API_KEY` (environment only). With a minimal environment
 ///   goose has no other provider's keys.
 /// * No telemetry, no AI session naming (an extra model call).
-/// * HTTPS goes to a closed loopback port (`HTTPS_PROXY`), loopback excluded (`NO_PROXY`):
+/// * HTTP and HTTPS go to a closed loopback port (`proxyNames`), loopback excluded (`NO_PROXY`):
+///   its `read_image` tool also loads web addresses, and
 ///   goose downloads the models.dev catalog at every start-up with no setting to stop it
 ///   (v1.63.0 `crates/goose/src/model_catalog.rs`). It falls back to its bundled catalog;
 ///   the gateway is plain HTTP on loopback and unaffected.
@@ -66,8 +67,10 @@ public struct GooseAdapter: AgentAdapter {
             costNote: "Free. goose runs on this Mac and uses the local model.")
     }
 
-    /// Nothing listens on the discard port, so every HTTPS request fails at once.
+    /// Nothing listens on the discard port, so every web request that leaves this Mac fails at once.
     static let closedProxy = "http://127.0.0.1:9"
+
+    static let proxyNames = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]
 
     func environment(_ config: ConnectionConfig) throws -> [String: String] {
         guard let base = config.gatewayBaseURL, let token = config.gatewayToken,
@@ -91,7 +94,7 @@ public struct GooseAdapter: AgentAdapter {
         environment["OPENAI_BASE_PATH"] = (basePath.isEmpty ? "" : basePath + "/") + "chat/completions"
         environment["OPENAI_API_KEY"] = token
         environment["NO_COLOR"] = "1"
-        for name in ["HTTPS_PROXY", "https_proxy"] { environment[name] = Self.closedProxy }
+        for name in Self.proxyNames { environment[name] = Self.closedProxy }
         for name in ["NO_PROXY", "no_proxy"] { environment[name] = "127.0.0.1,localhost,::1" }
         return environment
     }
