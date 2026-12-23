@@ -348,7 +348,10 @@ installing into /Applications).
 
 Next: the UI milestone (IMPROVEMENT_BACKLOG 1) before M2 ShadowBridge.
 
-How to resume UI runs: `scratch/shadowcode-build/ui/ctl.sh start [light|dark]`, `ax …`,
-`shot <name>`, `quit` (temp HOME `ui/home` with its own keychain, data `ui/data`).
+UI runs: the script this hand-off used to name here (`ui/ctl.sh` in the scratch build
+folder, also named in the two older sections above) no longer exists. Do not rebuild it
+as it was. It gave the run a keychain made for it, which changed the owner's own keychain
+list. Never run the `security` command for a test or a UI run; use an in-memory store
+([the rule is in LEARNINGS](LEARNINGS.md)).
 
 [R27](CRUCIBLE_R27.md) · Conditional local readiness on the isolated R26 snapshot. Review remaining gates before distribution.
