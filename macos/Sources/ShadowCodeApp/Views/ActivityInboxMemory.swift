@@ -444,7 +444,7 @@ struct MemoryView: View {
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let record = deleting { model.deleteMemory(record) }; deleting = nil }
         } message: {
-            Text("The record and its history are removed from this Mac. Agents stop seeing it from their next session. This can't be undone.")
+            Text(MemoryDeletionText.message(copies: LibraryCopyText.exist(model.coordinator.paths)))
         }
     }
 
@@ -473,6 +473,13 @@ struct MemoryView: View {
                                   source: "You, \(Date.now.formatted(date: .abbreviated, time: .omitted))", confidence: .high, reviewState: .reviewed)
         record.reviewedAt = .now
         editing = record
+    }
+}
+
+/// The wording of the delete-memory confirmation (kept separate so it can be tested).
+enum MemoryDeletionText {
+    static func message(copies: Bool = false) -> String {
+        "The record and its history are removed from ShadowCode. Agents stop seeing it from their next session. This can't be undone." + (copies ? LibraryCopyText.note : "")
     }
 }
 

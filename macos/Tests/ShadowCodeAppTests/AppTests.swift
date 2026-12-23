@@ -416,6 +416,27 @@ private func removeAppTestScratch() {
         #expect(text.contains("can't be undone"))
     }
 
+    /// SC-102: a copy of the library holds what is deleted afterwards. Only a library that has a copy says so.
+    @MainActor @Test func deletionsNameTheLibraryCopiesThatStay() async throws {
+        let (model, _) = try await AppModelTests().makeModel()
+        let paths = model.coordinator.paths
+        let room = RoomContents(messages: 2, tasks: 1, activeTasks: 0), project = Coordinator.WorkspaceContents(rooms: 1, memories: 1)
+        func texts() -> [String] {
+            let copies = LibraryCopyText.exist(paths)
+            return [RoomDeletionText.message(title: "Docs", contents: room, copies: copies), ProjectRemovalText.message(project, copies: copies),
+                    MemoryDeletionText.message(copies: copies)]
+        }
+        for text in texts() { #expect(!text.contains("before an update"), "there is no copy: \(text)") }
+        try Data().write(to: URL(fileURLWithPath: paths.database.path + ".backup-v8-20261220-080000-000"))
+        for text in texts() {
+            #expect(text.contains("before an update") && text.contains("data folder"), "\(text)")
+            #expect(!text.contains("removed from this Mac"), "\(text)")
+        }
+        let working = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 2, tasks: 1, activeTasks: 1), copies: true)
+        #expect(!working.contains("before an update"), "nothing is deleted yet")
+        await model.shutdown()
+    }
+
     @Test func namesApprovalsAndWaitingTasks() {
         let text = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 2, tasks: 3, activeTasks: 0, queuedTasks: 2, approvals: 4))
         #expect(text.contains("4 approval records"))

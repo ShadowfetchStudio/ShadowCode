@@ -208,7 +208,7 @@ struct CommandPalette: View {
 /// Project folders rooms work in.
 struct ProjectsView: View {
     @Environment(AppModel.self) private var model
-    @State private var removing: (project: Workspace, contents: Coordinator.WorkspaceContents)?
+    @State private var removing: (project: Workspace, contents: Coordinator.WorkspaceContents, copies: Bool)?
 
     var body: some View {
         List(model.workspaces) { workspace in
@@ -239,7 +239,7 @@ struct ProjectsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { target in
-            Text(ProjectRemovalText.message(target.contents))
+            Text(ProjectRemovalText.message(target.contents, copies: target.copies))
         }
         .toolbar {
             ToolbarItem { Button { model.chooseProjectFolder() } label: { Label("Open Project Folder", systemImage: "folder.badge.plus") } }
@@ -247,18 +247,18 @@ struct ProjectsView: View {
     }
 
     func askToRemove(_ project: Workspace) {
-        model.perform { removing = (project, try await model.coordinator.workspaceContents(project.id)) }
+        model.perform { removing = (project, try await model.coordinator.workspaceContents(project.id), LibraryCopyText.exist(model.coordinator.paths)) }
     }
 }
 
 /// The wording of the remove-project confirmation (kept separate so it can be tested).
 enum ProjectRemovalText {
-    static func message(_ contents: Coordinator.WorkspaceContents) -> String {
+    static func message(_ contents: Coordinator.WorkspaceContents, copies: Bool = false) -> String {
         if contents.activeTasks > 0 {
             return "An agent is working in this project right now. Stop its work first. Then you can remove the project."
         }
         let rooms = "\(contents.rooms) \(contents.rooms == 1 ? "room" : "rooms")"
         let memories = "\(contents.memories) \(contents.memories == 1 ? "memory" : "memories")"
-        return "This deletes \(rooms) and \(memories). It can't be undone. The project folder and its files are not touched."
+        return "This deletes \(rooms) and \(memories). It can't be undone. The project folder and its files are not touched." + (copies ? LibraryCopyText.note : "")
     }
 }
