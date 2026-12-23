@@ -62,6 +62,14 @@ struct HelpDocumentsTests {
         }
     }
 
+    /// Help › Release Notes opens this file. What people meet on screen is described there.
+    @Test func releaseNotesDescribeWhatPeopleSee() throws {
+        let notes = try Self.text("CHANGELOG.md")
+        for words in ["already open with this library", "Restore Copy", "Report a Problem", "Continue While Downloading", "dangerous", "Show All", "Locate"] {
+            #expect(notes.contains(words), "the release notes don't mention “\(words)”")
+        }
+    }
+
     /// Links between the customer pages lead to files and headings that exist.
     @Test(arguments: ["README.md", "SECURITY.md", "CONTRIBUTING.md", "docs/USER_GUIDE.md", "docs/RELEASING.md"])
     func localLinksResolve(page: String) throws {
