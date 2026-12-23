@@ -39,7 +39,7 @@ struct InspectorView: View {
                         InspectorSection("Waiting for you", systemImage: "hand.raised") {
                             ForEach(waiting) { approval in
                                 Button { model.scrollTarget = approval.id } label: {
-                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2)
+                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2).foregroundStyle(.linkInk)
                                 }
                                 .buttonStyle(.link)
                             }

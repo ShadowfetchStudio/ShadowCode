@@ -125,8 +125,8 @@ struct CatalogRow: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
                 GridRow { Text("Download").foregroundStyle(.secondary); Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) }
                 GridRow { Text("Memory while loaded").foregroundStyle(.secondary); Text("about \(ByteCountFormatter.string(fromByteCount: entry.estimatedMemoryBytes, countStyle: .memory)) with \(entry.contextLength / 1024)K context") }
-                GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL) }
-                GridRow { Text("Source").foregroundStyle(.secondary); Link(entry.pageURL.host() ?? "", destination: entry.pageURL) }
+                GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL).foregroundStyle(.linkInk) }
+                GridRow { Text("Source").foregroundStyle(.secondary); Link(entry.pageURL.host() ?? "", destination: entry.pageURL).foregroundStyle(.linkInk) }
             }
             .font(.callout)
             progress
@@ -217,7 +217,7 @@ struct DownloadConsentSheet: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 GridRow { Text("Size").foregroundStyle(.secondary); Text(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) }
                 GridRow { Text("From").foregroundStyle(.secondary); Text(entry.downloadURL.host() ?? "").textSelection(.enabled) }
-                GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL) }
+                GridRow { Text("License").foregroundStyle(.secondary); Link(entry.license, destination: entry.licenseURL).foregroundStyle(.linkInk) }
                 GridRow { Text("Saved in").foregroundStyle(.secondary); Text(model.coordinator.paths.models.path).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
             }
             Text("ShadowCode checks the file against its published SHA-256 before use. This model processes prompts on your Mac. Agent tools may contact other services.")

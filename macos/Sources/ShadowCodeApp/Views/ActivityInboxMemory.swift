@@ -321,7 +321,7 @@ struct InboxView: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Button { model.selection = .room(approval.roomID); model.scrollTarget = approval.id } label: {
                                         Label("In \(model.rooms.first { $0.id == approval.roomID }?.title ?? "a room")", systemImage: "bubble.left.and.bubble.right")
-                                            .font(.caption)
+                                            .font(.caption).foregroundStyle(.linkInk)
                                     }
                                     .buttonStyle(.link)
                                     .accessibilityHint("Opens the request in its room")
@@ -509,11 +509,6 @@ struct MemoryRow: View {
         }
         .padding(.vertical, 4)
     }
-}
-
-/// Memory text often holds an agent's Markdown (`code`, *emphasis*): shown formatted.
-func inlineMarkdown(_ text: String) -> AttributedString {
-    (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
 }
 
 struct ReviewBadge: View {

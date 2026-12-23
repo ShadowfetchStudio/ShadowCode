@@ -62,9 +62,17 @@ struct MarkdownBlockView: View, Equatable {
     }
 
     func inline(_ source: String) -> AttributedString {
-        (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(source)
+        inlineMarkdown(source)
     }
+}
+
+/// Inline Markdown (`code`, *emphasis*, links), with links in the link ink.
+func inlineMarkdown(_ text: String) -> AttributedString {
+    guard var result = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+        return AttributedString(text)
+    }
+    for (link, range) in result.runs[\.link] where link != nil { result[range].foregroundColor = .linkInk }
+    return result
 }
 
 enum MarkdownBlock: Equatable, Sendable {
@@ -176,7 +184,7 @@ enum SyntaxHighlighter {
             while !rest.isEmpty {
                 if rest.hasPrefix("//") || (hashComments && rest.hasPrefix("#")) {
                     flushPlain()
-                    var piece = AttributedString(rest); piece.foregroundColor = .hintInk; result.append(piece); break
+                    var piece = AttributedString(rest); piece.foregroundColor = InkColors.codeComment; result.append(piece); break
                 }
                 let first = rest.first!
                 if first == "\"" || first == "'" {

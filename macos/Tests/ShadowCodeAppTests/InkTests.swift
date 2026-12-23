@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import ShadowCodeApp
-import ShadowCodeKit
+@testable import ShadowCodeKit
 
 /// SC-035: words are at least 4.5:1 on what is really behind them.
 @MainActor @Suite(.serialized) struct InkTests {
@@ -236,6 +236,147 @@ import ShadowCodeKit
         guard let fill = counts.max(by: { $0.value < $1.value })?.key else { return nil }
         return counts.keys.map { contrast($0, fill) }.max()
     }
+
+    // MARK: Links
+
+    /// The strongest pixel that `isInk` accepts, against the commonest colour in the strip the
+    /// element stands in. `whole` widens the strip to the full width of the view.
+    static func ratio(at element: HostedView.Element, in view: HostedView, _ pixels: Pixels, whole: Bool = false, _ isInk: ([UInt8]) -> Bool) -> Double? {
+        let bounds = view.hosting.bounds, scale = CGFloat(pixels.width) / bounds.width
+        var frame = view.frame(of: element)
+        if whole { (frame.origin.x, frame.size.width) = (bounds.minX, bounds.width) }
+        frame = frame.intersection(bounds)
+        guard !frame.isEmpty else { return nil }
+        var counts: [[UInt8]: Int] = [:]
+        for y in Int((bounds.height - frame.maxY) * scale)..<Int((bounds.height - frame.minY) * scale) {
+            for x in Int(frame.minX * scale)..<Int(frame.maxX * scale) { counts[pixels[x, y], default: 0] += 1 }
+        }
+        guard let fill = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+        return counts.keys.filter(isInk).map { contrast($0, fill) }.max()
+    }
+    static func isBlue(_ c: [UInt8]) -> Bool { Int(c[2]) - Int(c[0]) > 50 }
+
+    /// Links are words too: in a reply (each kind of block), on the message Find stands on, on a
+    /// model's box and as a button in the inspector.
+    @Test(arguments: [false, true]) func linksReadWhereTheAppDrawsThem(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Links")
+        func check(_ place: String, _ view: some View, size: CGSize, _ names: [String]) async throws {
+            let hosted = HostedView(view, model: app.model, size: size, dark: dark)
+            #expect(await eventually { await hosted.elements().contains { ($0.label + $0.value).contains(names[0]) } })
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            for name in names {
+                // The innermost element: a row can hold the same words.
+                let element = try #require(elements.last { ($0.label + $0.value).contains(name) }, "\(place) has no \(name)")
+                let ratio = try #require(Self.ratio(at: element, in: hosted, pixels, Self.isBlue), "\(name) \(place) is not drawn as a link")
+                #expect(ratio >= 4.5, "\"\(name)\" \(place), dark \(dark): \(ratio)")
+            }
+            hosted.close()
+        }
+        let link = "](https://example.invalid)"
+        let body = "[Plain words\(link)\n\n# [Heading words\(link)\n\n- [Bullet words\(link)\n\n1. [Numbered words\(link)\n\n> [Quoted words\(link)"
+        let message = Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", createdAt: .now, body: body, taskID: nil, complete: true)
+        for found in [false, true] {
+            try await check(found ? "on the message Find stands on" : "in a message", MessageRow(message: message, liveBody: nil, highlighted: found).padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading), size: CGSize(width: 500, height: 260),
+                            ["Plain words", "Heading words", "Bullet words", "Numbered words", "Quoted words"])
+        }
+        try await check("in a memory", Text(inlineMarkdown("[Memory words\(link)")).padding(20), size: CGSize(width: 300, height: 80), ["Memory words"])
+        let entry = try #require(ModelCatalog.all.first { $0.downloadable })
+        try await check("on a model's box", CatalogRow(entry: entry, installed: nil) {}.padding(24), size: CGSize(width: 760, height: 400), [entry.license, try #require(entry.pageURL.host())])
+        try await app.approval("edit", in: room, title: "Edit notes.md")
+        app.model.selection = .room(room.id)
+        #expect(await eventually { app.model.messages.isEmpty && app.model.currentRoom?.id == room.id })
+        try await check("in the inspector", InspectorView(), size: CGSize(width: 300, height: 700), ["Edit notes.md"])
+        await app.close()
+    }
+
+    // MARK: Symbols
+
+    /// A symbol with no word for its meaning beside it is at least 3:1: a thread's phase in
+    /// Mission Control's list, and the tick or cross of a step in the two connection checks.
+    @Test(arguments: [false, true]) func symbolsThatStandAloneAreSeen(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: [])
+        for phase in T3ThreadPhase.allCases {
+            let view = HostedView(List { HStack { PhaseBadge(phase: phase, compact: true).font(.body); Spacer() } }.listStyle(.inset), model: app.model, size: CGSize(width: 260, height: 80), dark: dark)
+            await view.settle(0.5)
+            let pixels = Pixels(try #require(view.bitmap.cgImage)), page = pixels[pixels.width / 2, pixels.height / 2]
+            var symbol = 1.0
+            for y in 0..<pixels.height { for x in 0..<pixels.width / 2 { symbol = max(symbol, contrast(pixels[x, y], page)) } }
+            #expect(symbol >= 3, "\(phase) in the thread list, dark \(dark): \(symbol)")
+            view.close()
+            // The chosen thread while the list has the keyboard: the row takes the selection colour.
+            let chosen = HostedView(List(selection: .constant(Optional(1))) { HStack { PhaseBadge(phase: phase, compact: true).font(.body); Spacer() }.tag(1) }.listStyle(.inset),
+                                    model: app.model, size: CGSize(width: 260, height: 80), dark: dark)
+            for _ in 0..<2 {
+                await chosen.settle(0.4)
+                for row in chosen.views(NSTableRowView.self) { row.isEmphasized = true }
+            }
+            let drawn = Pixels(try #require(chosen.bitmap.cgImage)), scale = drawn.width / 260
+            var counts: [[UInt8]: Int] = [:]
+            for y in (13 * scale)..<(27 * scale) { for x in (18 * scale)..<(36 * scale) { counts[drawn[x, y], default: 0] += 1 } }
+            let selection = try #require(counts.max { $0.value < $1.value }?.key)
+            try #require(selection != page, "no selection was drawn")
+            let onSelection = counts.keys.map { contrast($0, selection) }.max() ?? 0
+            #expect(onSelection >= 3, "\(phase) on the chosen row, dark \(dark): \(onSelection)")
+            chosen.close()
+        }
+        func check(_ place: String, _ view: some View, _ steps: [(String, ([UInt8]) -> Bool)]) async throws {
+            let hosted = HostedView(view, model: app.model, size: CGSize(width: 560, height: 420), dark: dark)
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            for (name, isInk) in steps {
+                let element = try #require(elements.first { ($0.label + $0.value).contains(name) }, "\(place) has no \(name)")
+                let symbol = try #require(Self.ratio(at: element, in: hosted, pixels, whole: true, isInk), "no symbol beside \(name) \(place)")
+                #expect(symbol >= 3, "\(name) \(place), dark \(dark): \(symbol)")
+            }
+            hosted.close()
+        }
+        let steps: [(String, ([UInt8]) -> Bool)] = [("Reach it", { Int($0[1]) - Int($0[0]) > 60 }), ("Sign in", { Int($0[0]) - Int($0[1]) > 60 })]
+        let result = HealthCheck(outcome: .failed, summary: "No", steps: [.init(name: "Reach it", passed: true, detail: "Here"), .init(name: "Sign in", passed: false, detail: "Refused")], reply: nil, duration: .zero)
+        try await check("in an agent's check", CheckResultView(check: result).padding(20), steps)
+        app.model.bridge.step = .result(BridgeCheck(steps: [.init(name: "Reach it", detail: "Here", passed: true), .init(name: "Sign in", detail: "Refused", passed: false)], projects: []))
+        try await check("in T3 Code's check", ConnectT3Sheet(), steps)
+        await app.close()
+    }
+
+    // MARK: Displays and tokens
+
+    /// The tests above read colours back through the display's profile, which can move a colour
+    /// by a step. Code words keep 4.5:1 on their block through the widest profiles as well.
+    @Test(arguments: [false, true]) func codeWordsKeepTheirContrastOnWideDisplays(dark: Bool) throws {
+        let code = SyntaxHighlighter.highlight("let count = 42 // how many\nprint(\"text\")", language: "swift")
+        let words = code.runs.compactMap { run in run.foregroundColor.map { (String(code[run.range].characters), $0) } }
+        try #require(words.count == 4)
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        func through(_ space: CGColorSpace, _ colour: [UInt8]) throws -> [UInt8] {
+            let context = try #require(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.setFillColor(try #require(CGColor(colorSpace: sRGB, components: colour.map { CGFloat($0) / 255 } + [1])))
+            context.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+            return Pixels(try #require(context.makeImage()))[1, 1]
+        }
+        let block: [UInt8] = dark ? [0x40, 0x40, 0x40] : [0xE0, 0xE0, 0xE0]
+        for name in [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.adobeRGB1998, CGColorSpace.itur_2020, CGColorSpace.rommrgb, CGColorSpace.acescgLinear] {
+            let space = try #require(CGColorSpace(name: name))
+            for (word, ink) in words {
+                let colour = try draw(ink, size: CGSize(width: 20, height: 20), dark: dark, at: [(10, 10)])[0]
+                let ratio = contrast(try through(space, colour), try through(space, block))
+                #expect(ratio >= 4.5, "\(word) through \(name), dark \(dark): \(ratio)")
+            }
+        }
+    }
+
+    /// The token file names the app's own inks, so that copying a token does not bring back a faint word.
+    @Test(arguments: [false, true]) func theTokenFileNamesTheAppsInks(dark: Bool) throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("docs/ui-kit/design-tokens.json")
+        let all = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let tokens = try #require(all[dark ? "dark" : "light"] as? [String: String])
+        for (name, ink) in [("muted", Color.hintInk), ("accent", .accentInk), ("danger", .dangerInk), ("warning", .warningInk), ("success", .successInk)] + Self.codeInks {
+            let c = try draw(ink, size: CGSize(width: 20, height: 20), dark: dark, at: [(10, 10)])[0]
+            #expect(tokens[name] == String(format: "#%02X%02X%02X", c[0], c[1], c[2]), "\(name), dark \(dark)")
+        }
+    }
+    static let codeInks: [(String, Color)] = [("codeKeyword", InkColors.codeKeyword), ("codeNumber", InkColors.codeNumber), ("codeComment", InkColors.codeComment), ("link", .linkInk)]
 
     /// The Models page's own boxes: the model's failure on its panel, and "runs well", "tight"
     /// and "too large" on a model's row, in the three status inks.
