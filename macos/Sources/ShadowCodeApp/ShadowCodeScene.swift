@@ -118,13 +118,13 @@ final class LibraryRecovery {
     private let database: URL?
     private(set) var backups: [LibraryBackup]
     private(set) var result: Result?
-    /// Why the last copy could not be used. The library was not changed.
+    /// Why the last attempt to restore changed nothing.
     private(set) var note: String?
 
     init(_ failure: StartupFailure) { database = failure.damagedDatabase; backups = failure.backups }
 
     var canMoveAside: Bool { database != nil && result == nil }
-    /// The newest copy that hasn't been refused.
+    /// The newest copy that hasn't turned out to be unusable.
     var backup: LibraryBackup? { result == nil ? backups.first : nil }
 
     func restore(_ backup: LibraryBackup) {
@@ -134,7 +134,8 @@ final class LibraryRecovery {
             note = nil
         } catch {
             if FileManager.default.fileExists(atPath: database.path) {
-                backups.removeAll { $0 == backup }
+                // Another reason, such as a library that is open, says nothing about the copy.
+                if !Store.isUsable(backup) { backups.removeAll { $0 == backup } }
                 note = "The copy from \(Self.date(backup)) couldn’t be restored. The library was not changed. \(error.localizedDescription)"
             } else {
                 result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")
@@ -156,17 +157,66 @@ final class LibraryRecovery {
 
 @MainActor
 public enum AppBootstrap {
-    public static func makeModel() -> Result<AppModel, StartupFailure> {
-        let paths = AppPaths.standard()
-        let service = Bundle.main.bundleIdentifier ?? "com.shadowfetch.shadowcode.dev"
-        let home = ProcessInfo.processInfo.environment["HOME"].map { URL(fileURLWithPath: $0) }
-            ?? URL(fileURLWithPath: NSHomeDirectory())
-        return open(paths: paths, secrets: Keychain(service: service), home: home)
+    /// Ends a start that `AppPaths.standard` refuses: one line on standard error, then exit
+    /// status 2. The program calls this before anything else, so SwiftUI and AppKit don't
+    /// exist yet: a refused start has read and written no setting and opened no library.
+    public static func checkStart() {
+        do { _ = try AppPaths.standard() } catch { refuse(error) }
+    }
+
+    /// The one line a refused start prints.
+    static func refusal(_ error: Error) -> String {
+        let step = (error as? ShadowError)?.nextStep.map { " " + $0 } ?? ""
+        return "ShadowCode: " + error.localizedDescription + step
+    }
+
+    private static func refuse(_ error: Error) -> Never {
+        FileHandle.standardError.write(Data((refusal(error) + "\n").utf8))
+        exit(2)
+    }
+
+    public static func makeModel(bundleID: String? = Bundle.main.bundleIdentifier,
+                                 environment: [String: String] = ProcessInfo.processInfo.environment,
+                                 accountHome: URL? = AppPaths.accountHome) -> Result<AppModel, StartupFailure> {
+        let paths: AppPaths
+        // `checkStart` has already ended such a start. Never go on with another folder.
+        do { paths = try AppPaths.standard(bundleID: bundleID, environment: environment, accountHome: accountHome) } catch { refuse(error) }
+        let home = agentHome(bundleID: bundleID, environment: environment, accountHome: accountHome, library: paths)
+        let opened = open(paths: paths, secrets: secretStore(bundleID: bundleID, environment: environment), home: home)
+        if case .success = opened, home == paths.testHome {
+            try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        return opened
+    }
+
+    /// The home folder agents run in, which decides whose sign-in they use: HOME, as given to
+    /// the app. A test build, or a copy without an identifier (`swift run`), whose HOME is the
+    /// person's own, or isn't known to be another folder, uses one inside its library instead.
+    /// There it finds none of the agents set up in the person's home, and an agent that keeps
+    /// its sign-in at home is signed out.
+    static func agentHome(bundleID: String?, environment: [String: String], accountHome: URL?, library: AppPaths) -> URL {
+        let given = environment["HOME"].map { URL(fileURLWithPath: $0) }
+        // A copy with another identifier may be someone's own app, made from this source.
+        let isDevelopment = bundleID.map { $0.isEmpty || $0.hasSuffix(".test") } ?? true
+        guard isDevelopment else { return given ?? URL(fileURLWithPath: NSHomeDirectory()) }
+        guard let given, environment["HOME"]?.hasPrefix("/") == true, let accountHome, !AppPaths.isSame(given, accountHome) else {
+            return library.testHome
+        }
+        return given
+    }
+
+    /// Where this copy keeps agent keys and tokens: the login Keychain, under the copy's own
+    /// identifier. A test build that was given a private library keeps them in memory
+    /// instead. The Keychain belongs to the person's account and does not move with the
+    /// library, so such a run would otherwise leave its keys there under the test name.
+    static func secretStore(bundleID: String?, environment: [String: String]) -> SecretStore {
+        if bundleID?.hasSuffix(".test") == true, environment["SHADOWCODE_HOME"] != nil { return MemorySecretStore() }
+        return Keychain(service: bundleID ?? "com.shadowfetch.shadowcode.dev")
     }
 
     static func open(paths: AppPaths, secrets: SecretStore, home: URL) -> Result<AppModel, StartupFailure> {
         do {
-            let coordinator = try Coordinator(paths: paths, secrets: secrets, home: home)
+            let coordinator = try Coordinator(paths: paths, secrets: secrets, home: home, locksLibrary: true)
             return .success(AppModel(coordinator: coordinator))
         } catch {
             return .failure(StartupFailure(error, paths: paths, libraryClosed: true))

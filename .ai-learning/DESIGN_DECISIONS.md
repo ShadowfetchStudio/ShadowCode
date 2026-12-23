@@ -339,7 +339,9 @@ the database or UI.
 - Quick Chat: a non-activating floating `NSPanel` over any app, room picker, latest six
   messages with live streaming, Escape closes. Global shortcut via Carbon
   `RegisterEventHotKey` (no Accessibility permission), default ⌃⌥⌘Space, recordable or
-  off; a refused registration is shown, not hidden.
+  off; a refused registration is shown, not hidden. macOS does not refuse a shortcut that
+  another app holds (KNOWN_ISSUES 20), so no warning can come from that: the caption says
+  so, and to choose another when Quick Chat stays closed or the other app responds too.
 - Notifications (task finished/failed, approval waiting) are off until turned on in
   Settings, which is the only place macOS's permission prompt can come from; they post only
   while ShadowCode isn't active. A pure planner decides what is news (tests).
@@ -878,5 +880,74 @@ that all open source options use their own logo and icons in the app." Spec:
 - **Guard.** AgentDirectoryTests keeps a map from each Supported id to its Live*Tests suite
   and checks that the file exists in the target, so a new Supported entry needs a live test
   next to it. Grok Bot is the only Preview (KNOWN_ISSUES 36, 66).
+
+## D42. What each copy of ShadowCode may reach (isolation round, 2026-12-22)
+macOS keeps settings (UserDefaults) and saved keys (Keychain) per user and per bundle
+identifier. A private HOME or `SHADOWCODE_HOME` moves neither. So the copy's identifier
+decides what it may open, and only the released app (`com.shadowfetch.shadowcode`, exactly)
+gets the person's real library, settings and saved keys.
+- **Library folder (SC-082).** `AppPaths.standard` gives `ShadowCode` to the released
+  identifier only, `ShadowCode.test` to an identifier that ends in `.test`, and
+  `ShadowCode.dev` to every other copy, including one with no identifier (`swift run`, the
+  bare program). Before, every identifier that did not end in `.test` opened the real library.
+- **A bad `SHADOWCODE_HOME` ends the start (SC-082).** A value that is set but is not a full
+  path (empty, relative) used to be ignored, and the copy went on with its default folder.
+  Now `standard` throws. The program's entry point (`ShadowCodeLauncher`, which runs before
+  SwiftUI and AppKit exist) prints one line and exits with status 2.
+- **Pointed at the released library (SC-082).** `SHADOWCODE_HOME` could still name the released
+  app's own folder, and a test build then opened it. Every other copy now refuses that folder
+  and any folder inside it. The comparison follows links and is made with the person's home
+  from the account record too, because a test build usually has a private one.
+- **The released app refuses `SHADOWCODE_HOME` (SC-083).** The variable moves the library and
+  nothing else, so a released build that got a private library still used the person's real
+  settings and saved keys. It happened once: a tracing tool that was told to start a test
+  build started the installed app. That start now ends in the entry point, before a setting
+  is read. No script, guide or CI step starts the released app with the variable, so moving
+  settings and keys with the folder as well would have been code that nothing uses.
+  `CFFIXED_USER_HOME` has the same effect: macOS follows it for the library, while the name of
+  the saved keys stays. The released app refuses it as well, unless it names the person's own
+  home or is empty. HOME alone does not move the library (measured, macOS 27.3), so a released
+  app that is started with only a private HOME opens the real library, as it would without it.
+- **Shortcut and menu bar (SC-089).** One Mac has one of each for every copy. Probe builds
+  (compiled in) and starts that set `SHADOWCODE_SKIP_SYSTEM_UI` (check-start.sh, room-quit.py)
+  register no global shortcut and add no menu bar item (`SystemPresence`). A test build that
+  a person opens by hand still does both, because that is how they are tried.
+- **Saved keys (SC-084).** `AppBootstrap.secretStore`: a test build that was given a private
+  library keeps agent keys and tokens in memory. The Keychain does not move with the library,
+  so such a run left its keys in the login Keychain under the test name. They are gone when
+  it quits: a second start on the same private library asks for them again. A test build
+  opened by hand and every other copy keep the Keychain, each under its own identifier.
+- **Home folder for agents (SC-085).** `AppBootstrap.agentHome`. Agents such as Grok Build
+  find their program and their sign-in through HOME. A test build whose HOME is the person's
+  own (read from the account record, so a link or another spelling makes no difference), is
+  missing or is not a full path, gives its agents `Home` inside its library. A test build that
+  was given another HOME keeps it. Refusing to start without `SHADOWCODE_HOME` was the other
+  choice. It would have ended the documented way to try a test build by hand, and it would
+  not have closed the gap: that variable moves the library, not HOME. An agent has to be
+  signed in again inside a test build. A copy with no identifier (`swift run`, the bare
+  program) is treated the same way: nobody ships one, and no guide asks for the person's agents
+  there. Set HOME to a prepared folder to give it some. The released app and copies with other
+  identifiers use HOME as before. A fork is such a copy, and its users need their agents.
+- **One open copy per library (SC-092).** A copy that starts takes work in progress for the
+  leftovers of a crash. Reproduced with two coordinators on one folder: the second marked the
+  first's running task as failed and expired its waiting approval, and the approved edit was
+  never written. Now `Coordinator(locksLibrary: true)` takes an exclusive `flock` on the
+  library folder (`LibraryLock`) before it reads or writes anything. A second copy shows
+  "ShadowCode is already open with this library." and touches nothing. The lock is on the
+  folder, so there is no lock file to go stale: macOS drops it when the process ends, also
+  after a force quit. It is close-on-exec, so agents never hold it. The damage screen takes
+  the same lock before it moves or restores files, and then
+  checks that the library is still damaged: another copy may have repaired it, taken new work
+  and quit while the screen stood open. It drops a copy from its list only when that copy
+  can't be read, so a refusal never makes it offer an older one. Checked on APFS, HFS+, exFAT and FAT32
+  images (macOS 27.3). A drive that can't lock opens its library as before, without this
+  protection, and two Macs with one library on a network drive were not tested. A version
+  from before this change takes no lock, so it can still share a library with a newer one.
+- **Grok sign-in (SC-096).** `grok login` was the one program started with the app's whole
+  environment and its HOME. `GrokBuildAdapter.environment` now builds what both the sign-in
+  and the agent get: HOME (where Grok Build keeps the sign-in), PATH (its own folder and
+  macOS's, which has `open`), locale, TMPDIR and USER. The adapter has found a real sign-in
+  with exactly this set (TEST_HISTORY, 2026-12-15). `open` reaches macOS without anything
+  else from the environment (tried with an app name that does not exist).
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.

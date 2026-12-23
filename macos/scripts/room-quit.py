@@ -131,14 +131,24 @@ def window_measurement(markers, count, history):
             f"enter={phases[0]} coordinator={phases[1]} return={phases[2]}")
 
 
-def trial(app, root, mode, count, history=0, *, measure=False):
+def launch_environment(root, mode, count, history=0):
+    """What a probe start is given: private folders, and nothing else from the calling shell.
+
+    SHADOWCODE_SKIP_SYSTEM_UI keeps the app from taking the global shortcut and from adding
+    a menu bar item. Both belong to the copy of ShadowCode the person uses."""
     env = {k: os.environ[k] for k in ["PATH", "LANG", "LC_ALL", "USER", "LOGNAME"] if k in os.environ}
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
                SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
-               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_PROBE_HISTORY=str(history), SHADOWCODE_SKIP_ONBOARDING="1", PYTHONDONTWRITEBYTECODE="1")
+               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_PROBE_HISTORY=str(history), SHADOWCODE_SKIP_ONBOARDING="1",
+               SHADOWCODE_SKIP_SYSTEM_UI="1", PYTHONDONTWRITEBYTECODE="1")
     for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE", "SHADOWCODE_STALE_QUIT"):
         if os.getenv(flag) == "1":
             env[flag] = "1"
+    return env
+
+
+def trial(app, root, mode, count, history=0, *, measure=False):
+    env = launch_environment(root, mode, count, history)
     logfile = root / (mode + ".log")
     with logfile.open("wb") as out:
         start = time.monotonic()

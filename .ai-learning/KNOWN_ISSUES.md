@@ -159,9 +159,21 @@
 19. Notifications were not shown live: turning them on asks macOS for permission, which
     UI runs must not trigger. Covered by `NotificationPlannerTests` (what is announced) and
     code review of the posting path; the owner should try the toggle once.
-20. The global Quick Chat shortcut registers system-wide while a `.test` build runs; if the
-    installed ShadowCode is running too, the second app's registration fails and Settings
-    says so (by design, not a crash).
+20. CORRECTED 2026-12-22 (SC-093). macOS does not refuse a global shortcut that another app
+    already holds, so ShadowCode can't tell and Settings no longer says it can. Measured on
+    macOS 27.3 with two throwaway programs and ⌃⌥⇧⌘F20, each registration held under two
+    seconds. The second process got "no error" when neither side, or only one side, asked
+    for an exclusive registration. It was refused (-9878, eventHotKeyExistsErr) only when
+    both asked. Inside one process the second registration was refused every time. ShadowCode
+    registers the ordinary way. The Settings caption now says that there is no warning, and to
+    choose another shortcut if Quick Chat doesn't open or the other app responds too. The
+    warning for a refusal names no cause. Not measured: which of two apps gets the key press.
+    Apple's header (CarbonEvents.h) says every app that registered the ordinary way is told,
+    and only the exclusive one when there is one. This entry used to say that
+    the second app's registration fails and Settings says so. That was never tested and is
+    wrong. A `.test` build that a person opens beside the installed app registers the same
+    shortcut, so both can react. Probe builds and the starts made by check-start.sh and
+    room-quit.py register none (SC-089).
 21. RESOLVED in 1.6: a reply whose task ended without finishing it is labelled in the room:
     "Interrupted" (cut off by a quit or crash, text as it arrived), "Stopped" (you stopped
     the task) or "Incomplete" (the task failed); no "Writing" spinner is shown for it.
@@ -317,7 +329,9 @@
     Add Agent sheet and the onboarding sheet open; no automated test drives the menu yet.
 34. Onboarding's Grok sign-in runs `grok login` in the background and relies on Grok
     Build opening the browser; not exercised live (the owner's account must not be used
-    by an agent). Covered by a test with a stand-in.
+    by an agent). Covered by a test with a stand-in. Since 2026-12-22 (SC-096) it runs with the
+    home folder and the clean environment that the adapter uses afterwards, not with the
+    app's own. Still not exercised live, before or after that change.
 35. GitHub star counts in the directory are a snapshot from 2026-12-15 shipped with the
     app; they are not refreshed online (no network calls on launch).
 36. Grok Bot's live round trip hasn't run: it needs the owner to create the routine, paste

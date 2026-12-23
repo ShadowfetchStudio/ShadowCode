@@ -24,6 +24,8 @@ sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize vm.loadavg
 df -h "$run"
 ```
 
+These variables do not separate everything. macOS keeps settings and saved keys per bundle identifier, wherever the library and the home folder are. Start only a build made with `--test`. If its `HOME` is your own, it gives its agents a `Home` folder inside the test library, so they start without your sign-ins. A bare `swift run`, which has no bundle identifier, does the same. The released app refuses to start when `SHADOWCODE_HOME` is set or `CFFIXED_USER_HOME` names another home folder. A private `HOME` alone protects nothing: the released app then opens your real library. Set `SHADOWCODE_SKIP_SYSTEM_UI=1` when a script starts a test build: the build then leaves the global shortcut and the menu bar to the copy you use. `check-start.sh` and `room-quit.py` set it.
+
 The normal local tests use temporary stores and scripted agents. Run developer and provider opt-ins separately. Keep real accounts and login Keychain tests out of local offline runs.
 
 ```bash
@@ -32,6 +34,7 @@ python3 -B scripts/test_room_quit.py
 swift scripts/promote.swift --test
 bash scripts/test_install.sh
 bash scripts/test_build.sh
+bash scripts/test_check_start.sh
 scripts/shots.sh "$run/shots" --scratch-path "$run/debug" --skip-build
 ```
 

@@ -28,8 +28,9 @@ Layers (DESIGN_DECISIONS D4):
    task state machine with a transitions log, restart recovery), `Keychain`
    (service = bundle id), `Redactor`, `PathGuard`, `Limits`.
 
-Data (`AppPaths`): `~/Library/Application Support/ShadowCode/` (`ShadowCode.test/` for the
-test bundle id; `SHADOWCODE_HOME` overrides): `shadowcode.sqlite`, `Models/` (downloads or
+Data (`AppPaths`): `~/Library/Application Support/ShadowCode/` for the released bundle id
+only (`ShadowCode.test/` for the test bundle id, `ShadowCode.dev/` for any other copy; a
+full-path `SHADOWCODE_HOME` overrides, see D42): `shadowcode.sqlite`, `Models/` (downloads or
 links to imported files), `Agents/<id>/` (each agent's private profile), `Logs/`.
 
 Flow of a message: composer → `Coordinator.send` writes a `queued` task per addressed agent

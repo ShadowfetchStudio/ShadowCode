@@ -54,7 +54,7 @@ public actor Coordinator {
     /// T3 Code through its official MCP endpoint (read-only in this stage).
     public nonisolated let bridge: ShadowBridge
     private let provider: LlamaServerProvider
-    private let secrets: SecretStore
+    nonisolated let secrets: SecretStore
     private let downloader = ModelDownloader()
     private let adapters: [AgentKind: any AgentAdapter]
     /// ShadowCode's own tools for agents (D31) and the tokens of the sessions that have them.
@@ -104,14 +104,22 @@ public actor Coordinator {
     private var inFlightRetries: [String: Task<TaskRecord, Error>] = [:]
     private let log = Log("coordinator")
     public nonisolated let home: URL
+    /// Held for as long as this coordinator has the library open.
+    private var libraryLock: LibraryLock?
     private var observers: [Task<Void, Never>] = []
     private var pressureWatcher: MemoryPressureWatcher?
     /// When each (agent, kind) notice was last shown, so an agent retrying doesn't flood the room.
     private var lastNotice: [String: Date] = [:]
 
+    /// The app passes `locksLibrary`, so a second copy can't open a library that is open (see
+    /// `LibraryLock`). It is off by default for the tests that leave a coordinator behind and
+    /// open its library again in the same process, to stand for a crash.
     public init(paths: AppPaths, secrets: SecretStore, home: URL = URL(fileURLWithPath: NSHomeDirectory()),
                 llamaServer: URL? = HelperLocator.url("llama-server"),
-                adapters: [AgentKind: any AgentAdapter]? = nil, actionToolbox: ActionToolbox = ActionToolbox()) throws {
+                adapters: [AgentKind: any AgentAdapter]? = nil, actionToolbox: ActionToolbox = ActionToolbox(),
+                locksLibrary: Bool = false) throws {
+        // Before anything in the library is read or written.
+        libraryLock = locksLibrary ? try LibraryLock.take(paths.root) : nil
         try paths.prepare()
         self.paths = paths
         self.home = home
@@ -213,6 +221,8 @@ public actor Coordinator {
         await gateway.stop()
         await checkRetiredFiles(closing: true)
         if settled != nil { try? await store.setSetting(Self.runningKey, "0") }
+        // The last write is done: another copy may open the library now.
+        libraryLock = nil
     }
 
     public func events() -> AsyncStream<CoordinatorEvent> {

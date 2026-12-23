@@ -130,4 +130,112 @@ import Testing
         #expect(LibraryRecovery(problem).backup == nil)
         #expect(LibraryRecovery(problem).canMoveAside)
     }
+
+    /// SC-092: one open copy per library. The app's own way of opening is used twice.
+    @Test func aSecondCopyIsToldTheLibraryIsOpenAndOffersNoRepair() async throws {
+        let paths = try paths()
+        guard case .success(let first) = AppBootstrap.open(paths: paths, secrets: MemorySecretStore(), home: paths.root) else {
+            Issue.record("The first copy did not open a new library")
+            return
+        }
+        try await first.coordinator.store.setSetting("fixture", "kept")
+        let link = paths.root.deletingLastPathComponent().appending(path: "link-\(UUID())")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: paths.root)
+
+        // The same folder by its own name and through a link.
+        for again in [paths, AppPaths(root: link)] {
+            switch AppBootstrap.open(paths: again, secrets: MemorySecretStore(), home: paths.root) {
+            case .success(let second):
+                Issue.record("A second copy opened the library that the first copy has open")
+                await second.coordinator.shutdown()
+            case .failure(let problem):
+                #expect(problem.reason == "ShadowCode is already open with this library.")
+                #expect(problem.nextStep?.contains("quit") == true)
+                #expect(problem.folder == again.root)
+                // Nothing is wrong with the library, so nothing is offered to move or restore.
+                #expect(problem.damagedDatabase == nil && problem.backups.isEmpty)
+                #expect(!LibraryRecovery(problem).canMoveAside && LibraryRecovery(problem).backup == nil)
+            }
+        }
+        #expect(try await first.coordinator.store.setting("fixture") == "kept")
+
+        // Once the first copy has quit, the library opens again.
+        await first.coordinator.shutdown()
+        guard case .success(let next) = AppBootstrap.open(paths: paths, secrets: MemorySecretStore(), home: paths.root) else {
+            Issue.record("The library did not open after the first copy quit")
+            return
+        }
+        #expect(try await next.coordinator.store.setting("fixture") == "kept")
+        await next.coordinator.shutdown()
+    }
+
+    /// SC-092: two copies show the damage screen, one restores the library and is opened again.
+    /// The other must not move the library it has open.
+    @Test func theDamageScreenLeavesALibraryAloneThatAnotherCopyHasOpen() async throws {
+        let paths = try await damagedLibrary(copies: ["20261201-080000-000", "20261220-080000-000"])
+        let one = LibraryRecovery(try failedOpen(paths)), other = LibraryRecovery(try failedOpen(paths))
+        one.restore(try #require(one.backup))
+        guard case .success(let reopened) = AppBootstrap.open(paths: paths, secrets: MemorySecretStore(), home: paths.root) else {
+            Issue.record("The restored library did not open")
+            return
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath: paths.root.path).sorted()
+
+        other.restore(try #require(other.backup))
+        #expect(other.result == nil)
+        #expect(other.note?.contains("already open with this library") == true)
+        #expect(other.backup == one.backups.first, "nothing is wrong with the newest copy")
+        other.moveAside()
+        guard case .failed(let reason) = other.result else {
+            Issue.record("The open library was moved: \(String(describing: other.result))")
+            await reopened.coordinator.shutdown()
+            return
+        }
+        #expect(reason.contains("already open with this library"))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: paths.root.path).sorted() == files)
+        #expect(try await reopened.coordinator.store.setting("fixture") == "kept")
+        await reopened.coordinator.shutdown()
+    }
+
+    /// SC-092: the first copy has quit again. The library is whole and has new work in it.
+    @Test func aDamageScreenLeftOpenDoesNotReplaceARepairedLibrary() async throws {
+        let paths = try await damagedLibrary(copies: ["20261201-080000-000", "20261220-080000-000"])
+        let one = LibraryRecovery(try failedOpen(paths))
+        let restoring = LibraryRecovery(try failedOpen(paths)), moving = LibraryRecovery(try failedOpen(paths))
+        one.restore(try #require(one.backup))
+        guard case .success(let reopened) = AppBootstrap.open(paths: paths, secrets: MemorySecretStore(), home: paths.root) else {
+            Issue.record("The restored library did not open")
+            return
+        }
+        try await reopened.coordinator.store.setSetting("fixture", "new work")
+        await reopened.coordinator.shutdown()
+
+        let newest = try #require(restoring.backup)
+        restoring.restore(newest)
+        #expect(restoring.result == nil)
+        #expect(restoring.note?.contains("opens again") == true)
+        #expect(restoring.backup == newest)
+        moving.moveAside()
+        guard case .failed(let reason) = moving.result else {
+            Issue.record("The repaired library was moved: \(String(describing: moving.result))")
+            return
+        }
+        #expect(reason.contains("opens again"))
+        let store = try Store(url: paths.database)
+        #expect(try await store.setting("fixture") == "new work")
+    }
+
+    /// SC-082: a copy that must not start says why in one line, with what to change.
+    @Test func aRefusedStartPrintsOneLine() {
+        do {
+            _ = try AppPaths.standard(bundleID: "com.example.made-up.test", environment: ["SHADOWCODE_HOME": "relative/library"])
+            Issue.record("A relative SHADOWCODE_HOME was accepted")
+        } catch {
+            let line = AppBootstrap.refusal(error)
+            #expect(line == "ShadowCode: SHADOWCODE_HOME is not a full path, so ShadowCode did not start. "
+                + "Set SHADOWCODE_HOME to a full path that starts with a slash, or unset it.")
+            #expect(!line.contains("\n"))
+        }
+        #expect(AppBootstrap.refusal(ShadowError.storage("No step.")) == "ShadowCode: No step.")
+    }
 }

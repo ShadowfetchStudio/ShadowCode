@@ -154,6 +154,35 @@ import ShadowCodeKit
         await model.shutdown()
     }
 
+    /// SC-096: the sign-in is started the way the adapter starts Grok Build afterwards: the
+    /// home the app chose, so the sign-in is where the agent looks for it, and an environment
+    /// built from scratch. The home, and the `grok` in it, belong to this test.
+    @Test func grokSignInUsesTheAdaptersHomeAndACleanEnvironment() async throws {
+        let (model, project) = try await makeModel([.grok: GrokBuildAdapter()])
+        let home = model.coordinator.home
+        let grok = try StubGrok(in: home.appendingPathComponent(".grok/bin"), record: project.appendingPathComponent("record"))
+        let onboarding = try #require(model.onboarding)
+        await onboarding.locate()
+        try #require(onboarding.installed["grok"]?.path == grok.program.path, "only the stand-in may be started")
+
+        onboarding.signIn(AgentDirectory.entry("grok")!)
+        guard case .needsSignIn = onboarding.states["grok"] else { Issue.record("the sign-in didn't start"); return }
+        try #require(await eventually { grok.runs.count == 1 })
+        _ = await model.coordinator.checkConnection(kind: .grok, executable: grok.program, modelID: nil, agentID: "made-up")
+        try #require(await eventually { grok.runs.count == 2 })
+        let signIn = grok.runs[0], agent = grok.runs[1]
+
+        #expect(signIn.arguments == "login")
+        #expect(agent.arguments == "agent stdio")
+        #expect(signIn.home == home.path)
+        #expect(signIn.home == agent.home, "the agent must find the sign-in")
+        #expect(signIn.findsOpen, "Grok Build opens the browser with macOS's open command")
+        // The rest are added by the shell the stand-in runs in and by macOS itself.
+        let expected: Set = ["PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "USER", "PWD", "SHLVL", "OLDPWD", "_", "__CF_USER_TEXT_ENCODING"]
+        #expect(signIn.variables.subtracting(expected).isEmpty, "passed on from the app: \(signIn.variables.subtracting(expected).sorted())")
+        await model.shutdown()
+    }
+
     /// Grok Bot stand-in: the webhook answers 200 and, like the real Bot after a run, writes
     /// result.md and result.json into the request's deliver_to folder.
     nonisolated static func simulatedGrokBot(key: String) -> GrokBotWebhook.Transport {

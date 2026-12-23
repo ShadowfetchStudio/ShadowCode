@@ -167,13 +167,15 @@ struct ScriptedRoom {
 
     static let passed = HealthCheck(outcome: .passed, summary: "ok", steps: [], reply: "ok", duration: .zero)
 
-    init(_ adapters: [any AgentAdapter], root: URL = temporaryDirectory(), title: String = "Room") async throws {
+    /// `locksLibrary` opens the library the way the app does. The tests that abandon a coordinator
+    /// to stand for a crash can't: the lock would still be held, because this process lives on.
+    init(_ adapters: [any AgentAdapter], root: URL = temporaryDirectory(), title: String = "Room", locksLibrary: Bool = false) async throws {
         self.root = root
         folder = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.kind, $0) })
         coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
-                                      home: root, llamaServer: nil, adapters: self.adapters)
+                                      home: root, llamaServer: nil, adapters: self.adapters, locksLibrary: locksLibrary)
         _ = try await coordinator.bootstrap()
         workspace = try await coordinator.addWorkspace(name: "Project", folder: folder)
         var made: [AgentRecord] = []

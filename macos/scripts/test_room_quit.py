@@ -1,9 +1,11 @@
 """Fixture-only regression tests for room-quit.py. No app or provider required."""
+import os
 import runpy
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 probe = runpy.run_path(str(Path(__file__).with_name("room-quit.py")))
 check_store = probe["check_store"]
@@ -196,6 +198,24 @@ class RoomRecoveryChecks(unittest.TestCase):
         self.db.executescript("INSERT INTO task_transitions VALUES (4, 3, 'running');")
         with self.assertRaisesRegex(RuntimeError, "dispatch"):
             check_store(self.root, "resume", 2)
+
+
+class LaunchEnvironment(unittest.TestCase):
+    def test_a_probe_start_is_private_and_takes_no_shortcut_or_menu_bar_item(self):
+        root = Path("/made-up/room-1")
+        shell = {"PATH": "/usr/bin:/bin", "HOME": "/made-up/own-home", "SHADOWCODE_LIVE_MADE_UP": "1"}
+        with mock.patch.dict(os.environ, shell, clear=True):
+            env = probe["launch_environment"](root, "quit", 30, 0)
+        self.assertEqual(env["HOME"], str(root / "home"))
+        self.assertEqual(env["CFFIXED_USER_HOME"], env["HOME"])
+        self.assertEqual(env["TMPDIR"], str(root / "tmp") + "/")
+        self.assertEqual(env["SHADOWCODE_HOME"], str(root / "data"))
+        self.assertEqual(env["SHADOWCODE_PROBE_ROOT"], str(root))
+        self.assertEqual((env["SHADOWCODE_PROBE_MODE"], env["SHADOWCODE_PROBE_COUNT"], env["SHADOWCODE_PROBE_HISTORY"]), ("quit", "30", "0"))
+        # The global shortcut and the menu bar belong to the person's own ShadowCode.
+        self.assertEqual(env["SHADOWCODE_SKIP_SYSTEM_UI"], "1")
+        self.assertNotIn("SHADOWCODE_LIVE_MADE_UP", env)
+        self.assertEqual(env["PATH"], "/usr/bin:/bin")
 
 
 if __name__ == "__main__":

@@ -33,7 +33,8 @@ enum RoomProbe {
                      && environment["SHADOWCODE_HOME"] == root.appendingPathComponent("data").path)
         let home = root.appendingPathComponent("home")
         let coordinator = try! Coordinator(paths: AppPaths.standard(), secrets: MemorySecretStore(),
-                                           home: home, llamaServer: nil, adapters: [.hermes: FixtureAgent(file: fixture, home: home)])
+                                           home: home, llamaServer: nil, adapters: [.hermes: FixtureAgent(file: fixture, home: home)],
+                                           locksLibrary: true)
         return AppModel(coordinator: coordinator)
     }
 
@@ -270,7 +271,7 @@ enum RoomProbe {
             }
             try await Task.sleep(for: .milliseconds(100))
             var db: OpaquePointer?
-            let result = sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
+            let result = try sqlite3_open_v2(AppPaths.standard().database.path, &db, SQLITE_OPEN_READWRITE, nil)
             defer { sqlite3_close(db) }
             if mode == "pair-quit" {
                 let sql = """

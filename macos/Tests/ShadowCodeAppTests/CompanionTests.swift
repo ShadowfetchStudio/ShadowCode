@@ -103,8 +103,11 @@ import ShadowCodeKit
     }
 
     @Test func registeringTwiceTheSameShortcutIsRefusedByMacOS() {
-        // A combination unlikely to be in use; the second registration (another holder)
-        // must report "unavailable", which Settings shows instead of failing silently.
+        // Both registrations are made by this one process, and that is the only case macOS
+        // refuses. It shows that a refusal reaches the caller as a status other than "no
+        // error". It does not stand for another app: a second process that registers the
+        // same combination is not refused (measured, KNOWN_ISSUES 20), so Settings can't warn
+        // about one. The combination is one unlikely to be in use.
         let shortcut = GlobalShortcut(keyCode: UInt32(kVK_F19), modifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey))
         let first = HotKeyCenter.shared.register(shortcut) {}
         #expect(first == .registered)
@@ -115,6 +118,22 @@ import ShadowCodeKit
         if let second { UnregisterEventHotKey(second) }
         HotKeyCenter.shared.unregister()
         #expect(HotKeyCenter.shared.register(nil) {} == .off)
+    }
+
+    @Test func theShortcutTextPromisesNoWarningAboutOtherApps() {
+        // macOS accepts a shortcut that another app holds (KNOWN_ISSUES 20), so no warning can
+        // come from it. The text for a refusal must not blame another app. The everyday text
+        // says that there is no warning, and covers both things a person can notice: the other
+        // app responds as well, or Quick Chat doesn't open (the other app took it for itself).
+        let shortcut = GlobalShortcut(keyCode: UInt32(kVK_F19), modifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey))
+        let problem = ShortcutRecorder.problemText(shortcut)
+        #expect(!problem.localizedCaseInsensitiveContains("another app"))
+        #expect(problem.contains(shortcut.displayString))
+        #expect(ShortcutRecorder.problemText(nil).contains("this shortcut"))
+        let help = ShortcutRecorder.helpText(recording: false)
+        #expect(help.contains("Another app can use the same shortcut without a warning"))
+        #expect(help.contains("doesn't open") && help.contains("responds too") && help.contains("choose another"))
+        #expect(ShortcutRecorder.helpText(recording: true).contains("Escape cancels"))
     }
 }
 

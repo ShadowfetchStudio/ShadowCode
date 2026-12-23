@@ -70,17 +70,13 @@ public final class OnboardingModel {
     public private(set) var working = false
     public var failure: String?
     /// Replaced in tests: starts Grok Build's own sign-in (it opens the browser itself).
-    var startSignIn: (URL) throws -> Void = { grok in
-        let process = Process()
-        process.executableURL = grok
-        process.arguments = ["login"]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-    }
+    var startSignIn: (URL) throws -> Void
 
-    public init(app: AppModel) { self.app = app }
+    public init(app: AppModel) {
+        self.app = app
+        let home = app.coordinator.home
+        startSignIn = { try GrokBuildAdapter.startSignIn($0, home: home) }
+    }
 
     // MARK: Step 2: choose
 

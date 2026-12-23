@@ -2,7 +2,16 @@ import ShadowCodeApp
 import ShadowCodeKit
 import SwiftUI
 
+/// The program's entry point. A start that must not happen (see `AppPaths.standard`) ends
+/// here with one line, before SwiftUI and AppKit exist.
 @main
+enum ShadowCodeLauncher {
+    @MainActor static func main() {
+        AppBootstrap.checkStart()
+        ShadowCodeApp.main()
+    }
+}
+
 struct ShadowCodeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var launch: Result<AppModel, StartupFailure>

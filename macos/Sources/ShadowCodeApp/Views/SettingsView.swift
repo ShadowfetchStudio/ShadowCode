@@ -499,7 +499,9 @@ public enum MenuBarSetting {
 }
 
 /// Records the Quick Chat shortcut: click, then press the keys. Escape cancels, Delete
-/// turns it off. Shows what macOS said if the combination is taken.
+/// turns it off. Says so when macOS refuses the combination. macOS does not refuse one that
+/// another app holds (see `GlobalShortcut`), so the everyday text says what to do when Quick
+/// Chat stays closed or the other app responds as well.
 struct ShortcutRecorder: View {
     @Environment(AppModel.self) private var model
     @State private var shortcut = QuickChatSettings.shortcut
@@ -523,13 +525,23 @@ struct ShortcutRecorder: View {
             }
         }
         if case .unavailable = outcome {
-            Text("macOS couldn't use \(shortcut?.displayString ?? "this shortcut"); another app may already use it. Choose another.")
+            Text(Self.problemText(shortcut))
                 .font(.caption).foregroundStyle(.dangerInk)
         } else {
-            Text(recording ? "Use ⌘, ⌥ or ⌃ with a key. Escape cancels, Delete turns the shortcut off."
-                           : "Opens Quick Chat from any app. Also in the menu bar item and Window › Quick Chat.")
+            Text(Self.helpText(recording: recording))
                 .font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    /// For a registration macOS refused. It gives no reason, so the text names none.
+    static func problemText(_ shortcut: GlobalShortcut?) -> String {
+        "macOS couldn't set up \(shortcut?.displayString ?? "this shortcut"). Choose another."
+    }
+
+    static func helpText(recording: Bool) -> String {
+        recording
+            ? "Use ⌘, ⌥ or ⌃ with a key. Escape cancels, Delete turns the shortcut off."
+            : "Opens Quick Chat from any app. Another app can use the same shortcut without a warning: if Quick Chat doesn't open, or the other app responds too, choose another. Also in the menu bar item and Window › Quick Chat."
     }
 
     func start() {
