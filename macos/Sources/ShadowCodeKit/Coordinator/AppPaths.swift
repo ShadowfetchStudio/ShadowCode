@@ -141,11 +141,14 @@ public enum FileHash {
         let total = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
         var hasher = SHA256()
         var done: Int64 = 0
-        while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty {
+        // Without a pool for each piece, every piece stays in memory until the whole file is read.
+        while try autoreleasepool(invoking: {
+            guard let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty else { return false }
             hasher.update(data: chunk)
             done += Int64(chunk.count)
             if total > 0 { try progress?(Double(done) / Double(total)) }
-        }
+            return true
+        }) {}
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }

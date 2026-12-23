@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ShadowCodeKit
 
@@ -201,6 +202,72 @@ import Testing
         for query in ["привет", "мир", "ΕΛΛΆΔΑ", "ελλάδα 100%_X"] { #expect(try await store.searchMessages(query).count == 1, "\(query)") }
         for query in ["ubersicht", "é%", "übersicht_", "100%_y"] { #expect(try await store.searchMessages(query).isEmpty, "\(query)") }
         #expect(try await store.searchMessages("DER").count == 1)
+    }
+
+    // MARK: SC-105
+
+    @Test func messageSearchFindsAlphabetsOutsideTheFirstPlane() async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        for body in ["\u{1E900}\u{1E901} Adlam", "Vérifié 👩‍💻"] {
+            try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: body))
+        }
+        #expect(try await store.searchMessages("\u{1E922}\u{1E923}").count == 1)
+        #expect(try await store.searchMessages("VÉRIFIÉ 👩‍💻").count == 1)
+    }
+
+    /// These alphabets join letters into one sign, and a word goes on without a space.
+    @Test(arguments: [("ရန်ကုန်မြို့", "ရန်ကုန်"), ("ಫೈಲ್ಗಳು", "ಫೈಲ್")])
+    func messageSearchFindsTheStartOfAJoinedWord(body: String, word: String) async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: body))
+        #expect(try await store.searchMessages(word).count == 1)
+    }
+
+    /// A word that is in no message makes the search read every one. The limit is what Swift's own
+    /// comparison takes for the same texts at that moment, so a busy Mac slows both sides.
+    @Test(arguments: [("Le système naïf vérifie chaque fichier avant de démarrer. ", "introuvablé"),
+                      ("Система проверяет каждый файл перед запуском. ", "небывалое"),
+                      ("システムは起動前に各ファイルを確認します。", "見つからない")])
+    func messageSearchIsFastInEveryAlphabet(sentence: String, word: String) async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        let body = String(String(repeating: sentence, count: 1_000 / sentence.count + 1).prefix(1_000))
+        for index in 0..<1_000 {
+            try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user,
+                                           correlationID: "c", body: body + "\(index)"))
+        }
+        var search: [Duration] = [], comparison: [Duration] = []
+        for _ in 0..<3 {
+            let start = ContinuousClock.now
+            let found = try await store.searchMessages(word).count
+            let middle = ContinuousClock.now
+            let expected = (0..<1_000).filter { (body + "\($0)").range(of: word, options: .caseInsensitive) != nil }.count
+            search.append(start.duration(to: middle))
+            comparison.append(middle.duration(to: .now))
+            #expect(found == 0 && expected == 0)
+        }
+        print("SEARCH \(word): \(search.min()!) against \(comparison.min()!)")
+        #expect(search.min()! * 2 < comparison.min()!)
+    }
+
+    // MARK: SC-106
+
+    @Test func aChecksumDoesNotKeepTheFileInMemory() async throws {
+        let file = folder.appendingPathComponent("large")
+        #expect(FileManager.default.createFile(atPath: file.path, contents: Data("start".utf8)))
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 512 << 20) // sparse: takes no space on the disk
+        try handle.close()
+        let peak = Mutex(UInt64(0)), before = UInt64(SystemMemory.ownFootprint)
+        let hash = try await Task.detached {
+            try FileHash.sha256(file) { _ in peak.withLock { $0 = max($0, UInt64(SystemMemory.ownFootprint)) } }
+        }.value
+        let grown = (Int64(peak.withLock { $0 }) - Int64(before)) >> 20
+        print("CHECKSUM memory: \(grown) MB more for a 512 MB file")
+        #expect(hash == "dbe8198098ee5e824098c3adcdad994a938d2a473589899591d490fb7edfc28a")
+        #expect(grown < 128)
     }
 
     // MARK: SC-069

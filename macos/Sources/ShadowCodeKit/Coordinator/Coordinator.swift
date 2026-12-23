@@ -1057,7 +1057,8 @@ public actor Coordinator {
                 $0.title.localizedCaseInsensitiveContains(query) || $0.body.localizedCaseInsensitiveContains(query)
             }
         }
-        results.messages = try await store.searchMessages(query, limit: 30)
+        // Reads the text of every message, so it must not hold up a save.
+        results.messages = try await displayStore.searchMessages(query, limit: 30)
         return results
     }
 

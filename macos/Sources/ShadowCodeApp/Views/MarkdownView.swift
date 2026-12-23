@@ -7,12 +7,15 @@ import SwiftUI
 /// light syntax colouring. Text is selectable and wraps naturally.
 struct MarkdownView: View {
     let text: String
+    /// More text is on its way. A code block without its end is then shown plain: colouring and
+    /// laying out all of it again for every few words takes too long.
+    var growing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // While a reply grows, only its last block changes. The others are skipped.
             ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block).equatable()
+                MarkdownBlockView(block: block, growing: growing).equatable()
             }
         }
         .textSelection(.enabled)
@@ -32,8 +35,14 @@ struct MarkdownView: View {
 
 struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
+    var growing = false
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block && a.isPlain == b.isPlain }
+
+    /// Only a code block that is still arriving.
+    private nonisolated var isPlain: Bool {
+        if case .code(_, _, closed: false) = block { growing } else { false }
+    }
 
     var body: some View {
         switch block {
@@ -56,8 +65,8 @@ struct MarkdownBlockView: View, Equatable {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
-        case .code(let language, let code):
-            CodeBlockView(language: language, code: code)
+        case .code(let language, let code, _):
+            CodeBlockView(language: language, code: code, coloured: !isPlain)
         }
     }
 
@@ -81,7 +90,8 @@ enum MarkdownBlock: Equatable, Sendable {
     case bullet(String)
     case numbered(Int, String)
     case quote(String)
-    case code(String, String)
+    /// Language, text, and whether the closing fence has arrived.
+    case code(String, String, closed: Bool)
 
     static func parse(_ text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
@@ -95,7 +105,7 @@ enum MarkdownBlock: Equatable, Sendable {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 if let lines = code {
-                    blocks.append(.code(language, lines.joined(separator: "\n")))
+                    blocks.append(.code(language, lines.joined(separator: "\n"), closed: true))
                     code = nil
                 } else {
                     flush()
@@ -124,7 +134,7 @@ enum MarkdownBlock: Equatable, Sendable {
                 paragraph.append(line)
             }
         }
-        if let lines = code { blocks.append(.code(language, lines.joined(separator: "\n"))) }
+        if let lines = code { blocks.append(.code(language, lines.joined(separator: "\n"), closed: false)) }
         flush()
         return blocks
     }
@@ -133,6 +143,7 @@ enum MarkdownBlock: Equatable, Sendable {
 struct CodeBlockView: View {
     let language: String
     let code: String
+    var coloured = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -148,7 +159,7 @@ struct CodeBlockView: View {
             }
             .padding(.horizontal, 10).padding(.top, 6)
             ScrollView(.horizontal) {
-                Text(SyntaxHighlighter.highlight(code, language: language))
+                Text(coloured ? SyntaxHighlighter.highlight(code, language: language) : AttributedString(code))
                     .font(.system(.callout, design: .monospaced))
                     .padding(10)
                     .fixedSize(horizontal: true, vertical: false)

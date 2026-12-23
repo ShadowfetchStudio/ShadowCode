@@ -18,7 +18,18 @@ from contextlib import closing, nullcontext
 DELAYED = ("failed-send", "slow-send", "saving-quit", "active-quit", "failed-quit", "pair-quit", "recipient-quit")
 
 
-def check_store(root, mode, count, history=0):
+def earlier(index, length=0):
+    """The text RoomProbe.earlier gives an earlier message."""
+    start = f"Earlier {index}"
+    if not length:
+        return start
+    part = ("\n\nThe **build** reads `Package.swift` and checks each target before it starts. It then compares the result "
+            "with the last run and lists what changed.\n\n- The first step took a little longer than before."
+            "\n- The second step found nothing new to report.")
+    return (start + part * (length // len(part) + 1))[:length]
+
+
+def check_store(root, mode, count, history=0, length=0):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
@@ -66,7 +77,7 @@ def check_store(root, mode, count, history=0):
         # Task rows alone cannot prove that the conversation the user sees
         # survived. Verify every earlier message and the exact task linkage.
         transcript = db.execute("SELECT body, task_id FROM messages WHERE sender='user' ORDER BY rowid")
-        if transcript.fetchall() != [(f"Earlier {i}", None) for i in range(history)] + tasks:
+        if transcript.fetchall() != [(earlier(i, length), None) for i in range(history)] + tasks:
             raise RuntimeError(f"Unexpected transcript or task link after {mode} in {root}")
         dispatched = db.execute("""
             SELECT t.objective FROM task_transitions tr LEFT JOIN tasks t ON t.id = tr.task_id
@@ -131,7 +142,7 @@ def window_measurement(markers, count, history):
             f"enter={phases[0]} coordinator={phases[1]} return={phases[2]}")
 
 
-def launch_environment(root, mode, count, history=0):
+def launch_environment(root, mode, count, history=0, length=0):
     """What a probe start is given: private folders, and nothing else from the calling shell.
 
     SHADOWCODE_SKIP_SYSTEM_UI keeps the app from taking the global shortcut and from adding
@@ -139,7 +150,8 @@ def launch_environment(root, mode, count, history=0):
     env = {k: os.environ[k] for k in ["PATH", "LANG", "LC_ALL", "USER", "LOGNAME"] if k in os.environ}
     env.update(HOME=str(root / "home"), CFFIXED_USER_HOME=str(root / "home"), TMPDIR=str(root / "tmp") + "/",
                SHADOWCODE_PROBE_ROOT=str(root), SHADOWCODE_HOME=str(root / "data"), SHADOWCODE_PROBE_MODE=mode,
-               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_PROBE_HISTORY=str(history), SHADOWCODE_SKIP_ONBOARDING="1",
+               SHADOWCODE_PROBE_COUNT=str(count), SHADOWCODE_PROBE_HISTORY=str(history), SHADOWCODE_PROBE_LENGTH=str(length),
+               SHADOWCODE_SKIP_ONBOARDING="1",
                SHADOWCODE_SKIP_SYSTEM_UI="1", PYTHONDONTWRITEBYTECODE="1")
     for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE", "SHADOWCODE_STALE_QUIT"):
         if os.getenv(flag) == "1":
@@ -147,8 +159,8 @@ def launch_environment(root, mode, count, history=0):
     return env
 
 
-def trial(app, root, mode, count, history=0, *, measure=False):
-    env = launch_environment(root, mode, count, history)
+def trial(app, root, mode, count, history=0, *, length=0, measure=False):
+    env = launch_environment(root, mode, count, history, length)
     logfile = root / (mode + ".log")
     with logfile.open("wb") as out:
         start = time.monotonic()
@@ -190,7 +202,7 @@ def trial(app, root, mode, count, history=0, *, measure=False):
         raise RuntimeError(f"Unexpected exit or incomplete check. See {logfile}")
     if mode == "resume" and any("clicked Quit" in line for line in markers):
         raise RuntimeError(f"Obsolete quit warning after all work finished. See {logfile}")
-    check_store(root, mode, count, history)
+    check_store(root, mode, count, history, length)
     if measure and mode in ("quit", "kill"):
         print(window_measurement(markers, count, history), flush=True)
     # The fixture inherits an isolated HOME, but its command line only contains
@@ -212,6 +224,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=2)
     parser.add_argument("--count", type=int, default=30, help="Queued unsent turns behind the card (1–500)")
     parser.add_argument("--history", type=int, default=0, help="Prior messages in each queue fixture (0–10000)")
+    parser.add_argument("--length", type=int, default=0, help="Characters in each prior message (0 for a few words, up to 5000)")
     parser.add_argument("--measure", action="store_true", help="Measure and validate the queue in the window without a forced reload")
     parser.add_argument("--pressure", action="store_true", help="Apply bounded CPU and disk work during each queue fill")
     parser.add_argument("--slow-send", action="store_true", help="Exercise typing, recovery and Quit while a send is blocked")
@@ -227,6 +240,8 @@ def main():
         args.draft = True
     if not 0 <= args.history <= 10000 or (args.draft and args.history):
         parser.error("Use 0–10000 prior messages with a queue fixture")
+    if args.length and not (args.history and 50 <= args.length <= 5000):
+        parser.error("--length needs --history and 50–5000 characters")
     if args.pressure:
         args.measure = True
         pressure = runpy.run_path(str(Path(__file__).with_name("queue-load.py")))["pressure"]
@@ -254,7 +269,7 @@ def main():
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
             with pressure(root / "tmp") if args.pressure else nullcontext():
-                trial(app, root, mode, args.count, args.history, measure=args.measure)
+                trial(app, root, mode, args.count, args.history, length=args.length, measure=args.measure)
             if args.slow_send:
                 continue
             if args.correct_clock:
@@ -266,9 +281,9 @@ def main():
                             raise RuntimeError("Expected one synthetic draft")
                     trial(app, root, "draft-" + reason, args.count)
             if args.resume and mode == "kill":
-                trial(app, root, "resume", args.count, args.history)
+                trial(app, root, "resume", args.count, args.history, length=args.length)
             else:
-                trial(app, root, "draft-reopen" if args.draft else "verify", args.count, args.history)
+                trial(app, root, "draft-reopen" if args.draft else "verify", args.count, args.history, length=args.length)
 
 
 if __name__ == "__main__":

@@ -99,6 +99,26 @@ extension StoreTests {
         await c.shutdown()
     }
 
+    /// SC-105: a long search must not hold up a save, so it reads on the display connection.
+    @Test func searchReadsMessagesBesideTheWriter() async throws {
+        let home = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")),
+                                secrets: MemorySecretStore(), home: home, llamaServer: nil, adapters: [:])
+        let w = Workspace(name: "Project", rootPath: home.path)
+        var room = Room(workspaceID: w.id, title: "Search")
+        let agent = AgentRecord(kind: .hermes, name: "Fixture", executablePath: "/bin/true", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        try await seed(c.store, w, &room, agent)
+        let message = Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
+                              correlationID: "one", body: "Ein Schlüssel and a key")
+        try await c.store.beginFixtureWrite()
+        try await c.store.insert(message)
+        for word in ["schlüssel", "a key"] { #expect(try await c.search(word).messages.isEmpty, "\(word)") }
+        try await c.store.endFixtureWrite(commit: true)
+        for word in ["schlüssel", "a key"] { #expect(try await c.search(word).messages.map(\.id) == [message.id], "\(word)") }
+        await c.shutdown()
+    }
+
     /// Pin the display connection across calls in the fixture only. A normal
     /// transcript read occupies its actor until the whole history is decoded.
     /// A separate composer reader can see later commits immediately.

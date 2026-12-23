@@ -123,8 +123,20 @@ final class SQLiteConnection {
                 guard let value = values?[index], let bytes = sqlite3_value_text(value) else { return nil }
                 return String(decoding: UnsafeBufferPointer(start: bytes, count: Int(sqlite3_value_bytes(value))), as: UTF8.self)
             }
-            let found = text(0).flatMap { body in text(1).flatMap { body.range(of: $0, options: .caseInsensitive) } }
-            sqlite3_result_int(context, found == nil ? 0 : 1)
+            // This runs once for every message, so what one comparison leaves behind is released at once.
+            let found = autoreleasepool {
+                guard let body = text(0), let part = text(1) else { return false }
+                // NSString compares many times faster than String, but does not know the capital
+                // letters of alphabets beyond U+FFFF, such as Adlam.
+                if part.unicodeScalars.contains(where: { $0.value > 0xFFFF && $0.properties.isAlphabetic }) {
+                    return body.range(of: part, options: .caseInsensitive) != nil
+                }
+                let whole = body as NSString
+                if whole.range(of: part, options: .caseInsensitive).location != NSNotFound { return true }
+                // The first comparison refuses a match that ends inside a joined sign, as words in Burmese do.
+                return whole.range(of: part, options: [.caseInsensitive, .literal]).location != NSNotFound
+            }
+            sqlite3_result_int(context, found ? 1 : 0)
         }, nil, nil, nil)
         // The writer has already configured and checked the database. A display
         // reader never migrates, creates or takes ownership of WAL maintenance.

@@ -38,6 +38,17 @@ enum RoomProbe {
         return AppModel(coordinator: coordinator)
     }
 
+    /// An earlier message. With a length it reads like a real reply: paragraphs, a list and inline
+    /// styles, cut to that many characters. room-quit.py builds the same text to check the library.
+    static func earlier(_ index: Int, length: Int) -> String {
+        let start = "Earlier \(index)"
+        guard length > 0 else { return start }
+        let part = "\n\nThe **build** reads `Package.swift` and checks each target before it starts. It then compares the result with the last run and lists what changed.\n\n- The first step took a little longer than before.\n- The second step found nothing new to report."
+        var text = start
+        while text.count < length { text += part }
+        return String(text.prefix(length))
+    }
+
     static func report(_ line: String) {
         FileHandle.standardError.write(Data("ROOM-PROBE \(line)\n".utf8))
     }
@@ -121,10 +132,12 @@ enum RoomProbe {
             }
             let history = Int(environment["SHADOWCODE_PROBE_HISTORY"] ?? "0") ?? -1
             guard (0...10_000).contains(history) else { throw ShadowError.invalidInput("Invalid room history size.") }
+            let length = Int(environment["SHADOWCODE_PROBE_LENGTH"] ?? "0") ?? -1
+            guard (0...5_000).contains(length) else { throw ShadowError.invalidInput("Invalid message length.") }
             for i in 0..<history {
                 try await c.store.insert(Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
                                                  correlationID: "prior", createdAt: Date(timeIntervalSince1970: Double(i)),
-                                                 body: "Earlier \(i)"))
+                                                 body: earlier(i, length: length)))
             }
             model.selection = .room(room.id)
             _ = try await c.send("EDIT note.txt", roomID: room.id)
