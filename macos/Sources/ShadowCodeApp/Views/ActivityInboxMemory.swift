@@ -558,7 +558,7 @@ struct MemoryDetailSheet: View {
                     Section("Where it came from") {
                         LabeledContent("Source", value: record.source)
                         if let agentID = record.agentID, let agent = model.agent(agentID) {
-                            LabeledContent("Agent") { HStack { AgentAvatar(agent, size: 16); Text(agent.name) } }
+                            LabeledContent("Agent") { HStack { AgentAvatar(agent, size: 16).accessibilityHidden(true); Text(agent.name) } }
                         }
                         LabeledContent("Kind", value: record.kind.label)
                         LabeledContent("Confidence", value: record.confidence.rawValue.capitalized)

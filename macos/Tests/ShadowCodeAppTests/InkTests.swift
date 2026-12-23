@@ -297,16 +297,18 @@ import Testing
     /// Mission Control's list, and the tick or cross of a step in the two connection checks.
     @Test(arguments: [false, true]) func symbolsThatStandAloneAreSeen(dark: Bool) async throws {
         let app = try await InterfaceFixture(agents: [])
-        for phase in T3ThreadPhase.allCases {
-            let view = HostedView(List { HStack { PhaseBadge(phase: phase, compact: true).font(.body); Spacer() } }.listStyle(.inset), model: app.model, size: CGSize(width: 260, height: 80), dark: dark)
+        let alone = T3ThreadPhase.allCases.map { ("\($0) in the thread list", AnyView(PhaseBadge(phase: $0, compact: true))) }
+            + [("a waiting room's hand", AnyView(WaitingHand(count: 1)))]
+        for (name, mark) in alone {
+            let view = HostedView(List { HStack { mark.font(.body); Spacer() } }.listStyle(.inset), model: app.model, size: CGSize(width: 260, height: 80), dark: dark)
             await view.settle(0.5)
             let pixels = Pixels(try #require(view.bitmap.cgImage)), page = pixels[pixels.width / 2, pixels.height / 2]
             var symbol = 1.0
             for y in 0..<pixels.height { for x in 0..<pixels.width / 2 { symbol = max(symbol, contrast(pixels[x, y], page)) } }
-            #expect(symbol >= 3, "\(phase) in the thread list, dark \(dark): \(symbol)")
+            #expect(symbol >= 3, "\(name), dark \(dark): \(symbol)")
             view.close()
             // The chosen thread while the list has the keyboard: the row takes the selection colour.
-            let chosen = HostedView(List(selection: .constant(Optional(1))) { HStack { PhaseBadge(phase: phase, compact: true).font(.body); Spacer() }.tag(1) }.listStyle(.inset),
+            let chosen = HostedView(List(selection: .constant(Optional(1))) { HStack { mark.font(.body); Spacer() }.tag(1) }.listStyle(.inset),
                                     model: app.model, size: CGSize(width: 260, height: 80), dark: dark)
             for _ in 0..<2 {
                 await chosen.settle(0.4)
@@ -318,7 +320,7 @@ import Testing
             let selection = try #require(counts.max { $0.value < $1.value }?.key)
             try #require(selection != page, "no selection was drawn")
             let onSelection = counts.keys.map { contrast($0, selection) }.max() ?? 0
-            #expect(onSelection >= 3, "\(phase) on the chosen row, dark \(dark): \(onSelection)")
+            #expect(onSelection >= 3, "\(name), on the chosen row, dark \(dark): \(onSelection)")
             chosen.close()
         }
         func check(_ place: String, _ view: some View, _ steps: [(String, ([UInt8]) -> Bool)]) async throws {

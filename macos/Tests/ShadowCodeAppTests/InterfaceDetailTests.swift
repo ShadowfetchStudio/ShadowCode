@@ -215,6 +215,8 @@ import Testing
             #expect(names.count == 1, "\(place): \(words)")
         }
         let approval = try await app.approval("a", in: room)
+        let hand = await read(HStack { WaitingHand(count: 2) })
+        #expect(hand.contains("2 approval requests waiting"), "\(hand)")
         let card = await read(ApprovalCard(approval: approval))
         #expect(card.contains { $0.hasPrefix("Ada wants to") } && !card.contains("Ada"), "a request's card: \(card)")
 

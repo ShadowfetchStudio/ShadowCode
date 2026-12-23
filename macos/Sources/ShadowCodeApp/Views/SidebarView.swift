@@ -180,9 +180,7 @@ struct RoomRow: View {
             Spacer(minLength: 4)
             let waiting = model.pendingApprovals.filter { $0.roomID == room.id }.count
             if waiting > 0 {
-                Image(systemName: "hand.raised.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("\(waiting) approval \(waiting == 1 ? "request" : "requests") waiting")
+                WaitingHand(count: waiting)
             }
             HStack(spacing: -4) {
                 ForEach(model.roomAgents(room).prefix(3)) { AgentAvatar($0, size: 16) }
@@ -192,6 +190,19 @@ struct RoomRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue([room.isPinned ? "Pinned" : nil, room.paused ? "Paused" : nil, room.isArchived ? "Archived" : nil]
             .compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// The only sign, in a sidebar row, that a room waits for an answer.
+struct WaitingHand: View {
+    let count: Int
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Image(systemName: "hand.raised.fill")
+            // On the selected row of a focused list the ink would sink into the selection colour.
+            .foregroundStyle(prominence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : .warningInk)
+            .accessibilityLabel("\(count) approval \(count == 1 ? "request" : "requests") waiting")
     }
 }
 
