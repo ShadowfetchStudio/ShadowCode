@@ -252,7 +252,7 @@ public final class OnboardingModel {
     /// setup closed is not news.
     private func finish(_ entry: DirectoryEntry, _ state: SetupState) {
         states[entry.id] = state
-        if !Task.isCancelled { app.announcer.announce("\(entry.name): \(note(for: state))") }
+        if !Task.isCancelled { app.announcer.announceResult("\(entry.name): \(note(for: state))") }
     }
 
     public func connect(_ entry: DirectoryEntry) async {

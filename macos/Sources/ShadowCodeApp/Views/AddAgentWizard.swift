@@ -231,7 +231,7 @@ struct AddAgentWizard: View {
                             Task {
                                 let check = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
                                 discovery.probe = check
-                                model.announcer.announce(check.announcement)
+                                model.announcer.announceResult(check.announcement)
                                 working = false
                             }
                         } label: {
@@ -389,7 +389,7 @@ struct AddAgentWizard: View {
         Task {
             let check = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
             discovery.reply = check
-            model.announcer.announce(check.announcement)
+            model.announcer.announceResult(check.announcement)
             working = false
         }
     }

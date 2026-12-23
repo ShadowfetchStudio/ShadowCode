@@ -18,6 +18,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    public func applicationDidBecomeActive(_ notification: Notification) { model?.announcer.cameForward() }
+
     /// With the menu bar item, closing the window leaves agents working (the item stays).
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         model == nil || model?.startupFailure != nil || !MenuBarSetting.enabled

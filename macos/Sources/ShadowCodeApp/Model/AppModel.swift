@@ -323,7 +323,7 @@ public final class AppModel {
         quickChatRoomID = settings.string(forKey: "quickChat.room")
         memoryFilter = settings.string(forKey: "memory.filter") ?? MemoryView.Filter.all.rawValue
         bridge = BridgeModel(bridge: coordinator.bridge, store: coordinator.store)
-        bridge.announce = { [weak self] in self?.announcer.announce($0) }
+        bridge.announce = { [weak self] in self?.announcer.announceResult($0) }
         bridge.onConnected = { [weak self] in self?.selection = .missionControl }
     }
 
@@ -415,12 +415,12 @@ public final class AppModel {
             do {
                 _ = try await coordinator.setUpOpenClaw(from: folder, progress: report)
                 self.openClawSetup = nil
-                self.announcer.announce("OpenClaw is installed.")
+                self.announcer.announceResult("OpenClaw is installed.")
                 done(await coordinator.detect(.openclaw))
             } catch {
                 let failure = UserFacingError(error)
                 self.openClawSetup?.failure = failure
-                self.announcer.announce(failure.spoken)
+                self.announcer.announceResult(failure.spoken)
             }
         }
     }
@@ -465,14 +465,14 @@ public final class AppModel {
                 }
                 let detection = await coordinator.detect(kind)
                 self.runtimeInstalls[kind] = nil
-                self.announcer.announce("\(release.name) is installed.")
+                self.announcer.announceResult("\(release.name) is installed.")
                 done(detection)
             } catch ShadowError.cancelled {
                 self.runtimeInstalls[kind] = nil
             } catch {
                 let failure = UserFacingError(error)
                 self.runtimeInstalls[kind]?.failure = failure
-                self.announcer.announce(failure.spoken)
+                self.announcer.announceResult(failure.spoken)
             }
         }
     }

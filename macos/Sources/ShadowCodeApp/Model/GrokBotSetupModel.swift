@@ -58,8 +58,8 @@ public final class GrokBotSetupModel {
     private func finish(_ result: State) {
         state = result
         switch result {
-        case .connected(let detail): app.announcer.announce("Connected. \(detail)")
-        case .failed(let text): app.announcer.announce(text)
+        case .connected(let detail): app.announcer.announceResult("Connected. \(detail)")
+        case .failed(let text): app.announcer.announceResult(text)
         case .editing, .testing: break
         }
     }

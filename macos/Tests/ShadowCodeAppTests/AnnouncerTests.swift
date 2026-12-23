@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import ShadowCodeApp
@@ -136,6 +137,44 @@ import Testing
         let failure = try #require(model.runtimeInstalls[release.kind]?.failure)
         try await Task.sleep(for: .milliseconds(500))
         #expect(heard.all.count == 1 && heard.all.first?.contains(failure.message) == true, "\(heard.all)")
+        await model.shutdown()
+    }
+
+    // MARK: A11Y-R3-1
+
+    /// A sign-in ends while the browser is in front. Its result is spoken once, when ShadowCode is in
+    /// front again. News about the work itself is on the screen by then and is not repeated.
+    @Test func aResultThatCameInTheBackgroundIsSpokenWhenTheAppIsInFrontAgain() async throws {
+        let (model, _) = try await OnboardingTests().makeModel([.pi: OnboardingTests.ScriptedAdapter(kind: .pi)])
+        let heard = listen(model)
+        var front = false
+        model.announcer.isFront = { front }
+        let delegate = AppDelegate()
+        delegate.model = model
+        func comeForward() {
+            front = true
+            (delegate as NSApplicationDelegate).applicationDidBecomeActive?(Notification(name: NSApplication.didBecomeActiveNotification))
+        }
+        model.bridge.announce("Connected to T3 Code.")
+        await (try #require(model.onboarding)).connect(try #require(AgentDirectory.entry("pi")))
+        model.announcer.announce("Ada finished in Review.")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(heard.all.isEmpty, "nothing is spoken over another app")
+        comeForward()
+        #expect(await eventually(.seconds(3)) { !heard.all.isEmpty }, "the results were lost")
+        #expect(heard.all.count == 1 && heard.all.first?.hasPrefix("Connected to T3 Code. Pi: Connected.") == true, "\(heard.all)")
+        #expect(heard.all.first?.contains("Ada") == false)
+
+        // The app leaves the front in the moment before a result is spoken.
+        model.bridge.announce("The connection test failed.")
+        front = false
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(heard.all.count == 1)
+        comeForward()
+        #expect(await eventually(.seconds(3)) { heard.all.last == "The connection test failed." }, "\(heard.all)")
+        comeForward()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(heard.all.count == 2, "each result is spoken once")
         await model.shutdown()
     }
 }

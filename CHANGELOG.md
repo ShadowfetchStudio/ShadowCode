@@ -31,7 +31,7 @@ On Mac, Memory stays on the project you chose. A note you just remembered is alw
 
 On Mac, searching messages ignores case in every alphabet, and is faster for words with accents and for other alphabets. Long replies and code blocks take less work to show while they arrive; a code block gets its colors when it is finished. Checking a downloaded model uses less memory.
 
-On Mac, VoiceOver speaks new requests, finished replies, search results, and how setup, connection tests, agent downloads and library repairs end. Tool calls and failed connection steps are described in words. Small text, links, badges and symbols are easier to read in light and dark mode.
+On Mac, VoiceOver speaks new requests, finished replies, search results, and how setup, connection tests, agent downloads and library repairs end. A result that arrives while another app is in front is spoken when you come back. Tool calls and failed connection steps are described in words. Small text, links, badges and symbols are easier to read in light and dark mode.
 
 On Mac, Settings no longer promises a warning when another app uses the Quick Chat shortcut, because macOS doesn't tell ShadowCode. A setting that can't be saved goes back to its old value and says why. The storage total counts every folder.
 

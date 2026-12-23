@@ -348,10 +348,10 @@ struct AgentProfileSheet: View {
             do {
                 let result = try await model.coordinator.checkAgent(agent.id, program: program)
                 try await model.reloadAgents()
-                model.announcer.announce(result.announcement)
+                model.announcer.announceResult(result.announcement)
             } catch {
                 checkFailure = UserFacingError(error)
-                model.announcer.announce(checkFailure?.message ?? "")
+                model.announcer.announceResult(checkFailure?.message ?? "")
             }
         }
     }
