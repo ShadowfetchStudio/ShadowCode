@@ -356,7 +356,7 @@ struct MessageRow: View {
                     Text(body).foregroundStyle(.primary).textSelection(.enabled)
                     TaskRetryButton(taskID: message.taskID)
                 } else {
-                    MarkdownView(text: body)
+                    MarkdownView(text: body, growing: liveBody != nil && isWriting)
                 }
                 if message.sender == .user { RoutingLine(message: message) }
                 if interruption != nil { TaskRetryButton(taskID: message.taskID) }

@@ -154,7 +154,7 @@ private struct QuickChatMessage: View {
                 if body.isEmpty && !message.complete {
                     Text("Working…").foregroundStyle(.secondary)
                 } else {
-                    MarkdownView(text: body).textSelection(.enabled)
+                    MarkdownView(text: body, growing: streamed != nil && !message.complete).textSelection(.enabled)
                 }
             }
         }

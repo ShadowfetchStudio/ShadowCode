@@ -260,6 +260,88 @@ import Testing
         await app.close()
     }
 
+    // MARK: SC-107
+
+    @MainActor @Observable final class GrowingReply {
+        var message: Message
+        var live: String?
+        init(_ message: Message) { self.message = message }
+    }
+    struct GrowingReplyView: View {
+        let reply: GrowingReply
+        var body: some View {
+            ScrollView { MessageRow(message: reply.message, liveBody: reply.live, highlighted: false).padding(20) }
+        }
+    }
+
+    func growing(_ app: InterfaceFixture, _ text: String) async throws -> GrowingReply {
+        let room = try await app.room("One")
+        let reply = GrowingReply(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .agent(app.agents[0].id), recipient: .user,
+                                         correlationID: "c", body: "", complete: false))
+        reply.live = text
+        return reply
+    }
+
+    /// A code block that is still arriving is plain. Its words get their colours when the block ends,
+    /// and also when the reply ends inside it.
+    @Test func codeIsColouredWhenItsBlockIsFinished() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let open = "```swift\nlet a = b\nfunc c() { return d }\n"
+        let reply = try await growing(app, open)
+        let view = HostedView(GrowingReplyView(reply: reply), model: app.model, size: CGSize(width: 500, height: 260))
+        /// Points in the ink of a code keyword, right of the agent's picture.
+        func coloured() async throws -> Int {
+            await view.settle(0.4)
+            let pixels = Pixels(try #require(view.bitmap.cgImage))
+            var count = 0
+            for y in 0..<pixels.height { for x in (70 * pixels.width / 500)..<pixels.width {
+                let p = pixels[x, y].map(Int.init)
+                if p[0] > p[1] + 40, p[2] > p[1] + 40 { count += 1 }
+            } }
+            return count
+        }
+        #expect(try await coloured() == 0, "a block that is still arriving")
+        reply.live = open + "```\nNow the text"
+        #expect(try await coloured() > 20, "a finished block in a reply that goes on")
+        reply.live = open
+        #expect(try await coloured() == 0)
+        reply.message.body = open
+        reply.message.complete = true
+        reply.live = nil
+        #expect(try await coloured() > 20, "a reply that ended inside its block")
+        view.close()
+        await app.close()
+    }
+
+    /// One more word in a 32 KB code block, against the same change in a finished, coloured one.
+    @Test func oneMoreWordInALongCodeBlockCostsLess() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let line = "    let result = try await store.read(\"file\", limit: 42) // checks the next one\n"
+        var text = "```swift\n"
+        while text.utf8.count < 32 * 1024 { text += line }
+        var samples: [Bool: [Double]] = [true: [], false: []]
+        for round in 0..<4 {
+            let grows = round % 2 == 0
+            let reply = try await growing(app, text)
+            if !grows { reply.message.complete = true }
+            let view = HostedView(GrowingReplyView(reply: reply), model: app.model, size: CGSize(width: 760, height: 700))
+            await view.settle(1)
+            for index in 0..<12 {
+                reply.live? += " word\(index)"
+                let start = ContinuousClock.now
+                view.hosting.layoutSubtreeIfNeeded()
+                view.window.displayIfNeeded()
+                samples[grows]!.append(Double((ContinuousClock.now - start).components.attoseconds) / 1e15)
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            view.close()
+        }
+        let growing = samples[true]!.sorted()[12], finished = samples[false]!.sorted()[12]
+        print("LONG CODE one word: growing \(growing) ms, finished \(finished) ms")
+        #expect(growing < finished * 0.7)
+        await app.close()
+    }
+
     @MainActor @Observable final class LongReply { var text: String; init(_ text: String) { self.text = text } }
     struct LongReplyView: View {
         let holder: LongReply
