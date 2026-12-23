@@ -232,6 +232,22 @@ import Testing
         await app.close()
     }
 
+    @Test func aReplacedFileIsNeverCalledNew() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let sentence = "Replaces an existing file. Its current content isn't shown, because it isn't text."
+        for unshown in [sentence, nil] {
+            let diff = FileDiff(path: app.project.path + "/photo.png", oldText: nil, newText: "new\n", insideWorkspace: true, unshown: unshown)
+            let view = HostedView(DiffView(diff: diff, maxHeight: 180, preview: true), model: app.model, size: CGSize(width: 420, height: 200))
+            await view.settle(1)
+            let words = await view.elements().map { $0.label.isEmpty ? $0.value : $0.label }.joined(separator: "\n")
+            #expect(words.contains("(new file)") == (unshown == nil), "\(words)")
+            #expect(words.contains(sentence) == (unshown != nil), "\(words)")
+            try view.shoot("replaced-\(unshown != nil)")
+            view.close()
+        }
+        await app.close()
+    }
+
     // MARK: SC-050
 
     /// Milliseconds to show one more word at the end of a long reply.

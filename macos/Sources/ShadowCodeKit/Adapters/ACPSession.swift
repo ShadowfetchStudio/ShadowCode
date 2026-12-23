@@ -270,7 +270,8 @@ public actor ACPSession: AgentSession {
             details.insert("Outside the project folder: \(path)", at: 0)
         }
         let ask = PermissionAsk.card(
-            requestID: key, kind: kind, title: title, text: details.joined(separator: "\n"), diffs: diffs, options: options,
+            requestID: key, kind: kind, title: title, text: details.joined(separator: "\n"),
+            diffs: ChangePreview.withExisting(diffs, workspace), options: options,
             knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
             missing: kind == .execute && details.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil, alsoNames: alsoNames)
         turn.yield(.permission(ask))

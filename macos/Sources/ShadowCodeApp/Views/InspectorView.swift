@@ -284,9 +284,12 @@ struct DiffView: View {
     var body: some View {
         let input = ReviewLines.Input(diff: diff, preview: preview, focusLine: focusLine)
         VStack(alignment: .leading, spacing: 4) {
-            Label(URL(fileURLWithPath: diff.path).lastPathComponent + (diff.oldText == nil ? " (new file)" : ""), systemImage: "doc.text")
+            Label(URL(fileURLWithPath: diff.path).lastPathComponent + (diff.isNew ? " (new file)" : ""), systemImage: "doc.text")
                 .font(.caption.weight(.semibold))
                 .help(diff.path)
+            if let unshown = diff.unshown {
+                Text(unshown).font(.caption).fixedSize(horizontal: false, vertical: true)
+            }
             if let comparison, comparison.input == input {
                 ReviewRows(lines: comparison, maxHeight: maxHeight)
             } else {

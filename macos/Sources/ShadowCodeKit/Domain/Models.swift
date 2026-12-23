@@ -552,6 +552,9 @@ public struct FileDiff: Sendable, Codable, Equatable {
     public var oldText: String?
     public var newText: String
     public var insideWorkspace: Bool
+    /// Without `oldText`: what is already there under this name and why it isn't shown. Nil for a new file.
+    public var unshown: String?
+    public var isNew: Bool { oldText == nil && unshown == nil }
 }
 
 public struct ApprovalRequest: Sendable, Codable, Identifiable, Equatable {

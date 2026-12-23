@@ -23,6 +23,22 @@ enum ChangePreview {
     /// The same, for the names in a tool's input.
     static func rewritten(in input: JSONValue, _ workspace: PathGuard) -> String? { rewritten(paths(input, pathKeys + destinationKeys), workspace) }
 
+    /// A change without old text is a new file only when nothing is there. Otherwise its text is
+    /// added, or the reason why it can't be shown. What agents say about it isn't relied on.
+    static func withExisting(_ diffs: [FileDiff], _ workspace: PathGuard) -> [FileDiff] {
+        diffs.map { diff in
+            guard diff.oldText == nil, diff.insideWorkspace else { return diff }
+            var diff = diff
+            switch OpenClawToolPreview.content(diff.path, workspace) {
+            case .missing: break
+            case .text(let text): diff.oldText = text
+            case .folder: diff.unshown = "There is already a folder with this name, so the change may not work."
+            case .hidden(let reason): diff.unshown = "Replaces an existing file. Its current content isn't shown, because \(reason)."
+            }
+            return diff
+        }
+    }
+
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]
     private static let sourceKeys = ["source", "src", "from", "old_path", "oldPath"]
     private static let destinationKeys = ["destination", "dest", "new_path", "newPath", "move_path", "movePath"]
