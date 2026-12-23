@@ -243,3 +243,68 @@ The coordinator's two late changes for SC-097 do what they say.
 ### Recommendation
 
 **Approve for release once CI is green on this version.** PSE-R2-1 can follow later.
+
+## After Round 2
+
+Version `cc9f4693`. Four corrections checked independently, with my own tests.
+
+| ID | Result |
+| --- | --- |
+| SC-022, SC-100 | VERIFIED. None of 107,986 own spellings led outside in a model of the agents' rewrites; the gate before the change let 9,026 cases out. |
+| SC-101 (my PSE-R2-1) | VERIFIED. |
+| SC-104 | VERIFIED as reported. |
+| SC-108 | VERIFIED as reported; two narrow gaps remain. |
+
+New findings:
+
+- **PSE-R3-1, P2, regression from SC-100.** Files inside the project whose names contain an unusual space are treated as outside. macOS uses one in screenshot names, and French text uses them too. OpenClaw can't read such a file by its own name, no agent's change to one can be approved, and the card wrongly says it is outside the project. Correction: count the space as one more reading that must stay inside, instead of refusing it. Tried for the Swift rule in a copy: still no escapes.
+- **PSE-R3-2, P3.** If saving a withdrawal fails and the library recovers within milliseconds, a click on Approve is recorded as approved although the agent was told no.
+- **PSE-R3-3, P3.** For up to 5 seconds after the library recovers, a new request can be refused without the person seeing it.
+- **PSE-R3-4, P3, older.** Remember fails when a message's first line contains a tab, or when it uses Windows line endings.
+
+| Criterion | Max | Round 1 | Round 2 | Now | Remaining deduction |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Correctness of core logic | 30 | 18 | 29 | 29 | 1: PSE-R3-1 and PSE-R3-4. SC-101 returned the earlier point. |
+| Concurrency and lifecycle | 20 | 15 | 19 | 18 | 1: PSE-R3-2 and PSE-R3-3. 1: the library lock is not shown with two real copies of the app or on a network drive. |
+| Error handling and honest reporting | 15 | 11 | 14 | 14 | 1: the untrue "outside the project" text of PSE-R3-1. SC-101 returned the earlier point. |
+| Type, memory and compiler safety | 10 | 9 | 9 | 9 | 1: 12 `@unchecked Sendable` types. |
+| Structure and readability | 10 | 8 | 9 | 9 | 1: `Coordinator.swift` is still far too large, and a version number is written by hand in several places. |
+| Regression protection | 15 | 11 | 14 | 14 | 1: the online checks have not run on this version. |
+| **Total** | **100** | **72** | **94** | **93** | |
+
+Correcting PSE-R3-1 to PSE-R3-4 would give 96.
+
+**Owner's decision:** the online checks need a push. That holds back 1 point and nothing else here.
+
+**Recommendation:** correct PSE-R3-1 before release. The three P3 findings don't block it.
+
+**Out of scope:** real agents and accounts, a second Mac, older Macs, power loss, first-time users.
+
+### Corrections of PSE-R3-1 to PSE-R3-4
+
+Version `467218aa`. Checked with my own reproductions; no product code changed.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| PSE-R3-1 | VERIFIED | Screenshot, French and Japanese names are accepted by the Swift rule and by Pi's real gate. So is the full path of `Project (1)`. All 107,986 of my spellings again: none led outside in my model of how Pi and OpenClaw open a path. An edit to such a name from an ACP agent can be approved. From OpenClaw it is deny-only, for write, edit and patch, and the card gives the true reason. I read Pi's matching code; the project's test covers it and passed. |
+| PSE-R3-2 | VERIFIED | My reproduction (240 rounds) had 237 wrong records before and none now. A harder one, with up to three presses at once: 1,500 rounds, and record, person and agent agreed every time (815 allowed, 685 refused). |
+| PSE-R3-3 | VERIFIED | The new card is there 0.3 seconds after recovery and stays open. With two failed endings in a row, the third request also got its card and could be approved. |
+| PSE-R3-4 | VERIFIED | 3,000 random messages with tabs, Windows line endings and invisible characters: only messages with no text were refused, as intended. |
+
+No regression found. Finish, stop and failure during an unsaved ending, and Approve pressed at the same moment as Stop or a withdrawal, all end correctly. Retry after an undone change still works. Project tests for these areas: 250 passed, plus a second group of 7.
+
+The two versions of the path rule differ only where a combining mark touches a separator or a similar character. Pi's gate accepts those and Swift refuses them, which is harmless.
+
+No new defects. One detail without points (P4): a deny-only card's reason is also the first line of its details, so it can appear twice.
+
+| Criterion | Max | Before | Now | Remaining deduction | Removable in code |
+| --- | ---: | ---: | ---: | --- | --- |
+| Correctness of core logic | 30 | 29 | 30 | None | |
+| Concurrency and lifecycle | 20 | 18 | 19 | 1: the library lock is not shown with two real copies of the app or on a network drive | No, it needs that test |
+| Error handling and honest reporting | 15 | 14 | 15 | None | |
+| Type, memory and compiler safety | 10 | 9 | 9 | 1: 12 `@unchecked Sendable` types | Yes |
+| Structure and readability | 10 | 9 | 9 | 1: `Coordinator.swift` is far too large, and a version number is written by hand in several places | Yes, but not worth the risk just before release |
+| Regression protection | 15 | 14 | 14 | 1: the online checks have not run on this version | No, the owner must allow a push |
+| **Total** | **100** | **93** | **96** | | |
+
+**Recommendation:** approve for release once the online checks pass on this version.

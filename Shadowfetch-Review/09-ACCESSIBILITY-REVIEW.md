@@ -216,3 +216,74 @@ These cost nothing: link buttons that do not change while pressed, code words un
 
 ### Recommendation
 **Approve for release from the accessibility side.** All my Round 1 defects are closed and none was reopened. A11Y-R2-1 is a P3 and can follow in the next update.
+
+## After Round 2
+
+Version e18b7b44, compared with 9ab34eae. Same criteria and weights. Score: **95 / 100** (Round 2: 93, Round 1: 66). No open P0, P1 or P2 from accessibility.
+
+| # | Criterion | Weight | Round 1 | Round 2 | Now | Why |
+|---|---|---:|---:|---:|---:|---|
+| 1 | Names, roles and values | 20 | 16 | 19 | 19 | The new controls are named. Two icon menus are still unclear |
+| 2 | Status changes and errors announced | 20 | 6 | 18 | 19 | Setup results are spoken, except when they end behind another app |
+| 3 | Keyboard completion and shortcut safety | 20 | 14 | 19 | 19 | The new controls work with Space. No complete keyboard run |
+| 4 | Contrast | 15 | 9 | 14 | 14 | Captions and the time left now pass. Larger instructions do not |
+| 5 | Meaning without colour | 10 | 9 | 10 | 10 | |
+| 6 | Reduce Motion, Reduce Transparency, Increase Contrast | 8 | 7 | 7 | 7 | Increase Contrast was drawn for the first time and showed a fault |
+| 7 | Text size and target size | 7 | 5 | 6 | 7 | See the scoring note |
+| | **Total** | **100** | **66** | **93** | **95** | |
+
+**Scoring note.** The point in criterion 7 corrects my own Round 2 scoring. It is not an improvement in the product. I took it because the note under Approve Once is about 10 points. That is the size of the system's caption style on macOS, and no rule sets a larger one. The product itself earned one point, in criterion 2.
+
+### Results
+
+| ID | Result | Evidence | Limits |
+|---|---|---|---|
+| SC-109 | VERIFIED while ShadowCode is in front | The recording-announcer tests pass: first setup, Grok Bot, T3 Code test, failed download and library repair each speak one message per result. By reading: every result is set and spoken in one place, and a cancelled or replaced check says nothing | The T3 Code result normally ends while the browser is in front, and is then lost: A11Y-R3-1. Successful installs have no test |
+| SC-035, second part | VERIFIED for captions and the time left | I measured 24 screens in the shipped style, light and dark. Every caption that explains, and the time left on a request, is at least 4.5:1. They were 3.3 to 3.8:1 in light mode | Explanations above caption size, and the title of a request, keep the system grey: A11Y-R3-2 |
+| SC-113, Show All | VERIFIED for name and keyboard | Button named "Show All". With the focus on it, Space shows all notes | See the keyboard limit below |
+| SC-114, Locate | VERIFIED for name and keyboard | Button named "Locate Pi…". Space opens the file choice once. The result of the check is spoken | The real file panel was not opened. I checked access only, not every agent |
+| SC-115, Report a Problem | VERIFIED for name and keyboard | Button named "Report a Problem". Space opens the help address once | The address was caught, not opened |
+
+**Spoken twice, or without being asked?** I found neither. "Pi is installed." followed by "Pi: Connected." are two results. An agent that waited for a model speaks when it connects after the download the person started. Closing setup silences its remaining checks. I traced every announcement call in the app.
+
+### New defects
+
+**A11Y-R3-1 · P3 · The T3 Code connection result is lost when the browser is in front**
+- **Where:** `Model/Announcer.swift:32` and `:58`, used by `Model/BridgeModel.swift:144` and `:152`.
+- **What happens:** the connection test opens the sign-in page in the browser, and the person answers there. ShadowCode never brings itself forward. The announcer drops any message while another app is in front, and no notification replaces it. So the usual result, passed or failed after sign-in, is not spoken. The same happens to an agent download if the person switches apps while waiting.
+- **Evidence:** a message given in the background was not spoken after the app came forward again (run). The sign-in path is a complete trace. The tests miss it because they always say that the app is in front.
+- **Who is affected:** VoiceOver users. The result is on screen when they return.
+- **Correction:** keep the last setup result and speak it once when ShadowCode comes forward. Test with the app in the background, then in front.
+
+**A11Y-R3-2 · P3 · Larger instructions and the title of a request are still 3.3 to 3.4:1 in light mode**
+- **Where, what to do after a failure:** `ModelsView.swift:97`, `MissionControlView.swift:528,566`, `RuntimeInstallPanel.swift:73`, `AddAgentWizard.swift:652`.
+- **Where, what will happen or cost:** `AddAgentWizard.swift:326` (the test may be billed), `RoomView.swift:559`, and the introductions in setup, Agents, Models and Add Agent.
+- **Where, the request:** `InspectorView.swift:150`, the line that says what the agent wants to do, 3.41:1 at caption size.
+- **Evidence:** measured on the drawn screens, except `ModelsView:97`, `RuntimeInstallPanel:73`, `AddAgentWizard:326` and `:652`, `RoomView:559` and `MissionControlView:528`, which use the same grey and were read. Dark mode passes.
+- **Not a failure of SC-035**, which named captions only. The colour is the system's own.
+- **Correction:** use the hint ink for these lines. Times, counts, names and paths can stay.
+
+**A11Y-R3-3 · P3 · With Increase Contrast, some words get harder to read**
+- **Where:** `Views/Inks.swift` (`InkColors.ink`), seen on the model boxes in Models.
+- **What happens:** the system makes the boxes stronger, but the app's own inks stay the same. In light mode "Runs well on this Mac" falls to 3.88:1 and the licence and source links to 3.95:1. In dark mode the links fall to 3.69:1. All pass with the setting off.
+- **Evidence:** drawn with SwiftUI's own increased-contrast switch in the shipped style. I did not change the Mac's setting, so the exact numbers may differ. In the code, the inks have only a light and a dark value.
+- **Correction:** give the inks a stronger value for the two high-contrast appearances, and repeat the ink tests with the switch on.
+
+### Remaining deductions
+
+| Points | Reason | Can work in this code remove it? |
+|---:|---|---|
+| 1 | Two icon menus expose "filter" or "More" as their label and the right words only as the title: the Inbox room filter (seen again now) and the thread actions in Mission Control (seen in Round 2) | **Yes.** Setting `accessibilityLabel` on the menu or its icon does not help; I tried both. An `NSImage` made with the words as its accessibility description gives the right label; I tried that on the room filter's design. Memory's Export menu should be checked too |
+| 1 | A11Y-R3-1 | **Yes.** Keep the result until the app is in front |
+| 1 | No complete keyboard-only run of the packaged app | **No.** It needs one recorded run of ask, approve, review, deny and conflict in the packaged test app |
+| 1 | A11Y-R3-2 | **Yes.** Use the existing hint ink on the listed lines |
+| 1 | A11Y-R3-3. Reduce Transparency was also not drawn | **Yes** for the inks. Reduce Transparency needs a look at the running app. The code uses only system materials there, so I expect no fault |
+
+### Limits
+- Nobody listened to VoiceOver. I read the elements and the recorded announcements.
+- For the new controls I put the focus on each button in a hidden window and pressed Space. The Tab order could not be tested that way: no button in that window could be reached with Tab, old or new.
+- System buttons and accent swatches also gave low readings in my scan. I did not count them: the system draws the buttons, the scan reads thin or disabled labels too low, and each swatch has a name.
+- The sidebar and the pages inside the main window did not respond to the increased-contrast switch, so they are not covered by A11Y-R3-3.
+
+### Recommendation
+**Approve for release from the accessibility side.** The three new defects are P3. Four of the five points can be won back in the code.

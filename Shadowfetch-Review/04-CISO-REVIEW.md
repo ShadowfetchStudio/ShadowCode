@@ -275,3 +275,89 @@ Tests: 221 passed in my first run and 96 in the second. None failed, and the che
 - Whether Open Interpreter replaces an existing file when its patch says "add" or "move". If it does, the card would not show the old text.
 - The packaged test app in the coordinator's complete check was not finished when I wrote this. Its Swift tests had passed (619 and 212).
 - CI on GitHub, notarization, and the full 590-second wait.
+
+## After Round 2
+
+Version `467218aa` (path, approval, Retry and memory corrections), with the setup corrections up to `e18b7b44`. **Score: 92.5/100. With the owner's decisions settled: 95.5/100.** Round 2 was 89.
+
+**Recommendation: two more small path corrections before release.** The holes I reported in Round 2 are closed. Running the agents' own path code found others next to them.
+
+### Results
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-022 | **PARTLY CLOSED** | Every spelling from Round 2 now asks or is refused. Three other OpenClaw spellings still pass, see below. |
+| SC-100 | VERIFIED, with one new hole | Screenshot names are accepted again. One rare space mark gets past the rule in Swift and in Pi's gate, see below. |
+| SEC-C15 (Pi reads) | VERIFIED for its inputs | The gate asks for `@/path`, `@~/file`, `file:///path` and a name with a no-break space that leads to a link. |
+| SEC-C16 (writes outside) | VERIFIED for its inputs | In 100,000 generated names, the only approvable writes that led outside were OpenClaw's Office endings, see below. |
+| SEC-C17 | VERIFIED (SC-102) | All three deletion dialogs mention the library copies when there are any. Read by me, and run by the Customer Support reviewer. |
+| SC-101 | VERIFIED | Files are compared before a retry, and a file that was changed since is left alone. By reading and the project's tests. |
+| SC-104 | VERIFIED | The title is a label on a note that waits for review. The whole note is kept, and its page shows it. It plays no part in approving a change. By reading and the tests. |
+| SC-108 | VERIFIED | I sent four answers at once to 600 requests: approve, deny, expire and "not sent". One answer won each time, the record matched it, and no late approval was accepted. A request that never reached the agent is recorded as expired. |
+
+Tests: 77 passed, none failed, and the check of the owner's folders was clean.
+
+### Does accepting unusual spaces again reopen anything?
+
+**Yes, one narrow way, for reads.** The rule makes every unusual space plain. The agents do that for most of them, but not for the Ogham space mark (U+1680). A name with that mark, another unusual space and a character such as "²" is read by the agent as a name that ShadowCode never checks. If that name is a link that leads outside, the read is allowed without a card. The version before (`7564dd7a`) refused it. Writes are safe, because a changed space can only be denied.
+
+I generated 100,000 names and put a link at a name the agent itself would open. Pi's gate let 535 of 83,923 outside reads through, and all 535 contained that mark. With the mark refused in a copy of the gate, none got through.
+
+### Defects
+
+No agent was started. I ran ShadowCode's own compiled rule and Pi's generated gate against path functions copied from Pi 1.10.0 and OpenClaw 2026.12.8.
+
+**SC-022, remaining part, P2. A link in the project can still lead OpenClaw outside, and in one case Pi.**
+- **Needs:** a link in the project that leads outside, for example in a downloaded project, and an agent that is told to use a slightly different name.
+- **Quotes:** a read of `Bob’s.txt` opens `Bob's.txt`. ShadowCode tries only the opposite direction.
+- **Times:** a read of `5 PM notes` opens the name with a narrow space. ShadowCode expects a full stop after "PM".
+- **Office endings:** `x.docodex` becomes `x.docx`. This also affects a write: the card says "Create x.docodex", is marked inside and can be approved, and the write goes through the link.
+- **The rare space mark:** as above, for OpenClaw and Pi. This is the only one of the four that came with `f1af426f`. The others are older.
+- **Correction:** refuse U+1680. For OpenClaw, add its read variants (straight and curly quotes, "AM" and "PM" without a full stop) and its Office endings to the readings. Allow only denial when an ending would change.
+
+**SEC-C18, P2, older. The card can name the wrong file when a name starts with "@".**
+- **Input:** a write to `@a.txt` by Pi, or by OpenClaw when no file has that literal name. Both agents write to `a.txt`.
+- **Result:** the card says "Create @a.txt" and shows no old text. Approving it replaces `a.txt`. No link or hostile project is needed, because models use "@" for files. The new text is shown, and the check for newer changes does watch both files.
+- **Correction:** show the file the agent will open, or allow only denial, as is done for unusual spaces.
+
+**SEC-C19, P4, older. Pi can read from a neighbouring folder.** Pi tries other spellings on the whole path, including the project folder's own name. If the project is `Bob's App`, a folder `Bob’s App` stands beside it and the file is missing in the project, Pi reads the neighbour's file. This needs two folders with nearly the same name. No points.
+
+### Rulings
+
+- **CX-R3-2 (another agent's program is accepted): P3 confirmed.** The person must choose the wrong file, and it is a program they already have. The harm is real: OpenCode would run without the settings that make it ask before edits, while the profile says otherwise. The correction in progress refuses the name of another known agent, in both checks. I read it and did not run it. It cannot catch a program that gives no name or an unknown one, which is acceptable for a mistake.
+- **SC-098 stays recorded: agreed, P4, no points.** Some older Rust tests start the person's own shell or code tools. Customers do not get these tests.
+- **SC-099 stays recorded: agreed, P3, 0.5 points held for the owner.** Two older Rust tests print a key from the environment when they fail. Nothing is sent and the app is not affected, so it does not block the release. Until the owner allows the one-line correction, do not run those tests with `OPENAI_API_KEY` set.
+
+### Scores
+
+| Criterion | Weight | Round 2 | Now |
+| --- | ---: | ---: | ---: |
+| Access control and approval enforcement | 20 | 15 | 17.5 |
+| Credential storage and handling | 15 | 14.5 | 14.5 |
+| Local service authentication and network boundaries | 15 | 14 | 14 |
+| Platform hardening and supply chain | 15 | 13 | 13 |
+| Privacy disclosures and security documentation | 15 | 14 | 14 |
+| Retention, deletion and data at rest | 10 | 8.5 | 9.5 |
+| Diagnostic and logging privacy | 10 | 10 | 10 |
+| **Total** | **100** | **89** | **92.5** |
+
+### Remaining deductions
+
+| Points | Reason | Removable in code? |
+| ---: | --- | --- |
+| 1 | SC-022, remaining part | Yes |
+| 1 | SEC-C18 | Yes |
+| 0.5 | CX-R3-2 | Yes, in progress |
+| 0.5 | Two agent descriptions promise a read limit that does not fully hold | Yes, with SC-022 |
+| 0.5 | Approval titles stored before SC-071 stay unredacted | Yes |
+| 1 | Web reads: the DNS rebinding gap, and a redirect from https to http | Yes |
+| 1.5 | The public build is not notarized | No, owner |
+| 0.5 | CI has not run on this version | No, owner |
+| 0.5 | Private reporting is off on GitHub | No, owner |
+| 0.5 | SC-099 | Yes, but needs the owner's permission |
+
+### Not checked
+
+- No live OpenClaw or Pi. OpenClaw's path code was copied by hand from its source.
+- The CX-R3-2 correction was not finished, so I did not run it.
+- The full wait of an approval, CI and notarization.

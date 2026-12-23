@@ -229,3 +229,76 @@ The 75 tests I selected passed. My timings come from optimized builds of the old
 ### Recommendation
 
 **Conditional.** Nothing in my area blocks release. Correct PERF-C7 and PERF-C8 first, because both are small and the first came from this review. Then PERF-C6. The score stays below the 95 minimum until SC-048 and SC-052 are closed too.
+
+## After Round 2
+
+23 December 2026, commit b2a26cc3. Same criteria and weights.
+
+**Score: 95/100** (Round 1: 81, Round 2: 87). The three corrections work as speed and memory corrections. SC-105 also makes the search miss whole words in Burmese and a few other languages, so **it needs one more change before release**.
+
+### Results
+
+Optimized builds of the old and new code, run in turn, load 6 to 9.
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-105, speed (PERF-C7) | VERIFIED | Typing a Russian word in a library of 10,000 messages: the last result came about 10 s after the last key before, 0.26 to 0.49 s now. A draft save waited 119 to 294 ms before, at most 1.4 ms now |
+| SC-105, results | REOPENED | PERF-C9. Accents, capitals, combining forms, whole emoji and the other large alphabets give the same results as before |
+| SC-105, fresh data | VERIFIED | 500 messages were found straight after they were saved, 200 of them while another task kept writing |
+| SC-106 (PERF-C8) | VERIFIED | A 2,500 MB file took 2.4 GB of memory before, 4 MB now. The checksums are right |
+| SC-107 (PERF-C6) | VERIFIED | One more word in a 32 KB code block: 112 to 131 ms of processor time before, 23 to 27 ms now. Stopped, failed and finished replies end up coloured |
+| Room probe | VERIFIED | It can now fill a room with 1,000 or 10,000 earlier messages of real length |
+| SC-048 | NOT FIXED, now P4 | With 1,000 earlier messages, 1 of 6 fills passed 50 ms (51 ms). With 10,000, 2 of 6 did (worst 56 ms) |
+| SC-052 | NOT DONE, now P4 | A full read of 10,000 messages of 1,000 characters takes 13 ms, off the main thread |
+
+**Would a customer notice SC-048 or SC-052?** No. I sent messages one at a time, as a person does. In a room of 10,000 messages the longest wait after each was 32 to 40 ms at the median and 58 ms at worst. With 1,000 messages it was at most 27 ms. Neither should hold a release.
+
+### New defects
+
+**PERF-C9 · P3 · Search Everything misses whole words in Burmese, Kannada and Sinhala**
+
+- **Place:** `Persistence/SQLite.swift`, `contains_text`. Caused by SC-105.
+- **Reproduce:** Save "ရန်ကုန်မြို့" (Yangon city) and search for "ရန်ကုန်" (Yangon). The version before found it. This one says nothing matches.
+- **Cause:** `NSString` refuses a match that ends inside a joined letter group.
+- **Smallest correction:** When nothing is found, search again with `.literal` added. In a small program this found all the Burmese cases again and stayed about four times faster than the old search.
+- **Regression test:** That pair of words.
+- **Points:** None here, because it is about right results and not speed.
+
+**PERF-C10 · P4 · Approval cards and long rooms now wait for a running search.** Reading the approval list took 221 to 439 ms during such a search, against under 1 ms before. Caused by SC-105.
+
+**PERF-C11 · P4 · An unfinished code block can lose its colour once.** This can happen when someone leaves a room and returns while the block is still arriving. Otherwise colour never came and went, with replies sent one letter at a time.
+
+### Score by criterion
+
+| Criterion | Weight | Round 1 | Round 2 | Now | Why it changed |
+|---|---:|---:|---:|---:|---|
+| Launch and idle cost | 15 | 14 | 14 | 14 | Not measured again |
+| Main-thread responsiveness | 25 | 18 | 21 | 23 | Code blocks cost about a fifth. SC-048 was measured with real rooms and is small |
+| Large rooms and database | 20 | 15 | 16 | 18 | The slow search no longer holds up saving. SC-052 is small at real message lengths |
+| Memory | 10 | 9 | 8 | 10 | PERF-C8 fixed |
+| Background and network work | 10 | 9 | 10 | 10 | Not measured again |
+| Installed size | 10 | 8 | 10 | 10 | Not measured again |
+| Repeatable performance evidence | 10 | 8 | 8 | 10 | The probe now covers both room sizes and real message lengths |
+| **Total** | **100** | **81** | **87** | **95** | |
+
+### Remaining deductions
+
+| Points | Reason | Can work in this code remove it? |
+|---:|---|---|
+| 1 | Time to a usable window in an ordinary release build is unmeasured | It needs a measurement on a quiet Mac. A start mark in the code would make it repeatable |
+| 1 | SC-048: some fills still pass 50 ms | Yes, but the gain is uncertain. Make the message row lighter, starting with its menu. Then six fills at each size with none over 50 ms |
+| 1 | PERF-C6, the rest: a 64 KB block still takes 48 ms for each word, and 183 to 198 ms once when it ends | Yes. Update long blocks less often, or lay them out in parts |
+| 1 | SC-052: every message is still read on any change | Yes, but not with a small change. Read only the changed rows |
+| 1 | PERF-C10 | Yes. Give the search its own reader, or drop a search that a newer letter has replaced |
+
+Two of the points returned are judgements: one each for SC-048 and SC-052. Nothing in that code changed. In Round 2 their effect with messages of real length was unknown, and now it is measured.
+
+### Not checked
+
+A real model download, a day of use, and the installed app. The Mac was not quiet: the load was mostly between 6 and 9.
+
+Out of scope, by the owner's decision: paid accounts, other Macs, power loss, and tests with people.
+
+### Recommendation
+
+**Conditional.** Correct PERF-C9, then approve. The other open items can wait.

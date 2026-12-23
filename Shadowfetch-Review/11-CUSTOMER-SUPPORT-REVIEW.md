@@ -259,3 +259,53 @@ I found no regression caused by the corrections.
 ### Recommendation
 
 **Approve from customer support, on one condition:** publish README's "Get help" section before or with the release, because Report a Problem opens it. CX-R2-1 to CX-R2-4 are small and can follow in the next update.
+
+## After Round 2
+
+Version reviewed: `e18b7b44`, compared with `9ab34eae`. Scope: SC-102, SC-113, SC-114, SC-115 and SC-116, and the sentences they added.
+
+**Score: 96.5 / 100** (Round 1: 68, Round 2: 94).
+
+| # | Criterion | Weight | Round 1 | Round 2 | Now |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | First run: next step is obvious, terms are explained | 15 | 13 | 14.5 | 14.5 |
+| 2 | Actions do what their labels promise | 20 | 12 | 19 | 19.5 |
+| 3 | Error messages say what happened and what to do | 15 | 12 | 14.5 | 14.5 |
+| 4 | Undo, confirmation and recovery | 20 | 15 | 19 | 19.5 |
+| 5 | Help and documents match the app | 10 | 6 | 9 | 9 |
+| 6 | Support path, diagnostics, uninstall | 10 | 4 | 8 | 9.5 |
+| 7 | Control over data: export, delete, disconnect | 10 | 6 | 10 | 10 |
+| | **Total** | **100** | **68** | **94** | **96.5** |
+
+### Results
+
+| ID | Result |
+| --- | --- |
+| SC-102 | VERIFIED. Deleting a room, project or memory says when library copies may still hold it |
+| SC-113 | VERIFIED. A remembered note is always listed, and an empty filter names itself and offers Show All |
+| SC-114 | VERIFIED for Hermes, Grok, OpenCode, goose, Pi and Open Interpreter (Hermes and Pi run with stand-ins, the rest traced). It does not work for OpenClaw or for nanobot's own program (CX-R3-1). A failed check keeps the agent's settings and saved program |
+| SC-115 | VERIFIED. The failure screen has Report a Problem |
+| SC-116 | VERIFIED. The diagnostics file shows version and build |
+
+59 selected app tests passed. I also ran the engine's check against stand-in programs. I did not use a real agent, click through the packaged app or open the real file panel.
+
+### New defects
+
+**CX-R3-1. Locate is offered where it can't work (P3, new with SC-114).** OpenClaw accepts only the copy its own search finds, so a chosen file elsewhere always fails, with a message that calls the new file the old place. For nanobot, the panel asks for the nanobot program, but ShadowCode needs the Python behind it. Correction: make both work, or hide Locate for them and explain the way back.
+
+**CX-R3-2. A different agent's program can pass as this agent (P3).** A Hermes agent accepted a stand-in that named itself OpenCode, and the profile said "Hermes answered through the local model." The other program then runs without its own limits, and Locate is gone, so only removing the agent undoes it. The Add Agent wizard has the same older gap. It needs a mistaken choice of file. Correction: compare the name given in the handshake, and keep Locate available. The CISO should confirm the severity.
+
+### Remaining deductions
+
+| Points | Criterion | Reason | Can work in this code remove it? |
+| ---: | --- | --- | --- |
+| 0.5 | 1 | Nobody walked setup in the running packaged app for this review | No. It needs one observed walk with the test app |
+| 0.5 | 2 | CX-R3-2 | Yes. Check the handshake name and keep Locate available |
+| 0.5 | 3 | A few refusals still give no next step, such as "That message isn't in the version of the conversation you're looking at." | Yes. Add one sentence to each |
+| 0.5 | 4 | CX-R3-1 | Yes. Make Locate work for OpenClaw and nanobot, or hide it there |
+| 1 | 5 | README still puts round numbers and test counts straight after its first paragraph. The Mac part of the guide has nothing on Memory, Models or removing the app | Yes, in the documents. Move the build notes down and link the matching Help topics |
+| 0.5 | 6 | Report a Problem opens a README section that is not on the public main branch yet | No. The owner has to publish it |
+
+### Recommendation
+
+**Approve from customer support,** on the same condition as before: README's "Get help" section must be public before or with the release. Correct CX-R3-1 and CX-R3-2 next. Nothing I found blocks the release.

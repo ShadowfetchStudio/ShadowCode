@@ -239,3 +239,61 @@ README's First run section also still names an Open Models action on Connect tha
 ### Recommendation
 
 **Conditionally ready.** Nothing in my area blocks release. Correct A, B and C first; each is a few words. Then push this version, see its checks pass and publish a notarized build.
+
+## After Round 2
+
+Version e18b7b44 on the setup branch, same criteria and weights.
+
+**Score: 94/100. With the owner's two decisions settled: 97/100.** All three defects I reported in Round 2 are corrected. One new P3 defect remains. Nothing in my area blocks a release.
+
+| Criterion | Weight | Round 1 | Round 2 | Now | Why it changed |
+|---|---:|---:|---:|---:|---|
+| Value and differentiation | 20 | 15 | 19 | 19 | Unchanged |
+| Truthful claims and trust | 20 | 11 | 19 | 20 | The inspector sentence is true (SC-110) |
+| Time to first successful outcome | 20 | 13 | 16 | 17 | Setup says to stay open during a download (SC-111) |
+| Completeness of the core job | 15 | 11 | 15 | 14.5 | A known folder can still get a second project (CPO-C9) |
+| Discoverability and simplicity | 10 | 8 | 9.5 | 9.5 | Unchanged |
+| Updates, support and retention | 15 | 8 | 13.5 | 14 | The release notes cover this review (SC-112) |
+| **Total** | **100** | **66** | **92** | **94** | |
+
+### Results
+
+| ID | Result | Evidence |
+|---|---|---|
+| SC-103 | Verified as reported | A folder whose rooms were deleted or archived keeps its project and memories, also in first setup. A trailing slash or dots in the path make no difference. Links and capital letters do: see CPO-C9 |
+| SC-110 | Verified | The sentence agrees with the table in `SECURITY.md`, and the screen test passes |
+| SC-111 | Verified | The row says to keep setup open or add the agent later. The code does the same |
+| SC-112 | Verified, on two conditions | I compared every sentence with the code. The core and data branches must be merged, or their sentences removed. The sentence about known folders needs CPO-C9 |
+
+The whole app suite passed (230 tests).
+
+### Every remaining deduction
+
+| Points | Criterion | Reason | Can work in this code remove it? |
+|---:|---|---|---|
+| 0.5 | Completeness | CPO-C9: a second project for a known folder | **Yes.** Compare the folder itself, not its written path, and look up and add in one step |
+| 0.5 | Discoverability | README has about 15 paragraphs of notes before the install steps. First run still names an Open Models action that is gone | **Yes.** Move the notes below Install and correct that step |
+| 1 | Value | README says the only model the app downloads can't write Open Interpreter's patches unaided and may answer from history instead of acting | **Not by a text change.** It needs a live run in which a local model completes an edit unaided with each supported agent. If it fails, offer a stronger model on Macs with enough memory |
+| 1 | Time to outcome | README says Install has not yet downloaded an agent from GitHub in testing | **No code is known to be needed.** One live Install run settles it. It needs a download, but no account |
+| 2 | Time to outcome | The public build is not notarized, so people must use System Settings and Open Anyway | **No. Owner's decision.** Publish a notarized build |
+| 1 | Updates | This version is not on GitHub's main, so its checks have not run there and nobody can get it | **No. Owner's decision.** Push it and see the checks pass |
+
+| | Owner's decisions open | Settled |
+|---|---:|---:|
+| Now | 94 | 97 |
+| After the two code and text corrections | 95 | 98 |
+| After the two live runs as well, if they succeed | 97 | 100 |
+
+### New defect
+
+**CPO-C9 · P3 · A known folder still gets a second project when its path is written another way.** `AppModel.swift:1164-1168, 1200` and `Coordinator.swift:265` compare paths as text. I ran the real model on throwaway libraries. Opening a known folder through a link, with different capital letters, or after renaming only its capital letters made a second, empty project. So did two opens of a new folder at the same moment. The new room does not use the first project's memories, and nothing says so. No data is lost. The gap is older than SC-103. **Correction:** compare the canonical path or file identity, and look up and add in one step. **Test:** each of these cases expects one project.
+
+Projects that an earlier version already doubled are not merged. If neither has an active room, the older one opens, even when the memories are in the newer. The engineer lists the lack of merging as a limit. I took no separate points.
+
+### Not checked
+
+A running app, what the Open panel or Finder passes for a link, real agents and downloads, and the three branches merged together. The core branch was being changed again during this review.
+
+### Recommendation
+
+**Conditionally ready.** Correct CPO-C9 and the README, merge the branches and read the release notes once more against the merged code. Then the owner can decide on the push and the notarized build.
