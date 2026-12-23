@@ -298,6 +298,10 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   format and keeps the last three copies. If there is one, the same screen offers **Restore
   Copy**. Anything added after that copy was made is not in it, so keep your own backups too. If you see a warning about an incomplete move, keep
   all files with the displayed backup name together with the original folder.
+- On **main**, only one copy of ShadowCode can have a library open. A second copy, such as a
+  download opened beside the installed app, says that ShadowCode is already open and changes
+  nothing. Quit the other copy first to use it. On a drive that can't lock files (some
+  network drives) ShadowCode can't tell, so open one copy only.
 - When Hermes reads a web page, the address is checked before and after the request, but a
   name that changes its address in between (DNS rebinding) could still make the request
   itself reach a private address; its answer is then discarded.

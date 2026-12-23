@@ -918,5 +918,17 @@ gets the person's real things.
   not have closed the gap: that variable moves the library, not HOME. An agent has to be
   signed in again inside a test build. The released app and copies with other identifiers use
   HOME as before, so a bare `swift run` still reaches the person's agents.
+- **One open copy per library (SC-092).** A copy that starts takes work in progress for the
+  leftovers of a crash. Reproduced with two coordinators on one folder: the second marked the
+  first's running task as failed and expired its waiting approval, and the approved edit was
+  never written. Now `Coordinator(locksLibrary: true)` takes an exclusive `flock` on the
+  library folder (`LibraryLock`) before it reads or writes anything. A second copy shows
+  "ShadowCode is already open with this library." and touches nothing. The lock is on the
+  folder, so there is no lock file to go stale: macOS drops it when the process ends, also
+  after a force quit. It is close-on-exec, so agents never hold it. The damage screen takes
+  the same lock before it moves or restores files. Checked on APFS, HFS+, exFAT and FAT32
+  images (macOS 27.3). A drive that can't lock opens its library as before, without this
+  protection, and two Macs with one library on a network drive were not tested. A version
+  from before this change takes no lock, so it can still share a library with a newer one.
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.

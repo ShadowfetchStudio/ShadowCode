@@ -52,6 +52,8 @@ Each export opens a temporary read-only Store. Its transaction reads the room, p
 
 [AppBootstrap](Sources/ShadowCodeApp/ShadowCodeScene.swift) returns a model or an error. A failed open needs neither a temporary store nor a second coordinator. The failure scene can reveal the data folder and quit. If bootstrap fails after the coordinator opens, remove workspace commands and keep the delegate responsible for shutdown.
 
+A library has one open copy at a time. The coordinator locks the library folder ([LibraryLock](Sources/ShadowCodeKit/Coordinator/LibraryLock.swift)) before it reads or writes anything and lets go at the end of shutdown. A second copy gets the failure scene, with nothing to move or restore. macOS drops the lock when the process ends for any reason. The restore and move actions take the same lock.
+
 The [SQLite wrapper](Sources/ShadowCodeKit/Persistence/SQLite.swift) distinguishes a full database from unreadable content. Only a failed quick check, `SQLITE_CORRUPT` or `SQLITE_NOTADB` on a closed library with an existing file can offer to set it aside. The operation requires confirmation. Move shared memory and the write-ahead log before moving the main file. On a failed move, undo prior renames in reverse order. If restoration also fails, preserve any replacement and report the backup name. Multiple file renames cannot guarantee recovery across power loss.
 
 ## Comparing proposed edits

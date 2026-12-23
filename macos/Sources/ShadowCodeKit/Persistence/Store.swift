@@ -341,7 +341,10 @@ public actor Store {
     /// (preserving all data, never deleting) so a fresh database can be opened at `url`.
     @discardableResult
     public static func quarantineDatabase(at url: URL) throws -> URL {
-        try quarantineDatabase(at: url, move: FileManager.default.moveItem(at:to:))
+        // Another copy may have repaired and opened the library since this one failed to.
+        let lock = try LibraryLock.take(url.deletingLastPathComponent())
+        defer { withExtendedLifetime(lock) {} }
+        return try quarantineDatabase(at: url, move: FileManager.default.moveItem(at:to:))
     }
 
     static func quarantineDatabase(at url: URL, move: (URL, URL) throws -> Void) throws -> URL {

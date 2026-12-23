@@ -58,12 +58,15 @@ extension Store {
     /// the library closed. The unreadable files are kept, and so is the copy. Returns where they went.
     public static func restoreBackup(_ backup: LibraryBackup, to url: URL) throws -> URL {
         let manager = FileManager.default
+        // Another copy may have repaired and opened the library since this one failed to.
+        let lock = try LibraryLock.take(url.deletingLastPathComponent())
+        defer { withExtendedLifetime(lock) {} }
         try verify(backup.url, schema: backup.schema)
         let partial = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString.prefix(8))")
         defer { try? manager.removeItem(at: partial) }
         try manager.copyItem(at: backup.url, to: partial)
         try verify(partial, schema: backup.schema)
-        let damaged = try quarantineDatabase(at: url)
+        let damaged = try quarantineDatabase(at: url, move: manager.moveItem(at:to:))
         do {
             try manager.moveItem(at: partial, to: url)
         } catch {

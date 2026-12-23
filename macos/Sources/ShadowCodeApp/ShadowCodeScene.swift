@@ -229,7 +229,7 @@ public enum AppBootstrap {
 
     static func open(paths: AppPaths, secrets: SecretStore, home: URL) -> Result<AppModel, StartupFailure> {
         do {
-            let coordinator = try Coordinator(paths: paths, secrets: secrets, home: home)
+            let coordinator = try Coordinator(paths: paths, secrets: secrets, home: home, locksLibrary: true)
             return .success(AppModel(coordinator: coordinator))
         } catch {
             return .failure(StartupFailure(error, paths: paths, libraryClosed: true))
