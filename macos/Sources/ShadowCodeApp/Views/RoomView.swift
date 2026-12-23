@@ -250,9 +250,9 @@ struct PinnedStrip: View {
         lastJump = .now
     }
 
-    /// Page Up, Home and the up arrow. AppKit reports a live scroll for a trackpad, a wheel and the scroll bar only.
+    /// Home, End, Page Up, Page Down and the up and down arrows. AppKit reports a live scroll for a trackpad, a wheel and the scroll bar only.
     static var scrollKeyIsRecent: () -> Bool = {
-        guard let event = NSApp.currentEvent, event.type == .keyDown, [115, 116, 126].contains(event.keyCode) else { return false }
+        guard let event = NSApp.currentEvent, event.type == .keyDown, [115, 116, 119, 121, 125, 126].contains(event.keyCode) else { return false }
         return ProcessInfo.processInfo.systemUptime - event.timestamp < 1
     }
 
@@ -283,7 +283,7 @@ struct PinnedStrip: View {
         }
     }
 
-    /// Where the page was before changes that follow each other closely. A scroll by the person starts again.
+    /// Where the page was before the window changed, once or several times closely. A scroll by the person starts again.
     private var before: (start: ContinuousClock.Instant, last: ContinuousClock.Instant, reach: Reach)?
 
     /// Tests read here what the system reported.
@@ -295,9 +295,12 @@ struct PinnedStrip: View {
     fileprivate func pushed(from old: Reach, to new: Reach) -> CGFloat? {
         let time = ContinuousClock.now
         guard time - jumped > .milliseconds(500) else { return nil }
+        // A reply that only grows below is no change here, and must not keep an old place alive.
+        if abs(new.window - old.window) < 0.5, abs(new.top - old.top) < 0.1 { return nil }
         // AppKit tells of a person's scroll a moment before the page has moved.
         if let known = before, time - known.last < .milliseconds(300), lastLiveScroll < known.start - .milliseconds(100), !Self.scrollKeyIsRecent() {
-            before?.last = time
+            // Only the window keeps the old place alive. Steps someone makes later are theirs.
+            if abs(new.window - old.window) >= 0.5 { before?.last = time }
         } else {
             before = (time, time, old)
         }

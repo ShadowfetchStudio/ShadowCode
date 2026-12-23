@@ -205,11 +205,11 @@ import Testing
         await app.close()
     }
 
-    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; var height: CGFloat = 300; var showsEnd = false; let place = PagePlace() }
+    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; var height: CGFloat = 300; var showsEnd = false; var tail: CGFloat = 0; let place = PagePlace() }
     struct GrowingPageView: View {
         @Bindable var page: GrowingPage
         var body: some View {
-            let list = ScrollView { VStack(spacing: 0) { ForEach(0..<page.rows, id: \.self) { Text("Row \($0)").frame(height: 30) } } }.scrollPosition($page.position)
+            let list = ScrollView { VStack(spacing: 0) { ForEach(0..<page.rows, id: \.self) { Text("Row \($0)").frame(height: 30) }; Color.clear.frame(height: page.tail) } }.scrollPosition($page.position)
             Group { if page.follows { list.followsGrowth($page.position, place: page.place, systemDoes: false) } else { list } }
                 .onChange(of: page.rows) { if page.showsEnd { page.position.scrollTo(edge: .bottom) } }
                 .frame(height: page.height).frame(maxHeight: .infinity, alignment: .top)
@@ -316,6 +316,43 @@ import Testing
         NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
         await view.settle(0.3)
         #expect(abs(list.contentView.bounds.minY - 627) < 2, "a later scroll stays: \(list.contentView.bounds.minY)")
+        view.close()
+        await app.close()
+    }
+
+    /// The end of the page grows many times a second. A row that leaves later is then still seen as a change of its own,
+    /// and small steps that AppKit does not report are not taken back.
+    @Test(arguments: [false, true]) func aGrowingReplyDoesNotMixUpLaterChanges(steps: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 400))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        func top() -> CGFloat { list.contentView.bounds.minY }
+        func scroll(_ y: CGFloat) { list.contentView.scroll(to: NSPoint(x: 0, y: y)); list.reflectScrolledClipView(list.contentView) }
+        page.position.scrollTo(y: 900)
+        await view.settle(0.3)
+        scroll(600)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
+        await view.settle(0.3)
+        let reply = Task { while !Task.isCancelled { page.tail += 2; try await Task.sleep(for: .milliseconds(40)) } }
+        await view.settle(0.2)
+        page.height = 278
+        view.hosting.layoutSubtreeIfNeeded()
+        scroll(top() + 27)
+        await view.settle(0.8)
+        #expect(abs(top() - 600) < 2, "a row came: \(top())")
+        if steps {
+            for _ in 1...10 { scroll(top() + 10); await view.settle(0.1) }
+            #expect(abs(top() - 700) < 2, "ten steps down: \(top())")
+        } else {
+            page.height = 300
+            view.hosting.layoutSubtreeIfNeeded()
+            scroll(top() - 27)
+            await view.settle(0.5)
+            #expect(abs(top() - 600) < 2, "the row left: \(top())")
+        }
+        reply.cancel()
         view.close()
         await app.close()
     }
