@@ -159,7 +159,7 @@ struct FindBar: View {
         let typed = !current
         if typed && !query.isEmpty {
             // Wait for a pause in typing.
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await Task.sleep(for: finder.pause)
             guard !Task.isCancelled else { return }
         }
         guard await finder.search(query, in: model.messages), !Task.isCancelled else { return }
@@ -222,6 +222,12 @@ struct ConversationView: View {
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var compactTranscript = false
 
+    /// How much of the transcript there is, and the part in view.
+    private struct Reach: Equatable {
+        var height, top, end: CGFloat
+        var atEnd: Bool { height - end <= 24 }
+    }
+
     var body: some View {
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
         if model.messages.isEmpty && waiting.isEmpty {
@@ -276,6 +282,11 @@ struct ConversationView: View {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .defaultScrollAnchor(.top, for: .alignment)
+            // On macOS 15 the anchors above don't follow a reply that grows. This does, when the end was in
+            // view and nobody scrolled.
+            .onScrollGeometryChange(for: Reach.self) { Reach(height: $0.contentSize.height, top: $0.visibleRect.minY, end: $0.visibleRect.maxY) } action: { old, new in
+                if new.height > old.height, old.atEnd, !new.atEnd, abs(new.top - old.top) < 1 { position.scrollTo(edge: .bottom) }
+            }
             .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compactTranscript = $0 }
             #if SHADOWCODE_ROOM_PROBE
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }

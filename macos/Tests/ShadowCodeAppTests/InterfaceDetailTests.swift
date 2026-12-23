@@ -37,8 +37,11 @@ import Testing
         #expect(app.model.findMatchID == first.id)
         #expect(app.spoken.map(\.text) == ["2 matches"])
         // Quick typing is one search.
+        // The pause is long here: on a slow Mac the letters themselves take longer than the usual one.
+        finder.pause = .seconds(2)
         for letter in ["l", "e", " "] { type(letter); await view.settle(0.03) }
-        await view.settle(0.5)
+        await view.settle(3)
+        finder.pause = .milliseconds(120)
         #expect(finder.scans == 2)
         #expect(finder.needle == "apple")
         #expect(await view.press("Next match"))
@@ -529,8 +532,9 @@ import Testing
         for (view, words) in [(AnyView(InboxView()), "Room filter, All Rooms"), (AnyView(ThreadDetailView().header(thread)), "More actions for this thread")] {
             let hosted = HostedView(view, model: app.model, size: CGSize(width: 700, height: 500))
             await hosted.settle(0.8)
-            let menus = await hosted.elements().filter { $0.role.contains("Menu") }
-            #expect(menus.contains { $0.label == words }, "\(menus.map(\.label))")
+            // macOS 15 has pop-up buttons for these menus.
+            let all = await hosted.elements(), menus = all.filter { $0.role.contains("Menu") || $0.role.contains("PopUp") }
+            #expect(menus.contains { $0.label == words }, "\(all.map { "\($0.role): \($0.label)" })")
             hosted.close()
         }
         await app.close()

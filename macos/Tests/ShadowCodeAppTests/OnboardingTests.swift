@@ -135,6 +135,8 @@ import ShadowCodeKit
     @Test func localAgentsWaitForAModelAndGrokAsksToSignIn() async throws {
         let (model, _) = try await makeModel([.hermes: ScriptedAdapter(kind: .hermes, localModel: true),
                                               .grok: ScriptedAdapter(kind: .grok, authRequired: true)])
+        // Not the memory of the Mac that runs the tests, which may be too small for any model.
+        model.modelLimits = ModelLimits(physicalBytes: 32 << 30)
         let onboarding = try #require(model.onboarding)
         await onboarding.locate()
         onboarding.toggle(AgentDirectory.entry("grok")!)

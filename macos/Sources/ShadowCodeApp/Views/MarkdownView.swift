@@ -213,7 +213,7 @@ enum SyntaxHighlighter {
                         }
                         end = rest.index(after: end)
                     }
-                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .warningInk; result.append(piece)
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = InkColors.codeString; result.append(piece)
                     rest = rest[end...]
                 } else if first.isLetter || first == "_" {
                     let end = rest.firstIndex { !($0.isLetter || $0.isNumber || $0 == "_") } ?? rest.endIndex

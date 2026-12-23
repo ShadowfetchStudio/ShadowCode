@@ -13,6 +13,8 @@ final class MessageFinder {
     private(set) var needle: String?
     /// Counted for tests.
     @ObservationIgnored private(set) var scans = 0
+    /// The pause in typing after which a search starts.
+    @ObservationIgnored var pause = Duration.milliseconds(120)
     @ObservationIgnored private var ticket = 0
 
     var currentID: String? { matches.indices.contains(index) ? matches[index] : nil }

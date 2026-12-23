@@ -137,11 +137,15 @@ import Testing
         func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
         #expect(abs(fromEnd()) < 24, "a room opens at its end")
         let last = try #require(app.model.messages.last).id
+        var seen: [String] = []
         func grow(_ range: ClosedRange<Int>) async {
-            for size in range { app.model.streaming[last] = String(repeating: "grow ", count: 400 * size); await view.settle(0.3) }
+            for size in range {
+                app.model.streaming[last] = String(repeating: "grow ", count: 400 * size)
+                for _ in 0..<3 { await view.settle(0.1); seen.append("\(Int(fromEnd())) of \(Int(list.documentView!.frame.height))") }
+            }
         }
         await grow(1...3)
-        #expect(abs(fromEnd()) < 24, "the end stays in view")
+        #expect(abs(fromEnd()) < 24, "the end stays in view: \(seen)")
         // The person scrolls up. AppKit reports a live scroll.
         let center = NotificationCenter.default
         center.post(name: NSScrollView.willStartLiveScrollNotification, object: list)
@@ -262,12 +266,7 @@ import Testing
         await view.settle(1.5)
         var samples: [Double] = []
         for index in 0..<30 {
-            holder.text += " word\(index)"
-            let start = ContinuousClock.now
-            view.hosting.layoutSubtreeIfNeeded()
-            view.window.displayIfNeeded()
-            samples.append(Double((ContinuousClock.now - start).components.attoseconds) / 1e15)
-            try await Task.sleep(for: .milliseconds(30))
+            samples.append(await view.work { holder.text += " word\(index)" })
         }
         let median = samples.sorted()[samples.count / 2]
         print("LONG REPLY one word: median \(median) ms, worst \(samples.max()!) ms")
@@ -343,12 +342,7 @@ import Testing
             let view = HostedView(GrowingReplyView(reply: reply), model: app.model, size: CGSize(width: 760, height: 700))
             await view.settle(1)
             for index in 0..<12 {
-                reply.live? += " word\(index)"
-                let start = ContinuousClock.now
-                view.hosting.layoutSubtreeIfNeeded()
-                view.window.displayIfNeeded()
-                samples[grows]!.append(Double((ContinuousClock.now - start).components.attoseconds) / 1e15)
-                try await Task.sleep(for: .milliseconds(30))
+                samples[grows]!.append(await view.work { reply.live? += " word\(index)" })
             }
             view.close()
         }

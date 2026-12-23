@@ -109,6 +109,20 @@ private final class ClickableWindow: NSWindow {
         }
     }
 
+    /// Milliseconds of the main thread's own time that a change takes until it is on screen. macOS 15 does
+    /// the work in a later turn of the run loop, not when it is told to lay out, so the clock on the wall
+    /// around the layout would miss it.
+    func work(_ change: () -> Void) async -> Double {
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        change()
+        for _ in 0..<3 {
+            hosting.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try? await Task.sleep(for: .milliseconds(15))
+        }
+        return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
+    }
+
     func close() { window.orderOut(nil); window.contentView = nil; standardContrast?() }
 
     private var standardContrast: (() -> Void)?

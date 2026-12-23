@@ -198,7 +198,7 @@ import Testing
         let grey: [UInt8] = dark ? [0x40, 0x40, 0x40] : [0xE0, 0xE0, 0xE0]
         for (index, colour) in colours.enumerated() {
             let word = pixels[(index * swatch + swatch / 2) * scale, 20 * scale]
-            for (place, fill) in drawn + [("the grey window", grey)] {
+            for (place, fill) in drawn + [("the grey window", grey)] + (dark ? [] : [("the window on macOS 15", [222, 222, 222])]) {
                 let ratio = contrast(word, fill)
                 #expect(ratio >= 4.5, "\(colour.0) in a code block on \(place) \(fill), dark \(dark): \(ratio)")
             }
@@ -541,7 +541,7 @@ import Testing
             #expect(tokens[name] == String(format: "#%02X%02X%02X", c[0], c[1], c[2]), "\(name), dark \(dark)")
         }
     }
-    static let codeInks: [(String, Color)] = [("codeKeyword", InkColors.codeKeyword), ("codeNumber", InkColors.codeNumber), ("codeComment", InkColors.codeComment), ("link", .linkInk)]
+    static let codeInks: [(String, Color)] = [("codeKeyword", InkColors.codeKeyword), ("codeString", InkColors.codeString), ("codeNumber", InkColors.codeNumber), ("codeComment", InkColors.codeComment), ("link", .linkInk)]
 
     /// The Models page's own boxes: the model's failure on its panel, and "runs well", "tight"
     /// and "too large" on a model's row, in the three status inks, and the row's links. With

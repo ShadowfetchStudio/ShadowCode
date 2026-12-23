@@ -44,7 +44,7 @@ import ShadowCodeKit
         let quotedRange = highlighted.range(of: "quoted")
         #expect(quotedRange != nil)
         if let quotedRange {
-            #expect(highlighted[quotedRange].foregroundColor == .warningInk)
+            #expect(highlighted[quotedRange].foregroundColor == InkColors.codeString)
         }
         // The `+` between strings should NOT be colored as a string.
         let plusRange = highlighted.range(of: "+")
