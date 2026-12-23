@@ -112,6 +112,16 @@ import Testing
         #expect(try await store.transitions(taskID: task.id).contains { $0.reason == "Asked to: Run DEMO_TOKEN=[redacted] make" })
     }
 
+    /// Titles stored before SC-071 are still in the library as they were.
+    @Test func anOlderRequestTitleIsRedactedWhenItIsRead() async throws {
+        let store = try Store(url: url)
+        let (_, task) = try await seed(store)
+        try await store.openApproval(request("a", task, title: "Run make"))
+        try SQLiteConnection(path: url.path).run("UPDATE approvals SET title = ? WHERE id = 'a'", ["Run DEMO_TOKEN=fixture-value-not-real make"])
+        #expect(try await store.approvals().map(\.title) == ["Run DEMO_TOKEN=[redacted] make"])
+        #expect(try await store.decide(approvalID: "a", optionID: "allow", approved: true).title == "Run DEMO_TOKEN=[redacted] make")
+    }
+
     @Test func redactingTwiceChangesNothing() {
         for text in ["DEMO_TOKEN=fixture-value-not-real make", "{\"api_key\": \"fixture-value-not-real\"}", "PASSWORD: fixture-value-not-real"] {
             let once = Redactor.redact(text)
