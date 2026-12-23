@@ -894,6 +894,10 @@ gets the person's real library, settings and saved keys.
   path (empty, relative) used to be ignored, and the copy went on with its default folder.
   Now `standard` throws. The program's entry point (`ShadowCodeLauncher`, which runs before
   SwiftUI and AppKit exist) prints one line and exits with status 2.
+- **Pointed at the released library (SC-082).** `SHADOWCODE_HOME` could still name the released
+  app's own folder, and a test build then opened it. Every other copy now refuses that folder
+  and any folder inside it. The comparison follows links and is made with the person's home
+  from the account record too, because a test build usually has a private one.
 - **The released app refuses `SHADOWCODE_HOME` (SC-083).** The variable moves the library and
   nothing else, so a released build that got a private library still used the person's real
   settings and saved keys. It happened once: a tracing tool that was told to start a test

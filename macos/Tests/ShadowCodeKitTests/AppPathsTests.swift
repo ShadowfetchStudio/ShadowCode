@@ -12,9 +12,9 @@ import ShadowCodeKit
     static let privateLibrary = NSTemporaryDirectory() + "sc-private-library-\(UUID().uuidString.prefix(8))"
 
     /// The answer for a copy with this identifier and environment.
-    private func paths(_ bundleID: String?, _ environment: [String: String]) throws -> AppPaths {
-        let standard: (String?, [String: String]) throws -> AppPaths = AppPaths.standard(bundleID:environment:)
-        return try standard(bundleID, environment)
+    private func paths(_ bundleID: String?, _ environment: [String: String],
+                       accountHome: URL? = URL(fileURLWithPath: "/Users/made-up-person")) throws -> AppPaths {
+        try AppPaths.standard(bundleID: bundleID, environment: environment, accountHome: accountHome)
     }
 
     /// The data folder's name, or nil when the copy is refused.
@@ -58,6 +58,43 @@ import ShadowCodeKit
         } catch {
             #expect(error.localizedDescription.contains("SHADOWCODE_HOME"))
             #expect(error.localizedDescription.contains("full path"))
+        }
+    }
+
+    /// Every spelling of a stand-in for the released app's folder. The real one is not looked at.
+    @Test func noOtherCopyIsGivenTheReleasedAppsLibrary() throws {
+        let manager = FileManager.default, folder = temporaryDirectory()
+        let person = folder.appendingPathComponent("person"), support = person.appendingPathComponent("Library/Application Support")
+        let real = support.appendingPathComponent("ShadowCode"), link = folder.appendingPathComponent("link")
+        try manager.createDirectory(at: real.appendingPathComponent("Agents"), withIntermediateDirectories: true)
+        try manager.createSymbolicLink(at: link, withDestinationURL: real)
+        let supportLink = folder.appendingPathComponent("support")
+        try manager.createSymbolicLink(at: supportLink, withDestinationURL: support)
+        func refused(_ bundleID: String?, _ path: String) -> Bool {
+            (try? paths(bundleID, ["SHADOWCODE_HOME": path], accountHome: person)) == nil
+        }
+        for bundleID in [nil, Self.madeUp, Self.testBuild] {
+            for path in [real.path, real.path + "/", link.path, support.path + "/shadowcode", support.path + "/./x/../ShadowCode",
+                         supportLink.path + "/ShadowCode", real.path + "/Agents", real.path + "/not/made/yet", link.path + "/new"] {
+                #expect(refused(bundleID, path), "\(path) is the released app's library")
+            }
+            // Beside it, around it and elsewhere are other folders.
+            for path in [real.path + ".test", support.path, supportLink.path + "/other", folder.path + "/new/library"] {
+                #expect(!refused(bundleID, path), "\(path) is not the released app's library")
+            }
+        }
+        // Also before the released app has made its folder, and through a link above it.
+        try manager.removeItem(at: real)
+        for path in [real.path, support.path + "/SHADOWCODE/inside", supportLink.path + "/ShadowCode"] {
+            #expect(refused(Self.testBuild, path), "\(path) would become the released app's library")
+        }
+    }
+
+    /// The folder this copy's Foundation would name counts too, also when the account record can't be read.
+    @Test func theReleasedAppsLibraryIsAlsoKnownWithoutTheAccountRecord() throws {
+        let real = try paths(Self.released, [:]).root.path
+        for account in [nil, URL(fileURLWithPath: "/Users/made-up-person")] {
+            #expect((try? paths(Self.testBuild, ["SHADOWCODE_HOME": real], accountHome: account)) == nil)
         }
     }
 
