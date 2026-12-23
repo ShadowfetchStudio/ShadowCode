@@ -15,14 +15,14 @@ public enum AvatarImage {
         let size = (try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard size > 0, size <= maxSourceBytes else { throw ShadowError.invalidInput("Choose a picture smaller than 40 MB.") }
         guard let imageSource = CGImageSourceCreateWithURL(source as CFURL, nil), CGImageSourceGetCount(imageSource) > 0 else {
-            throw ShadowError.invalidInput("ShadowCode can't read that file as a picture.")
+            throw ShadowError.invalidInput("ShadowCode can't read that file as a picture. Choose a PNG, JPEG or HEIC file.")
         }
         // The thumbnail API applies the orientation and decodes at a bounded size.
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
                                         kCGImageSourceThumbnailMaxPixelSize: 2048]
         guard let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) else {
-            throw ShadowError.invalidInput("ShadowCode can't read that file as a picture.")
+            throw ShadowError.invalidInput("ShadowCode can't read that file as a picture. Choose a PNG, JPEG or HEIC file.")
         }
         let width = CGFloat(image.width), height = CGFloat(image.height)
         var rect: CGRect
@@ -34,7 +34,7 @@ public enum AvatarImage {
         }
         rect = rect.integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
         guard rect.width >= 16, rect.height >= 16, let cropped = image.cropping(to: rect) else {
-            throw ShadowError.invalidInput("That part of the picture is too small.")
+            throw ShadowError.invalidInput("That part of the picture is too small. Choose a larger part.")
         }
         guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,

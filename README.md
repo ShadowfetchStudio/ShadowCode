@@ -2,43 +2,7 @@
 
 ShadowCode is a free, open-source app where AI agents work together on your project in shared rooms. [Install it on a Mac](#install-on-a-mac), read the [Mac guide](docs/USER_GUIDE.md#start-on-mac) or [get help](#get-help). The older 2.x app for Linux and Windows is [described below](#shadowcode-2x-for-linux-and-windows).
 
-**Mac source preview** · [Round 28](.ai-learning/CRUCIBLE_R28.md) keeps late tool updates with the turn that requested them. Long rooms now look up each message’s recipients in an index rebuilt when the task list changes.
-
-**Local verification** · 538 tests passed and 34 were skipped. In paired runs with 10,000 earlier messages, 9 of 4,000 sends exceeded 50 ms, compared with 15 on R27. Pauses while returning to the window did not improve, with eight in each version. See [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
-
-The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
-
 **One harness. All models.**
-
-**Start on Mac.** Use **Choose Agents** to pick a connection, even if you skipped setup earlier. A provider account can work without a local download. **Get a Local Model** is available for agents that use one. Choose **Open a Project Folder** in the sidebar and then **New Conversation**. [See setup and data handling](docs/USER_GUIDE.md#start-on-mac).
-
-**Focus on the current room.** Press ⌥⌘P to enter or leave [Presentation Mode](docs/USER_GUIDE.md#focus-on-a-conversation-on-mac). ShadowCode restores the sidebar and inspector when you return.
-
-**Change command access on Mac.** Use Settings → Permissions and review the agent’s own override. Stop an active turn before changing access if you need it to end now. The next turn uses the new permissions. If access changes while an agent opens, review the message and retry if prompted.
-
-**Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.
-
-**Save a conversation.** Choose **Room → Export** for Markdown or JSON. You can keep working while the file saves. [What the export includes](docs/USER_GUIDE.md#save-a-conversation-on-mac).
-
-**Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
-
-**While a message is saving**, the Send arrow changes to circular arrows after a short delay. You can keep typing. Return won’t submit another message until the first save finishes, even if you leave the room and come back. If the send fails, including when the selected recipient has left, choose **Copy Unsent Text** before dismissing the alert to keep the original text. Check what’s in the composer before retrying. The copy excludes attachments.
-
-**Quitting during a save.** ShadowCode waits for the message before checking what Quit would interrupt. If the save fails, the app stays open so you can copy the original message. If several sends fail together, review each room’s alert. Paste any text you want to keep before copying the next message. Then you can quit again.
-
-**If a draft cannot be saved**, copy your text before changing it. A conflicting save keeps your version in the composer and stops Quit. Review the text, then edit it to save a new version. This build also handles a clock moving backward. It cannot recover text already lost on an earlier build.
-
-**Switch rooms.** ShadowCode clears the previous room’s transcript as soon as the selection changes. Quick Chat can follow the main window or keep a different room selected. When a burst of work arrives, the room list updates in groups. Approval requests still have their own event path.
-
-**Keep an unsent draft.** A room saves typed text locally after a short pause. Switching rooms or quitting normally also saves pending text. If the save fails on Quit, ShadowCode stays open. Fix the storage issue and try again. Messages over 32,000 characters or containing a null character stay in the draft until you correct them. Quick Chat is temporary. Reattach files after reopening.
-
-**Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
-
-**Recover a conversation.** After an unexpected exit, **Resume Paused** restarts eligible messages in submission order for each agent in its room. A paused room or an earlier version can still have messages waiting. In Activity, use **Open Version** to inspect a different version. Opening it does not send anything. [Read the recovery steps](docs/USER_GUIDE.md#review-paused-messages-on-mac).
-
-**Review proposed edits on the Mac source build.** Use **Review…** to read beyond the preview. Jump between changes with **Next change** and **Previous change**, or press **Escape** to leave the decision open. [See how to review a proposal](docs/USER_GUIDE.md#check-an-agents-file-edit-on-mac) and [check the latest Round 20 evidence](.ai-learning/CRUCIBLE_2026-12-19_R20.md).
-
-**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use **Undo** in that row to revisit the decision. Command-Z only undoes typing. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. A pending approval stays in view when you resize at the end of a room. Scroll back to check an earlier message without following each new token. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
 
 **Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
@@ -68,10 +32,8 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
 
 ShadowCode **3.0.1** for Mac is the current release, on
 [GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1).
-What changed: [CHANGELOG](CHANGELOG.md). Release review:
-[Crucible Round 2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md)
-([Round 1](.ai-learning/CRUCIBLE_2026-12-16.md)). The earlier 2.x app for Linux and
-Windows is described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
+What changed: [CHANGELOG](CHANGELOG.md). The earlier 2.x app for Linux and Windows is
+described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
 
 ## ShadowCode 3.0 for Mac
 
@@ -173,8 +135,9 @@ Agents…** (or **Set Up Agents** in Agents) brings it back.
    recommends one for your Mac's memory and shows its size, licence and source before
    anything downloads; the file is checked against its pinned SHA-256.
 3. **Connect.** An agent counts as Connected only after it really answers. If something is
-   missing, the step says what in one sentence and offers one fix (Install, Sign in to
-   Grok, Check Again or Open Models).
+   missing, the step says what and shows the next action, such as **Install**, **Sign in to
+   Grok**, **Set Up Grok Bot…** or **Check Again**. An agent that needs a local model
+   connects when the model is ready, as long as setup stays open.
 4. **First room.** A room opens with the connected agents and a starter prompt waiting in
    the message field. Nothing is sent until you send it.
 
@@ -313,6 +276,46 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   appearance (light renders and accessibility audits were automated).
 
 The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_ISSUES.md).
+
+### Using the current Mac source build
+
+**Mac source preview** · [Round 28](.ai-learning/CRUCIBLE_R28.md) keeps late tool updates with the turn that requested them. Long rooms now look up each message’s recipients in an index rebuilt when the task list changes.
+
+**Local verification** · 538 tests passed and 34 were skipped. In paired runs with 10,000 earlier messages, 9 of 4,000 sends exceeded 50 ms, compared with 15 on R27. Pauses while returning to the window did not improve, with eight in each version. See [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
+
+The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
+
+**Start on Mac.** Use **Choose Agents** to pick a connection, even if you skipped setup earlier. A provider account can work without a local download. **Get a Local Model** is available for agents that use one. Choose **Open a Project Folder** in the sidebar and then **New Conversation**. [See setup and data handling](docs/USER_GUIDE.md#start-on-mac).
+
+**Focus on the current room.** Press ⌥⌘P to enter or leave [Presentation Mode](docs/USER_GUIDE.md#focus-on-a-conversation-on-mac). ShadowCode restores the sidebar and inspector when you return.
+
+**Change command access on Mac.** Use Settings → Permissions and review the agent’s own override. Stop an active turn before changing access if you need it to end now. The next turn uses the new permissions. If access changes while an agent opens, review the message and retry if prompted.
+
+**Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.
+
+**Save a conversation.** Choose **Room → Export** for Markdown or JSON. You can keep working while the file saves. [What the export includes](docs/USER_GUIDE.md#save-a-conversation-on-mac).
+
+**Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
+
+**While a message is saving**, the Send arrow changes to circular arrows after a short delay. You can keep typing. Return won’t submit another message until the first save finishes, even if you leave the room and come back. If the send fails, including when the selected recipient has left, choose **Copy Unsent Text** before dismissing the alert to keep the original text. Check what’s in the composer before retrying. The copy excludes attachments.
+
+**Quitting during a save.** ShadowCode waits for the message before checking what Quit would interrupt. If the save fails, the app stays open so you can copy the original message. If several sends fail together, review each room’s alert. Paste any text you want to keep before copying the next message. Then you can quit again.
+
+**If a draft cannot be saved**, copy your text before changing it. A conflicting save keeps your version in the composer and stops Quit. Review the text, then edit it to save a new version. This build also handles a clock moving backward. It cannot recover text already lost on an earlier build.
+
+**Switch rooms.** ShadowCode clears the previous room’s transcript as soon as the selection changes. Quick Chat can follow the main window or keep a different room selected. When a burst of work arrives, the room list updates in groups. Approval requests still have their own event path.
+
+**Keep an unsent draft.** A room saves typed text locally after a short pause. Switching rooms or quitting normally also saves pending text. If the save fails on Quit, ShadowCode stays open. Fix the storage issue and try again. Messages over 32,000 characters or containing a null character stay in the draft until you correct them. Quick Chat is temporary. Reattach files after reopening.
+
+**Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
+
+**Recover a conversation.** After an unexpected exit, **Resume Paused** restarts eligible messages in submission order for each agent in its room. A paused room or an earlier version can still have messages waiting. In Activity, use **Open Version** to inspect a different version. Opening it does not send anything. [Read the recovery steps](docs/USER_GUIDE.md#review-paused-messages-on-mac).
+
+**Review proposed edits on the Mac source build.** Use **Review…** to read beyond the preview. Jump between changes with **Next change** and **Previous change**, or press **Escape** to leave the decision open. [See how to review a proposal](docs/USER_GUIDE.md#check-an-agents-file-edit-on-mac) and [check the latest Round 20 evidence](.ai-learning/CRUCIBLE_2026-12-19_R20.md).
+
+**Revisit a Mac conflict.** Use Command-K to find the original room. The inspector shows the latest undoable resolution for that room when there is no active conflict. Check the filename, both agents and the chosen result. Use **Undo** in that row to revisit the decision. Command-Z only undoes typing. Compare the saved file in your editor before continuing. If another program holds a lock, finish its save first. Keep a separate copy if the file has multiple hard links or the volume cannot exchange files safely. If another editor saves during the exchange, ShadowCode tries to restore that version or keep a separate copy. Choose **Reveal in Finder** in the warning or Activity log. Check both versions before you continue. A pending approval stays in view when you resize at the end of a room. Scroll back to check an earlier message without following each new token. The late-save monitor covers at most the last 32 replacements for 30 seconds while ShadowCode is open.
+
+**Release review of 3.0.1** · [Crucible Round 2 report](.ai-learning/CRUCIBLE_2026-12-16_R2.md) ([Round 1](.ai-learning/CRUCIBLE_2026-12-16.md)).
 
 ### Build from source (Mac)
 

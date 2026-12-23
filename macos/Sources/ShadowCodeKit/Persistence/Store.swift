@@ -924,7 +924,7 @@ public actor Store {
     public func setActiveBranch(_ branchID: String, roomID: String) throws {
         try db.transaction {
             guard try branchID == Branch.main || branches(roomID: roomID).contains(where: { $0.id == branchID }) else {
-                throw ShadowError.notFound("That version of the conversation no longer exists.")
+                throw ShadowError.notFound("That version of the conversation no longer exists. Open the room again to see the versions it has.")
             }
             guard try db.query("""
                 SELECT 1 FROM tasks WHERE room_id = ? AND state IN ('queued','running','awaiting_approval') LIMIT 1
@@ -1432,10 +1432,10 @@ public actor Store {
                 throw ShadowError.notFound("That approval request no longer exists.")
             }
             guard approval.state == .pending else {
-                throw ShadowError.conflict(approval.state == .expired ? "This request expired and was denied." : "This request was already answered.")
+                throw ShadowError.conflict(approval.state == .expired ? "This request expired and was denied. Ask the agent to try again." : "This request was already answered.")
             }
             if let deadline = approval.expiresAt, deadline <= .now {
-                throw ShadowError.conflict("This request expired.")
+                throw ShadowError.conflict("This request expired. Ask the agent to try again.")
             }
             try requireAvailableApprovals([approvalID], roomID: approval.roomID)
             approval.state = approved ? .approved : .denied
