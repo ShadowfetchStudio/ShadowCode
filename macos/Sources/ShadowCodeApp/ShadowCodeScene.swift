@@ -211,7 +211,8 @@ public enum AppBootstrap {
     /// library, so such a run would otherwise leave its keys there under the test name.
     static func secretStore(bundleID: String?, environment: [String: String]) -> SecretStore {
         if bundleID?.hasSuffix(".test") == true, environment["SHADOWCODE_HOME"] != nil { return MemorySecretStore() }
-        return Keychain(service: bundleID ?? "com.shadowfetch.shadowcode.dev")
+        // An empty identifier counts as none, as it does for the library.
+        return Keychain(service: bundleID.flatMap { $0.isEmpty ? nil : $0 } ?? "com.shadowfetch.shadowcode.dev")
     }
 
     static func open(paths: AppPaths, secrets: SecretStore, home: URL) -> Result<AppModel, StartupFailure> {

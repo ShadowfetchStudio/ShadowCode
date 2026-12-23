@@ -906,7 +906,7 @@ gets the person's real library, settings and saved keys.
   settings and keys with the folder as well would have been code that nothing uses.
   `CFFIXED_USER_HOME` has the same effect: macOS follows it for the library, while the name of
   the saved keys stays. The released app refuses it as well, unless it names the person's own
-  home or is empty. HOME alone does not move the library (measured, macOS 27.3), so a released
+  home. An empty value is refused too: it selects the library folder of the whole Mac. HOME alone does not move the library (measured, macOS 27.3), so a released
   app that is started with only a private HOME opens the real library, as it would without it.
 - **Shortcut and menu bar (SC-089).** One Mac has one of each for every copy. Probe builds
   (compiled in) and starts that set `SHADOWCODE_SKIP_SYSTEM_UI` (check-start.sh, room-quit.py)

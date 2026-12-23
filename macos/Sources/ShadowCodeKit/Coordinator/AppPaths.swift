@@ -52,9 +52,10 @@ public struct AppPaths: Sendable {
             }
             return AppPaths(root: root)
         }
-        // macOS follows this variable, and not HOME, for the library. It ignores an empty value.
-        if bundleID == releasedBundleID, let home = environment["CFFIXED_USER_HOME"], !home.isEmpty,
-           accountHome.map({ isSame(URL(fileURLWithPath: home), $0) }) != true {
+        // macOS follows this variable, and not HOME, for the library. An empty
+        // value makes it the library folder of the whole Mac.
+        if bundleID == releasedBundleID, let home = environment["CFFIXED_USER_HOME"],
+           !home.hasPrefix("/") || accountHome.map({ isSame(URL(fileURLWithPath: home), $0) }) != true {
             throw ShadowError.unavailable(
                 reason: "CFFIXED_USER_HOME names another home folder. This is the released ShadowCode, which would still use your saved keys, so it did not start.",
                 nextStep: "Unset CFFIXED_USER_HOME, or use a test build.")

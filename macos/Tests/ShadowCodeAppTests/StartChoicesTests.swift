@@ -37,6 +37,7 @@ import Testing
         #expect(keychainName(Self.madeUp, [:]) == Self.madeUp)
         #expect(keychainName(Self.madeUp, ["SHADOWCODE_HOME": Self.library.path]) == Self.madeUp)
         #expect(keychainName(nil, [:]) == "com.shadowfetch.shadowcode.dev")
+        #expect(keychainName("", [:]) == "com.shadowfetch.shadowcode.dev")
     }
 
     // MARK: SC-085, the home folder agents run in
