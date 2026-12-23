@@ -225,30 +225,60 @@ public final class OnboardingModel {
         Task { await connect(entry) }
     }
 
+    /// What a row says about its agent.
+    func note(for state: SetupState) -> String {
+        switch state {
+        case .waiting: "Waiting…"
+        case .checking(let text), .failed(let text): text
+        case .connected(_, let detail): "Connected. \(detail)"
+        case .notInstalled: "Not installed on this Mac."
+        case .needsModel: modelNote
+        case .needsSignIn(let text): "Sign in to Grok to continue. \(text)"
+        case .needsSetup: "Set up a routine in Grok Bot: three short steps, then a test."
+        }
+    }
+
+    /// Why an agent waits for a model, matching what the step can offer.
+    private var modelNote: String {
+        if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready. Keep setup open until then, or add it later in Agents." }
+        return switch app.modelLimits.shortage {
+        case .mac: "Needs more memory than this Mac has. Go back to choose another agent, or continue without it."
+        case .limit: "Needs a higher memory limit. Raise it in Settings › Local Models."
+        case nil: "Needs a local model. Download it above to connect."
+        }
+    }
+
+    /// How a check ended: shown in the agent's row and spoken once. A check that ended because
+    /// setup closed is not news.
+    private func finish(_ entry: DirectoryEntry, _ state: SetupState) {
+        states[entry.id] = state
+        if !Task.isCancelled { app.announcer.announceResult("\(entry.name): \(note(for: state))") }
+    }
+
     public func connect(_ entry: DirectoryEntry) async {
         guard let kind = entry.support.kind else { return }
         if let existing = connectedAgent(entry) {
-            states[entry.id] = .connected(agentID: existing.id, detail: "Already connected as \(existing.name).")
+            finish(entry, .connected(agentID: existing.id, detail: "Already connected as \(existing.name)."))
             return
         }
         states[entry.id] = .checking("Looking for \(entry.name)…")
         let detection = await app.coordinator.detect(kind)
         // Grok Bot connects through a routine the person creates in Grok Bot (its own sheet).
         if kind == .grokBot, detection.state == .ready {
-            states[entry.id] = .needsSetup
+            finish(entry, .needsSetup)
             return
         }
         guard detection.state == .ready, let executable = detection.executable else {
             switch detection.state {
-            case .unsupported(let reason): states[entry.id] = .failed(reason)
-            default: states[entry.id] = .notInstalled(detection.installSteps)
+            case .unsupported(let reason): finish(entry, .failed(reason))
+            default: finish(entry, .notInstalled(detection.installSteps))
             }
             return
         }
         var modelID: String?
         if needsLocalModel(entry) {
             guard let model = app.selectedModelID ?? app.installedModels.first?.id else {
-                states[entry.id] = .needsModel
+                finish(entry, .needsModel)
                 return
             }
             modelID = model
@@ -258,9 +288,9 @@ public final class OnboardingModel {
         let check = await app.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
         guard check.outcome == .passed else {
             if kind == .grok, Self.looksSignedOut(check.summary) {
-                states[entry.id] = .needsSignIn(check.summary)
+                finish(entry, .needsSignIn(check.summary))
             } else {
-                states[entry.id] = .failed(check.summary)
+                finish(entry, .failed(check.summary))
             }
             return
         }
@@ -269,9 +299,9 @@ public final class OnboardingModel {
                                                            agentID: agentID, check: check)
             try await app.reloadAgents()
             let seconds = Double(check.duration.components.seconds) + Double(check.duration.components.attoseconds) / 1e18
-            states[entry.id] = .connected(agentID: record.id, detail: "It replied in \(seconds.formatted(.number.precision(.fractionLength(1)))) s.")
+            finish(entry, .connected(agentID: record.id, detail: "It replied in \(seconds.formatted(.number.precision(.fractionLength(1)))) s."))
         } catch {
-            states[entry.id] = .failed(error.localizedDescription)
+            finish(entry, .failed(error.localizedDescription))
         }
     }
 
@@ -293,9 +323,9 @@ public final class OnboardingModel {
         guard let executable = installed[entry.id] else { return }
         do {
             try startSignIn(executable)
-            states[entry.id] = .needsSignIn("Finish signing in in your browser, then choose Check Again.")
+            finish(entry, .needsSignIn("Finish signing in in your browser, then choose Check Again."))
         } catch {
-            states[entry.id] = .failed("Grok's sign-in didn't start: \(error.localizedDescription)")
+            finish(entry, .failed("Grok's sign-in didn't start: \(error.localizedDescription)"))
         }
     }
 
@@ -309,7 +339,7 @@ public final class OnboardingModel {
         do {
             var workspaceID = roomWorkspaceID ?? app.workspaces.first?.id
             if let folder {
-                let workspace = try await app.addWorkspace(folder: folder)
+                let workspace = try await app.project(for: folder)
                 workspaceID = workspace.id
             }
             guard let workspaceID else {

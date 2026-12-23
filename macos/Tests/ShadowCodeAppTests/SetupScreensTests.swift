@@ -75,6 +75,17 @@ import Testing
         await model.shutdown()
     }
 
+    /// SC-110: Open Interpreter and goose can run commands while the setting is off.
+    @Test func theInspectorDoesNotSayCommandsAreOffForEveryAgent() async throws {
+        let model = try await makeModel()
+        model.openProject(model.coordinator.home.appendingPathComponent("project"))
+        #expect(await eventually { model.currentRoom != nil })
+        let text = await ScreenText.of(PermissionsSection(room: try #require(model.currentRoom)), model: model)
+        #expect(!text.contains("Commands are off"))
+        #expect(text.contains("Most agents can't run commands unless you allow them."))
+        await model.shutdown()
+    }
+
     @Test func aProfileFollowingSettingsShowsTheInheritedCommandRule() async throws {
         let model = try await makeModel()
         try await model.coordinator.setSetting("agents.allow_commands", "1")
@@ -234,6 +245,8 @@ import Testing
         let during = await ScreenText.of(OnboardingView(onboarding: setup), model: model)
         #expect(during.contains("Downloading…"))
         #expect(during.contains("Connects when the model is ready."))
+        // SC-111: only while setup is open. Closed, nothing connects the agent.
+        #expect(during.contains("Keep setup open until then, or add it later in Agents."))
         #expect(!during.contains("Open Models"), "leaving setup would lose the chosen agents")
         model.downloads[qwen.id] = DownloadProgress(modelID: qwen.id, phase: .failed("The connection was lost."), received: 0, total: qwen.sizeBytes)
         let failed = await ScreenText.of(OnboardingView(onboarding: setup), model: model)
@@ -369,6 +382,105 @@ import Testing
         await model.shutdown()
     }
 
+    /// SC-114: a program that detection can't find is pointed at, and the agent stays the same agent.
+    @Test(arguments: [false, true]) func locateReconnectsAnAgentWhoseProgramMovedToAnUnusualFolder(account: Bool) async throws {
+        let folder = try appTestScratch.get().appendingPathComponent("sc-locate-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent("old-agent"), moved = folder.appendingPathComponent("elsewhere"), notes = folder.appendingPathComponent("notes.txt")
+        try FileManager.default.copyItem(at: OnboardingTests.fakeAgent, to: old)
+        try Data("not a program".utf8).write(to: notes)
+        let model = try await makeModel([.pi: Scripted(kind: .pi, account: account, places: [old])])
+        var pi = try await connected(.pi, old, model)
+        pi.role = "Reviewer"
+        try await model.coordinator.updateAgent(pi)
+        await model.reloadAll()
+
+        var chosen: URL?
+        var asked = 0
+        func profile() async -> HostedView {
+            let sheet = AgentProfileSheet(agent: model.agents[0], chooseProgram: { kind in
+                #expect(kind == .pi)
+                asked += 1
+                return chosen
+            })
+            let view = HostedView(sheet, model: model, size: CGSize(width: 520, height: 1600))
+            await view.settle()
+            return view
+        }
+        let present = await profile()
+        #expect(!ScreenText.text(in: present).contains("Locate Pi…"), "its program is where it was")
+        present.close()
+
+        try FileManager.default.moveItem(at: old, to: moved)
+        let view = await profile()
+        #expect(ScreenText.press("Locate Pi…", in: view), "\(ScreenText.text(in: view))")
+        await view.settle()
+        #expect(asked == 1 && model.agents.first?.state == .connected, "closing the panel changes nothing")
+
+        // A file that is no program is refused, and the known place is kept.
+        for file in [notes, moved] {
+            chosen = file
+            #expect(ScreenText.press("Locate Pi…", in: view))
+            if account {
+                #expect(await view.elements().contains { $0.label == "Send Test Message" }, "an account is asked about first")
+                #expect(model.agents.first?.state == (file == notes ? .connected : .needsAttention), "nothing runs before the answer")
+                // The alert closes as it is pressed and reports no press, so what follows shows that it worked.
+                _ = await view.press("Send Test Message")
+            }
+            if file == notes {
+                #expect(await eventually { model.agents.first?.state == .needsAttention })
+                #expect(model.agents.first?.executablePath == old.path)
+                await view.settle()
+                #expect(ScreenText.text(in: view).contains(notes.path), "it names the file that was refused")
+            }
+        }
+        #expect(await eventually { model.agents.first?.state == .connected }, "\(ScreenText.text(in: view))")
+        #expect(model.agents.first?.executablePath == moved.path)
+        #expect(model.agents.first?.id == pi.id && model.agents.first?.role == "Reviewer")
+        await view.settle()
+        #expect(!ScreenText.text(in: view).contains("Locate Pi…"))
+        view.close()
+        await model.shutdown()
+    }
+
+    /// CX-R3-2: another agent's program answers the same protocol. It is refused by the name it gives,
+    /// the next step is on the screen, and Locate stays there to choose again.
+    @Test func anotherAgentsProgramIsRefusedInLocateAndInAddAgent() async throws {
+        let folder = try appTestScratch.get().appendingPathComponent("sc-mistaken-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let missing = folder.appendingPathComponent("hermes"), other = folder.appendingPathComponent("opencode"), right = folder.appendingPathComponent("right")
+        let source = try String(contentsOf: OnboardingTests.fakeAgent, encoding: .utf8)
+        for (file, name) in [(other, "OpenCode"), (right, "hermes-agent")] {
+            let program = source.replacingOccurrences(of: #""name": "fake-agent""#, with: #""name": "\#(name)""#)
+            try #require(program != source)
+            try Data(program.utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        let model = try await makeModel([.hermes: Scripted(kind: .hermes, account: false, places: [missing])])
+        let words = "Choose the \(AgentKind.hermes.displayName) program."
+        let agent = try await connected(.hermes, missing, model)
+        var chosen = other
+        let view = HostedView(AgentProfileSheet(agent: agent, chooseProgram: { _ in chosen }), model: model, size: CGSize(width: 520, height: 1600))
+        await view.settle()
+        let locate = "Locate \(AgentKind.hermes.displayName)…"
+        #expect(ScreenText.press(locate, in: view))
+        #expect(await eventually { ScreenText.text(in: view).contains(words) }, "\(ScreenText.text(in: view))")
+        #expect(model.agents.first?.state == .needsAttention && model.agents.first?.executablePath == missing.path)
+        await view.settle()
+        chosen = right
+        #expect(ScreenText.press(locate, in: view), "Locate is still offered")
+        #expect(await eventually { model.agents.first?.state == .connected }, "\(ScreenText.text(in: view))")
+        #expect(model.agents.first?.executablePath == right.path)
+        view.close()
+
+        // Add Agent: both its first look and its test message.
+        let first = await model.coordinator.probeConnection(kind: .hermes, executable: other, agentID: "new")
+        #expect(first.outcome == .failed && first.summary.contains(words), "\(first.summary)")
+        let test = await model.coordinator.checkConnection(kind: .hermes, executable: other, modelID: nil, agentID: "new")
+        #expect(test.outcome == .failed && test.summary.contains(words), "\(test.summary)")
+        await model.shutdown()
+    }
+
     @Test func theReconnectGuidanceNamesARealAction() {
         #expect(WorkspaceSetupAction.reconnect.guidance.contains("Check Again"))
     }
@@ -419,6 +531,20 @@ import Testing
         let text = await ScreenText.of(PrivacySettings(), model: model)
         #expect(text.contains("Help › Report a Problem"))
         #expect(text.contains("Reports are public"))
+        await model.shutdown()
+    }
+
+    /// SC-116: several builds share one version, so the file names the build too.
+    @Test func theDiagnosticsFileNamesTheBuild() async throws {
+        let model = try await makeModel()
+        let view = HostedView(PrivacySettings(appInfo: ["CFBundleShortVersionString": "3.0.1", "CFBundleVersion": "885"]), model: model,
+                              size: CGSize(width: 760, height: 1400))
+        await view.settle()
+        #expect(ScreenText.press("Export Diagnostics…", in: view))
+        var words = ""
+        for _ in 0..<10 where !words.contains("Version:") { words = await view.elements().filter(\.sheet).map { $0.label + $0.value }.joined(separator: "\n") }
+        #expect(words.contains("Version: 3.0.1 (build 885)"), "\(words.prefix(400))")
+        view.close()
         await model.shutdown()
     }
 }

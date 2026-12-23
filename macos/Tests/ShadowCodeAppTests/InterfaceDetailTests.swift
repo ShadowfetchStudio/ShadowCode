@@ -366,6 +366,39 @@ import Testing
         await app.close()
     }
 
+    // MARK: SC-113
+
+    @Test func aRememberedNoteIsListedWhateverMemoryShowedLast() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("One")
+        try await app.coordinator.saveMemory(MemoryRecord(workspaceID: app.workspace.id, kind: .observation, title: "Alpha", body: "Body", source: "You"))
+        _ = try await app.coordinator.send("Remember the milk", roomID: room.id)
+        app.model.selection = .room(room.id)
+        #expect(await eventually { app.model.messages.contains { $0.body == "Remember the milk" } })
+        let message = try #require(app.model.messages.first { $0.body == "Remember the milk" })
+
+        // Nothing is approved. The page says why it is empty, and one button shows the rest.
+        app.model.memoryFilter = MemoryView.Filter.approved.rawValue
+        app.model.selection = .memory
+        #expect(await eventually { app.model.memoriesLoaded })
+        let view = HostedView(RootView(), model: app.model)
+        func words() async -> String { await view.elements().map { $0.label + $0.value }.joined(separator: "\n") }
+        let empty = await words()
+        #expect(empty.contains("Nothing under “Approved”") && !empty.contains("Alpha"), "\(empty)")
+        #expect(!empty.contains("Check the spelling"), "nothing was searched")
+        #expect(await view.press("Show All"))
+        #expect(await words().contains("Alpha"))
+        #expect(app.settings.string(forKey: "memory.filter") == MemoryView.Filter.all.rawValue, "the choice is remembered")
+
+        app.model.memoryFilter = MemoryView.Filter.approved.rawValue
+        app.model.selection = .room(room.id)
+        app.model.remember(message)
+        #expect(await eventually { app.model.selection == .memory && app.model.memories.count == 2 })
+        #expect(await words().contains("Remember the milk"))
+        view.close()
+        await app.close()
+    }
+
     // MARK: SC-040
 
     @Test func removingAProjectTakesItsRoomsAndMemoriesButNotItsFolder() async throws {
@@ -487,6 +520,21 @@ import Testing
     }
 
     // MARK: SC-035
+
+    /// The icon menus say what they are for, not the name of their symbol ("filter", "More").
+    @Test func iconMenusSayWhatTheyAreFor() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        try await app.approval("a", in: try await app.room("One"))
+        let thread = T3Thread(id: "t", projectID: "p", title: "Fix", status: .completed, providerInstanceID: "codex", model: "test")
+        for (view, words) in [(AnyView(InboxView()), "Room filter, All Rooms"), (AnyView(ThreadDetailView().header(thread)), "More actions for this thread")] {
+            let hosted = HostedView(view, model: app.model, size: CGSize(width: 700, height: 500))
+            await hosted.settle(0.8)
+            let menus = await hosted.elements().filter { $0.role.contains("Menu") }
+            #expect(menus.contains { $0.label == words }, "\(menus.map(\.label))")
+            hosted.close()
+        }
+        await app.close()
+    }
 
     /// Vivid system colours belong to symbols. Words use the inks.
     @Test func wordsDoNotUseVividColours() throws {

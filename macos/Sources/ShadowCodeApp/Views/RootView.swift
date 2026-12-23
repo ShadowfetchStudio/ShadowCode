@@ -21,6 +21,7 @@ public struct StartupFailureView: View {
     @State private var recovery: LibraryRecovery
     @State private var confirmQuarantine = false
     @State private var confirmRestore: LibraryBackup?
+    @Environment(\.openURL) private var openURL
 
     public init(_ failure: StartupFailure) {
         self.failure = failure
@@ -75,6 +76,8 @@ public struct StartupFailureView: View {
                         Button("Reveal Data Folder") {
                             NSWorkspace.shared.activateFileViewerSelecting([failure.folder])
                         }
+                        // The Help menu's own items need an open library.
+                        Button(HelpLink.problem.title) { openURL(HelpLink.problem.url) }
                         Button("Quit") { NSApp.terminate(nil) }
                     }
                     if recovery.canMoveAside {

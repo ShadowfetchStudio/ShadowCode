@@ -62,6 +62,22 @@ To save a diagnostic report, open **Settings → Privacy & Storage → Export Di
 
 When a very large replacement changes the length of a file, Review can show the whole removed section followed by its replacement. Some lines may appear in both blocks. When two agents propose changes to the same lines, open **Resolve Conflict…** to inspect the two proposals. Both panes start near the overlapping lines.
 
+## Memory on Mac
+
+Each project has its own **Memory**: short notes for the agents in its rooms. Agents see only the records you approve.
+
+- Choose **Remember This…** in the menu of an agent's reply to keep it, or **New Memory** to write a note yourself. A reply you remember waits under **Awaiting Review** until you choose **Approve** or **Reject**.
+- With more than one project, choose whose memory you see in the **Project** menu of the toolbar. If a filter hides everything, choose **Show All**.
+- **Export** saves the project's records as Markdown or JSON. To change or delete a record, Control-click it.
+
+## Models on Mac
+
+Agents that run on this Mac share one local model. **Models** lists the models ShadowCode can use, with their size, license and the memory they need. Other model files are not accepted.
+
+- **Download…** shows the size, the source and the license first. ShadowCode checks the file against its published checksum before it uses it. If you already have a copy of a listed model, choose **Use a File on This Mac…**. That file stays where it is.
+- A model that needs more memory than your limit isn't loaded. Change the limit in **Settings → Local Models**. The model leaves memory after a quiet time you can choose there, or when you choose **Unload Now** in **Models**.
+- **Delete…** removes a downloaded model from this Mac. Agents that use it stop working until a model is installed again.
+
 ## Cancel a download on Mac
 
 For an online model or agent runtime, use **Cancel** while the file is downloading or being checked. Until replacement succeeds the old copy stays in place. If the app stopped unexpectedly, retry the same download to recover space used by that incomplete transfer. Leave other downloads and hidden files alone.
@@ -74,6 +90,13 @@ For an online model or agent runtime, use **Cancel** while the file is downloadi
 4. For a paused room, resume the room to continue its current version. **Resume** on one task sends it after the work already waiting for that agent. If you resume several tasks individually, they follow the order you chose. The recovery banner keeps the original order within the group. **Retry** in a paused room creates another paused task.
 
 Quit checks the saved queue. If it reports work in progress, choose **Cancel** to leave it running. Choosing **Quit** stops active work and pauses unsent messages. If another copy changes a draft while you quit, keep both versions and resolve the warning before trying again.
+
+## Remove ShadowCode from a Mac
+
+1. Export any conversation you want to keep, then quit ShadowCode.
+2. Move ShadowCode from Applications to the Trash. Your rooms, settings and downloaded models stay on this Mac.
+3. To remove those too, choose **Go → Go to Folder…** in the Finder, enter `~/Library/Application Support/ShadowCode` and delete that folder. This can't be undone. An older ShadowCode 2.x keeps its history in the same folder.
+4. In Keychain Access, delete the items whose names start with "ShadowCode:". Results from Grok Bot stay in `~/ShadowCode Drop` until you delete them.
 
 ## Earlier desktop workflow
 

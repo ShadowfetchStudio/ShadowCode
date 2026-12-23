@@ -62,7 +62,7 @@ struct ConnectedAgentRow: View {
                         Text(agent.kind.displayName).font(.caption).foregroundStyle(.secondary)
                     }
                     if !agent.role.isEmpty { Text(agent.role).font(.callout) }
-                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.hintInk).lineLimit(1)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
@@ -119,6 +119,8 @@ struct AgentProfileSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State var agent: AgentRecord
+    /// Asks for the agent's program. Replaced in tests.
+    var chooseProgram: @MainActor (AgentKind) -> URL? = DetectionPanel.chooseProgram
     @State private var roomIDs: Set<String> = []
     @State private var commands = CommandChoice.inherit
     /// The default in Settings › Permissions, for a profile that follows it.
@@ -127,6 +129,8 @@ struct AgentProfileSheet: View {
     @State private var checking = false
     @State private var checkFailure: UserFacingError?
     @State private var confirmCheck = false
+    /// The file chosen with Locate, for the next check.
+    @State private var located: URL?
     @State private var confirmRemove = false
     @State private var saving = false
     @State private var contextBudget = 0
@@ -175,7 +179,7 @@ struct AgentProfileSheet: View {
                                 if agent.avatarRef != nil { Button("Use Default") { resetPicture() } }
                             }
                             Text("ShadowCode keeps a private 512-pixel copy without the original's metadata. Your file isn't changed.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.hintInk)
                         }
                     }
                     .dropDestination(for: URL.self) { urls, _ in
@@ -210,7 +214,7 @@ struct AgentProfileSheet: View {
                         .accessibilityLabel("Instructions")
                 } header: { Text("Instructions") } footer: {
                     Text("Given to the agent when its next session starts, after the room's own instructions.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.hintInk)
                 }
                 if usesLocalModel {
                     Section {
@@ -218,7 +222,7 @@ struct AgentProfileSheet: View {
                             ForEach(model.installedModels) { Text($0.name).tag(Optional($0.id)) }
                         }
                         .accessibilityLabel("Local model")
-                        if model.installedModels.isEmpty { Text("No local model installed.").foregroundStyle(.secondary) }
+                        if model.installedModels.isEmpty { Text("No local model installed.").foregroundStyle(.hintInk) }
                         Picker("Context budget", selection: $contextBudget) {
                             ForEach(Self.budgetChoices, id: \.self) { tokens in
                                 Text(tokens == 0 ? "Whole model context" : "\(tokens / 1_024)K tokens").tag(tokens)
@@ -227,7 +231,7 @@ struct AgentProfileSheet: View {
                         .accessibilityLabel("Context budget")
                     } header: { Text("Model") } footer: {
                         Text("The most this agent may send to the shared model in one request. A larger request is refused with a note in the room, so one agent can't crowd out the others.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.hintInk)
                     }
                 }
                 Section("Permissions") {
@@ -235,14 +239,14 @@ struct AgentProfileSheet: View {
                         ForEach(Autonomy.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     .accessibilityLabel("Autonomy")
-                    Text(agent.autonomy.explanation(for: agent.kind, commandsAllowed: commandsAllowed)).font(.caption).foregroundStyle(.secondary)
+                    Text(agent.autonomy.explanation(for: agent.kind, commandsAllowed: commandsAllowed)).font(.caption).foregroundStyle(.hintInk)
                     if agent.autonomy == .supervised {
                         Picker("Commands", selection: $commands) {
                             ForEach(CommandChoice.allCases) { Text($0.label).tag($0) }
                         }
                         .accessibilityLabel("Commands")
                         Text((commands == .inherit ? "Settings › Permissions \(standingCommands ? "allows" : "doesn't allow") commands now. " : "") + agent.kind.commandRule)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.hintInk)
                     }
                 }
                 Section("Rooms") {
@@ -261,7 +265,7 @@ struct AgentProfileSheet: View {
                         LabeledContent("Last check", value: date.formatted(date: .abbreviated, time: .shortened))
                     }
                     if current.state == .connected {
-                        Text(current.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                        Text(current.lastCheckSummary).font(.caption).foregroundStyle(.hintInk)
                         checkAgain
                     }
                     Button("Remove Agent…", role: .destructive) { confirmRemove = true }
@@ -308,10 +312,11 @@ struct AgentProfileSheet: View {
 
     @ViewBuilder private var checkAgain: some View {
         HStack {
-            Button("Check Again") {
-                if usesAccount { confirmCheck = true } else { check() }
+            Button("Check Again") { ask(nil) }.disabled(checking)
+            if canLocate {
+                Button("Locate \(agent.kind.displayName)…") { if let program = chooseProgram(agent.kind) { ask(program) } }
+                    .disabled(checking)
             }
-            .disabled(checking)
             if checking { ProgressView("Checking…").controlSize(.small) }
         }
         if let checkFailure {
@@ -321,18 +326,32 @@ struct AgentProfileSheet: View {
 
     private var usesAccount: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.usesAccount) }
 
+    /// The program is missing, or the last check failed and it may be the wrong one.
+    private var canLocate: Bool {
+        // Grok Bot is reached through its webhook, not a program on this Mac.
+        model.coordinator.adapter(agent.kind).profile.transport != .rest
+            && (current.state == .needsAttention || !FileManager.default.isExecutableFile(atPath: current.executablePath))
+    }
+
+    /// Checks at once, or asks first when the check uses an account.
+    private func ask(_ program: URL?) {
+        located = program
+        if usesAccount { confirmCheck = true } else { check() }
+    }
+
     private func check() {
         checking = true
         checkFailure = nil
+        let program = located
         Task {
             defer { checking = false }
             do {
-                let result = try await model.coordinator.checkAgent(agent.id)
+                let result = try await model.coordinator.checkAgent(agent.id, program: program)
                 try await model.reloadAgents()
-                model.announcer.announce(result.announcement)
+                model.announcer.announceResult(result.announcement)
             } catch {
                 checkFailure = UserFacingError(error)
-                model.announcer.announce(checkFailure?.message ?? "")
+                model.announcer.announceResult(checkFailure?.message ?? "")
             }
         }
     }
@@ -406,7 +425,7 @@ struct DirectorySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.weight(.semibold))
-            Text(note).font(.callout).foregroundStyle(.secondary)
+            Text(note).font(.callout).foregroundStyle(.hintInk)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(entries) { entry in DirectoryCard(entry: entry, found: found(entry)) }
             }
@@ -474,7 +493,7 @@ struct DirectoryCard: View {
                 } else {
                     Text(entry.publisher).font(.caption).foregroundStyle(.secondary)
                 }
-                Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.secondary)
+                Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.hintInk)
             }
             Spacer(minLength: 0)
         }
@@ -507,7 +526,7 @@ struct AgentGalleryCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(kind.displayName).font(.headline)
                     Text(kind.publisher).font(.caption).foregroundStyle(.secondary)
-                    Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.secondary)
+                    Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.hintInk)
                 }
                 Spacer(minLength: 0)
             }

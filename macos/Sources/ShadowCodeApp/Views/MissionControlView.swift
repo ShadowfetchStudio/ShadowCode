@@ -263,7 +263,7 @@ private struct OverviewPane: View {
                                 .buttonStyle(.link)
                                 .accessibilityLabel("Open \(thread.title), waiting for input")
                             }
-                            Text("Answer these in T3 Code. ShadowBridge is read-only.").font(.caption).foregroundStyle(.secondary)
+                            Text("Answer these in T3 Code. ShadowBridge is read-only.").font(.caption).foregroundStyle(.hintInk)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -288,7 +288,7 @@ private struct OverviewPane: View {
                 GroupBox {
                     if bridge.snapshot.recentEvents.isEmpty {
                         Text("Events from T3 Code (a run finished, an agent is waiting, an answer arrived) appear here as they happen.")
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(.hintInk).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(bridge.snapshot.recentEvents.prefix(8)) { event in
@@ -299,7 +299,7 @@ private struct OverviewPane: View {
                 } label: {
                     Label("Recent activity", systemImage: "clock.arrow.circlepath")
                 }
-                Text("Choose a thread to see its runs, latest messages and evidence.").font(.callout).foregroundStyle(.secondary)
+                Text("Choose a thread to see its runs, latest messages and evidence.").font(.callout).foregroundStyle(.hintInk)
             }
             .padding(20)
             .frame(maxWidth: 640, alignment: .leading)
@@ -401,7 +401,7 @@ struct ThreadDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         } label: { Label("Latest in this thread", systemImage: "text.bubble") }
                     } else if let error = bridge.detailError {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.hintInk)
                         Button("Try Again") { bridge.select(thread.id) }
                     } else if bridge.detailLoading {
                         ProgressView("Reading the thread from T3 Code…").controlSize(.small)
@@ -429,7 +429,7 @@ struct ThreadDetailView: View {
                 Button("Copy Thread ID") { model.bridge.copyThreadID(thread.id) }
                 if thread.link != nil { Button("Open Thread Link") { model.bridge.openThreadLink(thread) } }
             } label: {
-                Label("More", systemImage: "ellipsis.circle")
+                Label { Text("More") } icon: { Image(symbol: "ellipsis.circle", saying: "More actions for this thread") }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -478,7 +478,7 @@ struct ConnectT3Sheet: View {
                 Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect T3 Code").font(.title3.weight(.semibold))
-                    Text(stepTitle).font(.callout).foregroundStyle(.secondary)
+                    Text(stepTitle).font(.callout).foregroundStyle(.hintInk)
                 }
             }
             .padding(20)
@@ -519,13 +519,13 @@ struct ConnectT3Sheet: View {
                     .disabled(bridge.step == .starting)
                     .onSubmit { if canStart { bridge.beginSignIn() } }
                     .accessibilityLabel("T3 Code MCP URL")
-                Text("In T3 Code, open Settings › Sharing & access and copy the MCP URL.").font(.caption).foregroundStyle(.secondary)
+                Text("In T3 Code, open Settings › Sharing & access and copy the MCP URL.").font(.caption).foregroundStyle(.hintInk)
                 if BridgeModel.t3Installed {
                     Button("Open T3 Code") { bridge.openT3Code() }.controlSize(.small)
                 }
             }
             if let error = bridge.error {
-                Label { VStack(alignment: .leading) { Text(error.message); if let next = error.nextStep { Text(next).foregroundStyle(.secondary) } } }
+                Label { VStack(alignment: .leading) { Text(error.message); if let next = error.nextStep { Text(next).foregroundStyle(.hintInk) } } }
                     icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                     .accessibilityElement(children: .combine)
             }
@@ -544,17 +544,17 @@ struct ConnectT3Sheet: View {
             Text("Your browser opened T3 Code's sign-in page. Choose **Read only** and approve. If T3 Code asks, enter a pairing code from T3 Code › Settings › Sharing & access.")
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Waiting for T3 Code…").foregroundStyle(.secondary)
+                Text("Waiting for T3 Code…").foregroundStyle(.hintInk)
             }
             .accessibilityElement(children: .combine)
             Button("Open the Page Again") { bridge.openInBrowser(url) }
-            Text(url.host.map { "Sign-in page on \($0)" } ?? "").font(.caption).foregroundStyle(.secondary)
+            Text(url.host.map { "Sign-in page on \($0)" } ?? "").font(.caption).foregroundStyle(.hintInk)
         case .result(let check):
             ForEach(check.steps) { step in
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(step.name)
-                        Text(step.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(step.detail).font(.caption).foregroundStyle(.hintInk)
                     }
                 } icon: {
                     Image(systemName: step.passed ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(step.passed ? .successInk : .dangerInk)
@@ -563,7 +563,7 @@ struct ConnectT3Sheet: View {
                 .accessibilityLabel("\(step.name): \(step.passed ? "passed" : "failed"). \(step.detail)")
             }
             if !check.passed {
-                Text("Nothing was saved. Fix the problem above, then try again.").foregroundStyle(.secondary)
+                Text("Nothing was saved. Fix the problem above, then try again.").foregroundStyle(.hintInk)
             }
         case .chooseProjects:
             Text("ShadowCode reads only these projects. Others are never listed, streamed or stored.")
@@ -583,7 +583,7 @@ struct ConnectT3Sheet: View {
                 .toggleStyle(.checkbox)
                 .accessibilityLabel("Share \(project.title)")
             }
-            if let error = bridge.error { Label(error.message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+            if let error = bridge.error { Label(error.message, systemImage: "exclamationmark.triangle").foregroundStyle(.hintInk) }
         }
     }
 
@@ -644,7 +644,7 @@ struct BridgeSettings: View {
                 }
                 Section {
                     Text("ShadowBridge is read-only: it lists projects and threads, follows T3 Code's events and reads threads in the shared projects. It never starts, messages or stops threads. The sign-in token is kept only in your Keychain. Disconnecting ends the sign-in in T3 Code and deletes ShadowCode's copy of T3 Code's data.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.hintInk)
                 }
             } else {
                 Section("T3 Code") {

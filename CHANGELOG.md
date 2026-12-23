@@ -5,6 +5,38 @@
 - On Mac, cancelling a turn keeps a late tool update out of the next turn. A pending action must still belong to the active turn before ShadowCode presents its approval or starts the work.
 - Long conversations now group recipient tasks once per refresh. Message order, retries and participant selection are covered by [R28 checks](.ai-learning/CRUCIBLE_R28.md).
 
+On Mac, only one copy of ShadowCode can have a library open. A second copy says "ShadowCode is already open with this library." and leaves it alone.
+
+On Mac, ShadowCode copies your library before an update changes its format. If the library can't be opened later, the window that says so offers **Restore Copy**, says what the copy leaves out and has a **Report a Problem** button. Deleting a room, a project or a memory now tells you when such copies exist, because they may still contain it.
+
+On Mac, **Approve Once** warns you if a file has changed since the agent asked. Every file in a change is shown and checked. After you stop a task, no approval reaches the agent. A request is taken down when its agent stops waiting, and quick clicks answer only one request. Press ⌘D to deny.
+
+On Mac, a turn that was cut short, refused or stopped by a limit is shown as failed with the reason, not as done. Retry no longer takes an earlier approval as proof that a change was made: it checks the file, or asks you again. If the file has changed since, Retry leaves it as it is and tells you and the agent.
+
+On Mac, permission text says what each agent does. Hermes, for example, asks only before commands it considers dangerous, and only when you allow commands. OpenClaw and Pi can no longer reach files outside the project through unusual spellings of a path. ShadowCode refuses them or asks you first.
+
+On Mac, a request whose expiry can't be saved no longer leaves its agent waiting.
+
+On Mac, your Mac stays awake while an agent works. It can sleep while a task only waits for your answer, and time asleep doesn't count toward a task's limit.
+
+On Mac, setup and Models take your Mac's memory and your limits into account before they suggest a model. You can choose **Continue While Downloading**: agents that need the model connect when it is ready, as long as setup stays open. An install that was interrupted is put right at the next launch.
+
+On Mac, an agent's profile has **Check Again**. If its program has moved, **Locate** lets you choose it, for OpenClaw and nanobot too. If you choose another agent's program, ShadowCode names it and asks for the right one. When you remove an agent, you choose what happens to its folder. Signing in to Grok uses the same home folder as the agent.
+
+On Mac, opening a folder you already added goes to its project and keeps its memories, even if you archived or deleted its rooms, or reach the folder through a link or with different capitals.
+
+On Mac, you can remove a project or delete a room template. Each deleted room keeps its own Undo. Attachments stay with a room's draft. An edited message goes only to the agents its new text names. Very long messages are shortened in an agent's history instead of emptying it.
+
+On Mac, Memory stays on the project you chose. A note you just remembered is always in the list, and **Show All** appears when a filter hides everything. **Remember** also works when the first line of a message is only spaces.
+
+On Mac, searching messages ignores case in every alphabet, and is faster for words with accents and for other alphabets. Long replies and code blocks take less work to show while they arrive; a code block gets its colors when it is finished. Checking a downloaded model uses less memory.
+
+On Mac, VoiceOver speaks new requests, finished replies, search results, and how setup, connection tests, agent downloads and library repairs end. A result that arrives while another app is in front is spoken when you come back. Tool calls and failed connection steps are described in words. Small text, links, badges and symbols are easier to read in light and dark mode, and with Increase Contrast.
+
+On Mac, Settings no longer promises a warning when another app uses the Quick Chat shortcut, because macOS doesn't tell ShadowCode. A setting that can't be saved goes back to its old value and says why. The storage total counts every folder.
+
+On Mac, the Help menu opens these notes, the download page and the page for reporting a problem. Exported diagnostics name the build as well as the version.
+
 On Mac, Grok Bot waits for usable text or an accepted attachment even if a blank reply arrives first. Files whose names become identical after cleanup get distinct names.
 
 Room mentions now require a complete name. A participant named Alex will not be selected by typing `@Alex-pkg`, `@Alex_id` or `@Alex.ext` alone.

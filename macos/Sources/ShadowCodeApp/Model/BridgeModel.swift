@@ -54,6 +54,8 @@ public final class BridgeModel {
     private var signIn: Task<Void, Never>?
     /// Called once the connect sheet finishes (the app selects Mission Control).
     public var onConnected: (() -> Void)?
+    /// Tells VoiceOver how a step ended (the app's announcer).
+    @ObservationIgnored var announce: (String) -> Void = { _ in }
     /// Opens T3 Code's sign-in page. Tests replace it so no real browser opens.
     public var openURL: (URL) -> Void = { url in
         // Screenshot runs set this so no browser opens; the page address is shown instead.
@@ -139,12 +141,15 @@ public final class BridgeModel {
                 openInBrowser(url)
                 let check = try await bridge.finishSignIn()
                 step = .result(check)
+                announce(BridgeText.result(check))
                 chosenProjects = Set(snapshot.connection?.projectScope ?? [])
             } catch is CancellationError {
                 step = .address
             } catch {
-                self.error = UserFacingError(error)
+                let failure = UserFacingError(error)
+                self.error = failure
                 step = .address
+                if !Task.isCancelled { announce(failure.spoken) }
             }
         }
     }
@@ -172,7 +177,9 @@ public final class BridgeModel {
                 showConnect = false
                 onConnected?()
             } catch {
-                self.error = UserFacingError(error)
+                let failure = UserFacingError(error)
+                self.error = failure
+                announce(failure.spoken)
             }
         }
     }
@@ -238,6 +245,13 @@ public final class BridgeModel {
 
 /// Plain-language descriptions for the views (kept here so they can be tested).
 public enum BridgeText {
+    /// The connection test's result as VoiceOver says it: the step that failed, not only that one did.
+    static func result(_ check: BridgeCheck) -> String {
+        guard !check.passed else { return "Connection test passed." }
+        let failed = check.steps.first { !$0.passed }.map { " \($0.name): \($0.detail)" } ?? ""
+        return "Connection test failed." + failed
+    }
+
     public static func status(_ snapshot: BridgeSnapshot, now: Date = .now) -> String {
         guard let connection = snapshot.connection else { return "Not connected" }
         let server = "\(connection.serverName) \(connection.serverVersion) at \(connection.host)"

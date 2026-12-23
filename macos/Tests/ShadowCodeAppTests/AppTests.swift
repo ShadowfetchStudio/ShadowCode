@@ -370,6 +370,105 @@ private func removeAppTestScratch() {
         await model.shutdown()
     }
 
+    /// SC-103: a folder belongs to one project, with or without rooms.
+    @Test func openingAKnownFolderKeepsItsProjectAndItsMemories() async throws {
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let first = try #require(model.currentRoom)
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: first.workspaceID, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        model.deleteRoom(first)
+        #expect(await eventually { model.selection == nil && model.rooms.isEmpty })
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        #expect(model.workspaces.map(\.id) == [first.workspaceID])
+        #expect(model.currentRoom?.workspaceID == first.workspaceID)
+        #expect(try await model.coordinator.memories(workspaceID: first.workspaceID).map(\.title) == ["Kept"])
+        // First setup looks for it too.
+        let setup = OnboardingModel(app: model)
+        await setup.createRoom(folder: project)
+        #expect(setup.failure == nil)
+        #expect(model.workspaces.map(\.id) == [first.workspaceID])
+        #expect(model.rooms.count == 2 && model.rooms.allSatisfy { $0.workspaceID == first.workspaceID })
+        await model.shutdown()
+    }
+
+    /// CPO-C9: the same folder through a link or with other capitals, and after only its capitals changed.
+    @Test func aKnownFolderIsFoundHoweverItsPathIsWritten() async throws {
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let room = try #require(model.currentRoom)
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: room.workspaceID, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        let link = project.deletingLastPathComponent().appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: project)
+        let capitals = project.deletingLastPathComponent().appendingPathComponent("PROJECT")
+        let ignoresCase = FileManager.default.fileExists(atPath: capitals.path)
+        func check(_ folder: URL, _ how: String) async throws {
+            model.selection = .agents
+            model.openProject(folder)
+            #expect(await eventually { model.currentRoom != nil })
+            #expect(model.currentRoom?.id == room.id && model.workspaces.count == 1, "\(how)")
+            #expect(try await model.project(for: folder).id == room.workspaceID, "\(how)")
+        }
+        try await check(link, "through a link")
+        if ignoresCase {
+            try await check(capitals, "with other capitals")
+            try FileManager.default.moveItem(at: project, to: capitals)
+            try await check(capitals, "renamed to other capitals")
+        }
+        // A different folder with the same name is another project.
+        let other = project.deletingLastPathComponent().appendingPathComponent("elsewhere/project")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        #expect(try await model.project(for: other).id != room.workspaceID)
+        await model.shutdown()
+    }
+
+    /// Two opens at the same moment, such as from the Finder and the open panel, share one project.
+    @Test func openingAFolderTwiceAtOnceMakesOneProject() async throws {
+        let (model, project) = try await makeModel()
+        for round in 0..<5 {
+            let folder = project.appendingPathComponent("folder-\(round)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            async let first = model.project(for: folder)
+            async let second = model.project(for: folder)
+            #expect(try await first.id == second.id)
+            #expect(try await model.coordinator.workspaces().count == round + 1)
+        }
+        await model.shutdown()
+    }
+
+    /// Earlier versions could add a folder twice. The project with its memories is the one that opens.
+    @Test func ofTwoProjectsForAFolderTheOneWithMemoriesIsUsed() async throws {
+        let (model, project) = try await makeModel()
+        let empty = Workspace(name: "project", rootPath: project.path, createdAt: .now.addingTimeInterval(-60)), full = Workspace(name: "project", rootPath: project.path)
+        for workspace in [empty, full] { try await model.coordinator.store.insert(workspace) }
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: full.id, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        #expect(try await model.project(for: project).id == full.id)
+        await model.shutdown()
+    }
+
+    @Test func openingAKnownFolderSkipsArchivedRooms() async throws {
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let archived = try #require(model.currentRoom)
+        model.setArchived(true, room: archived)
+        #expect(await eventually { model.rooms.first?.isArchived == true && model.selection == nil })
+        // Nothing but an archived room: a new one in the same project.
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let active = try #require(model.currentRoom)
+        #expect(active.id != archived.id && active.workspaceID == archived.workspaceID)
+        // Both: the active one, although the archived one is older.
+        model.selection = .agents
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        #expect(model.currentRoom?.id == active.id)
+        #expect(model.workspaces.count == 1 && model.rooms.count == 2)
+        await model.shutdown()
+    }
+
     @Test func deletingTheSelectedRoomClearsTheSelection() async throws {
         let (model, project) = try await makeModel()
         model.openProject(project)
@@ -414,6 +513,27 @@ private func removeAppTestScratch() {
         #expect(text.contains("not touched"))
         #expect(text.contains("undo for 30 seconds"))
         #expect(text.contains("can't be undone"))
+    }
+
+    /// SC-102: a copy of the library holds what is deleted afterwards. Only a library that has a copy says so.
+    @MainActor @Test func deletionsNameTheLibraryCopiesThatStay() async throws {
+        let (model, _) = try await AppModelTests().makeModel()
+        let paths = model.coordinator.paths
+        let room = RoomContents(messages: 2, tasks: 1, activeTasks: 0), project = Coordinator.WorkspaceContents(rooms: 1, memories: 1)
+        func texts() -> [String] {
+            let copies = LibraryCopyText.exist(paths)
+            return [RoomDeletionText.message(title: "Docs", contents: room, copies: copies), ProjectRemovalText.message(project, copies: copies),
+                    MemoryDeletionText.message(copies: copies)]
+        }
+        for text in texts() { #expect(!text.contains("before an update"), "there is no copy: \(text)") }
+        try Data().write(to: URL(fileURLWithPath: paths.database.path + ".backup-v8-20261220-080000-000"))
+        for text in texts() {
+            #expect(text.contains("before an update") && text.contains("data folder"), "\(text)")
+            #expect(!text.contains("removed from this Mac"), "\(text)")
+        }
+        let working = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 2, tasks: 1, activeTasks: 1), copies: true)
+        #expect(!working.contains("before an update"), "nothing is deleted yet")
+        await model.shutdown()
     }
 
     @Test func namesApprovalsAndWaitingTasks() {

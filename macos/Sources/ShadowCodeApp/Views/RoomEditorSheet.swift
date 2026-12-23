@@ -65,12 +65,12 @@ struct RoomEditorSheet: View {
                         .accessibilityLabel("Instructions")
                 } footer: {
                     Text("Agents get the purpose and instructions when they start in this room. Changing them later affects new requests only.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.hintInk)
                 }
                 Section("Participants") {
                     if model.agents.isEmpty {
                         Text("No agents are connected yet. You can add one now and invite it later.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.hintInk)
                         Button("Add an Agent…") { dismiss(); model.showAddAgent = true }
                     }
                     ForEach(model.agents) { agent in
@@ -103,7 +103,7 @@ struct RoomEditorSheet: View {
                     }
                 } header: { Text("Advanced") } footer: {
                     Text(ownLimits ? "A task that reaches a limit stops with the reason." : "Tasks here use the limits in Settings › Agents.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.hintInk)
                 }
             }
             .formStyle(.grouped)

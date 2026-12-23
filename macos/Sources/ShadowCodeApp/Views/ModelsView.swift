@@ -32,9 +32,9 @@ struct ModelsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Models for this Mac").font(.title3.weight(.semibold))
                     Text("This Mac has \(ByteCountFormatter.string(fromByteCount: model.modelLimits.physicalBytes, countStyle: .memory)) of unified memory. \(model.modelLimits.shortage == .mac ? "The models listed here need a Mac with 16 GB or more." : "Local models may use up to \(ByteCountFormatter.string(fromByteCount: model.modelLimits.budget, countStyle: .memory)), so macOS and your apps keep the rest.")")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.hintInk)
                     Text("ShadowCode works only with the models listed here. You can use your own copy of a listed model, but not other model files.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.hintInk)
                     // Import-only models appear once imported (Finder, drag and drop).
                     ForEach(ModelCatalog.all.filter { entry in entry.downloadable || model.installedModels.contains { $0.id == entry.id } }) { entry in
                         CatalogRow(entry: entry, installed: model.installedModels.first { $0.id == entry.id }) { consent = entry }
@@ -94,10 +94,10 @@ struct GatewayStatusPanel: View {
             }
             if case .failed(let reason) = model.modelStatus {
                 Text(reason).foregroundStyle(.dangerInk)
-                Text("Try again by sending a message. If it keeps failing, delete the model and download it again.").font(.callout).foregroundStyle(.secondary)
+                Text("Try again by sending a message. If it keeps failing, delete the model and download it again.").font(.callout).foregroundStyle(.hintInk)
             }
             Text("Agents reach the model through ShadowCode's private gateway on this Mac only (127.0.0.1), each with its own key kept in your Keychain. The model loads when an agent needs it and unloads after \(model.modelLimits.idleMinutes) quiet minutes.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.hintInk)
         }
         .padding(14)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -221,7 +221,7 @@ struct DownloadConsentSheet: View {
                 GridRow { Text("Saved in").foregroundStyle(.secondary); Text(model.coordinator.paths.models.path).font(.caption).textSelection(.enabled).lineLimit(2).truncationMode(.middle) }
             }
             Text("ShadowCode checks the file against its published SHA-256 before use. This model processes prompts on your Mac. Agent tools may contact other services.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.hintInk)
             Toggle("I accept the \(entry.license) for this model", isOn: $agreed)
             HStack {
                 Spacer()
@@ -270,7 +270,7 @@ struct BenchmarkRow: View {
             }
             if let latest {
                 Text("Measured \(latest.at.formatted(date: .abbreviated, time: .shortened)) on \(latest.hardware). \(latest.settings). Timings from \(latest.timingSource).")
-                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.caption).foregroundStyle(.hintInk).textSelection(.enabled)
             }
         }
         .font(.callout)

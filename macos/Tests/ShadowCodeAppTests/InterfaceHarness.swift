@@ -86,11 +86,13 @@ private final class ClickableWindow: NSWindow {
     let window: NSWindow
     let hosting: NSView
 
-    init(_ view: some View, model: AppModel, size: CGSize = CGSize(width: 1180, height: 760), dark: Bool = false) {
+    init(_ view: some View, model: AppModel, size: CGSize = CGSize(width: 1180, height: 760), dark: Bool = false, increasedContrast: Bool = false) {
+        if increasedContrast { standardContrast = Self.matchHighContrastNames() }
         let app = NSApplication.shared
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         app.appearance = appearance
         let host = NSHostingView(rootView: view.environment(model).environment(\.colorScheme, dark ? .dark : .light)
+            .environment(\._colorSchemeContrast, increasedContrast ? .increased : .standard)
             .frame(width: size.width, height: size.height).background(Color(nsColor: .windowBackgroundColor)))
         hosting = host
         host.appearance = appearance
@@ -112,7 +114,24 @@ private final class ClickableWindow: NSWindow {
         }
     }
 
-    func close() { window.orderOut(nil); window.contentView = nil }
+    func close() { window.orderOut(nil); window.contentView = nil; standardContrast?() }
+
+    private var standardContrast: (() -> Void)?
+
+    /// Increase Contrast can't be switched on for one program, and AppKit doesn't make its appearances by
+    /// name. With the setting on, the appearance a dynamic colour is given matches the high-contrast
+    /// names first; until the view is closed, appearances here answer the same way.
+    private static func matchHighContrastNames() -> () -> Void {
+        typealias Match = @convention(c) (NSAppearance, Selector, NSArray) -> NSAppearance.Name?
+        let selector = #selector(NSAppearance.bestMatch(from:)), method = class_getInstanceMethod(NSAppearance.self, selector)!
+        let original = method_getImplementation(method), match = unsafeBitCast(original, to: Match.self)
+        let answer: @convention(block) (NSAppearance, NSArray) -> NSAppearance.Name? = { appearance, names in
+            let strong: NSAppearance.Name = appearance.name == .darkAqua ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
+            return names.contains(strong) ? strong : match(appearance, selector, names)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(answer))
+        return { method_setImplementation(method, original) }
+    }
 
     /// A hardware-like key event sent the way the window receives a shortcut.
     @discardableResult

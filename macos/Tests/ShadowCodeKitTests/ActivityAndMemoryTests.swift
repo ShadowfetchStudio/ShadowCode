@@ -24,6 +24,32 @@ import Testing
         await setup.coordinator.shutdown()
     }
 
+    /// A refusal says what to do next, not only what went wrong.
+    @Test func refusalsSayWhatToDoNext() async throws {
+        let setup = try await base.make()
+        let coordinator = setup.coordinator
+        let missing = setup.folder.appendingPathComponent("missing"), text = setup.folder.appendingPathComponent("notes.txt")
+        try Data("not a picture".utf8).write(to: text)
+        let task = try #require(try await coordinator.send("EDIT x.txt", roomID: setup.room.id).first)
+        #expect(try await eventually { try await base.state(setup, task.id) == .awaitingApproval })
+        func refusal(_ next: String, _ action: () async throws -> Void) async {
+            do { try await action(); Issue.record("“\(next)” was not refused") } catch { #expect(error.localizedDescription.contains(next)) }
+        }
+        await refusal("Open Memory again") { _ = try await coordinator.reviewMemory("gone", approve: true) }
+        await refusal("Open the room again") { try await coordinator.showRevision("gone") }
+        await refusal("Open the room again") { try await coordinator.showTaskVersion("gone") }
+        await refusal("Open the file in your editor") { _ = try await coordinator.undoEditConflictResolution("gone") }
+        await refusal("or stop it first") { _ = try await coordinator.retry(taskID: task.id) }
+        await refusal("Choose another copy, or download it") { try await coordinator.importModel(ModelCatalog.qwen3_4b, from: text) }
+        await refusal("Choose a PNG, JPEG or HEIC file") { _ = try await coordinator.setAvatar(agentID: setup.agent.id, from: text) }
+        for check in [await coordinator.probeConnection(kind: .hermes, executable: missing, agentID: "a"),
+                      await coordinator.checkConnection(kind: .hermes, executable: missing, modelID: nil, agentID: "a")] {
+            #expect(check.outcome == .failed && check.summary.contains("Choose another file, or install"), "\(check.summary)")
+        }
+        try await coordinator.stop(taskID: task.id)
+        await coordinator.shutdown()
+    }
+
     @Test func waitingForApprovalKeepsLaterTurnsUnsent() async throws {
         let setup = try await base.make()
         let coordinator = setup.coordinator

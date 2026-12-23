@@ -52,6 +52,39 @@ struct HelpDocumentsTests {
         #expect(readme.contains("SECURITY.md#supported-versions-and-reporting"))
     }
 
+    /// People meet Install and First run before notes about builds and test rounds, and only actions that exist.
+    @Test func theReadmeStartsWithInstallingAndNamesRealActions() throws {
+        let readme = try Self.text("README.md")
+        let install = try #require(readme.range(of: "\n### Install on a Mac\n")), first = try #require(readme.range(of: "\n### First run\n"))
+        let notes = try #require(readme.range(of: "[Round 28](.ai-learning/CRUCIBLE_R28.md)"))
+        #expect(install.lowerBound < first.lowerBound && first.lowerBound < notes.lowerBound)
+        for words in ["Round ", "tests passed", ".ai-learning/"] { #expect(!readme[..<install.lowerBound].contains(words), "“\(words)” stands before Install") }
+        #expect(!readme.contains("Open Models"), "setup has no such action")
+        let source = try Self.text("macos/Sources/ShadowCodeApp/Views/OnboardingView.swift")
+        for action in ["Sign in to Grok", "Set Up Grok Bot…", "Check Again"] {
+            #expect(source.contains("Button(\"\(action)\")") && readme[first.lowerBound...].contains(action), "\(action)")
+        }
+    }
+
+    @Test func theMacGuideCoversMemoryModelsAndRemoval() throws {
+        let guide = try Self.text("docs/USER_GUIDE.md")
+        let older = try #require(guide.range(of: "\n## Earlier desktop workflow\n"))
+        let mac = guide[..<older.lowerBound]
+        func section(_ title: String) throws -> Substring {
+            let start = try #require(mac.range(of: "\n## \(title)\n"), "the Mac guide has no \(title)")
+            return mac[start.upperBound...].prefix(upTo: mac[start.upperBound...].range(of: "\n## ")?.lowerBound ?? mac.endIndex)
+        }
+        // Each name is one the app shows.
+        for (title, views, names) in [("Memory on Mac", ["RoomView", "ActivityInboxMemory"], ["Remember This…", "New Memory", "Awaiting Review", "Approve", "Reject", "Show All", "Export"]),
+                                      ("Models on Mac", ["ModelsView"], ["Download…", "Use a File on This Mac…", "Unload Now", "Delete…"])] {
+            let text = try section(title)
+            let source = try views.map { try Self.text("macos/Sources/ShadowCodeApp/Views/\($0).swift") }.joined()
+            for name in names { #expect(text.contains("**\(name)**") && source.contains("\"\(name)\""), "\(title): \(name)") }
+        }
+        let removal = try section("Remove ShadowCode from a Mac")
+        for words in ["~/Library/Application Support/ShadowCode", "ShadowCode:", "~/ShadowCode Drop", "can't be undone"] { #expect(removal.contains(words), "\(words)") }
+    }
+
     @Test func documentsNameTheShortcutsTheAppUses() throws {
         for page in ["README.md", "macos/Resources/Help.html"] {
             let text = try Self.text(page)
@@ -59,6 +92,14 @@ struct HelpDocumentsTests {
             #expect(text.contains("⌘D"))
             #expect(!text.contains("(Command-Z)"))
             #expect(text.contains("dangerous"), "\(page) must say when Hermes asks before a command")
+        }
+    }
+
+    /// Help › Release Notes opens this file. What people meet on screen is described there.
+    @Test func releaseNotesDescribeWhatPeopleSee() throws {
+        let notes = try Self.text("CHANGELOG.md")
+        for words in ["already open with this library", "Restore Copy", "Report a Problem", "Continue While Downloading", "dangerous", "Show All", "Locate"] {
+            #expect(notes.contains(words), "the release notes don't mention “\(words)”")
         }
     }
 

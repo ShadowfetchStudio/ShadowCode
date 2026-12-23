@@ -73,11 +73,21 @@ public struct OpenClawAdapter: AgentAdapter {
         await ConnectionCheck.run(adapter: self, config: config)
     }
 
-    /// The installation behind `config.executable` (the launcher the wizard found).
+    /// The installation behind `config.executable`: the launcher the search finds, or one the
+    /// person chose with Locate.
     func installation(for config: ConnectionConfig) async throws -> OpenClawInstallation {
         if case .success(let found) = await OpenClawInstall.find(home: config.home, runtimes: runtimes, sharedFolders: sharedFolders),
            found.launcher.resolvingSymlinksInPath().standardizedFileURL == config.executable.resolvingSymlinksInPath().standardizedFileURL {
             return found
+        }
+        if FileManager.default.fileExists(atPath: config.executable.path) {
+            switch await OpenClawInstall.located(config.executable, home: config.home, sharedFolders: sharedFolders) {
+            case .success(let found): return found
+            case .failure(.nodeUnsupported(let version)):
+                throw ShadowError.processFailed("OpenClaw needs Node.js 24.16 or later in the 24 series, or 26.1 or later\(version.map { " (found \($0))" } ?? ""). Install one, then choose Check Again.")
+            case .failure:
+                throw ShadowError.processFailed("\(config.executable.path) isn't OpenClaw. Choose openclaw.mjs in its node_modules/openclaw folder.")
+            }
         }
         throw ShadowError.unavailable(reason: "OpenClaw isn't where it was when you connected it (\(config.executable.path)).",
                                       nextStep: "Open the agent's profile and check the connection again.")

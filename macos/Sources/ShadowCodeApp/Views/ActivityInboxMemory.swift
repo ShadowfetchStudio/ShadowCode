@@ -287,7 +287,10 @@ struct InboxView: View {
                 Divider()
                 ForEach(rooms) { room in Button(room.title) { roomID = room.id } }
             } label: {
-                Label(roomTitle, systemImage: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                Label { Text(roomTitle) } icon: {
+                    Image(symbol: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill",
+                          saying: "Room filter, \(roomTitle)")
+                }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
@@ -349,7 +352,7 @@ struct InboxView: View {
 /// them; only approved records are shared with agents.
 struct MemoryView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("memory.filter") private var filter = Filter.all.rawValue
+    private var filter: String { model.memoryFilter }
     @State private var search = ""
     @State private var editing: MemoryRecord?
     @State private var inspecting: MemoryRecord?
@@ -392,6 +395,14 @@ struct MemoryView: View {
                 } actions: {
                     Button("New Memory…") { newRecord() }
                 }
+            } else if records.isEmpty, search.isEmpty {
+                ContentUnavailableView {
+                    Label("Nothing under “\(filter)”", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("This project has other notes.")
+                } actions: {
+                    Button("Show All") { model.memoryFilter = Filter.all.rawValue }
+                }
             } else if records.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else {
@@ -419,7 +430,7 @@ struct MemoryView: View {
                 }
             }
             ToolbarItem {
-                Picker("Show", selection: $filter) {
+                Picker("Show", selection: Binding(get: { model.memoryFilter }, set: { model.memoryFilter = $0 })) {
                     ForEach(Filter.allCases) { item in
                         Text(item == .awaiting && awaiting > 0 ? "\(item.rawValue) \(awaiting)" : item.rawValue).tag(item.rawValue)
                     }
@@ -444,7 +455,7 @@ struct MemoryView: View {
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) { if let record = deleting { model.deleteMemory(record) }; deleting = nil }
         } message: {
-            Text("The record and its history are removed from this Mac. Agents stop seeing it from their next session. This can't be undone.")
+            Text(MemoryDeletionText.message(copies: LibraryCopyText.exist(model.coordinator.paths)))
         }
     }
 
@@ -473,6 +484,13 @@ struct MemoryView: View {
                                   source: "You, \(Date.now.formatted(date: .abbreviated, time: .omitted))", confidence: .high, reviewState: .reviewed)
         record.reviewedAt = .now
         editing = record
+    }
+}
+
+/// The wording of the delete-memory confirmation (kept separate so it can be tested).
+enum MemoryDeletionText {
+    static func message(copies: Bool = false) -> String {
+        "The record and its history are removed from ShadowCode. Agents stop seeing it from their next session. This can't be undone." + (copies ? LibraryCopyText.note : "")
     }
 }
 
@@ -548,7 +566,7 @@ struct MemoryDetailSheet: View {
                             LabeledContent("Decided", value: reviewed.formatted(date: .abbreviated, time: .shortened))
                         }
                         Text(record.isTrusted ? "Shared with agents in this project, with its source." : "Not shared with agents.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.hintInk)
                         HStack {
                             if record.reviewState != .reviewed { Button("Approve") { model.reviewMemory(record, approve: true) } }
                             if record.reviewState != .rejected { Button("Reject") { model.reviewMemory(record, approve: false) } }
@@ -658,7 +676,7 @@ struct ActivityPopoverButton: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(open.isEmpty ? "No agent is working" : "\(open.count) open \(open.count == 1 ? "task" : "tasks")").font(.headline)
                 if open.isEmpty {
-                    Text("Tasks in every room show here while they run or wait for you.").font(.caption).foregroundStyle(.secondary)
+                    Text("Tasks in every room show here while they run or wait for you.").font(.caption).foregroundStyle(.hintInk)
                 }
                 ForEach(open.prefix(8)) { task in
                     Button { model.selection = .room(task.roomID); shown = false } label: { CompactTaskRow(task: task) }

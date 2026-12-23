@@ -255,6 +255,7 @@ public actor Coordinator {
 
     public func workspaces() async throws -> [Workspace] { try await store.workspaces() }
 
+    /// The folder's project: the one it already has, or a new one.
     @discardableResult
     public func addWorkspace(name: String, folder: URL) async throws -> Workspace {
         let clean = try Limits.name(name, field: "Workspace name")
@@ -262,8 +263,8 @@ public actor Coordinator {
         guard folder.isFileURL, FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw ShadowError.invalidInput("Choose an existing folder.")
         }
-        let workspace = Workspace(name: clean, rootPath: folder.standardizedFileURL.path)
-        try await store.insert(workspace)
+        let (workspace, added) = try await store.workspace(for: folder, name: clean)
+        guard added else { return workspace }
         await activity("workspace", "Added workspace \(clean)", workspaceID: workspace.id)
         emit(.workspacesChanged)
         return workspace
@@ -570,7 +571,7 @@ public actor Coordinator {
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
     public func probeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run.", steps: [], reply: nil, duration: .zero)
+            return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run. Choose another file, or install \(kind.displayName) again.", steps: [], reply: nil, duration: .zero)
         }
         do {
             let models = try await store.installedModels()
@@ -592,7 +593,7 @@ public actor Coordinator {
     public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
         // Grok Bot is an app reached through its webhook, not a program ShadowCode runs.
         guard adapter(kind).profile.transport == .rest || FileManager.default.isExecutableFile(atPath: executable.path) else {
-            return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run.", steps: [], reply: nil, duration: .zero)
+            return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run. Choose another file, or install \(kind.displayName) again.", steps: [], reply: nil, duration: .zero)
         }
         if adapter(kind).capabilities.contains(.localModel) {
             guard let modelID, ((try? await store.installedModels()) ?? []).contains(where: { $0.id == modelID }) else {
@@ -670,15 +671,16 @@ public actor Coordinator {
     /// Check Again: finds the agent's program (looking for it again if it moved), asks it for a
     /// real reply, and records the result. A pass makes the agent connected; a failure marks it
     /// as needing attention. Its name, role, instructions and rooms stay as they are.
+    /// `program` is a file the person chose instead; it is kept only when it passes.
     @discardableResult
-    public func checkAgent(_ id: String) async throws -> HealthCheck {
+    public func checkAgent(_ id: String, program: URL? = nil) async throws -> HealthCheck {
         guard let agent = try await store.agent(id) else { throw ShadowError.notFound("That agent was removed.") }
         guard try await !isWorking(id) else {
             throw ShadowError.unavailable(reason: "\(agent.name) is working right now.",
                                           nextStep: "Wait for it to finish or stop its work, then check again.")
         }
-        var executable = URL(fileURLWithPath: agent.executablePath)
-        if programIsMissing(agent), let found = await adapter(agent.kind).detect(home: home).executable,
+        var executable = program ?? URL(fileURLWithPath: agent.executablePath)
+        if program == nil, programIsMissing(agent), let found = await adapter(agent.kind).detect(home: home).executable,
            FileManager.default.isExecutableFile(atPath: found.path) {
             executable = found
         }
@@ -979,7 +981,7 @@ public actor Coordinator {
     /// Shows the branch a given version of a message is on.
     public func showRevision(_ messageID: String) async throws {
         guard let message = try await store.message(messageID), let room = try await store.room(message.roomID) else {
-            throw ShadowError.notFound("That version no longer exists.")
+            throw ShadowError.notFound("That version no longer exists. Open the room again to see the versions it has.")
         }
         try await showVersion(message.branchID, in: room)
     }
@@ -987,7 +989,7 @@ public actor Coordinator {
     /// Switching to a paused task's version is separate from approving its delivery.
     public func showTaskVersion(_ taskID: String) async throws {
         guard let task = try await store.task(taskID), let room = try await store.room(task.roomID) else {
-            throw ShadowError.notFound("That version no longer exists.")
+            throw ShadowError.notFound("That version no longer exists. Open the room again to see the versions it has.")
         }
         try await showVersion(task.branchID, in: room)
     }
@@ -1025,7 +1027,7 @@ public actor Coordinator {
         }
         let view = try await store.transcript(roomID: room.id)
         guard let position = view.firstIndex(where: { $0.id == messageID }) else {
-            throw ShadowError.conflict("That message isn't in the version of the conversation you're looking at.")
+            throw ShadowError.conflict("That message isn't in the version of the conversation you're looking at. Use the arrows beside a message to open its other versions, then try again.")
         }
         return (room, view, position)
     }
@@ -1113,7 +1115,7 @@ public actor Coordinator {
     }
 
     private func performRetry(taskID: String) async throws -> TaskRecord {
-        guard let old = try await store.task(taskID), old.state.isTerminal else { throw ShadowError.conflict("Only finished tasks can be retried.") }
+        guard let old = try await store.task(taskID), old.state.isTerminal else { throw ShadowError.conflict("Only finished tasks can be retried. Wait for this one to finish, or stop it first.") }
         if let existing = try await store.existingRetry(for: old.id, roomID: old.roomID, agentID: old.ownerAgentID) {
             return existing
         }
@@ -2478,7 +2480,7 @@ public actor Coordinator {
         }
         defer { undoingConflicts.remove(resolutionID); finishFileEdit() }
         guard let record = try await undoableConflictResolutions().first(where: { $0.id == resolutionID }) else {
-            throw ShadowError.notFound("That conflict resolution is no longer available to undo.")
+            throw ShadowError.notFound("That conflict resolution is no longer available to undo. Open the file in your editor to change it.")
         }
         guard let room = try await store.room(record.roomID),
               let workspace = try await store.workspace(room.workspaceID) else {
@@ -2511,7 +2513,7 @@ public actor Coordinator {
         }
         do {
             guard try await store.markConflictResolutionUndone(resolutionID) else {
-                throw ShadowError.conflict("That conflict resolution is no longer available to undo.")
+                throw ShadowError.conflict("That conflict resolution is no longer available to undo. Open the file in your editor to change it.")
             }
         } catch {
             // Put the resolved bytes back so the file still matches the saved Undo history.
@@ -2590,7 +2592,7 @@ public actor Coordinator {
     /// and awaiting ones never are.
     @discardableResult
     public func reviewMemory(_ id: String, approve: Bool) async throws -> MemoryRecord {
-        guard var record = try await store.memory(id) else { throw ShadowError.notFound("That memory is gone.") }
+        guard var record = try await store.memory(id) else { throw ShadowError.notFound("That memory is gone. Open Memory again to see the current list.") }
         record.reviewState = approve ? .reviewed : .rejected
         record.reviewedAt = .now
         record.updatedAt = .now
@@ -2730,7 +2732,7 @@ public actor Coordinator {
         // Hash off the actor so other work isn't held up for the seconds a multi-GB file takes.
         let hash = try await Task.detached(priority: .utility) { try FileHash.sha256(file) }.value
         guard hash == model.sha256 else {
-            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one).")
+            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one). Choose another copy, or download it in Models.")
         }
         // Imported files are used where they are (a link in the models folder), never copied:
         // local models are many gigabytes. Deleting the model later removes only the link.

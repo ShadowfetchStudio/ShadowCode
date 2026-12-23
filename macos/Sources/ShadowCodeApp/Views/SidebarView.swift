@@ -10,7 +10,7 @@ struct SidebarView: View {
     @State private var newTitle = ""
     @State private var templating: Room?
     @State private var templateName = ""
-    @State private var deleting: (room: Room, contents: RoomContents)?
+    @State private var deleting: (room: Room, contents: RoomContents, copies: Bool)?
 
     var visibleRooms: [Room] {
         Room.sidebarOrder(model.rooms.filter { model.showArchived || !$0.isArchived })
@@ -93,7 +93,7 @@ struct SidebarView: View {
                 Button("Cancel", role: .cancel) {}
             }
         } message: { target in
-            Text(RoomDeletionText.message(title: target.room.title, contents: target.contents))
+            Text(RoomDeletionText.message(title: target.room.title, contents: target.contents, copies: target.copies))
         }
         .alert("Rename Room", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newTitle)
@@ -135,7 +135,7 @@ struct SidebarView: View {
 
     func askToDelete(_ room: Room) {
         Task {
-            do { deleting = (room, try await model.coordinator.roomContents(room.id)) } catch { model.error = UserFacingError(error) }
+            do { deleting = (room, try await model.coordinator.roomContents(room.id), LibraryCopyText.exist(model.coordinator.paths)) } catch { model.error = UserFacingError(error) }
         }
     }
 }
@@ -225,9 +225,16 @@ struct ModelStatusBadge: View {
     }
 }
 
+/// Copies of the library that ShadowCode made before an update. What is deleted afterwards is still in them.
+enum LibraryCopyText {
+    static let note = " Copies of your library that ShadowCode made before an update stay in its data folder and may still contain this."
+
+    static func exist(_ paths: AppPaths) -> Bool { !Store.backups(of: paths.database).isEmpty }
+}
+
 /// The wording of the delete-room confirmation (kept separate so it can be tested).
 public enum RoomDeletionText {
-    public static func message(title: String, contents: RoomContents) -> String {
+    public static func message(title: String, contents: RoomContents, copies: Bool = false) -> String {
         if contents.activeTasks > 0 {
             let count = contents.activeTasks
             return "\(count == 1 ? "An agent is" : "\(count) agents are") working in this room right now. Stop the work first; then you can delete the room."
@@ -239,6 +246,7 @@ public enum RoomDeletionText {
         if contents.queuedTasks > 0 { text += " \(plural(contents.queuedTasks, "waiting task")) won't start." }
         text += " Files in the project folder, models and agents are not touched. Documents agents made here stay in ShadowCode's data folder."
         text += " You can undo for 30 seconds; after that it can't be undone."
+        if copies { text += LibraryCopyText.note }
         return text
     }
 }

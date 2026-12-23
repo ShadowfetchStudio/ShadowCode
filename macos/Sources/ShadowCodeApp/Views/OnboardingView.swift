@@ -95,7 +95,7 @@ private struct WelcomeStep: View {
                 .accessibilityHidden(true)
             Text("Different agents. One workspace.").font(.largeTitle.weight(.semibold))
             Text("ShadowCode puts your agents in one room on this Mac. They work in your project folder and ask before they edit your files.")
-                .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                .font(.title3).foregroundStyle(.hintInk).multilineTextAlignment(.center).frame(maxWidth: 520)
         }
         .padding(32)
     }
@@ -123,7 +123,7 @@ private struct ChooseAgentsStep: View {
     func section(_ title: String, note: String, _ entries: [DirectoryEntry]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.headline)
-            Text(note).font(.callout).foregroundStyle(.secondary)
+            Text(note).font(.callout).foregroundStyle(.hintInk)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(entries) { entry in AgentTile(entry: entry, onboarding: onboarding) }
             }
@@ -267,7 +267,7 @@ private struct RecommendedModelCard: View {
                 }
                 Text(model.summary).font(.callout)
                 Text("\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) from Hugging Face (\(model.publisher)), \(model.license). ShadowCode checks its SHA-256 before using it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 if let progress = app.downloads[model.id] { DownloadProgressRow(progress: progress) }
             }
             .padding(6)
@@ -324,7 +324,7 @@ private struct OnboardingConnectStep: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Each agent is connected only after it answers ShadowCode for real.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.hintInk)
                     if let model = onboarding.recommendedModel, onboarding.chosen.contains(where: { onboarding.states[$0.id] == .needsModel }) {
                         RecommendedModelCard(model: model)
                     }
@@ -360,31 +360,21 @@ private struct ConnectRow: View {
         .accessibilityLabel("\(entry.name) setup")
     }
 
-    /// Why this agent waits, matching what the step can offer.
-    private var modelNote: String {
-        if app.downloads.values.contains(where: \.isUnderWay) { return "Connects when the model is ready." }
-        return switch app.modelLimits.shortage {
-        case .mac: "Needs more memory than this Mac has. Go back to choose another agent, or continue without it."
-        case .limit: "Needs a higher memory limit. Raise it in Settings › Local Models."
-        case nil: "Needs a local model. Download it above to connect."
-        }
-    }
-
     @ViewBuilder var status: some View {
+        let note = onboarding.note(for: state)
         switch state {
-        case .waiting: Text("Waiting…").foregroundStyle(.secondary)
-        case .checking(let text): HStack(spacing: 6) { ProgressView().controlSize(.small); Text(text) }.foregroundStyle(.secondary)
-        case .connected(_, let detail):
-            Label { Text("Connected. \(detail)") } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+        case .waiting, .needsSetup: Text(note).foregroundStyle(.hintInk)
+        case .checking: HStack(spacing: 6) { ProgressView().controlSize(.small); Text(note) }.foregroundStyle(.secondary)
+        case .connected:
+            Label { Text(note) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
         case .notInstalled(let steps):
             VStack(alignment: .leading, spacing: 2) {
-                Text("Not installed on this Mac.").foregroundStyle(.secondary)
-                ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.secondary) }
+                Text(note).foregroundStyle(.hintInk)
+                ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.hintInk) }
             }
-        case .needsModel: Text(modelNote).foregroundStyle(.warningInk)
-        case .needsSignIn(let text): Text("Sign in to Grok to continue. \(text)").foregroundStyle(.warningInk).lineLimit(3)
-        case .needsSetup: Text("Set up a routine in Grok Bot: three short steps, then a test.").foregroundStyle(.secondary)
-        case .failed(let text): Text(text).foregroundStyle(.warningInk).lineLimit(3).textSelection(.enabled)
+        case .needsModel: Text(note).foregroundStyle(.warningInk)
+        case .needsSignIn: Text(note).foregroundStyle(.warningInk).lineLimit(3)
+        case .failed: Text(note).foregroundStyle(.warningInk).lineLimit(3).textSelection(.enabled)
         }
     }
 
@@ -427,7 +417,7 @@ struct FirstRoomStep: View {
                                    : "Your first room has \(connected.map(\.name).formatted()).")
                 .font(.title3)
             if app.workspaces.isEmpty {
-                Text("Agents work in a project folder you choose.").foregroundStyle(.secondary)
+                Text("Agents work in a project folder you choose.").foregroundStyle(.hintInk)
             } else {
                 Picker("Project", selection: Binding(get: { onboarding.roomWorkspaceID ?? app.workspaces.first?.id ?? "" },
                                                      set: { onboarding.roomWorkspaceID = $0 })) {
@@ -440,7 +430,7 @@ struct FirstRoomStep: View {
                 Text("Starter prompt").font(.headline)
                 TextField("Starter prompt", text: $onboarding.starterPrompt, axis: .vertical)
                     .lineLimit(2...4).textFieldStyle(.roundedBorder)
-                Text("It waits in the room's message box; nothing is sent until you press Send.").font(.caption).foregroundStyle(.secondary)
+                Text("It waits in the room's message box; nothing is sent until you press Send.").font(.caption).foregroundStyle(.hintInk)
             }
             if let failure = onboarding.failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)

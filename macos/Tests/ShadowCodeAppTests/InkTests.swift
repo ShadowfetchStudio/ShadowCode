@@ -115,16 +115,38 @@ import Testing
         }
     }
 
+    /// Increase Contrast strengthens those fills, a box most: links and status words need their own values there.
+    @Test(arguments: [false, true]) func inksReadOnTheStrongerFillsOfIncreaseContrast(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: [])
+        let fills = dark ? [("a box", 0x4F4F4F), ("a group box", 0x3A3A3A)] : [("a box", 0xCFCFCF), ("a group box", 0xE6E6E6)]
+        let inks = Self.inks.filter { $0.0 != "accent" } + [("link", Color.linkInk)], swatch = 30
+        // In a window: a picture made without one does not get the stronger colours.
+        let view = HostedView(HStack(spacing: 0) {
+            ForEach(Array((inks.map(\.1) + fills.map { Self.colour($0.1) }).enumerated()), id: \.offset) { _, colour in colour.frame(width: CGFloat(swatch)) }
+        }, model: app.model, size: CGSize(width: swatch * (inks.count + fills.count), height: 40), dark: dark, increasedContrast: true)
+        await view.settle(0.5)
+        let pixels = Pixels(try #require(view.bitmap.cgImage)), scale = pixels.height / 40
+        func drawn(_ index: Int) -> [UInt8] { pixels[(index * swatch + swatch / 2) * scale, 20 * scale] }
+        for (column, ink) in inks.enumerated() {
+            for (row, fill) in fills.enumerated() {
+                let ratio = contrast(drawn(column), drawn(inks.count + row))
+                #expect(ratio >= 4.5, "\(ink.0) on \(fill.0) with Increase Contrast, dark \(dark): \(ratio)")
+            }
+        }
+        view.close()
+        await app.close()
+    }
+
     /// The same fills as this program draws them in a window, with the window itself: every ink
     /// on the window, and the status and hint inks on each fill.
-    @Test(arguments: [false, true]) func inksReadOnTheFillsThisProgramDraws(dark: Bool) async throws {
+    @Test(arguments: [false, true], [false, true]) func inksReadOnTheFillsThisProgramDraws(dark: Bool, increasedContrast: Bool) async throws {
         let app = try await InterfaceFixture(agents: [])
         let window = Color(nsColor: .windowBackgroundColor)
         let fills: [(String, AnyView)] = [
             ("the window", AnyView(window)),
             ("a box", AnyView(window.overlay(Rectangle().fill(.quaternary.opacity(0.4))))),
             ("a group box", AnyView(GroupBox { Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity) }.background(window))),
-            ("an attachment chip", AnyView(Rectangle().fill(.background).overlay(Rectangle().fill(.quaternary)))),
+            ("an attachment chip", AnyView(Rectangle().fill(.background).overlay(Rectangle().fill(.quaternary.opacity(increasedContrast ? 0.4 : 1))))),
         ]
         let (swatch, height) = (30, 40)
         let rows = VStack(spacing: 0) {
@@ -137,7 +159,7 @@ import Testing
             }
         }
         let size = CGSize(width: 300, height: height * fills.count)
-        let view = HostedView(rows, model: app.model, size: size, dark: dark)
+        let view = HostedView(rows, model: app.model, size: size, dark: dark, increasedContrast: increasedContrast)
         await view.settle(0.8)
         let pixels = Pixels(try #require(view.bitmap.cgImage))
         let scale = pixels.width / Int(size.width)
@@ -146,7 +168,7 @@ import Testing
             let behind = pixels[(swatch * Self.inks.count + 75) * scale, y]
             for (column, ink) in Self.inks.enumerated() where row == 0 || ink.0 != "accent" {
                 let ratio = contrast(pixels[(column * swatch + swatch / 2) * scale, y], behind)
-                #expect(ratio >= 4.5, "\(ink.0) on \(fill.0), dark \(dark): \(ratio)")
+                #expect(ratio >= 4.5, "\(ink.0) on \(fill.0), dark \(dark), Increase Contrast \(increasedContrast): \(ratio)")
             }
         }
         view.close()
@@ -341,6 +363,128 @@ import Testing
         await app.close()
     }
 
+    // MARK: Explanations
+
+    /// Caption-size text that explains or instructs, on the pages that draw it. The system's
+    /// secondary grey is about 3.8:1 there in light mode.
+    @Test(arguments: [false, true]) func smallExplanationsReadWhereTheAppDrawsThem(dark: Bool) async throws {
+        let (model, project) = try await OnboardingTests().makeModel([.hermes: OnboardingTests.ScriptedAdapter(kind: .hermes, localModel: true)])
+        model.modelLimits = ModelLimits(physicalBytes: 24 << 30)
+        let setup = try #require(model.onboarding)
+        await setup.locate()
+        setup.selection = ["hermes"]
+        func check(_ place: String, _ view: some View, height: CGFloat = 900, _ texts: [String]) async throws {
+            let hosted = HostedView(view, model: model, size: CGSize(width: 760, height: height), dark: dark)
+            #expect(await eventually(.seconds(5)) { await hosted.elements().contains { ($0.label + $0.value).contains(texts[0]) } }, "\(place) has no “\(texts[0])”")
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            for text in texts {
+                let element = try #require(elements.last { ($0.label + $0.value).contains(text) }, "\(place) has no “\(text)”")
+                let ratio = try #require(Self.wordRatio(of: element, in: hosted, pixels), "“\(text)” is outside the picture of \(place)")
+                #expect(ratio >= 4.5, "“\(text)” in \(place), dark \(dark): \(ratio)")
+            }
+            hosted.close()
+        }
+        while setup.step != .model { setup.next() }
+        try await check("setup, Local Model", OnboardingView(onboarding: setup), ["ShadowCode checks its SHA-256"])
+        try await check("setup, First Room", FirstRoomStep(onboarding: setup), ["nothing is sent until you press Send"])
+        try await check("Settings, General", GeneralSettings(), [model.menuBarEnabled ? "Agents keep working after" : "Closing the window", "Opens Quick Chat from any app"])
+        try await check("Settings, Local Models", LocalModelSettings(), ["Local models may use up to", "Unloading returns"])
+        try await check("Settings, Agents", AgentSettings(), ["A task that reaches a limit"])
+        try await check("Settings, Permissions", PermissionSettings(), ["The agent is told no", "This is the default for all agents", "Leave this off unless you need it"])
+        try await check("Settings, Privacy", PrivacySettings(), height: 1400, ["You see the whole file", "To report a problem"])
+        try await check("Grok Bot setup", GrokBotSetupView(setup: GrokBotSetupModel(app: model)), ["never shown again", "Results arrive in"])
+        try await check("Connect T3 Code", ConnectT3Sheet(), ["copy the MCP URL"])
+        var ada = AgentRecord(kind: .hermes, name: "Ada", executablePath: "/nonexistent", modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        ada.autonomy = .supervised
+        try await check("a profile", AgentProfileSheet(agent: ada), height: 1800, ["Given to the agent when", "The most this agent may send"])
+        try await check("Add Agent", AgentPermissionChoices(kind: .hermes, autonomy: .constant(.supervised), allowCommands: .constant(true)).padding(24), ["Off: it reads and searches"])
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let room = try #require(model.currentRoom)
+        try await check("the inspector", PermissionsSection(room: room).padding(12), height: 300, [AgentKind.hermes.commandRule])
+        try await check("the room editor", RoomEditorSheet(request: .edit(room)), height: 1200, ["Agents get the purpose and instructions"])
+        await model.shutdown()
+    }
+
+    /// A11Y-R3-2: instructions, notes and next steps at the size of the text around them.
+    @Test(arguments: [false, true]) func largerInstructionsAndNextStepsRead(dark: Bool) async throws {
+        let (model, _) = try await OnboardingTests().makeModel([.hermes: OnboardingTests.ScriptedAdapter(kind: .hermes, localModel: true),
+                                                                .opencode: OnboardingTests.ScriptedAdapter(kind: .opencode, ready: false)])
+        model.modelLimits = ModelLimits(physicalBytes: 24 << 30)
+        let setup = try #require(model.onboarding)
+        await setup.locate()
+        setup.selection = ["hermes", "opencode"]
+        func check(_ place: String, _ view: some View, width: CGFloat = 760, height: CGFloat = 900, _ texts: [String]) async throws {
+            let hosted = HostedView(view, model: model, size: CGSize(width: width, height: height), dark: dark)
+            #expect(await eventually(.seconds(5)) { await hosted.elements().contains { ($0.label + $0.value).contains(texts[0]) } }, "\(place) has no “\(texts[0])”")
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            for text in texts {
+                let element = try #require(elements.last { ($0.label + $0.value).contains(text) }, "\(place) has no “\(text)”")
+                let ratio = try #require(Self.wordRatio(of: element, in: hosted, pixels), "“\(text)” is outside the picture of \(place)")
+                #expect(ratio >= 4.5, "“\(text)” in \(place), dark \(dark): \(ratio)")
+            }
+            hosted.close()
+        }
+        try await check("setup, Welcome", OnboardingView(onboarding: setup), ["ShadowCode puts your agents in one room"])
+        while setup.step != .connect { setup.next() }
+        let entry = try #require(AgentDirectory.entry("opencode"))
+        await setup.connect(entry)
+        try await check("setup, Connect", OnboardingView(onboarding: setup), ["Each agent is connected only after", setup.note(for: try #require(setup.states["opencode"]))])
+        try await check("setup, First Room", FirstRoomStep(onboarding: setup), ["Agents work in a project folder you choose"])
+        model.modelStatus = .failed(reason: "The model stopped.")
+        try await check("Models", ModelsView(), height: 1400, ["Local models may use up to", "ShadowCode works only with", "Try again by sending a message", "Agents reach the model through"])
+        model.bridge.step = .result(BridgeCheck(steps: [.init(name: "Read projects", detail: "Refused", passed: false)], projects: []))
+        try await check("a failed T3 Code test", ConnectT3Sheet(), ["Nothing was saved. Fix the problem"])
+        await model.shutdown()
+
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Requests")
+        app.model.selection = .room(room.id)
+        #expect(await eventually { app.model.currentRoom?.id == room.id })
+        let inspector = HostedView(InspectorView(), model: app.model, size: CGSize(width: 300, height: 900), dark: dark)
+        let elements = await inspector.elements(), pixels = Pixels(try #require(inspector.bitmap.cgImage))
+        for words in ["Files agents change with your approval"] {
+            let element = try #require(elements.last { $0.value.contains(words) || $0.label.contains(words) }, "the inspector has no “\(words)”")
+            let ratio = try #require(Self.wordRatio(of: element, in: inspector, pixels))
+            #expect(ratio >= 4.5, "“\(words)” in the inspector, dark \(dark): \(ratio)")
+        }
+        inspector.close()
+        await app.close()
+    }
+
+    /// "Missing" on the chip of an attached file that is gone, also with Increase Contrast.
+    @Test(arguments: [false, true], [false, true]) func missingReadsOnAnAttachmentsChip(dark: Bool, increasedContrast: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Files")
+        app.model.stageDraft(Draft(roomID: room.id, body: "Look at this", attachments: [app.project.appendingPathComponent("gone.txt").path]))
+        app.model.selection = .room(room.id)
+        #expect(await eventually { app.model.currentRoom?.id == room.id })
+        let view = HostedView(ComposerView(room: room).background(.background), model: app.model, size: CGSize(width: 600, height: 160), dark: dark, increasedContrast: increasedContrast)
+        let name = "Remove attachment gone.txt, missing"
+        #expect(await eventually { await view.elements().contains { $0.label == name } })
+        let element = try #require(await view.elements().last { $0.label == name }), pixels = Pixels(try #require(view.bitmap.cgImage))
+        let ratio = try #require(Self.ratio(at: element, in: view, pixels) { Int($0[0]) - Int($0[2]) > 50 }, "“Missing” was not drawn")
+        #expect(ratio >= 4.5, "dark \(dark), Increase Contrast \(increasedContrast): \(ratio)")
+        view.close()
+        await app.close()
+    }
+
+    /// What a request is about, and the time left, decide whether it can still be answered, so they read as well
+    /// as the note under Approve Once, which has the size of every other small explanation.
+    @Test(arguments: [false, true]) func aRequestsTitleAndTimeLeftReadOnItsCard(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let request = try await app.approval("a", in: try await app.room("One"), expiresAt: .now.addingTimeInterval(600))
+        let view = HostedView(ApprovalCard(approval: request).padding(20), model: app.model, size: CGSize(width: 600, height: 300), dark: dark)
+        let elements = await view.elements(), pixels = Pixels(try #require(view.bitmap.cgImage))
+        for words in ["Run a", "Time left before it is denied automatically", "Approve Once allows this action only"] {
+            let element = try #require(elements.last { ($0.label + $0.value).contains(words) }, "no “\(words)”")
+            let ratio = try #require(Self.wordRatio(of: element, in: view, pixels))
+            #expect(ratio >= 4.5, "“\(words)”, dark \(dark): \(ratio)")
+        }
+        view.close()
+        await app.close()
+    }
+
     // MARK: Displays and tokens
 
     /// The tests above read colours back through the display's profile, which can move a colour
@@ -381,8 +525,9 @@ import Testing
     static let codeInks: [(String, Color)] = [("codeKeyword", InkColors.codeKeyword), ("codeNumber", InkColors.codeNumber), ("codeComment", InkColors.codeComment), ("link", .linkInk)]
 
     /// The Models page's own boxes: the model's failure on its panel, and "runs well", "tight"
-    /// and "too large" on a model's row, in the three status inks.
-    @Test(arguments: [false, true]) func statusWordsReadOnTheModelsBoxes(dark: Bool) async throws {
+    /// and "too large" on a model's row, in the three status inks, and the row's links. With
+    /// Increase Contrast the boxes are darker in light mode and lighter in dark mode.
+    @Test(arguments: [false, true], [false, true]) func statusWordsReadOnTheModelsBoxes(dark: Bool, increasedContrast: Bool) async throws {
         let app = try await InterfaceFixture(agents: [])
         let reason = "The model stopped: not enough memory was free."
         app.model.modelStatus = .failed(reason: reason)
@@ -395,15 +540,20 @@ import Testing
             limits.budget = budget
             app.model.modelLimits = limits
             let view = HostedView(VStack(spacing: 16) { GatewayStatusPanel(); CatalogRow(entry: entry, installed: nil) {} }.padding(24),
-                                  model: app.model, size: CGSize(width: 760, height: 560), dark: dark)
+                                  model: app.model, size: CGSize(width: 760, height: 560), dark: dark, increasedContrast: increasedContrast)
             await view.settle(0.8)
             let elements = await view.elements()
             let pixels = Pixels(try #require(view.bitmap.cgImage))
             for words in [reason, "Model problem", "Runs well on this Mac", "Tight on memory", "Too large for this Mac", "Over your memory limit"] {
                 guard let element = elements.first(where: { $0.value == words || $0.label == words }) else { continue }
                 let ratio = try #require(Self.wordRatio(of: element, in: view, pixels), "\(words) is outside the picture")
-                #expect(ratio >= 4.5, "\"\(words)\" on its box, dark \(dark): \(ratio)")
+                #expect(ratio >= 4.5, "\"\(words)\" on its box, dark \(dark), Increase Contrast \(increasedContrast): \(ratio)")
                 seen.insert(words)
+            }
+            for link in [entry.license, try #require(entry.pageURL.host())] {
+                let element = try #require(elements.last { ($0.label + $0.value).contains(link) }, "no link \(link)")
+                let ratio = try #require(Self.wordRatio(of: element, in: view, pixels))
+                #expect(ratio >= 4.5, "the link \(link) on its box, dark \(dark), Increase Contrast \(increasedContrast): \(ratio)")
             }
             view.close()
         }

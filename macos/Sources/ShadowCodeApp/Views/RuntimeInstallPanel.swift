@@ -26,7 +26,7 @@ struct RuntimeInstallPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider().padding(.vertical, 4)
             Text("Install \(release.name)").font(.headline)
-            Text(summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(summary).font(.callout).foregroundStyle(.hintInk).fixedSize(horizontal: false, vertical: true)
             if let state {
                 status(state)
             } else {
@@ -70,7 +70,7 @@ struct RuntimeInstallPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
                     .fixedSize(horizontal: false, vertical: true)
-                if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.secondary) }
+                if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.hintInk) }
                 HStack {
                     Button("Try Again") { install(state.archive) }
                     Button("Dismiss") { model.runtimeInstalls[release.kind] = nil }

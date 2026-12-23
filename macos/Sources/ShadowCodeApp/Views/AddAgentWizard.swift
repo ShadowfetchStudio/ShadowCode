@@ -166,7 +166,7 @@ struct AddAgentWizard: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Which agent do you want to add?").font(.title2.weight(.semibold))
             Text("Each agent keeps its own tools and identity. ShadowCode connects to it the way it officially supports. You can add the same kind more than once with different roles.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.hintInk)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12)], spacing: 12) {
                 ForEach(AgentKind.allCases) { option in
                     AgentGalleryCard(kind: option, detection: discovery.results[option]) { select(option) }
@@ -231,7 +231,7 @@ struct AddAgentWizard: View {
                             Task {
                                 let check = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
                                 discovery.probe = check
-                                model.announcer.announce(check.announcement)
+                                model.announcer.announceResult(check.announcement)
                                 working = false
                             }
                         } label: {
@@ -259,7 +259,7 @@ struct AddAgentWizard: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Who is this agent?").font(.title2.weight(.semibold))
             Text("Its name and role appear in rooms and @mentions. Instructions are given to it when it starts; you can change all of this later in its profile.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.hintInk)
             Form {
                 TextField("Name", text: $name)
                 TextField("Role", text: $role, prompt: Text("For example, Reviewer or Test writer"))
@@ -284,7 +284,7 @@ struct AddAgentWizard: View {
             Text("Choose a model").font(.title2.weight(.semibold))
             if capabilities.contains(.localModel) {
                 Text("\(kind?.displayName ?? "The agent") thinks with a model on this Mac through ShadowCode's private gateway. Agents need at least 64K tokens of context.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.hintInk)
                 if model.installedModels.isEmpty {
                     ContentUnavailableView {
                         Label("No local model yet", systemImage: "cpu")
@@ -305,10 +305,10 @@ struct AddAgentWizard: View {
                 .pickerStyle(.radioGroup)
                 .onAppear { modelID = modelID ?? model.selectedModelID ?? model.installedModels.first?.id }
                 Text("This Mac has \(ByteCountFormatter.string(fromByteCount: model.modelLimits.physicalBytes, countStyle: .memory)) of unified memory; local models may use up to \(ByteCountFormatter.string(fromByteCount: model.modelLimits.budget, countStyle: .memory)).")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
             } else {
                 Label("\(kind?.displayName ?? "This agent") uses its own provider's models, not a model on this Mac.", systemImage: "cloud")
-                Text("There is nothing to choose here. Usage is billed by the provider as described earlier.").foregroundStyle(.secondary)
+                Text("There is nothing to choose here. Usage is billed by the provider as described earlier.").foregroundStyle(.hintInk)
             }
         }
     }
@@ -323,7 +323,7 @@ struct AddAgentWizard: View {
             Text(capabilities.contains(.usesAccount)
                  ? "ShadowCode asks \(kind?.displayName ?? "the agent") for one short sentence. This uses your account and may count toward your plan or be billed."
                  : "ShadowCode asks \(kind?.displayName ?? "the agent") for one short sentence using the local model. It's free and stays on this Mac.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.hintInk)
             Button {
                 if capabilities.contains(.usesAccount) { confirmCost = true } else { runReplyCheck() }
             } label: { Label(reply == nil ? "Send Test Reply" : "Send Again", systemImage: "text.bubble") }
@@ -362,7 +362,7 @@ struct AddAgentWizard: View {
             .font(.callout)
             Form {
                 Section("Rooms it can work in") {
-                    if model.rooms.isEmpty { Text("No rooms yet. You can add it to a room later.").foregroundStyle(.secondary) }
+                    if model.rooms.isEmpty { Text("No rooms yet. You can add it to a room later.").foregroundStyle(.hintInk) }
                     ForEach(model.rooms.filter { !$0.isArchived }) { room in
                         Toggle(isOn: Binding(get: { roomIDs.contains(room.id) }, set: { on in
                             if on { roomIDs.insert(room.id) } else { roomIDs.remove(room.id) }
@@ -389,7 +389,7 @@ struct AddAgentWizard: View {
         Task {
             let check = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
             discovery.reply = check
-            model.announcer.announce(check.announcement)
+            model.announcer.announceResult(check.announcement)
             working = false
         }
     }
@@ -431,12 +431,12 @@ struct AgentPermissionChoices: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("What may it do?").font(.title2.weight(.semibold))
             Text("ShadowCode never approves anything on your behalf. File edits outside the room's project folder are refused.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.hintInk)
             Picker("Autonomy", selection: $autonomy) {
                 ForEach(Autonomy.allCases, id: \.self) { level in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(level.label)
-                        Text(level.explanation(for: kind, commandsAllowed: kind == .hermes && allowCommands)).font(.caption).foregroundStyle(.secondary)
+                        Text(level.explanation(for: kind, commandsAllowed: kind == .hermes && allowCommands)).font(.caption).foregroundStyle(.hintInk)
                     }
                     .tag(level)
                 }
@@ -445,7 +445,7 @@ struct AgentPermissionChoices: View {
             if autonomy == .supervised && kind == .hermes {
                 Toggle("Allow running commands", isOn: $allowCommands)
                 Text("Off: it reads and searches the project and asks before every file change. On: it can also run commands inside your user account. \(AgentKind.hermes.commandRule)")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
             }
         }
     }
@@ -522,12 +522,12 @@ struct DetectionPanel: View {
             if let executable = detection?.executable {
                 Text(executable.path).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
             }
-            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.hintInk) }
             Button("Use a Different Copy…") { locate() }.controlSize(.small)
         case .unsupported(let reason):
             Label("ShadowCode can't connect to \(kind.displayName) yet", systemImage: "info.circle").font(.headline)
             Text(reason)
-            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.hintInk) }
             if kind == .openclaw { OpenClawSetupPanel(done: recheck) }
         case nil:
             ProgressView("Looking for \(kind.displayName)…").controlSize(.small)
@@ -552,7 +552,7 @@ struct DetectionPanel: View {
                 }
                 .controlSize(.small)
             }
-            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.secondary) }
+            ForEach(detection?.notes ?? [], id: \.self) { Text($0).font(.callout).foregroundStyle(.hintInk) }
             HStack {
                 Button("Check Again", action: recheck)
                 if kind == .hermes || kind == .grok || kind == .opencode { Button("Locate \(kind.displayName)…") { locate() } }
@@ -571,14 +571,17 @@ struct DetectionPanel: View {
     }
 
     func locate() {
+        if let url = Self.chooseProgram(kind) { chooseCopy(url) }
+    }
+
+    /// Asks for an agent's program. Nil when the panel is cancelled.
+    static func chooseProgram(_ kind: AgentKind) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = true
-        panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)."
-                                          : "Choose the \(kind == .hermes ? "hermes" : kind == .opencode ? "opencode" : "grok") program."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        chooseCopy(url)
+        panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)." : "Choose the \(kind.displayName) program."
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }
 
@@ -641,12 +644,12 @@ struct OpenClawSetupPanel: View {
             Divider().padding(.vertical, 4)
             Text("Set up from your offline archive").font(.headline)
             Text("Choose the “OpenClaw v2026.12.8” folder. ShadowCode checks Node.js 24.24.0 and OpenClaw 2026.12.8 against their published checksums, then unpacks them into its own data folder (about 900 MB). Nothing is downloaded and the archive isn't changed.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.hintInk)
                 .fixedSize(horizontal: false, vertical: true)
             if let setup = model.openClawSetup {
                 if let failure = setup.failure {
                     Label(failure.message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)
-                    if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.secondary) }
+                    if let next = failure.nextStep { Text(next).font(.callout).foregroundStyle(.hintInk) }
                     HStack {
                         Button("Choose Another Folder…") { choose() }
                         Button("Dismiss") { model.openClawSetup = nil }

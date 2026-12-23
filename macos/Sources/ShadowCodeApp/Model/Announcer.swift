@@ -11,6 +11,8 @@ public final class Announcer {
     struct Spoken: Equatable {
         var text: String
         var urgent: Bool
+        /// Kept until the app is in front, not dropped.
+        var isResult = false
     }
 
     /// Replaced in tests.
@@ -22,6 +24,8 @@ public final class Announcer {
     var settling: Duration = .milliseconds(120)
 
     private var waiting: [Spoken] = []
+    /// Results that came while another app was in front.
+    private var held: [Spoken] = []
     private var flush: Task<Void, Never>?
     private var latest: [String: Task<Void, Never>] = [:]
 
@@ -30,7 +34,26 @@ public final class Announcer {
     /// Something happened: a request arrived, a reply finished, a check passed.
     public func announce(_ text: String, urgent: Bool = false) {
         guard isFront(), !text.isEmpty else { return }
-        waiting.append(Spoken(text: text, urgent: urgent))
+        gather([Spoken(text: text, urgent: urgent)])
+    }
+
+    /// How something the person started ended: a check, a sign-in or an install. It often ends while
+    /// they are in the browser, so it waits until ShadowCode is in front again.
+    public func announceResult(_ text: String) {
+        guard !text.isEmpty else { return }
+        let result = Spoken(text: text, urgent: false, isResult: true)
+        if isFront() { gather([result]) } else { held.append(result) }
+    }
+
+    /// ShadowCode is in front again: speaks the results that waited, once.
+    func cameForward() {
+        guard !held.isEmpty else { return }
+        gather(held)
+        held = []
+    }
+
+    private func gather(_ messages: [Spoken]) {
+        waiting += messages
         guard flush == nil else { return }
         flush = Task { [weak self, gathering] in
             try? await Task.sleep(for: gathering)
@@ -56,7 +79,8 @@ public final class Announcer {
         // Requests first: they are timed.
         let ordered = waiting.filter(\.urgent) + waiting.filter { !$0.urgent }
         waiting = []
-        guard isFront(), !ordered.isEmpty else { return }
+        guard isFront() else { held += ordered.filter(\.isResult); return }
+        guard !ordered.isEmpty else { return }
         var parts = ordered.prefix(3).map(\.text)
         if ordered.count > 3 { parts.append("And \(ordered.count - 3) more.") }
         speak(Spoken(text: parts.joined(separator: " "), urgent: ordered[0].urgent))

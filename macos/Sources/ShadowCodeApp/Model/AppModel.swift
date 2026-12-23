@@ -55,6 +55,9 @@ public struct UserFacingError: Identifiable, Equatable {
         self.message = message
         self.nextStep = nextStep
     }
+
+    /// The message and what to do next, as VoiceOver says them.
+    var spoken: String { [message, nextStep].compactMap { $0 }.joined(separator: " ") }
 }
 
 /// An approval that was held back because files changed after the request was made. The person
@@ -165,6 +168,10 @@ public final class AppModel {
     }
     /// False until the first read for the project, so its page never claims to be empty.
     private(set) var memoriesLoaded = false
+    /// What the Memory page shows (`MemoryView.Filter`); the choice is remembered.
+    var memoryFilter: String {
+        didSet { settings.set(memoryFilter, forKey: "memory.filter") }
+    }
     public var installedModels: [InstalledModel] = []
     /// This Mac's memory and the saved Local Models limits (see `loadModelLimits`).
     var modelLimits = ModelLimits()
@@ -314,7 +321,9 @@ public final class AppModel {
         showInspector = settings.bool(forKey: "inspector.visible")
         menuBarEnabled = settings.object(forKey: MenuBarSetting.key) as? Bool ?? MenuBarSetting.defaultValue
         quickChatRoomID = settings.string(forKey: "quickChat.room")
+        memoryFilter = settings.string(forKey: "memory.filter") ?? MemoryView.Filter.all.rawValue
         bridge = BridgeModel(bridge: coordinator.bridge, store: coordinator.store)
+        bridge.announce = { [weak self] in self?.announcer.announceResult($0) }
         bridge.onConnected = { [weak self] in self?.selection = .missionControl }
     }
 
@@ -406,9 +415,12 @@ public final class AppModel {
             do {
                 _ = try await coordinator.setUpOpenClaw(from: folder, progress: report)
                 self.openClawSetup = nil
+                self.announcer.announceResult("OpenClaw is installed.")
                 done(await coordinator.detect(.openclaw))
             } catch {
-                self.openClawSetup?.failure = UserFacingError(error)
+                let failure = UserFacingError(error)
+                self.openClawSetup?.failure = failure
+                self.announcer.announceResult(failure.spoken)
             }
         }
     }
@@ -453,11 +465,14 @@ public final class AppModel {
                 }
                 let detection = await coordinator.detect(kind)
                 self.runtimeInstalls[kind] = nil
+                self.announcer.announceResult("\(release.name) is installed.")
                 done(detection)
             } catch ShadowError.cancelled {
                 self.runtimeInstalls[kind] = nil
             } catch {
-                self.runtimeInstalls[kind]?.failure = UserFacingError(error)
+                let failure = UserFacingError(error)
+                self.runtimeInstalls[kind]?.failure = failure
+                self.announcer.announceResult(failure.spoken)
             }
         }
     }
@@ -1145,7 +1160,8 @@ public final class AppModel {
         }
     }
 
-    public func addWorkspace(folder: URL) async throws -> Workspace {
+    /// The folder's project. A known folder keeps its project and memories; a new one gets a project.
+    func project(for folder: URL) async throws -> Workspace {
         try await coordinator.addWorkspace(name: folder.lastPathComponent, folder: folder)
     }
 
@@ -1175,15 +1191,17 @@ public final class AppModel {
     }
 
     /// Opens a folder as a project (from the Open panel, Finder "Open With" or the Dock icon)
-    /// and creates a room for it with the connected agents.
+    /// at its first active room, or in a new room with the connected agents.
     public func openProject(_ url: URL) {
         perform {
-            if let existing = self.workspaces.first(where: { $0.rootPath == url.standardizedFileURL.path }),
-               let room = self.rooms.first(where: { $0.workspaceID == existing.id }) {
+            // Earlier versions could add a folder twice, so look in every project that has it.
+            // Off the main thread: a project may be on a slow network drive.
+            let known = await Task.detached { [workspaces = self.workspaces] in Set(workspaces.filter { $0.isAt(url) }.map(\.id)) }.value
+            if let room = self.rooms.first(where: { known.contains($0.workspaceID) && !$0.isArchived }) {
                 self.selection = .room(room.id)
                 return
             }
-            let workspace = try await self.addWorkspace(folder: url)
+            let workspace = try await self.project(for: url)
             self.workspaces = try await self.coordinator.workspaces()
             let room = try await self.coordinator.createRoom(workspaceID: workspace.id, title: url.lastPathComponent,
                                                              agentIDs: self.agents.map(\.id))
@@ -1248,6 +1266,8 @@ public final class AppModel {
     public func remember(_ message: Message) {
         perform {
             let record = try await self.coordinator.remember(messageID: message.id, roomID: message.roomID)
+            // The new note awaits review, which another choice would hide.
+            self.memoryFilter = MemoryView.Filter.all.rawValue
             self.showMemory(of: record.workspaceID)
         }
     }

@@ -18,6 +18,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    public func applicationDidBecomeActive(_ notification: Notification) { model?.announcer.cameForward() }
+
     /// With the menu bar item, closing the window leaves agents working (the item stays).
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         model == nil || model?.startupFailure != nil || !MenuBarSetting.enabled
@@ -115,6 +117,8 @@ final class LibraryRecovery {
         case failed(String)
     }
 
+    /// The damage screen has no app model, so it has an announcer of its own.
+    let announcer = Announcer()
     private let database: URL?
     private(set) var backups: [LibraryBackup]
     private(set) var result: Result?
@@ -129,6 +133,7 @@ final class LibraryRecovery {
 
     func restore(_ backup: LibraryBackup) {
         guard let database, result == nil else { return }
+        defer { announceResult() }
         do {
             result = .restored(kept: try Store.restoreBackup(backup, to: database).lastPathComponent)
             note = nil
@@ -145,10 +150,20 @@ final class LibraryRecovery {
 
     func moveAside() {
         guard let database, result == nil else { return }
+        defer { announceResult() }
         do {
             result = .movedAside(try Store.quarantineDatabase(at: database).lastPathComponent)
         } catch {
             result = .failed("Couldn’t move the database. \(error.localizedDescription)")
+        }
+    }
+
+    private func announceResult() {
+        switch result {
+        case .restored: announcer.announce("Copy restored. Quit and reopen ShadowCode to use it.")
+        case .movedAside: announcer.announce("Backup saved. Quit and reopen ShadowCode to start with a new library.")
+        case .failed(let message): announcer.announce(message)
+        case nil: announcer.announce(note ?? "")
         }
     }
 

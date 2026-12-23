@@ -137,7 +137,7 @@ struct GeneralSettings: View {
                     .accessibilityLabel("Show ShadowCode in the menu bar")
                 Text(model.menuBarEnabled ? "Agents keep working after you close the window; quit from the menu bar item or ShadowCode › Quit."
                              : "Closing the window quits ShadowCode.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 ShortcutRecorder()
             }
             Section("Notifications") {
@@ -145,7 +145,7 @@ struct GeneralSettings: View {
                     get: { model.notifier.enabled },
                     set: { on in Task { await model.notifier.setEnabled(on) } }))
                     .accessibilityLabel("Notify me when a task finishes or an agent is waiting")
-                Text(notificationNote).font(.caption).foregroundStyle(.secondary)
+                Text(notificationNote).font(.caption).foregroundStyle(.hintInk)
                 if model.notifier.enabled && model.notifier.authorization == .denied {
                     Button("Open Notification Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
@@ -181,7 +181,7 @@ struct LocalModelSettings: View {
                 } minimumValueLabel: { Text("2 GB") } maximumValueLabel: { Text("\(Int(highestGB)) GB") }
                 .accessibilityLabel("Memory limit")
                 Text("Local models may use up to \(budget.value) GB. A model that needs more isn't loaded; ShadowCode never switches to a cloud model instead.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 SettingFailures(settings: [budget, idle])
             }
             Section {
@@ -190,7 +190,7 @@ struct LocalModelSettings: View {
                 }
                 .accessibilityLabel("Unload after")
                 Text("Unloading returns the model's memory to macOS. It loads again, in a few seconds, when an agent needs it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
             }
         }
         .formStyle(.grouped)
@@ -232,7 +232,7 @@ struct AgentSettings: View {
                 }
                 .accessibilityLabel("Time limit per task")
                 Text("A task that reaches a limit is stopped and marked failed with the reason. A turn is one prompt or one tool use.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 SettingFailures(settings: [turns, tokens, minutes])
             }
             Section("Agent keys") {
@@ -311,7 +311,7 @@ struct PermissionSettings: View {
                 }
                 .accessibilityLabel("Deny unanswered requests after")
                 Text("The agent is told no and continues without the change. Nothing is ever approved automatically.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 SettingFailures(settings: [expiry])
             }
             Section("Always on") {
@@ -324,9 +324,9 @@ struct PermissionSettings: View {
                 Toggle("Allow running commands", isOn: Binding(get: { allowCommands.value == "1" }, set: { allowCommands.value = $0 ? "1" : "0" }))
                     .accessibilityLabel("Allow running commands")
                 Text("This is the default for all agents, and each agent's profile can override it. Most agents then ask before each command. Grok and goose follow their own rules. Changes apply to the next turn. Stop any work already in progress to end that turn.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 Text("\(AgentKind.hermes.commandRule) Commands run inside your user account, in any folder, and macOS doesn't sandbox Hermes further. Leave this off unless you need it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 SettingFailures(settings: [allowCommands])
             }
         }
@@ -339,6 +339,8 @@ struct PermissionSettings: View {
 
 struct PrivacySettings: View {
     @Environment(AppModel.self) private var model
+    /// Names the version and the build in the diagnostics file. Replaced in tests.
+    var appInfo: [String: Any] = Bundle.main.infoDictionary ?? [:]
     @State private var report: StorageReport?
     @State private var diagnostics: String?
 
@@ -387,15 +389,14 @@ struct PrivacySettings: View {
             Section {
                 Button("Export Diagnostics…") {
                     Task {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.1"
-                        do { diagnostics = try await model.coordinator.diagnostics(appVersion: version) }
+                        do { diagnostics = try await model.coordinator.diagnostics(appVersion: GeneralSettings.versionText(appInfo)) }
                         catch { model.error = UserFacingError(error) }
                     }
                 }
                 Text("You see the whole file before saving it. Keys and tokens are removed and your home folder is shown as ~. Nothing is sent anywhere.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 Text("To report a problem, choose Help › Report a Problem and attach the file yourself. Reports are public, so read it first.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
             } header: { Text("Diagnostics") }
         }
         .formStyle(.grouped)
@@ -418,7 +419,7 @@ struct DiagnosticsPreview: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Diagnostics preview").font(.title3.weight(.semibold))
             Text("This is exactly what will be saved. Redacted values show as \(Redactor.placeholder).")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.hintInk)
             ScrollView {
                 Text(text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -529,7 +530,7 @@ struct ShortcutRecorder: View {
                 .font(.caption).foregroundStyle(.dangerInk)
         } else {
             Text(Self.helpText(recording: recording))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.hintInk)
         }
     }
 

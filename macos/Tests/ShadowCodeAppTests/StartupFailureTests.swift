@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import ShadowCodeApp
 @testable import ShadowCodeKit
@@ -123,12 +124,52 @@ import Testing
         guard case .restored = recovery.result else { Issue.record("the older copy was not restored"); return }
     }
 
+    /// SC-109: what a repair did is spoken once, whichever way it ends.
+    @Test func theResultOfARepairIsSpoken() async throws {
+        var spoken: [String] = []
+        func heard(_ words: String, _ act: () -> Void) async throws {
+            spoken = []
+            act()
+            #expect(await eventually(.seconds(3)) { !spoken.isEmpty }, "nothing was said")
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(spoken.count == 1 && spoken.first?.contains(words) == true, "\(spoken)")
+        }
+        func screen(_ paths: AppPaths) throws -> LibraryRecovery {
+            let recovery = LibraryRecovery(try failedOpen(paths))
+            recovery.announcer.isFront = { true }
+            recovery.announcer.speak = { spoken.append($0.text) }
+            return recovery
+        }
+        let paths = try await damagedLibrary(copies: ["20261201-080000-000", "20261220-080000-000"])
+        let recovery = try screen(paths)
+        let newest = try #require(recovery.backup)
+        try Data(repeating: 0x42, count: 8192).write(to: newest.url)
+        try await heard("couldn’t be restored") { recovery.restore(newest) }
+        let older = try #require(recovery.backup)
+        try await heard("Copy restored. Quit and reopen") { recovery.restore(older) }
+        let aside = try screen(try await damagedLibrary(copies: []))
+        try await heard("Backup saved. Quit and reopen") { aside.moveAside() }
+    }
+
     @Test func withoutACopyTheScreenDoesNotPromiseOne() async throws {
         let problem = try failedOpen(try await damagedLibrary(copies: []))
         #expect(problem.backups.isEmpty)
         #expect(problem.nextStep?.contains("no copy") == true)
         #expect(LibraryRecovery(problem).backup == nil)
         #expect(LibraryRecovery(problem).canMoveAside)
+    }
+
+    /// SC-115: the Help menu needs an open library, so this screen has its own way to get help.
+    @Test func theFailureScreenOffersAWayToReportAProblem() async throws {
+        let app = try await InterfaceFixture(agents: [])
+        var opened: [URL] = []
+        let screen = HostedView(StartupFailureView(try failedOpen(try await damagedLibrary(copies: [])))
+            .environment(\.openURL, OpenURLAction { opened.append($0); return .handled }), model: app.model, size: CGSize(width: 480, height: 420))
+        await screen.settle()
+        #expect(await screen.press("Report a Problem"))
+        #expect(opened == [HelpLink.problem.url])
+        screen.close()
+        await app.close()
     }
 
     /// SC-092: one open copy per library. The app's own way of opening is used twice.
