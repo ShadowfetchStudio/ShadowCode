@@ -131,7 +131,10 @@ final class SQLiteConnection {
                 if part.unicodeScalars.contains(where: { $0.value > 0xFFFF && $0.properties.isAlphabetic }) {
                     return body.range(of: part, options: .caseInsensitive) != nil
                 }
-                return (body as NSString).range(of: part, options: .caseInsensitive).location != NSNotFound
+                let whole = body as NSString
+                if whole.range(of: part, options: .caseInsensitive).location != NSNotFound { return true }
+                // The first comparison refuses a match that ends inside a joined sign, as words in Burmese do.
+                return whole.range(of: part, options: [.caseInsensitive, .literal]).location != NSNotFound
             }
             sqlite3_result_int(context, found ? 1 : 0)
         }, nil, nil, nil)

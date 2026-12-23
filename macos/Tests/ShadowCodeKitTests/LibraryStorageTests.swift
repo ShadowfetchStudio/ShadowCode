@@ -216,6 +216,15 @@ import Testing
         #expect(try await store.searchMessages("VÉRIFIÉ 👩‍💻").count == 1)
     }
 
+    /// These alphabets join letters into one sign, and a word goes on without a space.
+    @Test(arguments: [("ရန်ကုန်မြို့", "ရန်ကုန်"), ("ಫೈಲ್ಗಳು", "ಫೈಲ್")])
+    func messageSearchFindsTheStartOfAJoinedWord(body: String, word: String) async throws {
+        let store = try Store(url: url)
+        let (room, _) = try await seed(store)
+        try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .user, correlationID: "c", body: body))
+        #expect(try await store.searchMessages(word).count == 1)
+    }
+
     /// A word that is in no message makes the search read every one. The limit is what Swift's own
     /// comparison takes for the same texts at that moment, so a busy Mac slows both sides.
     @Test(arguments: [("Le système naïf vérifie chaque fichier avant de démarrer. ", "introuvablé"),
