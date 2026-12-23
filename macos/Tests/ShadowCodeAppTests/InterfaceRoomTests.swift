@@ -400,13 +400,44 @@ import Testing
         page.position.scrollTo(y: 900)
         await view.settle(0.3)
         // In the same update as the scroll, before it is drawn.
-        var same = 0
-        PagePlace.trace = { if $0 == "catch up", same < 20 { same += 1; page.showsEnd = true; page.rows += 1 } }
+        var same = 0, events: [String] = []
+        PagePlace.trace = { events.append($0); if $0 == "catch up", same < 20 { same += 1; page.showsEnd = true; page.rows += 1 } }
         defer { PagePlace.trace = nil }
         for _ in 1...20 { page.showsEnd = false; page.rows += 1; await view.settle(0.05) }
         #expect(same > 0)
         await view.settle(0.3)
-        #expect(abs(list.documentView!.frame.height - list.contentView.bounds.maxY) < 2, "\(list.contentView.bounds)")
+        #expect(abs(list.documentView!.frame.height - list.contentView.bounds.maxY) < 2, "\(list.contentView.bounds)\n\(events.suffix(60).joined(separator: "\n"))")
+        view.close()
+        await app.close()
+    }
+
+    /// Two scrolls to the end can cross: the page is at the new end, and the older one then takes it back up.
+    /// That is not a person leaving.
+    @Test func anOlderScrollToTheEndDoesNotStopFollowing() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
+        page.position.scrollTo(y: 900)
+        await view.settle(0.3)
+        page.rows += 5
+        await view.settle(0.05)
+        let older = list.contentView.bounds.minY
+        #expect(abs(older - 1050) < 2, "it follows first: \(older)")
+        page.showsEnd = true
+        page.rows += 5
+        await view.settle(0.03)
+        #expect(abs(fromEnd()) < 2)
+        page.showsEnd = false
+        list.contentView.scroll(to: NSPoint(x: 0, y: older))
+        list.reflectScrolledClipView(list.contentView)
+        await view.settle(0.3)
+        #expect(abs(fromEnd()) < 2, "back at the end: \(fromEnd())")
+        page.rows += 5
+        await view.settle(0.3)
+        #expect(abs(fromEnd()) < 2, "still followed: \(fromEnd())")
         view.close()
         await app.close()
     }

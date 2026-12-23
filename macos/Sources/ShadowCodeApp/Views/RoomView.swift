@@ -224,6 +224,8 @@ struct PinnedStrip: View {
     /// How far the end is below the view.
     private var gap: CGFloat { now?.gap ?? 0 }
     private var now: Reach?
+    /// Where the app itself last went to follow the end.
+    private var sentTo: (at: ContinuousClock.Instant, top: CGFloat)?
     fileprivate var lastLiveScroll = ContinuousClock.now - .seconds(60)
     private var lastJump = ContinuousClock.now - .seconds(60)
     private var catchUp: Task<Void, Never>?
@@ -269,7 +271,10 @@ struct PinnedStrip: View {
         // A page that is opening can settle a little by itself, and a bounce at the end goes up too.
         // However slowly a person scrolls up, the next line must not take the page away from them.
         // The page can also get shorter in the same step, when rows turn out smaller than expected.
-        if new.gap > 1, new.top < old.top, new.gap > old.gap, sameWindow, old.gap > -0.5,
+        // Nor is it the person when the page goes up to where the app sent it a moment ago, before it grew again.
+        let ours = sentTo.map { ContinuousClock.now - $0.at < .milliseconds(500) && abs(new.top - $0.top) < 1 } == true
+            && ContinuousClock.now - lastLiveScroll > .seconds(1) && !Self.scrollKeyIsRecent()
+        if new.gap > 1, new.top < old.top, new.gap > old.gap, sameWindow, old.gap > -0.5, !ours,
            new.gap > 24 || ContinuousClock.now - lastLiveScroll < .seconds(1) || Self.scrollKeyIsRecent() {
             follows = false
             left = true
@@ -324,7 +329,11 @@ struct PinnedStrip: View {
         guard wanted.turn == turn, let now else { return nil }
         if let back = wanted.back { return isReadingBack ? back : nil }
         // A place, not the edge: a position that already is the edge doesn't scroll again.
-        return follows && gap > 1 ? now.height - now.window : nil
+        guard follows, gap > 1 else { return nil }
+        let end = now.height - now.window
+        sentTo = (.now, end)
+        Self.trace?("to the end \(end)")
+        return end
     }
 
     // Both wait for the layout to end, and neither scrolls by itself. A scroll in a layout, or one from outside
@@ -366,7 +375,7 @@ private struct GrowthFollower: ViewModifier {
             PagePlace.Reach(height: $0.contentSize.height, top: $0.visibleRect.minY, end: $0.visibleRect.maxY)
         } action: { old, new in
             place.moved(from: old, to: new)
-            if !systemDoes, place.follows, new.gap > 1, new.height > old.height || abs(new.window - old.window) >= 0.5 {
+            if !systemDoes, place.follows, new.gap > 1, new.height > old.height || new.top < old.top || abs(new.window - old.window) >= 0.5 {
                 place.catchUp { wanted = $0 }
             } else if !systemDoes, let top = place.pushed(from: old, to: new) {
                 place.goBack(to: top) { wanted = $0 }
