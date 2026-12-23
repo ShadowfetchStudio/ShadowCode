@@ -365,6 +365,9 @@ struct MessageRow: View {
         }
         .padding(highlighted ? 6 : 0)
         .background(highlighted ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        // Under the wash, the content colour: on the grey window of the app's design version
+        // (scripts/stamp.sh) the wash is too dark for a status ink or a code block's words.
+        .background(highlighted ? Color(nsColor: .textBackgroundColor) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .contextMenu { menu(body) }
         .sheet(isPresented: $editing) { EditMessageSheet(message: message) }

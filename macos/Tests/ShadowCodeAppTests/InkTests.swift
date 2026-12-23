@@ -153,6 +153,76 @@ import ShadowCodeKit
         await app.close()
     }
 
+    /// Code in a reply. Each colour the highlighter gives a word, on the code block's fill
+    /// (quaternary at 60%): on the page of a room, and on the grey window that Quick Chat is.
+    @Test(arguments: [false, true]) func codeWordsReadOnTheirBlock(dark: Bool) async throws {
+        let code = SyntaxHighlighter.highlight("let count = 42 // how many\nprint(\"text\")", language: "swift")
+        let colours = code.runs.compactMap { run in run.foregroundColor.map { (String(code[run.range].characters), $0) } }
+        try #require(colours.map(\.0) == ["let", "42", "// how many", "\"text\""])
+
+        let app = try await InterfaceFixture(agents: [])
+        let swatch = 40
+        let view = HostedView(VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) { ForEach(Array(colours.enumerated()), id: \.offset) { _, colour in Rectangle().fill(colour.1).frame(width: CGFloat(swatch), height: 40) } }
+            HStack(spacing: 0) { Color(nsColor: .windowBackgroundColor); Rectangle().fill(.background) }
+                .overlay { HStack(spacing: 0) { ForEach(0..<2) { _ in CodeBlockView(language: "swift", code: "x").padding(10).frame(width: 150) } } }
+        }, model: app.model, size: CGSize(width: 300, height: 140), dark: dark)
+        await view.settle(0.8)
+        let pixels = Pixels(try #require(view.bitmap.cgImage))
+        let scale = pixels.width / 300
+        // In the block's left margin, below its rounded corner.
+        let drawn = [("the window", 14), ("the page", 164)].map { ($0.0, pixels[$0.1 * scale, 90 * scale]) }
+        #expect(drawn[0].1 != pixels[4 * scale, 90 * scale] && drawn[1].1 != pixels[154 * scale, 90 * scale], "no block was drawn")
+        let grey: [UInt8] = dark ? [0x40, 0x40, 0x40] : [0xE0, 0xE0, 0xE0]
+        for (index, colour) in colours.enumerated() {
+            let word = pixels[(index * swatch + swatch / 2) * scale, 20 * scale]
+            for (place, fill) in drawn + [("the grey window", grey)] {
+                let ratio = contrast(word, fill)
+                #expect(ratio >= 4.5, "\(colour.0) in a code block on \(place) \(fill), dark \(dark): \(ratio)")
+            }
+        }
+        view.close()
+        await app.close()
+    }
+
+    /// The message Find stands on has an accent wash behind it. On the grey window: the inks a
+    /// message row uses ("Interrupted", a tool call's kind) on the wash, and code words on a
+    /// block that lies on the wash.
+    @Test(arguments: [false, true]) func wordsReadOnTheMessageFindStandsOn(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Found")
+        let agent = app.agents[0]
+        let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id, correlationID: "c-found", objective: "Explain", state: .cancelled)
+        try await app.coordinator.store.createTask(task, message: nil)
+        let reply = Message(workspaceID: room.workspaceID, roomID: room.id, sender: .agent(agent.id), recipient: .user, correlationID: task.correlationID,
+                            createdAt: .now, body: "```swift\nx\n```", taskID: task.id, complete: true)
+        await app.model.reloadAll()
+        let window = Self.colour(dark ? 0x323232 : 0xECECEC)
+        let view = HostedView(MessageRow(message: reply, liveBody: nil, highlighted: true).padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(window), model: app.model, size: CGSize(width: 500, height: 240), dark: dark)
+        await view.settle(0.8)
+        #expect(await view.elements().contains { $0.value == "Stopped reply" }, "the row marks a stopped reply")
+        let pixels = Pixels(try #require(view.bitmap.cgImage))
+        let scale = pixels.width / 500
+        // Inside the row's own margin, then down the code block's left margin.
+        let page = pixels[4 * scale, 40 * scale], wash = pixels[23 * scale, 40 * scale]
+        var column: [[UInt8]: Int] = [:]
+        for y in (54 * scale)..<(200 * scale) { column[pixels[70 * scale, y], default: 0] += 1 }
+        let block = try #require(column.filter { $0.key != page && $0.key != wash }.max { $0.value < $1.value }, "no code block was found")
+        try #require(wash != page && block.value > 20 * scale)
+
+        let code = SyntaxHighlighter.highlight("let count = 42 // how many\nprint(\"text\")", language: "swift")
+        let words = code.runs.compactMap { run in run.foregroundColor.map { (String(code[run.range].characters), $0) } }
+        for (names, fill, place) in [([("warning", Color.warningInk), ("hint", .hintInk)], wash, "the wash"), (words, block.key, "a code block on the wash")] {
+            for (name, ink) in names {
+                let ratio = contrast(try draw(ink, size: CGSize(width: 20, height: 20), dark: dark, at: [(10, 10)])[0], fill)
+                #expect(ratio >= 4.5, "\(name) on \(place) \(fill), dark \(dark): \(ratio)")
+            }
+        }
+        view.close()
+        await app.close()
+    }
+
     /// A word as a window shows it: its strongest pixel against the commonest colour in its
     /// frame, which is the fill behind it.
     static func wordRatio(of element: HostedView.Element, in view: HostedView, _ pixels: Pixels) -> Double? {

@@ -45,6 +45,9 @@ enum InkColors {
     static let danger = ink(light: 0xB72F37, dark: 0xFF858A)
     static let accent = ink(light: 0x1560CB, dark: 0x6AA3FF)
     static let hint = ink(light: 0x586575, dark: 0xABB2BF)
+    /// Keywords and numbers in a code block. Its fill is darker than the boxes above.
+    static let codeKeyword = ink(light: 0x8940AE, dark: 0xD694F7)
+    static let codeNumber = ink(light: 0x145DC6, dark: 0x7DAFFF)
 
     private static func ink(light: Int, dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
