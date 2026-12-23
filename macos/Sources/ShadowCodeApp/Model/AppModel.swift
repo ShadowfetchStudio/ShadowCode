@@ -1145,8 +1145,11 @@ public final class AppModel {
         }
     }
 
-    public func addWorkspace(folder: URL) async throws -> Workspace {
-        try await coordinator.addWorkspace(name: folder.lastPathComponent, folder: folder)
+    /// The folder's project. A known folder keeps its project and memories; a new one gets a project.
+    func project(for folder: URL) async throws -> Workspace {
+        let path = folder.standardizedFileURL.path
+        if let known = try await coordinator.workspaces().first(where: { $0.rootPath == path }) { return known }
+        return try await coordinator.addWorkspace(name: folder.lastPathComponent, folder: folder)
     }
 
     /// Removes a project's rooms and memories from ShadowCode. Its folder is never touched.
@@ -1175,15 +1178,16 @@ public final class AppModel {
     }
 
     /// Opens a folder as a project (from the Open panel, Finder "Open With" or the Dock icon)
-    /// and creates a room for it with the connected agents.
+    /// at its first active room, or in a new room with the connected agents.
     public func openProject(_ url: URL) {
         perform {
-            if let existing = self.workspaces.first(where: { $0.rootPath == url.standardizedFileURL.path }),
-               let room = self.rooms.first(where: { $0.workspaceID == existing.id }) {
+            // Earlier versions could add a folder twice, so look in every project that has it.
+            let known = Set(self.workspaces.filter { $0.rootPath == url.standardizedFileURL.path }.map(\.id))
+            if let room = self.rooms.first(where: { known.contains($0.workspaceID) && !$0.isArchived }) {
                 self.selection = .room(room.id)
                 return
             }
-            let workspace = try await self.addWorkspace(folder: url)
+            let workspace = try await self.project(for: url)
             self.workspaces = try await self.coordinator.workspaces()
             let room = try await self.coordinator.createRoom(workspaceID: workspace.id, title: url.lastPathComponent,
                                                              agentIDs: self.agents.map(\.id))

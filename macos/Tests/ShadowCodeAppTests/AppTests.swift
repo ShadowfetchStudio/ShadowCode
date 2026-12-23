@@ -370,6 +370,50 @@ private func removeAppTestScratch() {
         await model.shutdown()
     }
 
+    /// SC-103: a folder belongs to one project, with or without rooms.
+    @Test func openingAKnownFolderKeepsItsProjectAndItsMemories() async throws {
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let first = try #require(model.currentRoom)
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: first.workspaceID, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        model.deleteRoom(first)
+        #expect(await eventually { model.selection == nil && model.rooms.isEmpty })
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        #expect(model.workspaces.map(\.id) == [first.workspaceID])
+        #expect(model.currentRoom?.workspaceID == first.workspaceID)
+        #expect(try await model.coordinator.memories(workspaceID: first.workspaceID).map(\.title) == ["Kept"])
+        // First setup looks for it too.
+        let setup = OnboardingModel(app: model)
+        await setup.createRoom(folder: project)
+        #expect(setup.failure == nil)
+        #expect(model.workspaces.map(\.id) == [first.workspaceID])
+        #expect(model.rooms.count == 2 && model.rooms.allSatisfy { $0.workspaceID == first.workspaceID })
+        await model.shutdown()
+    }
+
+    @Test func openingAKnownFolderSkipsArchivedRooms() async throws {
+        let (model, project) = try await makeModel()
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let archived = try #require(model.currentRoom)
+        model.setArchived(true, room: archived)
+        #expect(await eventually { model.rooms.first?.isArchived == true && model.selection == nil })
+        // Nothing but an archived room: a new one in the same project.
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let active = try #require(model.currentRoom)
+        #expect(active.id != archived.id && active.workspaceID == archived.workspaceID)
+        // Both: the active one, although the archived one is older.
+        model.selection = .agents
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        #expect(model.currentRoom?.id == active.id)
+        #expect(model.workspaces.count == 1 && model.rooms.count == 2)
+        await model.shutdown()
+    }
+
     @Test func deletingTheSelectedRoomClearsTheSelection() async throws {
         let (model, project) = try await makeModel()
         model.openProject(project)

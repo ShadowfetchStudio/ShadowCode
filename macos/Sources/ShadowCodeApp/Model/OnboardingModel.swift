@@ -309,7 +309,7 @@ public final class OnboardingModel {
         do {
             var workspaceID = roomWorkspaceID ?? app.workspaces.first?.id
             if let folder {
-                let workspace = try await app.addWorkspace(folder: folder)
+                let workspace = try await app.project(for: folder)
                 workspaceID = workspace.id
             }
             guard let workspaceID else {
