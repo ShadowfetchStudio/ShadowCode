@@ -12,10 +12,20 @@ import Testing
         /// What a line of a test must not contain.
         var pattern: String {
             switch self {
-            case .folder: #"\bAppPaths\.standard\b|\bpaths: (try )?\.standard\b|\bAppBootstrap\.makeModel\b"#
-            case .keychain: #"\bKeychain(\.init)?\("#
-            case .settings: #"\bUserDefaults(\.standard\b|\(\))"#
+            case .folder:
+                #"\bAppPaths\.standard\b|\bpaths: (try )?\.standard\b|\bAppBootstrap\.makeModel\b|"#
+                    + Self.typeFirst("AppPaths", #"standard\b"#)
+            case .keychain: #"\bKeychain(\.init)?\(|"# + Self.typeFirst("Keychain", #"init\("#)
+            // `open` makes an app model on the shared settings.
+            case .settings:
+                #"\bUserDefaults(\.standard\b|(\.init)?\(\))|\bAppBootstrap\.open\b|"#
+                    + Self.typeFirst("UserDefaults", #"(standard\b|init\(\))"#)
             }
+        }
+
+        /// The type written first: `let paths: AppPaths = .standard()`, `-> AppPaths { .standard() }`.
+        private static func typeFirst(_ type: String, _ member: String) -> String {
+            #"(:|->)\s*"# + type + #"[?!]?\s*[={]\s*(return\s+)?(try[?!]?\s+)?\."# + member
         }
 
         var instead: String {
@@ -32,6 +42,8 @@ import Testing
          "tests the Keychain store itself: under a made-up name, only on the disposable CI Mac (SHADOWCODE_TEST_LOGIN_KEYCHAIN), and that a bad account name is refused before any Keychain call"),
         ("CompanionTests.swift", .settings,
          "the Quick Chat shortcut is kept in the standard settings only; the test saves the value and puts it back"),
+        ("StartupFailureTests.swift", .settings,
+         "tests AppBootstrap.open itself, with a temporary folder and a secret store in memory; an app model it makes only reads the shared settings, and no test here changes a choice of that model"),
     ]
 
     /// The lines of one test file that reach something shared.
@@ -83,14 +95,24 @@ import Testing
         ("let c = try Coordinator(paths: try .standard(), secrets: MemorySecretStore())", .folder),
         ("let paths = AppPaths.standard(bundleID: nil, environment: [:])", .folder),
         ("let result = AppBootstrap.makeModel()", .folder),
+        ("let paths: AppPaths = .standard()", .folder),
+        ("let paths: AppPaths = try .standard()", .folder),
+        ("let paths: AppPaths? = try? .standard()", .folder),
+        ("var paths: AppPaths { .standard() }", .folder),
+        ("func paths() throws -> AppPaths { try .standard() }", .folder),
         (#"let c = try Coordinator(paths: paths, secrets: Keychain(service: "made-up"))"#, .keychain),
         (#"let store = Keychain.init(service: "made-up")"#, .keychain),
+        (#"let store: Keychain = .init(service: "made-up")"#, .keychain),
         ("let model = AppModel(coordinator: c)", .settings),
         ("let model = AppModel(coordinator: try Coordinator(paths: paths,\n    secrets: MemorySecretStore()))", .settings),
         ("let model: AppModel = .init(coordinator: c)", .settings),
         ("let model = AppModel(\n    coordinator: c)\nlet other = AppModel(coordinator: c, settings: MemorySettings())", .settings),
         ("UserDefaults.standard.set(true, forKey: \"inspector.visible\")", .settings),
         ("let model = AppModel(coordinator: c, settings: UserDefaults.standard)", .settings),
+        ("let defaults: UserDefaults = .standard", .settings),
+        ("let defaults: UserDefaults = .init()", .settings),
+        ("var defaults: UserDefaults { .standard }", .settings),
+        ("let result = AppBootstrap.open(paths: paths, secrets: MemorySecretStore(), home: folder)", .settings),
     ])
     func eachWayToReachThemIsFound(text: String, reach: Reach) throws {
         let found = try Self.problems(in: "\n" + text)
@@ -104,6 +126,9 @@ import Testing
         "    // AppPaths.standard() and Keychain(service:) belong to the app.",
         "@Suite struct KeychainTests {}",
         "func makeModel() -> AppModel { model }",
+        "let paths: AppPaths = .init(root: folder)",
+        #"let defaults: UserDefaults = .init(suiteName: "made-up")!"#,
+        "#expect(QuickChatSettings.shortcut == .standard)",
     ])
     func whatTestsMayDoIsNotReported(text: String) throws {
         #expect(try Self.problems(in: text).isEmpty, "\(text)")
