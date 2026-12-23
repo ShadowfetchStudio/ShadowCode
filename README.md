@@ -118,7 +118,9 @@ Quit ShadowCode and move it from Applications to the Trash. Your rooms, settings
 downloaded models stay on the Mac. To remove those too, delete
 `~/Library/Application Support/ShadowCode` in the Finder. That can't be undone, so export
 any conversation you want first. If you used 2.x on this Mac, its history is in the same
-folder. In Keychain Access, delete the items whose names start with "ShadowCode:". Results
+folder. Appearance, notification, Quick Chat shortcut and menu bar choices are in
+`~/Library/Preferences/com.shadowfetch.shadowcode.plist`; delete that file as well. In
+Keychain Access, delete the items whose names start with "ShadowCode:". Results
 from Grok Bot stay in `~/ShadowCode Drop`.
 
 ### First run

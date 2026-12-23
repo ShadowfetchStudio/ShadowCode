@@ -270,11 +270,10 @@ public actor Coordinator {
         }
         var result: (workspace: Workspace, added: Bool)?
         while result == nil {
-            let all = try await store.workspaces(), path = folder.standardizedFileURL.path
-            // The same path needs no look at the disk, which may be a network drive that doesn't answer.
-            var matching = Set(all.filter { $0.rootPath == path }.map(\.id))
-            if matching.isEmpty { matching = await Task.detached { Set(all.filter { isAt($0, folder) }.map(\.id)) }.value }
-            result = try await store.workspace(for: folder, name: clean, matching: matching, compared: Set(all.map(\.id)))
+            let all = try await store.workspaces()
+            // The folder itself is kept, not a link to it, which can lead somewhere else later.
+            let (matching, path) = await Task.detached { (Workspace.projects(of: folder, among: all, isAt: isAt), folder.resolvingSymlinksInPath().path) }.value
+            result = try await store.workspace(at: path, name: clean, matching: matching, compared: Set(all.map(\.id)))
         }
         guard let (workspace, added) = result else { throw CancellationError() }
         guard added else { return workspace }
