@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ShadowCodeKit
 
@@ -240,6 +241,24 @@ import Testing
         }
         print("SEARCH \(word): \(search.min()!) against \(comparison.min()!)")
         #expect(search.min()! * 2 < comparison.min()!)
+    }
+
+    // MARK: SC-106
+
+    @Test func aChecksumDoesNotKeepTheFileInMemory() async throws {
+        let file = folder.appendingPathComponent("large")
+        #expect(FileManager.default.createFile(atPath: file.path, contents: Data("start".utf8)))
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 512 << 20) // sparse: takes no space on the disk
+        try handle.close()
+        let peak = Mutex(UInt64(0)), before = UInt64(SystemMemory.ownFootprint)
+        let hash = try await Task.detached {
+            try FileHash.sha256(file) { _ in peak.withLock { $0 = max($0, UInt64(SystemMemory.ownFootprint)) } }
+        }.value
+        let grown = (Int64(peak.withLock { $0 }) - Int64(before)) >> 20
+        print("CHECKSUM memory: \(grown) MB more for a 512 MB file")
+        #expect(hash == "dbe8198098ee5e824098c3adcdad994a938d2a473589899591d490fb7edfc28a")
+        #expect(grown < 128)
     }
 
     // MARK: SC-069
