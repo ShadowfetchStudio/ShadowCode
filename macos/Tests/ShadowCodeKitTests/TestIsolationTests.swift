@@ -42,6 +42,8 @@ import Testing
          "tests the Keychain store itself: under a made-up name, only on the disposable CI Mac (SHADOWCODE_TEST_LOGIN_KEYCHAIN), and that a bad account name is refused before any Keychain call"),
         ("CompanionTests.swift", .settings,
          "the Quick Chat shortcut is kept in the standard settings only; the test saves the value and puts it back"),
+        ("SystemPresenceTests.swift", .settings,
+         "the Quick Chat shortcut again: an unlikely one is stored for the length of the test, so that a failure can't take the person's own, and the saved value is put back"),
         ("StartupFailureTests.swift", .settings,
          "tests AppBootstrap.open itself, with a temporary folder and a secret store in memory; an app model it makes only reads the shared settings, and no test here changes a choice of that model"),
         ("StartupFailureTests.swift", .folder,
