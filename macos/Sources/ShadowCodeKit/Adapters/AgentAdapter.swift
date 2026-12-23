@@ -235,7 +235,6 @@ public struct ConnectionConfig: Sendable {
     }
 }
 
-/// Something an agent did or said during a turn.
 /// A request ShadowCode refuses itself, and what Activity and the room say about it.
 public enum DeclinedRequest: Sendable, Equatable {
     case unclearChange(title: String)
@@ -257,6 +256,7 @@ public enum DeclinedRequest: Sendable, Equatable {
     }
 }
 
+/// Something an agent did or said during a turn.
 public enum AgentEvent: Sendable, Equatable {
     /// Reply text. `messageID` is the agent's ACP `messageId` when it groups chunks into
     /// messages (see `ReplyAssembler`).
