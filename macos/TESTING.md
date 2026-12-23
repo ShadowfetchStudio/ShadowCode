@@ -28,6 +28,7 @@ The normal local tests use temporary stores and scripted agents. Run developer a
 
 ```bash
 swift test --scratch-path "$run/debug" -j 3 --no-parallel
+scripts/shipped-style-tests.sh --scratch-path "$run/debug" --skip-build
 python3 -B scripts/test_room_quit.py
 swift scripts/promote.swift --test
 bash scripts/test_install.sh
@@ -35,7 +36,7 @@ bash scripts/test_build.sh
 scripts/shots.sh "$run/shots" --scratch-path "$run/debug" --skip-build
 ```
 
-Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. `shots.sh` draws the snapshot suite with the app's control style. Plain `swift test` runs in a program with a newer SDK stamp, so the suite refuses to write images there. It renders ten empty interfaces, six of a room at work and five setup pages, at two sizes in both appearances. Include the startup recovery view at 480 × 360. In a disposable test window, verify Cancel and Escape leave unreadable bytes intact, a confirmed move preserves them in one dated backup and Quit is still available. A blocked data folder or newer library must never offer a move. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
+Swift reports kit and app results separately. Count individual passing tests, failed tests and skipped tests. Exclude the two run summaries. Check that opt-ins ran by looking for their named result lines. `shipped-style-tests.sh` runs every app test a second time, in the control style customers get. macOS draws controls, and SwiftUI chooses some behaviour, from the SDK version stamped in the running program. Plain `swift test` runs in a program with a newer stamp than the app (`scripts/stamp.sh`): its window is white where the app's is grey, its raised fills are lighter, and it gives some combined accessibility elements a role that the app's do not get. A test can pass there and fail in the app, so both runs must pass. The script runs the app's test bundle in a copy of Swift's runner with the app's stamp. It prints the stamp it ran with (`runner stamp: minimum 15.0, SDK 15.0`) and fails when a test fails or none ran. Add `--filter REGEX` to run part of the suite. `shots.sh` draws the snapshot suite through the same script. The suite refuses to write images in a program with another stamp. It renders ten empty interfaces, six of a room at work and five setup pages, at two sizes in both appearances. Include the startup recovery view at 480 × 360. In a disposable test window, verify Cancel and Escape leave unreadable bytes intact, a confirmed move preserves them in one dated backup and Quit is still available. A blocked data folder or newer library must never offer a move. Confirm selected sidebar rows, toolbar and contrast in the packaged window as well.
 
 ## Recheck recipient selection and approval timing
 
