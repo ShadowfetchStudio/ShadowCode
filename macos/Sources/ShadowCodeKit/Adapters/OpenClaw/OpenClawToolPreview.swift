@@ -25,7 +25,7 @@ public enum OpenClawToolPreview {
                 return (old, edit["newText"].string ?? edit["new_string"].string ?? "")
             }
             // A part that can't be read is never left out of the card: the whole edit is refused.
-            if let path = path(params), !edits.isEmpty, edits.count == requested.count {
+            if let path = path(params), !edits.isEmpty, edits.count == requested.count, !hasEditBesideList(params) {
                 let original = current(path, workspace)
                 if let original, let applied = apply(edits, to: original) {
                     diffs.append(FileDiff(path: absolute(path, workspace), oldText: original, newText: applied,
@@ -66,6 +66,11 @@ public enum OpenClawToolPreview {
         // Two names that disagree leave it open which file the tool would change.
         let values = Set(["path", "file_path", "filePath"].compactMap { params[$0].string }.filter { !$0.isEmpty })
         return values.count == 1 ? values.first : nil
+    }
+
+    /// Pi and OpenClaw add a replacement written beside the list of edits to that list.
+    static func hasEditBesideList(_ params: JSONValue) -> Bool {
+        !params["edits"].isNull && ["oldText", "old_string", "old_str"].contains { params[$0].string != nil }
     }
 
     static func absolute(_ path: String, _ workspace: PathGuard) -> String {
@@ -200,7 +205,7 @@ public enum RawInputPreview {
         }
         let listed = raw["edits"].array != nil
         let elsewhere = listed && requested.contains { ($0["path"].string ?? $0["file_path"].string ?? path) != path }
-        guard !edits.isEmpty, edits.count == requested.count, !elsewhere else { return ([], [], listed) }
+        guard !edits.isEmpty, edits.count == requested.count, !elsewhere, !OpenClawToolPreview.hasEditBesideList(raw) else { return ([], [], listed) }
         if let original {
             let applied: String? = raw["replace_all"].bool == true
                 ? edits.reduce(original) { text, edit in edit.0.isEmpty ? text : text.replacingOccurrences(of: edit.0, with: edit.1) }

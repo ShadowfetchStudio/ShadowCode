@@ -257,6 +257,19 @@ import Testing
         await pi.close()
     }
 
+    /// Pi adds a replacement written beside the list to the list, after ShadowCode has been told of the call.
+    @Test func anEditBesideTheListIsNeverLeftOut() async throws {
+        let place = try PathSpellingTests.Place(), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
+        let pi = try await PiTests().session(place.root)
+        let both: JSONValue = ["path": "a.txt", "edits": [["oldText": "x", "newText": "y"]], "oldText": "hidden", "newText": "z"]
+        #expect(await pi.ask(id: "1", tool: "edit", args: both) == nil)
+        #expect(OpenClawToolPreview.ask(requestID: "1", tool: "edit", params: both, workspace: scope).diffs.isEmpty)
+        for one: JSONValue in [["path": "a.txt", "edits": [["oldText": "x", "newText": "y"]]], ["path": "a.txt", "oldText": "x", "newText": "y"]] {
+            #expect(try #require(await pi.ask(id: "1", tool: "edit", args: one)).options.contains { $0.allows })
+        }
+        await pi.close()
+    }
+
     /// OpenClaw trims a patch line before it reads the marker and takes the name exactly as it follows.
     @Test func aPatchCantHideAMoveOrANameBehindSpaces() throws {
         let place = try PathSpellingTests.Place(), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
