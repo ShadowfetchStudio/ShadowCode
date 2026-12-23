@@ -1,14 +1,16 @@
 # Regression report · ShadowCode for Mac
 
-Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `52cb8547`.
+Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `52cb8547`, and the texts in `c7cdc2a2`.
 
-**The complete check of the product version, `52cb8547`, is pending.** It is called `final9`, and the last row of "Complete runs" is the one place for its result. **Every step passed on `dcbed274`,** the version before SEC-C24 was corrected, on this Mac on 23 December 2026. That result does not cover `52cb8547`. The jobs on GitHub have run for neither.
+**Every step of the complete check passed on the product version, `52cb8547`,** on this Mac on 23 December 2026. It is called `final9`. It lists 1,174 tests: 1,138 ran and passed, 36 were skipped, and none failed. After it only the release notes, the guide and the records changed. `HelpDocumentsTests`, the 10 tests of the guide, passed again on the new texts. **The jobs on GitHub have never run for this version.**
+
+**The Chief's ruling on this row of the gate:** met on this Mac, not run on GitHub. A release needs both GitHub jobs for the Mac app to pass on the exact commit that is released. If the product code changes, the full local check must also pass again. Her verdict, CONDITIONALLY APPROVED for the owner's own use only, is in `20-FINAL-RELEASE-DECISION.md`.
 
 **The last round was not the last.** The first of the new corrections, `fbc0b89f`, brought three regressions: one P2, one P3 and one P4. `2690ef3f`, which corrected them, brought two small ones. Reviewers caught all five. The same round also found four older P2s on approval cards. `13-DEFECT-REGISTER.md` lists them. A sixth P2, SEC-C24, came to light after `dcbed274`. It is older and not a regression.
 
 **Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. CX-R4-1 and CX-R4-2 were checked by reading only. Five P4s remain.** The table is below.
 
-The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline. In `final8`, 31 of the 683 engine tests were skipped, 2 of the 244 app tests, and 3 of the 246 in the shipped style. They are mainly tests with real agents, real downloads or the login Keychain, and long measurements. Two of the 31, the queue benchmark and the long export, ran as steps of their own and passed.
+The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline. In `final9`, 31 of the 684 engine tests were skipped, 2 of the 244 app tests, and 3 of the 246 in the shipped style. They are mainly tests with real agents, real downloads or the login Keychain, and long measurements. Two of the 31, the queue benchmark and the long export, ran as steps of their own and passed.
 
 ## Regressions that our corrections caused
 
@@ -77,7 +79,8 @@ UX-C9 is older and not a regression. PSE-R3-2 and PSE-R3-3 were gaps that SC-108
 | **`ef06da3b`** | 676 | 244, and 246 in the shipped style | Passed, every step, as for `dd54dc81`. The check of the owner's folders was clean | `final2-code` |
 | Approval cards, the sources of `8a129e64` before the commit | 683 | not in this run | Passed. The engineer's run | `fix-sc-data-17721` |
 | **`dcbed274`** | 683 | 244, and 246 in the shipped style | Passed, every step: the scripts, the pictures, both packages, the start check, the queue benchmark, the long export and the room probe. The check of the owner's folders was clean | `final8-code` |
-| **Product version, `52cb8547`** | | | **Pending: `final9`** | |
+| **Product version, `52cb8547`** | 684 | 244, and 246 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final9-code` |
+| The guide's tests on the texts of `c7cdc2a2` | 10 selected | not in this run | Passed | `c32` |
 The checks `final3` to `final7`, on `fbc0b89f`, `0e2ca9aa`, `2690ef3f`, `94074667` and `8a129e64`, were stopped because the code changed. They are not results, although some of their steps had passed.
 
 `review/board-1` at `650db6ca` has the same content as `b66504af`. No complete run on `review/board-1` itself is recorded after the failed build.
@@ -130,17 +133,17 @@ A reviewer should check that these do not surprise people.
 - A change with an odd file name, or with field names the agent's tool doesn't use, can only be denied or is declined without a card.
 - A change can also only be denied when a path is too long to show, or when ShadowCode's own notes about its files don't fit on the card. A command that names two different folders can only be denied.
 - One card shows at most 8 MB of existing files. Past that, it says why a file isn't shown.
-- A request that is neither a command nor a change shows everything the agent sent, and can only be denied if that doesn't fit.
-- goose and Open Interpreter can't load any web address outside this Mac, also not over plain http.
+- A request that is neither a command nor a change lists what the agent sent, and can only be denied if that doesn't fit. The gaps that are known are in `19-REMAINING-IMPROVEMENTS.md`.
+- goose and Open Interpreter get settings meant to stop their own web requests from leaving this Mac, now also over plain http. A command that the person approves can still use the web.
 - Code is one colour while it is being written.
 - Agents have to be signed in again inside a test build.
 - Release builds always start clean and take several minutes longer.
 
 ## Not tested
 
-- GitHub: the older Swift 6 compiler on its macos-15 runner, and the new jobs. `dcbed274` is on GitHub on `review/board-1`, but the jobs run only for a pull request or a push to `main`.
+- GitHub: the older Swift 6 compiler on its macos-15 runner, and the new jobs. `c7cdc2a2` is on GitHub on `review/board-1`, but the jobs run only for a pull request or a push to `main`.
 - Real agents, real VoiceOver, the released app, a real sleep, a truly full disk, a network drive and a real model download.
-- goose and Open Interpreter with their new web settings. Both reach their local model over plain http and depend on the exception for this Mac.
+- goose and Open Interpreter with their new web settings. Both reach their local model over plain http and depend on the exception for this Mac. The Chief wants one reply from each before the owner relies on it, and before a release.
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.
-- A notarized build. The packaged test app was built, checked and started at `dcbed274`, and the room probe passed. For `52cb8547` that is part of `final9`.
+- A notarized build. The packaged test app was built, checked and started at `52cb8547`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.

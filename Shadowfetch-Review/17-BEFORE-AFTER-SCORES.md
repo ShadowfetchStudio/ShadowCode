@@ -4,9 +4,9 @@ Updated on 23 December 2026, for `52cb8547`.
 
 **The weighted total is 96.675. It does not reach 97.** It is 0.325 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them. The lowest are the CTO, Performance and Product, at 95.
 
-The total stands on scores for different versions, as the table below shows. **QA's 98 holds only if `final9`, the complete check of `52cb8547`, passes. It is pending.** The CISO and QA are the only reviewers who have looked at that version.
+The total stands on scores for different versions, as the table below shows. The CISO checked `52cb8547` by running cards, QA read its code and tests, and Product read its texts. The others last looked at earlier versions. **QA's 98 holds:** its condition was that `final9`, the complete check of `52cb8547`, passes, and every step did.
 
-**The Chief's own score is 95.0. It does not reach 97 either.** It is 2 points short. She gave it for `dcbed274`, with the verdict CONDITIONALLY APPROVED, for the owner's own use only. That was before SEC-C24 was known as a P2. She will decide again on `52cb8547`.
+**The Chief's own score is 96.0. It does not reach 97 either.** It is 1 point short. Her verdict on `52cb8547` is **CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac only.** The release gate is not met. Her 95.0 and her verdict for `dcbed274` no longer apply.
 
 ## Totals
 
@@ -24,9 +24,22 @@ The total stands on scores for different versions, as the table below shows. **Q
 | Support | 5 | 68 | 94 | **99** | 4.95 |
 | **Weighted total** | **100** | **74.95** | **93.275** | **96.675** | **96.675** |
 
-The Chief scores separately and carries no weight. Her Round 1 score was 71 and her last score is 95.0, for `dcbed274`. She gave none in Round 2.
+The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274` and **96.0** for `52cb8547`, her final score. Two half points came back at the end: for cards that showed too little, and for the documents.
 
 **If the owner's open decisions were settled, the reviewers' own figures would give 97.975.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
+
+**What would lift the limit.** For a release both scores must reach 97. That needs both GitHub jobs to pass, and new scores from those four reviewers after that run. The run also returns 1 point from the Chief, which gives exactly 97.0. She has further conditions, in `20-FINAL-RELEASE-DECISION.md`, and must confirm the verdict again.
+
+| What would return the Chief's points | Points |
+|---|---:|
+| Both GitHub jobs pass | 1 |
+| Both real agents answer with the new web settings, and the "Change files" refusal has a test | 0.5 |
+| The empty message is corrected, with a test | 0.5 |
+| Upgrades from library formats 1 to 6 are tested | 0.5 |
+| The time to a usable window is measured in a release build | 0.5 |
+| A notarized build is checked | 0.5 |
+
+The last half point is for SC-048 and long code blocks.
 
 ## What each score rests on
 
@@ -40,14 +53,14 @@ The Chief scores separately and carries no weight. Her Round 1 score was 71 and 
 | Performance | `dcbed274` | 1 start-up time not measured, 1 SC-048, 1 long code blocks, 1 SC-052, 1 PERF-C10 with PERF-C14 |
 | Reliability | `fbc0b89f` | 0.5 SRE-C10, 2 no library copy between format changes, 2 owner |
 | Accessibility | `dd54dc81` | 1 no recorded keyboard-only run |
-| Product | `dcbed274`, by reading | 1 local model with Open Interpreter, 1 live install, 3 owner |
+| Product | Texts of `52cb8547`, by reading | 1 local model with Open Interpreter, 1 live install, 3 owner |
 | Support | `fbc0b89f`, by reading | 0.5 nobody walked setup in the running app, 0.5 owner |
 
-- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. Its condition is a complete check that passes on the final version.
+- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. Its condition was a complete check that passes on the final version. `final9` met it.
 - **UX** returned the point for the captions. It then took and returned one for UX-C9.
 - **The last round moved several scores.** The Principal Engineer went from 96 to 95 and 94, and back to 96, for two P2s. The CISO went from 96.5 to 94.5 and 95.5, and back to 96.5, for three. For SEC-C24 it went to 95.5 and back. Performance went from 95 to 94 and back. Support went from 99 to 98 and back.
 - **Reliability** lost 0.5 for SRE-C10, which is older than this review's corrections. The **CTO** went from 95 to 94.5 for CTO-C8, also older, and back when it was corrected.
-- **Product** checked the customer texts at `dcbed274` and kept 95. It has not read the changes in `9ccffd78`.
+- **Product** read the texts for `52cb8547`, closed CPO-C12 to CPO-C14 and kept 95. CPO-C15, its last point, is corrected and cost nothing.
 - **Accessibility** gained 0.5 when A11Y-R4-3 was verified. One earlier point, in text size, corrected its own scoring and was not an improvement in the product.
 - Nobody gained points for new features.
 

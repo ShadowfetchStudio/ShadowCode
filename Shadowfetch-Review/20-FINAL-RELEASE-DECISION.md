@@ -1,123 +1,189 @@
 # Final release decision · ShadowCode for Mac
 
-Catherine Blackwood, Chief Adversarial Review Officer. 23 December 2026. Provisional, for commit `ef06da3b`.
+Catherine Blackwood, Chief Adversarial Review Officer. 23 December 2026. Final, for the product as it is in `52cb8547`. After it only the release notes, the guide and the records changed, up to `c7cdc2a2`. I first decided on `dcbed274`, earlier the same day. A P2 then came to light, the code changed, and I judged it again. The history is at the end.
 
 ## Verdict
 
-**VERIFICATION INCOMPLETE**
+**CONDITIONALLY APPROVED**
 
-No P0, P1 or P2 is open that I know of. But the gate is not met, for three reasons:
+- **Approved for:** the owner's own use, on the owner's own Mac, under the conditions below.
+- **Not approved for:** giving this version to anyone else.
 
-1. The complete local check of `ef06da3b` has not finished. The packaging and start checks are among the steps still to come.
-2. The weighted board score is 96.725. The gate asks for 97.
-3. My own score is 94.5. The gate asks for 97.
+**This version has not passed the release gate.** No P0, P1 or P2 is open that I know of, and every step of the local check passed. But both scores are below 97, and GitHub has never tested this code.
 
-This decision does not authorise publishing. That needs the owner's own go-ahead.
+**This approval is not for `dcbed274`.** That version still has SEC-C24 and should not be used.
+
+This decision does not authorise publishing, merging, opening a pull request or installing. Those need the owner's own go-ahead.
 
 ## The gate
 
 | Condition | State | Result |
 |---|---|---|
 | Every reviewer at least 95 | The lowest are 95 (CTO, Performance, Product) | Met |
-| Weighted score at least 97 | 96.725 | **Not met** |
-| Chief at least 97 | 94.5 | **Not met** |
+| Weighted score at least 97 | 96.675 | **Not met** |
+| Chief at least 97 | 96.0 | **Not met** |
 | No open P0, P1 or confirmed P2 | None known | Met |
-| All builds and tests pass | Every step passed on `dd54dc81`. On `ef06da3b` all script checks, 676 engine tests and 244 app tests have passed. The later steps are unfinished | **Pending** |
-| Corrections evidenced and verified by someone else | Yes, with the two gaps listed under "Records" | Met with gaps |
-| Remaining P3s documented and justified | SC-099 only | Met |
+| All builds and tests pass | Every step of the local check passed on `52cb8547`: 1,174 tests listed, 36 of them skipped, none failed. The guide's own tests passed again after its text changed. GitHub runs its checks only on main or for a pull request, so it has not tested this version | Met on this Mac, **not run on GitHub** |
+| Corrections evidenced and verified by someone else | Yes, with a limit that file 13 states: in 52 of the first 80 cases the only verifier had also raised the defect. Some late corrections were checked by reading only | Met with a gap |
+| Remaining P3s documented and justified | Twelve, ruled on below | Met |
 
-The weighted score uses the weights in file 17: CTO 95, Principal 96, CISO 96.5, QA 98, UX 99, Performance 95, Reliability 96, Accessibility 99, Product 95, Support 99. File 17 still says 96.4, which is out of date.
+I calculated the weighted score with the weights in file 17: CTO 95, Principal Engineer 96, CISO 96.5, QA 98, UX 99, Performance 95, Reliability 95.5, Accessibility 99, Product 95, Support 99. The CTO, the Principal Engineer and Performance last looked at `dcbed274`.
 
 ## My score
 
-Round 1 criteria, unchanged. Round 1 total: 71.
+The criteria are those of Round 1, unchanged.
 
-| Area | Points | Round 1 | Now | Why points are missing | What returns them |
-|---|---:|---:|---:|---|---|
-| The core workflow tells the truth, completes and recovers | 25 | 16 | 24.5 | 0.5: a finished reply without text appears as an empty message, and an agent file that can't be run is reported as "no longer at" its place. I saw both | A correction, with tests |
-| Modules agree with each other | 20 | 15 | 19.5 | 0.5: upgrades are tested only from library format 7, not from 1 to 6 | Those tests |
-| Tests would catch a real failure | 20 | 15 | 19 | 0.5: the Mac jobs have never run on GitHub. 0.5: one test can hang instead of failing, and the refusal of an unclear "Change files" request from Open Interpreter has no test | A passing GitHub run returns the first half |
-| Documents match behaviour | 10 | 8 | 9.5 | 0.5: the records describe `dd54dc81`, and the customer texts changed in `a6832dfc` have no reviewer's record | Corrected records and one reviewer's reading |
-| What ships is what was tested | 10 | 7 | 8.5 | 0.5: packaging of `ef06da3b` is unfinished. 0.5: the Release assembly has run only on this Mac. 0.5: no notarized build exists, so what a customer would download has not been checked | The local check, a GitHub run and a notarized build, 0.5 each |
-| Measured performance | 10 | 7 | 9 | 0.5: the time to a usable window was not measured. 0.5: some sends take up to 56 ms, and a 64 KB code block still causes stalls | A measurement returns the first half |
-| Pictures of the real interface | 5 | 3 | 4.5 | 0.5: there is no picture of the new "declined without asking you" notice | One picture I can view |
-| **Total** | **100** | **71** | **94.5** | | |
+| Area | Points | Round 1 | `dcbed274` | `52cb8547` | Why points are missing |
+|---|---:|---:|---:|---:|---|
+| The core workflow tells the truth, completes and recovers | 25 | 16 | 24 | 24.5 | 0.5: a finished reply without text still appears as an empty message |
+| Modules agree with each other | 20 | 15 | 19.5 | 19.5 | 0.5: upgrades are tested only from library format 7, not from 1 to 6 |
+| Tests would catch a real failure | 20 | 15 | 19 | 19 | 0.5: GitHub has never tested this version. 0.5: the new web settings were never tried with the real goose and Open Interpreter, and Open Interpreter's "Change files" refusal has no test |
+| Documents match behaviour | 10 | 8 | 9.5 | 10 | None. CPO-C12 to C15 are closed |
+| What ships is what was tested | 10 | 7 | 9 | 9 | 0.5: this version's Release assembly has run only on this Mac. 0.5: no notarized build exists |
+| Measured performance | 10 | 7 | 9 | 9 | 0.5: the time to a usable window was not measured. 0.5: SC-048 and long code blocks |
+| Pictures of the real interface | 5 | 3 | 5 | 5 | None |
+| **Total** | **100** | **71** | **95.0** | **96.0** | |
+
+**Two half points came back,** both on terms I had set before:
+- Cards that showed too little now list what the agent sent, or say what ShadowCode couldn't read, with tests.
+- The release notes and the guide now say what the cards do.
 
 No deduction is for anything the owner removed from scope.
 
-## What I tested myself
+**The notice pictures.** The two notices are readable in light and dark. They say what was declined and why, and a link in a file name stays plain text. In both pictures the sidebar looks wrong: black text on dark, and a black row that hides the room's name. The Accessibility reviewer showed earlier that a plain system sidebar looks the same when it is drawn that way. In a dark picture made in the app's own style, the names are readable. I take no points, but nobody on the board has seen the sidebar in a live window.
 
-I used my own programs against the built `ef06da3b` code, with stand-in agents.
+## SEC-C24
 
-| Correction | What I did | Result |
-|---|---|---|
-| SC-080, newer content replaced | Changed the file after the card appeared, twice | Pass. It asked each time, and wrote only after I agreed |
-| SC-003, approval lost by a crash | Approved, killed the program, chose Retry | Pass. A new card appeared, the file was written, and the room said the earlier approval can't be confirmed |
-| SC-011, cut-off replies shown as done | Ended a reply at the length limit, and by refusal | Pass. Both are marked failed, with a plain message |
-| SC-012, history lost after a restart | Restarted after a 13,000-character reply | Pass within the documented limit of 12,000 characters. Older messages that no longer fit are not sent, and by reading, the app reports this |
-| SC-007, a held key approving several cards | Held Command-Y with three cards waiting | Pass. One was approved |
-| SC-002 and SC-079, Stop with a card open | Stopped a task, then ran 60 races between Approve and Stop | Pass. 32 recorded as approved, 32 files written, no mismatch |
-| SC-006, files hidden on a card | 25 files, one outside the project | Pass. The outside file was marked and approval was refused |
-| SC-001, rooms with one name | 12 copies of a room with a very long name | Pass. 12 different names |
-| **The one I doubted: UX-C9**, silent refusals | Sent an unclear change through a real agent connection | Pass. The room says that ShadowCode declined, and why. I did not test the Open Interpreter path |
+**P2, older than this review, corrected and closed.** goose sends every request without a kind and cuts long titles. Its picture tool also accepts web addresses. So a person could approve a request without seeing the whole address, and with it data that would leave the Mac. Plain http was open.
 
-I also viewed two pictures from `dd54dc81`: an approval in a small light window and a failure in dark mode. Both were readable and in good order.
+I had rated this gap P3 and written that it would become P2 if a supported agent could ask this way to send data. goose can. My condition was right and my first rating was too low.
 
-## Severities I was asked to settle
+- **The card:** it now lists the whole input, also beside a command or a change. If that doesn't fit, the request can only be denied.
+- **The web:** goose and Open Interpreter now get settings that close http as well as https.
+- **Evidence:** I read the correction and its tests, and the tests passed in the full check. The CISO sent 38 requests through the real session code. An old test had required the open setting, and it now requires the closed one.
+- **Not shown:** nobody has started the real goose or Open Interpreter with these settings. If one ignored the exception for this Mac, it would get no answers. That would be visible and nothing would be lost, but the agent would be useless.
+
+## Rulings: my three "correct first" items
+
+| Item | Result |
+|---|---|
+| A request of an unknown kind that shows only its title | Closed, as SEC-C24 |
+| A command that holds only the agent's own text | Closed. The card says that ShadowCode can't read a command in it, and lists the input. It can still be approved, and I accept that, because the person is now told |
+| CPO-C14, a guessed folder shown as a fact | Closed. The card says that the agent didn't name a folder, and lists the location separately |
+
+## Rulings: open P3s
+
+"Supported agent" means one that ShadowCode offers.
+
+**New, from the CISO's check of SEC-C24.** All six are P3 and **may stay**. He knows of no supported agent that acts on what is hidden.
+
+| Item | Note |
+|---|---|
+| Extra input beside a change that the agent attached itself is hidden | **Correct this one first.** Attaching the change is the protocol's normal form, so this gap is the easiest one to meet |
+| A command that isn't text, with a list of arguments: only the arguments are shown, as if they were the command | **Correct this one second.** Such a card doesn't only leave something out. It shows something untrue. It should only be deniable |
+| A path name that holds an object counts as shown | |
+| An extra field inside an `edits` entry is hidden, for an agent whose names ShadowCode doesn't know | |
+| A title over 200 characters is cut without a mark | |
+| Right-to-left and invisible characters aren't marked | Older |
+
+**Any of these becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** SEC-C24 went exactly that way, so someone must check it again whenever an agent's fixed version changes.
+
+**Ruled on earlier, unchanged.** All may stay.
+
+| Item | Why |
+|---|---|
+| SRE-C10, any number of waiting cards | It needs a faulty or hostile agent. Stop still worked and nothing was lost |
+| SC-099, two developer tests print a real key | Nobody runs those tests with the key set, or shares their output, until the owner allows the one-line correction |
+| Two moves to one new name | Both moves are on the card. It is P3 because a file's content can be lost |
+| An ACP move that names its target only among its places | ShadowCode can't know which file is the target, and it names them |
+| OpenCode's `patch` tool, a move onto an existing file | The tool is offered only for some model names. It becomes P2 if a model that ShadowCode offers gets it |
+| A false old text in an agent's own diff | The new text is shown. ShadowCode should compare the old text with the file |
+
+CTO-C8 is P3 and closed.
+
+## Rulings: P4s
+
+- **The CISO's four new P4s:** may stay. The one about Pi's cards is nearly settled, because the guide and the release notes no longer promise that a card shows everything.
+- **QA's two missing tests:** P4, may stay. The one for extra input beside an attached change should come with its correction.
+- **The web settings, never tried with the real programs:** this is missing evidence, not a known defect, so I give it no severity. It may stay open for the owner's use, with condition 4 below. It may not stay open for a release.
+- **Closed:** the Open Interpreter folder that isn't text, which can now only be denied, and CPO-C12, C13 and C15.
+- **SC-048 and the other P4s in file 19:** may stay. The reasons are fair.
+
+## The late rounds
+
+Five P2s appeared in what was meant to be the last round, and SEC-C24 after it. Five of the six were older than this review. One was caused by the review's own correction. All six were about approval cards, or what an agent may do after one.
+
+Each was found, corrected and checked, which is to the board's credit. But six in a row in one area means that nobody should call that area finished.
+
+## Conditions
+
+**For the owner's own use:**
+
+1. Before replacing the installed app, keep a copy of it, of its library and of its settings. Upgrades are tested only from library format 7, and no run used the owner's real library.
+2. Use it on projects that have a backup or version control. Every agent in the checks was a stand-in.
+3. **Deny any card that does not make clear what would change, run or be sent.** Deny it too if it says that ShadowCode can't read or show something.
+4. Before relying on goose or Open Interpreter, get one reply from each. If one gives no answer, don't use it, and report it.
+5. Don't run the two tests of SC-099 with a real key set.
+6. If a card ever shows something other than what happened, stop using the app and report it. This approval is then suspended.
+
+**For APPROVED FOR RELEASE, in addition:**
+
+1. Both GitHub jobs for the Mac app pass on the exact commit that is released. The owner must first allow a pull request or a push to main. A pull request is not a release.
+2. The weighted score reaches 97. The CTO, Principal Engineer, CISO and QA must score again after that run. Their stated points for a passing run would give 97.075, but they must decide that themselves.
+3. My score reaches 97. The GitHub run returns 1 point, which gives exactly 97.0, with no margin.
+4. The real goose and Open Interpreter have each given one reply with the new web settings. README's table of live runs describes 3.0.1, before these changes, so it must be renewed or say so.
+5. The two P3s that I marked first and second are corrected, or listed as known issues in the Mac part of the guide.
+6. The final package has the real signature and Apple's approval, and its first start is checked.
+7. The records carry these rulings.
+8. I confirm the verdict again.
+
+If the product code changes, the full local check must also pass again.
+
+| What would return my points | Points |
+|---|---:|
+| Both GitHub jobs pass | 1 |
+| Both real agents answer with the new web settings, and the "Change files" refusal has a test | 0.5 |
+| The empty message is corrected, with a test | 0.5 |
+| Upgrades from library formats 1 to 6 are tested | 0.5 |
+| The time to a usable window is measured in a release build | 0.5 |
+| A notarized build is checked | 0.5 |
+
+## Severities settled earlier
 
 | Defect | Ruling | Reason |
 |---|---|---|
 | SC-077 | P2 | A waiting approval could be out of sight. Nothing was lost |
-| SC-080 | P1, now final | It could silently replace a person's newer work |
+| SC-080 | P1 | It could silently replace a person's newer work |
 | SC-081 | P2 | The tests did not run what customers get |
 | SC-082, SC-083 | P2 | A wrong copy could open, or mix with, the real library or settings |
 | SC-085 | P2 | A test build ran the person's real agents, signed in |
 | SC-092 | P2 | A customer who opened two copies could see good work marked as failed |
 | SC-097 | P2 | Nothing prevented the faults above from coming back |
 | SC-084, 086, 087, 088, 089, 090, 091, 093, 094, 096 | P3 | Limited to development or a narrow case, with no known loss |
-| SC-095, SC-099 | P3, confirmed | |
-| SC-098 | P4, confirmed | |
+| SC-095, SC-099 | P3 | |
+| SC-098 | P4 | |
 
-All the defects in this table except SC-098 and SC-099 are corrected and verified. These ratings rest on the register and the correction log. I did not test each defect again.
-
-New, from my own runs, both P4: the empty message, and the wrong text for an agent file that can't be run.
-
-## May the open items stay?
-
-- **SC-099: yes, with a warning.** Two developer tests print a real key if it is set. Until the owner allows the one-line correction, nobody should run those tests with the key set or share their output.
-- **The P4s in file 19: yes.** The reasons given are fair. The records must add QA's three new P4s and my two.
-- **"No library copy until the format changes": yes, as a stated limit.** It is the first improvement I would make next.
-
-## Records to correct before release
-
-1. Files 00, 13, 16, 17 and 19 must describe the final commit, UX-C9 and the current scores.
-2. A reviewer must read the customer texts changed in `a6832dfc`.
-3. The records must say openly that for 52 of the first 80 defects, the only verifier was a reviewer who had raised it. No engineer verified their own correction.
-
-## What the running check would change
-
-| Event | Effect |
-|---|---|
-| The local check of `ef06da3b` passes every step | I return 0.5, to 95.0. The verdict becomes **CONDITIONALLY APPROVED**, on conditions 2 to 5 below |
-| It fails because of the product, or the packaged app does not start | **RELEASE REJECTED** until it is corrected and checked again |
-| It fails because of the check itself | The verdict stays as it is until that step has passed |
-
-## Conditions for APPROVED FOR RELEASE
-
-1. Every step of the local check passes on the final commit.
-2. Both GitHub jobs pass on that commit. GitHub runs them only for a pull request or a push to main, so the owner must allow one of these. A pull request is not a release.
-3. The CTO, Principal Engineer, CISO and QA score again after that run. Their stated points would bring the weighted score to 97.125, but they must decide that themselves.
-4. The three corrections to the records are made, and I am shown a picture of the new notice.
-5. I score again. Conditions 1, 2 and 4 return 2.5 points, which is exactly 97.0, with no margin. If anything new is found, the total will miss. Correcting the empty message would add up to 0.5.
-
-If the product code changes, condition 1 starts again.
+That no library copy exists until the format changes may stay as a stated limit. It is still an improvement I would make early.
 
 ## What this decision covers
 
 It covers only what was checked: one Mac with macOS 27.3, stand-in agents and test libraries. The owner removed these from scope, so they are **not** covered and cost no points: real microphones and cameras, live broadcasts, paid providers and agent accounts, a clean second Mac, older Macs, removing a drive, power loss, a spoken VoiceOver review by a person, and first-time human users.
 
+For this decision I read the summary and logs of the full check, the code and tests changed since `dcbed274`, the late reviews and the open items. I ran no builds and no product tests. My own tests of ten corrections, in file 12, were on `ef06da3b`. Since then approval cards, the texts of refusals and the web settings of two agents have changed.
+
 ## Statement
 
-In Round 1 I blocked this product because it could say that something had happened when it had not. I tried to make it do that again and could not. Approvals, Stop, crashes and changed files now end with a true account of what happened.
+In Round 1 I blocked this product because it could say that something had happened when it had not. I could not make it do that again.
 
-That is not yet a reason to approve it. The gate was set before the results were known. The product is 0.275 below it on the board's score and 2.5 below it on mine, and its last check has not finished. I will not round up. What remains is mostly proof, not repair, and it is a short list.
+On `dcbed274` I wrote that an approval card is a promise: this is what you are agreeing to. I said that ShadowCode kept that promise in almost every case. The exception turned out to be worse than I had rated it. It is now corrected, and the product is better for it.
+
+The owner may use this version, with care. I do not approve it for release. The gate was set before the results were known, and this version is below it on both scores. I will not round up. What is missing now is mostly evidence: a run on GitHub, one reply from each of two real agents, and a signed build. None of that can be argued into place. It has to be done.
+
+## History
+
+| Date | Commit | Score | Verdict |
+|---|---|---:|---|
+| 22 December 2026 | `92eb5ffc` | 71 | Blocked |
+| 23 December 2026, provisional | `ef06da3b` | 94.5 | VERIFICATION INCOMPLETE. The full local check was unfinished. It later passed, and then the code changed |
+| 23 December 2026 | `dcbed274` | 95.0 | CONDITIONALLY APPROVED, for the owner's own use only. I asked for three P3s to be corrected first. One of them proved to be a P2, SEC-C24. **This approval no longer applies** |
+| 23 December 2026, final | `52cb8547` | 96.0 | CONDITIONALLY APPROVED, for the owner's own use only |

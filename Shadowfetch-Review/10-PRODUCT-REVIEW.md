@@ -412,7 +412,7 @@ If both live runs succeed: 97, or 100 with the owner's decisions settled.
 
 ## Final check of the customer texts at dcbed274
 
-Added from the reviewer's own record on 23 December 2026. It replaces the section above. `9ccffd78` changed the texts again afterwards. `13-DEFECT-REGISTER.md` has the state of CPO-C12 to CPO-C14.
+Added from the reviewer's own record on 23 December 2026. It replaces the section above. `9ccffd78` and `c7cdc2a2` changed the texts again afterwards. The next section covers that.
 
 **By:** reviewer 10 (Product, Charlotte Bennett). **Compared with:** `dd54dc81`. **Method:** reading the text, code and test changes. I built and ran nothing. The complete check (`final8.txt`) was run by the coordinator.
 
@@ -456,3 +456,38 @@ Deductions, unchanged:
 - 1: the source isn't on GitHub's main branch (owner's decision).
 
 With the owner's two decisions settled: **98/100**. The other two points need live runs.
+
+## Texts for 52cb8547
+
+Added from the reviewer's own record on 23 December 2026. The reviewer read the texts before they were committed in `c7cdc2a2`.
+
+**By:** reviewer 10. **Method:** reading only. I ran no build, test or agent.
+
+**Verdict: score confirmed, 95/100 (98/100 with the owner's decisions settled). One sentence needs a better wording (CPO-C15, P4). The rest are true.**
+
+| Sentence | Result |
+| --- | --- |
+| "...the request says that it may be replaced, or shows the text it would replace." | True. **CPO-C12 closed.** A plain ACP move shows the target's current text; the other forms carry the warning. |
+| "A command's card shows the folder it runs in, or tells you that the agent didn't say." (release notes and Mac guide) | True for every agent's command card. **CPO-C13 closed.** |
+| Folder taken from a location | The code no longer does this; an outside location still adds "Outside the project folder." **CPO-C14 closed.** |
+| "A request that is neither a command nor a file change shows its details, not only its title." | True. If the agent sent none, the card says so. It doesn't promise everything, which fits the CISO's remaining P3 and P4 cases. |
+| Guide: "On Mac, any other request shows its details below the title. If a card doesn't make clear what would happen, choose **Deny**." | True, and useful advice. |
+| "goose and Open Interpreter get settings that keep their own web requests on this Mac." | The settings are there (`GooseAdapter.swift:71-98`, `OpenInterpreterAdapter.swift:220-221`). The wording needs a change: CPO-C15. |
+
+### CPO-C15, P4: the web sentence is unclear and promises a little too much
+
+- "Keep web requests on this Mac" can be read as if the requests still work. In fact they fail, except to this Mac itself.
+- It states a result that nobody has seen live, and leaves out that an approved command can still use the web.
+- **Exact replacement:** "goose and Open Interpreter get settings meant to stop their own web requests from leaving this Mac. A command you approve can still use the web."
+
+`SECURITY.md` says of local agents "Their tools and commands can still use the network." That is the careful statement and can stay.
+
+The score doesn't depend on CPO-C15. The deductions are the same as at `dcbed274`.
+
+### After this check
+
+*Written by the records officer.*
+
+- `c7cdc2a2` has the exact replacement for CPO-C15 in the release notes. The Chief read the texts after that and closed CPO-C12, CPO-C13 and CPO-C15. CPO-C14 is closed too.
+- The Chief's final verdict on `52cb8547` is CONDITIONALLY APPROVED, for the owner's own use only, with 96.0 points. She gives full points for documents that match behaviour.
+- Before a release she also wants README's table of live runs renewed, or a note that it describes 3.0.1. The two P3s that she marked first and second must be corrected or listed as known issues in the Mac part of the guide. See `20-FINAL-RELEASE-DECISION.md`.

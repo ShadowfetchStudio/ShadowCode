@@ -2,7 +2,9 @@
 
 Updated on 23 December 2026, for `52cb8547`. No P0, P1 or P2 is open. Nothing in this file has been done, except where it says so.
 
-**The Chief's rulings.** She gave them for `dcbed274`. The P3s that she let stay are marked below. The P4s in this file may stay: "The reasons are fair." That no library copy exists until the format changes may stay as a stated limit. She asked for three items to be corrected first: requests that show only a title, commands that hold only the agent's own text, and CPO-C14. All three are corrected and no longer listed. She has not ruled on the items marked with a double dagger (‡), and she will decide again on `52cb8547`.
+**The Chief's rulings, for `52cb8547`.** All twelve open P3s may stay, and so may the P4s: "The reasons are fair." That no library copy exists until the format changes may stay as a stated limit. Two of the P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
+
+Her verdict is CONDITIONALLY APPROVED, for the owner's own use only. `20-FINAL-RELEASE-DECISION.md` has her conditions.
 
 Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
@@ -16,12 +18,12 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | No number | An ACP move that names its target only among its places says "Also names", without a warning | ShadowCode can't know which file is the target. The Chief lets it stay |
 | No number | OpenCode's `patch` tool: a move onto an existing file shows the new content, but not that it is a move or may replace a file | OpenCode offers the tool only for some models. The Chief ruled P3. It becomes P2 if a model that ShadowCode offers gets the tool |
 | No number | If an agent sends a false old text with its own diff, the card shows it as sent | ShadowCode reads the file only when the agent leaves the old text out. The Chief ruled P3. She says that ShadowCode should compare it with the file |
-| CISO ‡ | A path name that holds an object counts as shown: `{path, content, destination: {…}}`, also `dest`, `file`, `files`, and extra input inside a `files` entry | For this and the next five: the CISO knows of no supported agent that acts on what is hidden |
-| CISO ‡ | An extra field inside an `edits` entry is hidden, for an agent whose names ShadowCode doesn't know | As above |
-| CISO ‡ | If `command` is an object or a number and `args` is a list, only the arguments are shown, as if they were the command | As above |
-| CISO ‡ | Extra input beside a change that the agent attached itself is hidden. QA counts the missing test for this as P4 | As above |
-| CISO ‡ | A title over 200 characters is cut without a mark, and with no input the card says that the agent sent no details | As above |
-| CISO ‡ | Right-to-left and invisible characters aren't marked on any card | As above. Older |
+| CISO | A path name that holds an object counts as shown: `{path, content, destination: {…}}`, also `dest`, `file`, `files`, and extra input inside a `files` entry | For this and the next five: the CISO knows of no supported agent that acts on what is hidden, and the Chief lets them stay |
+| CISO | An extra field inside an `edits` entry is hidden, for an agent whose names ShadowCode doesn't know | As above |
+| CISO | **Correct second.** If `command` is an object or a number and `args` is a list, only the arguments are shown, as if they were the command | As above. The Chief says that such a card shows something untrue and should only be deniable |
+| CISO | **Correct first.** Extra input beside a change that the agent attached itself is hidden. QA counts the missing test for this as P4 | As above. Attaching the change is the protocol's normal form, so this gap is the easiest one to meet |
+| CISO | A title over 200 characters is cut without a mark, and with no input the card says that the agent sent no details | As above |
+| CISO | Right-to-left and invisible characters aren't marked on any card | As above. Older |
 
 ## Open P4
 
@@ -70,14 +72,13 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | CISO | With several edits in one request, a file moved to its own name still gets a needless warning | Harmless |
 | CTO | The shared card code depends on `OpenClawToolPreview` for reading files and building paths | To move when it next changes, with "Field names" above |
 | QA | No test sends the 8 MB limit through an ACP agent itself, or checks "ShadowCode can't run its program at …" | The shared code for the limit is tested |
-| CPO-C12, CPO-C13 | The release notes on moves, and on the folder of a command | Corrected in `9ccffd78`. Product has not read them. The sentence it suggested for the guide's section on Mac file edits was not added |
-| QA ‡, first of three | The new web settings have not been tried with the real goose and Open Interpreter. Both reach their local model over plain http, so they depend on the exception for this Mac | nanobot already uses the same settings. If a program ignored the exception, it would get no answers at all. **One reply from each would settle it** |
-| QA ‡ | No test records that extra input beside an agent's own attached change is not listed | See the CISO's item under P3 |
-| QA ‡ | No test for text sent with a move, or for extra input of a "fetch" request | The shared rule is tested in other cases |
-| CISO ‡ | `locations` or `content` of an unexpected type are dropped without a word, and empty text gives an empty card | The CISO knows of no supported agent that acts on it |
-| CISO ‡ | A line separator inside a value isn't marked, the agent's own text can look like a field, and very large numbers are rounded | As above |
-| CISO ‡ | `working_dir` is listed, but the card also says that the agent gave no folder | As above |
-| CISO ‡ | Pi's read cards show only path and pattern, but the guide and the release notes say that such a request shows everything | By reading. As above |
+| QA | The new web settings have not been tried with the real goose and Open Interpreter. Both reach their local model over plain http, so they depend on the exception for this Mac | nanobot already uses the same settings. If a program ignored the exception, it would get no answers at all. **One reply from each would settle it.** The Chief gives it no severity, because it is missing evidence and not a known defect. It may stay open for the owner's use, but not for a release |
+| QA | No test records that extra input beside an agent's own attached change is not listed | The test should come with the correction. See the CISO's item under P3 |
+| QA | No test for text sent with a move, or for extra input of a "fetch" request | The shared rule is tested in other cases |
+| CISO | `locations` or `content` of an unexpected type are dropped without a word, and empty text gives an empty card | The CISO knows of no supported agent that acts on it |
+| CISO | A line separator inside a value isn't marked, the agent's own text can look like a field, and very large numbers are rounded | As above |
+| CISO | `working_dir` is listed, but the card also says that the agent gave no folder | As above |
+| CISO | Pi's read cards show only path and pattern | By reading. The guide and the release notes no longer promise that a card shows everything, so the Chief calls this nearly settled |
 
 ## Recommendations that would return points
 
@@ -94,9 +95,9 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | One recorded run of the packaged test app with the keyboard only | Accessibility | 1 |
 | One observed walk through setup in the packaged test app | Support | 0.5 |
 | Correct the empty message, with a test | Chief | 0.5 |
-| Cards that show too little: corrected with SEC-C24. The Chief must look at it again | Chief | 0.5 |
-| CPO-C12 and CPO-C13: corrected in part. Product and the Chief must read them | Chief | 0.5 |
-| Start goose and Open Interpreter once with the new web settings and get one reply from each | QA, CISO | None |
+| Start goose and Open Interpreter once with the new web settings and get one reply from each, and test Open Interpreter's "Change files" refusal | Chief; QA and CISO asked for the replies | 0.5 |
+| Correct the two P3s marked above, or list them as known issues in the Mac part of the guide | Chief, for a release | None |
+| Renew README's table of live runs, or say that it describes 3.0.1 | Chief, for a release | None |
 | Limit goose to its developer tools. By the CISO's reading, goose switches on more tools by itself, such as `delegate` and `manage_extensions`. Nobody has seen this live | Proposed by the coordinator | None |
 | Limit how many requests may wait in one turn, or read the files only when the card opens (SRE-C10) | Reliability | 0.5 |
 | See the app in a live window | UX | 1 |
@@ -122,7 +123,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 | Decision | What waits for it |
 |---|---|
 | Notarize the public build | CISO 1.5 points, Product 2, Chief 0.5 |
-| Allow a pull request or a push to `main`, so that the checks run on GitHub. `dcbed274` is there on `review/board-1`, but the jobs do not run for that branch. That version still has SEC-C24, so `52cb8547` must be sent first. A pull request is not a release | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
+| Allow a pull request or a push to `main`, so that the checks run on GitHub. `c7cdc2a2` is there on `review/board-1`, but the jobs do not run for that branch. A pull request is not a release. The Chief requires both jobs to pass on the exact commit that is released | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
 | Publish README's "Get help" section before or with the release | Support 0.5. Report a Problem opens it |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |

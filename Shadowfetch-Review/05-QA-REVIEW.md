@@ -354,7 +354,7 @@ It becomes 98.5 when GitHub's checks pass on this code.
 
 ## SEC-C24: 9ccffd78 and 52cb8547
 
-Added from the reviewer's own record on 23 December 2026. `16-REGRESSION-REPORT.md` has the state of `final9`.
+Added from the reviewer's own record on 23 December 2026. `final9` ended after it was written, and every step passed on `52cb8547`. So the condition is met and the 98 holds.
 
 **98/100 holds if `final9` passes on `52cb8547`.** By reading. I built nothing. No new P0 to P2.
 

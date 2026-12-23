@@ -130,7 +130,9 @@ Coordinator paths are under `macos/Sources/ShadowCodeKit/Coordinator/`. Session 
 
 **Blocked.** Correct C1 before release. Correct C2 and C3 in the same change set, because all three make the app misreport what an agent did or knows. The production minimum is 95. I will reassess only against executed tests.
 
-## Final review
+## Final review, provisional
+
+*Replaced by the later decisions at the end of this file. Kept as it was written.*
 
 Commit `ef06da3b`, 23 December 2026. Provisional. Same criteria and weights as Round 1. The text is taken from `20-FINAL-RELEASE-DECISION.md`, which has the verdict, the conditions and the reasons.
 
@@ -167,7 +169,9 @@ No deduction is for anything the owner removed from scope.
 
 Both are P4, from her own runs: a finished reply without text appears as an empty message, and an agent file that can't be run is reported as "no longer at" its place.
 
-### Note from the records officer
+### Note from the records officer, out of date
+
+*Written before `dcbed274` was complete. Since then the complete check of `dcbed274` has passed, the CTO is back at 95, the weighted total is 96.675, and the Chief has read the five P2s and scored again. The rest is kept as history.*
 
 Two of her three corrections to the records were made after she wrote this. File 17 now has the current scores, and Product's reading of the texts in `a6832dfc` is recorded in file 10. The third, the statement about who verified what, stands in file 13. She has not scored again.
 
@@ -179,3 +183,73 @@ Two of her three corrections to the records were made after she wrote this. File
 - The weighted total is 96.625, not 96.725. The CTO is at 94.5, so her condition "Every reviewer at least 95" is no longer met.
 - Her second new finding is corrected as CX-R4-2. Support checked it by reading.
 - The test that could hang has a time limit now.
+
+## Decision on `dcbed274`
+
+*Replaced by "Final decision on `52cb8547`" at the end of this file. Kept as it was written, before SEC-C24 was known as a P2.*
+
+Commit `dcbed274`, 23 December 2026. **Score: 95.0/100. Verdict: CONDITIONALLY APPROVED, for the owner's own use only. The release gate is not met.** The gate, all rulings and the conditions are in `20-FINAL-RELEASE-DECISION.md`.
+
+### What changed since the provisional review
+
+| Area | Provisional | Final | Why |
+|---|---:|---:|---|
+| The core workflow tells the truth, completes and recovers | 24.5 | 24 | The empty message is still there. A new 0.5 for cards that can be approved although they show only a title or the agent's own words |
+| Documents match behaviour | 9.5 | 9.5 | The records were corrected. CPO-C12 and CPO-C13 take the half point instead |
+| What ships is what was tested | 8.5 | 9 | The packages of this version were built, checked and started on this Mac |
+| Pictures of the real interface | 4.5 | 5 | I looked at the new notice in light and dark |
+| Other areas | 47.5 | 47.5 | No change |
+| **Total** | **94.5** | **95.0** | |
+
+### What I checked for this decision
+
+| Check | Result |
+|---|---|
+| The full local check of `dcbed274` | Every step passed. No test failed. The 36 skipped tests are mostly live agents, real installs, long loads and timings |
+| GitHub | It has never tested this version. The branch is there, but the checks run only on main or for a pull request |
+| The code changed since `ef06da3b` | I read the changes for the five late P2s and CTO-C8. They do what the records say. I did not run them |
+| Requests that ShadowCode can't read | By reading: a request of an unknown kind, or a command that holds only the agent's text, can be approved without a word about what is missing |
+| The two notice pictures | The notices are readable and clear. The sidebar in them is drawn wrongly by the capture. In a picture made in the app's own style, its names are readable |
+
+### Rulings
+
+- **Raised to P3:** an ACP command that holds only the agent's text, and CPO-C14.
+- **P3:** SRE-C10, SC-099, two moves to one new name, and the four other unnumbered items in file 19. CTO-C8 is P3 and closed.
+- **P4:** the Open Interpreter folder that isn't text, CPO-C12, CPO-C13 and SC-048.
+- **To correct first:** cards that show too little, and the guessed folder.
+
+My two earlier findings: the text for an agent file that can't be run is corrected. The empty message is not.
+
+## Final decision on `52cb8547`
+
+23 December 2026. After this version only the release notes, the guide and the records changed. **Score: 96.0/100. Verdict: CONDITIONALLY APPROVED, for the owner's own use only. The release gate is not met.** The gate, all rulings and the conditions are in `20-FINAL-RELEASE-DECISION.md`.
+
+### Why I decided again
+
+On `dcbed274` I let a P3 stay: a request of an unknown kind that showed only its title. I wrote that it would become P2 if a supported agent could ask this way to send data. The coordinator found that goose can. It became SEC-C24, a P2. My first rating was too low.
+
+### What changed in the score
+
+| Area | `dcbed274` | `52cb8547` | Why |
+|---|---:|---:|---|
+| The core workflow tells the truth, completes and recovers | 24 | 24.5 | Cards list what the agent sent, or say what can't be read. The empty message is still there |
+| Documents match behaviour | 9.5 | 10 | CPO-C12 to C15 are closed |
+| Other areas | 61.5 | 61.5 | No change in points. Among the test gaps, the untried web settings of goose and Open Interpreter are new |
+| **Total** | **95.0** | **96.0** | |
+
+### What I checked
+
+| Check | Result |
+|---|---|
+| The full local check of `52cb8547` | Every step passed and no test failed. 36 tests were skipped |
+| The correction of SEC-C24 and its tests | Read in full. They do what the records say. I did not run them. The CISO ran 38 requests |
+| My three "correct first" items | All closed |
+| The changes after `52cb8547` | Texts only. They promise less than before, and what they promise is what the code does |
+| GitHub | It has never tested this version |
+| The real goose and Open Interpreter with the new web settings | Never started by anyone. This is missing evidence, not a known defect |
+
+### Rulings
+
+- **SEC-C24:** P2, closed.
+- **The CISO's six new P3s:** P3, may stay. Two should be corrected first: extra input hidden beside an attached change, and arguments shown as if they were the command.
+- **The new P4s of the CISO and QA:** may stay.

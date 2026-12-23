@@ -16,7 +16,7 @@ Baseline totals: 483 ShadowCodeKit tests in 105 suites with 1 issue, and 89 Shad
 
 ## Update of 23 December 2026
 
-Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `dcbed274`, `final8`: 683 engine and 244 app tests, and 246 app tests in the control style customers get. These totals include skipped opt-in tests: 652, 242 and 243 really ran. The rows marked `52cb8547` came later, and `final9`, the check of that version, is pending. A commit in a row says where the tested correction was made. `16-REGRESSION-REPORT.md` has every complete run.
+Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `52cb8547`, `final9`: 684 engine and 244 app tests, and 246 app tests in the control style customers get. These totals include 36 skipped opt-in tests: 653, 242 and 243 really ran. `HelpDocumentsTests`, 10 tests, passed again after the texts changed in `c7cdc2a2`. A commit in a row says where the tested correction was made. `16-REGRESSION-REPORT.md` has every complete run.
 
 ### Baseline rows that were open
 
@@ -74,9 +74,9 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 | Approval | The folder of a command, for ACP agents, Pi and Open Interpreter (SEC-C23, CTO-C8), `dcbed274` | `aCommandSaysWhichFolderItRunsIn` | Passed |
 | Memory use | Many large files in one request (PERF-C13, SRE-C9), `8a129e64` | `aShortRequestCannotLoadAnyAmountOfText` | Passed |
 | Speed | 400 moves in one request (PERF-C15), `8a129e64` | `manyMovesInOneRequestAreCheckedQuickly` | Passed |
-| Approval | A request that is neither a command nor a change, and extra input beside one (SEC-C24), `52cb8547` | `aRequestThatIsNeitherCommandNorChangeShowsAllItsInput` | Passed in the engineer's partial run before the commit. Complete check pending |
-| Approval | A listed place is not taken for the folder of a command (CPO-C14), and Open Interpreter's folder must be text, `52cb8547` | `aCommandSaysWhichFolderItRunsIn`, with new cases | As above |
-| Agents | Web access closed for goose, `52cb8547` | `environmentIsPrivateLocalAndAsksFirst` | As above. It checks the setting, not the real program |
+| Approval | A request that is neither a command nor a change, and extra input beside one (SEC-C24), `52cb8547` | `aRequestThatIsNeitherCommandNorChangeShowsAllItsInput` | Passed |
+| Approval | A listed place is not taken for the folder of a command (CPO-C14), and Open Interpreter's folder must be text, `52cb8547` | `aCommandSaysWhichFolderItRunsIn`, with new cases | Passed |
+| Agents | Web access closed for goose, `52cb8547` | `environmentIsPrivateLocalAndAsksFirst` | Passed. It checks the setting, not the real program |
 
 ### Still without a test
 
@@ -85,14 +85,17 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 - The 8 MB limit for one card through an ACP agent itself. The shared code is tested.
 - The message "ShadowCode can't run its program at …".
 - Many cards waiting at once (SRE-C10).
-- The new web settings with the real goose and Open Interpreter. Neither has been started with them.
-- Extra input beside a change that the agent attached itself. The card doesn't list it.
+- The new web settings with the real goose and Open Interpreter. Neither has been started with them. The Chief wants one reply from each before the owner relies on it, and before a release.
+- Extra input beside a change that the agent attached itself. The card doesn't list it. The Chief says that the test should come with the correction.
 - Text sent with a move, and extra input of a "fetch" request.
 - An upgrade of a filled library from formats 1 to 6.
 - The confirming click of Delete Template.
 - A successful agent install being spoken.
 - The packaged app with the keyboard only, a real sleep, a full disk and a network drive.
-- The jobs on GitHub. They have never run for this version.
+- The jobs on GitHub. They have never run for this version. A release needs both to pass on the exact commit.
+- The empty message after a reply without text, and the time to a usable window.
+
+The Chief lets these gaps stay for the owner's own use. `20-FINAL-RELEASE-DECISION.md` says which of them would return points.
 
 ## 1. Launch, setup and migration
 
