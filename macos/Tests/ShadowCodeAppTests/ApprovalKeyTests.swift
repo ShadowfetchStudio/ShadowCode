@@ -46,8 +46,13 @@ import Testing
     }
 
     @Test func aQuickDoublePressAnswersOneRequest() async throws {
+        var time = ContinuousClock.now
+        ApprovalGate.now = { time }
+        defer { ApprovalGate.now = { .now } }
         let (app, view) = try await waiting(inbox: true)
+        time += ApprovalGate.settling
         view.press(Self.y)
+        time += .milliseconds(250)
         await view.settle(0.25)
         view.press(Self.y)
         await view.settle(0.5)
@@ -89,8 +94,9 @@ import Testing
     }
 
     @Test func aRequestThatJustAppearedDoesNotTakeTheClick() async throws {
-        ApprovalGate.pause = .seconds(2)
-        defer { ApprovalGate.pause = .milliseconds(750) }
+        var time = ContinuousClock.now
+        ApprovalGate.now = { time }
+        defer { ApprovalGate.now = { .now } }
         let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
         let room = try await app.room("Review")
         try await app.approval("early", in: room, detail: "$ make early")
@@ -99,11 +105,13 @@ import Testing
         await view.settle(1.5)
         let button = try #require(await view.elements().first { $0.label == "Approve Once" })
         let point = CGPoint(x: view.frame(of: button).midX, y: view.frame(of: button).midY)
+        time += ApprovalGate.settling
         // Another card takes the first one's place just before the click.
         try await app.coordinator.decide(approvalID: "early", optionID: "deny")
         try await app.approval("late", in: room, agent: app.agents[1], detail: "$ make late")
         #expect(await eventually { app.model.pendingApprovals.map(\.id) == ["late"] })
         await view.settle(0.25)
+        time += .milliseconds(250)
         view.click(point)
         await view.settle(0.4)
         #expect(try await app.coordinator.approvals().first { $0.id == "late" }?.state == .pending)
