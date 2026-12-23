@@ -495,4 +495,18 @@ import Testing
         #expect(text.contains("Reports are public"))
         await model.shutdown()
     }
+
+    /// SC-116: several builds share one version, so the file names the build too.
+    @Test func theDiagnosticsFileNamesTheBuild() async throws {
+        let model = try await makeModel()
+        let view = HostedView(PrivacySettings(appInfo: ["CFBundleShortVersionString": "3.0.1", "CFBundleVersion": "885"]), model: model,
+                              size: CGSize(width: 760, height: 1400))
+        await view.settle()
+        #expect(ScreenText.press("Export Diagnostics…", in: view))
+        var words = ""
+        for _ in 0..<10 where !words.contains("Version:") { words = await view.elements().filter(\.sheet).map { $0.label + $0.value }.joined(separator: "\n") }
+        #expect(words.contains("Version: 3.0.1 (build 885)"), "\(words.prefix(400))")
+        view.close()
+        await model.shutdown()
+    }
 }

@@ -339,6 +339,8 @@ struct PermissionSettings: View {
 
 struct PrivacySettings: View {
     @Environment(AppModel.self) private var model
+    /// Names the version and the build in the diagnostics file. Replaced in tests.
+    var appInfo: [String: Any] = Bundle.main.infoDictionary ?? [:]
     @State private var report: StorageReport?
     @State private var diagnostics: String?
 
@@ -387,8 +389,7 @@ struct PrivacySettings: View {
             Section {
                 Button("Export Diagnostics…") {
                     Task {
-                        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "3.0.1"
-                        do { diagnostics = try await model.coordinator.diagnostics(appVersion: version) }
+                        do { diagnostics = try await model.coordinator.diagnostics(appVersion: GeneralSettings.versionText(appInfo)) }
                         catch { model.error = UserFacingError(error) }
                     }
                 }
