@@ -24,9 +24,16 @@ can't stop a harmful agent program from using your files or network directly. Ad
 agents you trust. Use a separate macOS account if you need stronger separation.
 
 **Files.** A change an agent sends to ShadowCode waits as a card with the change on it.
+If ShadowCode can't tell exactly what would change, for example because the request uses
+field names the agent's own tool doesn't, it declines the request without a card.
 ShadowCode follows symlinks before it decides whether a path is inside the project folder,
-and a change outside that folder can only be denied. An unanswered request is denied after
-15 minutes unless you change that in Settings. A read-only agent's requests are denied
+and a change outside that folder can only be denied. The same goes for a path written in an
+unusual way that the agent might read as a place outside. For OpenClaw and Pi it also goes
+for some names inside the project, such as one that starts with "@", because they may open
+another file. When a file in the project would be replaced, the card shows its current text
+or says why it can't. An unanswered request is denied after 15 minutes unless you change
+that in Settings. Some end sooner, because the agent stops waiting: OpenClaw's file changes
+after just under 10 minutes, and Hermes's web and PDF requests after 27 seconds. A read-only agent's requests are denied
 automatically. Don't treat the project folder as a limit on what an agent can read.
 
 **Commands.** What **Allow running commands** does depends on the agent. An approved
@@ -48,8 +55,8 @@ when you choose them and are checked against a pinned size and SHA-256. The Mac 
 no telemetry and doesn't check for updates.
 
 **Web pages for Hermes.** ShadowCode's web tool needs an approval for each use, sends no
-cookies or sign-ins, and refuses addresses on this Mac or the local network. The address
-is checked before and after the request. A name that changes its address in between could
+cookies or sign-ins, and refuses addresses on this Mac or the local network. A redirect
+from https to http is refused. The address is checked before and after the request. A name that changes its address in between could
 still make the request reach a private address. That answer is discarded.
 
 **Local model.** The gateway and the model server listen only on `127.0.0.1`. Each agent

@@ -46,9 +46,11 @@ at a time with @mentions. ShadowCode:
   app, behind a private gateway on 127.0.0.1 with a key per agent and no cloud fallback.
   Agents take turns on the model; rooms, Activity, Models and the menu bar show who has it
   and who waits.
-- **asks before it changes a file.** Every file change an agent wants to make waits as an
-  approval card with the diff. A change outside the project folder can only be denied, and
-  a request nobody answers is denied after 15 minutes. Hermes, OpenCode, Pi, nanobot and
+- **asks before it changes a file.** A file change an agent asks to make waits as an
+  approval card with the diff. If ShadowCode can't tell exactly what would change, it
+  declines the request without a card. A change outside the project folder can only be
+  denied. A request nobody answers is denied after 15 minutes, or sooner if the agent
+  stops waiting (OpenClaw's file changes after just under 10). Hermes, OpenCode, Pi, nanobot and
   OpenClaw can't run commands unless you allow them (Settings › Permissions). Most agents
   ask before each command. Hermes asks only before commands it considers dangerous; its
   others run without a card and can change files or use the network. Open Interpreter runs
@@ -264,8 +266,9 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   Copy**. Anything added after that copy was made is not in it, so keep your own backups too:
   quit ShadowCode, then copy the whole `~/Library/Application Support/ShadowCode` folder to
   another disk. To go back, quit ShadowCode and put that folder back in the same place. Keys
-  stay in your login Keychain and aren't in the copy. Neither are your project folders, or the
-  appearance, notification and shortcut choices, which are in the Mac's preferences. If you
+  stay in your login Keychain and aren't in the copy. Neither are your project folders, Grok Bot's
+  results in `~/ShadowCode Drop`, or the appearance, notification and shortcut choices,
+  which are in the Mac's preferences. If you
   see a warning about an incomplete move, keep all files with the displayed backup name
   together with the original folder.
 - On **main**, only one copy of ShadowCode can have a library open. A second copy, such as a

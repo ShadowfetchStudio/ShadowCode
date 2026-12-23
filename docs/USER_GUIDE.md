@@ -57,8 +57,8 @@ To save a diagnostic report, open **Settings → Privacy & Storage → Export Di
 ## Check an agent’s file edit on Mac
 
 1. Find the request in the conversation. A short preview starts near the first change. A minus sign marks a removal and a plus sign marks an addition.
-2. Choose **Review…** on that request. **⌘R** opens the first pending request in the room. Check the file path and read the full comparison supplied by the agent. An agent can send just a snippet. For separate changes, use **Next change**, **Previous change** or **First change**. You can also scroll back to the start.
-3. Press **Escape** or choose **Close** to leave the decision open. **Approve Once** allows just that request. **Deny** refuses it. An edit outside the project folder can only be denied.
+2. Choose **Review…** on that request. **⌘R** opens the first pending request in the room. Check the file path and read the full comparison. An agent can send just a snippet. If a file in your project would be replaced and its current text can't be shown, the card says so and why. For separate changes, use **Next change**, **Previous change** or **First change**. You can also scroll back to the start.
+3. Press **Escape** or choose **Close** to leave the decision open. **Approve Once** allows just that request. **Deny** refuses it. An edit outside the project folder can only be denied. So can an edit to a file whose name the agent might read as another one; the card says why. If ShadowCode can't tell exactly what would change, it declines the request without a card.
 
 When a very large replacement changes the length of a file, Review can show the whole removed section followed by its replacement. Some lines may appear in both blocks. When two agents propose changes to the same lines, open **Resolve Conflict…** to inspect the two proposals. Both panes start near the overlapping lines.
 
@@ -90,6 +90,10 @@ For an online model or agent runtime, use **Cancel** while the file is downloadi
 4. For a paused room, resume the room to continue its current version. **Resume** on one task sends it after the work already waiting for that agent. If you resume several tasks individually, they follow the order you chose. The recovery banner keeps the original order within the group. **Retry** in a paused room creates another paused task.
 
 Quit checks the saved queue. If it reports work in progress, choose **Cancel** to leave it running. Choosing **Quit** stops active work and pauses unsent messages. If another copy changes a draft while you quit, keep both versions and resolve the warning before trying again.
+
+## Remove a project on Mac
+
+Open **Projects** and choose **Remove Project…**. This deletes the project's rooms and memories from ShadowCode and can't be undone. The folder and its files are not touched. If an agent is working in the project, stop it first.
 
 ## Remove ShadowCode from a Mac
 

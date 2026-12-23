@@ -9,11 +9,11 @@ On Mac, only one copy of ShadowCode can have a library open. A second copy says 
 
 On Mac, ShadowCode copies your library before an update changes its format. If the library can't be opened later, the window that says so offers **Restore Copy**, says what the copy leaves out and has a **Report a Problem** button. Deleting a room, a project or a memory now tells you when such copies exist, because they may still contain it.
 
-On Mac, **Approve Once** warns you if a file has changed since the agent asked. Every file in a change is shown and checked. After you stop a task, no approval reaches the agent. A request is taken down when its agent stops waiting, and quick clicks answer only one request. Press ⌘D to deny.
+On Mac, **Approve Once** warns you if a file has changed since the agent asked. Every file a change names is listed and checked. A request no longer calls a file in your project new when it would replace one: it shows the current text, or says why it can't. If ShadowCode can't tell exactly what an agent would change, it declines the request without a card. After you stop a task, no approval reaches the agent. A request is taken down when its agent stops waiting, and quick clicks answer only one request. Press ⌘D to deny.
 
 On Mac, a turn that was cut short, refused or stopped by a limit is shown as failed with the reason, not as done. Retry no longer takes an earlier approval as proof that a change was made: it checks the file, or asks you again. If the file has changed since, Retry leaves it as it is and tells you and the agent.
 
-On Mac, permission text says what each agent does. Hermes, for example, asks only before commands it considers dangerous, and only when you allow commands. OpenClaw and Pi can no longer reach files outside the project through unusual spellings of a path. ShadowCode refuses them or asks you first.
+On Mac, permission text says what each agent does. Hermes, for example, asks only before commands it considers dangerous, and only when you allow commands. A file change whose path is written in an unusual way that could lead outside the project can only be denied. OpenClaw can't read a file by such a path, and Pi asks you first.
 
 On Mac, a request whose expiry can't be saved no longer leaves its agent waiting.
 
