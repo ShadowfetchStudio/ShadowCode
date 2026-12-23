@@ -2621,7 +2621,16 @@ public actor Coordinator {
         var author = "You"
         if case .agent(let id) = message.sender { author = try await store.agent(id)?.name ?? "An agent" }
         let date = message.createdAt.formatted(date: .abbreviated, time: .shortened)
-        let firstLine = message.body.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").first.map(String.init) ?? "Note"
+        // The first line with something to read. A title can't hold tabs or invisible characters.
+        let firstLine = message.body.split(whereSeparator: \.isNewline).lazy.map { line in
+            String(String.UnicodeScalarView(line.unicodeScalars.compactMap { scalar in
+                switch scalar.properties.generalCategory {
+                case .control: " "
+                case .format: nil
+                default: scalar
+                }
+            })).trimmingCharacters(in: .whitespacesAndNewlines)
+        }.first { !$0.isEmpty } ?? "Note"
         var record = MemoryRecord(workspaceID: room.workspaceID, agentID: message.sender.agentID, kind: .observation,
                                   title: String(firstLine.prefix(70)), body: String(message.body.prefix(Limits.memoryCharacters)),
                                   source: "\(author) in “\(room.title)”, \(date)", confidence: .medium, reviewState: .needsReview)
