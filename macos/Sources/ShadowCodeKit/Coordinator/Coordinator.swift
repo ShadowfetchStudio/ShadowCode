@@ -1204,16 +1204,23 @@ public actor Coordinator {
     private func retryRecoveryContext(for task: TaskRecord) async -> String {
         let earlier = await earlierActions(for: task)
         guard !earlier.toolCalls.isEmpty || !earlier.approvals.isEmpty else { return "" }
-        var inPlace: [String] = [], unknown: [String] = []
+        var inPlace: [String] = [], changedSince: [String] = [], unknown: [String] = []
         for approval in earlier.approvals {
             let paths = approval.diffs.map { URL(fileURLWithPath: $0.path).lastPathComponent }.joined(separator: ", ")
             let line = "- \(approval.kind.label)\(paths.isEmpty ? "" : " (\(paths))"): \(approval.title)"
-            var done = earlier.completed.contains(approval.id)
-            if !done { done = await Self.isInPlace(approval) }
-            if done { inPlace.append(line) } else { unknown.append(line) }
+            if await Self.isInPlace(approval) {
+                inPlace.append(line)
+            } else if earlier.completed.contains(approval.id) {
+                changedSince.append(line)
+            } else {
+                unknown.append(line)
+            }
         }
         var lines = ["Recovery note: An earlier attempt at this ended before the work was finished."]
         if !inPlace.isEmpty { lines += ["These changes are already in place. Don't repeat them:"] + inPlace }
+        if !changedSince.isEmpty {
+            lines += ["These changes were made, but the files were changed since. Leave those files as they are and don't repeat the changes:"] + changedSince
+        }
         if !unknown.isEmpty {
             lines += ["The person approved these, but ShadowCode can't confirm that they happened. Check first, and ask again if they are still needed:"] + unknown
         }
@@ -1919,6 +1926,8 @@ public actor Coordinator {
     /// Questions each running task has asked, and those the agent withdrew before their card opened.
     private var seenAsks: [String: Set<String>] = [:]
     private var withdrawnAsks: [String: Set<String>] = [:]
+    /// Cards that ended without an answer, while the library couldn't save that, and their tasks. They can't be answered.
+    private var unsavedEndings: [String: String] = [:]
     /// The unredacted text of open cards, by approval ID. Memory only.
     private var liveDetails: [String: LiveDetail] = [:]
     /// The unredacted titles of open cards, by approval ID. Memory only.
@@ -1947,6 +1956,7 @@ public actor Coordinator {
         if approval.diffs.contains(where: { !$0.insideWorkspace }) {
             return "This change is outside the project folder, so ShadowCode won't approve it."
         }
+        if let reason = liveDetails[approval.id]?.denyReason { return reason }
         // The person approves what they can read, all of it.
         let hidden = liveDetails[approval.id].map { !$0.isComplete }
             ?? (approval.kind == .execute && approval.detail.contains(Redactor.placeholder))
@@ -1985,11 +1995,55 @@ public actor Coordinator {
             // Not `expireApproval`: that would move the task back to Running.
             try? await store.expireApprovals(taskID: task.id)
         } else {
-            _ = try? await store.expireApproval(approvalID)
+            do {
+                _ = try await store.expireApproval(approvalID)
+                unsavedEndings[approvalID] = nil
+            } catch { keepExpiring(approvalID, taskID: task.id, roomID: task.roomID) }
         }
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
+    }
+
+    /// The agent was told no, but the card's end couldn't be saved. Tried again until it is.
+    private func keepExpiring(_ approvalID: String, taskID: String, roomID: String) {
+        unsavedEndings[approvalID] = taskID
+        Task { [weak self] in
+            var wait = Duration.milliseconds(250)
+            while true {
+                try? await Task.sleep(for: wait)
+                guard let self, await !self.expireAgain(approvalID, taskID: taskID, roomID: roomID) else { return }
+                wait = min(wait * 2, .seconds(5))
+            }
+        }
+    }
+
+    /// True when there is nothing left to try.
+    private func expireAgain(_ approvalID: String, taskID: String, roomID: String) async -> Bool {
+        guard !shuttingDown else { return true }
+        // Saving it moves the task back to Running, which would be wrong under a newer card.
+        guard pendingApprovalByTask[taskID] == nil else { return false }
+        do { _ = try await store.expireApproval(approvalID) } catch { return false }
+        unsavedEndings[approvalID] = nil
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: roomID))
+        return true
+    }
+
+    /// Ends a card that nobody answered, and returns it. When the library can't save that, the agent
+    /// is still told no, and `requestApproval` sees to the record. Nil for a card that was answered.
+    private func endUnanswered(_ approvalID: String) async -> ApprovalRequest? {
+        do { return try await store.expireApproval(approvalID) } catch {
+            // Before anything else is awaited: an Approve on its way must not be recorded after the agent heard no.
+            let waiting = pendingApprovalByTask.first(where: { $0.value == approvalID })?.key
+            unsavedEndings[approvalID] = waiting
+            log.error("Could not save that a request ended", "\(approvalID): \(error.localizedDescription)")
+            guard let waiting else { return nil }
+            do { return try await store.pendingApproval(approvalID) } catch {
+                deliverApprovalDecision(taskID: waiting, approvalID: approvalID, optionID: nil)
+                return nil
+            }
+        }
     }
 
     /// The person approved, but the agent never heard it: the task was ending, or the agent had
@@ -2031,6 +2085,10 @@ public actor Coordinator {
             liveTitles[approvalID] = nil
             notedFiles[approvalID] = nil
         }
+        // While an earlier card of this task still counts as open, a new one can't be saved.
+        for (earlier, owner) in unsavedEndings where owner == task.id {
+            if (try? await store.expireApproval(earlier)) != nil { unsavedEndings[earlier] = nil }
+        }
         do { try await store.openApproval(approval) } catch { return nil }
         if shuttingDown || endRequests[task.id] != nil { return nil }
         expiryTask = Task { [weak self] in
@@ -2061,6 +2119,19 @@ public actor Coordinator {
                 if let deny { _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false) }
                 await activity("approval", "Skipped duplicate action already completed before interruption: \(ask.title)",
                                roomID: task.roomID, taskID: task.id, agentID: agent.id)
+                var isInPlace = false
+                for match in matches where !isInPlace { isInPlace = await Self.isInPlace(match) }
+                // Said once for each change, however often the agent asks for it.
+                let said = ((try? await store.approvals(taskID: task.id)) ?? []).contains {
+                    $0.id != approvalID && Self.actionFingerprint(kind: $0.kind, title: $0.title, detail: $0.detail, diffs: $0.diffs) == candidateKey
+                }
+                if !isInPlace, !said {
+                    let text = "“\(ask.title)” was done in an earlier attempt, and the file was changed since. ShadowCode left the file as it is. To make the change again, ask for it in a new message."
+                    try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                                    correlationID: task.correlationID, contentType: .notice, body: text, taskID: task.id,
+                                                    branchID: task.branchID))
+                    emit(.messagesChanged(roomID: task.roomID))
+                }
                 return deny?.id
             }
             if !matches.isEmpty {
@@ -2094,7 +2165,7 @@ public actor Coordinator {
             if seenAsks[taskID]?.contains(askID) != true { withdrawnAsks[taskID, default: []].insert(askID) }
             return
         }
-        guard let approval = try? await store.expireApproval(approvalID) else { return }
+        guard let approval = await endUnanswered(approvalID) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Withdrawn (the agent stopped waiting): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
         deliverApprovalDecision(taskID: approval.taskID, approvalID: approval.id, optionID: deny?.id)
@@ -2104,7 +2175,7 @@ public actor Coordinator {
 
     /// The request's time ran out: it is recorded as expired and the agent is told no.
     func expire(_ approvalID: String) async {
-        guard let approval = try? await store.expireApproval(approvalID) else { return }
+        guard let approval = await endUnanswered(approvalID) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Expired and denied: \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
         deliverApprovalDecision(taskID: approval.taskID, approvalID: approval.id, optionID: deny?.id)
@@ -2116,7 +2187,7 @@ public actor Coordinator {
     /// `NewerChanges` when a file it would change is no longer as it was when the card was made;
     /// `despite` is that warning, handed back by someone who read it and approves anyway.
     public func decide(approvalID: String, optionID: String, despite warning: NewerChanges? = nil) async throws {
-        guard let pending = try await store.pendingApproval(approvalID) else {
+        guard unsavedEndings[approvalID] == nil, let pending = try await store.pendingApproval(approvalID) else {
             throw ShadowError.conflict("This request was already answered or has expired.")
         }
         guard let option = pending.options.first(where: { $0.id == optionID }) else { throw ShadowError.invalidInput("Unknown choice.") }
@@ -2158,6 +2229,11 @@ public actor Coordinator {
                 notes = true
             }
         }
+        // Its end may have failed to save while the files were read.
+        guard unsavedEndings[approvalID] == nil else {
+            if notes { approvedFiles[approvalID] = nil }
+            throw ShadowError.conflict("This request was already answered or has expired.")
+        }
         do {
             try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
         } catch {
@@ -2170,8 +2246,9 @@ public actor Coordinator {
         // whatever was chosen.
         guard endRequests[pending.taskID] == nil, !agentWaits || pendingApprovalByTask[pending.taskID] == approvalID else {
             approvedFiles[approvalID] = nil
+            if option.allows, let agent = try? await store.agent(pending.agentID) { await recordUnsentApproval(approvalID, agent: agent) }
             emit(.approvalsChanged)
-            throw ending
+            throw endRequests[pending.taskID] == nil ? ShadowError.conflict("This request was already answered or has expired.") : ending
         }
         deliverApprovalDecision(taskID: pending.taskID, approvalID: approvalID, optionID: effective)
         emit(.approvalsChanged)
@@ -2544,7 +2621,16 @@ public actor Coordinator {
         var author = "You"
         if case .agent(let id) = message.sender { author = try await store.agent(id)?.name ?? "An agent" }
         let date = message.createdAt.formatted(date: .abbreviated, time: .shortened)
-        let firstLine = message.body.split(separator: "\n").first.map(String.init) ?? "Note"
+        // The first line with something to read. A title can't hold tabs or invisible characters.
+        let firstLine = message.body.split(whereSeparator: \.isNewline).lazy.map { line in
+            String(String.UnicodeScalarView(line.unicodeScalars.compactMap { scalar in
+                switch scalar.properties.generalCategory {
+                case .control: " "
+                case .format: nil
+                default: scalar
+                }
+            })).trimmingCharacters(in: .whitespacesAndNewlines)
+        }.first { !$0.isEmpty } ?? "Note"
         var record = MemoryRecord(workspaceID: room.workspaceID, agentID: message.sender.agentID, kind: .observation,
                                   title: String(firstLine.prefix(70)), body: String(message.body.prefix(Limits.memoryCharacters)),
                                   source: "\(author) in “\(room.title)”, \(date)", confidence: .medium, reviewState: .needsReview)

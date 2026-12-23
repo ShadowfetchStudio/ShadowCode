@@ -103,6 +103,35 @@ import Testing
         await c.shutdown()
     }
 
+    /// SC-101: the edit was made, and then the person put the file back.
+    @Test func anEditThePersonUndidIsLeftAloneAndSaidSo() async throws {
+        let adapter = Self.adapter(
+            first: { session, _ in
+                try await session.edit("a.txt", to: "new\n")
+                throw ShadowError.processFailed("The agent stopped unexpectedly.")
+            },
+            then: { session, _ in
+                try await session.edit("a.txt", to: "new\n")
+                try await session.edit("a.txt", to: "new\n")
+                await session.finish()
+            })
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        try Data("old\n".utf8).write(to: room.file("a.txt"))
+        let task = try await room.send("Write it")
+        try await c.decide(approvalID: try #require(try await c.card(for: task.id)).id, optionID: "allow")
+        #expect(try await c.ended(task.id)?.state == .failed)
+        try Data("old\n".utf8).write(to: room.file("a.txt"))
+        let retry = try await c.retry(taskID: task.id)
+        #expect(try await c.ended(retry.id)?.state == .succeeded)
+        #expect(room.text("a.txt") == "old\n", "the person's file is left alone")
+        let prompt = try #require(await adapter.agent.prompts.last)
+        #expect(!prompt.contains("already in place") && prompt.contains("changed since"))
+        let notices = try await c.messages(roomID: room.room.id).filter { $0.contentType == .notice && $0.body.contains("changed since") }
+        #expect(notices.count == 1, "said once, however often the agent asks")
+        await c.shutdown()
+    }
+
     @Test(arguments: ["one\n…\ntwo", ""])
     func aPreviewOfPartsIsNeverProof(preview: String) async throws {
         // Pathological on purpose: the file happens to hold exactly the preview's text.

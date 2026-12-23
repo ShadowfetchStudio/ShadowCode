@@ -293,8 +293,8 @@ public actor AppServerSession: AgentSession {
             guard let path = change["path"].string else { continue }
             let absolute = path.hasPrefix("/") ? path : workspace.root.appendingPathComponent(path).path
             let movePath = change["kind"]["move_path"].string
-            let moveInside = movePath.map { workspace.contains($0) } ?? true
-            let sourceInside = workspace.contains(absolute)
+            let moveInside = movePath.map { ChangePreview.inside($0, workspace) } ?? true
+            let sourceInside = ChangePreview.inside(path, workspace)
             let inside = sourceInside && moveInside
             if !sourceInside { details.append("Outside the project folder: \(absolute)") }
             if let move = movePath, !moveInside { details.append("Outside the project folder: \(move)") }
@@ -328,7 +328,7 @@ public actor AppServerSession: AgentSession {
         var details = ["$ " + Self.display(command)]
         if let cwd {
             details.append("In \(cwd)")
-            if !workspace.contains(cwd) { details.insert("Outside the project folder.", at: 0) }
+            if !ChangePreview.inside(cwd, workspace) { details.insert("Outside the project folder.", at: 0) }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
         return PermissionAsk.card(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",

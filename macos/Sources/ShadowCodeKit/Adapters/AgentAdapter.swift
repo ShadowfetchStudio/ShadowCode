@@ -292,7 +292,7 @@ extension PermissionAsk {
         let stored = Redactor.redact(shown)
         return PermissionAsk(requestID: requestID, kind: kind, title: Redactor.hide(knownSecrets, in: title), detail: fitted(stored), diffs: diffs,
                              options: refusal == nil ? options : options.filter { !$0.allows },
-                             liveDetail: stored == shown && refusal == nil ? nil : LiveDetail(text: fitted(shown), isComplete: refusal == nil),
+                             liveDetail: stored == shown && refusal == nil ? nil : LiveDetail(text: fitted(shown), isComplete: refusal == nil, denyReason: missing),
                              alsoNames: alsoNames)
     }
 }
@@ -303,7 +303,11 @@ public struct LiveDetail: Sendable, Equatable {
     public var text: String
     /// False when part of the request can't be shown; such a request can only be denied.
     public var isComplete: Bool
-    public init(text: String, isComplete: Bool = true) { self.text = text; self.isComplete = isComplete }
+    /// Why it can only be denied, when that is something else than text that can't be shown.
+    var denyReason: String?
+    public init(text: String, isComplete: Bool = true, denyReason: String? = nil) {
+        self.text = text; self.isComplete = isComplete; self.denyReason = denyReason
+    }
 }
 
 /// A live conversation with one agent.

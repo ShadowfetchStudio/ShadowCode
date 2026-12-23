@@ -51,6 +51,105 @@ import Testing
         await c.shutdown()
     }
 
+    /// SC-108: the library refuses to save just as a card expires or is withdrawn. The agent is still told no.
+    @Test(arguments: [true, false])
+    func anEndedCardThatCannotBeSavedStillAnswersTheAgent(expires: Bool) async throws {
+        let more = AsyncStream<Void>.makeStream()
+        let adapter = ScriptedAdapter { session, _ in
+            var ask = PermissionAsk.command("ls"); ask.requestID = "7"
+            _ = await session.ask(ask)
+            for await _ in more.stream { break }
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        if expires { await c.setApprovalExpiryOverride(.seconds(2)) }
+        let task = try await room.send("Go")
+        let card = try #require(try await c.card(for: task.id))
+        let session = try #require(await adapter.agent.sessions.first)
+        try await c.store.setWritesFail(true)
+        if !expires { await session.withdraw("7") }
+        #expect(try await eventually { await session.answers == ["deny"] })
+        try await c.store.setWritesFail(false)
+        await #expect(throws: ShadowError.self) { try await c.decide(approvalID: card.id, optionID: "allow") }
+        more.continuation.yield()
+        #expect(try await c.ended(task.id)?.state == .succeeded)
+        #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.expired])
+        #expect(await session.answers == ["deny"])
+        await c.shutdown()
+    }
+
+    /// SC-108: the library recovers at once and the person keeps pressing Approve.
+    @Test func aRequestTheAgentWasRefusedIsNeverRecordedAsApproved() async throws {
+        let adapter = ScriptedAdapter { session, _ in
+            var ask = PermissionAsk.command("ls"); ask.requestID = "7"
+            _ = await session.ask(ask)
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        for round in 0..<40 {
+            let task = try await room.send("Go")
+            let card = try #require(try await c.card(for: task.id))
+            let session = try #require(await adapter.agent.sessions.first)
+            try await c.store.setWritesFail(true)
+            let approve = Task {
+                while !Task.isCancelled {
+                    if (try? await c.decide(approvalID: card.id, optionID: "allow")) != nil { return true }
+                    await Task.yield()
+                }
+                return false
+            }
+            let withdraw = Task { round.isMultiple(of: 2) ? await session.withdraw("7") : await c.expire(card.id) }
+            try await Task.sleep(for: .microseconds(round * 20))
+            try await c.store.setWritesFail(false)
+            await withdraw.value
+            #expect(try await c.ended(task.id)?.state == .succeeded)
+            approve.cancel()
+            let approved = await approve.value
+            let heard = await session.answers.last == "allow"
+            let recorded = try await c.store.approvals(taskID: task.id).map(\.state) == [.approved]
+            #expect(recorded == heard && approved == heard, "round \(round): recorded \(recorded), told \(approved), agent heard \(heard)")
+        }
+        await c.shutdown()
+    }
+
+    /// SC-108: the next question comes before the last one's end could be saved.
+    @Test func aQuestionRightAfterAnUnsavedEndingStillGetsItsCard() async throws {
+        let more = AsyncStream<Void>.makeStream()
+        let adapter = ScriptedAdapter { session, _ in
+            var ask = PermissionAsk.command("ls"); ask.requestID = "7"
+            _ = await session.ask(ask)
+            for await _ in more.stream { break }
+            _ = await session.ask(.command("make"))
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        let task = try await room.send("Go")
+        let first = try #require(try await c.card(for: task.id))
+        let session = try #require(await adapter.agent.sessions.first)
+        try await c.store.setWritesFail(true)
+        await session.withdraw("7")
+        #expect(try await eventually { await session.answers == ["deny"] })
+        // Long enough for the pause between two tries to be well over the time the next card needs.
+        try await Task.sleep(for: .milliseconds(2_200))
+        try await c.store.setWritesFail(false)
+        more.continuation.yield()
+        var second: ApprovalRequest?
+        _ = try await eventually(.seconds(3)) {
+            second = try await c.store.approvals(taskID: task.id).first { $0.state == .pending && $0.id != first.id }
+            return second != nil
+        }
+        let card = try #require(second, "the second question was refused without a card")
+        #expect(try await c.store.task(task.id)?.state == .awaitingApproval)
+        try await c.decide(approvalID: card.id, optionID: "allow")
+        #expect(try await c.ended(task.id)?.state == .succeeded)
+        #expect(Set(try await c.store.approvals(taskID: task.id).map(\.state)) == [.expired, .approved])
+        #expect(await session.answers == ["deny", "allow"])
+        await c.shutdown()
+    }
+
     /// Request IDs are unique only inside one agent's session.
     @Test func aWithdrawalOnlyReachesItsOwnSessionsCard() async throws {
         let first = ScriptedAdapter { session, _ in

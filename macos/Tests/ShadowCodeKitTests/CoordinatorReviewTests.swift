@@ -60,6 +60,29 @@ import Testing
         await c.shutdown()
     }
 
+    // MARK: SC-104
+
+    @Test(arguments: ["  \n\t\nPlan: ship it", "\u{A0}\n Plan: ship it\nmore", String(repeating: " ", count: 80) + "Plan: ship it",
+                      "Plan:\tship it\nmore", "Plan: ship it\r\nmore\r\n", "\r\n\r\nPlan: ship it\r\nmore", "\u{200B}\nPlan: ship it", "\u{FEFF}Plan: ship it", "\u{1}\nPlan: ship it"])
+    func aMessageThatStartsWithSpacesCanBeRemembered(_ body: String) async throws {
+        let room = try await ScriptedRoom([])
+        let c = room.coordinator
+        let message = Message(workspaceID: room.workspace.id, roomID: room.room.id, sender: .user, recipient: .room(room.room.id),
+                              correlationID: "c", body: body)
+        try await c.store.insert(message)
+        #expect(try await c.remember(messageID: message.id, roomID: room.room.id).title == "Plan: ship it")
+        await c.shutdown()
+    }
+
+    @Test func aMessageWithNothingToReadIsRememberedAsANote() async throws {
+        let room = try await ScriptedRoom([])
+        let message = Message(workspaceID: room.workspace.id, roomID: room.room.id, sender: .user, recipient: .room(room.room.id),
+                              correlationID: "c", body: "\u{2060}")
+        try await room.coordinator.store.insert(message)
+        #expect(try await room.coordinator.remember(messageID: message.id, roomID: room.room.id).title == "Note")
+        await room.coordinator.shutdown()
+    }
+
     // MARK: SC-012
 
     /// One long reply used to end the loop, so the next session was given no history at all.

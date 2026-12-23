@@ -6,13 +6,17 @@ enum ChangePreview {
     /// What Activity says when a change is refused without a card.
     static func declined(_ title: String) -> String { "Declined, because ShadowCode couldn't show the change: \(title)" }
 
-    /// Whether an agent's path stays inside the project. Some agents drop a leading "@" before
-    /// they open the file, so both readings must be inside.
-    /// A path that an agent could trim or read as a file URL names a different place than it seems to.
-    static func inside(_ path: String, _ workspace: PathGuard) -> Bool {
-        guard path == path.trimmingCharacters(in: .whitespacesAndNewlines), !path.lowercased().hasPrefix("file:") else { return false }
-        return workspace.contains(path) && (!path.hasPrefix("@") || workspace.contains(String(path.dropFirst())))
+    /// Whether an agent's path stays inside the project, however the agent may read it.
+    static func inside(_ path: String, _ workspace: PathGuard) -> Bool { workspace.containsEveryReading(of: path) }
+
+    /// Why a change to one of these names can only be denied although it is inside the project, or nil.
+    static func rewritten(_ names: [String], _ workspace: PathGuard) -> String? {
+        guard names.contains(where: workspace.isRewritten) else { return nil }
+        return "This name contains an unusual space, so ShadowCode can't tell which file would change. It can only be denied."
     }
+
+    /// The same, for the names in a tool's input.
+    static func rewritten(in input: JSONValue, _ workspace: PathGuard) -> String? { rewritten(paths(input, pathKeys + destinationKeys), workspace) }
 
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]
     private static let sourceKeys = ["source", "src", "from", "old_path", "oldPath"]
