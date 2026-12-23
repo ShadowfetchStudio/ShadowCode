@@ -438,12 +438,14 @@ public actor Store {
                    [workspace.id, workspace.name, workspace.rootPath, workspace.createdAt])
     }
 
-    /// The project that already has `folder`, or a new one. Looked up and added in one step, so
-    /// two opens at the same moment share one project. Of several, one with memories comes first.
-    func workspace(for folder: URL, name: String) throws -> (workspace: Workspace, added: Bool) {
-        let known = try workspaces().filter { $0.isAt(folder) }
+    /// The project among `matching`, which already have the folder, or a new one at `path`. Of several, one with memories
+    /// comes first. Nil when a project that isn't in `compared` was added meanwhile, so that two opens at the
+    /// same moment share one project. Never asks the disk about a folder: every save would wait for a slow drive.
+    func workspace(at path: String, name: String, matching: Set<String>, compared: Set<String>) throws -> (workspace: Workspace, added: Bool)? {
+        let all = try workspaces(), known = all.filter { matching.contains($0.id) }
         if let found = try known.first(where: { try !memories(workspaceID: $0.id).isEmpty }) ?? known.first { return (found, false) }
-        let new = Workspace(name: name, rootPath: folder.standardizedFileURL.path)
+        guard all.allSatisfy({ compared.contains($0.id) }) else { return nil }
+        let new = Workspace(name: name, rootPath: path)
         try insert(new)
         return (new, true)
     }

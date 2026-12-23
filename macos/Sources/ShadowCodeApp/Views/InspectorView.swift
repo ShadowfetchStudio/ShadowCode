@@ -67,7 +67,7 @@ struct InspectorView: View {
             }
         } else {
             ContentUnavailableView("No room selected", systemImage: "sidebar.trailing",
-                                   description: Text("Plans, approvals and changes for a room appear here."))
+                                   description: Text("Plans, approvals and changes for a room appear here.").foregroundStyle(.hintInk))
         }
     }
 }

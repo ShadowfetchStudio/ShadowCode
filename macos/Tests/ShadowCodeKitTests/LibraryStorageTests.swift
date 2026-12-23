@@ -214,6 +214,32 @@ import Testing
         #expect(try await store.searchMessages("DER").count == 1)
     }
 
+    // MARK: SRE-C8
+
+    /// One project's drive answers after two seconds. Meanwhile everything else is still saved, and a folder that is
+    /// already known by its path isn't looked for on any drive.
+    @Test func savesDoNotWaitForASlowProjectDrive() async throws {
+        let home = temporaryDirectory(), slow = home.appendingPathComponent("slow"), new = home.appendingPathComponent("new")
+        for folder in [slow, new] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")), secrets: MemorySecretStore(), home: home, llamaServer: nil, adapters: [:])
+        let first = try await c.addWorkspace(name: "Slow", folder: slow)
+        let started = AsyncStream<Void>.makeStream()
+        async let added = c.addWorkspace(name: "New", folder: new) { project, folder in
+            started.continuation.yield()
+            Thread.sleep(forTimeInterval: 2)
+            return project.isAt(folder)
+        }
+        for await _ in started.stream { break }
+        let start = ContinuousClock.now
+        try await c.saveMemory(MemoryRecord(workspaceID: first.id, kind: .observation, title: "Saved", body: "Body", source: "You"))
+        #expect(start.duration(to: .now) < .seconds(1))
+        let known = try await c.addWorkspace(name: "Slow", folder: slow) { _, _ in Issue.record("The drive was asked about a known path"); return false }
+        #expect(known.id == first.id)
+        #expect(try await added.id != first.id)
+        #expect(try await c.workspaces().count == 2)
+        await c.shutdown()
+    }
+
     // MARK: SC-105
 
     @Test func messageSearchFindsAlphabetsOutsideTheFirstPlane() async throws {

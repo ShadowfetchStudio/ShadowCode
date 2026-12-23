@@ -228,14 +228,17 @@ struct ConversationView: View {
             ContentUnavailableView {
                 Label("Start the conversation", systemImage: "bubble.left.and.text.bubble.right")
             } description: {
-                if room.isArchived {
-                    Text("Restore this room to start a conversation.")
-                } else if room.agentIDs.isEmpty {
-                    Text(model.agents.isEmpty ? "Connect an agent to get started." : "Choose who should reply in this room.")
-                } else {
-                    Text(room.objective.isEmpty ? "Write a message below. Mention an agent with @ to ask just that agent."
-                         : "Purpose: \(room.objective)\nWrite a message below. Mention an agent with @ to ask just that agent.")
+                Group {
+                    if room.isArchived {
+                        Text("Restore this room to start a conversation.")
+                    } else if room.agentIDs.isEmpty {
+                        Text(model.agents.isEmpty ? "Connect an agent to get started." : "Choose who should reply in this room.")
+                    } else {
+                        Text(room.objective.isEmpty ? "Write a message below. Mention an agent with @ to ask just that agent."
+                             : "Purpose: \(room.objective)\nWrite a message below. Mention an agent with @ to ask just that agent.")
+                    }
                 }
+                .foregroundStyle(.hintInk)
             } actions: {
                 if room.agentIDs.isEmpty && !room.isArchived {
                     if model.agents.isEmpty {

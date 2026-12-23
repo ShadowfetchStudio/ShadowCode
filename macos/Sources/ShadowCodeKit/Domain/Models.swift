@@ -184,6 +184,13 @@ public struct Workspace: Sendable, Codable, Identifiable, Equatable {
         var mine = stat(), other = stat()
         return stat(rootPath, &mine) == 0 && stat(folder.path, &other) == 0 && mine.st_dev == other.st_dev && mine.st_ino == other.st_ino
     }
+
+    /// The projects of `folder` among `all`. One with exactly this path wins: another may have been added through a
+    /// link that leads somewhere else by now. It also needs no look at a drive, which may not answer.
+    public static func projects(of folder: URL, among all: [Workspace], isAt: (Workspace, URL) -> Bool = { $0.isAt($1) }) -> Set<String> {
+        let path = folder.standardizedFileURL.path, exact = all.filter { $0.rootPath == path }
+        return Set((exact.isEmpty ? all.filter { isAt($0, folder) } : exact).map(\.id))
+    }
 }
 
 public struct Room: Sendable, Codable, Identifiable, Equatable {

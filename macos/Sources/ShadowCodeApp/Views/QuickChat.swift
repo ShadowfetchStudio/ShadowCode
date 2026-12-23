@@ -116,7 +116,7 @@ struct QuickChatView: View {
                 ComposerView(room: room, quickChat: true, focusToken: focusToken).id(room.id)
             } else {
                 ContentUnavailableView("No room yet", systemImage: "bubble.left.and.bubble.right",
-                                       description: Text("Open ShadowCode to create a room, then come back here."))
+                                       description: Text("Open ShadowCode to create a room, then come back here.").foregroundStyle(.hintInk))
             }
         }
         .frame(minWidth: 420, minHeight: 300)

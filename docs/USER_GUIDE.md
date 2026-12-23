@@ -95,7 +95,7 @@ Quit checks the saved queue. If it reports work in progress, choose **Cancel** t
 
 1. Export any conversation you want to keep, then quit ShadowCode.
 2. Move ShadowCode from Applications to the Trash. Your rooms, settings and downloaded models stay on this Mac.
-3. To remove those too, choose **Go → Go to Folder…** in the Finder, enter `~/Library/Application Support/ShadowCode` and delete that folder. This can't be undone. An older ShadowCode 2.x keeps its history in the same folder.
+3. To remove those too, choose **Go → Go to Folder…** in the Finder, enter `~/Library/Application Support/ShadowCode` and delete that folder. This can't be undone. An older ShadowCode 2.x keeps its history in the same folder. Appearance, notification, Quick Chat shortcut and menu bar choices are in `~/Library/Preferences/com.shadowfetch.shadowcode.plist`; delete that file as well.
 4. In Keychain Access, delete the items whose names start with "ShadowCode:". Results from Grok Bot stay in `~/ShadowCode Drop` until you delete them.
 
 ## Earlier desktop workflow

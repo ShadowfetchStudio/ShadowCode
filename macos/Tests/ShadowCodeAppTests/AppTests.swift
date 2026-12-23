@@ -424,6 +424,30 @@ private func removeAppTestScratch() {
         await model.shutdown()
     }
 
+    /// CPO-C10: a link that leads to another folder later must not bring the first folder's memories along.
+    @Test func aLinkThatLeadsElsewhereKeepsProjectsApart() async throws {
+        let (model, project) = try await makeModel()
+        let one = project.appendingPathComponent("one"), two = project.appendingPathComponent("two"), link = project.appendingPathComponent("link")
+        for folder in [one, two] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        func point(at folder: URL) throws {
+            try? FileManager.default.removeItem(at: link)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        }
+        try point(at: one)
+        let first = try await model.project(for: link), second = try await model.project(for: two)
+        #expect(first.id != second.id && first.rootPath == one.standardizedFileURL.path)
+        try point(at: two)
+        #expect(try await model.project(for: two).id == second.id)
+        #expect(try await model.project(for: link).id == second.id)
+        #expect(try await model.project(for: one).id == first.id)
+        // Earlier versions kept the link. The project that has the folder's own path still wins.
+        let old = Workspace(name: "old", rootPath: link.path, createdAt: .now.addingTimeInterval(-60))
+        try await model.coordinator.store.insert(old)
+        try await model.coordinator.saveMemory(MemoryRecord(workspaceID: old.id, kind: .observation, title: "Kept", body: "Body", source: "You"))
+        #expect(try await model.project(for: two).id == second.id)
+        await model.shutdown()
+    }
+
     /// Two opens at the same moment, such as from the Finder and the open panel, share one project.
     @Test func openingAFolderTwiceAtOnceMakesOneProject() async throws {
         let (model, project) = try await makeModel()

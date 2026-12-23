@@ -1196,7 +1196,7 @@ public final class AppModel {
         perform {
             // Earlier versions could add a folder twice, so look in every project that has it.
             // Off the main thread: a project may be on a slow network drive.
-            let known = await Task.detached { [workspaces = self.workspaces] in Set(workspaces.filter { $0.isAt(url) }.map(\.id)) }.value
+            let known = await Task.detached { [workspaces = self.workspaces] in Workspace.projects(of: url, among: workspaces) }.value
             if let room = self.rooms.first(where: { known.contains($0.workspaceID) && !$0.isArchived }) {
                 self.selection = .room(room.id)
                 return
