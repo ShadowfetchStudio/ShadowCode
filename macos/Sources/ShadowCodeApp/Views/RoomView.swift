@@ -216,7 +216,6 @@ struct PinnedStrip: View {
 }
 
 /// Keeps the end of a page in view while the page grows, once it was in view and until the person scrolls up.
-/// On macOS 15 `defaultScrollAnchor` doesn't do this for a reply that grows.
 private struct GrowthFollower: ViewModifier {
     @Binding var position: ScrollPosition
     @State private var state = Following()
@@ -226,11 +225,13 @@ private struct GrowthFollower: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onScrollGeometryChange(for: Reach.self) { Reach(height: $0.contentSize.height, top: $0.visibleRect.minY, end: $0.visibleRect.maxY) } action: { old, new in
-            if new.height - new.end <= 24 {
+            let sameWindow = abs((new.end - new.top) - (old.end - old.top)) < 0.5
+            if new.height - new.end <= 1 {
                 state.on = new.height > 0
-            } else if new.top < old.top - 1 {
+            } else if new.top < old.top, new.height >= old.height, sameWindow {
+                // However slowly: the next line must not take the page away from the person.
                 state.on = false
-            } else if state.on, new.height > old.height {
+            } else if state.on, new.height > old.height || !sameWindow {
                 // A place, not the edge: a position that already is the edge doesn't scroll again.
                 position.scrollTo(y: new.height - (new.end - new.top))
             }
@@ -239,7 +240,10 @@ private struct GrowthFollower: ViewModifier {
 }
 
 extension View {
-    func followsGrowth(_ position: Binding<ScrollPosition>) -> some View { modifier(GrowthFollower(position: position)) }
+    /// `defaultScrollAnchor` does this on macOS 27, and not on macOS 15 for a reply that grows.
+    @ViewBuilder func followsGrowth(_ position: Binding<ScrollPosition>, systemDoes: Bool = ConversationView.isCurrentSystem) -> some View {
+        if systemDoes { self } else { modifier(GrowthFollower(position: position)) }
+    }
 }
 
 struct ConversationView: View {
@@ -248,13 +252,18 @@ struct ConversationView: View {
     let room: Room
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var compactTranscript = false
-    /// The page has been on screen for a moment.
-    @State private var opened = false
-    /// The message to open at, until then.
-    @State private var firstTarget: String?
+    /// On its way to the message asked for, on systems that need a moment first.
+    @State private var opening: Task<Void, Never>?
 
-    /// Whether a page can be sent to a message while it opens. Seen on macOS 27, and not on macOS 15.
-    private static var opensAtTarget: Bool { if #available(macOS 27, *) { true } else { false } }
+    /// The system keeps to the end of a growing page, and can be sent to a message while the page
+    /// opens. Seen on macOS 27, and not on macOS 15. macOS 26 was not tried.
+    static let isCurrentSystem = if #available(macOS 27, *) { true } else { false }
+
+    /// The message asked for, once it is on the page: a waiting request can show the page before its messages are read.
+    private var target: String? {
+        guard let id = model.scrollTarget else { return nil }
+        return model.messages.contains { $0.id == id } || model.pendingApprovals.contains { $0.id == id && $0.roomID == room.id } ? id : nil
+    }
 
     var body: some View {
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
@@ -316,23 +325,26 @@ struct ConversationView: View {
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }
                 action: { _, atEnd in model.transcriptAtEnd = atEnd }
             #endif
-            .onChange(of: model.messages.count) { if model.findMatchID == nil { position.scrollTo(edge: .bottom) } }
-            .onChange(of: waiting.count) { if model.findMatchID == nil { position.scrollTo(edge: .bottom) } }
+            .onChange(of: model.messages.count) { if model.findMatchID == nil, target == nil { position.scrollTo(edge: .bottom) } }
+            .onChange(of: waiting.count) { if model.findMatchID == nil, target == nil { position.scrollTo(edge: .bottom) } }
             .onChange(of: model.findMatchID) { if let id = model.findMatchID { scroll(to: id, anchor: .center) } }
-            .onChange(of: model.scrollTarget, initial: true) {
-                guard let id = model.scrollTarget else { return }
-                model.scrollTarget = nil
-                if opened || Self.opensAtTarget { scroll(to: id, anchor: .top) } else { firstTarget = id }
+            .onChange(of: target, initial: true) {
+                guard let id = target else { return }
+                if Self.isCurrentSystem { return show(id) }
+                // Before the page is on screen, macOS 15 puts "start at the end" above the message asked for.
+                opening?.cancel()
+                opening = Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if !Task.isCancelled, model.scrollTarget == id { show(id) }
+                }
             }
-            .task {
-                // Until the page is on screen, macOS 15 puts "start at the end" above the message asked for.
-                try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled else { return }
-                opened = true
-                if let id = firstTarget { firstTarget = nil; scroll(to: id, anchor: .top) }
-            }
-            .onDisappear { opened = false }
+            .onDisappear { opening?.cancel() }
         }
+    }
+
+    private func show(_ id: String) {
+        model.scrollTarget = nil
+        scroll(to: id, anchor: .top)
     }
 
     func scroll(to id: String, anchor: UnitPoint) {

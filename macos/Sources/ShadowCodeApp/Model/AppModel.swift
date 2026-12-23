@@ -99,6 +99,7 @@ public final class AppModel {
             revisionGroups = [:]
             editConflicts = []
             findMatchID = nil
+            scrollTarget = nil
             showFind = false
             if selection == .memory { loadMemories() }
             guard case .room(let id) = selection else { return }
@@ -263,7 +264,7 @@ public final class AppModel {
     /// ⌘F in a room: the find bar and the message it is on.
     public var showFind = false
     public var findMatchID: String?
-    /// A message to bring into view (search result, pinned list).
+    /// A message to bring into view (search result, pinned list). Set it after `selection`: it belongs to that room.
     public var scrollTarget: String?
     #if SHADOWCODE_ROOM_PROBE
     @ObservationIgnored public var transcriptAtEnd = false

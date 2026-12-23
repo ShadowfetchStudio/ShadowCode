@@ -76,7 +76,8 @@ import Testing
         let name = approve ? "Approve Once" : "Deny", state: ApprovalState = approve ? .approved : .denied
         let button = try #require(await view.elements().first { $0.label == name })
         let frame = view.frame(of: button), point = CGPoint(x: frame.midX, y: frame.midY)
-        for count in 1...5 {
+        // Longer than the pause in all: a refused click has to start the pause again.
+        for count in 1...8 {
             view.click(point, count: count)
             time += .milliseconds(200)
             await view.settle(0.3)

@@ -201,7 +201,7 @@ import Testing
         @Bindable var page: GrowingPage
         var body: some View {
             let list = ScrollView { VStack(spacing: 0) { ForEach(0..<page.rows, id: \.self) { Text("Row \($0)").frame(height: 30) } } }.scrollPosition($page.position)
-            if page.follows { list.followsGrowth($page.position) } else { list }
+            if page.follows { list.followsGrowth($page.position, systemDoes: false) } else { list }
         }
     }
 
@@ -224,6 +224,74 @@ import Testing
         page.rows += 5
         await view.settle(0.3)
         #expect(abs(list.contentView.bounds.minY - 300) < 2, "their place is kept: \(list.contentView.bounds.minY)")
+        view.close()
+        await app.close()
+    }
+
+    /// Someone scrolls back slowly while lines arrive. Each step is small, and none may be taken back.
+    @Test(arguments: [(1.0, 90), (6.0, 3), (3.0, 5), (15.0, 3)]) func aSlowScrollUpIsNotTakenBack(step: Double, every: Int) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        page.position.scrollTo(y: 900)
+        await view.settle(0.4)
+        page.rows += 5
+        await view.settle(0.3)
+        var y = list.contentView.bounds.minY
+        #expect(abs(y - 1050) < 2, "it follows first: \(y)")
+        let center = NotificationCenter.default
+        center.post(name: NSScrollView.willStartLiveScrollNotification, object: list)
+        for event in 1...90 {
+            y = list.contentView.bounds.minY - step
+            list.contentView.scroll(to: NSPoint(x: 0, y: y))
+            list.reflectScrolledClipView(list.contentView)
+            center.post(name: NSScrollView.didLiveScrollNotification, object: list)
+            await view.settle(0.01)
+            if event % every == 0 { page.rows += 1; await view.settle(0.05) }
+            if abs(list.contentView.bounds.minY - y) >= 2 || y < 300 { break }
+        }
+        center.post(name: NSScrollView.didEndLiveScrollNotification, object: list)
+        #expect(abs(list.contentView.bounds.minY - y) < 2, "taken from \(y) to \(list.contentView.bounds.minY)")
+        #expect(y <= 961, "scrolled up: \(y)")
+        // Back at the end, it follows again.
+        list.contentView.scroll(to: NSPoint(x: 0, y: list.documentView!.frame.height - 300))
+        list.reflectScrolledClipView(list.contentView)
+        await view.settle(0.3)
+        page.rows += 5
+        await view.settle(0.3)
+        #expect(abs(list.documentView!.frame.height - list.contentView.bounds.maxY) < 2, "it follows again")
+        view.close()
+        await app.close()
+    }
+
+    /// A waiting request shows the page before the messages are read. The message asked for still comes into view.
+    @Test(arguments: [false, true]) func aRoomWithARequestOpensAtTheMessageAskedFor(waiting: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Long"), other = try await app.room("Other")
+        var ids: [String] = []
+        for index in 0..<30 {
+            let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: "ada", correlationID: "c\(index)", objective: "Work \(index)", state: .succeeded)
+            let message = Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .agent("ada"), correlationID: task.correlationID,
+                                  createdAt: .now.addingTimeInterval(Double(index - 100)), body: String(repeating: "word \(index) ", count: 60), taskID: task.id)
+            try await app.coordinator.store.createTask(task, message: message)
+            ids.append(message.id)
+        }
+        if waiting { try await app.approval("a", in: room) }
+        app.model.showInspector = false
+        app.model.selection = .room(other.id)
+        await app.model.reloadAll()
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(0.8)
+        app.model.selection = .room(room.id)
+        app.model.scrollTarget = ids[4]
+        #expect(await eventually { app.model.messages.count == 30 })
+        await view.settle(1.5)
+        #expect(app.model.scrollTarget == nil)
+        let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
+        let end = list.documentView!.frame.height - list.contentView.bounds.maxY
+        #expect(end > 1000 && list.contentView.bounds.minY > 100, "\(list.contentView.bounds.minY), \(end) from the end")
         view.close()
         await app.close()
     }
