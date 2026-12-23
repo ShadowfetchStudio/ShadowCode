@@ -157,11 +157,15 @@ public struct AgentLocator: Sendable {
     public var home: URL
     public var pathDirectories: [String]
     public var runtimes: URL?
+    /// See `ExecutableSearch.sharedFolders`.
+    public var sharedFolders: [String]
 
-    public init(home: URL, path: String? = ProcessInfo.processInfo.environment["PATH"], runtimes: URL? = nil) {
+    public init(home: URL, path: String? = ProcessInfo.processInfo.environment["PATH"], runtimes: URL? = nil,
+                sharedFolders: [String] = ExecutableSearch.sharedFolders) {
         self.home = home
         self.pathDirectories = (path ?? "").split(separator: ":").map(String.init).filter { $0.hasPrefix("/") }
         self.runtimes = runtimes
+        self.sharedFolders = sharedFolders
     }
 
     /// Folders searched, in order, without duplicates.
@@ -173,7 +177,7 @@ public struct AgentLocator: Sendable {
         for folder in entry.installFolders { add(home.appendingPathComponent(folder).path) }
         for folder in [".local/bin", ".bun/bin", ".npm-global/bin", ".cargo/bin"] { add(home.appendingPathComponent(folder).path) }
         for folder in pathDirectories { add(folder) }
-        for folder in ["/opt/homebrew/bin", "/usr/local/bin"] { add(folder) }
+        for folder in sharedFolders { add(folder) }
         return result
     }
 

@@ -27,22 +27,21 @@ private func removeAppTestScratch() {
 /// View-model tests: the app model against a real coordinator with an isolated data folder,
 /// an in-memory secret store and no agents (nothing is launched).
 @MainActor @Suite(.serialized) struct AppModelTests {
-    func makeModel() async throws -> (AppModel, URL) {
+    func makeModel(settings: MemorySettings = MemorySettings()) async throws -> (AppModel, URL) {
         let root = try appTestScratch.get()
             .appendingPathComponent("sc-app-tests-\(UUID().uuidString.prefix(8))")
         let project = root.appendingPathComponent("project")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: coordinator)
+        let model = AppModel(coordinator: coordinator, settings: settings)
         await model.start()
         return (model, project)
     }
 
     @Test func temporarilyHidingPanelsPreservesRoomPreferences() async throws {
-        let saved = UserDefaults.standard.object(forKey: "inspector.visible")
-        defer { UserDefaults.standard.set(saved, forKey: "inspector.visible") }
-        let (model, project) = try await makeModel()
+        let settings = MemorySettings()
+        let (model, project) = try await makeModel(settings: settings)
         model.openProject(project)
         try #require(await eventually { model.currentRoom != nil })
         let room = try #require(model.currentRoom)
@@ -60,7 +59,7 @@ private func removeAppTestScratch() {
             model.inspectorVisible = !visible
             model.selection = .room(room.id)
             #expect(model.canToggleInspector && model.inspectorVisible == visible)
-            #expect(UserDefaults.standard.bool(forKey: "inspector.visible") == visible)
+            #expect(settings.bool(forKey: "inspector.visible") == visible)
         }
         await model.shutdown()
     }

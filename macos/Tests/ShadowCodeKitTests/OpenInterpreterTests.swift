@@ -219,13 +219,13 @@ struct OpenInterpreterTests {
     @Test func detectionFindsShadowCodesInstallFirst() async throws {
         let home = temporaryDirectory("oi-home")
         let runtimes = temporaryDirectory("oi-runtimes")
-        #expect(await OpenInterpreterAdapter(runtimes: runtimes).detect(home: home).state == .notInstalled)
+        #expect(await OpenInterpreterAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home).state == .notInstalled)
         let release = try #require(RuntimeInstall.release(for: .openinterpreter))
         let program = RuntimeInstall.root(.openinterpreter, runtimes: runtimes).appendingPathComponent(release.installedProgram)
         try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let found = await OpenInterpreterAdapter(runtimes: runtimes).detect(home: home)
+        let found = await OpenInterpreterAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(found.state == .ready && found.executable == program && found.version == "0.0.71")
     }
 

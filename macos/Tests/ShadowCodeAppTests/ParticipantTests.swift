@@ -11,7 +11,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let workspace = try await c.addWorkspace(name: "Local", folder: project)
         let agent = AgentRecord(kind: .hermes, name: "First", executablePath: "/fixture", modelID: nil,
@@ -58,7 +58,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let workspace = try await c.addWorkspace(name: "Local", folder: project)
         let agent = AgentRecord(kind: .hermes, name: "First", executablePath: "/fixture", modelID: nil,
@@ -113,7 +113,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let workspace = try await c.addWorkspace(name: "Local", folder: project)
         let room = try await c.createRoom(workspaceID: workspace.id, title: "Test", agentIDs: [])
@@ -160,7 +160,7 @@ import Testing
         for agent in agents { try await c.store.save(agent) }
         let room = try await c.createRoom(workspaceID: workspace.id, title: "Review", agentIDs: agents.map(\.id))
         try await c.setPaused(true, roomID: room.id)
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         model.selection = .room(room.id)
         model.quickChatRoomID = room.id
@@ -197,7 +197,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let workspace = try await c.addWorkspace(name: "Local", folder: project)
         let a = try await c.createRoom(workspaceID: workspace.id, title: "Notes", agentIDs: [])
@@ -257,7 +257,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let w = try await c.addWorkspace(name: "Local", folder: project)
         let a = try await c.createRoom(workspaceID: w.id, title: "First", agentIDs: [])
@@ -294,7 +294,7 @@ import Testing
                                           secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
         let w = try await coordinator.addWorkspace(name: "Local", folder: project)
         let room = try await coordinator.createRoom(workspaceID: w.id, title: "Unassigned", agentIDs: [])
-        let model = AppModel(coordinator: coordinator)
+        let model = AppModel(coordinator: coordinator, settings: MemorySettings())
         await model.start()
         let agents = ["A", "B"].map {
             AgentRecord(kind: .hermes, name: $0, executablePath: "/bin/true", modelID: nil, state: .connected,
@@ -333,7 +333,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let workspace = try await c.addWorkspace(name: "Local", folder: project)
         let agent = AgentRecord(kind: .hermes, name: "Reviewer", executablePath: "/fixture", modelID: nil,

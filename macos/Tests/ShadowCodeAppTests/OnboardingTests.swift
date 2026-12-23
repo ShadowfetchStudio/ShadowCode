@@ -50,7 +50,7 @@ import ShadowCodeKit
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: adapters)
-        let model = AppModel(coordinator: coordinator)
+        let model = AppModel(coordinator: coordinator, settings: MemorySettings())
         await model.start()
         return (model, project)
     }

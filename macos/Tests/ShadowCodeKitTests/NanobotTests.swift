@@ -223,7 +223,7 @@ import Testing
     @Test func detectionFindsTheInstalledRuntimeOrTheLaunchersPython() async throws {
         let home = temporaryDirectory("nanobot-home")
         let runtimes = temporaryDirectory("nanobot-runtimes")
-        let missing = await NanobotAdapter(runtimes: runtimes).detect(home: home)
+        let missing = await NanobotAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(missing.state == .notInstalled && missing.installSteps.first?.contains("Python 3.15") == true)
 
         // A launcher pip wrote: its #! line names the environment's Python.
@@ -236,11 +236,11 @@ import Testing
             try Data(text.utf8).write(to: file)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
         }
-        let found = await NanobotAdapter(runtimes: runtimes).detect(home: home)
+        let found = await NanobotAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(found.state == .ready && found.executable == python)
 
         try Data("#!/usr/bin/env python3\n".utf8).write(to: launcher)
-        let unknown = await NanobotAdapter(runtimes: runtimes).detect(home: home)
+        let unknown = await NanobotAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(unknown.state == .notInstalled && unknown.installSteps.first?.contains(launcher.path) == true)
 
         // ShadowCode's own install wins.
@@ -248,7 +248,7 @@ import Testing
         try FileManager.default.createDirectory(at: venv, withIntermediateDirectories: true)
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: venv.appendingPathComponent("python"))
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: venv.appendingPathComponent("python").path)
-        let installed = await NanobotAdapter(runtimes: runtimes).detect(home: home)
+        let installed = await NanobotAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(installed.state == .ready && installed.executable == venv.appendingPathComponent("python") && installed.version == "0.5.1")
     }
 

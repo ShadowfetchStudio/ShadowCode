@@ -16,6 +16,7 @@ export SHADOWCODE_HOME="$run/home/data" SHADOWCODE_BUILD_ROOT="$run/build"
 export XDG_CACHE_HOME="$run/cache" CLANG_MODULE_CACHE_PATH="$run/cache/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$run/cache/swift"
 unset SHADOWCODE_TEST_LOGIN_KEYCHAIN SHADOWCODE_ROOM_PROBE
+for name in $(env | sed -n 's/^\(SHADOWCODE_LIVE_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
 git rev-parse HEAD HEAD:macos/Sources HEAD:macos/Tests
 git rev-list --count HEAD
 swift --version
@@ -27,6 +28,8 @@ df -h "$run"
 These variables do not separate everything. macOS keeps settings and saved keys per bundle identifier, wherever the library and the home folder are. Start only a build made with `--test`. If its `HOME` is your own, it gives its agents a `Home` folder inside the test library, so they start without your sign-ins. A bare `swift run`, which has no bundle identifier, does the same. The released app refuses to start when `SHADOWCODE_HOME` is set or `CFFIXED_USER_HOME` names another home folder. A private `HOME` alone protects nothing: the released app then opens your real library. Set `SHADOWCODE_SKIP_SYSTEM_UI=1` when a script starts a test build: the build then leaves the global shortcut and the menu bar to the copy you use. `check-start.sh` and `room-quit.py` set it.
 
 The normal local tests use temporary stores and scripted agents. Run developer and provider opt-ins separately. Keep real accounts and login Keychain tests out of local offline runs.
+
+The loop in the block above clears every `SHADOWCODE_LIVE_` variable an earlier session left in the shell. Set the ones you need after it. The Grok tests spend the usage of the account they sign in with, so they do not run on your own home folder unless you also set `SHADOWCODE_LIVE_GROK_USE_MY_ACCOUNT=yes`. Ask the owner each time.
 
 ```bash
 swift test --scratch-path "$run/debug" -j 3 --no-parallel

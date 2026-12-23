@@ -6,8 +6,9 @@ import ShadowCodeKit
 @MainActor @Suite(.serialized) struct RoutingIndexTests {
     private func makeModel() throws -> AppModel {
         let root = try appTestScratch.get().appendingPathComponent("routing-\(UUID())")
-        return AppModel(coordinator: try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")),
-                                                    secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:]))
+        let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")),
+                                          secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        return AppModel(coordinator: coordinator, settings: MemorySettings())
     }
 
     private func message(_ key: String) -> Message {

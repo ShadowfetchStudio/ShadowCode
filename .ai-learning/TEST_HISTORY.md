@@ -150,6 +150,9 @@ passed with Qwen3 4B on 2026-12-15 in 68.4 s, check reply 50.5 s (`logs/live-her
 the Muse Glimmer live run was done through the UI (below).
 
 ## UI end-to-end (Release `.test` build, temp HOME, isolated data and Keychain, ax_driver)
+Must not be repeated: the Keychain for these runs was made with the `security` command,
+which changes the owner's own keychain list. Use an in-memory store ([rule](LEARNINGS.md)).
+
 Light run 1 (Qwen3 4B), screenshots `scratch/shadowcode-build/shots/light-01..37`:
 first run welcome, models, download consent, checksum verifying, installed; Add Agent
 wizard (choose, Muse not installed, Hermes find, check handshake 29.6 s, model, finish,
@@ -213,6 +216,8 @@ timings), Storage (report, diagnostics redaction), MentionQuery, RoomDeletionTex
 Rust: not re-run; nothing under `native/`, `src-tauri/`, `ui/` changed since the baseline.
 
 Live (Release `.test`, isolated HOME/data/Keychain, real Hermes + Qwen3 4B):
+(Must not be repeated: a keychain made for the run changes the owner's own keychain list.
+Use an in-memory store, see the [rule](LEARNINGS.md).)
 - ⌘K search "calc" → message results; ↓ and Return jumped to the message.
 - ⌘N sheet → "Review room" created; Room › Pin Room put it first.
 - @ list, Return inserted "@Hermes"; Shift-Return newline; draft kept across rooms (SQLite).
@@ -368,6 +373,8 @@ Live (isolated data; models named per run):
   removed the sidebar item; afterwards `security find-generic-password` finds no
   `t3bridge.token` for the `.test` service, and `bridge_threads` and `bridge.%` settings
   are empty in the data folder.
+  (Must not be repeated: do not run `security` to check a test. With an in-memory store
+  the check is made on the store itself, see the [rule](LEARNINGS.md).)
 - Release built from 65f1080: `dist/ShadowCode-3.0.0-m2.zip` (15,008,697 bytes), SHA-256
   bde40917687a53a5378528e47c3fb697cf4b02ecc08e02b0ed9f5ff930d7c8ea, CDHash
   973a3f87f1e36277c0c3f2da2bb74da1774b5dd4, team MJ53Q33F9P; `codesign --verify --deep
@@ -411,6 +418,7 @@ Live (isolated data; models named per run):
   unnamed. Found and fixed: AX press on a tile did nothing (`children: .ignore` dropped the
   press action). Run 2 failed because the scratch test keychain had auto-locked (see
   LEARNINGS); recreated under a new name with no timeout.
+  (Must not be repeated: no keychain is made for a run any more, see the [rule](LEARNINGS.md).)
 - Live Grok Bot round trip: not run (needs the owner's routine).
 
 ### OpenCode adapter and Install (stage 3)

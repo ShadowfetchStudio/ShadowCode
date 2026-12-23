@@ -11,7 +11,7 @@ extension CrucibleR6AppTests {
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")), secrets: MemorySecretStore(),
                                 home: root, llamaServer: nil, adapters: [.hermes: AppFakeAdapter(kind: .hermes)])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let w = try await c.addWorkspace(name: "Work", folder: project)
         let check = await c.checkConnection(kind: .hermes, executable: Self.fakeAgent, modelID: nil, agentID: "ordered")

@@ -291,8 +291,11 @@ downloads without asking.
 Next: M2 ShadowBridge / ShadowACP (Muse Code, DotBot). Open: KNOWN_ISSUES 22-27,
 IMPROVEMENT_BACKLOG 12-14 (prompt cache between agents, OpenClaw commands live, budgets).
 
-UI runs: `ui/ctl.sh`, `ui/matrix-16.sh`, `ui/matrix-16-setup.sh` (fresh data via
-`SC_UI_DATA`, archive via `SHADOWCODE_TEST_OPENCLAW_ARCHIVE`, `.test` builds only),
+Must not be repeated: that script is gone, and it changed the owner's own keychain list.
+Use an in-memory store for UI runs ([the rule is in LEARNINGS](LEARNINGS.md)).
+The UI runs were done then with `ui/ctl.sh`, `ui/matrix-16.sh`,
+`ui/matrix-16-setup.sh` (fresh data via `SC_UI_DATA`, archive via
+`SHADOWCODE_TEST_OPENCLAW_ARCHIVE`, `.test` builds only),
 `perf/perf-16.sh`. Live tests: `LiveOpenClawTests` (env in the file header). The UI data
 folder now has OpenClaw set up under `ui/data/Runtimes`.
 
@@ -310,7 +313,9 @@ unnamed, live Hermes + Qwen3 4B flows, perf (PERFORMANCE_BASELINE).
 Next: owner tries notifications once (Settings › General) and the ⌃⌥⌘Space shortcut;
 then M2 ShadowBridge / ShadowACP (Muse Code, DotBot). Open items: KNOWN_ISSUES 17-21.
 
-UI runs: `ui/ctl.sh start|shot|pshot|ax|quit`, `ui/matrix-15b.sh`,
+Must not be repeated: that script is gone, and it changed the owner's own keychain list.
+Use an in-memory store for UI runs ([the rule is in LEARNINGS](LEARNINGS.md)).
+The UI runs were done then with `ui/ctl.sh start|shot|pshot|ax|quit`, `ui/matrix-15b.sh`,
 `ui/matrix-15b-panels.sh`, `perf/perf-15b.sh`. Move the window on screen before
 capturing (`ax resize`), or captures can be stale.
 
@@ -348,7 +353,10 @@ installing into /Applications).
 
 Next: the UI milestone (IMPROVEMENT_BACKLOG 1) before M2 ShadowBridge.
 
-How to resume UI runs: `scratch/shadowcode-build/ui/ctl.sh start [light|dark]`, `ax …`,
-`shot <name>`, `quit` (temp HOME `ui/home` with its own keychain, data `ui/data`).
+UI runs: the script this hand-off used to name here (`ui/ctl.sh` in the scratch build
+folder, also named in the two older sections above) no longer exists.
+Must not be repeated: do not rebuild it as it was. It gave the run a keychain made for
+it, which changed the owner's own keychain list. Never run the `security` command for a
+test or a UI run; use an in-memory store ([the rule is in LEARNINGS](LEARNINGS.md)).
 
 [R27](CRUCIBLE_R27.md) · Conditional local readiness on the isolated R26 snapshot. Review remaining gates before distribution.

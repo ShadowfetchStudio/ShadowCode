@@ -11,6 +11,9 @@ import Testing
     let root: URL
     let project: URL
     let coordinator: Coordinator
+    /// What the model remembers stays in this fixture: nothing is read from or left in the
+    /// settings of the program that runs the tests.
+    let settings = MemorySettings()
     let model: AppModel
     let workspace: Workspace
     private(set) var agents: [AgentRecord] = []
@@ -22,7 +25,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(), home: root,
                                       llamaServer: nil, adapters: [.hermes: CrucibleR6AppTests.AppFakeAdapter(kind: .hermes)])
-        model = AppModel(coordinator: coordinator)
+        model = AppModel(coordinator: coordinator, settings: settings)
         await model.start()
         workspace = try await coordinator.addWorkspace(name: "Project", folder: project)
         let passed = HealthCheck(outcome: .passed, summary: "ok", steps: [], reply: "ok", duration: .zero)

@@ -38,13 +38,13 @@ struct GooseTests {
     @Test func detectionLooksForTheACPServer() async throws {
         let home = temporaryDirectory("goose-home")
         let runtimes = temporaryDirectory("goose-runtimes")
-        #expect(await GooseAdapter(runtimes: runtimes).detect(home: home).state == .notInstalled)
+        #expect(await GooseAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home).state == .notInstalled)
         let bin = runtimes.appendingPathComponent("goose/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let program = bin.appendingPathComponent("goose-acp")
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let found = await GooseAdapter(runtimes: runtimes).detect(home: home)
+        let found = await GooseAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(found.state == .ready && found.executable == program)
     }
 }

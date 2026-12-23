@@ -24,9 +24,10 @@ public enum OpenClawInstall {
     public static func managedRoot(_ runtimes: URL) -> URL { runtimes.appendingPathComponent("openclaw", isDirectory: true) }
 
     /// Looks without running anything except `node --version`.
-    public static func find(home: URL, runtimes: URL?) async -> Result<OpenClawInstallation, Problem> {
+    public static func find(home: URL, runtimes: URL?, sharedFolders: [String] = ExecutableSearch.sharedFolders) async -> Result<OpenClawInstallation, Problem> {
         if let runtimes, let managed = await managedInstallation(managedRoot(runtimes)) { return .success(managed) }
-        guard let program = ExecutableSearch.find("openclaw", home: home, extra: [home.appendingPathComponent(".npm-global/bin").path]) else {
+        guard let program = ExecutableSearch.find("openclaw", home: home, extra: [home.appendingPathComponent(".npm-global/bin").path],
+                                                  sharedFolders: sharedFolders) else {
             return .failure(.notInstalled)
         }
         let launcher = program.resolvingSymlinksInPath()
@@ -35,7 +36,7 @@ public enum OpenClawInstall {
         }
         // Prefer the Node next to the program (npm global installs put both in one bin folder).
         let candidates = [program.deletingLastPathComponent().appendingPathComponent("node"),
-                          ExecutableSearch.find("node", home: home)].compactMap { $0 }
+                          ExecutableSearch.find("node", home: home, sharedFolders: sharedFolders)].compactMap { $0 }
         var tried: [String] = []
         for node in candidates where FileManager.default.isExecutableFile(atPath: node.path) {
             guard let version = await nodeVersion(node) else { continue }

@@ -23,8 +23,11 @@ public struct OpenCodeAdapter: AgentAdapter {
                                         cancellation: .acpCancelNotification, auth: .none, locality: .local)
     /// `<data>/Runtimes`, where ShadowCode's own install of OpenCode goes.
     public let runtimes: URL?
+    let sharedFolders: [String]
 
-    public init(runtimes: URL? = nil) { self.runtimes = runtimes }
+    public init(runtimes: URL? = nil, sharedFolders: [String] = ExecutableSearch.sharedFolders) {
+        self.runtimes = runtimes; self.sharedFolders = sharedFolders
+    }
 
     public static let providerID = "shadowcode"
 
@@ -32,7 +35,7 @@ public struct OpenCodeAdapter: AgentAdapter {
         var extra: [String] = []
         if let runtimes { extra.append(runtimes.appendingPathComponent("opencode/bin").path) }
         extra.append(home.appendingPathComponent(".opencode/bin").path)
-        guard let found = ExecutableSearch.find("opencode", home: home, extra: extra) else {
+        guard let found = ExecutableSearch.find("opencode", home: home, extra: extra, sharedFolders: sharedFolders) else {
             return Detection(state: .notInstalled, installSteps: [
                 "Choose Install: ShadowCode downloads OpenCode's official release, checks its published checksum and keeps it in its own folder. Or install OpenCode yourself from opencode.ai, then choose Check Again.",
             ])

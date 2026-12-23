@@ -399,11 +399,15 @@ public struct ExternalThread: Sendable, Equatable, Identifiable {
 
 /// Finds executables by name in the usual places, without a login shell.
 public enum ExecutableSearch {
-    public static func find(_ name: String, home: URL, extra: [String] = []) -> URL? {
-        let directories = extra + [
-            home.appendingPathComponent(".local/bin").path, "/opt/homebrew/bin", "/usr/local/bin",
-            home.appendingPathComponent("bin").path,
-        ]
+    /// Folders every account on this Mac shares: Homebrew's, and the usual one for programs
+    /// installed by hand. A test leaves them out, so what is installed on the Mac that runs
+    /// it doesn't change its result.
+    public static let sharedFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
+
+    public static func find(_ name: String, home: URL, extra: [String] = [],
+                            sharedFolders: [String] = ExecutableSearch.sharedFolders) -> URL? {
+        let directories = extra + [home.appendingPathComponent(".local/bin").path] + sharedFolders
+            + [home.appendingPathComponent("bin").path]
         return directories.lazy.map { URL(fileURLWithPath: $0).appendingPathComponent(name) }
             .first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }

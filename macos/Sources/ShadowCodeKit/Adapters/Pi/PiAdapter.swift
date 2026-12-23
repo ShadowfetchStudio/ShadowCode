@@ -24,8 +24,11 @@ public struct PiAdapter: AgentAdapter {
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .localModel]
     public let profile = AdapterProfile(transport: .nativeProcess, cancellation: .processSignal, auth: .none, locality: .local)
     public let runtimes: URL?
+    let sharedFolders: [String]
 
-    public init(runtimes: URL? = nil) { self.runtimes = runtimes }
+    public init(runtimes: URL? = nil, sharedFolders: [String] = ExecutableSearch.sharedFolders) {
+        self.runtimes = runtimes; self.sharedFolders = sharedFolders
+    }
 
     public static let providerID = "shadowcode"
     public static let packageName = "@earendil-works/pi-coding-agent"
@@ -35,7 +38,8 @@ public struct PiAdapter: AgentAdapter {
         if let runtimes, let release = RuntimeInstall.release(for: .pi) {
             candidates.append(RuntimeInstall.root(.pi, runtimes: runtimes).appendingPathComponent(release.installedProgram))
         }
-        if let found = ExecutableSearch.find("pi", home: home, extra: [home.appendingPathComponent(".pi/bin").path]) {
+        if let found = ExecutableSearch.find("pi", home: home, extra: [home.appendingPathComponent(".pi/bin").path],
+                                             sharedFolders: sharedFolders) {
             candidates.append(found)
         }
         for candidate in candidates where FileManager.default.isExecutableFile(atPath: candidate.path) {

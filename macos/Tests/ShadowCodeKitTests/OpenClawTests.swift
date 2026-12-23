@@ -52,11 +52,10 @@ import Testing
 
     @Test func nothingFoundMeansNotInstalledWithTheArchiveRouteOffered() async {
         let home = temporaryDirectory()
-        let detection = await OpenClawAdapter(runtimes: home.appendingPathComponent("Runtimes")).detect(home: home)
-        // The developer Mac may have no OpenClaw at all; either way the archive route is offered.
-        if case .notInstalled = detection.state {
-            #expect(detection.installSteps.first?.contains("Set Up from Archive") == true)
-        }
+        // Without the folders every account shares, an OpenClaw on the developer's Mac is not seen.
+        let detection = await OpenClawAdapter(runtimes: home.appendingPathComponent("Runtimes"), sharedFolders: []).detect(home: home)
+        #expect(detection.state == .notInstalled)
+        #expect(detection.installSteps.first?.contains("Set Up from Archive") == true)
     }
 }
 

@@ -76,8 +76,14 @@
 - Two-axis `ScrollView`s centre short content; use `.defaultScrollAnchor(.topLeading)`.
 - `NSOpenPanel` can't be driven by AX keystrokes from another process; supporting
   `application(_:open:)` (Finder Open With, Dock drop) gives a real feature and a test path.
-- Under a temporary HOME the login Keychain refuses ("Unable to obtain authorization");
-  create a keychain in that HOME and make it the default for UI runs.
+- Under a temporary HOME the login Keychain refuses ("Unable to obtain authorization").
+  Do not work around that. Never run the `security` command for a test or a UI run: do
+  not make, unlock, list, reorder or read a keychain. A temporary HOME does not separate
+  the Keychain. macOS keeps the list of keychains per user, so such a command changes the
+  owner's own list. Use an in-memory store instead: `MemorySecretStore` in tests, and for
+  a UI run the `.test` build made with `SHADOWCODE_ROOM_PROBE=1`
+  ([Mac verification](../macos/TESTING.md)), which keeps its secrets in memory. Only the
+  disposable CI runner uses the login Keychain (`SHADOWCODE_TEST_LOGIN_KEYCHAIN=1`).
 - Hermes Agent 1.0 starts a detached gateway daemon, writes a cross-profile host lock under
   `$XDG_STATE_HOME`, fetches models.dev and checks for plugin updates on start; all must be
   configured per profile for an isolated, offline embedding.
@@ -188,13 +194,10 @@
   `-[NSConcreteTask waitUntilExit]`). Every fixture deinit now uses `waitpid`.
 - A polling loop with a fixed 5-second wait overshoots short deadlines; wait
   `min(step, deadline - now)`.
-- UI-run keychain: a keychain made by `security create-keychain` locks after 300 s by
-  default; a locked one makes the test app's gateway-token write fail ("User canceled the
-  operation") and can dismiss sheets. Use `set-keychain-settings` with no timeout and
-  unlock in the launch script. securityd caches keychains by path: a file replaced at the
-  same path keeps answering with the old one, so give a new keychain a new name.
-  `create-keychain` also appends to the real user's search list; reset it right after
-  (`security list-keychains -d user -s ~/Library/Keychains/login.keychain-db`).
+- UI-run keychain (2026-12-15, withdrawn): the early UI runs gave the test app a keychain
+  made for the run. When it locked, the app's gateway-token write failed ("User canceled
+  the operation") and sheets were dismissed. Making that keychain also changed the
+  owner's own keychain list. Must not be repeated: the rule above replaces this method.
 
 ## Learning loop (2026-12-15)
 - Every bug gets a regression test that fails before the fix, plus an entry here and in

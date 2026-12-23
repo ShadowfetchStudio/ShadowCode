@@ -39,7 +39,7 @@ private final class FakeT3Server: @unchecked Sendable {
             .appendingPathComponent("sc-app-bridge-\(UUID().uuidString.prefix(8))")
         let coordinator = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: MemorySecretStore(),
                                           home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: coordinator)
+        let model = AppModel(coordinator: coordinator, settings: MemorySettings())
         await model.start()
         return model
     }

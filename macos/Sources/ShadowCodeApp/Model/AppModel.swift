@@ -71,6 +71,8 @@ struct ApprovalWarning {
 @MainActor @Observable
 public final class AppModel {
     public let coordinator: Coordinator
+    /// Where the choices this model remembers between launches are kept.
+    let settings: any SettingsStore
     let exports = FileExports()
     public var workspaces: [Workspace] = []
     public var rooms: [Room] = []
@@ -100,7 +102,7 @@ public final class AppModel {
             // Memory follows the last room.
             if let project = currentRoom?.workspaceID { memoryProjectID = project }
             // Remembered so a relaunch (or recovery after a crash) reopens the same room.
-            if UserDefaults.standard.string(forKey: "selection.room") != id { UserDefaults.standard.set(id, forKey: "selection.room") }
+            if settings.string(forKey: "selection.room") != id { settings.set(id, forKey: "selection.room") }
             // Startup awaits its own initial read before announcing readiness.
             if ready { Task { await loadRoom(id) } }
         }
@@ -140,8 +142,8 @@ public final class AppModel {
     /// Most recent conflict resolution in this room, available for surgical Undo.
     public var lastConflictResolution: ResolvedEditConflict?
     /// The resolution whose banner was closed. Its Undo stays in the inspector.
-    var dismissedConflictUndo = UserDefaults.standard.string(forKey: "conflict.dismissedUndo") {
-        didSet { UserDefaults.standard.set(dismissedConflictUndo, forKey: "conflict.dismissedUndo") }
+    var dismissedConflictUndo: String? {
+        didSet { settings.set(dismissedConflictUndo, forKey: "conflict.dismissedUndo") }
     }
     public var plans: [String: [PlanStep]] = [:]
     private(set) var roomTools = ToolHistory()
@@ -197,8 +199,8 @@ public final class AppModel {
     }
     public var recovery: Store.RecoveryReport?
     /// Hidden by default (kit: one primary content area); the choice is remembered.
-    public var showInspector = UserDefaults.standard.bool(forKey: "inspector.visible") {
-        didSet { UserDefaults.standard.set(showInspector, forKey: "inspector.visible") }
+    public var showInspector: Bool {
+        didSet { settings.set(showInspector, forKey: "inspector.visible") }
     }
     public var sidebarHidden = false
     /// The main window's height, so sheets never extend past it (kit minimum 560).
@@ -270,9 +272,9 @@ public final class AppModel {
     /// App-level `@AppStorage` re-evaluates every scene on any defaults write, and AppKit
     /// writes window and split-view frames to defaults during layout, which looped.
     /// Not called in tests (no menu bar there); the app calls `MenuBarController.update`.
-    public var menuBarEnabled = MenuBarSetting.enabled {
+    public var menuBarEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(menuBarEnabled, forKey: MenuBarSetting.key)
+            settings.set(menuBarEnabled, forKey: MenuBarSetting.key)
             MenuBarController.shared.update(model: self)
         }
     }
@@ -302,8 +304,16 @@ public final class AppModel {
     /// ShadowBridge (T3 Code): connection, Mission Control's data and the connect sheet.
     public let bridge: BridgeModel
 
-    public init(coordinator: Coordinator) {
+    /// `settings` is where the remembered choices are kept: the standard settings in the
+    /// app, a store of its own in a test.
+    public init(coordinator: Coordinator, settings: any SettingsStore = UserDefaults.standard) {
         self.coordinator = coordinator
+        self.settings = settings
+        // First values, read where the store is known. Nothing is written back here.
+        dismissedConflictUndo = settings.string(forKey: "conflict.dismissedUndo")
+        showInspector = settings.bool(forKey: "inspector.visible")
+        menuBarEnabled = settings.object(forKey: MenuBarSetting.key) as? Bool ?? MenuBarSetting.defaultValue
+        quickChatRoomID = settings.string(forKey: "quickChat.room")
         bridge = BridgeModel(bridge: coordinator.bridge, store: coordinator.store)
         bridge.onConnected = { [weak self] in self?.selection = .missionControl }
     }
@@ -481,7 +491,7 @@ public final class AppModel {
             knownTaskStates = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.state) })
             knownApprovalIDs = Set(pendingApprovals.map(\.id))
             if selection == nil {
-                let remembered = UserDefaults.standard.string(forKey: "selection.room")
+                let remembered = settings.string(forKey: "selection.room")
                 if let id = remembered, rooms.contains(where: { $0.id == id && !$0.isArchived }) { selection = .room(id) }
                 else if let first = rooms.first { selection = .room(first.id) }
             }
@@ -821,9 +831,9 @@ public final class AppModel {
     // MARK: Quick chat
 
     /// The room the quick chat panel talks to (remembered).
-    public var quickChatRoomID: String? = UserDefaults.standard.string(forKey: "quickChat.room") {
+    public var quickChatRoomID: String? {
         didSet {
-            UserDefaults.standard.set(quickChatRoomID, forKey: "quickChat.room")
+            settings.set(quickChatRoomID, forKey: "quickChat.room")
         }
     }
     private var quickTranscript: [Message] = []

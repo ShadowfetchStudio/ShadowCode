@@ -21,15 +21,17 @@ public struct OpenClawAdapter: AgentAdapter {
                                         cancellation: .acpCancelNotification, auth: .none, locality: .local)
     /// `<data>/Runtimes`, where the guided setup puts OpenClaw and Node.js.
     public let runtimes: URL?
+    let sharedFolders: [String]
     let runtime: OpenClawRuntime
     let broker: OpenClawGuardBroker
 
-    public init(runtimes: URL?, runtime: OpenClawRuntime = .shared, broker: OpenClawGuardBroker = .shared) {
-        self.runtimes = runtimes; self.runtime = runtime; self.broker = broker
+    public init(runtimes: URL?, sharedFolders: [String] = ExecutableSearch.sharedFolders,
+                runtime: OpenClawRuntime = .shared, broker: OpenClawGuardBroker = .shared) {
+        self.runtimes = runtimes; self.sharedFolders = sharedFolders; self.runtime = runtime; self.broker = broker
     }
 
     public func detect(home: URL) async -> Detection {
-        switch await OpenClawInstall.find(home: home, runtimes: runtimes) {
+        switch await OpenClawInstall.find(home: home, runtimes: runtimes, sharedFolders: sharedFolders) {
         case .success(let found):
             return Detection(state: .ready, executable: found.launcher, version: found.version,
                              notes: [found.managed ? "Set up by ShadowCode from your offline archive (Node.js \(found.nodeVersion))."
@@ -73,7 +75,7 @@ public struct OpenClawAdapter: AgentAdapter {
 
     /// The installation behind `config.executable` (the launcher the wizard found).
     func installation(for config: ConnectionConfig) async throws -> OpenClawInstallation {
-        if case .success(let found) = await OpenClawInstall.find(home: config.home, runtimes: runtimes),
+        if case .success(let found) = await OpenClawInstall.find(home: config.home, runtimes: runtimes, sharedFolders: sharedFolders),
            found.launcher.resolvingSymlinksInPath().standardizedFileURL == config.executable.resolvingSymlinksInPath().standardizedFileURL {
             return found
         }

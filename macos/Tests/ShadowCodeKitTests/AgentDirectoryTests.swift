@@ -77,7 +77,7 @@ import Testing
         try "#!/bin/sh\n".write(to: managed, atomically: true, encoding: .utf8)
         try manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: managed.path)
 
-        let locator = AgentLocator(home: home, path: "/nonexistent-a:/nonexistent-b", runtimes: runtimes)
+        let locator = AgentLocator(home: home, path: "/nonexistent-a:/nonexistent-b", runtimes: runtimes, sharedFolders: [])
         let found = locator.locateAll(AgentDirectory.openSource.filter { ["goose", "opencode", "pi", "nanobot", "openhands"].contains($0.id) })
         #expect(found["goose"]?.lastPathComponent == "goose")
         #expect(found["opencode"]?.path.hasSuffix(".opencode/bin/opencode") == true)

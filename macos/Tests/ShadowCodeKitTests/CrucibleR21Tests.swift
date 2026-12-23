@@ -305,7 +305,8 @@ import Testing
 
     // MARK: - R21-6 (High): PiAdapter JS gate symlink and ~/ escape
 
-    @Test func piGateBlocksTildeAndSymlinkEscapesOutsideWorkspace() throws {
+    @Test(.enabled("needs Node.js") { await TestNode.isUsable() })
+    func piGateBlocksTildeAndSymlinkEscapesOutsideWorkspace() async throws {
         let base = temporaryDirectory("pigate-r21")
         let cwd = base.appendingPathComponent("workspace")
         let outside = base.appendingPathComponent("outside")
@@ -342,17 +343,8 @@ import Testing
         let runnerURL = base.appendingPathComponent("run.mjs")
         try runner.write(to: runnerURL, atomically: true, encoding: .utf8)
 
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        proc.arguments = ["node", runnerURL.path]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = FileHandle.nullDevice
-        try proc.run()
-        proc.waitUntilExit()
-        #expect(proc.terminationStatus == 0)
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        let json = try JSONValue.decode(data)
+        let printed = try #require(await TestNode.output([runnerURL.path], home: base), "the gate did not run to its end in Node")
+        let json = try JSONValue.decode(Data(printed.utf8))
         #expect(json["tilde"].bool == true, "Pi gate must ask approval for ~/.ssh/id_rsa")
         #expect(json["tildeRoot"].bool == true, "Pi gate must ask approval for ~")
         #expect(json["symlink"].bool == true, "Pi gate must ask approval for symlink escaping workspace")

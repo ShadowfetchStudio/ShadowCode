@@ -35,7 +35,7 @@ not done (with the reason). Evidence paths are under
 | 23 | Workspace memory with provenance | new | directive §8 | Memory page, inspector | done | `shots/dark-1x-memory-*` |
 | 24 | Activity log | improve | searchable table | Activity page | done | `shots/light-30`, `dark-1x-activity` |
 | 25 | Command palette | keep | ⌘K | `CommandPalette` | done | `shots/light-20`, `dark-02` |
-| 26 | Keychain secrets | improve | gateway keys per agent; service = bundle id | `Keychain` | done | Keychain tests; isolated keychain in UI runs |
+| 26 | Keychain secrets | improve | gateway keys per agent; service = bundle id | `Keychain` | done | Keychain tests. The first UI runs used an isolated keychain. Must not be repeated: UI runs use an in-memory store ([rule](../.ai-learning/LEARNINGS.md)) |
 | 27 | API keys (OpenRouter etc.) in a Models & Accounts tab | keep (planned) | | — | not done | no cloud provider in M1 |
 | 28 | Native agent loop (2.x built-in agent with tools) | drop | ShadowCode coordinates external agents instead of being one | — | dropped | directive §2 |
 | 29 | Review/rewind, checkpoints | keep (planned) | | — | not done | M1 scope; Changed files list only |
