@@ -35,7 +35,7 @@ struct MemoryEditor: View {
                 DatePicker("On", selection: Binding(get: { expiresAt }, set: { record.expiresAt = $0 }), displayedComponents: .date)
             }
             Text("Only approved records are shared with agents, with their source. Approve or reject in Memory; an edit doesn't change the review.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.hintInk)
             if let failure {
                 Text(failure.message + (failure.nextStep.map { " " + $0 } ?? "")).foregroundStyle(.dangerInk)
             }

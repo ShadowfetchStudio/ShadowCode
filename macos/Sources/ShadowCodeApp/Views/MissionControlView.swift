@@ -263,7 +263,7 @@ private struct OverviewPane: View {
                                 .buttonStyle(.link)
                                 .accessibilityLabel("Open \(thread.title), waiting for input")
                             }
-                            Text("Answer these in T3 Code. ShadowBridge is read-only.").font(.caption).foregroundStyle(.secondary)
+                            Text("Answer these in T3 Code. ShadowBridge is read-only.").font(.caption).foregroundStyle(.hintInk)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -519,7 +519,7 @@ struct ConnectT3Sheet: View {
                     .disabled(bridge.step == .starting)
                     .onSubmit { if canStart { bridge.beginSignIn() } }
                     .accessibilityLabel("T3 Code MCP URL")
-                Text("In T3 Code, open Settings › Sharing & access and copy the MCP URL.").font(.caption).foregroundStyle(.secondary)
+                Text("In T3 Code, open Settings › Sharing & access and copy the MCP URL.").font(.caption).foregroundStyle(.hintInk)
                 if BridgeModel.t3Installed {
                     Button("Open T3 Code") { bridge.openT3Code() }.controlSize(.small)
                 }
@@ -548,13 +548,13 @@ struct ConnectT3Sheet: View {
             }
             .accessibilityElement(children: .combine)
             Button("Open the Page Again") { bridge.openInBrowser(url) }
-            Text(url.host.map { "Sign-in page on \($0)" } ?? "").font(.caption).foregroundStyle(.secondary)
+            Text(url.host.map { "Sign-in page on \($0)" } ?? "").font(.caption).foregroundStyle(.hintInk)
         case .result(let check):
             ForEach(check.steps) { step in
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(step.name)
-                        Text(step.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(step.detail).font(.caption).foregroundStyle(.hintInk)
                     }
                 } icon: {
                     Image(systemName: step.passed ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(step.passed ? .successInk : .dangerInk)
@@ -644,7 +644,7 @@ struct BridgeSettings: View {
                 }
                 Section {
                     Text("ShadowBridge is read-only: it lists projects and threads, follows T3 Code's events and reads threads in the shared projects. It never starts, messages or stops threads. The sign-in token is kept only in your Keychain. Disconnecting ends the sign-in in T3 Code and deletes ShadowCode's copy of T3 Code's data.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.hintInk)
                 }
             } else {
                 Section("T3 Code") {

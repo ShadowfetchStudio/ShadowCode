@@ -46,13 +46,13 @@ struct GrokBotSetupView: View {
                         }
                         .formStyle(.columns)
                         .disabled(setup.state == .testing)
-                        Text("The key is kept in your Keychain and never shown again.").font(.caption).foregroundStyle(.secondary)
+                        Text("The key is kept in your Keychain and never shown again.").font(.caption).foregroundStyle(.hintInk)
                     }
                     step(3, "Let Grok Bot save results on this Mac") {
                         Text("In Grok Bot, open Settings › Computer › Your computer and choose **Ask every time**. Grok Bot will ask you before it saves anything.")
                             .font(.callout)
                         Text("Results arrive in \(GrokBotAdapter.dropRoot(home: app.coordinator.home).path).")
-                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .font(.caption).foregroundStyle(.hintInk).textSelection(.enabled)
                     }
                     status
                 }

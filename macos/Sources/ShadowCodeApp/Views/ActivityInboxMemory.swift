@@ -555,7 +555,7 @@ struct MemoryDetailSheet: View {
                             LabeledContent("Decided", value: reviewed.formatted(date: .abbreviated, time: .shortened))
                         }
                         Text(record.isTrusted ? "Shared with agents in this project, with its source." : "Not shared with agents.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.hintInk)
                         HStack {
                             if record.reviewState != .reviewed { Button("Approve") { model.reviewMemory(record, approve: true) } }
                             if record.reviewState != .rejected { Button("Reject") { model.reviewMemory(record, approve: false) } }
@@ -665,7 +665,7 @@ struct ActivityPopoverButton: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(open.isEmpty ? "No agent is working" : "\(open.count) open \(open.count == 1 ? "task" : "tasks")").font(.headline)
                 if open.isEmpty {
-                    Text("Tasks in every room show here while they run or wait for you.").font(.caption).foregroundStyle(.secondary)
+                    Text("Tasks in every room show here while they run or wait for you.").font(.caption).foregroundStyle(.hintInk)
                 }
                 ForEach(open.prefix(8)) { task in
                     Button { model.selection = .room(task.roomID); shown = false } label: { CompactTaskRow(task: task) }

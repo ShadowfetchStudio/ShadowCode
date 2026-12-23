@@ -270,7 +270,7 @@ struct BenchmarkRow: View {
             }
             if let latest {
                 Text("Measured \(latest.at.formatted(date: .abbreviated, time: .shortened)) on \(latest.hardware). \(latest.settings). Timings from \(latest.timingSource).")
-                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .font(.caption).foregroundStyle(.hintInk).textSelection(.enabled)
             }
         }
         .font(.callout)

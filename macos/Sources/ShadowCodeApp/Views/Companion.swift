@@ -134,7 +134,7 @@ struct ResourceMonitorView: View {
                 ModelQueueList(queue: snapshot.queue, compact: compact)
                 if !compact {
                     Text("Measured every 2 seconds while shown: macOS's memory-free level, the model server's resident memory and each ShadowCode process's footprint.")
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(.hintInk)
                 }
             } else {
                 HStack { ProgressView().controlSize(.small); Text("Measuring…").font(.caption).foregroundStyle(.secondary) }

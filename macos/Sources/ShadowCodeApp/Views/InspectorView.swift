@@ -16,7 +16,7 @@ struct InspectorView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(conflict.fileName).font(.callout.weight(.semibold))
                                     Text("\(conflict.first.agentName) and \(conflict.second.agentName) edited lines \(conflict.overlappingLines.lowerBound)–\(conflict.overlappingLines.upperBound).")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.caption).foregroundStyle(.hintInk)
                                     Button("Resolve Conflict…") { model.resolvingConflict = conflict }
                                         .controlSize(.small)
                                         .accessibilityLabel("Resolve overlapping edit in \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
@@ -43,7 +43,7 @@ struct InspectorView: View {
                                 }
                                 .buttonStyle(.link)
                             }
-                            Text("Approval cards are at the end of the conversation.").font(.caption).foregroundStyle(.secondary)
+                            Text("Approval cards are at the end of the conversation.").font(.caption).foregroundStyle(.hintInk)
                         }
                     }
                     if !room.objective.isEmpty || !room.instructions.isEmpty {
@@ -156,7 +156,7 @@ struct ApprovalCard: View {
                         Image(systemName: "timer").accessibilityHidden(true)
                         SpokenTimer("Time left before it is denied automatically", until: expires)
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                     .help("Denied automatically when the time runs out")
                 }
             }
@@ -200,7 +200,7 @@ struct ApprovalCard: View {
                     .disabled(!canApprove)
                     .help("Allow this one action (⌘Y)")
             }
-            Text("Approve Once allows this action only. The agent asks again next time.").font(.caption2).foregroundStyle(.hintInk)
+            Text("Approve Once allows this action only. The agent asks again next time.").font(.caption).foregroundStyle(.hintInk)
         }
         .padding(12)
         .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -319,11 +319,11 @@ private struct ReviewRows: View {
             Text(lines.hidesReplacement
                  ? "This preview omits added lines. Choose Review to see the replacement."
                  : "Preview · Choose Review for the full comparison.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.hintInk)
         }
         if lines.grouped {
             Text("Large replacement · The removed block is followed by the new block.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.hintInk)
         }
         if lines.rows.isEmpty {
             Text("Empty file").font(.caption).foregroundStyle(.secondary)
@@ -496,7 +496,7 @@ struct PermissionsSection: View {
                 Label(workspace.rootPath, systemImage: "folder").font(.caption).lineLimit(2).truncationMode(.middle)
             }
             Text("Agents with a local model ask before they edit a file, and edits outside the project folder are refused. Commands are off unless you allow them. \(AgentKind.hermes.commandRule)")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.hintInk)
             SettingsLink { Text("Agent Permissions…") }.controlSize(.small)
         }
     }
@@ -572,7 +572,7 @@ struct ConflictResolutionSheet: View {
                     .foregroundStyle(.secondary)
                 Text("Non-overlapping edits from both agents and any unrelated edits on disk are preserved.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.hintInk)
             }
             .accessibilityElement(children: .combine)
 

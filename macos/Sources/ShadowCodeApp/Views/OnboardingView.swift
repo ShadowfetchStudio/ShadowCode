@@ -267,7 +267,7 @@ private struct RecommendedModelCard: View {
                 }
                 Text(model.summary).font(.callout)
                 Text("\(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)) from Hugging Face (\(model.publisher)), \(model.license). ShadowCode checks its SHA-256 before using it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
                 if let progress = app.downloads[model.id] { DownloadProgressRow(progress: progress) }
             }
             .padding(6)
@@ -379,7 +379,7 @@ private struct ConnectRow: View {
         case .notInstalled(let steps):
             VStack(alignment: .leading, spacing: 2) {
                 Text("Not installed on this Mac.").foregroundStyle(.secondary)
-                ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.secondary) }
+                ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.hintInk) }
             }
         case .needsModel: Text(modelNote).foregroundStyle(.warningInk)
         case .needsSignIn(let text): Text("Sign in to Grok to continue. \(text)").foregroundStyle(.warningInk).lineLimit(3)
@@ -440,7 +440,7 @@ struct FirstRoomStep: View {
                 Text("Starter prompt").font(.headline)
                 TextField("Starter prompt", text: $onboarding.starterPrompt, axis: .vertical)
                     .lineLimit(2...4).textFieldStyle(.roundedBorder)
-                Text("It waits in the room's message box; nothing is sent until you press Send.").font(.caption).foregroundStyle(.secondary)
+                Text("It waits in the room's message box; nothing is sent until you press Send.").font(.caption).foregroundStyle(.hintInk)
             }
             if let failure = onboarding.failure {
                 Label(failure, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.warningInk)

@@ -62,7 +62,7 @@ struct ConnectedAgentRow: View {
                         Text(agent.kind.displayName).font(.caption).foregroundStyle(.secondary)
                     }
                     if !agent.role.isEmpty { Text(agent.role).font(.callout) }
-                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(agent.lastCheckSummary).font(.caption).foregroundStyle(.hintInk).lineLimit(1)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
@@ -175,7 +175,7 @@ struct AgentProfileSheet: View {
                                 if agent.avatarRef != nil { Button("Use Default") { resetPicture() } }
                             }
                             Text("ShadowCode keeps a private 512-pixel copy without the original's metadata. Your file isn't changed.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.hintInk)
                         }
                     }
                     .dropDestination(for: URL.self) { urls, _ in
@@ -210,7 +210,7 @@ struct AgentProfileSheet: View {
                         .accessibilityLabel("Instructions")
                 } header: { Text("Instructions") } footer: {
                     Text("Given to the agent when its next session starts, after the room's own instructions.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(.hintInk)
                 }
                 if usesLocalModel {
                     Section {
@@ -227,7 +227,7 @@ struct AgentProfileSheet: View {
                         .accessibilityLabel("Context budget")
                     } header: { Text("Model") } footer: {
                         Text("The most this agent may send to the shared model in one request. A larger request is refused with a note in the room, so one agent can't crowd out the others.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.hintInk)
                     }
                 }
                 Section("Permissions") {
@@ -235,14 +235,14 @@ struct AgentProfileSheet: View {
                         ForEach(Autonomy.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     .accessibilityLabel("Autonomy")
-                    Text(agent.autonomy.explanation(for: agent.kind, commandsAllowed: commandsAllowed)).font(.caption).foregroundStyle(.secondary)
+                    Text(agent.autonomy.explanation(for: agent.kind, commandsAllowed: commandsAllowed)).font(.caption).foregroundStyle(.hintInk)
                     if agent.autonomy == .supervised {
                         Picker("Commands", selection: $commands) {
                             ForEach(CommandChoice.allCases) { Text($0.label).tag($0) }
                         }
                         .accessibilityLabel("Commands")
                         Text((commands == .inherit ? "Settings › Permissions \(standingCommands ? "allows" : "doesn't allow") commands now. " : "") + agent.kind.commandRule)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.hintInk)
                     }
                 }
                 Section("Rooms") {
@@ -261,7 +261,7 @@ struct AgentProfileSheet: View {
                         LabeledContent("Last check", value: date.formatted(date: .abbreviated, time: .shortened))
                     }
                     if current.state == .connected {
-                        Text(current.lastCheckSummary).font(.caption).foregroundStyle(.secondary)
+                        Text(current.lastCheckSummary).font(.caption).foregroundStyle(.hintInk)
                         checkAgain
                     }
                     Button("Remove Agent…", role: .destructive) { confirmRemove = true }
@@ -474,7 +474,7 @@ struct DirectoryCard: View {
                 } else {
                     Text(entry.publisher).font(.caption).foregroundStyle(.secondary)
                 }
-                Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.secondary)
+                Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.hintInk)
             }
             Spacer(minLength: 0)
         }
@@ -507,7 +507,7 @@ struct AgentGalleryCard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(kind.displayName).font(.headline)
                     Text(kind.publisher).font(.caption).foregroundStyle(.secondary)
-                    Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.secondary)
+                    Label(status.0, systemImage: status.1).font(.caption).foregroundStyle(.hintInk)
                 }
                 Spacer(minLength: 0)
             }

@@ -341,6 +341,65 @@ import Testing
         await app.close()
     }
 
+    // MARK: Explanations
+
+    /// Caption-size text that explains or instructs, on the pages that draw it. The system's
+    /// secondary grey is about 3.8:1 there in light mode.
+    @Test(arguments: [false, true]) func smallExplanationsReadWhereTheAppDrawsThem(dark: Bool) async throws {
+        let (model, project) = try await OnboardingTests().makeModel([.hermes: OnboardingTests.ScriptedAdapter(kind: .hermes, localModel: true)])
+        model.modelLimits = ModelLimits(physicalBytes: 24 << 30)
+        let setup = try #require(model.onboarding)
+        await setup.locate()
+        setup.selection = ["hermes"]
+        func check(_ place: String, _ view: some View, height: CGFloat = 900, _ texts: [String]) async throws {
+            let hosted = HostedView(view, model: model, size: CGSize(width: 760, height: height), dark: dark)
+            #expect(await eventually(.seconds(5)) { await hosted.elements().contains { ($0.label + $0.value).contains(texts[0]) } }, "\(place) has no “\(texts[0])”")
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            for text in texts {
+                let element = try #require(elements.last { ($0.label + $0.value).contains(text) }, "\(place) has no “\(text)”")
+                let ratio = try #require(Self.wordRatio(of: element, in: hosted, pixels), "“\(text)” is outside the picture of \(place)")
+                #expect(ratio >= 4.5, "“\(text)” in \(place), dark \(dark): \(ratio)")
+            }
+            hosted.close()
+        }
+        while setup.step != .model { setup.next() }
+        try await check("setup, Local Model", OnboardingView(onboarding: setup), ["ShadowCode checks its SHA-256"])
+        try await check("setup, First Room", FirstRoomStep(onboarding: setup), ["nothing is sent until you press Send"])
+        try await check("Settings, General", GeneralSettings(), [model.menuBarEnabled ? "Agents keep working after" : "Closing the window", "Opens Quick Chat from any app"])
+        try await check("Settings, Local Models", LocalModelSettings(), ["Local models may use up to", "Unloading returns"])
+        try await check("Settings, Agents", AgentSettings(), ["A task that reaches a limit"])
+        try await check("Settings, Permissions", PermissionSettings(), ["The agent is told no", "This is the default for all agents", "Leave this off unless you need it"])
+        try await check("Settings, Privacy", PrivacySettings(), height: 1400, ["You see the whole file", "To report a problem"])
+        try await check("Grok Bot setup", GrokBotSetupView(setup: GrokBotSetupModel(app: model)), ["never shown again", "Results arrive in"])
+        try await check("Connect T3 Code", ConnectT3Sheet(), ["copy the MCP URL"])
+        var ada = AgentRecord(kind: .hermes, name: "Ada", executablePath: "/nonexistent", modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        ada.autonomy = .supervised
+        try await check("a profile", AgentProfileSheet(agent: ada), height: 1800, ["Given to the agent when", "The most this agent may send"])
+        try await check("Add Agent", AgentPermissionChoices(kind: .hermes, autonomy: .constant(.supervised), allowCommands: .constant(true)).padding(24), ["Off: it reads and searches"])
+        model.openProject(project)
+        #expect(await eventually { model.currentRoom != nil })
+        let room = try #require(model.currentRoom)
+        try await check("the inspector", PermissionsSection(room: room).padding(12), height: 300, [AgentKind.hermes.commandRule])
+        try await check("the room editor", RoomEditorSheet(request: .edit(room)), height: 1200, ["Agents get the purpose and instructions"])
+        await model.shutdown()
+    }
+
+    /// The time left on a request decides whether it can still be answered, so it reads as well
+    /// as the note under Approve Once, which has the size of every other small explanation.
+    @Test(arguments: [false, true]) func aRequestsTimeLeftReadsOnItsCard(dark: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let request = try await app.approval("a", in: try await app.room("One"), expiresAt: .now.addingTimeInterval(600))
+        let view = HostedView(ApprovalCard(approval: request).padding(20), model: app.model, size: CGSize(width: 600, height: 300), dark: dark)
+        let elements = await view.elements(), pixels = Pixels(try #require(view.bitmap.cgImage))
+        for words in ["Time left before it is denied automatically", "Approve Once allows this action only"] {
+            let element = try #require(elements.last { ($0.label + $0.value).contains(words) }, "no “\(words)”")
+            let ratio = try #require(Self.wordRatio(of: element, in: view, pixels))
+            #expect(ratio >= 4.5, "“\(words)”, dark \(dark): \(ratio)")
+        }
+        view.close()
+        await app.close()
+    }
+
     // MARK: Displays and tokens
 
     /// The tests above read colours back through the display's profile, which can move a colour

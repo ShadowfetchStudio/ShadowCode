@@ -305,7 +305,7 @@ struct AddAgentWizard: View {
                 .pickerStyle(.radioGroup)
                 .onAppear { modelID = modelID ?? model.selectedModelID ?? model.installedModels.first?.id }
                 Text("This Mac has \(ByteCountFormatter.string(fromByteCount: model.modelLimits.physicalBytes, countStyle: .memory)) of unified memory; local models may use up to \(ByteCountFormatter.string(fromByteCount: model.modelLimits.budget, countStyle: .memory)).")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
             } else {
                 Label("\(kind?.displayName ?? "This agent") uses its own provider's models, not a model on this Mac.", systemImage: "cloud")
                 Text("There is nothing to choose here. Usage is billed by the provider as described earlier.").foregroundStyle(.secondary)
@@ -436,7 +436,7 @@ struct AgentPermissionChoices: View {
                 ForEach(Autonomy.allCases, id: \.self) { level in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(level.label)
-                        Text(level.explanation(for: kind, commandsAllowed: kind == .hermes && allowCommands)).font(.caption).foregroundStyle(.secondary)
+                        Text(level.explanation(for: kind, commandsAllowed: kind == .hermes && allowCommands)).font(.caption).foregroundStyle(.hintInk)
                     }
                     .tag(level)
                 }
@@ -445,7 +445,7 @@ struct AgentPermissionChoices: View {
             if autonomy == .supervised && kind == .hermes {
                 Toggle("Allow running commands", isOn: $allowCommands)
                 Text("Off: it reads and searches the project and asks before every file change. On: it can also run commands inside your user account. \(AgentKind.hermes.commandRule)")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.hintInk)
             }
         }
     }
