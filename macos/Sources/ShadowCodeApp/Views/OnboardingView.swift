@@ -210,11 +210,14 @@ struct AgentTile: View {
 struct Badge: View {
     let text: String
     let tint: Color
+    /// A neutral badge's words are as small as a coloured one's, and the system's secondary
+    /// colour is about 3.4:1 on the wash, so they take the hint ink.
+    private var ink: Color { tint == .secondary ? .hintInk : tint }
     var body: some View {
         Text(text).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .foregroundStyle(tint == .secondary ? Color.secondary : tint)
-            .background((tint == .secondary ? Color.secondary : tint).opacity(badgeWash), in: Capsule())
+            .foregroundStyle(ink)
+            .background(ink.opacity(badgeWash), in: Capsule())
     }
 }
 
