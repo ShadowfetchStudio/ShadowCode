@@ -50,9 +50,10 @@ bash "$here/check-start.sh" "$work/other.app" > "$work/other.out" 2>&1 || status
 [[ ! -e "$work/started-other" ]] || fail "an app with another identifier was started"
 [[ "$status" == 2 ]] || fail "another identifier ended with status $status, not 2: $(cat "$work/other.out")"
 
-# 3. An ordinary test build is started with a private home and library. The stand-in opens
-#    a library the way the script looks for it, writes down what it was given, and waits to
-#    be stopped.
+# 3. An ordinary test build is started with a private home and library, and without the
+#    things one Mac has only one of (the global shortcut and the menu bar). The stand-in
+#    opens a library the way the script looks for it, writes down what it was given, and
+#    waits to be stopped.
 make_app plain com.shadowfetch.shadowcode.test <<'PROGRAM'
 mkdir -p "$SHADOWCODE_HOME"
 sqlite3 "$SHADOWCODE_HOME/shadowcode.sqlite" \
@@ -68,6 +69,8 @@ root="$(dirname "$(given SHADOWCODE_HOME)")"
 [[ "$(given SHADOWCODE_HOME)" == "$root/data" ]] || fail "the library was not private: $(given SHADOWCODE_HOME)"
 [[ "$(given HOME)" == "$root/home" && "$(given CFFIXED_USER_HOME)" == "$root/home" ]] || fail "the home folder was not private: $(given HOME)"
 [[ "$(given SHADOWCODE_SKIP_ONBOARDING)" == 1 ]] || fail "setup was not skipped"
+[[ "$(given SHADOWCODE_SKIP_SYSTEM_UI)" == 1 ]] \
+    || fail "the start may take the global shortcut and a menu bar item (SHADOWCODE_SKIP_SYSTEM_UI is not set)"
 [[ ! -e "$root" ]] || fail "the temporary folder was left behind: $root"
 
 echo "check-start.sh refuses probe builds and other apps, and starts a test build in private"

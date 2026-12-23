@@ -169,7 +169,9 @@
     shortcut if this one doesn't open Quick Chat, and the warning for a refusal names no
     cause. Not measured: which of two apps gets the key press. This entry used to say that
     the second app's registration fails and Settings says so. That was never tested and is
-    wrong. A `.test` build that runs beside the installed app registers the same shortcut.
+    wrong. A `.test` build that a person opens beside the installed app registers the same
+    shortcut, so both can react. Probe builds and the starts made by check-start.sh and
+    room-quit.py register none (SC-089).
 21. RESOLVED in 1.6: a reply whose task ended without finishing it is labelled in the room:
     "Interrupted" (cut off by a quit or crash, text as it arrived), "Stopped" (you stopped
     the task) or "Incomplete" (the task failed); no "Writing" spinner is shown for it.

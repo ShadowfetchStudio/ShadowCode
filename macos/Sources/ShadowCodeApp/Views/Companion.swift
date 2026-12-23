@@ -221,11 +221,37 @@ public enum QuickChatSettings {
         }
     }
 
-    /// Registers the stored shortcut; returns what macOS said.
+    /// Registers the stored shortcut; returns what macOS said. A copy that must leave the
+    /// shortcut alone (see `SystemPresence`) registers nothing and reports it as off.
     @MainActor @discardableResult
-    public static func apply(model: AppModel) -> HotKeyCenter.Outcome {
-        HotKeyCenter.shared.register(shortcut) { QuickChatController.shared.toggle(model: model) }
+    public static func apply(model: AppModel, allowed: Bool = SystemPresence.isAllowed) -> HotKeyCenter.Outcome {
+        guard allowed else { return .off }
+        return HotKeyCenter.shared.register(shortcut) { QuickChatController.shared.toggle(model: model) }
     }
+}
+
+/// The two things a Mac has only one of for all copies of ShadowCode: the Quick Chat shortcut
+/// (macOS gives it to every copy that asks, see `GlobalShortcut`) and the menu bar. A test
+/// build that a script starts, and a probe build, would take the shortcut the person uses
+/// and put a second item in their menu bar. Those starts leave both alone.
+public enum SystemPresence {
+    /// Set, to any value, by the scripts that start a test build on their own
+    /// (check-start.sh and room-quit.py).
+    public static let variable = "SHADOWCODE_SKIP_SYSTEM_UI"
+
+    public static func allowed(probeBuild: Bool, environment: [String: String]) -> Bool {
+        !probeBuild && environment[variable] == nil
+    }
+
+    /// The answer for this copy.
+    public static let isAllowed: Bool = {
+        #if SHADOWCODE_ROOM_PROBE
+        let probeBuild = true
+        #else
+        let probeBuild = false
+        #endif
+        return allowed(probeBuild: probeBuild, environment: ProcessInfo.processInfo.environment)
+    }()
 }
 
 /// The menu bar item: an NSStatusItem with a popover, so it behaves like the system's own
@@ -241,10 +267,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     public var isShown: Bool { popover?.isShown ?? false }
 
-    /// Adds or removes the item to match the setting.
+    /// Adds or removes the item to match the setting. A copy that must leave the menu bar
+    /// alone (see `SystemPresence`) never adds one.
     public func update(model: AppModel) {
         self.model = model
-        guard Bundle.main.bundleURL.pathExtension == "app" else { return }
+        guard SystemPresence.isAllowed, Bundle.main.bundleURL.pathExtension == "app" else { return }
         if model.menuBarEnabled, item == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             item.button?.target = self

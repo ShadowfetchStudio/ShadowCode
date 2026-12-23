@@ -900,5 +900,9 @@ gets the person's real things.
   build started the installed app. That start now ends in the entry point, before a setting
   is read. No script, guide or CI step starts the released app with the variable, so moving
   settings and keys with the folder as well would have been code that nothing uses.
+- **Shortcut and menu bar (SC-089).** One Mac has one of each for every copy. Probe builds
+  (compiled in) and starts that set `SHADOWCODE_SKIP_SYSTEM_UI` (check-start.sh, room-quit.py)
+  register no global shortcut and add no menu bar item (`SystemPresence`). A test build that
+  a person opens by hand still does both, because that is how they are tried.
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.

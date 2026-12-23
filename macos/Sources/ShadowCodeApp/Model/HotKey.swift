@@ -9,6 +9,9 @@ import Carbon.HIToolbox
 /// tells either app about the other (measured with two throwaway programs on macOS 27.3,
 /// KNOWN_ISSUES 20). Only a second registration inside the same process is refused. So
 /// `HotKeyCenter.Outcome.unavailable` can't mean "another app uses it".
+///
+/// It also means a test build is given the shortcut that the installed app uses, while both
+/// run. `SystemPresence` keeps probe builds and scripted starts from registering one.
 public struct GlobalShortcut: Codable, Equatable, Sendable {
     public var keyCode: UInt32
     /// Carbon modifier flags (cmdKey, optionKey, controlKey, shiftKey).
@@ -81,6 +84,9 @@ public final class HotKeyCenter {
     fileprivate var action: (() -> Void)?
 
     public enum Outcome: Equatable { case registered, off, unavailable(OSStatus) }
+
+    /// Whether this copy holds a shortcut right now.
+    public var isRegistered: Bool { reference != nil }
 
     /// Replaces the current shortcut. `nil` turns it off.
     @discardableResult

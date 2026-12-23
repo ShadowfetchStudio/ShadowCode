@@ -4,8 +4,9 @@
 #   scripts/check-start.sh "path/to/ShadowCode Test.app"
 #
 # Passes when the app opens its library and is still running five seconds later. It uses a
-# temporary home, no agents and no accounts. It refuses anything but the plain .test app,
-# before starting it. scripts/test_check_start.sh tests this script with stand-in apps.
+# temporary home, no agents and no accounts, and tells the app to leave the global shortcut
+# and the menu bar alone (SHADOWCODE_SKIP_SYSTEM_UI). It refuses anything but the plain .test
+# app, before starting it. scripts/test_check_start.sh tests this script with stand-in apps.
 set -euo pipefail
 APP="$(cd "${1:?usage: check-start.sh APP}" && pwd)"
 identifier="$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")"
@@ -26,7 +27,7 @@ finish() {
 trap finish EXIT
 mkdir -p "$root/home" "$root/tmp"
 env -i PATH=/usr/bin:/bin LANG=en_US.UTF-8 HOME="$root/home" CFFIXED_USER_HOME="$root/home" TMPDIR="$root/tmp/" \
-    SHADOWCODE_HOME="$root/data" SHADOWCODE_SKIP_ONBOARDING=1 \
+    SHADOWCODE_HOME="$root/data" SHADOWCODE_SKIP_ONBOARDING=1 SHADOWCODE_SKIP_SYSTEM_UI=1 \
     "$APP/Contents/MacOS/ShadowCode" > "$root/log" 2>&1 &
 pid=$!
 
