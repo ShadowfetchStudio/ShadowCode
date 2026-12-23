@@ -30,8 +30,11 @@ public struct OpenInterpreterAdapter: AgentAdapter {
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .localModel]
     public let profile = AdapterProfile(transport: .nativeProcess, cancellation: .processSignal, auth: .none, locality: .local)
     public let runtimes: URL?
+    let sharedFolders: [String]
 
-    public init(runtimes: URL? = nil) { self.runtimes = runtimes }
+    public init(runtimes: URL? = nil, sharedFolders: [String] = ExecutableSearch.sharedFolders) {
+        self.runtimes = runtimes; self.sharedFolders = sharedFolders
+    }
 
     public static let providerID = "shadowcode"
 
@@ -44,7 +47,7 @@ public struct OpenInterpreterAdapter: AgentAdapter {
             }
             extra.append(program.deletingLastPathComponent().path)
         }
-        guard let found = ExecutableSearch.find("interpreter", home: home, extra: extra) else {
+        guard let found = ExecutableSearch.find("interpreter", home: home, extra: extra, sharedFolders: sharedFolders) else {
             return Detection(state: .notInstalled, installSteps: [
                 "Choose Install: ShadowCode downloads Open Interpreter's official release, checks its published checksum and keeps it in its own folder.",
             ])

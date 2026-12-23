@@ -120,14 +120,14 @@ struct PiTests {
     @Test func detectionAcceptsOnlyPi() async throws {
         let home = temporaryDirectory("pi-home")
         let runtimes = temporaryDirectory("pi-runtimes")
-        #expect(await PiAdapter(runtimes: runtimes).detect(home: home).state == .notInstalled)
+        #expect(await PiAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home).state == .notInstalled)
         // Another program called `pi` is not Pi.
         let bin = home.appendingPathComponent(".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let impostor = bin.appendingPathComponent("pi")
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: impostor)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: impostor.path)
-        #expect(await PiAdapter(runtimes: runtimes).detect(home: home).state == .notInstalled)
+        #expect(await PiAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home).state == .notInstalled)
         // ShadowCode's own install (the release folder with its package.json) is found first.
         let folder = runtimes.appendingPathComponent("pi/pi")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -135,7 +135,7 @@ struct PiTests {
         let program = folder.appendingPathComponent("pi")
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let found = await PiAdapter(runtimes: runtimes).detect(home: home)
+        let found = await PiAdapter(runtimes: runtimes, sharedFolders: []).detect(home: home)
         #expect(found.state == .ready && found.executable == program && found.version == "1.10.0")
     }
 }

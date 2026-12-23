@@ -58,13 +58,13 @@ struct OpenCodeProfileTests {
     @Test func detectionFindsShadowCodesOwnInstallWithoutRunningIt() async throws {
         let root = temporaryDirectory("opencode-detect")
         let runtimes = root.appendingPathComponent("Runtimes")
-        #expect(await OpenCodeAdapter(runtimes: runtimes).detect(home: root).state == .notInstalled)
+        #expect(await OpenCodeAdapter(runtimes: runtimes, sharedFolders: []).detect(home: root).state == .notInstalled)
         let bin = runtimes.appendingPathComponent("opencode/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
         let program = bin.appendingPathComponent("opencode")
         try Data("#!/bin/sh\nexit 1\n".utf8).write(to: program)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
-        let found = await OpenCodeAdapter(runtimes: runtimes).detect(home: root)
+        let found = await OpenCodeAdapter(runtimes: runtimes, sharedFolders: []).detect(home: root)
         #expect(found.state == .ready)
         #expect(found.executable == program)
     }

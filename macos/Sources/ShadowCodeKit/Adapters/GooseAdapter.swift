@@ -26,8 +26,11 @@ public struct GooseAdapter: AgentAdapter {
     public let profile = AdapterProfile(transport: .acpStdio, sessionFeatures: [.load, .list, .fork],
                                         cancellation: .acpCancelNotification, auth: .none, locality: .local)
     public let runtimes: URL?
+    let sharedFolders: [String]
 
-    public init(runtimes: URL? = nil) { self.runtimes = runtimes }
+    public init(runtimes: URL? = nil, sharedFolders: [String] = ExecutableSearch.sharedFolders) {
+        self.runtimes = runtimes; self.sharedFolders = sharedFolders
+    }
 
     public func detect(home: URL) async -> Detection {
         var extra: [String] = []
@@ -35,7 +38,7 @@ public struct GooseAdapter: AgentAdapter {
             extra.append(RuntimeInstall.root(.goose, runtimes: runtimes).appendingPathComponent(release.installedProgram)
                 .deletingLastPathComponent().path)
         }
-        guard let found = ExecutableSearch.find("goose-acp", home: home, extra: extra) else {
+        guard let found = ExecutableSearch.find("goose-acp", home: home, extra: extra, sharedFolders: sharedFolders) else {
             return Detection(state: .notInstalled, installSteps: [
                 "Choose Install: ShadowCode downloads goose's official ACP release, checks its published checksum and keeps it in its own folder. ShadowCode needs the `goose-acp` program; the goose desktop app alone isn't enough.",
             ])

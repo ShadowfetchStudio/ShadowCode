@@ -23,8 +23,11 @@ public struct NanobotAdapter: AgentAdapter {
     public let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .localModel]
     public let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
     public let runtimes: URL?
+    let sharedFolders: [String]
 
-    public init(runtimes: URL? = nil) { self.runtimes = runtimes }
+    public init(runtimes: URL? = nil, sharedFolders: [String] = ExecutableSearch.sharedFolders) {
+        self.runtimes = runtimes; self.sharedFolders = sharedFolders
+    }
 
     public func detect(home: URL) async -> Detection {
         if let runtimes, let release = RuntimeInstall.release(for: .nanobot) {
@@ -33,7 +36,8 @@ public struct NanobotAdapter: AgentAdapter {
                 return Detection(state: .ready, executable: python, version: release.version, notes: Self.notes)
             }
         }
-        if let script = ExecutableSearch.find("nanobot", home: home, extra: [home.appendingPathComponent(".local/bin").path]) {
+        if let script = ExecutableSearch.find("nanobot", home: home, extra: [home.appendingPathComponent(".local/bin").path],
+                                              sharedFolders: sharedFolders) {
             if let python = Self.interpreter(of: script) {
                 return Detection(state: .ready, executable: python, notes: Self.notes)
             }
