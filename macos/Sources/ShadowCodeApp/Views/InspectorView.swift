@@ -190,15 +190,15 @@ struct ApprovalCard: View {
             HStack {
                 // No destructive role: macOS can ignore a first click on such a button, and Deny is the safe answer.
                 Button("Deny") { answer(false) }
-                    .help("Deny (⌘D)")
+                    .help(primary ? "Deny (⌘D)" : "Deny")
                 Spacer()
                 Button("Review…") { reviewing = true }
                     .keyboardShortcut(primary ? KeyboardShortcut("r", modifiers: .command) : nil)
-                    .help("See the whole change before deciding (⌘R)")
+                    .help(primary ? "See the whole change before deciding (⌘R)" : "See the whole change before deciding")
                 Button("Approve Once") { answer(true) }
                     .buttonStyle(.borderedProminent)
                     .disabled(!canApprove)
-                    .help("Allow this one action (⌘Y)")
+                    .help(primary ? "Allow this one action (⌘Y)" : "Allow this one action")
             }
             Text("Approve Once allows this action only. The agent asks again next time.").font(.caption).foregroundStyle(.hintInk)
         }

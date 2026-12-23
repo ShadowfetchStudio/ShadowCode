@@ -91,6 +91,11 @@ For an online model or agent runtime, use **Cancel** while the file is downloadi
 
 Quit checks the saved queue. If it reports work in progress, choose **Cancel** to leave it running. Choosing **Quit** stops active work and pauses unsent messages. If another copy changes a draft while you quit, keep both versions and resolve the warning before trying again.
 
+## Known problems on Mac
+
+- **The window is slow while a very long code block arrives or opens.** Wait a few seconds. In our tests this was worst on a virtual Mac with macOS 15.
+- **macOS 15 and ShadowCode 3.0.0 or 3.0.1.** The app can quit by itself. The [README](../README.md#install-on-a-mac) says what to do.
+
 ## Remove a project on Mac
 
 Open **Projects** and choose **Remove Project…**. This deletes the project's rooms and memories from ShadowCode and can't be undone. The folder and its files are not touched. If an agent is working in the project, stop it first.

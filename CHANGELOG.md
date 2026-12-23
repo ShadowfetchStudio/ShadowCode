@@ -5,7 +5,9 @@
 - On Mac, cancelling a turn keeps a late tool update out of the next turn. A pending action must still belong to the active turn before ShadowCode presents its approval or starts the work.
 - Long conversations now group recipient tasks once per refresh. Message order, retries and participant selection are covered by [R28 checks](.ai-learning/CRUCIBLE_R28.md).
 
-On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault. We did not see it on macOS 27.
+On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault, so update if you use macOS 15. Your rooms and settings are not the cause: keep them. We did not see it on macOS 27.
+
+On Mac, a room opens at the message or request you chose, also when requests are waiting in it. If you scroll up, a new reply or request no longer moves the page. A search result from another version of a conversation says so. Only the first waiting request's buttons name ⌘Y, ⌘D and ⌘R, because the keys answer that one.
 
 On Mac, only one copy of ShadowCode can have a library open. A second copy says "ShadowCode is already open with this library." and leaves it alone.
 

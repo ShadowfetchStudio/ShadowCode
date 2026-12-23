@@ -4,7 +4,7 @@ ShadowCode is a free, open-source app where AI agents work together on your proj
 
 **One harness. All models.**
 
-**Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
+**Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later; [known problem on macOS 15](#install-on-a-mac)) · [how to install it](#install-on-a-mac)
 
 ### An open-source project by Shadowfetch
 
@@ -72,8 +72,10 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 ### Requirements
 
 - A Mac with Apple silicon. The app is arm64 only; Intel Macs are not supported.
-- macOS 15 Sequoia or later. Release testing ran on macOS 27.2 (Mac mini, 24 GB); older
-  macOS versions were not tested.
+- macOS 15 Sequoia or later. Don't use 3.0.0 or 3.0.1 on macOS 15: they have a
+  [known problem](#install-on-a-mac) there. Release testing of 3.0.1 ran on macOS 27.2
+  (Mac mini, 24 GB). The current source also passes its automated tests on macOS 15.8.3, on
+  GitHub's virtual Mac. macOS 26 was not tested.
 - For local agents, enough memory for the local model. The model ShadowCode suggests,
   Qwen3 4B Instruct (a 2.5 GB download, Apache 2.0), needs about 8 GB with its 64K context
   by ShadowCode's estimate. Use a Mac with 16 GB of unified memory or more; on an 8 GB Mac
@@ -82,6 +84,14 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
   first (see [Agents](#agents)).
 
 ### Install on a Mac
+
+> **Known problem on macOS 15:** ShadowCode 3.0.0 and 3.0.1 can quit by themselves when they
+> show agents' pictures, for example for a room in the sidebar. This may happen each time you
+> open the app, and we know of no setting that avoids it. If you have macOS 15, wait for the
+> next version before you install. If it already happens to you, keep the folder
+> `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting
+> it does not solve the problem. The fault is corrected in the source. We have not seen it on
+> macOS 27.
 
 1. From the [3.0.1 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1),
    download the ZIP (`ShadowCode-3.0.1-…-arm64.zip`) and the `.sha256` file beside it.
@@ -107,7 +117,8 @@ the new release and replace the app; your data stays where it is.
 ### Get help
 
 - **ShadowCode Help** in the Help menu covers rooms, approvals and shortcuts. The
-  [Mac guide](docs/USER_GUIDE.md#start-on-mac) has more.
+  [Mac guide](docs/USER_GUIDE.md#start-on-mac) has more, and lists
+  [known problems](docs/USER_GUIDE.md#known-problems-on-mac).
 - To report a problem, open an [issue](https://github.com/ShadowfetchStudio/ShadowCode/issues).
   Include the version and build number, your macOS version and the steps. Issues are
   public. Read a diagnostics file before you attach it, and leave out anything private.
@@ -202,7 +213,7 @@ run is yours. Grok Bot is the only Preview in 3.0.1.
   it has been tested only against a stand-in, not with Grok Bot itself, and it shows
   Connected only after its own check task comes back.
 - **Last live runs.** OpenCode, Pi, goose, Open Interpreter and nanobot were run live again
-  on 2026-12-16 for this release. Hermes, OpenClaw and Grok were last run live on
+  on 2026-12-16 for 3.0.1. Hermes, OpenClaw and Grok were last run live on
   2026-12-15 and not after the final hardening pass.
 - **Small models.** With Qwen3 4B, Open Interpreter can't write its patch format unaided
   (its live test gives it the patch); OpenClaw needs a context budget of 16K or more; and

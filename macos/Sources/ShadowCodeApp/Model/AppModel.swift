@@ -89,6 +89,7 @@ public final class AppModel {
             // SwiftUI can draw the new title before an asynchronous fetch completes.
             // Invalidate outstanding loads and remove the old room's content now.
             appliedRoomLoad = roomLoad
+            loadedRoomID = nil
             messages = []
             roomTasks = []
             pendingToolRoom = nil
@@ -111,6 +112,8 @@ public final class AppModel {
             if ready { Task { await loadRoom(id) } }
         }
     }
+    /// The room whose messages have been read.
+    private(set) var loadedRoomID: String?
     public var messages: [Message] = [] { didSet { messagesRevision &+= 1 } }
     /// Changes with `messages`, so Find can look again without comparing every message.
     private(set) var messagesRevision = 0
@@ -265,7 +268,14 @@ public final class AppModel {
     public var showFind = false
     public var findMatchID: String?
     /// A message to bring into view (search result, pinned list). Set it after `selection`: it belongs to that room.
-    public var scrollTarget: String?
+    public var scrollTarget: String? {
+        didSet {
+            // The room is already open. Reading it again finds a message that has just arrived, or that it isn't there.
+            guard let id = scrollTarget, let room = loadedRoomID, room == currentRoom?.id, !messages.contains(where: { $0.id == id }),
+                  !pendingApprovals.contains(where: { $0.id == id }) else { return }
+            Task { await loadRoom(room) }
+        }
+    }
     #if SHADOWCODE_ROOM_PROBE
     @ObservationIgnored public var transcriptAtEnd = false
     #endif
@@ -603,13 +613,23 @@ public final class AppModel {
             guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
             appliedRoomLoad = request
             messages = loaded
+            loadedRoomID = id
             roomTasks = tasks
             revisionGroups = groups
             clearFinishedStreams(in: loaded)
+            dropMissingTarget()
             try await loadReview(id)
         } catch {
             self.error = UserFacingError(error)
         }
+    }
+
+    /// A search also finds messages of other versions. Without this the room would open at its end and say nothing.
+    private func dropMissingTarget() {
+        guard let id = scrollTarget, !messages.contains(where: { $0.id == id }), !pendingApprovals.contains(where: { $0.id == id }) else { return }
+        scrollTarget = nil
+        error = UserFacingError(message: "This message isn't in the version of the conversation shown here.",
+                                nextStep: "Use the arrows on an edited message to see its other versions.")
     }
 
     private func clearFinishedStreams(in loaded: [Message]) {

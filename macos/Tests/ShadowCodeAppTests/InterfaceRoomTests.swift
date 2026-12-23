@@ -205,12 +205,12 @@ import Testing
         await app.close()
     }
 
-    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true }
+    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; let place = PagePlace() }
     struct GrowingPageView: View {
         @Bindable var page: GrowingPage
         var body: some View {
             let list = ScrollView { VStack(spacing: 0) { ForEach(0..<page.rows, id: \.self) { Text("Row \($0)").frame(height: 30) } } }.scrollPosition($page.position)
-            if page.follows { list.followsGrowth($page.position, systemDoes: false) } else { list }
+            if page.follows { list.followsGrowth($page.position, place: page.place, systemDoes: false) } else { list }
         }
     }
 
@@ -276,6 +276,106 @@ import Testing
         await app.close()
     }
 
+    enum Jump: CaseIterable { case end, place, row, animatedRow }
+
+    /// A jump in the same update as a new line. A scroll made during that layout once made SwiftUI lay out the page forever.
+    @Test(.timeLimit(.minutes(1)), arguments: Jump.allCases) func aJumpWhileThePageGrowsArrives(jump: Jump) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        page.position.scrollTo(y: 900)
+        await view.settle(0.4)
+        page.rows += 5
+        if jump != .end { page.place.leave() }
+        switch jump {
+        case .end: page.position.scrollTo(edge: .bottom)
+        case .place: page.position.scrollTo(y: 300)
+        case .row: page.position.scrollTo(id: 10, anchor: .top)
+        case .animatedRow: withAnimation(.easeOut(duration: 0.15)) { page.position.scrollTo(id: 10, anchor: .top) }
+        }
+        await view.settle(0.6)
+        let top = list.contentView.bounds.minY
+        #expect(abs(top - (jump == .end ? 1050 : 300)) < 2, "\(top)")
+        page.rows += 5
+        await view.settle(0.3)
+        #expect(abs(list.contentView.bounds.minY - (jump == .end ? 1200 : 300)) < 2, "after one more: \(list.contentView.bounds.minY)")
+        view.close()
+        await app.close()
+    }
+
+    /// The same in a room, for Find and for a pinned message.
+    @Test(.timeLimit(.minutes(1)), arguments: [false, true], systems) func aRoomJumpsWhileAReplyGrows(find: Bool, system: Bool) async throws {
+        let current = ConversationView.isCurrentSystem
+        ConversationView.isCurrentSystem = system
+        defer { ConversationView.isCurrentSystem = current }
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Long")
+        let ids = try await fill(room, in: app)
+        app.model.showInspector = false
+        app.model.selection = .room(room.id)
+        await app.model.reloadAll()
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(1.5)
+        let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
+        func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
+        #expect(abs(fromEnd()) < 24)
+        func grow(_ size: Int) { app.model.streaming[ids[29]] = String(repeating: "grow ", count: 400 * size) }
+        grow(1)
+        await view.settle(0.3)
+        grow(2)
+        if find { app.model.findMatchID = ids[4] } else { app.model.scrollTarget = ids[4] }
+        for size in 3...5 { await view.settle(0.05); grow(size) }
+        await view.settle(0.6)
+        #expect(fromEnd() > 1000, "at the message, not the end: \(fromEnd())")
+        view.close()
+        await app.close()
+    }
+
+    /// The up arrow moves the page a little, and AppKit reports no live scroll for it.
+    @Test func smallStepsWithTheKeyboardAreNotTakenBack() async throws {
+        let recent = PagePlace.scrollKeyIsRecent
+        defer { PagePlace.scrollKeyIsRecent = recent }
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        page.position.scrollTo(y: 900)
+        await view.settle(0.4)
+        PagePlace.scrollKeyIsRecent = { true }
+        list.contentView.scroll(to: NSPoint(x: 0, y: 890))
+        list.reflectScrolledClipView(list.contentView)
+        await view.settle(0.3)
+        page.rows += 5
+        await view.settle(0.3)
+        #expect(abs(list.contentView.bounds.minY - 890) < 2, "their place is kept: \(list.contentView.bounds.minY)")
+        view.close()
+        await app.close()
+    }
+
+    /// A search also finds messages of a version that isn't shown. The app says so and doesn't jump there later.
+    @Test(arguments: [false, true]) func aMessageOfAnotherVersionIsNotSilentlyMissed(open: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Long")
+        let ids = try await fill(room, in: app)
+        if open {
+            app.model.selection = .room(room.id)
+            await app.model.reloadAll()
+            app.model.scrollTarget = ids[3]
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(app.model.error == nil && app.model.scrollTarget == ids[3], "a message that is there")
+        } else {
+            await app.model.reloadAll()
+            app.model.selection = .room(room.id)
+        }
+        app.model.scrollTarget = "elsewhere"
+        #expect(await eventually { app.model.error?.message.contains("version of the conversation") == true })
+        #expect(app.model.scrollTarget == nil)
+        await app.close()
+    }
+
     /// A waiting request shows the page before the messages are read. The message asked for still comes into view.
     @Test(arguments: [false, true], systems) func aRoomWithARequestOpensAtTheMessageAskedFor(waiting: Bool, system: Bool) async throws {
         let current = ConversationView.isCurrentSystem
@@ -283,14 +383,7 @@ import Testing
         defer { ConversationView.isCurrentSystem = current }
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("Long"), other = try await app.room("Other")
-        var ids: [String] = []
-        for index in 0..<30 {
-            let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: "ada", correlationID: "c\(index)", objective: "Work \(index)", state: .succeeded)
-            let message = Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .agent("ada"), correlationID: task.correlationID,
-                                  createdAt: .now.addingTimeInterval(Double(index - 100)), body: String(repeating: "word \(index) ", count: 60), taskID: task.id)
-            try await app.coordinator.store.createTask(task, message: message)
-            ids.append(message.id)
-        }
+        let ids = try await fill(room, in: app)
         if waiting { try await app.approval("a", in: room) }
         app.model.showInspector = false
         app.model.selection = .room(other.id)
@@ -307,6 +400,113 @@ import Testing
         #expect(end > 1000 && list.contentView.bounds.minY > 100, "\(list.contentView.bounds.minY), \(end) from the end")
         view.close()
         await app.close()
+    }
+
+    enum Arrival: CaseIterable { case reply, request, own }
+
+    /// Someone reading further up keeps their place when an agent starts a reply or asks for something.
+    /// What they send themselves is shown.
+    @Test(arguments: Arrival.allCases, systems) func whatArrivesDoesNotMoveSomeoneReadingBack(arrival: Arrival, system: Bool) async throws {
+        let current = ConversationView.isCurrentSystem
+        ConversationView.isCurrentSystem = system
+        defer { ConversationView.isCurrentSystem = current }
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Long")
+        try await fill(room, in: app)
+        app.model.showInspector = false
+        app.model.selection = .room(room.id)
+        await app.model.reloadAll()
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(1.5)
+        let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
+        func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
+        func arrive(_ id: String) async throws {
+            if arrival == .request { try await app.approval(id, in: room); return }
+            try await app.coordinator.store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: arrival == .own ? .user : .agent("ada"), recipient: .user,
+                                                           correlationID: id, body: arrival == .own ? "One more" : "", complete: arrival == .own))
+            await app.model.reloadAll()
+        }
+        #expect(abs(fromEnd()) < 24, "a room opens at its end: \(fromEnd())")
+        try await arrive("first")
+        await view.settle(0.8)
+        #expect(abs(fromEnd()) < 24, "at the end, what arrives is shown: \(fromEnd())")
+        let center = NotificationCenter.default
+        center.post(name: NSScrollView.willStartLiveScrollNotification, object: list)
+        let start = list.contentView.bounds.minY
+        for step in 1...6 {
+            list.contentView.scroll(to: NSPoint(x: 0, y: start - CGFloat(step) * 100))
+            list.reflectScrolledClipView(list.contentView)
+            center.post(name: NSScrollView.didLiveScrollNotification, object: list)
+            await view.settle(0.04)
+        }
+        center.post(name: NSScrollView.didEndLiveScrollNotification, object: list)
+        await view.settle(0.5)
+        let place = list.contentView.bounds.minY
+        #expect(fromEnd() > 300, "scrolled up: \(fromEnd())")
+        try await arrive("second")
+        await view.settle(0.8)
+        if arrival == .own { #expect(abs(fromEnd()) < 24, "what they sent is shown: \(fromEnd())") }
+        else { #expect(abs(list.contentView.bounds.minY - place) < 2, "their place is kept: \(list.contentView.bounds.minY), not \(place)") }
+        view.close()
+        await app.close()
+    }
+
+    /// The Inbox link opens the room at the request it belongs to, not at the last one.
+    @Test(arguments: systems) func aRoomOpensAtTheRequestAskedFor(system: Bool) async throws {
+        let current = ConversationView.isCurrentSystem
+        ConversationView.isCurrentSystem = system
+        defer { ConversationView.isCurrentSystem = current }
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Long"), other = try await app.room("Other")
+        try await fill(room, in: app)
+        let long = (1...12).map { "echo \($0)" }.joined(separator: "\n")
+        for id in ["a", "b", "c", "d", "e", "f"] { try await app.approval(id, in: room, title: "Run \(id)", detail: long) }
+        app.model.showInspector = false
+        app.model.selection = .room(other.id)
+        await app.model.reloadAll()
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(0.8)
+        app.model.selection = .room(room.id)
+        app.model.scrollTarget = app.model.pendingApprovals[1].id
+        #expect(await eventually { app.model.messages.count == 30 })
+        await view.settle(1.5)
+        let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
+        let end = list.documentView!.frame.height - list.contentView.bounds.maxY
+        #expect(end > 250, "\(end) from the end")
+        view.close()
+        await app.close()
+    }
+
+    /// The keys answer the first request, so only its card names them.
+    @Test func onlyTheFirstCardNamesTheKeys() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("One")
+        let request = try await app.approval("a", in: room)
+        for primary in [true, false] {
+            let view = HostedView(ApprovalCard(approval: request, primary: primary), model: app.model, size: CGSize(width: 600, height: 300))
+            await view.settle(0.5)
+            let help = await view.elements().filter { ["Deny", "Review…", "Approve Once"].contains($0.label) }
+                .map { element in
+                    let help = NSSelectorFromString("accessibilityHelp")
+                    return element.object.responds(to: help) ? element.object.perform(help)?.takeUnretainedValue() as? String ?? "" : ""
+                }
+            #expect(help.count == 3 && help.allSatisfy { !$0.isEmpty && $0.contains("⌘") == primary }, "\(help)")
+            view.close()
+        }
+        await app.close()
+    }
+
+    /// Thirty messages in the library.
+    @discardableResult private func fill(_ room: Room, in app: InterfaceFixture) async throws -> [String] {
+        var ids: [String] = []
+        for index in 0..<30 {
+            let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: "ada", correlationID: "c\(index)", objective: "Work \(index)", state: .succeeded)
+            let message = Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .agent("ada"), correlationID: task.correlationID,
+                                  createdAt: .now.addingTimeInterval(Double(index - 100)), body: String(repeating: "word \(index) ", count: 60), taskID: task.id)
+            try await app.coordinator.store.createTask(task, message: message)
+            ids.append(message.id)
+        }
+        return ids
     }
 
     // MARK: SC-037
@@ -420,6 +620,8 @@ import Testing
         print("LONG REPLY one word: median \(median) ms, worst \(samples.max()!) ms, the whole reply \(whole) ms")
         // Against the same Mac's time for the whole reply: a slow or busy Mac needs more for both.
         #expect(median < whole / 8)
+        // Also on this system, where the time is known: the fault this guards against took 31 ms, and now it takes 8 to 10.
+        if ConversationView.isCurrentSystem { #expect(median < 20) }
         view.close()
         await app.close()
     }
@@ -498,6 +700,7 @@ import Testing
         let growing = samples[true]!.sorted()[12], finished = samples[false]!.sorted()[12]
         print("LONG CODE one word: growing \(growing) ms, finished \(finished) ms")
         #expect(growing < finished * 0.7)
+        if ConversationView.isCurrentSystem { #expect(growing < 80) }
         await app.close()
     }
 
