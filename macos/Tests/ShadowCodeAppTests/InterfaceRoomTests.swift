@@ -241,7 +241,9 @@ import Testing
     }
 
     /// Someone scrolls back slowly while lines arrive. Each step is small, and none may be taken back.
-    @Test(arguments: [(1.0, 90), (6.0, 3), (3.0, 5), (15.0, 3)]) func aSlowScrollUpIsNotTakenBack(step: Double, every: Int) async throws {
+    /// macOS 15 reports the page's move first, and only then that a person made it.
+    @Test(arguments: [(1.0, 90), (6.0, 3), (3.0, 5), (15.0, 3)], [false, true]) func aSlowScrollUpIsNotTakenBack(steps: (Double, Int), saidLater: Bool) async throws {
+        let (step, every) = steps
         let app = try await InterfaceFixture(agents: ["Ada"])
         let page = GrowingPage()
         let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
@@ -259,6 +261,7 @@ import Testing
             y = list.contentView.bounds.minY - step
             list.contentView.scroll(to: NSPoint(x: 0, y: y))
             list.reflectScrolledClipView(list.contentView)
+            if saidLater { await view.settle(0.01) }
             center.post(name: NSScrollView.didLiveScrollNotification, object: list)
             await view.settle(0.01)
             if event % every == 0 { page.rows += 1; await view.settle(0.05) }
