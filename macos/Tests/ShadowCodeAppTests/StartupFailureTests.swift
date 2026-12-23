@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import ShadowCodeApp
 @testable import ShadowCodeKit
@@ -156,6 +157,19 @@ import Testing
         #expect(problem.nextStep?.contains("no copy") == true)
         #expect(LibraryRecovery(problem).backup == nil)
         #expect(LibraryRecovery(problem).canMoveAside)
+    }
+
+    /// SC-115: the Help menu needs an open library, so this screen has its own way to get help.
+    @Test func theFailureScreenOffersAWayToReportAProblem() async throws {
+        let app = try await InterfaceFixture(agents: [])
+        var opened: [URL] = []
+        let screen = HostedView(StartupFailureView(try failedOpen(try await damagedLibrary(copies: [])))
+            .environment(\.openURL, OpenURLAction { opened.append($0); return .handled }), model: app.model, size: CGSize(width: 480, height: 420))
+        await screen.settle()
+        #expect(await screen.press("Report a Problem"))
+        #expect(opened == [HelpLink.problem.url])
+        screen.close()
+        await app.close()
     }
 
     /// SC-092: one open copy per library. The app's own way of opening is used twice.
