@@ -51,6 +51,34 @@ import Testing
         await c.shutdown()
     }
 
+    /// SC-108: the library refuses to save just as a card expires or is withdrawn. The agent is still told no.
+    @Test(arguments: [true, false])
+    func anEndedCardThatCannotBeSavedStillAnswersTheAgent(expires: Bool) async throws {
+        let more = AsyncStream<Void>.makeStream()
+        let adapter = ScriptedAdapter { session, _ in
+            var ask = PermissionAsk.command("ls"); ask.requestID = "7"
+            _ = await session.ask(ask)
+            for await _ in more.stream { break }
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        if expires { await c.setApprovalExpiryOverride(.seconds(2)) }
+        let task = try await room.send("Go")
+        let card = try #require(try await c.card(for: task.id))
+        let session = try #require(await adapter.agent.sessions.first)
+        try await c.store.setWritesFail(true)
+        if !expires { await session.withdraw("7") }
+        #expect(try await eventually { await session.answers == ["deny"] })
+        try await c.store.setWritesFail(false)
+        await #expect(throws: ShadowError.self) { try await c.decide(approvalID: card.id, optionID: "allow") }
+        more.continuation.yield()
+        #expect(try await c.ended(task.id)?.state == .succeeded)
+        #expect(try await c.store.approvals(taskID: task.id).map(\.state) == [.expired])
+        #expect(await session.answers == ["deny"])
+        await c.shutdown()
+    }
+
     /// Request IDs are unique only inside one agent's session.
     @Test func aWithdrawalOnlyReachesItsOwnSessionsCard() async throws {
         let first = ScriptedAdapter { session, _ in

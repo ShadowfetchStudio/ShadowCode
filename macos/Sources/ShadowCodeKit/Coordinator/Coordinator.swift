@@ -1926,6 +1926,8 @@ public actor Coordinator {
     /// Questions each running task has asked, and those the agent withdrew before their card opened.
     private var seenAsks: [String: Set<String>] = [:]
     private var withdrawnAsks: [String: Set<String>] = [:]
+    /// Cards that ended without an answer, while the library couldn't save that. They can't be answered.
+    private var unsavedEndings: Set<String> = []
     /// The unredacted text of open cards, by approval ID. Memory only.
     private var liveDetails: [String: LiveDetail] = [:]
     /// The unredacted titles of open cards, by approval ID. Memory only.
@@ -1992,11 +1994,49 @@ public actor Coordinator {
             // Not `expireApproval`: that would move the task back to Running.
             try? await store.expireApprovals(taskID: task.id)
         } else {
-            _ = try? await store.expireApproval(approvalID)
+            do { _ = try await store.expireApproval(approvalID) } catch { keepExpiring(approvalID, taskID: task.id, roomID: task.roomID) }
         }
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
         return option
+    }
+
+    /// The agent was told no, but the card's end couldn't be saved. Tried again until it is.
+    private func keepExpiring(_ approvalID: String, taskID: String, roomID: String) {
+        unsavedEndings.insert(approvalID)
+        Task { [weak self] in
+            var wait = Duration.milliseconds(250)
+            while true {
+                try? await Task.sleep(for: wait)
+                guard let self, await !self.expireAgain(approvalID, taskID: taskID, roomID: roomID) else { return }
+                wait = min(wait * 2, .seconds(5))
+            }
+        }
+    }
+
+    /// True when there is nothing left to try.
+    private func expireAgain(_ approvalID: String, taskID: String, roomID: String) async -> Bool {
+        guard !shuttingDown else { return true }
+        // Saving it moves the task back to Running, which would be wrong under a newer card.
+        guard pendingApprovalByTask[taskID] == nil else { return false }
+        do { _ = try await store.expireApproval(approvalID) } catch { return false }
+        unsavedEndings.remove(approvalID)
+        emit(.approvalsChanged)
+        emit(.tasksChanged(roomID: roomID))
+        return true
+    }
+
+    /// Ends a card that nobody answered, and returns it. When the library can't save that, the agent
+    /// is still told no, and `requestApproval` sees to the record. Nil for a card that was answered.
+    private func endUnanswered(_ approvalID: String) async -> ApprovalRequest? {
+        do { return try await store.expireApproval(approvalID) } catch {
+            log.error("Could not save that a request ended", "\(approvalID): \(error.localizedDescription)")
+            guard let waiting = pendingApprovalByTask.first(where: { $0.value == approvalID })?.key else { return nil }
+            do { return try await store.pendingApproval(approvalID) } catch {
+                deliverApprovalDecision(taskID: waiting, approvalID: approvalID, optionID: nil)
+                return nil
+            }
+        }
     }
 
     /// The person approved, but the agent never heard it: the task was ending, or the agent had
@@ -2114,7 +2154,7 @@ public actor Coordinator {
             if seenAsks[taskID]?.contains(askID) != true { withdrawnAsks[taskID, default: []].insert(askID) }
             return
         }
-        guard let approval = try? await store.expireApproval(approvalID) else { return }
+        guard let approval = await endUnanswered(approvalID) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Withdrawn (the agent stopped waiting): \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
         deliverApprovalDecision(taskID: approval.taskID, approvalID: approval.id, optionID: deny?.id)
@@ -2124,7 +2164,7 @@ public actor Coordinator {
 
     /// The request's time ran out: it is recorded as expired and the agent is told no.
     func expire(_ approvalID: String) async {
-        guard let approval = try? await store.expireApproval(approvalID) else { return }
+        guard let approval = await endUnanswered(approvalID) else { return }
         let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
         await activity("approval", "Expired and denied: \(approval.title)", roomID: approval.roomID, taskID: approval.taskID, agentID: approval.agentID)
         deliverApprovalDecision(taskID: approval.taskID, approvalID: approval.id, optionID: deny?.id)
@@ -2136,7 +2176,7 @@ public actor Coordinator {
     /// `NewerChanges` when a file it would change is no longer as it was when the card was made;
     /// `despite` is that warning, handed back by someone who read it and approves anyway.
     public func decide(approvalID: String, optionID: String, despite warning: NewerChanges? = nil) async throws {
-        guard let pending = try await store.pendingApproval(approvalID) else {
+        guard !unsavedEndings.contains(approvalID), let pending = try await store.pendingApproval(approvalID) else {
             throw ShadowError.conflict("This request was already answered or has expired.")
         }
         guard let option = pending.options.first(where: { $0.id == optionID }) else { throw ShadowError.invalidInput("Unknown choice.") }
