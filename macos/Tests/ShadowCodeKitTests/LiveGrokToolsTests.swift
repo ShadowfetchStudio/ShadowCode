@@ -6,11 +6,10 @@ import Testing
 /// denied edit and a cancelled turn, through the same ACP session ShadowCode's rooms use.
 /// Opt-in: SHADOWCODE_LIVE_GROK_TOOLS=1 plus SHADOWCODE_LIVE_GROK (the `grok` program) and
 /// SHADOWCODE_LIVE_GROK_HOME (the HOME whose sign-in the CLI uses; ShadowCode never reads it).
+/// The person's own home needs a separate consent as well (`LiveGrokOptIn`).
 /// The project folder is a fresh scratch folder; every permission request is answered by the
 /// test the way a person would on the approval card. Each prompt is small (owner's usage).
-@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_GROK_TOOLS"] != nil
-                             && ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_GROK"] != nil
-                             && ProcessInfo.processInfo.environment["SHADOWCODE_LIVE_GROK_HOME"] != nil))
+@Suite(.serialized, .enabled(if: LiveGrokOptIn.allowed(tools: true)))
 struct LiveGrokToolsTests {
     struct Turn {
         var reply = ""
