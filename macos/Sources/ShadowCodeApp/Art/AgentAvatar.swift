@@ -44,7 +44,7 @@ public struct AgentAvatar: View {
                 OfficialAvatar(kind: kind, image: official, size: size)
             } else if let entry = AgentDirectory.entry(for: kind), DirectoryArt.specs[entry.id] != nil {
                 // Open-source agents from the directory: their own official logo.
-                DirectoryLogo(entry, size: size)
+                DirectoryTile(entry: entry, size: size)
             } else {
                 conceptBadge
             }

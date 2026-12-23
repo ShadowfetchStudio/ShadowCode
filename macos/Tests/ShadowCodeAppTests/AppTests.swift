@@ -644,6 +644,22 @@ private func removeAppTestScratch() {
             }
         }
     }
+
+    /// macOS 15 asks a view in a stack or a list for its number of rows by following the types of
+    /// its content. Two views that contain each other never end, and the app crashes. Newer
+    /// versions of macOS survive it, so the types are checked too.
+    @Test func avatarsAndLogosDoNotContainEachOther() throws {
+        let avatar = String(reflecting: AgentAvatar.Body.self), logo = String(reflecting: DirectoryLogo.Body.self)
+        let tile = String(reflecting: DirectoryTile.Body.self)
+        #expect(avatar.contains("DirectoryTile") && logo.contains("DirectoryTile") && logo.contains("AgentAvatar"))
+        #expect(!avatar.contains("DirectoryLogo"))
+        #expect(!tile.contains("AgentAvatar") && !tile.contains("DirectoryLogo"))
+        let renderer = ImageRenderer(content: HStack {
+            ForEach(AgentKind.allCases) { AgentAvatar($0, size: 16) }
+            ForEach(AgentDirectory.entries) { DirectoryLogo($0, size: 16) }
+        })
+        #expect(renderer.cgImage != nil)
+    }
 }
 
 @Suite struct SenderLabelTests {

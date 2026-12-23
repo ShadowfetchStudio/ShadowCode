@@ -11,7 +11,6 @@ import SwiftUI
 public struct DirectoryLogo: View {
     let entry: DirectoryEntry
     let size: CGFloat
-    @Environment(\.colorScheme) private var scheme
 
     public init(_ entry: DirectoryEntry, size: CGFloat = 40) { self.entry = entry; self.size = size }
 
@@ -19,15 +18,32 @@ public struct DirectoryLogo: View {
         Group {
             if let kind = entry.support.kind, AgentKind.allCases.contains(kind), entry.group == .subscription || OfficialAgentArt.hasOfficialArt(kind) {
                 AgentAvatar(kind, size: size)
-            } else if let art = DirectoryArt.specs[entry.id], let image = DirectoryArt.image(art.file(dark: scheme == .dark)) {
+            } else {
+                DirectoryTile(entry: entry, size: size)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(entry.name) logo")
+    }
+}
+
+/// An entry's own logo, or its initials. `AgentAvatar` and `DirectoryLogo` both draw it, so it
+/// must contain neither: macOS 15 follows view types that contain each other until the stack is
+/// full, and the app crashes, whichever branch would be drawn.
+struct DirectoryTile: View {
+    let entry: DirectoryEntry
+    let size: CGFloat
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Group {
+            if let art = DirectoryArt.specs[entry.id], let image = DirectoryArt.image(art.file(dark: scheme == .dark)) {
                 logo(image, art)
             } else {
                 neutral
             }
         }
         .frame(width: size, height: size)
-        .accessibilityElement()
-        .accessibilityLabel("\(entry.name) logo")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.24, style: .continuous) }
