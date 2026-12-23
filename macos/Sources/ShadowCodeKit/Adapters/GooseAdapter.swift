@@ -101,7 +101,7 @@ public struct GooseAdapter: AgentAdapter {
                               environment: try environment(config), workingDirectory: workingDirectory, grace: 5)
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory,
                                           stderrLog: config.profileDirectory.appendingPathComponent("shadowcode-acp.log"),
-                                          knownSecrets: [config.gatewayToken ?? ""])
+                                          knownSecrets: [config.gatewayToken ?? ""], changeNames: .goose)
     }
 
     public func check(_ config: ConnectionConfig) async -> HealthCheck {

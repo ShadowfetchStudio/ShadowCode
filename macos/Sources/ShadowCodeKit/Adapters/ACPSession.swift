@@ -18,6 +18,7 @@ public actor ACPSession: AgentSession {
     private let workspace: PathGuard
     private let log = Log("acp")
     private let knownSecrets: [String]
+    private let changeNames: ChangeNames?
     public private(set) var agentName = ""
     public private(set) var agentVersion = ""
     /// Diagnostic capture of the raw JSON-RPC stream, only when `SHADOWCODE_ACP_TRACE` names a
@@ -37,11 +38,13 @@ public actor ACPSession: AgentSession {
     /// accepts HTTP MCP servers (`agentCapabilities.mcpCapabilities.http`), or if
     /// `acceptsHTTPMCP` says its adapter knows it does without saying so (Hermes 1.0.1).
     /// `actionCallLimit`: how long the agent waits for one of those tool calls, if known.
+    /// `changeNames`: what its file tools call the text of a change; nil when that isn't known.
     public static func start(spec: LaunchSpec, workingDirectory: URL, stderrLog: URL?, knownSecrets: [String],
                              timeout: Duration = .seconds(90), actionServer: ActionServerEndpoint? = nil,
-                             acceptsHTTPMCP: Bool = false, actionCallLimit: Duration? = nil) async throws -> ACPSession {
+                             acceptsHTTPMCP: Bool = false, actionCallLimit: Duration? = nil,
+                             changeNames: ChangeNames? = nil) async throws -> ACPSession {
         let process = try ManagedProcess(spec: spec, stderrLog: stderrLog)
-        let session = ACPSession(process: process, workingDirectory: workingDirectory, knownSecrets: knownSecrets.filter { !$0.isEmpty })
+        let session = ACPSession(process: process, workingDirectory: workingDirectory, knownSecrets: knownSecrets.filter { !$0.isEmpty }, changeNames: changeNames)
         await session.setActionCallLimit(actionCallLimit)
         await session.startReading()
         do {
@@ -53,10 +56,11 @@ public actor ACPSession: AgentSession {
         return session
     }
 
-    private init(process: ManagedProcess, workingDirectory: URL, knownSecrets: [String]) {
+    private init(process: ManagedProcess, workingDirectory: URL, knownSecrets: [String], changeNames: ChangeNames?) {
         self.process = process
         self.workspace = PathGuard(root: workingDirectory)
         self.knownSecrets = knownSecrets
+        self.changeNames = changeNames
         self.trace = ACPSession.openTrace()
     }
 
@@ -221,8 +225,8 @@ public actor ACPSession: AgentSession {
         var alsoNames: [String] = []
         for content in toolCall["content"].array ?? [] {
             if content["type"].string == "diff" {
-                guard let path = content["path"].string, !path.isEmpty else { unreadable = true; continue }
-                diffs.append(FileDiff(path: path, oldText: content["oldText"].string, newText: content["newText"].string ?? "",
+                guard let path = content["path"].string, !path.isEmpty, let text = content["newText"].string else { unreadable = true; continue }
+                diffs.append(FileDiff(path: path, oldText: content["oldText"].string, newText: text,
                                       insideWorkspace: ChangePreview.inside(path, workspace)))
             } else if let text = content["content"]["text"].string {
                 details.append(text)
@@ -234,7 +238,7 @@ public actor ACPSession: AgentSession {
         // input is a file edit or write.
         let unspecified = (toolCall["kind"].string ?? "other") == "other"
         if diffs.isEmpty, ["edit", "delete", "move"].contains(toolCall["kind"].string ?? "") || unspecified {
-            let preview = RawInputPreview.diffs(toolCall["rawInput"], workspace: workspace)
+            let preview = RawInputPreview.diffs(toolCall["rawInput"], names: changeNames, workspace: workspace)
             diffs = preview.diffs
             details += preview.notes
             unreadable = unreadable || preview.unreadable

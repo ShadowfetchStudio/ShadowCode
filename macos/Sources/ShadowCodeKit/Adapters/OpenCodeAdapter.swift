@@ -141,7 +141,7 @@ public struct OpenCodeAdapter: AgentAdapter {
                               workingDirectory: workingDirectory, grace: 5)
         let log = config.profileDirectory.appendingPathComponent("shadowcode-acp.log")
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: log,
-                                          knownSecrets: [config.gatewayToken ?? ""])
+                                          knownSecrets: [config.gatewayToken ?? ""], changeNames: .openCode)
     }
 
     public func check(_ config: ConnectionConfig) async -> HealthCheck {
