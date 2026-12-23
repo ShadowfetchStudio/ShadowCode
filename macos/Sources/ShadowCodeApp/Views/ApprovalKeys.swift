@@ -8,17 +8,19 @@ import SwiftUI
     /// Longer than a quick double press, and at least this Mac's double-click time.
     static var settling: Duration { max(pause, .seconds(NSEvent.doubleClickInterval)) }
     static var pause = Duration.milliseconds(750)
+    /// Tests set their own time, so that a slow Mac does not turn quick clicks into separate ones.
+    static var now: () -> ContinuousClock.Instant = { .now }
 
     private var ids: [String] = []
-    private var clicksFrom = ContinuousClock.now
-    private var keysFrom = ContinuousClock.now
+    private var clicksFrom = now()
+    private var keysFrom = now()
     private var cards: [String: Weak] = [:]
     private struct Weak { weak var view: NSView? }
 
     /// The requests on the page, in order.
     func show(_ new: [String]) {
         guard new != ids else { return }
-        let now = ContinuousClock.now
+        let now = Self.now()
         if new.first != ids.first { keysFrom = now + Self.settling }
         // Any change can move a card under the pointer.
         clicksFrom = now + Self.settling
@@ -27,24 +29,24 @@ import SwiftUI
     }
 
     /// Call when buttons appear or move. The next click must come after a pause.
-    func hold() { clicksFrom = .now + Self.settling }
+    func hold() { clicksFrom = Self.now() + Self.settling }
 
     /// Whether this click may answer. A refused click starts the pause again, so a run of quick
     /// clicks ends with the first answer.
     func takesClick() -> Bool {
-        let ready = ContinuousClock.now >= clicksFrom
+        let ready = Self.now() >= clicksFrom
         hold()
         return ready
     }
 
     /// The same for ⌘Y and ⌘D.
     func takesKey() -> Bool {
-        let ready = ContinuousClock.now >= keysFrom
+        let ready = Self.now() >= keysFrom
         holdKeys()
         return ready
     }
 
-    func holdKeys() { keysFrom = .now + Self.settling }
+    func holdKeys() { keysFrom = Self.now() + Self.settling }
 
     func place(_ view: NSView, for id: String) { cards[id] = Weak(view: view) }
 

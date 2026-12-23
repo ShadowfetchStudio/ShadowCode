@@ -215,18 +215,39 @@ struct PinnedStrip: View {
     }
 }
 
+/// Keeps the end of a page in view while the page grows, once it was in view and until the person scrolls up.
+/// On macOS 15 `defaultScrollAnchor` doesn't do this for a reply that grows.
+private struct GrowthFollower: ViewModifier {
+    @Binding var position: ScrollPosition
+    @State private var state = Following()
+
+    private final class Following { var on = false }
+    private struct Reach: Equatable { var height, top, end: CGFloat }
+
+    func body(content: Content) -> some View {
+        content.onScrollGeometryChange(for: Reach.self) { Reach(height: $0.contentSize.height, top: $0.visibleRect.minY, end: $0.visibleRect.maxY) } action: { old, new in
+            if new.height - new.end <= 24 {
+                state.on = new.height > 0
+            } else if new.top < old.top - 1 {
+                state.on = false
+            } else if state.on, new.height > old.height {
+                // A place, not the edge: a position that already is the edge doesn't scroll again.
+                position.scrollTo(y: new.height - (new.end - new.top))
+            }
+        }
+    }
+}
+
+extension View {
+    func followsGrowth(_ position: Binding<ScrollPosition>) -> some View { modifier(GrowthFollower(position: position)) }
+}
+
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let room: Room
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var compactTranscript = false
-
-    /// How much of the transcript there is, and the part in view.
-    private struct Reach: Equatable {
-        var height, top, end: CGFloat
-        var atEnd: Bool { height - end <= 24 }
-    }
 
     var body: some View {
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
@@ -282,11 +303,7 @@ struct ConversationView: View {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .defaultScrollAnchor(.top, for: .alignment)
-            // On macOS 15 the anchors above don't follow a reply that grows. This does, when the end was in
-            // view and nobody scrolled.
-            .onScrollGeometryChange(for: Reach.self) { Reach(height: $0.contentSize.height, top: $0.visibleRect.minY, end: $0.visibleRect.maxY) } action: { old, new in
-                if new.height > old.height, old.atEnd, !new.atEnd, abs(new.top - old.top) < 1 { position.scrollTo(edge: .bottom) }
-            }
+            .followsGrowth($position)
             .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { compactTranscript = $0 }
             #if SHADOWCODE_ROOM_PROBE
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }

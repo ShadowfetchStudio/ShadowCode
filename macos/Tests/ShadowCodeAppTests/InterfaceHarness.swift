@@ -113,15 +113,18 @@ private final class ClickableWindow: NSWindow {
     /// the work in a later turn of the run loop, not when it is told to lay out, so the clock on the wall
     /// around the layout would miss it.
     func work(_ change: () -> Void) async -> Double {
-        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let start = Self.mainThreadTime
         change()
         for _ in 0..<3 {
             hosting.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
             try? await Task.sleep(for: .milliseconds(15))
         }
-        return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
+        return Self.mainThreadTime - start
     }
+
+    /// Milliseconds of work the main thread has done so far.
+    static var mainThreadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
 
     func close() { window.orderOut(nil); window.contentView = nil; standardContrast?() }
 

@@ -61,22 +61,25 @@ import Testing
 
     /// Impatient clicks on one spot: the next card slides under the pointer.
     @Test(arguments: [true, false], [true, false]) func quickClicksAnswerOneRequest(inbox: Bool, approve: Bool) async throws {
-        // Longer than usual, so that a slow test Mac doesn't turn quick clicks into separate ones.
-        ApprovalGate.pause = .seconds(2)
-        defer { ApprovalGate.pause = .milliseconds(750) }
+        // The test's own time: the clicks are quick however slow the Mac is.
+        var time = ContinuousClock.now
+        ApprovalGate.now = { time }
+        defer { ApprovalGate.now = { .now } }
         let (app, view) = try await waiting(inbox: inbox)
         await view.settle(1)
+        time += ApprovalGate.settling
         let name = approve ? "Approve Once" : "Deny", state: ApprovalState = approve ? .approved : .denied
         let button = try #require(await view.elements().first { $0.label == name })
         let frame = view.frame(of: button), point = CGPoint(x: frame.midX, y: frame.midY)
         for count in 1...5 {
             view.click(point, count: count)
+            time += .milliseconds(200)
             await view.settle(0.3)
         }
         await view.settle(0.5)
         #expect(try await states(app) == [state: 1, .pending: 2])
         // A separate click after a pause answers the next one.
-        await view.settle(2.2)
+        time += ApprovalGate.settling
         let next = try #require(await view.elements().first { $0.label == name })
         view.click(CGPoint(x: view.frame(of: next).midX, y: view.frame(of: next).midY))
         await view.settle(0.5)
