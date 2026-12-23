@@ -38,11 +38,18 @@ fn profile() -> Profile {
     let project = root.join("project");
     fs::create_dir_all(&project).unwrap();
     let paths = AppPaths::isolated(&root.join("profile")).unwrap();
-    Config::patch(
+    // Agents are on by default, and `doctor --repair` would then run the real
+    // programs and sign-in checks of whoever runs these tests.
+    let config = Config::patch(
         &paths,
-        json!({"ui": {"theme": "dark"}, "trusted_workspaces": [project]}),
+        json!({
+            "ui": {"theme": "dark"},
+            "trusted_workspaces": [project],
+            "cli_agents": {"enabled": false}
+        }),
     )
     .unwrap();
+    assert!(!config.cli_agents.enabled, "Tests must not start agents");
     config::set_secret(&paths, "OPENAI_API_KEY", "first-value").unwrap();
     Profile {
         _temp: temp,
@@ -860,6 +867,18 @@ fn the_command_line_backs_up_restores_resets_and_repairs() {
     let out = shadowcode(&profile_root, &["doctor", "--repair"]);
     assert!(text(&out).contains("Database integrity"), "{}", text(&out));
     assert!(text(&out).contains("Native diagnostics"), "{}", text(&out));
+    // The restored settings still switch agents off: Doctor says so for each
+    // of them, which it decides before it looks for the program.
+    for agent in ["Codex", "Claude Code", "Cursor", "Antigravity", "Grok"] {
+        let row = format!("[info] {agent} (vendor agent) via ");
+        assert!(
+            text(&out)
+                .lines()
+                .any(|l| l.starts_with(&row) && l.contains(": Disabled in Settings")),
+            "Doctor may have started {agent}: {}",
+            text(&out)
+        );
+    }
 
     let out = shadowcode(&profile_root, &["reset"]);
     assert!(out.status.success(), "{}", text(&out));

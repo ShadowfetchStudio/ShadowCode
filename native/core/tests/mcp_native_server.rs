@@ -39,7 +39,10 @@ impl Fixture {
         // Real paths, as the service names them (macOS: /var is /private/var).
         let (project, other) = (project.canonical().unwrap(), other.canonical().unwrap());
         let paths = AppPaths::isolated(&root.path().join("profile")).unwrap();
-        Config::patch(&paths,json!({"model":{"provider":"local","endpoint":endpoint,"name":"fixture","default":"fixture","context_limit":16384},"trusted_workspaces":[project,other],"agent":{"max_steps":4,"model_retries":0}})).unwrap();
+        // Agents are on by default, and shadow_doctor would then run the real
+        // programs and sign-in checks of whoever runs these tests.
+        let config = Config::patch(&paths,json!({"model":{"provider":"local","endpoint":endpoint,"name":"fixture","default":"fixture","context_limit":16384},"trusted_workspaces":[project,other],"agent":{"max_steps":4,"model_retries":0},"cli_agents":{"enabled":false}})).unwrap();
+        assert!(!config.cli_agents.enabled, "Tests must not start agents");
         let service = Service::open(paths.clone(), Some(other.clone())).unwrap();
         let control = control::Server::start_with_mode(service.clone(), "server").unwrap();
         Self {
@@ -595,6 +598,24 @@ async fn native_mcp_inspection_and_test_jobs_use_real_permissions_without_a_mode
     let doctor = readonly.call("shadow_doctor", json!({})).await;
     assert_eq!(doctor["error"], false);
     assert_eq!(doctor["value"]["report"]["runtime"], "rust");
+    // Doctor lists every agent as switched off, which it decides before it
+    // looks for the program.
+    for id in [
+        "cli-codex",
+        "cli-claude",
+        "cli-cursor",
+        "cli-antigravity",
+        "cli-grok",
+    ] {
+        assert!(
+            doctor["value"]["report"]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["id"] == id && c["state"] == "disabled"),
+            "Doctor may have started {id}"
+        );
+    }
     assert!(json!(readonly
         .peer
         .read_resource(ReadResourceRequestParams::new("shadow://project"))

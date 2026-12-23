@@ -399,16 +399,21 @@ fn fixture(devices: &str) -> Fixture {
     let project = root.path().join("project");
     fs::create_dir_all(&project).unwrap();
     let paths = AppPaths::isolated(&root.path().join("profile")).unwrap();
-    Config::patch(
+    // Agents are on by default, and the model picker would then run the real
+    // programs and sign-in checks of whoever runs these tests. A test with its
+    // own stand-in agents switches them on again.
+    let config = Config::patch(
         &paths,
         json!({
             "model":{"provider":"local","endpoint":"http://127.0.0.1:9/v1","name":"fixture","context_limit":16384},
             "permissions":{"approve_shell":false},
             "trusted_workspaces":[project.clone()],
-            "local_engine":{"llama_binary": server.display().to_string()}
+            "local_engine":{"llama_binary": server.display().to_string()},
+            "cli_agents":{"enabled":false}
         }),
     )
     .unwrap();
+    assert!(!config.cli_agents.enabled, "Tests must not start agents");
     Fixture {
         _root: root,
         bin,
@@ -426,6 +431,16 @@ fn lines(path: &Path) -> Vec<Value> {
         .lines()
         .map(|l| serde_json::from_str(l).unwrap())
         .collect()
+}
+
+/// The picker has a row for every agent that is switched on, installed or not.
+/// No such row means that no agent program was looked for or started.
+fn assert_agents_not_started(rows: &Value) {
+    let rows = rows.as_array().unwrap();
+    assert!(
+        rows.iter().all(|r| r["route"] != "vendor_cli"),
+        "The picker may have started agents: {rows:?}"
+    );
 }
 
 async fn call(service: &Service, method: &str, path: &str, body: Value) -> anyhow::Result<Value> {
@@ -900,14 +915,13 @@ async fn catalog_routes_add_list_remove_picker_and_weights_stay() {
 
     for route in ["/api/picker", "/api/models?detect=false"] {
         let picker = call(&service, "GET", route, Value::Null).await.unwrap();
-        let rows = picker[if route == "/api/picker" {
+        let rows = &picker[if route == "/api/picker" {
             "targets"
         } else {
             "picker"
-        }]
-        .as_array()
-        .unwrap()
-        .clone();
+        }];
+        assert_agents_not_started(rows);
+        let rows = rows.as_array().unwrap().clone();
         let local: Vec<_> = rows.iter().filter(|r| r["group"] == "local").collect();
         assert_eq!(local.len(), 3, "{route}");
         assert!(local.iter().all(|r| r["route"] == "local_llamacpp"
@@ -2053,6 +2067,7 @@ async fn native_agent_turns_use_the_local_server_with_its_key_and_capabilities()
     let picker = call(&service, "GET", "/api/picker", Value::Null)
         .await
         .unwrap();
+    assert_agents_not_started(&picker["targets"]);
     let id = |name: &str| {
         picker["targets"]
             .as_array()
@@ -2557,11 +2572,14 @@ async fn a_plan_limit_continues_the_conversation_on_a_local_model() {
     let fake_root = tempfile::tempdir().unwrap();
     let fake =
         vendor_support::FakeCodex::new(fake_root.path(), json!({"auth":"chatgpt","turn":"limit"}));
+    // Only stand-ins and paths that do not exist, so agents can be on here.
+    let mut agents = vendor_support::cli_agents(&fake);
+    agents["enabled"] = json!(true);
     Config::patch(
         &f.paths,
         json!({
             "local_engine":{"files":[coder.display().to_string()]},
-            "cli_agents": vendor_support::cli_agents(&fake),
+            "cli_agents": agents,
         }),
     )
     .unwrap();
