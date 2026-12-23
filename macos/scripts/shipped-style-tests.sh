@@ -45,7 +45,7 @@ trap 'rm -rf "$work"' EXIT
 runner="$work/shots-runner"
 cp "$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper" "$runner"
 "$HERE/stamp.sh" "$runner" 2>/dev/null || { echo "The copy of Swift's test runner could not be given the app's stamp (stamp.sh)" >&2; exit 1; }
-codesign --force --sign - "$runner" 2>/dev/null
+signing="$(codesign --force --sign - "$runner" 2>&1)" || { echo "The copy of Swift's test runner could not be signed: $signing" >&2; exit 1; }
 stamp="$(xcrun vtool -show-build "$runner" | awk '$1 == "minos" { m = $2 } $1 == "sdk" { s = $2 } END { print "minimum " m ", SDK " s }')"
 echo "runner stamp: $stamp (${bundle##*/}${filter:+, filter $filter})"
 

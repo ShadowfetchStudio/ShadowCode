@@ -128,6 +128,8 @@ struct SnapshotTests {
                 }
             }
         }
+        // Kept in the runner's settings, so an earlier run would decide how the room looks.
+        model.showInspector = false
         model.selection = nil
         try await shoot("welcome", RootView())
         model.openProject(project)
