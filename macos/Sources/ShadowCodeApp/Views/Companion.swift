@@ -268,12 +268,13 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public var isShown: Bool { popover?.isShown ?? false }
 
     /// Adds or removes the item to match the setting. A copy that must leave the menu bar
-    /// alone (see `SystemPresence`) never adds one.
-    public func update(model: AppModel) {
+    /// alone (see `SystemPresence`) never adds one, and neither does a program outside an app
+    /// bundle. Tests pass their own `makeItem`, so that none reaches the person's menu bar.
+    public func update(model: AppModel, allowed: Bool = SystemPresence.isAllowed, bundle: URL = Bundle.main.bundleURL,
+                       makeItem: () -> NSStatusItem? = { NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength) }) {
         self.model = model
-        guard SystemPresence.isAllowed, Bundle.main.bundleURL.pathExtension == "app" else { return }
-        if model.menuBarEnabled, item == nil {
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        guard allowed, bundle.pathExtension == "app" else { return }
+        if model.menuBarEnabled, item == nil, let item = makeItem() {
             item.button?.target = self
             item.button?.action = #selector(toggle)
             item.button?.imagePosition = .imageLeading

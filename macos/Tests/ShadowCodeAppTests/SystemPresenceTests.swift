@@ -31,4 +31,20 @@ import Testing
         #expect(!held)
         await model.shutdown()
     }
+
+    /// The menu bar itself is never touched: the test counts the requests for an item.
+    @Test func aStartThatMayNotUseTheMenuBarAddsNoItem() async throws {
+        let (model, _) = try await AppModelTests().makeModel()
+        try #require(model.menuBarEnabled, "the setting is on unless someone turned it off")
+        let app = URL(fileURLWithPath: "/made-up/Copy.app"), program = URL(fileURLWithPath: "/made-up/debug")
+        func requests(allowed: Bool, bundle: URL) -> Int {
+            var count = 0
+            MenuBarController().update(model: model, allowed: allowed, bundle: bundle) { count += 1; return nil }
+            return count
+        }
+        #expect(requests(allowed: true, bundle: app) == 1)
+        #expect(requests(allowed: false, bundle: app) == 0)
+        #expect(requests(allowed: true, bundle: program) == 0)
+        await model.shutdown()
+    }
 }
