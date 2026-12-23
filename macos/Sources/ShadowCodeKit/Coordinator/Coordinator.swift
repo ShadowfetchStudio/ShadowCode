@@ -1204,16 +1204,23 @@ public actor Coordinator {
     private func retryRecoveryContext(for task: TaskRecord) async -> String {
         let earlier = await earlierActions(for: task)
         guard !earlier.toolCalls.isEmpty || !earlier.approvals.isEmpty else { return "" }
-        var inPlace: [String] = [], unknown: [String] = []
+        var inPlace: [String] = [], changedSince: [String] = [], unknown: [String] = []
         for approval in earlier.approvals {
             let paths = approval.diffs.map { URL(fileURLWithPath: $0.path).lastPathComponent }.joined(separator: ", ")
             let line = "- \(approval.kind.label)\(paths.isEmpty ? "" : " (\(paths))"): \(approval.title)"
-            var done = earlier.completed.contains(approval.id)
-            if !done { done = await Self.isInPlace(approval) }
-            if done { inPlace.append(line) } else { unknown.append(line) }
+            if await Self.isInPlace(approval) {
+                inPlace.append(line)
+            } else if earlier.completed.contains(approval.id) {
+                changedSince.append(line)
+            } else {
+                unknown.append(line)
+            }
         }
         var lines = ["Recovery note: An earlier attempt at this ended before the work was finished."]
         if !inPlace.isEmpty { lines += ["These changes are already in place. Don't repeat them:"] + inPlace }
+        if !changedSince.isEmpty {
+            lines += ["These changes were made, but the files were changed since. Leave those files as they are and don't repeat the changes:"] + changedSince
+        }
         if !unknown.isEmpty {
             lines += ["The person approved these, but ShadowCode can't confirm that they happened. Check first, and ask again if they are still needed:"] + unknown
         }
@@ -2061,6 +2068,19 @@ public actor Coordinator {
                 if let deny { _ = try? await store.decide(approvalID: approvalID, optionID: deny.id, approved: false) }
                 await activity("approval", "Skipped duplicate action already completed before interruption: \(ask.title)",
                                roomID: task.roomID, taskID: task.id, agentID: agent.id)
+                var isInPlace = false
+                for match in matches where !isInPlace { isInPlace = await Self.isInPlace(match) }
+                // Said once for each change, however often the agent asks for it.
+                let said = ((try? await store.approvals(taskID: task.id)) ?? []).contains {
+                    $0.id != approvalID && Self.actionFingerprint(kind: $0.kind, title: $0.title, detail: $0.detail, diffs: $0.diffs) == candidateKey
+                }
+                if !isInPlace, !said {
+                    let text = "“\(ask.title)” was done in an earlier attempt, and the file was changed since. ShadowCode left the file as it is. To make the change again, ask for it in a new message."
+                    try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                                    correlationID: task.correlationID, contentType: .notice, body: text, taskID: task.id,
+                                                    branchID: task.branchID))
+                    emit(.messagesChanged(roomID: task.roomID))
+                }
                 return deny?.id
             }
             if !matches.isEmpty {
