@@ -168,6 +168,10 @@ public final class AppModel {
     }
     /// False until the first read for the project, so its page never claims to be empty.
     private(set) var memoriesLoaded = false
+    /// What the Memory page shows (`MemoryView.Filter`); the choice is remembered.
+    var memoryFilter: String {
+        didSet { settings.set(memoryFilter, forKey: "memory.filter") }
+    }
     public var installedModels: [InstalledModel] = []
     /// This Mac's memory and the saved Local Models limits (see `loadModelLimits`).
     var modelLimits = ModelLimits()
@@ -317,6 +321,7 @@ public final class AppModel {
         showInspector = settings.bool(forKey: "inspector.visible")
         menuBarEnabled = settings.object(forKey: MenuBarSetting.key) as? Bool ?? MenuBarSetting.defaultValue
         quickChatRoomID = settings.string(forKey: "quickChat.room")
+        memoryFilter = settings.string(forKey: "memory.filter") ?? MemoryView.Filter.all.rawValue
         bridge = BridgeModel(bridge: coordinator.bridge, store: coordinator.store)
         bridge.announce = { [weak self] in self?.announcer.announce($0) }
         bridge.onConnected = { [weak self] in self?.selection = .missionControl }
@@ -1262,6 +1267,8 @@ public final class AppModel {
     public func remember(_ message: Message) {
         perform {
             let record = try await self.coordinator.remember(messageID: message.id, roomID: message.roomID)
+            // The new note awaits review, which another choice would hide.
+            self.memoryFilter = MemoryView.Filter.all.rawValue
             self.showMemory(of: record.workspaceID)
         }
     }

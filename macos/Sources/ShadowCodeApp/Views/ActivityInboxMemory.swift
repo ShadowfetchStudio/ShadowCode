@@ -349,7 +349,7 @@ struct InboxView: View {
 /// them; only approved records are shared with agents.
 struct MemoryView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("memory.filter") private var filter = Filter.all.rawValue
+    private var filter: String { model.memoryFilter }
     @State private var search = ""
     @State private var editing: MemoryRecord?
     @State private var inspecting: MemoryRecord?
@@ -392,6 +392,14 @@ struct MemoryView: View {
                 } actions: {
                     Button("New Memory…") { newRecord() }
                 }
+            } else if records.isEmpty, search.isEmpty {
+                ContentUnavailableView {
+                    Label("Nothing under “\(filter)”", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("This project has other notes.")
+                } actions: {
+                    Button("Show All") { model.memoryFilter = Filter.all.rawValue }
+                }
             } else if records.isEmpty {
                 ContentUnavailableView.search(text: search)
             } else {
@@ -419,7 +427,7 @@ struct MemoryView: View {
                 }
             }
             ToolbarItem {
-                Picker("Show", selection: $filter) {
+                Picker("Show", selection: Binding(get: { model.memoryFilter }, set: { model.memoryFilter = $0 })) {
                     ForEach(Filter.allCases) { item in
                         Text(item == .awaiting && awaiting > 0 ? "\(item.rawValue) \(awaiting)" : item.rawValue).tag(item.rawValue)
                     }
