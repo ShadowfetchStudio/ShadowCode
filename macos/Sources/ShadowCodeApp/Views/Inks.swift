@@ -8,7 +8,8 @@ import SwiftUI
 /// the grey window of the app's design version (scripts/stamp.sh). The status and hint inks
 /// also hold on the fills drawn on that window: an agent's or a model's box, a group box, the
 /// attachment chip and a badge's own wash, which are darker there than in Swift's test runner
-/// (InkTests, scripts/shipped-style-tests.sh).
+/// (InkTests, scripts/shipped-style-tests.sh). With Increase Contrast the system strengthens
+/// those fills, so every ink has a stronger value there.
 extension ShapeStyle where Self == Color {
     /// Warnings and "waiting for you".
     static var warningInk: Color { InkColors.warning }
@@ -44,21 +45,26 @@ struct InkLabel: View {
 }
 
 enum InkColors {
-    static let warning = ink(light: 0x885912, dark: 0xFFC579)
-    static let success = ink(light: 0x217047, dark: 0x72D69D)
-    static let danger = ink(light: 0xB72F37, dark: 0xFF858A)
-    static let accent = ink(light: 0x1560CB, dark: 0x6AA3FF)
-    static let hint = ink(light: 0x586575, dark: 0xABB2BF)
-    static let link = ink(light: 0x145DC6, dark: 0x7DAFFF)
+    static let warning = ink(light: 0x885912, dark: 0xFFC579, strongLight: 0x5F3D08, strongDark: 0xFFDCAE)
+    static let success = ink(light: 0x217047, dark: 0x72D69D, strongLight: 0x124E2F, strongDark: 0xA6EBC3)
+    static let danger = ink(light: 0xB72F37, dark: 0xFF858A, strongLight: 0x8A1820, strongDark: 0xFFC0C3)
+    static let accent = ink(light: 0x1560CB, dark: 0x6AA3FF, strongLight: 0x0B3F8C, strongDark: 0xB3D0FF)
+    static let hint = ink(light: 0x586575, dark: 0xABB2BF, strongLight: 0x3A4450, strongDark: 0xD5DAE2)
+    static let link = ink(light: 0x145DC6, dark: 0x7DAFFF, strongLight: 0x0B3F8C, strongDark: 0xB3D0FF)
     /// Keywords, numbers and comments in a code block. Its fill is darker than the boxes above,
     /// where the hint ink has nothing to spare.
-    static let codeKeyword = ink(light: 0x8940AE, dark: 0xD694F7)
+    static let codeKeyword = ink(light: 0x8940AE, dark: 0xD694F7, strongLight: 0x5F2580, strongDark: 0xEBC9FC)
     static let codeNumber = link
-    static let codeComment = ink(light: 0x535F6E, dark: 0xABB2BF)
+    static let codeComment = ink(light: 0x535F6E, dark: 0xABB2BF, strongLight: 0x3A4450, strongDark: 0xD5DAE2)
 
-    private static func ink(light: Int, dark: Int) -> Color {
+    private static func ink(light: Int, dark: Int, strongLight: Int, strongDark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            let hex = switch appearance.bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua]) {
+            case .darkAqua: dark
+            case .accessibilityHighContrastAqua: strongLight
+            case .accessibilityHighContrastDarkAqua: strongDark
+            default: light
+            }
             return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
                            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         })

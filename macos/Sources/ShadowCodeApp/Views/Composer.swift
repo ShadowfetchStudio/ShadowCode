@@ -177,6 +177,7 @@ struct ComposerView: View {
     private var submission: AppModel.Submission? { model.submission(in: room.id, quickChat: quickChat) }
     private var delayed: Bool { submission?.delayed == true }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var mention: (query: String, range: NSRange)? {
         guard let found = MentionQuery.find(in: text, caret: caret), found.query != dismissedQuery else { return nil }
@@ -344,7 +345,8 @@ struct ComposerView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(.quaternary, in: Capsule())
+                        // Increase Contrast makes the full fill a middle grey, on which no colour reads well.
+                        .background(.quaternary.opacity(contrast == .increased ? 0.4 : 1), in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .help(gone ? "\(url.lastPathComponent) was moved or deleted. Click to remove it." : "Remove \(url.lastPathComponent)")
