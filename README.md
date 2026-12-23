@@ -264,8 +264,9 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   Copy**. Anything added after that copy was made is not in it, so keep your own backups too:
   quit ShadowCode, then copy the whole `~/Library/Application Support/ShadowCode` folder to
   another disk. To go back, quit ShadowCode and put that folder back in the same place. Keys
-  stay in your login Keychain and aren't in the copy, and neither are your project folders. If
-  you see a warning about an incomplete move, keep all files with the displayed backup name
+  stay in your login Keychain and aren't in the copy. Neither are your project folders, or the
+  appearance, notification and shortcut choices, which are in the Mac's preferences. If you
+  see a warning about an incomplete move, keep all files with the displayed backup name
   together with the original folder.
 - On **main**, only one copy of ShadowCode can have a library open. A second copy, such as a
   download opened beside the installed app, says that ShadowCode is already open and changes

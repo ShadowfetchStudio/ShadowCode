@@ -36,6 +36,26 @@ struct AgentDiscovery {
     }
 }
 
+/// The model step before any local model is downloaded.
+struct NoLocalModelPage: View {
+    let limits: ModelLimits
+    let openModels: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("No local model yet", systemImage: "cpu")
+        } description: {
+            Group {
+                if let shortage = limits.shortage { ModelShortageText(shortage: shortage, limits: limits) }
+                else { Text("Download a free model first. It stays on this Mac.") }
+            }
+            .foregroundStyle(.hintInk)
+        } actions: {
+            if limits.shortage == nil { Button("Open Models", action: openModels) }
+        }
+    }
+}
+
 /// Add Agent in seven small steps (kit spec 04): choose → discover → configure → model →
 /// permissions → verify → finish. Nothing is saved until a real test reply came back.
 struct AddAgentWizard: View {
@@ -286,14 +306,7 @@ struct AddAgentWizard: View {
                 Text("\(kind?.displayName ?? "The agent") thinks with a model on this Mac through ShadowCode's private gateway. Agents need at least 64K tokens of context.")
                     .foregroundStyle(.hintInk)
                 if model.installedModels.isEmpty {
-                    ContentUnavailableView {
-                        Label("No local model yet", systemImage: "cpu")
-                    } description: {
-                        if let shortage = model.modelLimits.shortage { ModelShortageText(shortage: shortage, limits: model.modelLimits) }
-                        else { Text("Download a free model first. It stays on this Mac.").foregroundStyle(.hintInk) }
-                    } actions: {
-                        if model.modelLimits.shortage == nil { Button("Open Models") { model.selection = .models; dismiss() } }
-                    }
+                    NoLocalModelPage(limits: model.modelLimits) { model.selection = .models; dismiss() }
                 }
                 Picker("Model", selection: $modelID) {
                     ForEach(model.installedModels) { installed in
