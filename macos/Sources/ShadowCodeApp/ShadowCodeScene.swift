@@ -174,14 +174,48 @@ public enum AppBootstrap {
         exit(2)
     }
 
-    public static func makeModel() -> Result<AppModel, StartupFailure> {
+    public static func makeModel(bundleID: String? = Bundle.main.bundleIdentifier,
+                                 environment: [String: String] = ProcessInfo.processInfo.environment,
+                                 accountHome: URL? = accountHome) -> Result<AppModel, StartupFailure> {
         let paths: AppPaths
         // `checkStart` has already ended such a start. Never go on with another folder.
-        do { paths = try AppPaths.standard() } catch { refuse(error) }
-        let bundleID = Bundle.main.bundleIdentifier
-        let environment = ProcessInfo.processInfo.environment
-        let home = environment["HOME"].map { URL(fileURLWithPath: $0) } ?? URL(fileURLWithPath: NSHomeDirectory())
-        return open(paths: paths, secrets: secretStore(bundleID: bundleID, environment: environment), home: home)
+        do { paths = try AppPaths.standard(bundleID: bundleID, environment: environment) } catch { refuse(error) }
+        let home = agentHome(bundleID: bundleID, environment: environment, accountHome: accountHome, library: paths)
+        let opened = open(paths: paths, secrets: secretStore(bundleID: bundleID, environment: environment), home: home)
+        if case .success = opened, home == paths.testHome {
+            try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        }
+        return opened
+    }
+
+    /// The home folder of the account that runs this copy, from the system's user record. HOME
+    /// and the variables Foundation follows can name another folder; this doesn't follow them.
+    public static var accountHome: URL? {
+        guard let folder = getpwuid(getuid())?.pointee.pw_dir else { return nil }
+        return URL(fileURLWithPath: String(cString: folder), isDirectory: true)
+    }
+
+    /// The home folder agents run in, which decides whose sign-in they use: HOME, as given to
+    /// the app. A test build whose HOME is the person's own, or isn't known to be another
+    /// folder, uses one inside its library instead. There it finds none of the agents set up in
+    /// the person's home, and an agent that keeps its sign-in at home is signed out.
+    static func agentHome(bundleID: String?, environment: [String: String], accountHome: URL?, library: AppPaths) -> URL {
+        let given = environment["HOME"].map { URL(fileURLWithPath: $0) }
+        guard bundleID?.hasSuffix(".test") == true else { return given ?? URL(fileURLWithPath: NSHomeDirectory()) }
+        guard let given, environment["HOME"]?.hasPrefix("/") == true, let accountHome, !isSame(given, accountHome) else {
+            return library.testHome
+        }
+        return given
+    }
+
+    /// Whether two paths name one folder. Capital letters, links and macOS's second path to
+    /// the same disk (/System/Volumes/Data) make no difference.
+    private static func isSame(_ one: URL, _ other: URL) -> Bool {
+        let paths = [one, other].map { $0.standardizedFileURL.resolvingSymlinksInPath().path }
+        if paths[0].caseInsensitiveCompare(paths[1]) == .orderedSame { return true }
+        var files = [stat(), stat()]
+        guard stat(paths[0], &files[0]) == 0, stat(paths[1], &files[1]) == 0 else { return false }
+        return files[0].st_dev == files[1].st_dev && files[0].st_ino == files[1].st_ino
     }
 
     /// Where this copy keeps agent keys and tokens: the login Keychain, under the copy's own

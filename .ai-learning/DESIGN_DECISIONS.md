@@ -909,5 +909,14 @@ gets the person's real things.
   so such a run left its keys in the login Keychain under the test name. They are gone when
   it quits: a second start on the same private library asks for them again. A test build
   opened by hand and every other copy keep the Keychain, each under its own identifier.
+- **Home folder for agents (SC-085).** `AppBootstrap.agentHome`. Agents such as Grok Build
+  find their program and their sign-in through HOME. A test build whose HOME is the person's
+  own (read from the account record, so a link or another spelling makes no difference), is
+  missing or is not a full path, gives its agents `Home` inside its library. A test build that
+  was given another HOME keeps it. Refusing to start without `SHADOWCODE_HOME` was the other
+  choice. It would have ended the documented way to try a test build by hand, and it would
+  not have closed the gap: that variable moves the library, not HOME. An agent has to be
+  signed in again inside a test build. The released app and copies with other identifiers use
+  HOME as before, so a bare `swift run` still reaches the person's agents.
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.
