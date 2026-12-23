@@ -58,7 +58,7 @@ To save a diagnostic report, open **Settings → Privacy & Storage → Export Di
 
 1. Find the request in the conversation. A short preview starts near the first change. A minus sign marks a removal and a plus sign marks an addition.
 2. Choose **Review…** on that request. **⌘R** opens the first pending request in the room. Check the file path and read the full comparison. An agent can send just a snippet. If a file in your project would be replaced and its current text can't be shown, the card says so and why. For separate changes, use **Next change**, **Previous change** or **First change**. You can also scroll back to the start.
-3. Press **Escape** or choose **Close** to leave the decision open. **Approve Once** allows just that request. **Deny** refuses it. An edit outside the project folder can only be denied. So can an edit to a file whose name the agent might read as another one; the card says why. If ShadowCode can't tell exactly what would change, it declines the request without a card.
+3. Press **Escape** or choose **Close** to leave the decision open. **Approve Once** allows just that request. **Deny** refuses it. An edit outside the project folder can only be denied. So can an edit to a file whose name the agent might read as another one; the card says why. If ShadowCode can't tell exactly what would change, it declines the request without a card. A command's card shows the folder it runs in, or tells you that the agent didn't say.
 
 When a very large replacement changes the length of a file, Review can show the whole removed section followed by its replacement. Some lines may appear in both blocks. When two agents propose changes to the same lines, open **Resolve Conflict…** to inspect the two proposals. Both panes start near the overlapping lines.
 
@@ -356,7 +356,7 @@ as it is now (the whole content for a new file), the first lines first with
 **Show all** for the rest. A command shows the full command and the folder it
 runs in. In ShadowCode for Mac, some agents, such as Hermes, OpenClaw and Pi, don't
 say which folder; the card then tells you so. On Mac, any other request shows
-everything the agent sent with it. If a card doesn't make clear what would
+its details below the title. If a card doesn't make clear what would
 happen, choose **Deny**. Keyboard shortcuts never approve anything. The card appears in the
 conversation as soon as the agent asks.
 
