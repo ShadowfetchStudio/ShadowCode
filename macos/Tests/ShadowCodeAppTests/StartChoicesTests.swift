@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 @testable import ShadowCodeApp
-import ShadowCodeKit
+@testable import ShadowCodeKit
 
 /// What a copy of ShadowCode reaches when it starts: saved keys and the home folder its
 /// agents run in. Each choice is a small function of the copy's identifier and its
@@ -94,6 +94,18 @@ import ShadowCodeKit
         #expect(agentHome(Self.madeUp, home: "/Users/made-up-person") == "/Users/made-up-person")
     }
 
+    /// The store the app really opens with, not only the choice. Nothing asks it for a key.
+    @Test func everyOtherCopyOpensWithTheKeychainUnderItsOwnName() async throws {
+        let folder = try appTestScratch.get().appendingPathComponent("keys-\(UUID().uuidString.prefix(8))")
+        let environment = ["HOME": folder.path, "SHADOWCODE_HOME": folder.appendingPathComponent("library").path]
+        guard case .success(let model) = AppBootstrap.makeModel(bundleID: Self.madeUp, environment: environment, accountHome: folder) else {
+            Issue.record("the copy did not open its library")
+            return
+        }
+        #expect((model.coordinator.secrets as? Keychain)?.service == Self.madeUp)
+        await model.coordinator.shutdown()
+    }
+
     /// The whole way from the start of a test build to the agent's program. The person's
     /// home, their `grok` and the library are folders of this test.
     @Test func aTestBuildOpenedByHandStartsGrokWithAPrivateHome() async throws {
@@ -107,6 +119,8 @@ import ShadowCodeKit
             return
         }
         let coordinator = model.coordinator
+        // SC-084: before anything that could save a key.
+        try #require(coordinator.secrets is MemorySecretStore)
         #expect(coordinator.home.path == library.appendingPathComponent("Home").path)
         let attributes = try? FileManager.default.attributesOfItem(atPath: library.appendingPathComponent("Home").path)
         #expect((attributes?[.posixPermissions] as? NSNumber)?.intValue == 0o700)

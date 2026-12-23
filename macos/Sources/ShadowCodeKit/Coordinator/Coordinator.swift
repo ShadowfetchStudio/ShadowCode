@@ -54,7 +54,7 @@ public actor Coordinator {
     /// T3 Code through its official MCP endpoint (read-only in this stage).
     public nonisolated let bridge: ShadowBridge
     private let provider: LlamaServerProvider
-    private let secrets: SecretStore
+    nonisolated let secrets: SecretStore
     private let downloader = ModelDownloader()
     private let adapters: [AgentKind: any AgentAdapter]
     /// ShadowCode's own tools for agents (D31) and the tokens of the sessions that have them.
