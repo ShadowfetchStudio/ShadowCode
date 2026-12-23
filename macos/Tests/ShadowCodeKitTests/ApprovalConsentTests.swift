@@ -415,6 +415,8 @@ private struct GuardedAdapter: AgentAdapter {
             (["query": "a", "to": "a"], "Search: a\nto: a"),
             (["command": "status", "url": "http://example.invalid"], "$ status\n\(Self.unsaid)\nurl: http://example.invalid"),
             (["command": "status", "cmd": "rm a"], "$ status\n\(Self.unsaid)\ncmd: rm a"),
+            (["command": "rm", "args": "-rf a"], "$ rm\n\(Self.unsaid)\nargs: -rf a"),
+            (["command": "rm", "args": ["a"]], "$ rm a\n\(Self.unsaid)"),
             (["list"], #"["list"]"#),
         ] {
             #expect(try await ask(["title": "Tool", "kind": "other", "rawInput": input]).detail == detail)
@@ -422,6 +424,8 @@ private struct GuardedAdapter: AgentAdapter {
         let change = try await ask(["title": "Write", "kind": "other", "rawInput": ["path": "a.txt", "content": "text", "url": "http://example.invalid"]])
         #expect(change.kind == .edit && change.diffs.first?.newText == "text" && change.detail == "url: http://example.invalid")
         #expect(try await ask(["title": "Write", "kind": "edit", "rawInput": ["path": "a.txt", "content": "text"]]).detail == "", "nothing twice")
+        let delete = try await ask(["title": "Delete", "kind": "delete", "rawInput": ["path": "/Users/Shared/none.txt", "text": "more"]])
+        #expect(delete.detail.hasSuffix("\ntext: more"), "\(delete.detail)")
         #expect(try await ask(["title": "Look", "kind": "read", "locations": [["path": "a.txt"]]]).detail == "Location: a.txt")
         let picture: JSONValue = [["type": "content", "content": ["type": "image", "data": "", "mimeType": "image/png"]]]
         #expect(try await ask(["title": "Look", "kind": "other", "content": picture]).detail == "The agent also sent something ShadowCode can't show here.")

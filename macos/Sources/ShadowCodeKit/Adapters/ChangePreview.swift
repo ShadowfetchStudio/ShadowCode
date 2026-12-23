@@ -98,8 +98,8 @@ enum ChangePreview {
     private static let destinationKeys = ["destination", "dest", "new_path", "newPath", "move_path", "movePath"]
 
     /// Whether a card for a change shows this field of the input as a path or as text of the change.
-    static func reads(_ name: String, isMove: Bool) -> Bool {
-        (pathKeys + destinationKeys + (isMove ? sourceKeys + ["to", "target"] : [])).contains(name) || ChangeNames.isText(name)
+    static func reads(_ name: String, isMove: Bool, showsText: Bool) -> Bool {
+        (pathKeys + destinationKeys + (isMove ? sourceKeys + ["to", "target"] : [])).contains(name) || showsText && ChangeNames.isText(name)
     }
 
     /// The paths in a tool's input: at the top level, in a nested argument object, and in each listed edit.

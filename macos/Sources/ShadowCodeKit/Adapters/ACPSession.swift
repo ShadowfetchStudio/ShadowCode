@@ -274,7 +274,7 @@ public actor ACPSession: AgentSession {
         }
         let unsaid = kind == .execute && details.isEmpty && notes.isEmpty
         let others = kind == .edit && attached && command == nil ? []
-            : Self.others(toolCall, except: { shown.contains($0) || kind == .edit && ChangePreview.reads($0, isMove: toolCall["kind"].string == "move") },
+            : Self.others(toolCall, except: { shown.contains($0) || kind == .edit && ChangePreview.reads($0, isMove: toolCall["kind"].string == "move", showsText: !attached && !diffs.isEmpty) },
                           locations: kind != .edit)
         if kind == .execute, command == nil, !unsaid {
             details.append("ShadowCode can't read a command in this request." + (others.isEmpty ? "" : " All its input:"))
@@ -335,7 +335,7 @@ public actor ACPSession: AgentSession {
         }
         for key in ["command", "cmd"] where !input[key].isNull {
             let line = ([input[key].string].compactMap { $0 } + words(input[key]) + words(input["args"])).joined(separator: " ")
-            if !line.isEmpty { return (line, [key, "args"]) }
+            if !line.isEmpty { return (line, input["args"].array == nil ? [key] : [key, "args"]) }
         }
         return nil
     }
