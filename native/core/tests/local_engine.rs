@@ -13,7 +13,7 @@ use shadowcode_core::{
     config::{Config, ModelConfig},
     engine::Engine,
     gguf::test_support::{write_gguf, V},
-    local_engine,
+    local_engine, openrouter,
     paths::AppPaths,
     service::{Request, Service},
 };
@@ -370,7 +370,16 @@ fn hermes_like(path: &Path, name: &str, template: &str) {
     );
 }
 
+/// A saved key is looked up in the environment first. The model picker would
+/// then contact OpenRouter with the key of whoever runs these tests. Every
+/// fixture waits here, so the key is gone before any test opens a service.
+fn forget_personal_openrouter_key() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| std::env::remove_var(openrouter::KEY_ENV));
+}
+
 fn fixture(devices: &str) -> Fixture {
+    forget_personal_openrouter_key();
     let root = tempfile::tempdir().unwrap();
     let bin = root.path().join("runtime");
     fs::create_dir_all(&bin).unwrap();
@@ -414,6 +423,10 @@ fn fixture(devices: &str) -> Fixture {
     )
     .unwrap();
     assert!(!config.cli_agents.enabled, "Tests must not start agents");
+    assert!(
+        openrouter::key(&paths).is_none(),
+        "Tests must not use a personal OpenRouter key"
+    );
     Fixture {
         _root: root,
         bin,
