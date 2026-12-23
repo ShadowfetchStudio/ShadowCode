@@ -5,6 +5,8 @@
 - On Mac, cancelling a turn keeps a late tool update out of the next turn. A pending action must still belong to the active turn before ShadowCode presents its approval or starts the work.
 - Long conversations now group recipient tasks once per refresh. Message order, retries and participant selection are covered by [R28 checks](.ai-learning/CRUCIBLE_R28.md).
 
+On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault. We did not see it on macOS 27.
+
 On Mac, only one copy of ShadowCode can have a library open. A second copy says "ShadowCode is already open with this library." and leaves it alone.
 
 On Mac, ShadowCode copies your library before an update changes its format. If the library can't be opened later, the window that says so offers **Restore Copy**, says what the copy leaves out and has a **Report a Problem** button. Deleting a room, a project or a memory now tells you when such copies exist, because they may still contain it.
