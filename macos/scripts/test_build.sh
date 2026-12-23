@@ -152,4 +152,75 @@ if check; then failed "another design version was accepted"; fi
 bash "$here/stamp.sh" "$main"
 check || failed "the corrected design version was refused"
 "$main" || failed "the program does not run after its version was set"
-echo "Build cache, checkout, license and version stamp checks passed"
+
+# --- Which identity signs the app (review finding SC-086) --------------------------------
+# Stand-ins are the only programs the script can find here, so the login Keychain is never
+# asked. The one for `security` records every call it gets.
+tools="$root/identity-tools"
+mkdir -p "$tools"
+ln -s "$(command -v sed)" "$tools/sed"
+cat > "$tools/security" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >> "$SECURITY_CALLS"
+case "$1" in
+    find-identity)
+        if [[ -n "${FIXTURE_NAME:-}" ]]; then printf '  1) %s "%s"\n     1 valid identities found\n' "$FIXTURE_HASH" "$FIXTURE_NAME"; fi ;;
+    find-certificate) echo "the certificate of $3" ;;
+esac
+STUB
+cat > "$tools/openssl" <<'STUB'
+#!/bin/bash
+echo "subject= /CN=Fixture Person/OU=${FIXTURE_TEAM:-NOTEAM}/O=Fixture"
+STUB
+chmod +x "$tools/security" "$tools/openssl"
+export SECURITY_CALLS="$root/security-calls" FIXTURE_HASH="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+unset SIGNING_IDENTITY SIGNING_TEAM FIXTURE_NAME FIXTURE_TEAM
+choose() { # [--test]: prints the identity; what the script warned about goes to a file
+    : > "$SECURITY_CALLS"
+    PATH="$tools" "$BASH" "$here/signing-identity.sh" "$@" 2> "$root/identity-warnings"
+}
+asked() { [[ -s "$SECURITY_CALLS" ]]; }
+warned() { [[ -s "$root/identity-warnings" ]]; }
+
+# A test build is signed ad hoc without looking, also when a development identity is there.
+[[ "$(choose --test)" == "-" ]] || failed "a test build is not signed ad hoc"
+if asked; then failed "a test build asked the Keychain: $(head -1 "$SECURITY_CALLS")"; fi
+if warned; then failed "a test build warned about the ad hoc signature it chose"; fi
+export FIXTURE_NAME="Apple Development: Fixture Person (FIXTURE001)"
+[[ "$(SIGNING_TEAM=FIXTURETEAM FIXTURE_TEAM=FIXTURETEAM choose --test)" == "-" ]] || failed "a test build used the development identity"
+if asked; then failed "a test build asked the Keychain: $(head -1 "$SECURITY_CALLS")"; fi
+
+# Any other build looks for the team's identity and is quiet when it finds one.
+[[ "$(SIGNING_TEAM=FIXTURETEAM FIXTURE_TEAM=FIXTURETEAM choose)" == "$FIXTURE_HASH" ]] || failed "the team's identity was not chosen"
+asked || failed "a build without --test did not look for an identity"
+if warned; then failed "a build that found its identity warned: $(cat "$root/identity-warnings")"; fi
+# Another team's identity is not used, and the build says that it signs ad hoc.
+[[ "$(SIGNING_TEAM=FIXTURETEAM FIXTURE_TEAM=OTHERTEAM choose)" == "-" ]] || failed "another team's identity was chosen"
+grep -q 'no Apple Development identity for team FIXTURETEAM; signing ad hoc' "$root/identity-warnings" \
+    || failed "a build that found no identity did not say so"
+unset FIXTURE_NAME
+[[ "$(SIGNING_TEAM=FIXTURETEAM choose)" == "-" ]] || failed "an empty Keychain did not give an ad hoc signature"
+warned || failed "a build that found no identity did not say so"
+
+# SIGNING_IDENTITY is used as given, with no search and no warning: also "-" chosen on purpose.
+for option in --test ""; do
+    for given in "Fixture Identity" "-"; do
+        [[ "$(SIGNING_IDENTITY="$given" choose $option)" == "$given" ]] || failed "SIGNING_IDENTITY=$given was not used ($option)"
+        if asked; then failed "SIGNING_IDENTITY=$given still asked the Keychain ($option)"; fi
+        if warned; then failed "SIGNING_IDENTITY=$given was warned about ($option): $(cat "$root/identity-warnings")"; fi
+    done
+done
+
+# A mistyped option stops the build instead of starting a search.
+if choose --tset > /dev/null; then failed "an unknown option was accepted"; fi
+if asked; then failed "an unknown option asked the Keychain"; fi
+
+# build-app.sh leaves the choice to that script and tells it about a test build.
+grep -qE '^if \[\[ "\$\{1:-\}" == "--test" \]\]; then .*IDENTITY_OPTION="--test"' "$here/build-app.sh" \
+    || failed "build-app.sh does not mark a test build for signing"
+grep -qxF 'IDENTITY="$("$HERE/signing-identity.sh" $IDENTITY_OPTION)"' "$here/build-app.sh" \
+    || failed "build-app.sh does not ask signing-identity.sh which identity to use"
+if grep -nE 'SIGNING_IDENTITY:-|find-identity|signing ad hoc' "$here/build-app.sh"; then
+    failed "build-app.sh chooses or warns about the identity itself"
+fi
+echo "Build cache, checkout, license, version stamp and signing identity checks passed"

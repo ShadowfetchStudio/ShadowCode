@@ -336,7 +336,9 @@ both. It checks the bundle identifiers before replacing a matching `.previous` b
 then exchanges the staged and installed apps atomically. An unrelated folder in
 either location or a volume without atomic exchange support stops the update.
 Signing uses your Apple Development identity
-(`scripts/signing-identity.sh`), or ad hoc if you have none. The build number is the
+(`scripts/signing-identity.sh`), or ad hoc if you have none. A `--test` build is signed
+ad hoc and never asks the login Keychain; set `SIGNING_IDENTITY` to sign one with an
+identity you name. The build number is the
 repository's commit count at the commit you build.
 
 # ShadowCode 2.x for Linux and Windows

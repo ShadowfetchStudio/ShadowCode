@@ -4,6 +4,8 @@
 #
 #   scripts/build-app.sh [--test]        --test: bundle id com.shadowfetch.shadowcode.test, name "ShadowCode Test"
 #
+# A --test build is signed ad hoc and never asks the login Keychain for an identity. Set
+# SIGNING_IDENTITY to sign any build with an identity you name (see signing-identity.sh).
 # Output: $SHADOWCODE_BUILD_ROOT/dist/<Name>.app and <Name>-build-receipt.txt (never inside the
 # repository). The default build root is a per-user cache folder.
 # Without --test the model server is always built from a clean start.
@@ -14,7 +16,8 @@ BUILD_ROOT="${SHADOWCODE_BUILD_ROOT:-$HOME/Library/Caches/ShadowCode-Build}"
 BUNDLE_ID="com.shadowfetch.shadowcode"
 NAME="ShadowCode"
 LLAMA_OPTION="--clean"
-if [[ "${1:-}" == "--test" ]]; then BUNDLE_ID="com.shadowfetch.shadowcode.test"; NAME="ShadowCode Test"; LLAMA_OPTION=""; fi
+IDENTITY_OPTION=""
+if [[ "${1:-}" == "--test" ]]; then BUNDLE_ID="com.shadowfetch.shadowcode.test"; NAME="ShadowCode Test"; LLAMA_OPTION=""; IDENTITY_OPTION="--test"; fi
 DIST="$BUILD_ROOT/dist"
 APP="$DIST/$NAME.app"
 SCRATCH="$BUILD_ROOT/swift-release"
@@ -76,8 +79,7 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 "$HERE/stamp.sh" "$APP/Contents/MacOS/ShadowCode" "$APP/Contents/Helpers/shadowcode-watchdog"
 
 echo "==> Sign (inside-out, hardened runtime)"
-IDENTITY="${SIGNING_IDENTITY:-$("$HERE/signing-identity.sh")}"
-[[ "$IDENTITY" == "-" ]] && echo "warning: no Apple Development identity for team ${SIGNING_TEAM:-MJ53Q33F9P}; signing ad hoc" >&2
+IDENTITY="$("$HERE/signing-identity.sh" $IDENTITY_OPTION)"
 for helper in "$APP/Contents/Helpers/"*; do
     codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$helper"
 done
