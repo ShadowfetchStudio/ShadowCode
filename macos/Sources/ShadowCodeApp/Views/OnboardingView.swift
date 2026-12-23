@@ -95,7 +95,7 @@ private struct WelcomeStep: View {
                 .accessibilityHidden(true)
             Text("Different agents. One workspace.").font(.largeTitle.weight(.semibold))
             Text("ShadowCode puts your agents in one room on this Mac. They work in your project folder and ask before they edit your files.")
-                .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                .font(.title3).foregroundStyle(.hintInk).multilineTextAlignment(.center).frame(maxWidth: 520)
         }
         .padding(32)
     }
@@ -123,7 +123,7 @@ private struct ChooseAgentsStep: View {
     func section(_ title: String, note: String, _ entries: [DirectoryEntry]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(.headline)
-            Text(note).font(.callout).foregroundStyle(.secondary)
+            Text(note).font(.callout).foregroundStyle(.hintInk)
             LazyVGrid(columns: columns, alignment: .leading, spacing: 10) {
                 ForEach(entries) { entry in AgentTile(entry: entry, onboarding: onboarding) }
             }
@@ -324,7 +324,7 @@ private struct OnboardingConnectStep: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Each agent is connected only after it answers ShadowCode for real.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.hintInk)
                     if let model = onboarding.recommendedModel, onboarding.chosen.contains(where: { onboarding.states[$0.id] == .needsModel }) {
                         RecommendedModelCard(model: model)
                     }
@@ -363,13 +363,13 @@ private struct ConnectRow: View {
     @ViewBuilder var status: some View {
         let note = onboarding.note(for: state)
         switch state {
-        case .waiting, .needsSetup: Text(note).foregroundStyle(.secondary)
+        case .waiting, .needsSetup: Text(note).foregroundStyle(.hintInk)
         case .checking: HStack(spacing: 6) { ProgressView().controlSize(.small); Text(note) }.foregroundStyle(.secondary)
         case .connected:
             Label { Text(note) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
         case .notInstalled(let steps):
             VStack(alignment: .leading, spacing: 2) {
-                Text(note).foregroundStyle(.secondary)
+                Text(note).foregroundStyle(.hintInk)
                 ForEach(Array(steps.prefix(2).enumerated()), id: \.offset) { _, step in Text(step).font(.caption).foregroundStyle(.hintInk) }
             }
         case .needsModel: Text(note).foregroundStyle(.warningInk)
@@ -417,7 +417,7 @@ struct FirstRoomStep: View {
                                    : "Your first room has \(connected.map(\.name).formatted()).")
                 .font(.title3)
             if app.workspaces.isEmpty {
-                Text("Agents work in a project folder you choose.").foregroundStyle(.secondary)
+                Text("Agents work in a project folder you choose.").foregroundStyle(.hintInk)
             } else {
                 Picker("Project", selection: Binding(get: { onboarding.roomWorkspaceID ?? app.workspaces.first?.id ?? "" },
                                                      set: { onboarding.roomWorkspaceID = $0 })) {

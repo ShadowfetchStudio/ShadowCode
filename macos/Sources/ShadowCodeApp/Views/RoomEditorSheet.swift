@@ -70,7 +70,7 @@ struct RoomEditorSheet: View {
                 Section("Participants") {
                     if model.agents.isEmpty {
                         Text("No agents are connected yet. You can add one now and invite it later.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.hintInk)
                         Button("Add an Agent…") { dismiss(); model.showAddAgent = true }
                     }
                     ForEach(model.agents) { agent in

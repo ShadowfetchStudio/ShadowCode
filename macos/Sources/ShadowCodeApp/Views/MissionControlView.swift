@@ -288,7 +288,7 @@ private struct OverviewPane: View {
                 GroupBox {
                     if bridge.snapshot.recentEvents.isEmpty {
                         Text("Events from T3 Code (a run finished, an agent is waiting, an answer arrived) appear here as they happen.")
-                            .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            .foregroundStyle(.hintInk).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(bridge.snapshot.recentEvents.prefix(8)) { event in
@@ -299,7 +299,7 @@ private struct OverviewPane: View {
                 } label: {
                     Label("Recent activity", systemImage: "clock.arrow.circlepath")
                 }
-                Text("Choose a thread to see its runs, latest messages and evidence.").font(.callout).foregroundStyle(.secondary)
+                Text("Choose a thread to see its runs, latest messages and evidence.").font(.callout).foregroundStyle(.hintInk)
             }
             .padding(20)
             .frame(maxWidth: 640, alignment: .leading)
@@ -401,7 +401,7 @@ struct ThreadDetailView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         } label: { Label("Latest in this thread", systemImage: "text.bubble") }
                     } else if let error = bridge.detailError {
-                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.hintInk)
                         Button("Try Again") { bridge.select(thread.id) }
                     } else if bridge.detailLoading {
                         ProgressView("Reading the thread from T3 Code…").controlSize(.small)
@@ -478,7 +478,7 @@ struct ConnectT3Sheet: View {
                 Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect T3 Code").font(.title3.weight(.semibold))
-                    Text(stepTitle).font(.callout).foregroundStyle(.secondary)
+                    Text(stepTitle).font(.callout).foregroundStyle(.hintInk)
                 }
             }
             .padding(20)
@@ -525,7 +525,7 @@ struct ConnectT3Sheet: View {
                 }
             }
             if let error = bridge.error {
-                Label { VStack(alignment: .leading) { Text(error.message); if let next = error.nextStep { Text(next).foregroundStyle(.secondary) } } }
+                Label { VStack(alignment: .leading) { Text(error.message); if let next = error.nextStep { Text(next).foregroundStyle(.hintInk) } } }
                     icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                     .accessibilityElement(children: .combine)
             }
@@ -544,7 +544,7 @@ struct ConnectT3Sheet: View {
             Text("Your browser opened T3 Code's sign-in page. Choose **Read only** and approve. If T3 Code asks, enter a pairing code from T3 Code › Settings › Sharing & access.")
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Waiting for T3 Code…").foregroundStyle(.secondary)
+                Text("Waiting for T3 Code…").foregroundStyle(.hintInk)
             }
             .accessibilityElement(children: .combine)
             Button("Open the Page Again") { bridge.openInBrowser(url) }
@@ -563,7 +563,7 @@ struct ConnectT3Sheet: View {
                 .accessibilityLabel("\(step.name): \(step.passed ? "passed" : "failed"). \(step.detail)")
             }
             if !check.passed {
-                Text("Nothing was saved. Fix the problem above, then try again.").foregroundStyle(.secondary)
+                Text("Nothing was saved. Fix the problem above, then try again.").foregroundStyle(.hintInk)
             }
         case .chooseProjects:
             Text("ShadowCode reads only these projects. Others are never listed, streamed or stored.")
@@ -583,7 +583,7 @@ struct ConnectT3Sheet: View {
                 .toggleStyle(.checkbox)
                 .accessibilityLabel("Share \(project.title)")
             }
-            if let error = bridge.error { Label(error.message, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary) }
+            if let error = bridge.error { Label(error.message, systemImage: "exclamationmark.triangle").foregroundStyle(.hintInk) }
         }
     }
 

@@ -102,7 +102,7 @@ struct QuickChatView: View {
                         VStack(alignment: .leading, spacing: 12) { // six messages: no lazy height estimates
                             if model.quickChatMessages.isEmpty {
                                 Text("Nothing here yet. Your message goes to \(room.title).")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.hintInk)
                             }
                             ForEach(model.quickChatMessages) { message in
                                 QuickChatMessage(message: message, streamed: model.streaming[message.id]).id(message.id)

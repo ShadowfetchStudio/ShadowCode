@@ -349,7 +349,7 @@ struct MessageRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 header
                 if body.isEmpty && interruption != nil {
-                    Text("No reply arrived before the task ended.").foregroundStyle(.secondary)
+                    Text("No reply arrived before the task ended.").foregroundStyle(.hintInk)
                 } else if body.isEmpty && !message.complete {
                     Text("Thinking…").foregroundStyle(.secondary)
                 } else if message.contentType == .error {
@@ -556,7 +556,7 @@ struct EditMessageSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit Message").font(.title3.weight(.semibold))
             Text("Editing starts a new branch. Use the arrows beside the message to return to the original conversation.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.hintInk)
             TextEditor(text: $text)
                 .font(.body)
                 .frame(minHeight: 120)

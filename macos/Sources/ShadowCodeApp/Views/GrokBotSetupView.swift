@@ -14,7 +14,7 @@ struct GrokBotSetupView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Connect Grok Bot").font(.title2.weight(.semibold))
                     Text("Your Grok app runs a routine for ShadowCode and saves the result on this Mac.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.hintInk)
                 }
                 Spacer()
             }

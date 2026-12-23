@@ -56,7 +56,7 @@ struct InspectorView: View {
                     PlanSection(room: room)
                     InspectorSection("Tasks", systemImage: "checklist") {
                         if model.roomTasks.isEmpty {
-                            Text("No tasks yet. Each message to an agent becomes a task.").foregroundStyle(.secondary).font(.callout)
+                            Text("No tasks yet. Each message to an agent becomes a task.").foregroundStyle(.hintInk).font(.callout)
                         }
                         ForEach(model.roomTasks.prefix(12)) { TaskCard(task: $0) }
                     }
@@ -147,7 +147,7 @@ struct ApprovalCard: View {
                     Text("\(agentName) wants to \(approval.kind.label.lowercased())").font(.headline)
                     // Never cut: a long title scrolls.
                     FittedScroll(maxHeight: 60, estimate: 14) {
-                        Text(title).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(title).font(.caption).foregroundStyle(.hintInk).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Spacer(minLength: 4)
@@ -440,7 +440,7 @@ struct ArtifactsSection: View {
         let files = ChangedFiles.summarize(model.approvals.filter { $0.roomID == room.id })
         InspectorSection("Changed files", systemImage: "doc.on.doc") {
             if files.isEmpty {
-                Text("Files agents change with your approval appear here.").foregroundStyle(.secondary).font(.callout)
+                Text("Files agents change with your approval appear here.").foregroundStyle(.hintInk).font(.callout)
             }
             ForEach(files) { file in ChangedFileRow(file: file) }
         }
@@ -569,7 +569,7 @@ struct ConflictResolutionSheet: View {
                     .font(.title3.weight(.semibold))
                 Text(conflict.accessibilitySummary)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.hintInk)
                 Text("Non-overlapping edits from both agents and any unrelated edits on disk are preserved.")
                     .font(.caption)
                     .foregroundStyle(.hintInk)

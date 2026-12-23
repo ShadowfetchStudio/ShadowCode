@@ -384,14 +384,60 @@ import Testing
         await model.shutdown()
     }
 
-    /// The time left on a request decides whether it can still be answered, so it reads as well
+    /// A11Y-R3-2: instructions, notes and next steps at the size of the text around them.
+    @Test(arguments: [false, true]) func largerInstructionsAndNextStepsRead(dark: Bool) async throws {
+        let (model, _) = try await OnboardingTests().makeModel([.hermes: OnboardingTests.ScriptedAdapter(kind: .hermes, localModel: true),
+                                                                .opencode: OnboardingTests.ScriptedAdapter(kind: .opencode, ready: false)])
+        model.modelLimits = ModelLimits(physicalBytes: 24 << 30)
+        let setup = try #require(model.onboarding)
+        await setup.locate()
+        setup.selection = ["hermes", "opencode"]
+        func check(_ place: String, _ view: some View, width: CGFloat = 760, height: CGFloat = 900, _ texts: [String]) async throws {
+            let hosted = HostedView(view, model: model, size: CGSize(width: width, height: height), dark: dark)
+            #expect(await eventually(.seconds(5)) { await hosted.elements().contains { ($0.label + $0.value).contains(texts[0]) } }, "\(place) has no “\(texts[0])”")
+            let elements = await hosted.elements(), pixels = Pixels(try #require(hosted.bitmap.cgImage))
+            for text in texts {
+                let element = try #require(elements.last { ($0.label + $0.value).contains(text) }, "\(place) has no “\(text)”")
+                let ratio = try #require(Self.wordRatio(of: element, in: hosted, pixels), "“\(text)” is outside the picture of \(place)")
+                #expect(ratio >= 4.5, "“\(text)” in \(place), dark \(dark): \(ratio)")
+            }
+            hosted.close()
+        }
+        try await check("setup, Welcome", OnboardingView(onboarding: setup), ["ShadowCode puts your agents in one room"])
+        while setup.step != .connect { setup.next() }
+        let entry = try #require(AgentDirectory.entry("opencode"))
+        await setup.connect(entry)
+        try await check("setup, Connect", OnboardingView(onboarding: setup), ["Each agent is connected only after", setup.note(for: try #require(setup.states["opencode"]))])
+        try await check("setup, First Room", FirstRoomStep(onboarding: setup), ["Agents work in a project folder you choose"])
+        model.modelStatus = .failed(reason: "The model stopped.")
+        try await check("Models", ModelsView(), height: 1400, ["Local models may use up to", "ShadowCode works only with", "Try again by sending a message", "Agents reach the model through"])
+        model.bridge.step = .result(BridgeCheck(steps: [.init(name: "Read projects", detail: "Refused", passed: false)], projects: []))
+        try await check("a failed T3 Code test", ConnectT3Sheet(), ["Nothing was saved. Fix the problem"])
+        await model.shutdown()
+
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Requests")
+        app.model.selection = .room(room.id)
+        #expect(await eventually { app.model.currentRoom?.id == room.id })
+        let inspector = HostedView(InspectorView(), model: app.model, size: CGSize(width: 300, height: 900), dark: dark)
+        let elements = await inspector.elements(), pixels = Pixels(try #require(inspector.bitmap.cgImage))
+        for words in ["Files agents change with your approval"] {
+            let element = try #require(elements.last { $0.value.contains(words) || $0.label.contains(words) }, "the inspector has no “\(words)”")
+            let ratio = try #require(Self.wordRatio(of: element, in: inspector, pixels))
+            #expect(ratio >= 4.5, "“\(words)” in the inspector, dark \(dark): \(ratio)")
+        }
+        inspector.close()
+        await app.close()
+    }
+
+    /// What a request is about, and the time left, decide whether it can still be answered, so they read as well
     /// as the note under Approve Once, which has the size of every other small explanation.
-    @Test(arguments: [false, true]) func aRequestsTimeLeftReadsOnItsCard(dark: Bool) async throws {
+    @Test(arguments: [false, true]) func aRequestsTitleAndTimeLeftReadOnItsCard(dark: Bool) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let request = try await app.approval("a", in: try await app.room("One"), expiresAt: .now.addingTimeInterval(600))
         let view = HostedView(ApprovalCard(approval: request).padding(20), model: app.model, size: CGSize(width: 600, height: 300), dark: dark)
         let elements = await view.elements(), pixels = Pixels(try #require(view.bitmap.cgImage))
-        for words in ["Time left before it is denied automatically", "Approve Once allows this action only"] {
+        for words in ["Run a", "Time left before it is denied automatically", "Approve Once allows this action only"] {
             let element = try #require(elements.last { ($0.label + $0.value).contains(words) }, "no “\(words)”")
             let ratio = try #require(Self.wordRatio(of: element, in: view, pixels))
             #expect(ratio >= 4.5, "“\(words)”, dark \(dark): \(ratio)")

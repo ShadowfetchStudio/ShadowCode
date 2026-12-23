@@ -222,7 +222,7 @@ struct AgentProfileSheet: View {
                             ForEach(model.installedModels) { Text($0.name).tag(Optional($0.id)) }
                         }
                         .accessibilityLabel("Local model")
-                        if model.installedModels.isEmpty { Text("No local model installed.").foregroundStyle(.secondary) }
+                        if model.installedModels.isEmpty { Text("No local model installed.").foregroundStyle(.hintInk) }
                         Picker("Context budget", selection: $contextBudget) {
                             ForEach(Self.budgetChoices, id: \.self) { tokens in
                                 Text(tokens == 0 ? "Whole model context" : "\(tokens / 1_024)K tokens").tag(tokens)
@@ -425,7 +425,7 @@ struct DirectorySection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title3.weight(.semibold))
-            Text(note).font(.callout).foregroundStyle(.secondary)
+            Text(note).font(.callout).foregroundStyle(.hintInk)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(entries) { entry in DirectoryCard(entry: entry, found: found(entry)) }
             }

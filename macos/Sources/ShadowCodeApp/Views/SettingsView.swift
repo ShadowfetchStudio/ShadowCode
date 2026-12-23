@@ -419,7 +419,7 @@ struct DiagnosticsPreview: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Diagnostics preview").font(.title3.weight(.semibold))
             Text("This is exactly what will be saved. Redacted values show as \(Redactor.placeholder).")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.hintInk)
             ScrollView {
                 Text(text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
