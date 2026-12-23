@@ -209,10 +209,11 @@ public actor PiRPCSession: AgentSession {
         switch tool {
         case "edit", "write":
             missing = ChangePreview.rewritten(in: args, workspace)
+            let files = CardFiles(workspace)
             let preview = RawInputPreview.diffs(args, names: tool == "write" ? .piWrite : .piEdit, workspace: workspace)
             guard !preview.unreadable,
-                  let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], workspace: workspace) else { return nil }
-            diffs = ChangePreview.withExisting(whole.diffs, workspace)
+                  let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], files: files) else { return nil }
+            diffs = ChangePreview.withExisting(whole.diffs, files)
             details = whole.notes + preview.notes
             alsoNames = whole.alsoNames
         case "bash":

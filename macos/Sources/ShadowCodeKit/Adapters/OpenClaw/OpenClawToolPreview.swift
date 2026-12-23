@@ -12,6 +12,7 @@ public enum OpenClawToolPreview {
         var notes: [String] = []
         var alsoNames: [String] = []
         var missing = ChangePreview.rewritten(in: params, workspace)
+        let files = CardFiles(workspace)
         switch tool {
         case "write":
             if let path = path(params), case .whole(let content) = ChangeNames.piWrite.read(params) {
@@ -34,7 +35,7 @@ public enum OpenClawToolPreview {
                 }
             }
         case "apply_patch":
-            if let parsed = patch(params["input"].string ?? params["patch"].string ?? "", workspace: workspace) {
+            if let parsed = patch(params["input"].string ?? params["patch"].string ?? "", files: files) {
                 diffs = parsed.diffs
                 notes += parsed.notes
                 alsoNames = parsed.moves
@@ -43,7 +44,7 @@ public enum OpenClawToolPreview {
         default:
             break
         }
-        diffs = ChangePreview.withExisting(diffs, workspace)
+        diffs = ChangePreview.withExisting(diffs, files)
         let names = diffs.map { ($0.path as NSString).lastPathComponent }
         let verb = tool == "write" ? (diffs.first?.isNew == true ? "Create" : "Replace") : "Edit"
         let title = names.isEmpty ? "Change files" : "\(verb) \(names.prefix(3).joined(separator: ", "))\(names.count > 3 ? " and \(names.count - 3) more" : "")"
@@ -85,7 +86,8 @@ public enum OpenClawToolPreview {
         }
     }
 
-    static func content(_ path: String, _ workspace: PathGuard) -> Content {
+    /// `total`: how much more text the card can take.
+    static func content(_ path: String, _ workspace: PathGuard, total: Int = CardFiles.limit) -> Content {
         guard let url = workspace.resolve(path) else { return .hidden("ShadowCode can't read it") }
         var info = stat()
         guard lstat(url.path, &info) == 0 else { return errno == ENOENT || errno == ENOTDIR ? .missing : .hidden("ShadowCode can't read it") }
@@ -95,6 +97,7 @@ public enum OpenClawToolPreview {
         guard Int(info.st_size) <= readLimit else {
             return .hidden("it is too large (\(Int64(info.st_size).formatted(.byteCount(style: .file))))")
         }
+        guard Int(info.st_size) <= total else { return .hidden("the request names too many large files") }
         guard let data = try? Data(contentsOf: url) else { return .hidden("ShadowCode can't read it") }
         return String(data: data, encoding: .utf8).map(Content.text) ?? .hidden("it isn't text")
     }
@@ -133,11 +136,14 @@ public enum OpenClawToolPreview {
     /// The `*** Begin Patch` format: Add File (+lines), Delete File, Update File with `@@`
     /// hunks of context (space or blank), removed (-) and added (+) lines, optional Move to.
     /// Returns nil unless every line was understood, so a file can't be missing from the card.
-    static func patch(_ input: String, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], moves: [String], names: [String])? {
+    static func patch(_ input: String, files: CardFiles) -> (diffs: [FileDiff], notes: [String], moves: [String], names: [String])? {
         var diffs: [FileDiff] = []
         var notes: [String] = []
         var moves: [String] = []
         var names: [String] = []
+        let workspace = files.workspace
+        // Adding or deleting one file twice makes no sense, so what the agent would do isn't certain.
+        var added: Set<String> = [], deleted: Set<String> = []
         enum Mode { case none, add, update, ended }
         var mode = Mode.none
         var path = ""
@@ -167,18 +173,22 @@ public enum OpenClawToolPreview {
             }
             if let target = name("*** Add File:") ?? name("*** Update File:") {
                 guard mode != .ended, !target.isEmpty else { return nil }
-                flush(); mode = line.hasPrefix("*** Add") ? .add : .update; path = target; names.append(target)
+                flush(); mode = line.hasPrefix("*** Add") ? .add : .update
+                if mode == .add, !added.insert(absolute(target, workspace)).inserted { return nil }
+                path = target; names.append(target)
             } else if let target = name("*** Delete File:") {
-                guard mode != .ended, !target.isEmpty else { return nil }
+                guard mode != .ended, !target.isEmpty, deleted.insert(absolute(target, workspace)).inserted else { return nil }
                 flush(); names.append(target)
-                let text = current(target, workspace)
+                let content = files.content(target)
+                let text: String? = if case .text(let text) = content { text } else { nil }
                 diffs.append(FileDiff(path: absolute(target, workspace), oldText: text ?? "", newText: "", insideWorkspace: inside(target)))
-                notes.append("Deletes \(target)." + (content(target, workspace).reason.map { " Its content can't be shown, because \($0)." } ?? ""))
+                notes.append("Deletes \(target)." + (content.reason.map { " Its content can't be shown, because \($0)." } ?? ""))
             } else if let target = name("*** Move to:") {
                 guard mode == .update, moveTarget == nil, old.isEmpty, new.isEmpty, !target.isEmpty else { return nil }
                 moveTarget = target
                 moves.append(target); names.append(target)
                 notes.append("Moves \(path) to \(target).")
+                if let replaced = ChangePreview.replaced(byMovingTo: target, from: [path], workspace) { notes.append(replaced) }
                 if !inside(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
             } else if value("*** Begin Patch") == "" {
                 guard mode == .none, diffs.isEmpty else { return nil }
@@ -305,9 +315,15 @@ public enum RawInputPreview {
             return ([FileDiff(path: absolute, oldText: original, newText: content, insideWorkspace: inside)], [], false)
         case .edits(let edits, let every):
             if let original {
-                let applied: String? = every
-                    ? edits.reduce(original) { text, edit in edit.old.isEmpty ? text : text.replacingOccurrences(of: edit.old, with: edit.new) }
-                    : OpenClawToolPreview.apply(edits, to: original)
+                var applied: String? = original
+                // Replacing every match can turn a short request into any amount of text.
+                if every {
+                    for edit in edits where !edit.old.isEmpty {
+                        let parts = (applied ?? "").components(separatedBy: edit.old)
+                        guard (applied ?? "").utf8.count + (parts.count - 1) * (edit.new.utf8.count - edit.old.utf8.count) <= CardFiles.limit else { return ([], [], true) }
+                        applied = parts.joined(separator: edit.new)
+                    }
+                } else { applied = OpenClawToolPreview.apply(edits, to: original) }
                 if let applied, applied != original {
                     return ([FileDiff(path: absolute, oldText: original, newText: applied, insideWorkspace: inside)], [], false)
                 }

@@ -24,7 +24,7 @@ struct DeclinedChangeTests {
     }
 
     /// "old_string" isn't a name this agent's own tool uses, so the change can't be shown truthfully.
-    @Test func aChangeThatCannotBeShownIsDeclinedNotAsked() async throws {
+    @Test(.timeLimit(.minutes(1))) func aChangeThatCannotBeShownIsDeclinedNotAsked() async throws {
         let folder = temporaryDirectory()
         let call: JSONValue = ["toolCallId": "c", "title": "Write new.txt", "kind": "edit",
                                "rawInput": ["path": .string(folder.appendingPathComponent("new.txt").path), "content": "shown", "old_string": "hidden", "patch": "other"]]

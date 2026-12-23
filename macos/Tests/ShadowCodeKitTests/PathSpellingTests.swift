@@ -139,7 +139,7 @@ import Testing
                 let openClaw = OpenClawToolPreview.ask(requestID: "1", tool: tool, params: params, workspace: scope)
                 #expect(openClaw.diffs.contains { !$0.insideWorkspace }, "OpenClaw \(tool) \(path.debugDescription)")
                 let raw = RawInputPreview.diffs(params, workspace: scope)
-                let whole = ChangePreview.complete(raw.diffs, kind: "edit", input: params, locations: [], workspace: scope)
+                let whole = ChangePreview.complete(raw.diffs, kind: "edit", input: params, locations: [], files: CardFiles(scope))
                 #expect(whole?.diffs.contains { !$0.insideWorkspace } != false, "Pi \(tool) \(path.debugDescription)")
             }
         }
@@ -281,7 +281,7 @@ import Testing
             #expect(ask.diffs.isEmpty || ask.diffs.contains { !$0.insideWorkspace }, "\(body.debugDescription)")
         }
         let context = "*** Begin Patch\n*** Update File: a.txt\n@@\n x\n *** Move to: b.txt\n+y\n*** End Patch\n"
-        #expect(OpenClawToolPreview.patch(context, workspace: scope)?.diffs.count == 1, "text of the file itself")
+        #expect(OpenClawToolPreview.patch(context, files: CardFiles(scope))?.diffs.count == 1, "text of the file itself")
     }
 
     /// OpenInterpreter's card used to put the project folder in front of a name before checking it.

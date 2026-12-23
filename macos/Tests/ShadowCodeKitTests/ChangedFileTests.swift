@@ -298,7 +298,7 @@ import Testing
             "*** Begin Patch\n*** Update File: a.txt\n*** Move to: sub/b.txt\n@@\n-old\n+new\n*** End Patch")], workspace: scope)
         #expect(await NotedFiles.note(patch, in: scope).names.map(scope.resolve) == [scope.resolve("a.txt"), scope.resolve("sub/b.txt")])
         let edit = try #require(ChangePreview.complete([FileDiff(path: "a.txt", oldText: "a", newText: "b", insideWorkspace: true)], kind: "edit",
-                                                       input: ["path": "a.txt"], locations: ["c.txt"], workspace: scope))
+                                                       input: ["path": "a.txt"], locations: ["c.txt"], files: CardFiles(scope)))
         #expect(edit.alsoNames.map(scope.resolve) == [scope.resolve("c.txt")])
         var ask = PermissionAsk.edit(folder.appendingPathComponent("@notes.md"), old: "a", new: "b")
         ask.alsoNames = ["moved.md"]

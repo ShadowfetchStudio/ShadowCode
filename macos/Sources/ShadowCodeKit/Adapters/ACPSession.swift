@@ -222,6 +222,7 @@ public actor ACPSession: AgentSession {
         var diffs: [FileDiff] = []
         var details: [String] = []
         var unreadable = false
+        let files = CardFiles(workspace)
         var alsoNames: [String] = []
         for content in toolCall["content"].array ?? [] {
             if content["type"].string == "diff" {
@@ -260,7 +261,7 @@ public actor ACPSession: AgentSession {
             // The diffs an agent attaches may not cover every file it names.
             guard !unreadable, let preview = ChangePreview.complete(
                 diffs, kind: toolCall["kind"].string ?? "edit", input: toolCall["rawInput"],
-                locations: (toolCall["locations"].array ?? []).compactMap { $0["path"].string }, workspace: workspace) else {
+                locations: (toolCall["locations"].array ?? []).compactMap { $0["path"].string }, files: files) else {
                 deniedThisTurn = true
                 settle(key, optionID: options.first { !$0.allows }?.id)
                 turn.yield(.declined(id: "\(toolCall["toolCallId"].string ?? key)-declined", .unclearChange(title: title)))
@@ -274,7 +275,7 @@ public actor ACPSession: AgentSession {
         }
         let ask = PermissionAsk.card(
             requestID: key, kind: kind, title: title, text: details.joined(separator: "\n"),
-            diffs: ChangePreview.withExisting(diffs, workspace), options: options,
+            diffs: ChangePreview.withExisting(diffs, files), options: options,
             knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
             missing: kind == .execute && details.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil, alsoNames: alsoNames)
         turn.yield(.permission(ask))

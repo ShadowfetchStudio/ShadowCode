@@ -280,7 +280,7 @@ def install(workspace, allow_commands, memory_root):
         response = await client.request_permission(session_id=sid, tool_call=update, options=options)
         outcome = response.outcome
         if getattr(outcome, "outcome", None) != "selected" or getattr(outcome, "option_id", None) != "allow_once":
-            return refuse(name, "The person declined this in ShadowCode, so nothing changed. Don't try it again.")
+            return refuse(name, "This was declined in ShadowCode, so nothing changed. Don't try it again.")
         if decision["kind"] == "edit":
             again = describe(name, args, workspace, allow_commands)
             if again.get("diffs") != decision["diffs"]:

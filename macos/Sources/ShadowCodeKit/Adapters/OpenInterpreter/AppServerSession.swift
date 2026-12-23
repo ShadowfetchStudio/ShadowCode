@@ -289,6 +289,7 @@ public actor AppServerSession: AgentSession {
     func fileAsk(requestID: String, changes: JSONValue, reason: String?) -> PermissionAsk {
         var diffs: [FileDiff] = []
         var details: [String] = []
+        let files = CardFiles(workspace)
         for change in changes.array ?? [] {
             guard let path = change["path"].string else { continue }
             let absolute = path.hasPrefix("/") ? path : workspace.root.appendingPathComponent(path).path
@@ -299,16 +300,21 @@ public actor AppServerSession: AgentSession {
             if !sourceInside { details.append("Outside the project folder: \(absolute)") }
             if let move = movePath, !moveInside { details.append("Outside the project folder: \(move)") }
             let diff = change["diff"].string ?? ""
-            let content = OpenClawToolPreview.content(absolute, workspace)
+            let type = change["kind"]["type"].string
+            // An added file is read once, below.
+            let content = type == "add" ? .missing : files.content(absolute)
             let current: String? = if case .text(let text) = content { text } else { nil }
-            switch change["kind"]["type"].string {
+            switch type {
             case "add":
                 diffs.append(FileDiff(path: absolute, oldText: nil, newText: diff, insideWorkspace: inside))
             case "delete":
                 details.append("Deletes \(absolute)" + (inside ? content.reason.map { ". Its content can't be shown, because \($0)." } ?? "" : ""))
                 diffs.append(FileDiff(path: absolute, oldText: current ?? diff, newText: "", insideWorkspace: inside))
             default:
-                if let move = movePath { details.append("Moves it to \(move)") }
+                if let move = movePath {
+                    details.append("Moves it to \(move)")
+                    if let replaced = ChangePreview.replaced(byMovingTo: move, from: [path], workspace) { details.append(replaced) }
+                }
                 if let current, let updated = UnifiedDiff.apply(diff, to: current) {
                     diffs.append(FileDiff(path: absolute, oldText: current, newText: updated, insideWorkspace: inside))
                 } else {
@@ -324,7 +330,7 @@ public actor AppServerSession: AgentSession {
         }
         if let reason, !reason.isEmpty { details.append(reason) }
         return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), text: details.joined(separator: "\n"),
-                                  diffs: ChangePreview.withExisting(diffs, workspace), options: Self.options, knownSecrets: knownSecrets,
+                                  diffs: ChangePreview.withExisting(diffs, files), options: Self.options, knownSecrets: knownSecrets,
                                   alsoNames: (changes.array ?? []).compactMap { $0["kind"]["move_path"].string })
     }
 

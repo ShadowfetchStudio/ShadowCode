@@ -1,5 +1,25 @@
 import Foundation
 
+/// The current text of the files that one card shows, up to a total for the whole card: a short
+/// request can name many large files, or one file many times.
+final class CardFiles {
+    static let limit = 8 << 20
+    let workspace: PathGuard
+    private var left = limit
+
+    init(_ workspace: PathGuard) { self.workspace = workspace }
+
+    func content(_ path: String) -> OpenClawToolPreview.Content {
+        let content = OpenClawToolPreview.content(path, workspace, total: left)
+        if case .text(let text) = content { left -= text.utf8.count }
+        return content
+    }
+
+    func current(_ path: String) -> String? {
+        if case .text(let text) = content(path) { text } else { nil }
+    }
+}
+
 /// Completes the preview of a file change: every path the request names is checked, whether or
 /// not the agent attached a diff for it. A change that can't be shown is never offered for approval.
 enum ChangePreview {
@@ -22,11 +42,11 @@ enum ChangePreview {
 
     /// A change without old text is a new file only when nothing is there. Otherwise its text is
     /// added, or the reason why it can't be shown. What agents say about it isn't relied on.
-    static func withExisting(_ diffs: [FileDiff], _ workspace: PathGuard) -> [FileDiff] {
+    static func withExisting(_ diffs: [FileDiff], _ files: CardFiles) -> [FileDiff] {
         diffs.map { diff in
             guard diff.oldText == nil, diff.insideWorkspace else { return diff }
             var diff = diff
-            switch OpenClawToolPreview.content(diff.path, workspace) {
+            switch files.content(diff.path) {
             case .missing: break
             case .text(let text): diff.oldText = text
             case .folder: diff.unshown = "There is already a folder with this name, so the change may not work."
@@ -34,6 +54,19 @@ enum ChangePreview {
             }
             return diff
         }
+    }
+
+    /// What a card says when something is already at the place a file is moved to, or nil. Whether the
+    /// agent would replace it isn't known. Renaming only the capitals of a name finds the same file.
+    static func replaced(byMovingTo target: String, from sources: [String], _ workspace: PathGuard) -> String? {
+        func file(_ path: String) -> stat? {
+            var info = stat()
+            guard inside(path, workspace), let url = workspace.resolve(path), lstat(url.path, &info) == 0 else { return nil }
+            return info
+        }
+        guard let there = file(target),
+              !sources.lazy.compactMap(file).contains(where: { $0.st_ino == there.st_ino && $0.st_dev == there.st_dev }) else { return nil }
+        return "There is already something at \(OpenClawToolPreview.absolute(target, workspace)). This move may replace it."
     }
 
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]
@@ -51,7 +84,8 @@ enum ChangePreview {
 
     /// `kind` is ACP's `edit`, `delete` or `move`. Returns nil if any part of the change can't be shown.
     static func complete(_ given: [FileDiff], kind: String, input: JSONValue, locations: [String],
-                         workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], alsoNames: [String])? {
+                         files: CardFiles) -> (diffs: [FileDiff], notes: [String], alsoNames: [String])? {
+        let workspace = files.workspace
         func location(_ path: String) -> String { workspace.resolve(path)?.path ?? OpenClawToolPreview.absolute(path, workspace) }
         // "from" and "to" can hold text in an edit, so they count as paths only in a move.
         let isMove = kind == "move"
@@ -69,8 +103,8 @@ enum ChangePreview {
             guard origins.count == 1, targets.count == 1, let source = origins.first, let target = targets.first else { return nil }
             notes.append("Moves \(source) to \(target).")
             if inside(source, workspace), inside(target, workspace), destinations.allSatisfy({ inside($0, workspace) }) {
-                guard let text = OpenClawToolPreview.current(source, workspace) else { return nil }
-                let replaced = OpenClawToolPreview.current(target, workspace)
+                guard let text = files.current(source) else { return nil }
+                let replaced = files.current(target)
                 // A target that exists but can't be read would be replaced unseen.
                 guard replaced != nil || !FileManager.default.fileExists(atPath: target) else { return nil }
                 diffs = [FileDiff(path: source, oldText: text, newText: "", insideWorkspace: true),
@@ -86,12 +120,13 @@ enum ChangePreview {
                 outside.append(place)
                 diffs.append(FileDiff(path: place, oldText: "", newText: "", insideWorkspace: false))
             } else if kind == "delete" {
-                guard let text = OpenClawToolPreview.current(path, workspace) else { return nil }
+                guard let text = files.current(path) else { return nil }
                 diffs.append(FileDiff(path: place, oldText: text, newText: "", insideWorkspace: true))
                 notes.append("Deletes \(place).")
             } else if !given.isEmpty {
                 notes.append("Also names \(place).")
                 also.append(place)
+                if destinations.contains(path), let replaced = replaced(byMovingTo: path, from: sources + given.map(\.path), workspace) { notes.append(replaced) }
             }
             seen.insert(place)
         }

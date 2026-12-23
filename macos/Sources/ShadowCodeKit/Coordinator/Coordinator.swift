@@ -1576,8 +1576,9 @@ public actor Coordinator {
         } catch {
             await actionBroker.unregister(token: actionToken)
             if !(error is CancellationError), !shuttingDown, endRequests[task.id] == nil {
-                let reason = programIsMissing(agent) ? "Its program is no longer at \(agent.executablePath)."
-                                                     : Redactor.redact(error.localizedDescription)
+                let reason = !programIsMissing(agent) ? Redactor.redact(error.localizedDescription)
+                    : FileManager.default.fileExists(atPath: agent.executablePath) ? "ShadowCode can't run its program at \(agent.executablePath)."
+                    : "Its program is no longer at \(agent.executablePath)."
                 try? await setConnection(agent.id, passed: false, summary: reason)
                 throw ShadowError.unavailable(reason: "\(agent.name) couldn't start. \(reason)",
                                               nextStep: (error as? ShadowError)?.nextStep ?? "Open the agent's profile and choose Check Again.")

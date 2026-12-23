@@ -78,6 +78,76 @@ import Testing
         await session.close()
     }
 
+    /// PSE-R4-1: a move onto a name in use says so, for each way in which agents ask for a move.
+    @Test func aMoveSaysThatItMayReplaceWhatIsThere() async throws {
+        let place = try Place(), session = try await OpenInterpreterTests().session(place.root)
+        try Data("precious\n".utf8).write(to: place.root.appendingPathComponent("b.txt"))
+        func warning(_ name: String) -> String {
+            "There is already something at \(OpenClawToolPreview.absolute(name, place.scope)). This move may replace it."
+        }
+        func openInterpreter(_ target: String) async -> String {
+            await session.fileAsk(requestID: "1", changes: [["path": "a.txt", "kind": ["type": "update", "move_path": .string(target)],
+                                                             "diff": "@@ -1 +1 @@\n-old\n+new\n"]], reason: nil).detail
+        }
+        func openClaw(_ target: String) -> String {
+            let patch = "*** Begin Patch\n*** Update File: a.txt\n*** Move to: \(target)\n@@\n-old\n+new\n*** End Patch\n"
+            return OpenClawToolPreview.ask(requestID: "1", tool: "apply_patch", params: ["input": .string(patch)], workspace: place.scope).detail
+        }
+        func acp(_ target: String) throws -> String {
+            let diff = FileDiff(path: place.root.appendingPathComponent("a.txt").path, oldText: "old\n", newText: "new\n", insideWorkspace: true)
+            return try #require(ChangePreview.complete([diff], kind: "move", input: ["path": "a.txt", "new_path": .string(target)], locations: [],
+                                                       files: CardFiles(place.scope))).notes.joined(separator: "\n")
+        }
+        for name in ["b.txt", "photo.png", "locked.txt", "folder"] {
+            #expect(await openInterpreter(name).contains(warning(name)), "Open Interpreter \(name)")
+            #expect(openClaw(name).contains(warning(name)), "OpenClaw \(name)")
+            #expect(try acp(name).contains(warning(name)), "ACP \(name)")
+        }
+        // Nothing is there, or only the file itself: this disk may ignore capitals.
+        for name in ["new.txt", "A.txt"] {
+            for text in [await openInterpreter(name), openClaw(name), try acp(name)] { #expect(!text.contains("already something"), "\(text)") }
+        }
+        // Outside the project ShadowCode doesn't look.
+        #expect(!openClaw("/etc/hosts").contains("already something"))
+        await session.close()
+    }
+
+    /// PERF-C13 and SRE-C9: a short request can't fill a card with any amount of text.
+    @Test func aShortRequestCannotLoadAnyAmountOfText() async throws {
+        let root = temporaryDirectory("large"), scope = PathGuard(root: root, agentRewritesSpaces: true)
+        let size = 2 << 20, count = 40
+        for index in 0..<count { try Data(repeating: 97, count: size).write(to: root.appendingPathComponent("\(index).txt")) }
+        func patch(_ lines: [String]) -> PermissionAsk {
+            OpenClawToolPreview.ask(requestID: "1", tool: "apply_patch",
+                                    params: ["input": .string((["*** Begin Patch"] + lines + ["*** End Patch"]).joined(separator: "\n"))], workspace: scope)
+        }
+        func text(_ diffs: [FileDiff]) -> Int { diffs.reduce(0) { $0 + ($1.oldText?.utf8.count ?? 0) + $1.newText.utf8.count } }
+        // The same file again and again: no diffs, and OpenClawSession declines such a request without a card.
+        for lines in [["*** Add File: 0.txt", "+x"], ["*** Delete File: 0.txt"], ["*** Delete File: 0.txt", "*** Delete File: ./0.txt"]] {
+            #expect(patch(Array(repeating: lines, count: 400).flatMap { $0 }).diffs.isEmpty, "\(lines)")
+        }
+        // Many files: the first are shown, the rest say why not.
+        let added = patch((0..<count).flatMap { ["*** Add File: \($0).txt", "+x"] })
+        #expect(added.diffs.count == count && text(added.diffs) <= CardFiles.limit + count * 2)
+        #expect(added.diffs.first?.oldText?.utf8.count == size && added.diffs.allSatisfy { !$0.isNew })
+        #expect(added.diffs.last?.unshown == "Replaces an existing file. Its current content isn't shown, because the request names too many large files.")
+        let deleted = patch((0..<count).map { "*** Delete File: \($0).txt" })
+        #expect(deleted.diffs.count == count && text(deleted.diffs) <= CardFiles.limit)
+        #expect(deleted.detail.contains("Deletes 39.txt. Its content can't be shown, because the request names too many large files."))
+        let session = try await OpenInterpreterTests().session(root)
+        for type in ["add", "delete", "update"] {
+            let changes = (0..<count).map { _ in ["path": "0.txt", "kind": ["type": .string(type)], "diff": "@@ -1 +1 @@\n-b\n+c\n"] as JSONValue }
+            let ask = await session.fileAsk(requestID: "1", changes: .array(changes), reason: nil)
+            #expect(ask.diffs.count == count && text(ask.diffs) <= CardFiles.limit + count * 100, "\(type)")
+        }
+        await session.close()
+        // Replacing every "a" of a large file by a long text.
+        let every: JSONValue = ["file_path": "0.txt", "old_string": "a", "new_string": .string(String(repeating: "b", count: 1_000)), "replace_all": true]
+        let grown = RawInputPreview.diffs(every, names: .grokBuild, workspace: scope)
+        #expect(grown.unreadable && grown.diffs.isEmpty)
+        try FileManager.default.removeItem(at: root)
+    }
+
     @Test func aReplacedFileIsNotListedAsCreated() {
         func created(_ unshown: String?) -> Bool? {
             let diff = FileDiff(path: "/p/photo.png", oldText: nil, newText: "new", insideWorkspace: true, unshown: unshown)
