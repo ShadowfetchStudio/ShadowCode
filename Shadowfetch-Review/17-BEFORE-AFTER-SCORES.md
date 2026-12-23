@@ -1,10 +1,10 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for `8a129e64`. The code is changing once more, for CTO-C8.
+Updated on 23 December 2026, for the final commit, `dcbed274`.
 
-**The weighted total is 96.625. It does not reach 97.** It is 0.375 points short. **The CTO is at 94.5, below the 95 that every weighted reviewer needs.** Every other weighted reviewer is at 95 or more.
+**The weighted total is 96.675. It does not reach 97.** It is 0.325 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them. The lowest are the CTO, Performance and Product, at 95.
 
-The total stands on scores for different versions. QA's 98 and the Principal Engineer's 96 hold only if the complete check of the final commit passes, and that is pending.
+The total stands on scores for different versions, as the table below shows. The complete check of `dcbed274` passed every step. The 98 from QA, the 96 from the Principal Engineer and the CTO's approval depended on that.
 
 **The Chief's own score is 94.5. It does not reach 97 either.** It is 2.5 points short. She gave it for `ef06da3b` and has not scored since. Her verdict in `20-FINAL-RELEASE-DECISION.md` is provisional: VERIFICATION INCOMPLETE.
 
@@ -12,7 +12,7 @@ The total stands on scores for different versions. QA's 98 and the Principal Eng
 
 | Reviewer | Weight | Round 1 | Round 2 | Now | Weighted points now |
 |---|---:|---:|---:|---:|---:|
-| CTO | 10 | 77 | 95 | **94.5** | 9.45 |
+| CTO | 10 | 77 | 95 | **95** | 9.5 |
 | Principal Engineer | 15 | 72 | 94 | **96** | 14.4 |
 | CISO | 15 | 76 | 89 | **96.5** | 14.475 |
 | QA | 15 | 77 | 96.5 | **98** | 14.7 |
@@ -22,18 +22,18 @@ The total stands on scores for different versions. QA's 98 and the Principal Eng
 | Accessibility | 5 | 66 | 93 | **99** | 4.95 |
 | Product | 5 | 66 | 92 | **95** | 4.75 |
 | Support | 5 | 68 | 94 | **99** | 4.95 |
-| **Weighted total** | **100** | **74.95** | **93.275** | **96.625** | **96.625** |
+| **Weighted total** | **100** | **74.95** | **93.275** | **96.675** | **96.675** |
 
 The Chief scores separately and carries no weight. Her Round 1 score was 71 and her score now is 94.5. She gave none in Round 2.
 
-**If the owner's open decisions were settled, the reviewers' own figures would give 97.925.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.025, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
+**If the owner's open decisions were settled, the reviewers' own figures would give 97.975.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
 ## What each score rests on
 
 | Reviewer | Version last checked | Points left |
 |---|---|---|
-| CTO | `8a129e64`, by reading | 1 size of the Coordinator, 0.5 CTO-C8, 0.5 upgrade tests, 1 upkeep of agent versions, 2.5 owner |
-| Principal Engineer | `8a129e64` | 1 lock not shown with two real app copies, 1 twelve unchecked types, 1 size of the Coordinator, 1 no GitHub run |
+| CTO | `dcbed274`, by reading | 1 size of the Coordinator, 0.5 upgrade tests, 1 upkeep of agent versions, 2.5 owner |
+| Principal Engineer | `dcbed274` | 1 lock not shown with two real app copies, 1 twelve unchecked types, 1 size of the Coordinator, 1 no GitHub run |
 | CISO | `8a129e64` | 0.5 DNS rebinding, 3 owner |
 | QA | `a0c2166a`; read up to `2690ef3f` | 0.5 upgrade tests from older formats, 0.5 no GitHub run, 0.5 small test gaps, 0.5 other region formats |
 | UX | `8a129e64`, by reading; pictures from `49554e3e` | 1 no live window seen |
@@ -43,10 +43,10 @@ The Chief scores separately and carries no weight. Her Round 1 score was 71 and 
 | Product | `dd54dc81` | 1 local model with Open Interpreter, 1 live install, 3 owner |
 | Support | `fbc0b89f`, by reading | 0.5 nobody walked setup in the running app, 0.5 owner |
 
-- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. It says that 98 holds only if the complete check passes on the final version.
+- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. Its condition, a complete check that passes on the final version, is met.
 - **UX** returned the point for the captions. It then took and returned one for UX-C9.
 - **The last round moved several scores.** The Principal Engineer went from 96 to 95 and 94, and back to 96, for two P2s. The CISO went from 96.5 to 94.5 and 95.5, and back to 96.5, for three. Performance went from 95 to 94 and back. Support went from 99 to 98 and back.
-- **Reliability** lost 0.5 for SRE-C10, and the **CTO** lost 0.5 for CTO-C8. Both faults are older than this review's corrections.
+- **Reliability** lost 0.5 for SRE-C10, which is older than this review's corrections. The **CTO** went from 95 to 94.5 for CTO-C8, also older, and back when it was corrected.
 - **Product** checked the final customer texts and reported its result to the coordinator directly. File 10 says so.
 - **Accessibility** gained 0.5 when A11Y-R4-3 was verified. One earlier point, in text size, corrected its own scoring and was not an improvement in the product.
 - Nobody gained points for new features.

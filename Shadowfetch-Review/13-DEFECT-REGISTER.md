@@ -1,8 +1,8 @@
 # Defect register · ShadowCode for Mac
 
-This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `8a129e64`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `dcbed274`.
 
-**No P0, P1 or P2 is open. Three P3s with a number are open:** SC-099, which waits for the owner; SRE-C10; and CTO-C8, whose correction is not committed yet. The other open items here are P4. Every step of the complete check passed on `ef06da3b`. The check of the final commit is pending: see the last row of "Complete runs" in `16-REGRESSION-REPORT.md`.
+**No P0, P1 or P2 is open. Two P3s with a number are open:** SC-099, which waits for the owner, and SRE-C10. The other open items here are P4. Every step of the complete check passed on the final commit, `dcbed274`. The jobs on GitHub have never run for this version.
 
 **Five P2s were found in what was meant to be the last round:** PSE-R4-1, PSE-R4-2, SEC-C21, SEC-C22 and SEC-C23. Four were in the product before this review. PSE-R4-2 was a regression from our own correction `fbc0b89f`, which also caused PERF-C15 (P3) and PERF-C16 (P4). The reviewers caught all three. All five P2s are corrected and verified.
 
@@ -10,10 +10,10 @@ This file merges reports 02 to 12, the test matrix (14), the cross-examination a
 |---|---:|---:|---:|---:|---:|
 | P1 | 12 | 0 | 0 | 0 | 12 |
 | P2 | 51 | 0 | 0 | 0 | 51 |
-| P3 | 73 | 5 | 3 | 0 | 81 |
+| P3 | 74 | 5 | 2 | 0 | 81 |
 | P4 | 3 | 0 | 10 | 0 | 13 |
 | None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 139 | 5 | 13 | 1 | 158 |
+| **All** | 140 | 5 | 12 | 1 | 158 |
 
 Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080 and SC-081 to SC-099. Smaller items without a number, a few of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
 
@@ -207,7 +207,7 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | SEC-C21 | P2 | A very long path was cut, so the card could name another file | CISO | Older | `95a7fdc8` | CISO (04), Principal Engineer (03) | Verified |
 | SEC-C22 | P2 | ShadowCode's notes about files, such as moves, could be cut from a card that could still be approved | CISO | Older | `95a7fdc8` | CISO (04), Principal Engineer (03) | Verified |
 | SEC-C23 | P2 | A command's card didn't show the folder the command runs in | CISO | Older | `94074667`, `8a129e64` | CISO (04), Principal Engineer (03) | Verified |
-| CTO-C8 | P3 | Command cards from Pi and Open Interpreter can leave out the folder, although the guide says that every card names it or says it is unknown | CTO; UX noted it as P4 | Older | Being made, not committed | Nobody yet | Open |
+| CTO-C8 | P3 | Command cards from Pi and Open Interpreter could leave out the folder, although the guide said that every card names it or says it is unknown | CTO; UX noted it as P4 | Older | `dcbed274` | Principal Engineer (03), by running; CTO (02) by trace | Verified |
 | CX-R4-1 | P3 | The release notes said that the room reports every refusal, which was untrue for nanobot | Support | Our correction: UX-C9 | `fbc0b89f` | Support (11), by reading | Verified by trace |
 | CX-R4-2 | P3 | An agent file that can't be run was reported as gone | Support, Chief | Our correction: SC-039 | `fbc0b89f` | Support (11), by reading | Verified by trace |
 | CX-R4-3 | P3 | nanobot was told that the person declined when nobody did | Support | Older | `fbc0b89f` | Support (11), by reading | Verified by trace |
@@ -227,8 +227,8 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 - **PSE-R4-1** needed two attempts. After `fbc0b89f` an ACP request could still get past the warning. `2690ef3f` closed both ways.
 - **SEC-C23** needed two attempts. After `94074667` a card showed "~" as a folder inside the project. `8a129e64` corrected that.
 - **PSE-X2 and PSE-X3** were found by the Principal Engineer. The CISO and the Principal Engineer both checked the correction by running `8a129e64`.
-- **CTO-C8** is rated P3 by the CTO and P4 by UX. The CTO found it by reading. ShadowCode starts Pi in the project folder, so the likely harm is small.
-- The guide and the release notes changed again after Product's reading. Support read the release notes at `fbc0b89f`, and UX read the guide at `8a129e64`. The guide is part of CTO-C8 and will change once more.
+- **CTO-C8** is rated P3 by the CTO and P4 by UX. The CTO found it and closed it by reading. The Principal Engineer ran 18 folder values through the cards of Open Interpreter and ACP agents, and three requests through Pi's. Two P4s are left and are in file 19.
+- The guide and the release notes changed again after Product's reading. Support read the release notes at `fbc0b89f`, and UX read the guide at `8a129e64`. `dcbed274` then added Pi to one sentence of the guide, and the CTO read that.
 
 ## 2. Fix groups
 

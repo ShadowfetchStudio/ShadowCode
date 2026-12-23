@@ -349,7 +349,7 @@ No P0 to P3 defects. The two P4 notes above cost no points.
 
 ## Final word at 8a129e64
 
-Added from the reviewer's own record on 23 December 2026. It replaces the score above. After it was written, a correction of CTO-C8 was started. `13-DEFECT-REGISTER.md` has its state.
+Added from the reviewer's own record on 23 December 2026. The update after it gives the final score, 95.
 
 By reading only: `git diff ef06da3b..8a129e64` for the sources, docs and changelog, plus the four reviewers' records. I built nothing, ran no test and changed nothing in the product. Criteria and weights are those of Round 1.
 
@@ -414,3 +414,45 @@ By reading only: `git diff ef06da3b..8a129e64` for the sources, docs and changel
 - What Pi's command tool does with its folder, and the agents' own code.
 - The changes between 49554e3e and ef06da3b, beyond the list of commits and files.
 - Packaging, real agents and the app's windows.
+
+## Update: dcbed274 (CTO-C8)
+
+Added from the reviewer's own record on 23 December 2026. The score, 95, replaces the ones above. The complete check passed afterwards. See `16-REGRESSION-REPORT.md`.
+
+By reading only. I ran no test and changed nothing in the product.
+
+**CTO-C8: VERIFIED BY TRACE, closed. Score: 95/100, the same as at 49554e3e. With the owner's decisions settled: 97.5.** I found no regression.
+
+### Does every command card name the folder, or say that it is unknown?
+
+**Yes for every card built from a recognised command,** which covers the cases I reported.
+
+| Card | Result |
+| --- | --- |
+| ACP agents | The rule moved without a change, except for a clearer reason when the folder isn't text |
+| Pi | Says that the agent didn't say. A request without a command can still only be denied |
+| Open Interpreter | Names the folder or says that it wasn't given. `~` is now shown as written and marked outside, where the earlier rule made no special case of it |
+
+The tests cover all three routes, and the guide now names Pi. The shared function sits beside the other card rules, which is the right place.
+
+### Two gaps left, P4, no points
+
+1. **Open Interpreter with a folder that isn't text.** The coordinator's note says that such a card can only be denied. That holds for ACP agents only. `AppServerSession.swift:273` passes `params["cwd"].string`, so a number becomes "no folder". The card then says "The agent didn't say which folder this runs in" and can be approved. `commandAsk` also doesn't use the reason that `CommandFolder.read` returns. I know of no agent that sends this. Correction: pass the value itself and hand the reason to the card.
+2. **An ACP request marked as a command, without a command ShadowCode recognises.** If the agent sends only its own text, the card shows that text and can be approved, but says nothing about the folder (`ACPSession.swift:260` asks for `command != nil`). Older than this change. I know of no agent in use that does this. Correction: add the folder line for every card of that kind.
+
+### Score
+
+Only criterion 1 changes: 18.5 to 19. The other rows are as in the table above.
+
+| Points | Criterion | Still missing | Who |
+|---:|---:|---|---|
+| 1 | 1 | `Coordinator.swift` has 2,926 lines and keeps growing | Code |
+| 0.5 | 2 | Upgrade tests from versions 1 to 6 | Code |
+| 1 | 6 | An upkeep routine for fixed agent versions, covering the path rule, field names and folder names | Code |
+| 1 | 3 | License texts for the YaRN and ggllm.cpp code | Owner |
+| 1 | 4 | A passing run of the Mac jobs on GitHub | Owner |
+| 0.5 | 7 | A remote copy of the release tool | Owner |
+
+**Verdict: approve, if the complete check of dcbed274 passes.** Neither P4 needs a correction now.
+
+**Not checked:** the result of the complete check, which was still running; the coordinator's test runs, which I didn't repeat; and real agents.

@@ -1,13 +1,13 @@
 # Correction log · ShadowCode for Mac
 
-Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `8a129e64`.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `dcbed274`.
 
 **Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
 - The tables from P1 to "Added during corrections" have one row per defect in SC-001 to SC-080 that was corrected: 78 rows. SC-048 has no row, because the product was not changed. SC-078 has none, because it was withdrawn. The later corrections have their own section below.
 - **Failed on the old code first?** "Yes" means the engineer recorded a failure or a measurement on the old code. "In part" means only some tests did, or the failure was shown another way. "No" means none is recorded. Totals: 52 yes, 15 in part, 11 no.
 - `Kit/` is `macos/Sources/ShadowCodeKit/` and `App/` is `macos/Sources/ShadowCodeApp/`. A file named without a folder belongs to one of the two.
-- All commits named here are in `8a129e64`.
+- All commits named here are in `dcbed274`.
 - All agents were scripted stand-ins. No real agent, account, installed app or VoiceOver session was used.
 
 ## P1
@@ -169,6 +169,7 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SEC-C21 | The system cuts a path at 1,024 bytes. | A path that long can only be denied. | `95a7fdc8` | `aNameTooLongForTheCardCanOnlyBeDenied` | Not recorded here. The CISO saw the fault on the old code |
 | SEC-C22 | The text of a card was cut after 20,000 characters, also ShadowCode's own notes. | If the notes don't fit, the change can only be denied. Only the agent's own words are cut. | `95a7fdc8` | `notesThatDoNotFitCanOnlyBeDenied` | Not recorded here. The CISO saw the fault on the old code |
 | SEC-C23 | The folder in an ACP agent's request was never read. The first correction put the project's path in front of "~". | The card names the folder as the agent wrote it, marks one outside the project, or says that the agent didn't say. | `94074667`, `8a129e64` | `aCommandSaysWhichFolderItRunsIn` | Not recorded here. The CISO saw the fault on the old code |
+| CTO-C8 | The rule for the folder line was in the code for ACP agents only. | One shared rule writes the line on every agent's command card, and the guide names Pi. A folder that isn't text has its own reason on ACP cards. | `dcbed274` | `aCommandSaysWhichFolderItRunsIn` | Not recorded here. The CTO read the fault in the old code |
 | CX-R4-1, CX-R4-2, CX-R4-3 | A sentence in the release notes left out nanobot. "Can't be run" and "missing" were one case. nanobot had one fixed sentence for every refusal. | The three texts are corrected. | `fbc0b89f` | None | No |
 | No number: icon menus | macOS read the symbol's own name. | The menus say what they are for. Accessibility verified it. | `422a30ea` | `iconMenusSayWhatTheyAreFor` | Yes |
 | No number: web reads | A redirect from HTTPS to HTTP was accepted. | It is refused. The CISO verified it by reading, and its test passed. | `e8a46458` | `aRedirectFromHTTPSToHTTPIsRefused` | Not recorded here |
@@ -182,7 +183,6 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SC-078 | Withdrawn. The conflict button never appears in the Inbox. |
 | SC-052 | Only the first step was made. The rest is not small or safe enough. Now P4. |
 | SC-098, SC-099 | Outside what the owner allowed in the Rust tests. |
-| CTO-C8 | A correction is being made. It is not committed and nobody has checked it. |
 | SRE-C10 | P3. See `19-REMAINING-IMPROVEMENTS.md`. |
 | PERF-C10, PERF-C11, PERF-C12, PERF-C14, A11Y-R4-2, CX-R4-4, CX-R4-5 | P4. See `19-REMAINING-IMPROVEMENTS.md`. |
 

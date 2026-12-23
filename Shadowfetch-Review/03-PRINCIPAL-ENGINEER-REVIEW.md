@@ -309,7 +309,7 @@ No new defects. One detail without points (P4): a deny-only card's reason is als
 
 **Recommendation:** approve for release once the online checks pass on this version.
 
-## Final checks, ef06da3b to 8a129e64
+## Final checks, ef06da3b to dcbed274
 
 Added from the reviewer's own record on 23 December 2026. The last score below, 96, replaces the ones above.
 
@@ -518,3 +518,25 @@ I read the whole change since `94074667` and ran it in my own copy at low priori
 | Folder of a command: `sub`, `.`, `../out`, `a:b` | Right. Only `../out` is marked as outside |
 
 My P3 note about `cwd: "~"` is closed too. The deductions are those in the table above. The complete check of `8a129e64` was still running when I finished, and the score assumes that it passes.
+
+### The shared folder rule at `dcbed274`
+
+**Verdict: no regression found. The score stays 96/100.**
+
+I read the whole product change since `8a129e64` and ran 18 folder values through Open Interpreter's and ACP's cards, and three requests through Pi's. I used my own copy without the app part, at low priority. The related suites passed.
+
+| Agent | Result |
+| --- | --- |
+| Open Interpreter, folder missing | The card now says that the agent didn't say. Before, it said nothing |
+| Open Interpreter, folder empty, `.` or `sub` | Shown with the project's folder in front, not marked as outside |
+| Open Interpreter, `~`, `~/x`, `host:/x` | Shown as written, marked as outside |
+| Open Interpreter, `../out`, a link that leads out, another folder | Marked as outside |
+| ACP, the same 18 values | The same lines as Open Interpreter, apart from the agent's own reason |
+| Pi | The card says that the agent didn't say. A request without a command can still only be denied |
+
+- **ACP cards:** the rule moved without a change, except that a folder that isn't text now has its own reason. It can still only be denied.
+- **P4, file 19, no points, by reading:** that reason doesn't reach Open Interpreter. `serverRequest` passes `params["cwd"].string`, so a folder that isn't text counts as missing. The card says "The agent didn't say", and the command can be approved. The earlier code did the same without the line, so it isn't a regression. Passing the raw value to `CommandFolder.read` would close it.
+
+The deductions are unchanged. The complete check of this commit (final8) was still running, and the score assumes that it passes.
+
+Note from the records officer: the complete check of `dcbed274`, `final8`, passed every step after this was written.

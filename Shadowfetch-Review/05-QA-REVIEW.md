@@ -270,7 +270,7 @@ I also put five faults into my copy, one for each correction. Each made at least
 
 ## Addendum: ef06da3b to 2690ef3f
 
-Added from the reviewer's own record on 23 December 2026. The check it speaks of was stopped because the code changed, so it has no result.
+Added from the reviewer's own record on 23 December 2026. The check it speaks of was stopped because the code changed. The complete check of the final commit, `dcbed274`, passed every step, so the condition for 98 is met. QA read the code up to `2690ef3f` and has not reviewed the later commits.
 
 **Score: 98/100. Approve on quality grounds, if the complete check of `2690ef3f` passes.** By reading only. I found no new P0 to P2 and no regression.
 

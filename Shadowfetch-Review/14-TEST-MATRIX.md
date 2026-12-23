@@ -16,7 +16,7 @@ Baseline totals: 483 ShadowCodeKit tests in 105 suites with 1 issue, and 89 Shad
 
 ## Update of 23 December 2026
 
-Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `dd54dc81`: 673 engine and 244 app tests, and 246 app tests in the control style customers get. The rows marked with a commit came later. `16-REGRESSION-REPORT.md` has every complete run, and its last row has the state of the last check.
+Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of the final commit, `dcbed274`: 683 engine and 244 app tests, and 246 app tests in the control style customers get. These totals include skipped opt-in tests. A commit in a row says where the tested correction was made. `16-REGRESSION-REPORT.md` has every complete run.
 
 ### Baseline rows that were open
 
@@ -66,14 +66,14 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 | Contrast | Explanations, badges, links, code, Increase Contrast | `smallExplanationsReadWhereTheAppDrawsThem`, `emptyPagesExplanationsRead`, `inksReadOnTheStrongerFillsOfIncreaseContrast` | Passed |
 | Release | Released app and real library | `onlyTheReleasedAppUsesTheRealLibrary`, `noTestReachesWhatTheInstalledAppUses` | Passed |
 | Approval | Field names that the agent's own tool doesn't use (SEC-C20) | `eachAgentIsReadByItsOwnNamesOnly`, `namesPiIgnoresNeverReachACard` | Passed |
-| Room | ShadowCode declines a change itself (UX-C9), `cb4a3862` | `theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed`, `openClawsRefusedChangeIsReportedToo` | Passed in the coordinator's run of 676 engine tests |
-| Approval | A move onto a name in use (PSE-R4-1), `8a129e64` | `aMoveSaysThatItMayReplaceWhatIsThere` | Passed in the run of 683 engine tests before the commit |
-| Approval | "Replace all" beside line ends and inside emoji (PSE-R4-2), `8a129e64` | `replacingEveryMatchFindsLineEndsAndPartsOfEmoji` | Passed in the run of 683 engine tests before the commit |
-| Approval | A path too long to show (SEC-C21), `8a129e64` | `aNameTooLongForTheCardCanOnlyBeDenied` | Passed in the run of 683 engine tests before the commit |
-| Approval | Notes about files that don't fit (SEC-C22), `8a129e64` | `notesThatDoNotFitCanOnlyBeDenied` | Passed in the run of 683 engine tests before the commit |
-| Approval | The folder of a command (SEC-C23), `8a129e64` | `aCommandSaysWhichFolderItRunsIn` | Passed in the run of 683 engine tests before the commit. It covers ACP agents only |
-| Memory use | Many large files in one request (PERF-C13, SRE-C9), `8a129e64` | `aShortRequestCannotLoadAnyAmountOfText` | Passed in the run of 683 engine tests before the commit |
-| Speed | 400 moves in one request (PERF-C15), `8a129e64` | `manyMovesInOneRequestAreCheckedQuickly` | Passed in the run of 683 engine tests before the commit |
+| Room | ShadowCode declines a change itself (UX-C9), `cb4a3862` | `theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed`, `openClawsRefusedChangeIsReportedToo` | Passed |
+| Approval | A move onto a name in use (PSE-R4-1), `8a129e64` | `aMoveSaysThatItMayReplaceWhatIsThere` | Passed |
+| Approval | "Replace all" beside line ends and inside emoji (PSE-R4-2), `8a129e64` | `replacingEveryMatchFindsLineEndsAndPartsOfEmoji` | Passed |
+| Approval | A path too long to show (SEC-C21), `8a129e64` | `aNameTooLongForTheCardCanOnlyBeDenied` | Passed |
+| Approval | Notes about files that don't fit (SEC-C22), `8a129e64` | `notesThatDoNotFitCanOnlyBeDenied` | Passed |
+| Approval | The folder of a command, for ACP agents, Pi and Open Interpreter (SEC-C23, CTO-C8), `dcbed274` | `aCommandSaysWhichFolderItRunsIn` | Passed |
+| Memory use | Many large files in one request (PERF-C13, SRE-C9), `8a129e64` | `aShortRequestCannotLoadAnyAmountOfText` | Passed |
+| Speed | 400 moves in one request (PERF-C15), `8a129e64` | `manyMovesInOneRequestAreCheckedQuickly` | Passed |
 
 ### Still without a test
 
@@ -81,7 +81,8 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 - Open Interpreter's "Change files" refusal, and how ShadowCode's notices are drawn.
 - The 8 MB limit for one card through an ACP agent itself. The shared code is tested.
 - The message "ShadowCode can't run its program at …".
-- Many cards waiting at once (SRE-C10), and the folder on command cards from Pi and Open Interpreter at `8a129e64` (CTO-C8).
+- Many cards waiting at once (SRE-C10).
+- A folder from Open Interpreter that isn't text, and an ACP command that holds only the agent's own text.
 - An upgrade of a filled library from formats 1 to 6.
 - The confirming click of Delete Template.
 - A successful agent install being spoken.

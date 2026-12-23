@@ -1,8 +1,8 @@
 # Remaining improvements · ShadowCode for Mac
 
-Updated on 23 December 2026, for `8a129e64`. No P0, P1 or P2 is open. Nothing in this file has been done.
+Updated on 23 December 2026, for the final commit, `dcbed274`. No P0, P1 or P2 is open. Nothing in this file has been done.
 
-**The Chief's rulings.** SC-099 may stay, with the warning below. The P4s may stay: "The reasons given are fair." That no library copy exists until the format changes may stay as a stated limit. She calls it the first improvement she would make next. She ruled before QA's, UX's and her own new P4s were added here, but asked for QA's three and her two to be added. She has not ruled on anything from the last round: SRE-C10, CTO-C8, and the items marked with a dagger (†).
+**The Chief's rulings.** SC-099 may stay, with the warning below. The P4s may stay: "The reasons given are fair." That no library copy exists until the format changes may stay as a stated limit. She calls it the first improvement she would make next. She ruled before QA's, UX's and her own new P4s were added here, but asked for QA's three and her two to be added. She has not ruled on anything from the last round: SRE-C10 and the items marked with a dagger (†).
 
 Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
@@ -11,7 +11,6 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | ID | What | Why it may stay |
 |---|---|---|
 | SC-099 | Two Rust tests print `OPENAI_API_KEY` when it is set | Only developers run them, and only with that variable set. Nothing is sent and the Mac app is not affected. The one-line correction needs the owner's permission. **Until then, nobody should run those tests with the key set or share their output** |
-| CTO-C8 † | Command cards from Pi and Open Interpreter can leave out the folder. The guide says that every card names it or says it is unknown | **It is not meant to stay.** A correction is being made. Until it is committed and checked, it counts as open. UX rated the Pi part P4 |
 | SRE-C10 † | The 8 MB limit is for one card, but any number of cards can wait. 60 waiting requests took 549 MB | It needs a faulty or hostile agent that doesn't wait for answers. Stop still worked and saves stayed fast. The CISO and the CTO agree that it can wait |
 | No number † | Two moves to one new name, or an added file and then a move onto it, give no warning, because nothing is there yet | Both moves are on the card. The Principal Engineer rates it P3 and the CISO P4 |
 | No number † | An ACP move that names its target only among its places says "Also names", without a warning | ShadowCode can't know which file is the target |
@@ -63,7 +62,8 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | Principal Engineer † | A search text of 1 MB that nearly matches everywhere took 105 s to check | It needs a request made for the purpose, and it isn't a regression |
 | Principal Engineer, CISO † | One folder written as `/p` and `/p/` counts as two, so the command can only be denied | Safe |
 | Principal Engineer † | If a command also has a `query`, the folder comes before the command | Looks only |
-| CISO, UX † | A folder that isn't text gives "The agent names more than one folder" | Untrue, but the request can only be denied |
+| CTO, Principal Engineer † | A folder from Open Interpreter that isn't text appears as "The agent didn't say which folder this runs in", and the command can be approved (`AppServerSession.swift`, line 273) | No agent is known to send this. It is not a regression. With ACP agents such a command can only be denied, and says why |
+| CTO † | An ACP command that holds only the agent's own text gets no line about the folder (`ACPSession.swift`, line 260) | Older. The agent's text is shown. No agent in use is known to do this |
 | CISO † | With several edits in one request, a file moved to its own name still gets a needless warning | Harmless |
 | CTO † | The shared card code depends on `OpenClawToolPreview` for reading files and building paths | To move when it next changes, with "Field names" above |
 | QA † | No test sends the 8 MB limit through an ACP agent itself, or checks "ShadowCode can't run its program at …" | The shared code for the limit is tested |
@@ -84,7 +84,6 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | One observed walk through setup in the packaged test app | Support | 0.5 |
 | Show the Chief one picture of the new "declined without asking you" notice | Chief | 0.5 |
 | Correct the empty message, with a test. The wrong reason for an agent file is corrected | Chief | Part of 0.5 |
-| Commit and check the correction of CTO-C8 | CTO | 0.5 |
 | Limit how many requests may wait in one turn, or read the files only when the card opens (SRE-C10) | Reliability | 0.5 |
 | See the app in a live window | UX | 1 |
 | Show the library lock with two real app copies | Principal Engineer | 1 |
@@ -97,7 +96,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 - An agent that gives no name, or an unknown one, is accepted. The name check is there to catch a mistake.
 - The path rule and the field names belong to fixed agent versions. If an agent changes a name, its edits are declined until the rule is updated.
 - Commands name no files, so SC-080's check for newer changes does not cover them.
-- Hermes and OpenClaw don't tell ShadowCode which folder a command runs in. The card and the guide say so.
+- Hermes, OpenClaw and Pi don't tell ShadowCode which folder a command runs in. The card and the guide say so.
 - A project that an older version stored through a link can still open for the folder where the link leads now. Doubled projects from older versions are not merged.
 - A person has no library copy to restore until the library's format changes.
 - A drive that can't lock opens its library without protection against a second copy. Versions from before this review take no lock.
@@ -109,7 +108,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 | Decision | What waits for it |
 |---|---|
 | Notarize the public build | CISO 1.5 points, Product 2, Chief 0.5 |
-| Allow a pull request or a push to `main`, so that the checks run on GitHub. `ef06da3b` is there on `review/board-1`, but the jobs do not run for that branch. A pull request is not a release | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
+| Allow a pull request or a push to `main`, so that the checks run on GitHub. `dcbed274` is there on `review/board-1`, but the jobs do not run for that branch. A pull request is not a release | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
 | Publish README's "Get help" section before or with the release | Support 0.5. Report a Problem opens it |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |
