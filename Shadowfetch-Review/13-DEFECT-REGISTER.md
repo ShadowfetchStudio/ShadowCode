@@ -1,25 +1,27 @@
 # Defect register · ShadowCode for Mac
 
-This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `dcbed274`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `52cb8547`.
 
-**No P0, P1 or P2 is open. Two P3s with a number are open:** SC-099, which waits for the owner, and SRE-C10. The other open items here are P4. Every step of the complete check passed on the final commit, `dcbed274`. The jobs on GitHub have never run for this version.
+**No P0, P1 or P2 is open. Two P3s with a number are open:** SC-099, which waits for the owner, and SRE-C10. The other open items here are P4. The complete check of `52cb8547` is pending: see the last row of "Complete runs" in `16-REGRESSION-REPORT.md`. The jobs on GitHub have never run for this version.
 
 **Five P2s were found in what was meant to be the last round:** PSE-R4-1, PSE-R4-2, SEC-C21, SEC-C22 and SEC-C23. Four were in the product before this review. PSE-R4-2 was a regression from our own correction `fbc0b89f`, which also caused PERF-C15 (P3) and PERF-C16 (P4). The reviewers caught all three. All five P2s are corrected and verified.
+
+**A sixth, SEC-C24, was found after the Chief had decided on `dcbed274`.** It is older too. An approval card for some requests showed only a title, so goose could have sent data that the person didn't see. It is corrected and verified. `dcbed274`, the version on GitHub, still has the fault.
 
 | Severity | Verified | Verified by trace | Open | Withdrawn | Total |
 |---|---:|---:|---:|---:|---:|
 | P1 | 12 | 0 | 0 | 0 | 12 |
-| P2 | 51 | 0 | 0 | 0 | 51 |
-| P3 | 74 | 5 | 2 | 0 | 81 |
-| P4 | 3 | 0 | 10 | 0 | 13 |
+| P2 | 52 | 0 | 0 | 0 | 52 |
+| P3 | 74 | 6 | 2 | 0 | 82 |
+| P4 | 3 | 0 | 12 | 0 | 15 |
 | None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 140 | 5 | 12 | 1 | 158 |
+| **All** | 141 | 6 | 14 | 1 | 162 |
 
 Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080 and SC-081 to SC-099. Smaller items without a number, a few of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
 
 How to read it:
 
-- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected.
+- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected, or that nobody has checked the correction yet.
 - **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
 - Severity shown is after cross-examination. The Chief's rulings are applied, also those in file 20. Changes are listed in the entry.
 - `PSE-X1`, `PSE-X2`, `PSE-X3`, `CTO-X1` and `CARO-X5` are labels made for this register. All but the last were raised without a number. The last is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
@@ -213,6 +215,10 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | CX-R4-3 | P3 | nanobot was told that the person declined when nobody did | Support | Older | `fbc0b89f` | Support (11), by reading | Verified by trace |
 | CX-R4-4 | P4 | The notice about a refusal gives no next step | Support | Our correction: UX-C9 | None | Not corrected | Open |
 | CX-R4-5 | P4 | Some rare refusals by ShadowCode are still not shown in the room | Support | Older | None | Not corrected | Open |
+| SEC-C24 | P2 | A request that was neither a command nor a change showed only its title, and plain http was open for goose and Open Interpreter | Coordinator; confirmed and widened by the CISO | Older | `9ccffd78`, `52cb8547` | CISO (04), by running the cards and reading the web settings; tests read by QA (05) | Verified |
+| CPO-C12 | P4 | The release notes said that a card for a move always says that a file may be replaced. One kind of move only shows the text | Product | Our correction: PSE-R4-1 | `9ccffd78` | Text corrected. Product has not read it | Open |
+| CPO-C13 | P4 | The documents hardly say that a card shows a command's folder | Product | Our omission | `9ccffd78` | Added to the release notes. Product has not read it | Open |
+| CPO-C14 | P3 (raised from P4 by the Chief) | A card could name a guessed folder as the one a command runs in | Product | Our correction: SEC-C23, `94074667` | `9ccffd78` | QA (05), by reading the tests | Verified by trace |
 
 **Notes**
 
@@ -227,8 +233,11 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 - **PSE-R4-1** needed two attempts. After `fbc0b89f` an ACP request could still get past the warning. `2690ef3f` closed both ways.
 - **SEC-C23** needed two attempts. After `94074667` a card showed "~" as a folder inside the project. `8a129e64` corrected that.
 - **PSE-X2 and PSE-X3** were found by the Principal Engineer. The CISO and the Principal Engineer both checked the correction by running `8a129e64`.
-- **CTO-C8** is rated P3 by the CTO and P4 by UX. The CTO found it and closed it by reading. The Principal Engineer ran 18 folder values through the cards of Open Interpreter and ACP agents, and three requests through Pi's. Two P4s are left and are in file 19.
+- **CTO-C8** is rated P3 by the CTO and P4 by UX. The CTO found it and closed it by reading. The Principal Engineer ran 18 folder values through the cards of Open Interpreter and ACP agents, and three requests through Pi's. The two gaps left then are corrected in `9ccffd78`: a folder from Open Interpreter that isn't text, and an ACP command that holds only the agent's own text. The Chief had raised the second to P3. A test covers both. QA read the one for the first. No reviewer's record names the second one as closed.
 - The guide and the release notes changed again after Product's reading. Support read the release notes at `fbc0b89f`, and UX read the guide at `8a129e64`. `dcbed274` then added Pi to one sentence of the guide, and the CTO read that.
+- Product then read the texts at `dcbed274` and found CPO-C12 to CPO-C14. `9ccffd78` changed the release notes and the guide once more, and Product has not read that.
+- **SEC-C24** was a P3 for the CISO and the Chief at first. The Chief said that it becomes P2 if a supported agent can ask this way to send data. The coordinator found that goose can, through its `read_image` tool. The CISO then ruled P2. He ran 38 requests through the real session code with a scripted agent. No real agent was run, and nobody has seen goose or Open Interpreter start with the new web settings.
+- **CPO-C13:** the suggested sentence for the guide's section on Mac file edits was not added. The sentence is in the release notes, and an earlier part of the guide has it too.
 
 ## 2. Fix groups
 
@@ -1467,7 +1476,7 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Correction status:** Open. The product was not changed. Commit `5d88d77b` gave the room probe messages of real length, and the stall was measured again.
 - **Verification method:** Six fills each at 0, 1,000 and 10,000 messages, with 1,000-character messages added, on a quiet Mac. A strict 50 ms gate would be flaky on a busy one.
 - **Independent verifier:** Reliability (08)
-- **Final result:** NOT FIXED. Performance (07) lowered it to P4 after measuring messages of real length: 1 of 6 fills passed 50 ms with 1,000 earlier messages and 2 of 6 with 10,000. The worst was 56 ms. It says that no customer would notice.
+- **Final result:** NOT FIXED. Performance (07) lowered it to P4 after measuring messages of real length: 1 of 6 fills passed 50 ms with 1,000 earlier messages and 2 of 6 with 10,000. The worst was 56 ms. It says that no customer would notice. **Measured again at `dcbed274`:** 5 of 18 fills passed 50 ms with 1,000 earlier messages and 9 of 18 with 10,000. The worst was 65 ms. It stays P4.
 
 #### SC-049 · Find rescans the whole conversation about four times per keystroke
 

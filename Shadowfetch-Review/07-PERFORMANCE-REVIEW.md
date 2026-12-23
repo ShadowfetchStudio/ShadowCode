@@ -544,3 +544,29 @@ A search text made to almost match everywhere is still slow: 40 ms for 1,000 let
 The five remaining deductions, 1 point each: launch of a release build is unmeasured, SC-048, the rest of PERF-C6, SC-052, and PERF-C10 with PERF-C14. PERF-C11 and PERF-C12 stay open without a deduction.
 
 Not measured: the running app, a real agent, and the room probe on this version. Only the approval cards changed in the sources since fbc0b89f.
+
+## Final version, dcbed274: room probe with 10,000 messages
+
+Added from the reviewer's own record on 23 December 2026. It corrects the statement above that SC-048 passes with 1,000 earlier messages.
+
+**Score 95/100, confirmed. Approve on performance.** SC-048 stays open at P4.
+
+I used the test build that the complete check final8 left, copied to my own folder, with a temporary home and library. Each fill sends 230 messages in a row. Earlier messages have 1,000 characters. The load was 5 to 7, about as in my run at ef06da3b.
+
+| Earlier messages | Fills over 50 ms | Slowest send in each fill | Longest gap in the main thread | Highest memory |
+| ---: | ---: | --- | ---: | ---: |
+| 0 | 0 of 6 | 27 to 36 ms | 44 ms | 153 MB |
+| 1,000 | 5 of 18 | 37 to 62 ms | 62 ms | 166 MB |
+| 10,000 | 9 of 18 | 8 to 65 ms | 74 ms | 236 MB |
+
+- In each fill over 50 ms, one send of the 230 was slow, never more. The time is spent after the message is saved, while the window updates.
+- With 10,000 earlier messages, 99 of 100 sends took at most 31 ms in every fill.
+- All 42 fills reopened with their 230 messages paused and nothing lost. Half of them were ended by force.
+
+**Correction to my run at ef06da3b:** I wrote that SC-048 passes at 1,000 earlier messages (0 of 6, 39 to 45 ms). With 18 fills it does not: three sets gave 3, 2 and 0 of 6. The value lies close to the limit, and six fills were too few. I have no comparison at the same time with ef06da3b, so noise on this Mac is likely but not proven. No source of the window, the room or the library changed between the two, only approval cards and the text of one message about a program that can't start.
+
+**Changes since 95a7fdc8:** I read them all. They show the folder a command runs in, and keep a move onto its own name from giving a warning. The new `CommandFolder.read` looks at each named place a fixed number of times, so its cost grows in step with the request. The names in a move are looked up once more, also in step. I did not measure these cards again.
+
+The score has the same five deductions of 1 point as at 95a7fdc8. SC-048 was already one of them, for 10,000 messages, so the correction does not take another.
+
+Not measured: launch of an ordinary release build, and a real agent.

@@ -1,12 +1,12 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for the final commit, `dcbed274`.
+Updated on 23 December 2026, for `52cb8547`.
 
 **The weighted total is 96.675. It does not reach 97.** It is 0.325 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them. The lowest are the CTO, Performance and Product, at 95.
 
-The total stands on scores for different versions, as the table below shows. The complete check of `dcbed274` passed every step. The 98 from QA, the 96 from the Principal Engineer and the CTO's approval depended on that.
+The total stands on scores for different versions, as the table below shows. **QA's 98 holds only if `final9`, the complete check of `52cb8547`, passes. It is pending.** The CISO and QA are the only reviewers who have looked at that version.
 
-**The Chief's own score is 94.5. It does not reach 97 either.** It is 2.5 points short. She gave it for `ef06da3b` and has not scored since. Her verdict in `20-FINAL-RELEASE-DECISION.md` is provisional: VERIFICATION INCOMPLETE.
+**The Chief's own score is 95.0. It does not reach 97 either.** It is 2 points short. She gave it for `dcbed274`, with the verdict CONDITIONALLY APPROVED, for the owner's own use only. That was before SEC-C24 was known as a P2. She will decide again on `52cb8547`.
 
 ## Totals
 
@@ -24,7 +24,7 @@ The total stands on scores for different versions, as the table below shows. The
 | Support | 5 | 68 | 94 | **99** | 4.95 |
 | **Weighted total** | **100** | **74.95** | **93.275** | **96.675** | **96.675** |
 
-The Chief scores separately and carries no weight. Her Round 1 score was 71 and her score now is 94.5. She gave none in Round 2.
+The Chief scores separately and carries no weight. Her Round 1 score was 71 and her last score is 95.0, for `dcbed274`. She gave none in Round 2.
 
 **If the owner's open decisions were settled, the reviewers' own figures would give 97.975.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
@@ -34,20 +34,20 @@ The Chief scores separately and carries no weight. Her Round 1 score was 71 and 
 |---|---|---|
 | CTO | `dcbed274`, by reading | 1 size of the Coordinator, 0.5 upgrade tests, 1 upkeep of agent versions, 2.5 owner |
 | Principal Engineer | `dcbed274` | 1 lock not shown with two real app copies, 1 twelve unchecked types, 1 size of the Coordinator, 1 no GitHub run |
-| CISO | `8a129e64` | 0.5 DNS rebinding, 3 owner |
-| QA | `a0c2166a`; read up to `2690ef3f` | 0.5 upgrade tests from older formats, 0.5 no GitHub run, 0.5 small test gaps, 0.5 other region formats |
+| CISO | `52cb8547` | 0.5 DNS rebinding, 3 owner |
+| QA | `a0c2166a`; read up to `52cb8547` | 0.5 upgrade tests from older formats, 0.5 no GitHub run, 0.5 small test gaps, 0.5 other region formats |
 | UX | `8a129e64`, by reading; pictures from `49554e3e` | 1 no live window seen |
-| Performance | `95a7fdc8` | 1 start-up time not measured, 1 SC-048, 1 long code blocks, 1 SC-052, 1 PERF-C10 with PERF-C14 |
+| Performance | `dcbed274` | 1 start-up time not measured, 1 SC-048, 1 long code blocks, 1 SC-052, 1 PERF-C10 with PERF-C14 |
 | Reliability | `fbc0b89f` | 0.5 SRE-C10, 2 no library copy between format changes, 2 owner |
 | Accessibility | `dd54dc81` | 1 no recorded keyboard-only run |
-| Product | `dd54dc81` | 1 local model with Open Interpreter, 1 live install, 3 owner |
+| Product | `dcbed274`, by reading | 1 local model with Open Interpreter, 1 live install, 3 owner |
 | Support | `fbc0b89f`, by reading | 0.5 nobody walked setup in the running app, 0.5 owner |
 
-- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. Its condition, a complete check that passes on the final version, is met.
+- **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. Its condition is a complete check that passes on the final version.
 - **UX** returned the point for the captions. It then took and returned one for UX-C9.
-- **The last round moved several scores.** The Principal Engineer went from 96 to 95 and 94, and back to 96, for two P2s. The CISO went from 96.5 to 94.5 and 95.5, and back to 96.5, for three. Performance went from 95 to 94 and back. Support went from 99 to 98 and back.
+- **The last round moved several scores.** The Principal Engineer went from 96 to 95 and 94, and back to 96, for two P2s. The CISO went from 96.5 to 94.5 and 95.5, and back to 96.5, for three. For SEC-C24 it went to 95.5 and back. Performance went from 95 to 94 and back. Support went from 99 to 98 and back.
 - **Reliability** lost 0.5 for SRE-C10, which is older than this review's corrections. The **CTO** went from 95 to 94.5 for CTO-C8, also older, and back when it was corrected.
-- **Product** checked the final customer texts and reported its result to the coordinator directly. File 10 says so.
+- **Product** checked the customer texts at `dcbed274` and kept 95. It has not read the changes in `9ccffd78`.
 - **Accessibility** gained 0.5 when A11Y-R4-3 was verified. One earlier point, in text size, corrected its own scoring and was not an improvement in the product.
 - Nobody gained points for new features.
 
@@ -75,7 +75,7 @@ Each line was measured or run by a reviewer, except where it says so. Timings we
 | Badge "Not installed" on its card, light | 3.37:1 | 5.40:1 | Engineer's measurement |
 | Real agent programs started by five Rust test files | 83 stand-in starts | 0 | Two independent checkers |
 
-SC-048 was measured and did not improve. The worst wait is 56 ms.
+SC-048 was measured and did not improve. The worst wait is 65 ms. With 1,000 earlier messages 5 of 18 fills passed 50 ms, and with 10,000, 9 of 18. Performance withdrew its earlier statement that 1,000 passes.
 
 ## Recommendations, not improvements
 

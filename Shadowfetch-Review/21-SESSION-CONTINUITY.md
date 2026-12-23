@@ -8,10 +8,11 @@
 
 ## Status on 23 December 2026
 
-- Phase 2 started on 22 December 2026. Round 1, the corrections, Round 2 and the later checks are done. The version under review is `dcbed274`, the final commit of the code.
-- Every step of the complete check, `final8`, passed on `dcbed274`, which is on GitHub on `review/board-1`. The jobs there run only for a pull request or a push to `main`, so there is no result from GitHub.
-- The checks `final3` to `final7` were stopped because the code changed. They are not results. The Chief is next: files 12 and 20 are hers and still describe `ef06da3b`. When she has scored, update files 00 and 17.
-- The weighted total is 96.675 and the Chief's score is 94.5. The board requires 97 for both, so both fail. Every weighted reviewer is at 95 or more. No P0, P1 or P2 is open.
+- Phase 2 started on 22 December 2026. Round 1, the corrections, Round 2 and the later checks are done. The version under review is `52cb8547`.
+- `final9`, the complete check of `52cb8547`, is running. Its result belongs in the last row of "Complete runs" in file 16. Then update files 00, 14 and 17.
+- Every step of `final8` passed on `dcbed274`. That version is on GitHub on `review/board-1` and still has SEC-C24. The jobs there run only for a pull request or a push to `main`, so there is no result from GitHub.
+- The checks `final3` to `final7` were stopped because the code changed. They are not results. The Chief's score, verdict and rulings in files 12 and 20 are for `dcbed274`. She decides again on `52cb8547`. Product still has to read CPO-C12 and CPO-C13.
+- The weighted total is 96.675 and the Chief's last score is 95.0. The board requires 97 for both, so both fail. Every weighted reviewer is at 95 or more. No P0, P1 or P2 is open.
 - Her verdict and conditions are in `20-FINAL-RELEASE-DECISION.md`. If the product code changes, the complete check starts again.
 - App tests must also run in the control style customers get: `macos/scripts/shipped-style-tests.sh`. The ordinary runner hides contrast and VoiceOver faults.
 - Do not run the Rust tests in `data_care.rs` with `OPENAI_API_KEY` set. They would print it (SC-099).

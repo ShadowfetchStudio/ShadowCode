@@ -613,3 +613,47 @@ Cosmetic only: a value that isn't text gives "names more than one folder"; `sub/
 **Final scores:** ShadowCode **96.5** (Access control 20 of 20; **99.5** with the owner's decisions made).
 
 No security finding of P0 to P2 that I know of is open in ShadowCode's code. The remaining 0.5 point in the code is the documented DNS rebinding limit.
+
+## SEC-C24: ruling
+
+Added from the reviewer's own record on 23 December 2026. It was written before the correction was finished. The next section replaces its score.
+
+Read: goose v1.63.0 source copies, text in the pinned `goose-acp`, and the correction, which was not committed yet. Nothing was built or run.
+
+**Severity: P2, older, not a regression. ShadowCode 96.5 -> 95.5 until corrected and verified (98.5 with the owner's decisions).** It meets the Chief's condition: a supported agent can ask this way to send data (`read_image`, plain http), and by its source probably also to start work (`delegate`) or change its own tools (`manage_extensions`). Not P1: a person must still approve, and https is closed.
+
+- **Plain http:** reachable, as far as reading can show. `load_url_bytes` uses a default reqwest client. The program holds the names HTTP_PROXY and ALL_PROXY, and ShadowCode sets neither, so http goes direct unless the Mac itself has an http proxy. GooseTests line 23 requires HTTP_PROXY to be absent. The request leaves before goose checks that the answer is an image.
+- **More tools than five:** `initial_session_extensions` adds every extension enabled in goose's settings. goose's own test expects `developer` to be on with empty settings, and `extensionmanager` and `summon` are also marked on by default; their descriptions are in the pinned program. `delegate` has no field that names its `instructions` in the title, so its card says only "Delegate". Inferred, not seen live.
+- **Not established:** whether approve mode asks at all before a tool marked read-only. The program holds the reason text "Tool annotated as read-only".
+
+**The correction closes the reported case for ACP requests with no command and no diff.** Still open in it:
+1. `Self.input` drops a field when its value equals text already shown: `{query: "a", to: "a"}` hides `to`. Drop by field name instead.
+2. With a command, every other field stays hidden (`{command: "status", url: "..."}`; `cmd` beside `command`). With a diff built from rawInput, unknown fields stay hidden (`{path, content, url}`).
+3. "This is all the agent sent" and "sent no details" can be untrue: locations and content that isn't text are dropped.
+
+## SEC-C24: check at 52cb8547
+
+Added from the reviewer's own record on 23 December 2026. The score, 96.5, replaces the ones above.
+
+**Verdict: verified, closed. No P0 to P2 left from it.** Own Kit build of 52cb8547 and the real ACPSession with the scripted agent: 38 requests. No real agent and no product tests were run by me.
+
+**Shown in full or Deny only:** a long `read_image` address with a user name before the host; `delegate`; `manage_extensions`; two fields with one value; a command or a rawInput change with an extra field; locations; content that can't be shown; fields over the limit.
+
+**Web access, by reading:** `Matcher.intercept` decides on `dst.host()`, which leaves out a user name, so `http://127.0.0.1@other-host/` goes to the closed port. Redirects are followed by the same client, so I expect the same check on each new address. Services on this Mac stay reachable, and the card shows the address. Approve mode asks for read-only tools too (`insp.rs`), and ShadowCode never sends "always allow". A live start of goose and Open Interpreter with the new proxy names has not been seen; it should confirm that they still reach the gateway.
+
+**Left, all P3 or P4. I know of no supported agent that acts on what is hidden:**
+
+| | Severity | Seen |
+| --- | --- | --- |
+| A path name that holds an object is counted as shown: `{path, content, destination: {…}}`, also `dest`, `file`, `files`, and extra fields inside a `files` entry | P3 | Hidden, approvable |
+| An extra field inside an `edits` entry, for an agent whose names ShadowCode doesn't know | P3 | Hidden, approvable |
+| `command` that is an object or a number, with an `args` list: only the arguments are shown, as if they were the command | P3 | Hidden, approvable |
+| Extra input beside a diff the agent attached itself | P3 | Hidden, approvable |
+| A title over 200 characters is cut without a mark, and with no input the card says that no details were sent | P3 | Hidden, approvable |
+| Right-to-left and invisible characters aren't marked, on any card | P3 | Older |
+| `locations` or `content` of an unexpected type are dropped silently; empty text gives an empty card | P4 | |
+| A line separator (U+2028) inside a value isn't escaped; the agent's own text can imitate a field; numbers above 2^53 are rounded | P4 | |
+| `working_dir` is listed, but the card also says that no folder was given | P4 | |
+| Pi's read cards show only path and pattern, while the guide says that any other request shows everything | P4 | Read, not run |
+
+**Scores, same criteria:** Access control back to 20 of 20. ShadowCode **96.5** (**99.5** with the owner's decisions).

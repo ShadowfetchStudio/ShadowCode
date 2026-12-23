@@ -409,3 +409,50 @@ If both live runs succeed: 97, or 100 with the owner's decisions settled.
 **The customer texts changed in `a6832dfc`: VERIFIED.** The reviewer read all eight after they were applied. All are true of the code at `dd54dc81`.
 
 **Final score: 95/100.** The remaining deductions are those listed above.
+
+## Final check of the customer texts at dcbed274
+
+Added from the reviewer's own record on 23 December 2026. It replaces the section above. `9ccffd78` changed the texts again afterwards. `13-DEFECT-REGISTER.md` has the state of CPO-C12 to CPO-C14.
+
+**By:** reviewer 10 (Product, Charlotte Bennett). **Compared with:** `dd54dc81`. **Method:** reading the text, code and test changes. I built and ran nothing. The complete check (`final8.txt`) was run by the coordinator.
+
+**Verdict: no wrong or misleading text above P4. Score 95/100, or 98/100 with the owner's two decisions settled.**
+
+`README.md` and `SECURITY.md` did not change. Their approval sentences are still true. There is no separate release notes file: `CHANGELOG.md` holds them.
+
+| Text | Result |
+| --- | --- |
+| "The room then says so, except with nanobot, where only the agent is told why." | True. ACP agents, OpenClaw, Pi and Open Interpreter send the refusal to the room. nanobot's own gate refuses before ShadowCode is asked. The room says it once a turn; Activity lists each one. |
+| "A task that ends because of a declined request no longer says that you denied it." | True. It says "stopped after a request was denied". |
+| "When a file would be moved to a name that is already used, the request says that it may be replaced." | True for Open Interpreter, OpenClaw and ACP requests that attach a diff. One exception: CPO-C12. |
+| Guide: "some agents, such as Hermes, OpenClaw and Pi, don't say which folder; the card then tells you so." | The card does say so. That these three leave the folder out comes from the code's own comment and Pi's fixed text; I ran no real agent. |
+| Notices in the room for a declined request | Clear. They name the agent and the reason, and say that you weren't asked. |
+| Command card: "In ...", "The agent didn't say which folder this runs in.", "Outside the project folder." | Clear and true. One exception: CPO-C14. |
+| Card reasons: too long, two folders, unreadable folder, too many large files, target in use | Clear, and they match what the code does. |
+
+### Small points, all P4, no points taken
+
+- **CPO-C12: one kind of move shows the replacement but doesn't say it.** If an ACP agent asks for a plain move without attaching a diff, the card shows the target's current text being replaced. It lacks the sentence "This move may replace it." (`ChangePreview.swift:120-136, 156`). Nothing is hidden. Fix: add the same note there, or write in the release notes "the request says or shows that it may be replaced".
+- **CPO-C13: the command folder is hard to find in the documents.** The Guide's sentence is in the part about the earlier desktop app. The Mac section "Check an agent's file edit on Mac" doesn't cover commands, and the release notes don't mention this improvement. Suggested release note: "A command's card shows the folder it runs in, or tells you that the agent didn't say." Suggested Mac section text: the same sentence, after step 3.
+- **CPO-C14: the folder can be a guess.** If an ACP agent gives no folder but lists exactly one folder among the request's locations, the card says "In that folder". ACP locations are the places a call touches, not always where it runs (`ChangePreview.swift:194-198`). I know of no supported agent that does this. Fix: use a location only for the "Outside the project folder." warning.
+
+### Score
+
+| Criterion | Points |
+| --- | ---: |
+| Value | 19/20 |
+| Truthful | 20/20 |
+| Time | 17/20 |
+| Completeness | 15/15 |
+| Discoverability | 10/10 |
+| Updates | 14/15 |
+| **Total** | **95/100** |
+
+Deductions, unchanged:
+
+- 1: the only downloadable model can't write Open Interpreter's patches unaided.
+- 1: Install never downloaded an agent from GitHub in testing.
+- 2: the public build isn't notarized (owner's decision).
+- 1: the source isn't on GitHub's main branch (owner's decision).
+
+With the owner's two decisions settled: **98/100**. The other two points need live runs.

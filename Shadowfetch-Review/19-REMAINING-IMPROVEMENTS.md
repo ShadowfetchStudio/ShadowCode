@@ -1,8 +1,8 @@
 # Remaining improvements · ShadowCode for Mac
 
-Updated on 23 December 2026, for the final commit, `dcbed274`. No P0, P1 or P2 is open. Nothing in this file has been done.
+Updated on 23 December 2026, for `52cb8547`. No P0, P1 or P2 is open. Nothing in this file has been done, except where it says so.
 
-**The Chief's rulings.** SC-099 may stay, with the warning below. The P4s may stay: "The reasons given are fair." That no library copy exists until the format changes may stay as a stated limit. She calls it the first improvement she would make next. She ruled before QA's, UX's and her own new P4s were added here, but asked for QA's three and her two to be added. She has not ruled on anything from the last round: SRE-C10 and the items marked with a dagger (†).
+**The Chief's rulings.** She gave them for `dcbed274`. The P3s that she let stay are marked below. The P4s in this file may stay: "The reasons are fair." That no library copy exists until the format changes may stay as a stated limit. She asked for three items to be corrected first: requests that show only a title, commands that hold only the agent's own text, and CPO-C14. All three are corrected and no longer listed. She has not ruled on the items marked with a double dagger (‡), and she will decide again on `52cb8547`.
 
 Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
@@ -11,25 +11,30 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | ID | What | Why it may stay |
 |---|---|---|
 | SC-099 | Two Rust tests print `OPENAI_API_KEY` when it is set | Only developers run them, and only with that variable set. Nothing is sent and the Mac app is not affected. The one-line correction needs the owner's permission. **Until then, nobody should run those tests with the key set or share their output** |
-| SRE-C10 † | The 8 MB limit is for one card, but any number of cards can wait. 60 waiting requests took 549 MB | It needs a faulty or hostile agent that doesn't wait for answers. Stop still worked and saves stayed fast. The CISO and the CTO agree that it can wait |
-| No number † | Two moves to one new name, or an added file and then a move onto it, give no warning, because nothing is there yet | Both moves are on the card. The Principal Engineer rates it P3 and the CISO P4 |
-| No number † | An ACP move that names its target only among its places says "Also names", without a warning | ShadowCode can't know which file is the target |
-| No number †, "P3 or P4" | OpenCode's `patch` tool: a move onto an existing file shows the new content, but not that it is a move or may replace a file | OpenCode offers the tool only for some models. The CISO asked for no correction |
-| No number †, "P3 or P4" | If an agent sends a false old text with its own diff, the card shows it as sent | ShadowCode reads the file only when the agent leaves the old text out. The CISO asked for no correction |
-| No number †, "P3 or P4" | A request of an unknown kind, whose input ShadowCode doesn't recognise, shows only its title and can be approved | The CISO asked for no correction |
+| SRE-C10 | The 8 MB limit is for one card, but any number of cards can wait. 60 waiting requests took 549 MB | It needs a faulty or hostile agent that doesn't wait for answers. Stop still worked and saves stayed fast. The CISO, the CTO and the Chief agree that it can stay |
+| No number | Two moves to one new name, or an added file and then a move onto it, give no warning, because nothing is there yet | Both moves are on the card. The Chief ruled P3, because a file's content can be lost. The CISO had said P4 |
+| No number | An ACP move that names its target only among its places says "Also names", without a warning | ShadowCode can't know which file is the target. The Chief lets it stay |
+| No number | OpenCode's `patch` tool: a move onto an existing file shows the new content, but not that it is a move or may replace a file | OpenCode offers the tool only for some models. The Chief ruled P3. It becomes P2 if a model that ShadowCode offers gets the tool |
+| No number | If an agent sends a false old text with its own diff, the card shows it as sent | ShadowCode reads the file only when the agent leaves the old text out. The Chief ruled P3. She says that ShadowCode should compare it with the file |
+| CISO ‡ | A path name that holds an object counts as shown: `{path, content, destination: {…}}`, also `dest`, `file`, `files`, and extra input inside a `files` entry | For this and the next five: the CISO knows of no supported agent that acts on what is hidden |
+| CISO ‡ | An extra field inside an `edits` entry is hidden, for an agent whose names ShadowCode doesn't know | As above |
+| CISO ‡ | If `command` is an object or a number and `args` is a list, only the arguments are shown, as if they were the command | As above |
+| CISO ‡ | Extra input beside a change that the agent attached itself is hidden. QA counts the missing test for this as P4 | As above |
+| CISO ‡ | A title over 200 characters is cut without a mark, and with no input the card says that the agent sent no details | As above |
+| CISO ‡ | Right-to-left and invisible characters aren't marked on any card | As above. Older |
 
 ## Open P4
 
 | ID | What | Why it may stay |
 |---|---|---|
-| SC-048 | Some message sends in a long room take up to 56 ms | Performance says no customer would notice. No single cause was found, and each candidate removes a visible control |
+| SC-048 | Some message sends take up to 65 ms: in 5 of 18 fills with 1,000 earlier messages, and in 9 of 18 with 10,000 | It is at most one send in 230, and nothing is lost. Performance says no customer would notice. No single cause was found, and each candidate removes a visible control |
 | SC-052 | Any change reads the whole conversation again | 13 ms for 10,000 messages, off the main thread. Reading only changed rows is not a small change |
 | SC-098 | Older Rust tests start the person's shell or code tools | Customers do not get these tests. Changing them is outside the owner's permission |
 | PERF-C6, the rest | A 64 KB code block takes 48 ms for each word, and up to 198 ms once when it ends | A 32 KB block now costs about a fifth of what it did |
 | PERF-C10 | Approval cards and long rooms wait up to about 0.4 s, or somewhat longer, for a running search | It was measured in a library of 10,000 messages. Saving no longer waits |
 | PERF-C11 | An unfinished code block can lose its colour once | It affects looks only |
 | PERF-C12 | A few Kannada and Sinhala words are missed when two forms of one letter are mixed | Words typed in the normal way are found |
-| PERF-C14 † | Reading the list of approvals takes 5 to 8 times as long: 15.5 ms for 1,000 | Off the main thread, and only when an approval changes |
+| PERF-C14 | Reading the list of approvals takes 5 to 8 times as long: 15.5 ms for 1,000 | Off the main thread, and only when an approval changes |
 | A11Y-R4-2 | Numbers in a Quick Chat code block are 4.26:1 in dark mode with Increase Contrast | It is 4.66:1 with the setting off |
 | A11Y-R4-3, test | No test covers the five corrected lines. The tightest, "Download cancelled…", is 4.67:1 | The lines were measured. A later colour change could undo them unnoticed |
 | CTO-C7, the rest | Opening an unknown folder has no time limit when a project drive does not answer | Only that opening waits. Saving and known folders do not |
@@ -41,32 +46,38 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | UX-C7 | The conflict banner says "Keep second agent's edit" without a name | It prints both names in order |
 | Small contrast cases | Code words under a yellow accent in dark mode are 4.18:1. The "working" symbol of a chosen thread is 2.79:1 | They need an unusual setting or state, and the symbol's name is spoken |
 | Older Activity titles | Titles stored in Activity before SC-071 are not redacted | They stay on this Mac |
-| Chief, 1 | A finished reply without text appears as an empty message | Seen in the Chief's own run. It is part of a 0.5 deduction. The other part, the text for an agent file that can't be run, is corrected (CX-R4-2) |
+| Chief, 1 | A finished reply without text appears as an empty message | Seen in the Chief's own run. She takes 0.5 points for it |
 | QA, 2 | Titles of an agent's tool calls are stored and shown without hiding secrets | Older. The card, Activity and the new notice do hide them. QA took no points |
 | QA, 3 | Opening a known folder twice at once makes two rooms, if it has no active room | Older. The project stays one |
 | UX, 1 | With commands off, Open Interpreter's refused command gets no notice | It follows the person's own setting, and the attempt is listed as a tool call |
 | UX, 2 | No test covers Open Interpreter's "Change files" refusal or how notices are drawn | UX read both. The Chief takes part of 0.5 points for the first |
 | UX, note, not rated | One line in the inspector about a settled conflict is still 3.80:1 in light mode | The banner gives the result in readable text |
 | UX, note, not rated | A card that can only be denied still ends with "Approve Once allows this action only." | The reason is clear and Approve Once is off |
-| CX-R4-4 † | The notice about a refusal doesn't say that the change wasn't made, or what to do next | It says what happened and why. Support wrote a better text in file 11 |
-| CX-R4-5 † | Rare refusals stay silent in the room: a Pi request that belongs to no known tool call, and an empty Open Interpreter command | Rare. Reliability noted the Pi case too. The commands-off case is "UX, 1" |
-| Support † | "The request names too many large files" gives no next step, and also appears when one file is named many times | The reader knows that the content is unseen and can deny |
-| Reliability † | If saving a refusal notice fails, later refusals in that turn don't try again | Activity still lists them |
-| Reliability † | While a session looks up a file on a slow drive, its Stop waits. It took 16.5 s in a simulation | Most of it is older, and other saves are not held up |
-| Reliability † | An ACP request to delete more than 8 MB of text files is declined, but the reason doesn't say that they are too large | The refusal is safe |
-| Principal Engineer † | If Open Interpreter is refused for two reasons in one turn, the room gives only the first | Activity lists both |
-| Principal Engineer † | If a requested folder is sent as a list, Open Interpreter's card doesn't mention it | The protocol doesn't allow that form |
-| Principal Engineer † | A move onto a link that points nowhere gives no warning | There is no file to lose |
-| Principal Engineer † | An ACP move that also lists its target in `paths` with other capitals gives no warning | It needs an unusual request |
-| Principal Engineer † | A byte order mark at the start of a file is left out of the text on a card | Older |
-| Principal Engineer † | A search text of 1 MB that nearly matches everywhere took 105 s to check | It needs a request made for the purpose, and it isn't a regression |
-| Principal Engineer, CISO † | One folder written as `/p` and `/p/` counts as two, so the command can only be denied | Safe |
-| Principal Engineer † | If a command also has a `query`, the folder comes before the command | Looks only |
-| CTO, Principal Engineer † | A folder from Open Interpreter that isn't text appears as "The agent didn't say which folder this runs in", and the command can be approved (`AppServerSession.swift`, line 273) | No agent is known to send this. It is not a regression. With ACP agents such a command can only be denied, and says why |
-| CTO † | An ACP command that holds only the agent's own text gets no line about the folder (`ACPSession.swift`, line 260) | Older. The agent's text is shown. No agent in use is known to do this |
-| CISO † | With several edits in one request, a file moved to its own name still gets a needless warning | Harmless |
-| CTO † | The shared card code depends on `OpenClawToolPreview` for reading files and building paths | To move when it next changes, with "Field names" above |
-| QA † | No test sends the 8 MB limit through an ACP agent itself, or checks "ShadowCode can't run its program at …" | The shared code for the limit is tested |
+| CX-R4-4 | The notice about a refusal doesn't say that the change wasn't made, or what to do next | It says what happened and why. Support wrote a better text in file 11 |
+| CX-R4-5 | Rare refusals stay silent in the room: a Pi request that belongs to no known tool call, and an empty Open Interpreter command | Rare. Reliability noted the Pi case too. The commands-off case is "UX, 1" |
+| Support | "The request names too many large files" gives no next step, and also appears when one file is named many times | The reader knows that the content is unseen and can deny |
+| Reliability | If saving a refusal notice fails, later refusals in that turn don't try again | Activity still lists them |
+| Reliability | While a session looks up a file on a slow drive, its Stop waits. It took 16.5 s in a simulation | Most of it is older, and other saves are not held up |
+| Reliability | An ACP request to delete more than 8 MB of text files is declined, but the reason doesn't say that they are too large | The refusal is safe |
+| Principal Engineer | If Open Interpreter is refused for two reasons in one turn, the room gives only the first | Activity lists both |
+| Principal Engineer | If a requested folder is sent as a list, Open Interpreter's card doesn't mention it | The protocol doesn't allow that form |
+| Principal Engineer | A move onto a link that points nowhere gives no warning | There is no file to lose |
+| Principal Engineer | An ACP move that also lists its target in `paths` with other capitals gives no warning | It needs an unusual request |
+| Principal Engineer | A byte order mark at the start of a file is left out of the text on a card | Older |
+| Principal Engineer | A search text of 1 MB that nearly matches everywhere took 105 s to check | It needs a request made for the purpose, and it isn't a regression |
+| Principal Engineer, CISO | One folder written as `/p` and `/p/` counts as two, so the command can only be denied | Safe |
+| Principal Engineer | If a command also has a `query`, the folder comes before the command | Looks only |
+| CISO | With several edits in one request, a file moved to its own name still gets a needless warning | Harmless |
+| CTO | The shared card code depends on `OpenClawToolPreview` for reading files and building paths | To move when it next changes, with "Field names" above |
+| QA | No test sends the 8 MB limit through an ACP agent itself, or checks "ShadowCode can't run its program at …" | The shared code for the limit is tested |
+| CPO-C12, CPO-C13 | The release notes on moves, and on the folder of a command | Corrected in `9ccffd78`. Product has not read them. The sentence it suggested for the guide's section on Mac file edits was not added |
+| QA ‡, first of three | The new web settings have not been tried with the real goose and Open Interpreter. Both reach their local model over plain http, so they depend on the exception for this Mac | nanobot already uses the same settings. If a program ignored the exception, it would get no answers at all. **One reply from each would settle it** |
+| QA ‡ | No test records that extra input beside an agent's own attached change is not listed | See the CISO's item under P3 |
+| QA ‡ | No test for text sent with a move, or for extra input of a "fetch" request | The shared rule is tested in other cases |
+| CISO ‡ | `locations` or `content` of an unexpected type are dropped without a word, and empty text gives an empty card | The CISO knows of no supported agent that acts on it |
+| CISO ‡ | A line separator inside a value isn't marked, the agent's own text can look like a field, and very large numbers are rounded | As above |
+| CISO ‡ | `working_dir` is listed, but the card also says that the agent gave no folder | As above |
+| CISO ‡ | Pi's read cards show only path and pattern, but the guide and the release notes say that such a request shows everything | By reading. As above |
 
 ## Recommendations that would return points
 
@@ -82,8 +93,11 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | One interface run with another region's dates and numbers | QA | 0.5 |
 | One recorded run of the packaged test app with the keyboard only | Accessibility | 1 |
 | One observed walk through setup in the packaged test app | Support | 0.5 |
-| Show the Chief one picture of the new "declined without asking you" notice | Chief | 0.5 |
-| Correct the empty message, with a test. The wrong reason for an agent file is corrected | Chief | Part of 0.5 |
+| Correct the empty message, with a test | Chief | 0.5 |
+| Cards that show too little: corrected with SEC-C24. The Chief must look at it again | Chief | 0.5 |
+| CPO-C12 and CPO-C13: corrected in part. Product and the Chief must read them | Chief | 0.5 |
+| Start goose and Open Interpreter once with the new web settings and get one reply from each | QA, CISO | None |
+| Limit goose to its developer tools. By the CISO's reading, goose switches on more tools by itself, such as `delegate` and `manage_extensions`. Nobody has seen this live | Proposed by the coordinator | None |
 | Limit how many requests may wait in one turn, or read the files only when the card opens (SRE-C10) | Reliability | 0.5 |
 | See the app in a live window | UX | 1 |
 | Show the library lock with two real app copies | Principal Engineer | 1 |
@@ -108,7 +122,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 | Decision | What waits for it |
 |---|---|
 | Notarize the public build | CISO 1.5 points, Product 2, Chief 0.5 |
-| Allow a pull request or a push to `main`, so that the checks run on GitHub. `dcbed274` is there on `review/board-1`, but the jobs do not run for that branch. A pull request is not a release | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
+| Allow a pull request or a push to `main`, so that the checks run on GitHub. `dcbed274` is there on `review/board-1`, but the jobs do not run for that branch. That version still has SEC-C24, so `52cb8547` must be sent first. A pull request is not a release | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
 | Publish README's "Get help" section before or with the release | Support 0.5. Report a Problem opens it |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |

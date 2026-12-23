@@ -1,13 +1,13 @@
 # Correction log · ShadowCode for Mac
 
-Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `dcbed274`.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `52cb8547`.
 
 **Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
 - The tables from P1 to "Added during corrections" have one row per defect in SC-001 to SC-080 that was corrected: 78 rows. SC-048 has no row, because the product was not changed. SC-078 has none, because it was withdrawn. The later corrections have their own section below.
 - **Failed on the old code first?** "Yes" means the engineer recorded a failure or a measurement on the old code. "In part" means only some tests did, or the failure was shown another way. "No" means none is recorded. Totals: 52 yes, 15 in part, 11 no.
 - `Kit/` is `macos/Sources/ShadowCodeKit/` and `App/` is `macos/Sources/ShadowCodeApp/`. A file named without a folder belongs to one of the two.
-- All commits named here are in `dcbed274`.
+- All commits named here are in `52cb8547`.
 - All agents were scripted stand-ins. No real agent, account, installed app or VoiceOver session was used.
 
 ## P1
@@ -170,6 +170,9 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SEC-C22 | The text of a card was cut after 20,000 characters, also ShadowCode's own notes. | If the notes don't fit, the change can only be denied. Only the agent's own words are cut. | `95a7fdc8` | `notesThatDoNotFitCanOnlyBeDenied` | Not recorded here. The CISO saw the fault on the old code |
 | SEC-C23 | The folder in an ACP agent's request was never read. The first correction put the project's path in front of "~". | The card names the folder as the agent wrote it, marks one outside the project, or says that the agent didn't say. | `94074667`, `8a129e64` | `aCommandSaysWhichFolderItRunsIn` | Not recorded here. The CISO saw the fault on the old code |
 | CTO-C8 | The rule for the folder line was in the code for ACP agents only. | One shared rule writes the line on every agent's command card, and the guide names Pi. A folder that isn't text has its own reason on ACP cards. | `dcbed274` | `aCommandSaysWhichFolderItRunsIn` | Not recorded here. The CTO read the fault in the old code |
+| SEC-C24 | Cards for other requests used only the title, and goose cuts long addresses there. Only https was closed for goose and Open Interpreter. | The card lists all input that it doesn't show in another way, also beside a command or a change. If it doesn't fit, the request can only be denied. Http is closed as well. | `9ccffd78`, `52cb8547` | `aRequestThatIsNeitherCommandNorChangeShowsAllItsInput`, `environmentIsPrivateLocalAndAsksFirst` | Not recorded here |
+| CPO-C14, and two gaps of CTO-C8 | A folder among a request's places was taken for the command's folder. Open Interpreter's folder was read as text only. A command without a readable command line got no note. | The card says that the agent didn't say, and lists the place by itself. A folder that isn't text can only be denied. The card says that ShadowCode can't read a command. | `9ccffd78` | `aCommandSaysWhichFolderItRunsIn`, `aRequestThatIsNeitherCommandNorChangeShowsAllItsInput` | Not recorded here |
+| CPO-C12, CPO-C13 | The release notes promised one sentence too much about moves and left out the folder of a command. | Both sentences are corrected. Product has not read them. | `9ccffd78` | None | No |
 | CX-R4-1, CX-R4-2, CX-R4-3 | A sentence in the release notes left out nanobot. "Can't be run" and "missing" were one case. nanobot had one fixed sentence for every refusal. | The three texts are corrected. | `fbc0b89f` | None | No |
 | No number: icon menus | macOS read the symbol's own name. | The menus say what they are for. Accessibility verified it. | `422a30ea` | `iconMenusSayWhatTheyAreFor` | Yes |
 | No number: web reads | A redirect from HTTPS to HTTP was accepted. | It is refused. The CISO verified it by reading, and its test passed. | `e8a46458` | `aRedirectFromHTTPSToHTTPIsRefused` | Not recorded here |
@@ -179,7 +182,7 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 
 | ID | Reason |
 |---|---|
-| SC-048 | The cause is not proven. The engineer added one message to an open room, five times per case. Layout took 4.0 to 20.0 ms and drawing up to 2.2 ms. These were not real sends, and the packaged room probe was not run. The stall is neither explained nor disproved. **Later:** `5d88d77b` gave the room probe messages of real length. The stall was measured again (worst 56 ms) and Performance lowered it to P4. |
+| SC-048 | The cause is not proven. The engineer added one message to an open room, five times per case. Layout took 4.0 to 20.0 ms and drawing up to 2.2 ms. These were not real sends, and the packaged room probe was not run. The stall is neither explained nor disproved. **Later:** `5d88d77b` gave the room probe messages of real length. The stall was measured again (worst 56 ms) and Performance lowered it to P4. At `dcbed274` the worst was 65 ms. |
 | SC-078 | Withdrawn. The conflict button never appears in the Inbox. |
 | SC-052 | Only the first step was made. The rest is not small or safe enough. Now P4. |
 | SC-098, SC-099 | Outside what the owner allowed in the Rust tests. |

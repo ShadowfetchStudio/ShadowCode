@@ -270,7 +270,7 @@ I also put five faults into my copy, one for each correction. Each made at least
 
 ## Addendum: ef06da3b to 2690ef3f
 
-Added from the reviewer's own record on 23 December 2026. The check it speaks of was stopped because the code changed. The complete check of the final commit, `dcbed274`, passed every step, so the condition for 98 is met. QA read the code up to `2690ef3f` and has not reviewed the later commits.
+Added from the reviewer's own record on 23 December 2026. The check it speaks of was stopped because the code changed. The sections after it cover the later commits.
 
 **Score: 98/100. Approve on quality grounds, if the complete check of `2690ef3f` passes.** By reading only. I found no new P0 to P2 and no regression.
 
@@ -303,3 +303,91 @@ The half point for small gaps stays. The hanging test is corrected, but the conf
 | Complete check passes | 98 | Approve |
 | GitHub passes too | 98.5 | |
 | Complete check fails | 97 or lower | No approval until it is explained and a full check passes. Severity decides |
+
+## Final: 2690ef3f to dcbed274
+
+Added from the reviewer's own record on 23 December 2026.
+
+**Score: 98/100. Approve on quality grounds.** By reading. I built nothing and found no new P0 to P2.
+
+### Complete check
+
+Every step of `final8` passed on exactly `dcbed274`, and the owner's folders were unchanged. A skipped test is not a pass, so the real numbers are:
+
+| Suite | Listed | Skipped | Ran and passed |
+| --- | ---: | ---: | ---: |
+| Core | 683 | 31 | 652 |
+| App, plain | 244 | 2 | 242 |
+| App, in the shipped style | 246 | 3 | 243 |
+
+The skips are tests with real agents and accounts, real installs, the login keychain, long loads and timing measurements. The app tests in the shipped style skip only two timing tests and the setup pictures.
+
+### No test was weakened
+
+Six older expectations changed. Each still compares the whole text and now also requires the line about the folder. Nothing was removed, loosened or newly skipped in the four commits.
+
+### Would the tests catch each fault again?
+
+| Correction | Answer | Why |
+| --- | --- | --- |
+| SEC-C21: a very long name could show another file | **Yes** | Both sides of the length limit, for OpenClaw, Pi and Open Interpreter, relative and full |
+| SEC-C22: ShadowCode's own notes could be cut off | **Yes** | 300 moves can only be denied. 10 or 20 stay approvable with the warning visible. A long reason from the agent may still be cut |
+| SEC-C23, CTO-C8: which folder a command runs in | **Yes** | Whole card text for ACP, Pi and Open Interpreter: inside, outside, home, another machine, not said, two folders, not text |
+| The move warning for the kind "edit" | **Yes** | My gap from last time is closed. A file moved to itself gives no warning |
+
+### Small gaps (P4, no points taken)
+
+- An ACP command request that has only the agent's own description, and no command ShadowCode can read, can still be approved without the line about the folder. The refusal without any text is older and still there.
+- Notes that are too long are not tested through ACP itself. The shared rule is.
+- "ShadowCode can't run its program at …" still has no test.
+
+### Score
+
+| Missing | Points |
+| --- | ---: |
+| No GitHub test run of this commit. The branch runs none | 0.5 |
+| Small test gaps: Delete Template's confirming click, the isolation guard's exemptions | 0.5 |
+| No filled library from each older format is updated in a test | 0.5 |
+| No screen checked with another region's formats | 0.5 |
+
+It becomes 98.5 when GitHub's checks pass on this code.
+
+## SEC-C24: 9ccffd78 and 52cb8547
+
+Added from the reviewer's own record on 23 December 2026. `16-REGRESSION-REPORT.md` has the state of `final9`.
+
+**98/100 holds if `final9` passes on `52cb8547`.** By reading. I built nothing. No new P0 to P2.
+
+### Would the tests catch each part again?
+
+| Part | Answer | Why |
+| --- | --- | --- |
+| Only the cut title was shown | **Yes** | The whole address must be on the card, also when a user name hides the server. An address too long for the card can only be denied |
+| The CISO's point 1: a field hidden because its value was shown elsewhere | **Yes** | `query` and `to` with the same value both appear |
+| Point 2: extra fields beside a command or a change | **Yes** | `url` and `cmd` beside a command, `url` beside a change, `args` sent as text, and text sent with a delete |
+| Point 3: places and content that isn't text | **Yes** | Each has its own exact text, and so has "sent no details" |
+| Plain http open for goose and Open Interpreter | **Yes, as a setting** | All six proxy names must point to the closed port |
+| Open Interpreter's folder must be text | **Yes** | A number can only be denied, with the reason |
+
+### Older expectations
+
+None was weakened.
+
+- **ApprovalConsentTests (CPO-C14):** the meaning changed, and the new one is more truthful. The card says that the agent didn't name a folder and lists the location by itself. The warning about a place outside the project is still required. A second case covers a location inside the project.
+- **GooseTests:** "no `HTTP_PROXY`" became "`HTTP_PROXY` is closed". The old line required the fault.
+- **OpenInterpreterTests:** two names became six.
+
+### Still untested (P4, no points taken)
+
+1. **The proxy change with the real goose and Open Interpreter.** Their local model is reached over plain http, so they now depend on the exception for this Mac (`NO_PROXY`). The tests check the setting, not that the programs follow it. If one didn't, it would get no answers at all. Nanobot already uses the same settings. One reply from each through the gateway would settle it.
+2. **A change whose diff the agent attached itself.** Other input fields are deliberately not listed on that card, and no test records this. The guide's sentence covers only requests that are neither a command nor a change.
+3. **Text sent with a move**, and extra fields of a "fetch" request. The shared rule is tested in other cases.
+
+### Score
+
+| `final9` | Score |
+| --- | ---: |
+| Passes | 98. The missing points are the same four halves as before |
+| Fails | No approval until it is explained and a full check passes. Severity decides |
+
+When I last looked, its ten script checks had passed and the Swift tests were running. It is not counted as passed here.
