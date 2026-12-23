@@ -1926,8 +1926,8 @@ public actor Coordinator {
     /// Questions each running task has asked, and those the agent withdrew before their card opened.
     private var seenAsks: [String: Set<String>] = [:]
     private var withdrawnAsks: [String: Set<String>] = [:]
-    /// Cards that ended without an answer, while the library couldn't save that. They can't be answered.
-    private var unsavedEndings: Set<String> = []
+    /// Cards that ended without an answer, while the library couldn't save that, and their tasks. They can't be answered.
+    private var unsavedEndings: [String: String] = [:]
     /// The unredacted text of open cards, by approval ID. Memory only.
     private var liveDetails: [String: LiveDetail] = [:]
     /// The unredacted titles of open cards, by approval ID. Memory only.
@@ -1997,7 +1997,7 @@ public actor Coordinator {
         } else {
             do {
                 _ = try await store.expireApproval(approvalID)
-                unsavedEndings.remove(approvalID)
+                unsavedEndings[approvalID] = nil
             } catch { keepExpiring(approvalID, taskID: task.id, roomID: task.roomID) }
         }
         emit(.approvalsChanged)
@@ -2007,7 +2007,7 @@ public actor Coordinator {
 
     /// The agent was told no, but the card's end couldn't be saved. Tried again until it is.
     private func keepExpiring(_ approvalID: String, taskID: String, roomID: String) {
-        unsavedEndings.insert(approvalID)
+        unsavedEndings[approvalID] = taskID
         Task { [weak self] in
             var wait = Duration.milliseconds(250)
             while true {
@@ -2024,7 +2024,7 @@ public actor Coordinator {
         // Saving it moves the task back to Running, which would be wrong under a newer card.
         guard pendingApprovalByTask[taskID] == nil else { return false }
         do { _ = try await store.expireApproval(approvalID) } catch { return false }
-        unsavedEndings.remove(approvalID)
+        unsavedEndings[approvalID] = nil
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: roomID))
         return true
@@ -2035,9 +2035,10 @@ public actor Coordinator {
     private func endUnanswered(_ approvalID: String) async -> ApprovalRequest? {
         do { return try await store.expireApproval(approvalID) } catch {
             // Before anything else is awaited: an Approve on its way must not be recorded after the agent heard no.
-            unsavedEndings.insert(approvalID)
+            let waiting = pendingApprovalByTask.first(where: { $0.value == approvalID })?.key
+            unsavedEndings[approvalID] = waiting
             log.error("Could not save that a request ended", "\(approvalID): \(error.localizedDescription)")
-            guard let waiting = pendingApprovalByTask.first(where: { $0.value == approvalID })?.key else { return nil }
+            guard let waiting else { return nil }
             do { return try await store.pendingApproval(approvalID) } catch {
                 deliverApprovalDecision(taskID: waiting, approvalID: approvalID, optionID: nil)
                 return nil
@@ -2083,6 +2084,10 @@ public actor Coordinator {
             liveDetails[approvalID] = nil
             liveTitles[approvalID] = nil
             notedFiles[approvalID] = nil
+        }
+        // While an earlier card of this task still counts as open, a new one can't be saved.
+        for (earlier, owner) in unsavedEndings where owner == task.id {
+            if (try? await store.expireApproval(earlier)) != nil { unsavedEndings[earlier] = nil }
         }
         do { try await store.openApproval(approval) } catch { return nil }
         if shuttingDown || endRequests[task.id] != nil { return nil }
@@ -2182,7 +2187,7 @@ public actor Coordinator {
     /// `NewerChanges` when a file it would change is no longer as it was when the card was made;
     /// `despite` is that warning, handed back by someone who read it and approves anyway.
     public func decide(approvalID: String, optionID: String, despite warning: NewerChanges? = nil) async throws {
-        guard !unsavedEndings.contains(approvalID), let pending = try await store.pendingApproval(approvalID) else {
+        guard unsavedEndings[approvalID] == nil, let pending = try await store.pendingApproval(approvalID) else {
             throw ShadowError.conflict("This request was already answered or has expired.")
         }
         guard let option = pending.options.first(where: { $0.id == optionID }) else { throw ShadowError.invalidInput("Unknown choice.") }
@@ -2225,7 +2230,7 @@ public actor Coordinator {
             }
         }
         // Its end may have failed to save while the files were read.
-        guard !unsavedEndings.contains(approvalID) else {
+        guard unsavedEndings[approvalID] == nil else {
             if notes { approvedFiles[approvalID] = nil }
             throw ShadowError.conflict("This request was already answered or has expired.")
         }

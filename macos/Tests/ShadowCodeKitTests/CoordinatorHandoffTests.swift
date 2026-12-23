@@ -114,6 +114,42 @@ import Testing
         await c.shutdown()
     }
 
+    /// SC-108: the next question comes before the last one's end could be saved.
+    @Test func aQuestionRightAfterAnUnsavedEndingStillGetsItsCard() async throws {
+        let more = AsyncStream<Void>.makeStream()
+        let adapter = ScriptedAdapter { session, _ in
+            var ask = PermissionAsk.command("ls"); ask.requestID = "7"
+            _ = await session.ask(ask)
+            for await _ in more.stream { break }
+            _ = await session.ask(.command("make"))
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        let task = try await room.send("Go")
+        let first = try #require(try await c.card(for: task.id))
+        let session = try #require(await adapter.agent.sessions.first)
+        try await c.store.setWritesFail(true)
+        await session.withdraw("7")
+        #expect(try await eventually { await session.answers == ["deny"] })
+        // Long enough for the pause between two tries to be well over the time the next card needs.
+        try await Task.sleep(for: .milliseconds(2_200))
+        try await c.store.setWritesFail(false)
+        more.continuation.yield()
+        var second: ApprovalRequest?
+        _ = try await eventually(.seconds(3)) {
+            second = try await c.store.approvals(taskID: task.id).first { $0.state == .pending && $0.id != first.id }
+            return second != nil
+        }
+        let card = try #require(second, "the second question was refused without a card")
+        #expect(try await c.store.task(task.id)?.state == .awaitingApproval)
+        try await c.decide(approvalID: card.id, optionID: "allow")
+        #expect(try await c.ended(task.id)?.state == .succeeded)
+        #expect(Set(try await c.store.approvals(taskID: task.id).map(\.state)) == [.expired, .approved])
+        #expect(await session.answers == ["deny", "allow"])
+        await c.shutdown()
+    }
+
     /// Request IDs are unique only inside one agent's session.
     @Test func aWithdrawalOnlyReachesItsOwnSessionsCard() async throws {
         let first = ScriptedAdapter { session, _ in
