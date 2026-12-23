@@ -294,7 +294,13 @@ public actor ACPSession: AgentSession {
     /// Where a command runs, as the card says it. OpenCode sends `workdir`; Hermes and OpenClaw leave the folder out.
     private func folder(_ input: JSONValue, locations: [String]) -> (text: String, outside: Bool, missing: String?) {
         let given = ["workdir", "cwd", "working_directory", "workingDirectory"].map { input[$0] }.filter { !$0.isNull }
-        func full(_ path: String) -> String { path.hasPrefix("/") ? path : path.isEmpty ? workspace.root.path : workspace.root.path + "/" + path }
+        // OpenCode reads "~" as the home folder and "machine:/path" as a place on that machine.
+        func isElsewhere(_ path: String) -> Bool { path.range(of: "^(~|[^/]*:[~/])", options: .regularExpression) != nil }
+        func full(_ path: String) -> String {
+            path.hasPrefix("/") || isElsewhere(path) ? path : path.isEmpty ? workspace.root.path : workspace.root.path + "/" + path
+        }
+        // As the agent wrote it: with the project's folder in front, "~" would look like a name inside it.
+        let outside = (given.compactMap(\.string) + locations).contains { !$0.isEmpty && (isElsewhere($0) || !ChangePreview.inside($0, workspace)) }
         var named = Set(given.compactMap(\.string).map(full))
         guard named.count <= 1, given.allSatisfy({ $0.string != nil }) else {
             return ("In \(named.sorted().joined(separator: " or "))", false, "The agent names more than one folder for this command, so it can only be denied.")
@@ -304,7 +310,7 @@ public actor ACPSession: AgentSession {
             named = Set(locations.map(full).filter { FileManager.default.fileExists(atPath: $0, isDirectory: &directory) && directory.boolValue })
         }
         guard named.count == 1, let path = named.first else { return ("The agent didn't say which folder this runs in.", false, nil) }
-        return ("In \(path)", !ChangePreview.inside(path, workspace), nil)
+        return ("In \(path)", outside || !ChangePreview.inside(path, workspace), nil)
     }
 
     /// The whole command line: agents send it as text, as a list, or as a program with `args`.

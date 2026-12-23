@@ -313,7 +313,7 @@ public actor AppServerSession: AgentSession {
             default:
                 if let move = movePath {
                     details.append("Moves it to \(move)")
-                    if let replaced = ChangePreview.replaced(byMovingTo: move, from: .init([path], workspace)) { details.append(replaced) }
+                    if let replaced = ChangePreview.replaced(byMoving: path, to: move, workspace) { details.append(replaced) }
                 }
                 if let current, let updated = UnifiedDiff.apply(diff, to: current) {
                     diffs.append(FileDiff(path: absolute, oldText: current, newText: updated, insideWorkspace: inside))

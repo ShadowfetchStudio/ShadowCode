@@ -356,6 +356,11 @@ private struct GuardedAdapter: AgentAdapter {
             }
             #expect(try await ask([key: .string(root + "/sub")]).detail == "$ rm -rf ./*\nIn \(root)/sub")
         }
+        for name in ["~", "~/Documents", "local:~/Documents", "local:/Users/Shared", "file:///Users/Shared"] {
+            #expect(try await ask(["workdir": .string(name)]).detail == "Outside the project folder.\n$ rm -rf ./*\nIn \(name)")
+        }
+        #expect(try await ask(["workdir": "../.."]).detail.hasPrefix("Outside the project folder.\n"))
+        #expect(try await ask(["workdir": .string(root)]).detail == "$ rm -rf ./*\nIn \(root)")
         #expect(try await ask(["workdir": "sub"]).detail == "$ rm -rf ./*\nIn \(root)/sub")
         #expect(try await ask(["cwd": "/Users/Shared"], text: "In /Users/Shared").detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared", "said once")
         #expect(try await ask([:], locations: ["/Users/Shared"]).detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared")

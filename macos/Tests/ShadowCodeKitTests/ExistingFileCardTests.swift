@@ -115,9 +115,15 @@ import Testing
                 }
             }
         }
+        // An edit that only names where the file goes.
+        let edit = FileDiff(path: place.root.appendingPathComponent("a.txt").path, oldText: "old\n", newText: "new\n", insideWorkspace: true)
+        func notes(_ target: String) throws -> String {
+            try #require(ChangePreview.complete([edit], kind: "edit", input: ["move_path": .string(target)], locations: [], files: CardFiles(place.scope))).notes.joined()
+        }
+        #expect(try notes("b.txt").contains(warning("b.txt")) && !notes("a.txt").contains("already something"))
         #expect(try !acp(diffFor: "A.txt", ["path": "a.txt", "new_path": "A.txt"], ["a.txt", "A.txt"]).contains("already something"))
         // Nothing is there, or only the file itself: this disk may ignore capitals.
-        for name in ["new.txt", "A.txt"] {
+        for name in ["new.txt", "A.txt", "a.txt", "./a.txt"] {
             for text in [await openInterpreter(name), openClaw(name), try acp(name)] { #expect(!text.contains("already something"), "\(text)") }
         }
         // Outside the project ShadowCode doesn't look.

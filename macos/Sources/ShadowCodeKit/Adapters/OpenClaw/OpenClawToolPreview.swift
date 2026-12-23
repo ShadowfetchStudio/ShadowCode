@@ -188,7 +188,7 @@ public enum OpenClawToolPreview {
                 moveTarget = target
                 moves.append(target); names.append(target)
                 notes.append("Moves \(path) to \(target).")
-                if let replaced = ChangePreview.replaced(byMovingTo: target, from: .init([path], workspace)) { notes.append(replaced) }
+                if let replaced = ChangePreview.replaced(byMoving: path, to: target, workspace) { notes.append(replaced) }
                 if !inside(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
             } else if value("*** Begin Patch") == "" {
                 guard mode == .none, diffs.isEmpty else { return nil }

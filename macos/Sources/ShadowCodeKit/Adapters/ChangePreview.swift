@@ -68,6 +68,12 @@ enum ChangePreview {
         return "There is already something at \(place). This move may replace it."
     }
 
+    /// The same for one move whose source is certain. A name moved to itself replaces nothing.
+    static func replaced(byMoving path: String, to target: String, _ workspace: PathGuard) -> String? {
+        OpenClawToolPreview.absolute(path, workspace) == OpenClawToolPreview.absolute(target, workspace) ? nil
+            : replaced(byMovingTo: target, from: MoveSources([path], workspace))
+    }
+
     /// The files a request moves, looked up once for all its targets.
     struct MoveSources {
         struct File: Hashable { let disk: dev_t, number: ino_t }
@@ -152,10 +158,11 @@ enum ChangePreview {
             // when the input does. A diff for the target doesn't say either that a file there is replaced.
             let named = paths(input, pathKeys + (isMove ? sourceKeys : []))
             let moved = MoveSources(named.isEmpty ? given.map(\.path) : named, workspace)
+            let places = Set((named + given.map(\.path)).map(location))
             var checked: Set<String> = []
             for target in destinations where checked.insert(location(target)).inserted {
-                // An edit may give the same name twice.
-                if !isMove, !named.contains(where: { location($0) != location(target) }) { continue }
+                // Only one name: the file stays where it is, unless a move gives it as the target alone.
+                if places == [location(target)], !isMove || !named.isEmpty { continue }
                 if let replaced = replaced(byMovingTo: target, from: moved) { notes.append(replaced) }
             }
         }
