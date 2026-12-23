@@ -214,3 +214,71 @@ None. I looked for regressions in the new start rules, the library lock, the res
 - Clippy and the complete Rust crate.
 - The probe steps at the end of the complete run, which had not finished when I wrote this.
 - Whether a person would notice stored values that cannot be decoded and fall back to defaults.
+
+## After Round 2
+
+Version checked: c1f279d4, compared with 9ab34eae. Criteria and weights are unchanged. I read the corrections to the core, adapters, app models and scripts, and the other reviewers' checks. I ran 381 tests on this version and all passed.
+
+**Score: 94.5/100 (Round 2: 95). With the owner's decisions settled: 97.**
+
+### Architecture
+
+**No structural damage.** There is still one coordinator and one database writer. The library format did not change, and no dependency, license notice or packaging script did either.
+
+- **Search** moved from the writer to the existing read-only connection, so typing in Search no longer delays a save. Reads of approvals and long rooms can now wait for a search. The Performance reviewer rated that P4, and I agree.
+- **Requests that end while the library can't save** are now tracked in memory and retried. I traced finish, stop, a newer request and quitting. I found no path that leaves a request answerable after the agent was told no.
+- **The path rule** is much larger and exists twice, in Swift and in Pi's gate. One test table runs on both and must stay. The rule copies how Pi 1.10.0 and OpenClaw 2026.12.8 read a path, so a new version of either needs it checked again. Nothing says so. I count this in the agent upkeep point below. If you write that routine, include this step.
+
+### New defect
+
+**CTO-C7 · P3 · One unreachable project folder can hold up saving.** `Persistence/Store.swift:444`, `Domain/Models.swift:182-186`, `AppModel.swift:1199`. It came with the correction for CPO-C9 (75626722).
+
+- **Evidence.** By code trace. Adding a project now asks the system about the folder of every known project, inside the single database writer. Before, it compared text only. I did not reproduce it, because that needs a network drive that has stopped answering.
+- **Reproduce.** Keep a project on a network drive, make the drive stop answering without unmounting it, then open a different new folder.
+- **Expected.** Only the project on that drive is affected.
+- **Actual.** Opening any folder first waits for that drive, even for a project whose path matches exactly. That wait is off the main thread. If the folder has no active room, the same question is then asked inside the writer, and every save waits too.
+- **Impact.** Messages and approvals can't be saved until the drive answers or times out. No data is lost. Folders on this Mac are not affected.
+- **Smallest correction.** Look for an exact path match first. Otherwise ask about the folders before entering the writer, with a time limit, and give the writer the matches. The writer then only checks for projects added since and inserts, which keeps two opens at once safe.
+- **Regression test.** Replace the folder question with one that waits. Require a save, and the opening of an exactly matching project, to finish meanwhile.
+
+### Scores
+
+| # | Criterion | Weight | Round 1 | Round 2 | Now |
+|---|---|---:|---:|---:|---:|
+| 1 | Architecture, boundaries and technical decisions | 20 | 18 | 19 | 18.5 |
+| 2 | Data formats and migration readiness | 15 | 14 | 14.5 | 14.5 |
+| 3 | Dependencies, pins and license obligations | 15 | 11 | 14 | 14 |
+| 4 | Build and release reproducibility | 15 | 10 | 14 | 14 |
+| 5 | Platform and toolchain compatibility | 15 | 10 | 15 | 15 |
+| 6 | Maintainability and five-year sustainability | 10 | 8 | 9 | 9 |
+| 7 | Engineering and release documentation | 10 | 6 | 9.5 | 9.5 |
+| | **Total** | **100** | **77** | **95** | **94.5** |
+
+### Remaining deductions
+
+**Can be corrected in the project: 3 points**
+
+| Points | Criterion | Reason |
+|---:|---:|---|
+| 0.5 | 1 | CTO-C7 |
+| 1 | 1 | `Coordinator.swift` is still growing: 2,895 lines, 89 more than in Round 2 |
+| 0.5 | 2 | The project's tests cover the upgrade from version 7 only, not versions 1 to 6 |
+| 1 | 6 | Agent versions are fixed in the source, with no stated upkeep routine and no notice when one is out of date |
+
+**Owner's decision: 2.5 points**
+
+| Points | Criterion | Reason |
+|---:|---:|---|
+| 1 | 3 | The license texts for the YaRN and ggllm.cpp code are missing |
+| 1 | 4 | The Mac jobs have not passed on GitHub for this version. That needs a push. Round 2 did not count this point as the owner's |
+| 0.5 | 7 | The separate release tool has no remote copy. I looked again |
+
+### Not checked
+
+- The last path correction on its own branch. The Security reviewer checks it. What remains of SC-022, and SEC-C18, are open P2 defects in this version. I took no points for them here, because they belong to the security score.
+- A release build, a run on GitHub, real agents, and the packaging and start checks for this version.
+- Most view changes. I left them to the interface and accessibility reviewers.
+
+### Recommendation
+
+**Approve the architecture. Do not release this version yet.** First merge the path correction after Security has verified it, then repeat the complete run on the merged result. Correcting CTO-C7 returns the score to 95. It should be done before release if it stays this small.

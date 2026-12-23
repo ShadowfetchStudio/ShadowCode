@@ -302,3 +302,17 @@ Out of scope, by the owner's decision: paid accounts, other Macs, power loss, an
 ### Recommendation
 
 **Conditional.** Correct PERF-C9, then approve. The other open items can wait.
+
+### PERF-C9 checked again
+
+Commit e1c34487, in the merged version c1f279d4. **VERIFIED.** This replaces "REOPENED" and the recommendation above.
+
+- The search finds the Burmese, Tamil and Khmer cases again, and the Kannada and Sinhala words as they are normally typed. The project's 21 storage and search tests passed, with a new one for this.
+- I repeated the comparison of every alphabet. Only historic letters, musical signs and a few Hindi pieces that begin inside a word still differ from the old search.
+- A search that finds nothing costs 1.5 to 1.8 times as much as with one comparison. It is still four to five times faster than before SC-105.
+- **PERF-C12 · P4 · new:** a few Kannada and Sinhala words are missed when the message and the search use different forms of the same letter, one composed and one decomposed. Bringing both to the composed form should correct it. I did not try that.
+- PERF-C10 and PERF-C11 stay open as P4. The wait in PERF-C10 gets longer by about the same factor.
+
+**Score: 95/100, unchanged.** PERF-C9 had cost no points. The five deductions above remain.
+
+**Recommendation: approve.** Nothing open in this area is above P4.

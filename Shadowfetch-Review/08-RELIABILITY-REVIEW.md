@@ -205,3 +205,67 @@ Tests: 136 selected tests passed in both test folders. The first run ended with 
 ### Recommendation
 
 **Conditionally ready from a reliability point of view; one point below 95.** Nothing found here blocks a release. Correcting SRE-C7 with a test, or adding the backup instructions, would bring the score to 95.
+
+## After Round 2
+
+Version reviewed: `c1f279d4`, compared with `9ab34eae`. Same criteria and weights. Score: **94.5 / 100** (Round 2: 94). No P0, P1 or P2 is open in this area. SRE-C7 is corrected. One new P3 was found, and it came with these corrections.
+
+### Score
+
+| Criterion | Weight | Round 2 | Now | Reason |
+| --- | ---: | ---: | ---: | --- |
+| Data integrity and atomic writes | 25 | 25 | 25 | No fault found. |
+| Failure surfacing and resource exhaustion | 20 | 18 | 18.5 | SRE-C7 is corrected (+1). SRE-C8 is new (-0.5). |
+| Crash and interrupted-work recovery | 20 | 20 | 20 | Kills around an approval, an unsaved ending and adding a project all recovered. |
+| Lifecycle: quit, sleep, wake | 10 | 9 | 9 | No real sleep was run. |
+| Backup, migration and rollback | 15 | 13 | 13 | Unchanged: no copy is made between format changes. |
+| Network, timeouts and retry | 5 | 5 | 5 | Not tested again. |
+| Diagnostics and recovery documentation | 5 | 4 | 4 | Unchanged: the README says to keep your own backups, not how. |
+| **Total** | **100** | **94** | **94.5** | |
+
+### Results
+
+Project tests: 115 passed in two groups, covering approvals, recovery, endings, storage, search, room lifecycle and start failures. The 14 room-quit script tests passed. "Own program" is a small program linked to the built engine, with temporary folders, keys in memory and scripted agents. It ran three times with the same results.
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| SC-108, SRE-C7 (`cc9f4693`) | VERIFIED | My Round 2 sequence again: with saving refused, the agent was told no at the 1-second expiry. A withdrawn card took about 0.02 s. The card could not be approved, and it was recorded as expired once saving worked. Stop and Quit during the fault ended cleanly. |
+| SC-108 (`5330c0f1`) | VERIFIED | The project's 40-round race test passed. In 24 kills around Approve, no file was written without a recorded approval, and no card was open at the next start. One kill left an approval recorded and no file written. Retry covers that case. |
+| SC-108 (`c75d5707`) | VERIFIED | The project's test passed. In my run, three questions during one fault gave no permission and left no card behind. |
+| Killed with an unsaved ending | VERIFIED | The agent heard no, then the process was killed. The next start recorded the card as expired. |
+| SC-105 (`8b0178d3`, `e1c34487`) | VERIFIED | 40 of 40 new messages were found as soon as they were saved. The slowest save beside constant searches of 4,000 long messages took 8 ms in the first run. Search still worked while saving failed, and it did not find a deleted room's message. The Burmese, Kannada and Sinhala cases rest on the project's tests. |
+| SC-106 (`c58303ab`) | VERIFIED | A 400 MB sparse file added 8 MB of memory in the first run, and its checksum matched the system tool's. A cancelled check stopped. |
+| CPO-C9 (`75626722`) | VERIFIED, with a new fault (SRE-C8) | 60 opens at once in six spellings gave one project, and another folder got its own. With saving refused, nothing was added. After 8 kills while adding, there was one project. |
+| Room-quit script and probe (`5d88d77b`) | VERIFIED | I packaged this version as the test probe. Quit, kill and resume passed with 100 queued turns behind 1,000 earlier messages of 1,000 characters. The run with 230 turns under load and all seven slow-save cases also passed. |
+
+In two of my cases the agent also replied while saving was refused. Those tasks ended as Failed with the database error, and the reply was kept in the room. My program expected Succeeded. I do not count this as a defect, because the message is true.
+
+### New defect
+
+**SRE-C8 (P3): opening any folder makes every save wait for the slowest project drive.** `Store.swift`, `workspace(for:name:)`, and `Workspace.isAt` in `Models.swift`. New in `75626722`.
+
+- **Reproduction (executed, simulated drive):** in my own program, a check of one project's folder was made to take 3 seconds, as a slow network drive might. I then opened an unrelated folder and saved a message 0.2 seconds later.
+- **Expected:** the message is saved at once.
+- **Actual:** the save took 2.8 seconds.
+- **Why:** the store now asks the disk about every project's folder, and nothing else can be saved meanwhile. The same commit moves this check off the main thread in `AppModel.openProject`, for the same reason, but the store does it again.
+- **Impact:** with a project on a slow or unreachable network drive, opening a folder holds up messages, approvals and task endings until the drive answers. Nothing is lost.
+- **Smallest correction:** compare the folders before entering the store. Then, in the one step that adds the project, look again only for the paths already found and for projects added since.
+
+### Remaining deductions
+
+| Points | Kind | Reason |
+| ---: | --- | --- |
+| 0.5 | Code | SRE-C8 |
+| 2 | Code | No checked copy is made between format changes, so the damage screen may have nothing to restore |
+| 1 | Text | The README does not say how to back up: quit ShadowCode, then copy the whole data folder |
+| 1 | Owner | A truly full disk during a turn has not been run. The rules forbid it, so the owner would have to allow a small disposable volume. |
+| 1 | Owner | No real sleep and wake was run. It needs one supervised sleep longer than a task's limit. |
+
+### Not checked
+
+- A real network drive, a full disk, a real sleep, power loss, real agents and Keychain failures. My runs with the library at its own size limit still managed to save the card's ending, so they did not test a refusal. The refused writes did.
+- The rest of the changes in this range (path rules, setup, text and accessibility) belong to other reviewers. I read parts of them only.
+
+### Recommendation
+
+**Conditionally ready from a reliability point of view; half a point below 95.** Nothing found here blocks a release. Correcting SRE-C8, or adding the two sentences about backups, would bring the score to 95 or more.

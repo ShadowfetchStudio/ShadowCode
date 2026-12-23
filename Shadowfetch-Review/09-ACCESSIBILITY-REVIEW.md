@@ -287,3 +287,56 @@ Version e18b7b44, compared with 9ab34eae. Same criteria and weights. Score: **95
 
 ### Recommendation
 **Approve for release from the accessibility side.** The three new defects are P3. Four of the five points can be won back in the code.
+
+### Last batch, checked at be3790e4
+
+Score: **98.5 / 100** (95 before this batch). Recommendation: **approve**. No open P0, P1 or P2 from accessibility.
+
+| Item | Verdict | Evidence |
+|---|---|---|
+| A11Y-R3-1, `17abb758` | VERIFIED | I ran the whole T3 Code sign-in against a local stand-in server, with another app in front from the moment the browser opened. Nothing was spoken there. "Connection test passed." was spoken once on return, and not again on a second return. Requests and finished replies are still not repeated |
+| A11Y-R3-2, `e8439a8c` | VERIFIED | I repeated my scan of 24 screens and added the edit sheet, a failed install and a failed model. Every line I listed that these screens show is now 4.5:1 or better, light and dark, including the title of a request. The billing notice and OpenClaw's next step were read in the code. They use the same ink |
+| A11Y-R3-3, `9999bd38` | VERIFIED with simulated settings | The words on the model boxes, 3.69 to 3.95:1 before, are 4.5:1 or better in light and dark. On a badge's own wash the stronger inks are 6.75:1 or better (calculated). One small remainder is A11Y-R4-2 |
+| Icon menus, `422a30ea` | VERIFIED | The labels are now "Room filter, All Rooms" and "More actions for this thread". The thread menu's symbol still draws normally |
+
+**Regressions in ordinary light and dark:** none found. Comparing the two scans, no text became fainter. With Increase Contrast off, the ordinary and the translucent system appearances still get the ordinary inks. The project's ink, announcer, connection and menu tests passed in the shipped style (33 tests).
+
+**Reduce Transparency**, drawn for the first time: with the setting simulated, the floating inspector gets a solid background and all its text is 4.5:1 or better, light and dark.
+
+#### New findings
+
+**A11Y-R4-1 · P3 · The explanations on empty pages are still 3.34:1 in light mode**
+- **Where:** the descriptions in the empty pages, for example `ActivityInboxMemory.swift:310` ("Requests to change files…") and `:402`, `MissionControlView.swift:572` ("Add a project in T3 Code, then choose Refresh.") and `QuickChat.swift:119`.
+- **Evidence:** measured in the Inbox, Memory and an empty room. The others use the same system style and were read. Dark mode passes.
+- **Note:** older than this batch. My earlier scan showed it and I did not report it, so it is not a fault in the correction. The colour is the system's own.
+- **Correction:** use the hint ink for these descriptions.
+
+**A11Y-R4-2 · P4 · Numbers in a code block in Quick Chat are 4.26:1 in dark mode with Increase Contrast**
+- **Evidence:** drawn and measured with the simulated setting. They are 4.66:1 with it off. Not caused by the new inks: the block gets lighter.
+- **Correction:** a slightly lighter strong value for numbers in code. No points taken.
+
+#### Score
+
+| # | Criterion | Weight | Before | Now |
+|---|---|---:|---:|---:|
+| 1 | Names, roles and values | 20 | 19 | 20 |
+| 2 | Status changes and errors announced | 20 | 19 | 20 |
+| 3 | Keyboard completion and shortcut safety | 20 | 19 | 19 |
+| 4 | Contrast | 15 | 14 | 14.5 |
+| 5 | Meaning without colour | 10 | 10 | 10 |
+| 6 | Reduce Motion, Reduce Transparency, Increase Contrast | 8 | 7 | 8 |
+| 7 | Text size and target size | 7 | 7 | 7 |
+| | **Total** | **100** | **95** | **98.5** |
+
+#### Remaining deductions
+
+| Points | Reason | Can work in this code remove it? |
+|---:|---|---|
+| 1 | No complete keyboard-only run of the packaged app | No. It needs one recorded run |
+| 0.5 | A11Y-R4-1 | Yes. Use the hint ink |
+
+#### Limits
+- Both display settings were simulated. The Mac's own settings were not changed, so someone should look at Models once with Increase Contrast on.
+- The sidebar and the pages inside the main window do not follow the simulated setting.
+- Nobody listened to VoiceOver. On return to the app it also reads the window, and may talk over the result.
+- The label of Memory's Export menu could not be read, because it is in the window's toolbar.

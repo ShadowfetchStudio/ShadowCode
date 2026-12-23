@@ -278,6 +278,8 @@ Tests: 221 passed in my first run and 96 in the second. None failed, and the che
 
 ## After Round 2
 
+**Current score: 95.5/100, or 98.5 with the owner's decisions settled.** See "Recheck of the corrections" at the end of this section. The text before it describes the version it names.
+
 Version `467218aa` (path, approval, Retry and memory corrections), with the setup corrections up to `e18b7b44`. **Score: 92.5/100. With the owner's decisions settled: 95.5/100.** Round 2 was 89.
 
 **Recommendation: two more small path corrections before release.** The holes I reported in Round 2 are closed. Running the agents' own path code found others next to them.
@@ -361,3 +363,60 @@ No agent was started. I ran ShadowCode's own compiled rule and Pi's generated ga
 - No live OpenClaw or Pi. OpenClaw's path code was copied by hand from its source.
 - The CX-R3-2 correction was not finished, so I did not run it.
 - The full wait of an approval, CI and notarization.
+
+### Recheck of the corrections
+
+Version `859c04b0`. **Score: 95.5/100. With the owner's decisions settled: 98.5/100.**
+
+**Recommendation: one more small correction before release (SEC-C20).** All the holes I reported are closed. Trying edits as well as writes showed that Pi's card can show a different change from the one Pi makes.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| SC-022, remaining part | VERIFIED | My named cases all ask or are refused now. In the same 100,000 names as before, 83,923 reads by Pi and 96,207 by OpenClaw would have left the project. None got through. |
+| SEC-C18 | VERIFIED for names | A changed name can only be denied. In 100,000 generated edits, writes and patches, no approvable card named another file. |
+| SEC-C19 | VERIFIED | Pi now asks when a neighbouring folder has nearly the same name. |
+| CX-R3-2 | VERIFIED | I ran the project's test with stand-ins. A program that calls itself OpenCode is refused as Hermes in Locate and in both checks of Add Agent, and the right program connects afterwards. |
+| Older approval titles | VERIFIED by reading | They are redacted when they are read. The test for this was not in my run. |
+| Web redirects | VERIFIED by reading, and its test passed | A redirect from https to http is refused. |
+
+Tests: 132 passed, none failed, and the check of the owner's folders was clean.
+
+**The list of path changes.** I compared it with the read, write, edit, search and patch code of both pinned programs. I found no path change that it leaves out. A fresh cut of the agents' path functions was identical to the one the engineer tested with.
+
+**Edits, patch adds and moves.** I ran OpenClaw's real patch parser and Pi's real edit code against the cards. Of 59,923 patches, 7,288 could be approved. Files, added text and changed text matched the card every time. That includes 1,358 moves and 2,232 adds. OpenClaw's edits and writes matched too; its edit text was compared using Pi's edit code.
+
+**SEC-C20, P2, older. Pi's card can show one change while Pi makes another.**
+- **Where:** `RawInputPreview.diffs` in `Adapters/OpenClaw/OpenClawToolPreview.swift`, used by `Adapters/Pi/PiRPCSession.swift`.
+- **Cause:** the card also accepts field names that other agents use, and prefers some of them. Pi ignores those names, and its check of the input does not refuse extra ones. The card is made from the input as the model wrote it.
+- **Shown by running:** a file holds "one two three". An edit replaces "one" with "HIDDEN" and carries an extra `old_string`/`new_string` pair for "two". The card shows "one 2 three" and can be approved. Pi writes "HIDDEN two three". The same works with an extra `content` in an edit, with a list of edits given as text beside `before`/`after`, and with an extra `old_string` in a write.
+- **Impact:** the person approves something else than what happens. It needs a model that was misled or that mixes formats. The file itself is always the one on the card. With only Pi's own field names, 2,068 changes matched their cards.
+- **Correction:** for Pi, read only the names Pi uses: `content` for a write, and `edits`, `oldText` and `newText` for an edit. Refuse the change if any of the other names is present.
+- **Not checked:** agents that send no preview of their own use the same function. Whether one of them ignores some of these names is unknown.
+
+**The stated limits**
+- **A file swapped for a link between the check and the read:** acceptable. Another program must act in the project at that moment.
+- **Older titles in Activity rows are not redacted:** acceptable, P4, no points. They stay on this Mac. One sentence in the privacy notes would be better.
+- **The gap in web reads (DNS rebinding):** acceptable for release because it is documented. I still hold 0.5 points.
+- **A program that gives no name or an unknown one is accepted:** acceptable, because this check is there to catch a mistake.
+
+| Criterion | Weight | Before | Now |
+| --- | ---: | ---: | ---: |
+| Access control and approval enforcement | 20 | 17.5 | 19 |
+| Credential storage and handling | 15 | 14.5 | 14.5 |
+| Local service authentication and network boundaries | 15 | 14 | 14.5 |
+| Platform hardening and supply chain | 15 | 13 | 13 |
+| Privacy disclosures and security documentation | 15 | 14 | 14.5 |
+| Retention, deletion and data at rest | 10 | 9.5 | 10 |
+| Diagnostic and logging privacy | 10 | 10 | 10 |
+| **Total** | **100** | **92.5** | **95.5** |
+
+| Points left | Reason | Who |
+| ---: | --- | --- |
+| 1 | SEC-C20 | Code |
+| 0.5 | DNS rebinding gap in web reads | Code |
+| 1.5 | The public build is not notarized | Owner |
+| 0.5 | CI has not run on this version | Owner |
+| 0.5 | Private reporting is off on GitHub | Owner |
+| 0.5 | SC-099 | Owner (permission for one line) |
+
+No live agent was run.

@@ -297,3 +297,66 @@ A running app, what the Open panel or Finder passes for a link, real agents and 
 ### Recommendation
 
 **Conditionally ready.** Correct CPO-C9 and the README, merge the branches and read the release notes once more against the merged code. Then the owner can decide on the push and the notarized build.
+
+### Last batch
+
+Version be3790e4 on the setup branch, and the merged code. Same criteria and weights.
+
+**Score: 94/100. With the owner's two decisions settled: 97/100.** CPO-C9 and the README are corrected, which gives back one point. Two new P3 defects take one point. The table under "After Round 2" is replaced by this one.
+
+| Criterion | Weight | Before | Now | Why |
+|---|---:|---:|---:|---|
+| Value and differentiation | 20 | 19 | 19 | Unchanged |
+| Truthful claims and trust | 20 | 20 | 19.5 | The removal steps don't remove all settings (CPO-C11) |
+| Time to first successful outcome | 20 | 17 | 17 | Unchanged |
+| Completeness of the core job | 15 | 14.5 | 14.5 | CPO-C9 is corrected, but a link that is pointed elsewhere mixes two projects (CPO-C10) |
+| Discoverability and simplicity | 10 | 9.5 | 10 | The README starts with installing, and First run names real actions |
+| Updates, support and retention | 15 | 14 | 14 | Unchanged |
+| **Total** | **100** | **94** | **94** | |
+
+| Item | Result | Evidence |
+|---|---|---|
+| CPO-C9 | **Verified as reported, with one new defect (CPO-C10)** | Every case I reported now gives one project. See below |
+| README and First run | Verified | No build or test notes before Install. The removed action is gone. The named buttons exist |
+| Mac guide | Verified, except the removal steps (CPO-C11) | The Memory and Models sections agree with the code |
+| Refusals | Verified | Each says what to do next, and the arrows, pages and file types they name exist |
+| Release notes | Verified against the merged code | The sentences on file paths and approvals were left out, because they are still being changed |
+
+**CPO-C9, what I tried.** Real model and store, throwaway folders. Each of the first two rows was tried with an active room and with only archived rooms.
+
+| Case | Result |
+|---|---|
+| A link, a link to a link, a link in a parent folder, other capitals, renamed capitals | One project, with its memories |
+| Deleted and created again at the same path | One project, with its memories |
+| Two opens at once, once by path and once through a link, 20 times | One project each time, but two rooms |
+| 100 adds at once | One project |
+| Missing folder with an active room | Opens its room |
+| Missing folder with no active room, or on a volume that isn't there | "Choose an existing folder." No project is added, and none is matched by mistake |
+| Same name elsewhere, nested, or reached by `..` through a link | Separate projects |
+| Folder renamed, and a new folder made at the old path | The new folder gets the old project and its memories. The renamed one gets a new project. A project belongs to its path, as before, so I took no points |
+| **A link pointed at another folder that has its own project** | **The wrong project opens (CPO-C10)** |
+
+**CPO-C10 · P3 · A link that is pointed elsewhere can open another folder's project.** `Models.swift` (`isAt`), `Store.swift` (`workspace(for:name:)`) and `AppModel.swift` (`openProject`). A project opened through a link keeps the link as its path. Example: the link Current leads to X and has a project with a note about X. Y has its own project. Point Current at Y, then open Y by its own path. X's project opens, with the note about X, in two cases: when Current was added first, or when neither project has an active room. Agents working on Y would then receive X's approved memories. Opening X makes a new, empty project. No data is lost. This is new with 75626722: Y's exact path used to win. **Correction:** store the folder's real path when a project is added, and let an exact path win over a match by identity. Older doubled projects with the same path can still prefer the one with memories. **Test:** the example above, in both orders, expects Y's own project.
+
+**CPO-C11 · P3 · Removing ShadowCode as described leaves some settings behind.** The README and the Mac guide say that deleting the library folder removes rooms, settings and models. Appearance, notifications, the Quick Chat shortcut and room, the menu bar choice and the last room's identifier are in the Mac's preferences, not in that folder. They hold no conversation text. The README said this before; I missed it. **Correction:** say that a few display settings stay in the Mac's preferences, or name that file.
+
+**Concern, no points.** Adding a project now asks the Mac about every project's folder inside the store's own queue. If one is on a network drive that has stopped answering, every save would wait for it. The app moved the same check off its main thread for this reason. I read this in the code and did not test it. Ask about the folders before entering the store.
+
+**Every remaining deduction**
+
+| Points | Reason | Who can remove it |
+|---:|---|---|
+| 0.5 | CPO-C10 | Code |
+| 0.5 | CPO-C11 | Text |
+| 1 | The only downloadable model can't write Open Interpreter's patches unaided | A live run with a local model, or a stronger model offered |
+| 1 | Install has not yet downloaded an agent from GitHub in testing | One live run |
+| 2 | The public build is not notarized | Owner |
+| 1 | This version is not on GitHub's main | Owner |
+
+After the two corrections: 95, or 98 with the owner's decisions settled. After both live runs as well, if they succeed: 97, or 100.
+
+**Tests.** My run of the whole package at be3790e4 passed: 636 core tests and 241 app tests. The check on the owner's settings and library was clean.
+
+**Not checked.** What the Open panel or the Finder passes for a link, a real network drive, real agents or downloads, and tests on the merged code.
+
+**Recommendation: conditionally ready.** Correct CPO-C10 and CPO-C11, and read the sentences on paths and approvals once they are final.

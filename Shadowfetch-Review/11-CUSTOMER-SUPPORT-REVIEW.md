@@ -309,3 +309,33 @@ Version reviewed: `e18b7b44`, compared with `9ab34eae`. Scope: SC-102, SC-113, S
 ### Recommendation
 
 **Approve from customer support,** on the same condition as before: README's "Get help" section must be public before or with the release. Correct CX-R3-1 and CX-R3-2 next. Nothing I found blocks the release.
+
+### Check of the last corrections
+
+Version reviewed: `be3790e4`. **Score: 99 / 100** (96.5 before). I ran 22 selected tests and gave stand-in programs to the built engine. No real agent was used.
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| CX-R3-1, OpenClaw (`7f7d0390`) | VERIFIED up to the start of a session | A copy in an unusual folder is recognized by its package and paired with a supported Node.js. A file without that package is refused with what to choose. OpenClaw's own session was not run |
+| CX-R3-1, nanobot (`7f7d0390`) | VERIFIED | A launcher that names its Python passes, with the approval step loaded. Launchers that start with `env` or a shell line are refused. Following the message and choosing the Python then passes |
+| CX-R3-2 (`4274fb13`) | VERIFIED | A Hermes agent refuses programs named OpenCode, goose, Grok, OpenClaw and nanobot: "That is OpenCode, not Hermes. Choose the Hermes program." The saved program stays, and Locate stays until a check passes. The test covers Add Agent too. Names that contain "hermes" pass |
+| Refusals (`be3790e4`) | VERIFIED | The refusal I quoted now names the arrows beside a message, which exist. The new sentences I checked are true. The short ones that remain mostly explain themselves |
+| README | VERIFIED | No round numbers or test counts before Install and First run. First run names real actions |
+| Mac guide | VERIFIED | Memory, Models and removal are there. I compared their controls and folders with the source |
+
+**Stated limits.** All three are acceptable.
+
+- *An unknown name is accepted.* Refusing it could lock out a real agent that changes or omits its name. The mistake must also answer the same protocol and give the check phrase.
+- *Pi and Open Interpreter are not compared.* They use other protocols, so mixing them with the agents above should fail at the start (by reading).
+- *An `env` launcher for nanobot is refused.* ShadowCode can't know which Python it means, and the message gives a step that worked.
+
+**New defects:** none at P3 or above. P4, no points: a program that only echoes its input still gives "ShadowCode doesn't offer initialize."
+
+| Points left | Criterion | Reason | Who can remove it |
+| ---: | --- | --- | --- |
+| 0.5 | 1 | Nobody walked setup in the running packaged app for this review | Not a code change. One observed walk with the test app |
+| 0.5 | 6 | README's "Get help" section is not on the public main branch yet | The owner, by publishing it |
+
+Scores by criterion: 14.5, 20, 15, 20, 10, 9.5 and 10.
+
+**Approve from customer support,** if README's "Get help" section is public before or with the release.
