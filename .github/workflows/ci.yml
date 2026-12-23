@@ -58,6 +58,9 @@ jobs:
         env:
           SHADOWCODE_BENCH: "1"
         run: swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand
+      - name: Show where a program crashed
+        if: failure()
+        run: python3 -B macos/scripts/crash-reports.py
   macos-app:
     name: ShadowCode for Mac (assemble and start)
     runs-on: macos-15
@@ -79,6 +82,9 @@ jobs:
           macos/scripts/check-bundle.sh "$app"
           macos/scripts/check-start.sh "$app"
           cat "$RUNNER_TEMP/shadowcode-build/dist/ShadowCode Test-build-receipt.txt"
+      - name: Show where a program crashed
+        if: failure()
+        run: python3 -B macos/scripts/crash-reports.py
   ui:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
