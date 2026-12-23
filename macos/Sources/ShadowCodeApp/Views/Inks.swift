@@ -44,6 +44,14 @@ struct InkLabel: View {
     }
 }
 
+extension Image {
+    /// The symbol of an icon menu that has an `accessibilityLabel`. macOS then tells VoiceOver the
+    /// image's own description ("filter") instead of the label, so the words are in the image too.
+    init(symbol: String, saying words: String) {
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: words) { self.init(nsImage: image) } else { self.init(systemName: symbol) }
+    }
+}
+
 enum InkColors {
     static let warning = ink(light: 0x885912, dark: 0xFFC579, strongLight: 0x5F3D08, strongDark: 0xFFDCAE)
     static let success = ink(light: 0x217047, dark: 0x72D69D, strongLight: 0x124E2F, strongDark: 0xA6EBC3)

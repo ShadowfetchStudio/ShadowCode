@@ -287,7 +287,10 @@ struct InboxView: View {
                 Divider()
                 ForEach(rooms) { room in Button(room.title) { roomID = room.id } }
             } label: {
-                Label(roomTitle, systemImage: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                Label { Text(roomTitle) } icon: {
+                    Image(symbol: roomID == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill",
+                          saying: "Room filter, \(roomTitle)")
+                }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()

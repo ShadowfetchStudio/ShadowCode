@@ -429,7 +429,7 @@ struct ThreadDetailView: View {
                 Button("Copy Thread ID") { model.bridge.copyThreadID(thread.id) }
                 if thread.link != nil { Button("Open Thread Link") { model.bridge.openThreadLink(thread) } }
             } label: {
-                Label("More", systemImage: "ellipsis.circle")
+                Label { Text("More") } icon: { Image(symbol: "ellipsis.circle", saying: "More actions for this thread") }
             }
             .menuStyle(.borderlessButton)
             .fixedSize()

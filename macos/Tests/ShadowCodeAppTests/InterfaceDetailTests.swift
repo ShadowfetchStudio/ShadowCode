@@ -521,6 +521,21 @@ import Testing
 
     // MARK: SC-035
 
+    /// The icon menus say what they are for, not the name of their symbol ("filter", "More").
+    @Test func iconMenusSayWhatTheyAreFor() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        try await app.approval("a", in: try await app.room("One"))
+        let thread = T3Thread(id: "t", projectID: "p", title: "Fix", status: .completed, providerInstanceID: "codex", model: "test")
+        for (view, words) in [(AnyView(InboxView()), "Room filter, All Rooms"), (AnyView(ThreadDetailView().header(thread)), "More actions for this thread")] {
+            let hosted = HostedView(view, model: app.model, size: CGSize(width: 700, height: 500))
+            await hosted.settle(0.8)
+            let menus = await hosted.elements().filter { $0.role.contains("Menu") }
+            #expect(menus.contains { $0.label == words }, "\(menus.map(\.label))")
+            hosted.close()
+        }
+        await app.close()
+    }
+
     /// Vivid system colours belong to symbols. Words use the inks.
     @Test func wordsDoNotUseVividColours() throws {
         let views = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
