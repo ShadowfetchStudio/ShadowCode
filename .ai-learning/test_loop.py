@@ -128,10 +128,13 @@ class KeychainRuleTests(unittest.TestCase):
                          r"|\bset-keychain-settings\b"
                          r"|\bsecurity\s+(?:add|find|delete|import|export|set|show|dump)-[a-z-]+")
     # How the history describes a keychain made for one run.
-    OLD_METHOD = re.compile(r"isolated (?:data and |HOME/data/)?Keychain|scratch test keychain")
+    OLD_METHOD = re.compile(r"isolated (?:data and |HOME/data/)?[Kk]eychain|scratch test keychain")
+    # The withdrawn script that made it.
+    OLD_SCRIPT = "`ui/ctl.sh"
 
     def notes(self):
-        return {path.name: path.read_text().splitlines() for path in sorted(HERE.glob("*.md"))}
+        paths = [*sorted(HERE.glob("*.md")), HERE.parent / "docs" / "MAC_PARITY.md"]
+        return {path.name: path.read_text().splitlines() for path in paths}
 
     def test_the_rule_says_what_to_use_instead(self):
         lessons = " ".join((HERE / "LEARNINGS.md").read_text().split())
@@ -153,13 +156,14 @@ class KeychainRuleTests(unittest.TestCase):
         described = 0
         for name, lines in self.notes().items():
             for index, line in enumerate(lines):
-                if not (self.COMMAND.search(line) or self.OLD_METHOD.search(line)):
+                if not (self.COMMAND.search(line) or self.OLD_METHOD.search(line) or self.OLD_SCRIPT in line):
                     continue
                 described += 1
-                # The notice is on that line or one of the four after it.
-                self.assertTrue(any(self.NOTICE in later for later in lines[index:index + 5]),
-                                f"{name}:{index + 1} describes the old keychain method without saying it must not be repeated")
-        self.assertGreaterEqual(described, 4)
+                # The notice is on that line, just before it or up to four lines after it.
+                with self.subTest(place=f"{name}:{index + 1}"):
+                    self.assertTrue(any(self.NOTICE in later for later in lines[max(0, index - 2):index + 5]),
+                                    "describes the old keychain method without saying it must not be repeated")
+        self.assertGreaterEqual(described, 8)
 
 
 if __name__ == "__main__":
