@@ -7,9 +7,10 @@ permissions:
   contents: read
 jobs:
   macos-swift:
-    name: ShadowCode for Mac (Swift tests)
+    name: ShadowCode for Mac (engine tests)
     runs-on: macos-15
-    # The app's tests run twice, once in each control style.
+    # The app's own tests take most of the time, so they have their own jobs. This one runs every
+    # test that is not in ShadowCodeAppTests, so a new test target can't be left out.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,19 +33,13 @@ jobs:
         run: |
           bash macos/scripts/test_build.sh
           bash macos/scripts/test_check_start.sh
-      - name: Build and test Mac app packages
+      - name: Build and test everything but the app's views
         working-directory: macos
         # Keep independent suites from exhausting the runner's pool while
         # loopback services are active. Each concurrency test still runs its own tasks.
         env:
           SHADOWCODE_TEST_LOGIN_KEYCHAIN: "1"
-        run: swift test --no-parallel
-      - name: Test the Mac app in the control style customers get
-        working-directory: macos
-        # `swift test` runs in a program with a newer SDK stamp than the app, so it checks
-        # another window, other fills and other accessibility elements. This runs the app's
-        # tests again in a copy of that program with the app's stamp (scripts/stamp.sh).
-        run: scripts/shipped-style-tests.sh --skip-build
+        run: swift test --no-parallel --skip '^ShadowCodeAppTests\.'
       - name: Verify queue order and display reads with long history
         working-directory: macos
         env:
@@ -58,6 +53,37 @@ jobs:
         env:
           SHADOWCODE_BENCH: "1"
         run: swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand
+      - name: Show where a program crashed
+        if: failure()
+        run: python3 -B macos/scripts/crash-reports.py
+  macos-app-tests:
+    name: ShadowCode for Mac (app tests)
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test the app's views
+        working-directory: macos
+        run: swift test --no-parallel --filter '^ShadowCodeAppTests\.'
+      - name: Show where a program crashed
+        if: failure()
+        run: python3 -B macos/scripts/crash-reports.py
+  macos-shipped-style:
+    name: ShadowCode for Mac (app tests, shipped control style)
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the Mac app in the control style customers get
+        working-directory: macos
+        # `swift test` runs in a program with a newer SDK stamp than the app, so it checks
+        # another window, other fills and other accessibility elements. This runs the app's
+        # tests in a copy of that program with the app's stamp (scripts/stamp.sh).
+        run: scripts/shipped-style-tests.sh
       - name: Show where a program crashed
         if: failure()
         run: python3 -B macos/scripts/crash-reports.py
