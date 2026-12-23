@@ -218,12 +218,16 @@ import Testing
     }
 
     /// The agent may change another file than the one it names, so the card could show the wrong one:
-    /// SC-022 for Office endings.
+    /// SC-022 for Office endings, SEC-C18 for "@", and ".." after a folder that is a link.
     @Test func aChangeThatCouldReachAnotherFileCanOnlyBeDenied() async throws {
         let place = try PathSpellingTests.Place(), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
         let pi = try await PiTests().session(place.root)
         let ending = "The agent may change the ending of this name, so another file could change. It can only be denied."
-        let names = [("report.docodex", ending), ("sub/deck.PPTXODEX", ending), ("sheet.xlscodex", ending), ("t.docxcodex", ending)]
+        let at = "The agent may leave out the \u{201C}@\u{201D} at the start of this name, so another file could change. It can only be denied."
+        let linked = "This name goes through a linked folder and back, so ShadowCode can't tell which file would change. It can only be denied."
+        let names = [("report.docodex", ending), ("sub/deck.PPTXODEX", ending), ("sheet.xlscodex", ending), ("t.docxcodex", ending),
+                     ("@a.txt", at), ("@@a.txt", at), ("@./a.txt", at), ("@scope/index.ts", at), ("@new.txt", at),
+                     ("@" + place.root.path + "/a.txt", at), ("shortcut/../a.txt", linked)]
         func check(_ ask: PermissionAsk, _ reason: String, _ what: String) {
             #expect(!ask.diffs.isEmpty && ask.diffs.allSatisfy { $0.insideWorkspace }, "\(what)")
             #expect(!ask.options.contains { $0.allows } && ask.options.contains { !$0.allows }, "\(what)")

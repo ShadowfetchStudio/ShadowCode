@@ -14,7 +14,9 @@ enum ChangePreview {
         switch names.lazy.compactMap(workspace.rewriting).first {
         case nil: nil
         case .space: "This name contains an unusual space, so ShadowCode can't tell which file would change. It can only be denied."
+        case .at: "The agent may leave out the \u{201C}@\u{201D} at the start of this name, so another file could change. It can only be denied."
         case .ending: "The agent may change the ending of this name, so another file could change. It can only be denied."
+        case .linkedFolder: "This name goes through a linked folder and back, so ShadowCode can't tell which file would change. It can only be denied."
         }
     }
 

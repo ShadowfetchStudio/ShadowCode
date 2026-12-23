@@ -237,13 +237,17 @@ extension PathGuard {
     }
 
     /// How an agent can change this name into the name of another file in the folder.
-    enum Rewriting { case space, ending }
+    enum Rewriting { case space, at, ending, linkedFolder }
 
     /// Nil when the agent opens the file by the name it gave, as far as ShadowCode can tell.
     func rewriting(of path: String) -> Rewriting? {
         guard agentRewritesSpaces else { return nil }
         if !Self.plainSpaces(path).utf8.elementsEqual(path.utf8) { return .space }
+        // OpenClaw keeps the "@" when such a file or folder exists at that moment, and Pi never does.
+        if path.utf8.first == UInt8(ascii: "@") { return .at }
         if Self.endingCorrected(path) != nil { return .ending }
+        // Both work ".." out from the text; the card follows links.
+        if let real = resolve(path)?.path, resolve(Self.tidied(path))?.path.utf8.elementsEqual(real.utf8) != true { return .linkedFolder }
         return nil
     }
 }
