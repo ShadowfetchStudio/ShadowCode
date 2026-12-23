@@ -63,6 +63,12 @@ async fn fixture() -> Fixture {
     std::fs::create_dir_all(&workspace).unwrap();
     std::fs::write(workspace.join(".env"), "TOKEN=hidden").unwrap();
     std::fs::write(workspace.join("notes.txt"), "hello").unwrap();
+    // Agents are on by default, and Doctor would then run the real programs and
+    // sign-in checks of whoever runs these tests.
+    let config =
+        shadowcode_core::config::Config::patch(&paths, json!({"cli_agents": {"enabled": false}}))
+            .unwrap();
+    assert!(!config.cli_agents.enabled, "Tests must not start agents");
     let service = Service::open(paths, Some(workspace.clone())).unwrap();
     let manager = service.remote().clone();
     let address = manager
@@ -115,6 +121,27 @@ impl Fixture {
         let response = request.send().await.unwrap();
         let status = response.status().as_u16();
         (status, response.json().await.unwrap_or(Value::Null))
+    }
+}
+
+/// Doctor lists every agent as switched off, which it decides before it looks
+/// for the program.
+fn assert_agents_not_started(report: &Value) {
+    for id in [
+        "cli-codex",
+        "cli-claude",
+        "cli-cursor",
+        "cli-antigravity",
+        "cli-grok",
+    ] {
+        assert!(
+            report["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["id"] == id && c["state"] == "disabled"),
+            "Doctor may have started {id}"
+        );
     }
 }
 
@@ -563,6 +590,7 @@ async fn the_app_log_stays_on_this_computer() {
     // Doctor answers the device, without the log's lines.
     let (status, body) = f.api(&token, "GET", "/api/doctor", None).await;
     assert_eq!(status, 200, "{body}");
+    assert_agents_not_started(&body);
     assert!(!body.to_string().contains("marker-line"), "{body}");
     let content: Value =
         serde_json::from_str(body["diagnostic_export"]["content"].as_str().unwrap()).unwrap();
@@ -592,6 +620,7 @@ async fn the_app_log_stays_on_this_computer() {
         })
         .await
         .unwrap();
+    assert_agents_not_started(&local);
     assert!(local["diagnostic_export"]["content"]
         .as_str()
         .unwrap()

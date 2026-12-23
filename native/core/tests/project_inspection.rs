@@ -18,8 +18,31 @@ fn fixture() -> (tempfile::TempDir, Service) {
     let path = root.path().join("project");
     fs::create_dir(&path).unwrap();
     let paths = AppPaths::isolated(&root.path().join("profile")).unwrap();
-    Config::patch(&paths,json!({"trusted_workspaces":[path],"model":{"provider":"mock"},"permissions":{"approve_shell":false}})).unwrap();
+    // Agents are on by default, and Doctor would then run the real programs and
+    // sign-in checks of whoever runs these tests.
+    let config = Config::patch(&paths,json!({"trusted_workspaces":[path],"model":{"provider":"mock"},"permissions":{"approve_shell":false},"cli_agents":{"enabled":false}})).unwrap();
+    assert!(!config.cli_agents.enabled, "Tests must not start agents");
     (root, Service::open(paths, Some(path)).unwrap())
+}
+/// Doctor lists every agent as switched off, which it decides before it looks
+/// for the program.
+fn assert_agents_not_started(report: &Value) {
+    for id in [
+        "cli-codex",
+        "cli-claude",
+        "cli-cursor",
+        "cli-antigravity",
+        "cli-grok",
+    ] {
+        assert!(
+            report["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["id"] == id && c["state"] == "disabled"),
+            "Doctor may have started {id}"
+        );
+    }
 }
 async fn api(service: &Service, method: &str, path: &str, body: Value) -> anyhow::Result<Value> {
     service
@@ -217,6 +240,7 @@ async fn native_doctor_reports_real_checks_without_implicit_model_or_shell_execu
     let report = api(&service, "GET", "/api/doctor", Value::Null)
         .await
         .unwrap();
+    assert_agents_not_started(&report);
     assert!(report["checks"]
         .as_array()
         .unwrap()
@@ -277,6 +301,7 @@ async fn native_doctor_reports_real_checks_without_implicit_model_or_shell_execu
     let tested = api(&service, "GET", "/api/doctor?test_model=true", Value::Null)
         .await
         .unwrap();
+    assert_agents_not_started(&tested);
     assert!(tested["checks"]
         .as_array()
         .unwrap()
@@ -291,6 +316,7 @@ async fn native_doctor_reports_real_checks_without_implicit_model_or_shell_execu
     let report = api(&service, "GET", "/api/doctor", Value::Null)
         .await
         .unwrap();
+    assert_agents_not_started(&report);
     assert!(!report.to_string().contains("never-in-report"));
     service.engine.shutdown().await.unwrap();
 }
