@@ -448,10 +448,23 @@ import Testing
 }
 
 @Suite struct GatewayCloseTests {
+    /// True when a listener made with these parameters can be reached from this Mac only: the
+    /// two settings the gateway's own listener uses (`Gateway.start`), bound to 127.0.0.1 and
+    /// accepting local connections only.
+    static func isLoopbackOnly(_ parameters: NWParameters) -> Bool {
+        guard parameters.acceptLocalOnly, case .hostPort(let host, _)? = parameters.requiredLocalEndpoint else { return false }
+        return host == .ipv4(.loopback)
+    }
+
     /// A client that keeps the socket open after the reply must not hold the gateway's
     /// connection task forever: it is released after the close timeout.
     @Test func aClientThatNeverClosesIsReleased() async throws {
-        let listener = try NWListener(using: .tcp, on: .any)
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        parameters.acceptLocalOnly = true
+        let listener = try NWListener(using: parameters)
+        // Checked before the listener starts: a test must not open a port to the network.
+        try #require(Self.isLoopbackOnly(listener.parameters), "the test listener must be reachable from this Mac only")
         let queue = DispatchQueue(label: "close-test")
         let served = AsyncStream<Void>.makeStream()
         listener.newConnectionHandler = { connection in
