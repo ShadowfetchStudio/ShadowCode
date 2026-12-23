@@ -277,9 +277,11 @@ import Testing
         await app.close()
     }
 
+    enum Order: CaseIterable { case together, windowFirst, pageFirst }
+
     /// macOS 15 keeps the last visible line in place when the window gets shorter. This does the same by hand, in one
-    /// update and in two. Someone reading back keeps their first line, and may scroll on.
-    @Test(arguments: [false, true], [273.0, 327]) func aShorterWindowDoesNotPushWhatSomeoneReads(apart: Bool, height: Double) async throws {
+    /// update and in two, right after the person scrolled. They keep their first line each time, and may scroll on.
+    @Test(arguments: Order.allCases, [-27.0, 27]) func anotherWindowHeightDoesNotPushWhatSomeoneReads(order: Order, change: Double) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let page = GrowingPage()
         let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 400))
@@ -287,15 +289,30 @@ import Testing
         let list = try #require(view.views(NSScrollView.self).first)
         page.position.scrollTo(y: 900)
         await view.settle(0.3)
-        page.position.scrollTo(y: 600)
+        list.contentView.scroll(to: NSPoint(x: 0, y: 600))
+        list.reflectScrolledClipView(list.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
         await view.settle(0.3)
-        page.height = height
-        if apart { view.hosting.layoutSubtreeIfNeeded() }
-        page.position.scrollTo(y: 900 - height)
-        await view.settle(0.4)
-        #expect(abs(list.contentView.bounds.height - height) < 2, "\(list.contentView.bounds) \(list.frame) \(list.contentInsets)")
-        #expect(abs(list.contentView.bounds.minY - 600) < 2, "\(list.contentView.bounds.minY)")
-        page.position.scrollTo(y: 627)
+        var events: [String] = []
+        PagePlace.trace = { events.append($0) }
+        defer { PagePlace.trace = nil }
+        for time in 1...3 {
+            let height = 300 + change * Double(time)
+            func push() {
+                list.contentView.scroll(to: NSPoint(x: 0, y: 600 - change))
+                list.reflectScrolledClipView(list.contentView)
+            }
+            if order == .pageFirst { push(); await view.settle(0.03) }
+            page.height = height
+            if order == .windowFirst { await view.settle(0.03) }
+            if order != .pageFirst { view.hosting.layoutSubtreeIfNeeded(); push() }
+            await view.settle(0.4)
+            #expect(abs(list.contentView.bounds.height - height) < 2, "\(list.contentView.bounds)")
+            #expect(abs(list.contentView.bounds.minY - 600) < 2, "time \(time): \(list.contentView.bounds.minY)\n\(events.joined(separator: "\n"))")
+        }
+        list.contentView.scroll(to: NSPoint(x: 0, y: 627))
+        list.reflectScrolledClipView(list.contentView)
+        NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
         await view.settle(0.3)
         #expect(abs(list.contentView.bounds.minY - 627) < 2, "a later scroll stays: \(list.contentView.bounds.minY)")
         view.close()
@@ -476,10 +493,15 @@ import Testing
         await view.settle(0.5)
         let place = list.contentView.bounds.minY
         #expect(fromEnd() > 300, "scrolled up: \(fromEnd())")
+        // On GitHub's Macs this is the only way to see what an older macOS did.
+        var events = ["\(list.contentView.bounds), insets \(list.contentInsets.top) \(list.contentInsets.bottom)"]
+        PagePlace.trace = { events.append("\(Int(Date.now.timeIntervalSinceReferenceDate * 1000) % 100_000) \($0)") }
+        defer { PagePlace.trace = nil }
         try await arrive("second")
         await view.settle(0.8)
+        if arrival == .request { try await arrive("third"); await view.settle(0.8) }
         if arrival == .own { #expect(abs(fromEnd()) < 24, "what they sent is shown: \(fromEnd())") }
-        else { #expect(abs(list.contentView.bounds.minY - place) < 2, "their place is kept: \(list.contentView.bounds.minY), not \(place)") }
+        else { #expect(abs(list.contentView.bounds.minY - place) < 2, "their place is kept: \(list.contentView.bounds.minY), not \(place)\n\(events.joined(separator: "\n"))") }
         view.close()
         await app.close()
     }

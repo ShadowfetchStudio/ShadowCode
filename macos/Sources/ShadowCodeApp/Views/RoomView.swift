@@ -271,27 +271,37 @@ struct PinnedStrip: View {
         }
     }
 
-    /// Where the page was before its window last changed height.
-    private var resized: (at: ContinuousClock.Instant, from: Reach)?
+    /// Where the page was before the changes of the last half second. A scroll by the person starts again.
+    private var before: (at: ContinuousClock.Instant, reach: Reach)?
+
+    /// Tests read here what the system reported.
+    static var trace: ((String) -> Void)?
 
     /// The place to go back to when only a new height of the window moved the page. macOS 15 then keeps the last
     /// visible line in place, so a row more in the task strip pushed up what someone was reading.
+    /// The window and the page can change together or one after the other, in either order.
     fileprivate func pushed(from old: Reach, to new: Reach) -> CGFloat? {
-        if let start = resized, ContinuousClock.now - start.at > .milliseconds(500) { resized = nil }
-        // The window and the page can change one after the other. A person can also scroll in between.
-        let changed = abs(new.window - old.window) >= 0.5
-        if changed { resized = (.now, resized?.from ?? old) }
-        guard let from = resized?.from, isReadingBack, abs(new.end - from.end) < 1, abs(new.top - from.top) >= 1,
-              changed || ContinuousClock.now - lastLiveScroll > .seconds(1) else { return nil }
-        resized = nil
+        let now = ContinuousClock.now
+        // AppKit tells of a person's scroll a moment before the page has moved.
+        if before.map({ now - $0.at > .milliseconds(500) || lastLiveScroll > $0.at - .milliseconds(100) }) ?? true { before = (now, old) }
+        guard let from = before?.reach, isReadingBack, abs(new.window - from.window) >= 0.5,
+              abs(new.end - from.end) < 1, abs(new.top - from.top) >= 1 else { return nil }
+        // The next row can come before the page is back.
+        before = (now, Reach(height: new.height, top: from.top, end: from.top + new.window))
         return from.top
     }
 
+    private var askedFor: CGFloat?
+    private var nudge: CGFloat = 0.5
+
     fileprivate func goBack(_ position: Binding<ScrollPosition>, to top: CGFloat) {
+        let asked = ContinuousClock.now
         catchUp?.cancel()
         catchUp = Task {
-            guard !Task.isCancelled, isReadingBack else { return }
-            position.wrappedValue.scrollTo(y: top)
+            guard !Task.isCancelled, isReadingBack, lastLiveScroll < asked else { return }
+            // The same place as last time would not scroll again. Half a point up, and the next time down, is not seen.
+            if abs(top - (askedFor ?? -1)) < 0.25 { nudge = -nudge; askedFor = top + nudge } else { askedFor = top }
+            position.wrappedValue.scrollTo(y: askedFor ?? top)
         }
     }
 
@@ -322,7 +332,9 @@ private struct GrowthFollower: ViewModifier {
                 place.catchUp($position, height: new.height, window: new.window)
             } else if !systemDoes, let top = place.pushed(from: old, to: new) {
                 place.goBack($position, to: top)
+                PagePlace.trace?("back to \(top)")
             }
+            PagePlace.trace?("top \(old.top) → \(new.top), end \(old.end) → \(new.end), height \(old.height) → \(new.height), back \(place.isReadingBack)")
         }
         // Sent for a trackpad, a wheel and the scroll bar, and not for what the app does.
         .onReceive(NotificationCenter.default.publisher(for: NSScrollView.didLiveScrollNotification)) { _ in place.lastLiveScroll = .now }
