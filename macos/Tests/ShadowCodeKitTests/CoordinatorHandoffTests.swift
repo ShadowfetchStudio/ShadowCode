@@ -79,6 +79,41 @@ import Testing
         await c.shutdown()
     }
 
+    /// SC-108: the library recovers at once and the person keeps pressing Approve.
+    @Test func aRequestTheAgentWasRefusedIsNeverRecordedAsApproved() async throws {
+        let adapter = ScriptedAdapter { session, _ in
+            var ask = PermissionAsk.command("ls"); ask.requestID = "7"
+            _ = await session.ask(ask)
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        for round in 0..<40 {
+            let task = try await room.send("Go")
+            let card = try #require(try await c.card(for: task.id))
+            let session = try #require(await adapter.agent.sessions.first)
+            try await c.store.setWritesFail(true)
+            let approve = Task {
+                while !Task.isCancelled {
+                    if (try? await c.decide(approvalID: card.id, optionID: "allow")) != nil { return true }
+                    await Task.yield()
+                }
+                return false
+            }
+            let withdraw = Task { round.isMultiple(of: 2) ? await session.withdraw("7") : await c.expire(card.id) }
+            try await Task.sleep(for: .microseconds(round * 20))
+            try await c.store.setWritesFail(false)
+            await withdraw.value
+            #expect(try await c.ended(task.id)?.state == .succeeded)
+            approve.cancel()
+            let approved = await approve.value
+            let heard = await session.answers.last == "allow"
+            let recorded = try await c.store.approvals(taskID: task.id).map(\.state) == [.approved]
+            #expect(recorded == heard && approved == heard, "round \(round): recorded \(recorded), told \(approved), agent heard \(heard)")
+        }
+        await c.shutdown()
+    }
+
     /// Request IDs are unique only inside one agent's session.
     @Test func aWithdrawalOnlyReachesItsOwnSessionsCard() async throws {
         let first = ScriptedAdapter { session, _ in

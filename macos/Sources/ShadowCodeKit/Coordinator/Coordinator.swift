@@ -1995,7 +1995,10 @@ public actor Coordinator {
             // Not `expireApproval`: that would move the task back to Running.
             try? await store.expireApprovals(taskID: task.id)
         } else {
-            do { _ = try await store.expireApproval(approvalID) } catch { keepExpiring(approvalID, taskID: task.id, roomID: task.roomID) }
+            do {
+                _ = try await store.expireApproval(approvalID)
+                unsavedEndings.remove(approvalID)
+            } catch { keepExpiring(approvalID, taskID: task.id, roomID: task.roomID) }
         }
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: task.roomID))
@@ -2031,6 +2034,8 @@ public actor Coordinator {
     /// is still told no, and `requestApproval` sees to the record. Nil for a card that was answered.
     private func endUnanswered(_ approvalID: String) async -> ApprovalRequest? {
         do { return try await store.expireApproval(approvalID) } catch {
+            // Before anything else is awaited: an Approve on its way must not be recorded after the agent heard no.
+            unsavedEndings.insert(approvalID)
             log.error("Could not save that a request ended", "\(approvalID): \(error.localizedDescription)")
             guard let waiting = pendingApprovalByTask.first(where: { $0.value == approvalID })?.key else { return nil }
             do { return try await store.pendingApproval(approvalID) } catch {
@@ -2219,6 +2224,11 @@ public actor Coordinator {
                 notes = true
             }
         }
+        // Its end may have failed to save while the files were read.
+        guard !unsavedEndings.contains(approvalID) else {
+            if notes { approvedFiles[approvalID] = nil }
+            throw ShadowError.conflict("This request was already answered or has expired.")
+        }
         do {
             try await store.decide(approvalID: approvalID, optionID: effective, approved: option.allows)
         } catch {
@@ -2231,8 +2241,9 @@ public actor Coordinator {
         // whatever was chosen.
         guard endRequests[pending.taskID] == nil, !agentWaits || pendingApprovalByTask[pending.taskID] == approvalID else {
             approvedFiles[approvalID] = nil
+            if option.allows, let agent = try? await store.agent(pending.agentID) { await recordUnsentApproval(approvalID, agent: agent) }
             emit(.approvalsChanged)
-            throw ending
+            throw endRequests[pending.taskID] == nil ? ShadowError.conflict("This request was already answered or has expired.") : ending
         }
         deliverApprovalDecision(taskID: pending.taskID, approvalID: approvalID, optionID: effective)
         emit(.approvalsChanged)
