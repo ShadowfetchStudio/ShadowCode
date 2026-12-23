@@ -119,6 +119,8 @@ struct AgentProfileSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State var agent: AgentRecord
+    /// Asks for the agent's program. Replaced in tests.
+    var chooseProgram: @MainActor (AgentKind) -> URL? = DetectionPanel.chooseProgram
     @State private var roomIDs: Set<String> = []
     @State private var commands = CommandChoice.inherit
     /// The default in Settings › Permissions, for a profile that follows it.
@@ -127,6 +129,8 @@ struct AgentProfileSheet: View {
     @State private var checking = false
     @State private var checkFailure: UserFacingError?
     @State private var confirmCheck = false
+    /// The file chosen with Locate, for the next check.
+    @State private var located: URL?
     @State private var confirmRemove = false
     @State private var saving = false
     @State private var contextBudget = 0
@@ -308,10 +312,11 @@ struct AgentProfileSheet: View {
 
     @ViewBuilder private var checkAgain: some View {
         HStack {
-            Button("Check Again") {
-                if usesAccount { confirmCheck = true } else { check() }
+            Button("Check Again") { ask(nil) }.disabled(checking)
+            if programIsMissing {
+                Button("Locate \(agent.kind.displayName)…") { if let program = chooseProgram(agent.kind) { ask(program) } }
+                    .disabled(checking)
             }
-            .disabled(checking)
             if checking { ProgressView("Checking…").controlSize(.small) }
         }
         if let checkFailure {
@@ -321,13 +326,25 @@ struct AgentProfileSheet: View {
 
     private var usesAccount: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.usesAccount) }
 
+    private var programIsMissing: Bool {
+        // Grok Bot is reached through its webhook, not a program on this Mac.
+        model.coordinator.adapter(agent.kind).profile.transport != .rest && !FileManager.default.isExecutableFile(atPath: current.executablePath)
+    }
+
+    /// Checks at once, or asks first when the check uses an account.
+    private func ask(_ program: URL?) {
+        located = program
+        if usesAccount { confirmCheck = true } else { check() }
+    }
+
     private func check() {
         checking = true
         checkFailure = nil
+        let program = located
         Task {
             defer { checking = false }
             do {
-                let result = try await model.coordinator.checkAgent(agent.id)
+                let result = try await model.coordinator.checkAgent(agent.id, program: program)
                 try await model.reloadAgents()
                 model.announcer.announce(result.announcement)
             } catch {

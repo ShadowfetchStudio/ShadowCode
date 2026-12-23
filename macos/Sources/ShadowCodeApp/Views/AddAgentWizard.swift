@@ -571,14 +571,17 @@ struct DetectionPanel: View {
     }
 
     func locate() {
+        if let url = Self.chooseProgram(kind) { chooseCopy(url) }
+    }
+
+    /// Asks for an agent's program. Nil when the panel is cancelled.
+    static func chooseProgram(_ kind: AgentKind) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.treatsFilePackagesAsDirectories = true
-        panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)."
-                                          : "Choose the \(kind == .hermes ? "hermes" : kind == .opencode ? "opencode" : "grok") program."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        chooseCopy(url)
+        panel.message = kind == .openclaw ? "Choose OpenClaw's openclaw.mjs (in node_modules/openclaw)." : "Choose the \(kind.displayName) program."
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }
 

@@ -670,15 +670,16 @@ public actor Coordinator {
     /// Check Again: finds the agent's program (looking for it again if it moved), asks it for a
     /// real reply, and records the result. A pass makes the agent connected; a failure marks it
     /// as needing attention. Its name, role, instructions and rooms stay as they are.
+    /// `program` is a file the person chose instead; it is kept only when it passes.
     @discardableResult
-    public func checkAgent(_ id: String) async throws -> HealthCheck {
+    public func checkAgent(_ id: String, program: URL? = nil) async throws -> HealthCheck {
         guard let agent = try await store.agent(id) else { throw ShadowError.notFound("That agent was removed.") }
         guard try await !isWorking(id) else {
             throw ShadowError.unavailable(reason: "\(agent.name) is working right now.",
                                           nextStep: "Wait for it to finish or stop its work, then check again.")
         }
-        var executable = URL(fileURLWithPath: agent.executablePath)
-        if programIsMissing(agent), let found = await adapter(agent.kind).detect(home: home).executable,
+        var executable = program ?? URL(fileURLWithPath: agent.executablePath)
+        if program == nil, programIsMissing(agent), let found = await adapter(agent.kind).detect(home: home).executable,
            FileManager.default.isExecutableFile(atPath: found.path) {
             executable = found
         }

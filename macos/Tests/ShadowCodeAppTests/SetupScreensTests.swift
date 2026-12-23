@@ -382,6 +382,67 @@ import Testing
         await model.shutdown()
     }
 
+    /// SC-114: a program that detection can't find is pointed at, and the agent stays the same agent.
+    @Test(arguments: [false, true]) func locateReconnectsAnAgentWhoseProgramMovedToAnUnusualFolder(account: Bool) async throws {
+        let folder = try appTestScratch.get().appendingPathComponent("sc-locate-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appendingPathComponent("old-agent"), moved = folder.appendingPathComponent("elsewhere"), notes = folder.appendingPathComponent("notes.txt")
+        try FileManager.default.copyItem(at: OnboardingTests.fakeAgent, to: old)
+        try Data("not a program".utf8).write(to: notes)
+        let model = try await makeModel([.pi: Scripted(kind: .pi, account: account, places: [old])])
+        var pi = try await connected(.pi, old, model)
+        pi.role = "Reviewer"
+        try await model.coordinator.updateAgent(pi)
+        await model.reloadAll()
+
+        var chosen: URL?
+        var asked = 0
+        func profile() async -> HostedView {
+            let sheet = AgentProfileSheet(agent: model.agents[0], chooseProgram: { kind in
+                #expect(kind == .pi)
+                asked += 1
+                return chosen
+            })
+            let view = HostedView(sheet, model: model, size: CGSize(width: 520, height: 1600))
+            await view.settle()
+            return view
+        }
+        let present = await profile()
+        #expect(!ScreenText.text(in: present).contains("Locate Pi…"), "its program is where it was")
+        present.close()
+
+        try FileManager.default.moveItem(at: old, to: moved)
+        let view = await profile()
+        #expect(ScreenText.press("Locate Pi…", in: view), "\(ScreenText.text(in: view))")
+        await view.settle()
+        #expect(asked == 1 && model.agents.first?.state == .connected, "closing the panel changes nothing")
+
+        // A file that is no program is refused, and the known place is kept.
+        for file in [notes, moved] {
+            chosen = file
+            #expect(ScreenText.press("Locate Pi…", in: view))
+            if account {
+                #expect(await view.elements().contains { $0.label == "Send Test Message" }, "an account is asked about first")
+                #expect(model.agents.first?.state == (file == notes ? .connected : .needsAttention), "nothing runs before the answer")
+                // The alert closes as it is pressed and reports no press, so what follows shows that it worked.
+                _ = await view.press("Send Test Message")
+            }
+            if file == notes {
+                #expect(await eventually { model.agents.first?.state == .needsAttention })
+                #expect(model.agents.first?.executablePath == old.path)
+                await view.settle()
+                #expect(ScreenText.text(in: view).contains(notes.path), "it names the file that was refused")
+            }
+        }
+        #expect(await eventually { model.agents.first?.state == .connected }, "\(ScreenText.text(in: view))")
+        #expect(model.agents.first?.executablePath == moved.path)
+        #expect(model.agents.first?.id == pi.id && model.agents.first?.role == "Reviewer")
+        await view.settle()
+        #expect(!ScreenText.text(in: view).contains("Locate Pi…"))
+        view.close()
+        await model.shutdown()
+    }
+
     @Test func theReconnectGuidanceNamesARealAction() {
         #expect(WorkspaceSetupAction.reconnect.guidance.contains("Check Again"))
     }
