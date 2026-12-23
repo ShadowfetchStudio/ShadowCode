@@ -339,3 +339,105 @@ Version reviewed: `be3790e4`. **Score: 99 / 100** (96.5 before). I ran 22 select
 Scores by criterion: 14.5, 20, 15, 20, 10, 9.5 and 10.
 
 **Approve from customer support,** if README's "Get help" section is public before or with the release.
+
+## Final review at ef06da3b
+
+Added from the reviewer's own record on 23 December 2026. The last check below replaces its score.
+
+Read at `ef06da3b` on review/sc-data. Reading only: I ran no tests, app or agent.
+
+**Score: 98/100 (99 at be3790e4). No P0, P1 or P2. Recommendation: approve. The three P3 points below are small text or message corrections.**
+
+### What was asked
+
+| Item | Result |
+| --- | --- |
+| CHANGELOG sentence from a0c2166a | **True for the seven agents named in the next row, not for nanobot** (CX-R4-1). The second half, about "you denied", is true: the outcome now reads "stopped after a request was denied", and no "you denied" text is left in the app or documents |
+| UX-C9, the room says when ShadowCode declines | **Works by reading** for Hermes, OpenCode, goose, Grok, Pi, OpenClaw and Open Interpreter. One notice per turn, every case in Activity, shown as plain text. The gap is nanobot |
+| Texts in a6832dfc | **Accurate where I checked.** OpenClaw's limit is 580 seconds, Hermes's is 30 minus 3 = 27 seconds, a redirect from https to http is refused, and the Remove Project steps match the button and dialog |
+| Chief's P4, "no longer at" | **Confirmed by reading.** I rate it P3 (CX-R4-2) |
+
+### Findings
+
+#### CX-R4-1, P3: nanobot's unclear changes are declined without a word in the room
+
+- `Adapters/Nanobot/NanobotGate.swift`, `describe`: when nanobot wants to write over a file that isn't readable text or is over 2 MB, the gate refuses inside nanobot's own process. ShadowCode gets no request, so it adds no notice. Activity can show the step as failed, without the reason. The customer hears why only if nanobot says so.
+- Nothing is changed or lost. The CHANGELOG sentence is what is wrong.
+- **Replace** "The room then says so, and a task that ends because of it no longer says that you denied the request."
+- **With** "The room then says so, except with nanobot, where only the agent is told why. A task that ends because of a declined request no longer says that you denied it."
+- Better later: send these refusals to the room as well. Then the present sentence is right.
+
+#### CX-R4-2, P3: an agent file that can't be run is reported as gone
+
+- `Coordinator.swift:1579`. `programIsMissing` really tests whether the file can be run. A file that is there but has lost that permission gives "Its program is no longer at PATH." The customer finds it there. The next step, Check Again, still leads to a correct explanation and to Locate.
+- **When the file exists, say** "ShadowCode can't run its program at PATH." Keep the present sentence when it doesn't exist.
+
+#### CX-R4-3, P3: nanobot is told that the person declined when nobody did
+
+- `NanobotGate.swift:283` sends this for every refused request, including one that ran out of time or that ShadowCode declined itself. nanobot may repeat it to the customer. cb4a3862 corrected the same wording for Pi.
+- **Replace** "The person declined this in ShadowCode, so nothing changed. Don't try it again."
+- **With** "This was declined in ShadowCode, so nothing changed. Don't try it again."
+- No separate points: same place and same cause as CX-R4-1.
+
+#### CX-R4-4, P4, no points: the notice gives no next step
+
+- `AgentAdapter.swift`, `DeclinedRequest.notice`. It says what happened and why, but not that the change wasn't made.
+- **Unclear change:** "ShadowCode declined a request from NAME without asking you, because it couldn't show exactly what would change: TITLE. That change was not made. You can ask the agent to name the file and the exact change."
+- **Whole folder:** "ShadowCode declined a request from NAME without asking you, because it also asked for write access to a whole folder: FOLDER. That change was not made. You can ask the agent for only the change you need."
+
+#### CX-R4-5, P4, no points: rare silent refusals
+
+- Pi: a request that belongs to no known tool call. Open Interpreter: a command when commands are off, or an empty one. The room says nothing. I saw no document that promises otherwise for commands.
+
+### Score
+
+| Criterion | Weight | be3790e4 | Now | Deduction, and who can remove it |
+| --- | ---: | ---: | ---: | --- |
+| First run and setup | 15 | 14.5 | 14.5 | 0.5: nobody walked setup in the running packaged app. A check, not a code change |
+| Labels and wording | 20 | 20 | 20 | |
+| Error messages | 15 | 15 | 14.5 | 0.5: CX-R4-2. Developer |
+| Undo, confirmation, recovery | 20 | 20 | 20 | |
+| Help and documents | 10 | 10 | 9.5 | 0.5: CX-R4-1, the CHANGELOG claim. Developer, one sentence |
+| Support path, diagnostics, uninstall | 10 | 9.5 | 9.5 | 0.5: "Get help" in the README isn't on the public main branch yet. Owner, by publishing |
+| Control of own data | 10 | 10 | 10 | |
+| **Total** | **100** | **99** | **98** | |
+
+CX-R4-2 was already there at be3790e4. I missed it then, so that half point corrects my earlier score. It is not a new regression.
+
+**Not checked:** the running app, real agents, how the notice looks, the "@" file-name rule for OpenClaw and Pi, and the rule for read-only agents.
+
+## Last check at fbc0b89f
+
+Added from the reviewer's own record on 23 December 2026. The score, 99, replaces the ones above.
+
+Read at `fbc0b89f`. Reading only: no build, test or app run by me.
+
+**Final score: 99/100 (98 at ef06da3b). No P0, P1 or P2, and no regression found in the changed texts. Recommendation: approve.**
+
+| Item | Verdict | Evidence |
+| --- | --- | --- |
+| CX-R4-1, CHANGELOG line 12 | **Closed by reading** | Names the nanobot exception. The new sentence about moves agrees with the code for Open Interpreter, OpenClaw and the ACP agents. An ACP move sent without a diff shows the text that would be replaced instead of the sentence |
+| CX-R4-2, program that can't be run | **Closed by reading** | A file that exists but can't be run gives "ShadowCode can't run its program at PATH." A missing one keeps the old sentence, and any other failure keeps its own reason. The next step is unchanged. No test covers it |
+| CX-R4-3, nanobot's refusal | **Closed by reading** | "This was declined in ShadowCode, so nothing changed." No copy of the old sentence is left |
+| CX-R4-4, CX-R4-5 | Open, P4, file 19 | No points held |
+
+### New card texts
+
+- **"There is already something at PATH. This move may replace it."** Good. It says what is there, what may happen and where. "Something" is right, because it can be a file, a folder or a link. "May" is right, because ShadowCode doesn't know what the agent does. The new test covers a text file, a picture, a locked file and a folder, and no warning for a free name or a change of capitals.
+- **"... because the request names too many large files."** Good. It reads well after both openings, "Its current content isn't shown" and "Its content can't be shown". The customer knows that the content is unseen and can deny.
+  - P4, no points, file 19: it gives no next step, and it also appears when one file is named many times. Possible text: "the request covers more text than one card can show. You can deny it and ask for fewer files at a time".
+
+### Score
+
+| Criterion | Weight | ef06da3b | Now | Deduction |
+| --- | ---: | ---: | ---: | --- |
+| First run and setup | 15 | 14.5 | 14.5 | 0.5: nobody walked setup in the running packaged app |
+| Labels and wording | 20 | 20 | 20 | |
+| Error messages | 15 | 14.5 | 15 | |
+| Undo, confirmation, recovery | 20 | 20 | 20 | |
+| Help and documents | 10 | 9.5 | 10 | |
+| Support path, diagnostics, uninstall | 10 | 9.5 | 9.5 | 0.5: the README's "Get help" isn't on the public main branch. Owner, by publishing |
+| Control of own data | 10 | 10 | 10 | |
+| **Total** | **100** | **98** | **99** | |
+
+**Not checked:** test results for this commit, the cards on screen, and real agents.

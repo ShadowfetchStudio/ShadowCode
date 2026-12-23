@@ -170,3 +170,12 @@ Both are P4, from her own runs: a finished reply without text appears as an empt
 ### Note from the records officer
 
 Two of her three corrections to the records were made after she wrote this. File 17 now has the current scores, and Product's reading of the texts in `a6832dfc` is recorded in file 10. The third, the statement about who verified what, stands in file 13. She has not scored again.
+
+**Later the same day.** This review and `20-FINAL-RELEASE-DECISION.md` describe `ef06da3b`, and both stay provisional. What has changed since:
+
+- The complete check of `ef06da3b` passed every step.
+- The code then changed, up to `8a129e64`, and is changing once more. By her own condition, the complete check starts again.
+- Five more P2s were found, corrected and verified. She has not seen them.
+- The weighted total is 96.625, not 96.725. The CTO is at 94.5, so her condition "Every reviewer at least 95" is no longer met.
+- Her second new finding is corrected as CX-R4-2. Support checked it by reading.
+- The test that could hang has a time limit now.

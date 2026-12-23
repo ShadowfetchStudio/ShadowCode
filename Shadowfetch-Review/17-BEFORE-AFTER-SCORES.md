@@ -1,48 +1,52 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for `ef06da3b`.
+Updated on 23 December 2026, for `8a129e64`. The code is changing once more, for CTO-C8.
 
-**The weighted total is 96.725. It does not reach 97.** It is 0.275 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them.
+**The weighted total is 96.625. It does not reach 97.** It is 0.375 points short. **The CTO is at 94.5, below the 95 that every weighted reviewer needs.** Every other weighted reviewer is at 95 or more.
 
-**The Chief's own score is 94.5. It does not reach 97 either.** It is 2.5 points short. Her verdict in `20-FINAL-RELEASE-DECISION.md` is provisional: VERIFICATION INCOMPLETE.
+The total stands on scores for different versions. QA's 98 and the Principal Engineer's 96 hold only if the complete check of the final commit passes, and that is pending.
+
+**The Chief's own score is 94.5. It does not reach 97 either.** It is 2.5 points short. She gave it for `ef06da3b` and has not scored since. Her verdict in `20-FINAL-RELEASE-DECISION.md` is provisional: VERIFICATION INCOMPLETE.
 
 ## Totals
 
 | Reviewer | Weight | Round 1 | Round 2 | Now | Weighted points now |
 |---|---:|---:|---:|---:|---:|
-| CTO | 10 | 77 | 95 | **95** | 9.5 |
+| CTO | 10 | 77 | 95 | **94.5** | 9.45 |
 | Principal Engineer | 15 | 72 | 94 | **96** | 14.4 |
 | CISO | 15 | 76 | 89 | **96.5** | 14.475 |
 | QA | 15 | 77 | 96.5 | **98** | 14.7 |
 | UX | 10 | 74 | 98 | **99** | 9.9 |
 | Performance | 10 | 81 | 87 | **95** | 9.5 |
-| Reliability | 10 | 80 | 94 | **96** | 9.6 |
+| Reliability | 10 | 80 | 94 | **95.5** | 9.55 |
 | Accessibility | 5 | 66 | 93 | **99** | 4.95 |
 | Product | 5 | 66 | 92 | **95** | 4.75 |
 | Support | 5 | 68 | 94 | **99** | 4.95 |
-| **Weighted total** | **100** | **74.95** | **93.275** | **96.725** | **96.725** |
+| **Weighted total** | **100** | **74.95** | **93.275** | **96.625** | **96.625** |
 
 The Chief scores separately and carries no weight. Her Round 1 score was 71 and her score now is 94.5. She gave none in Round 2.
 
-**If the owner's open decisions were settled, the reviewers' own figures would give 98.025.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.125, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
+**If the owner's open decisions were settled, the reviewers' own figures would give 97.925.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.025, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
 ## What each score rests on
 
 | Reviewer | Version last checked | Points left |
 |---|---|---|
-| CTO | Read at `49554e3e` and `2bbd977f` | 1 size of the Coordinator, 0.5 upgrade tests, 1 upkeep of agent versions, 2.5 owner |
-| Principal Engineer | `467218aa` | 1 lock not shown with two real app copies, 1 twelve unchecked types, 1 size of the Coordinator, 1 no GitHub run |
-| CISO | `2bbd977f` | 0.5 DNS rebinding, 3 owner |
-| QA | `a0c2166a`; `cb4a3862` read only | 0.5 upgrade tests from older formats, 0.5 no GitHub run, 0.5 small test gaps, 0.5 other region formats |
-| UX | `cb4a3862`, by reading; pictures from `49554e3e` | 1 no live window seen |
-| Performance | `c1f279d4` | 1 start-up time not measured, 1 SC-048, 1 long code blocks, 1 SC-052, 1 PERF-C10 |
-| Reliability | `dc3909e3` | 2 no library copy between format changes, 2 owner |
+| CTO | `8a129e64`, by reading | 1 size of the Coordinator, 0.5 CTO-C8, 0.5 upgrade tests, 1 upkeep of agent versions, 2.5 owner |
+| Principal Engineer | `8a129e64` | 1 lock not shown with two real app copies, 1 twelve unchecked types, 1 size of the Coordinator, 1 no GitHub run |
+| CISO | `8a129e64` | 0.5 DNS rebinding, 3 owner |
+| QA | `a0c2166a`; read up to `2690ef3f` | 0.5 upgrade tests from older formats, 0.5 no GitHub run, 0.5 small test gaps, 0.5 other region formats |
+| UX | `8a129e64`, by reading; pictures from `49554e3e` | 1 no live window seen |
+| Performance | `95a7fdc8` | 1 start-up time not measured, 1 SC-048, 1 long code blocks, 1 SC-052, 1 PERF-C10 with PERF-C14 |
+| Reliability | `fbc0b89f` | 0.5 SRE-C10, 2 no library copy between format changes, 2 owner |
 | Accessibility | `dd54dc81` | 1 no recorded keyboard-only run |
 | Product | `dd54dc81` | 1 local model with Open Interpreter, 1 live install, 3 owner |
-| Support | `be3790e4` | 0.5 nobody walked setup in the running app, 0.5 owner |
+| Support | `fbc0b89f`, by reading | 0.5 nobody walked setup in the running app, 0.5 owner |
 
 - **QA** gained 1.5 points when it closed QA-C8 and QA-C9 itself. It says that 98 holds only if the complete check passes on the final version.
 - **UX** returned the point for the captions. It then took and returned one for UX-C9.
+- **The last round moved several scores.** The Principal Engineer went from 96 to 95 and 94, and back to 96, for two P2s. The CISO went from 96.5 to 94.5 and 95.5, and back to 96.5, for three. Performance went from 95 to 94 and back. Support went from 99 to 98 and back.
+- **Reliability** lost 0.5 for SRE-C10, and the **CTO** lost 0.5 for CTO-C8. Both faults are older than this review's corrections.
 - **Product** checked the final customer texts and reported its result to the coordinator directly. File 10 says so.
 - **Accessibility** gained 0.5 when A11Y-R4-3 was verified. One earlier point, in text size, corrected its own scoring and was not an improvement in the product.
 - Nobody gained points for new features.
@@ -61,6 +65,8 @@ Each line was measured or run by a reviewer, except where it says so. Timings we
 | Searching a Russian word in 10,000 messages | About 10 s. Our own SC-059 caused this | 0.26 to 0.49 s | Performance |
 | Longest wait to save a draft during such a search | 119 to 294 ms | 1.4 ms | Performance |
 | Memory used to check a 2,500 MB file | 2.4 GB | 4 MB | Performance |
+| Highest memory in a run of large patches for one card | 1,731 MB | 225 MB | Performance |
+| Highest memory for 100 changes to a 2 MB file in one small request | 1,037 MB | 69 MB | Reliability |
 | Saving while one project's drive takes 3 s to answer | 2.8 s. Our own CPO-C9 correction caused this | Under 1 ms | Reliability |
 | Odd file names that led an agent outside, in 100,000 names | 535 Pi reads at an earlier correction | None, for Pi and OpenClaw | CISO |
 | Pi changes that differed from their card | 1,634 of 4,083 | 0 of 848 | CISO |

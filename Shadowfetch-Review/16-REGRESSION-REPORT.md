@@ -1,10 +1,12 @@
 # Regression report · ShadowCode for Mac
 
-Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `ef06da3b`.
+Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `8a129e64`.
 
-**Every step of the complete check passed on `dd54dc81`.** After it came only the correction of UX-C9 (`a0c2166a`, `cb4a3862`) and a moved comment (`ef06da3b`). The last row of "Complete runs" has the state of the check of `ef06da3b`.
+**Every step of the complete check passed on `ef06da3b`.** The approval cards changed after it, and the code is changing once more for CTO-C8. The check of the final commit is called `final8`. **Its result is pending, and the last row of "Complete runs" is the one place for it.**
 
-**Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. Three P4s remain.** The table is below.
+**The last round was not the last.** The first of the new corrections, `fbc0b89f`, brought three regressions: one P2, one P3 and one P4. `2690ef3f`, which corrected them, brought two small ones. Reviewers caught all five. The same round also found four older P2s on approval cards. `13-DEFECT-REGISTER.md` lists them.
+
+**Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. CX-R4-1 and CX-R4-2 were checked by reading only. Five P4s remain.** The table is below.
 
 The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline.
 
@@ -27,9 +29,19 @@ Reviewers found these after the corrections were merged. Faults that engineers r
 | Words lost contrast with Increase Contrast on (A11Y-R3-3) | P3 | SC-035's inks | `9999bd38` | Verified, with simulated settings |
 | Locate was offered where it couldn't work (CX-R3-1) | P3 | SC-114, `58e3b4c0` | `7f7d0390` | Verified |
 | The start check started a probe build (SC-088) | P3 | SC-062's new script | `9b11da42` | Verified |
+| **"Replace all".** A card could show fewer changes than were requested (PSE-R4-2) | P2 | PSE-R4-1's first correction, `fbc0b89f` | `2690ef3f` | Verified |
+| A request that named hundreds of files took seconds to check (PERF-C15) | P3 | `fbc0b89f` | `0e2ca9aa` | Verified |
+| A preview of "replace all" became slower (PERF-C16) | P4 | `fbc0b89f` | `0e2ca9aa`, `2690ef3f` | Verified. It is now faster than before |
+| An edit that named only where the file goes lost its warning (PSE-X2) | P3 | `2690ef3f` | `8a129e64` | Verified |
+| A move of a file to its own name gave a needless warning (PSE-X3) | P4 | `2690ef3f` | `8a129e64` | Verified |
+| A small request could load any amount of text for replaced files (part of PERF-C13, SRE-C9) | P3 | SEC-C18, `00c68ba3` | `fbc0b89f` | Verified. The same fault for deleted files is older |
+| The release notes promised too much for nanobot (CX-R4-1) | P3 | UX-C9, `a0c2166a` | `fbc0b89f` | Verified by trace |
+| An agent file that can't be run was reported as gone (CX-R4-2) | P3 | SC-039, `d8246619` | `fbc0b89f` | Verified by trace |
 | Approval cards and long rooms wait for a running search (PERF-C10) | P4 | SC-105 | None | **Open** |
 | An unfinished code block can lose its colour once (PERF-C11) | P4 | SC-107 | None | **Open** |
 | A few Kannada and Sinhala words are still missed (PERF-C12) | P4 | SC-105 | None | **Open** |
+| Reading the list of approvals takes 5 to 8 times as long (PERF-C14) | P4 | SC-071, `7b065800` | None | **Open** |
+| The notice about a refusal gives no next step (CX-R4-4) | P4 | UX-C9 | None | **Open** |
 
 UX-C9 is older and not a regression. PSE-R3-2 and PSE-R3-3 were gaps that SC-108 left open. No source calls them regressions.
 
@@ -62,7 +74,10 @@ UX-C9 is older and not a regression. PSE-R3-2 and PSE-R3-3 were gaps that SC-108
 | **All branches but the last three changes, `49554e3e`** | 667 | 244, and 246 in the shipped style | Passed, with every script, both packages, the start check and the room probe. The check of the owner's folders was clean | `rehearsal-code` |
 | **`dd54dc81`** | 673 | 244, and 246 in the shipped style | Passed, every step, as above. The check of the owner's folders was clean | `final-code` |
 | UX-C9, `cb4a3862` | 676 | 20 selected | Passed. The coordinator's run | Report 06 cites it |
-| **Final version, `ef06da3b`** | | | **Pending: the complete check has not finished** | `final2-code` |
+| **`ef06da3b`** | 676 | 244, and 246 in the shipped style | Passed, every step, as for `dd54dc81`. The check of the owner's folders was clean | `final2-code` |
+| Approval cards, the sources of `8a129e64` before the commit | 683 | not in this run | Passed. The engineer's run | `fix-sc-data-17721` |
+| **Final commit, not made yet** | | | **Pending: `final8`** | |
+The checks `final3` to `final7`, on `fbc0b89f`, `0e2ca9aa`, `2690ef3f`, `94074667` and `8a129e64`, were stopped because the code changed. They are not results, although some of their steps had passed.
 
 `review/board-1` at `650db6ca` has the same content as `b66504af`. No complete run on `review/board-1` itself is recorded after the failed build.
 
@@ -112,14 +127,16 @@ A reviewer should check that these do not surprise people.
 - Approving an edit whose file has changed asks first (SC-080).
 - A second copy of the app does not open a library that is already open.
 - A change with an odd file name, or with field names the agent's tool doesn't use, can only be denied or is declined without a card.
+- A change can also only be denied when a path is too long to show, or when ShadowCode's own notes about its files don't fit on the card. A command that names two different folders can only be denied.
+- One card shows at most 8 MB of existing files. Past that, it says why a file isn't shown.
 - Code is one colour while it is being written.
 - Agents have to be signed in again inside a test build.
 - Release builds always start clean and take several minutes longer.
 
 ## Not tested
 
-- GitHub: the older Swift 6 compiler on its macos-15 runner, and the new jobs. `dd54dc81` is on GitHub on `review/board-1`, but the jobs run only for a pull request or a push to `main`.
+- GitHub: the older Swift 6 compiler on its macos-15 runner, and the new jobs. `ef06da3b` is on GitHub on `review/board-1`, but the jobs run only for a pull request or a push to `main`.
 - Real agents, real VoiceOver, the released app, a real sleep, a truly full disk, a network drive and a real model download.
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.
-- A notarized build. The packaged test app was built, checked and started at `dd54dc81`, and the room probe passed.
+- A notarized build. The packaged test app was built, checked and started at `ef06da3b`, and the room probe passed.

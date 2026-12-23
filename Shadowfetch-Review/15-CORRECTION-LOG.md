@@ -1,13 +1,13 @@
 # Correction log · ShadowCode for Mac
 
-Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `ef06da3b`.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `8a129e64`.
 
 **Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
 - The tables from P1 to "Added during corrections" have one row per defect in SC-001 to SC-080 that was corrected: 78 rows. SC-048 has no row, because the product was not changed. SC-078 has none, because it was withdrawn. The later corrections have their own section below.
 - **Failed on the old code first?** "Yes" means the engineer recorded a failure or a measurement on the old code. "In part" means only some tests did, or the failure was shown another way. "No" means none is recorded. Totals: 52 yes, 15 in part, 11 no.
 - `Kit/` is `macos/Sources/ShadowCodeKit/` and `App/` is `macos/Sources/ShadowCodeApp/`. A file named without a folder belongs to one of the two.
-- All commits named here are in `ef06da3b`.
+- All commits named here are in `8a129e64`.
 - All agents were scripted stand-ins. No real agent, account, installed app or VoiceOver session was used.
 
 ## P1
@@ -162,6 +162,14 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | A11Y-R3-3 | The inks had no value for Increase Contrast. | Each has a stronger value. | `9999bd38` | `inksReadOnTheStrongerFillsOfIncreaseContrast` | Yes |
 | CX-R3-2 | The name an agent gives was only shown. | It is compared. Another known agent is refused. | `4274fb13` | `anotherAgentsProgramIsRefusedInLocateAndInAddAgent` | Yes |
 | UX-C9 | A refusal by ShadowCode was marked like a person's Deny, and its reason went only to Activity. | The room says that ShadowCode declined and why. Nobody is blamed. Notices are plain text. | `a0c2166a`, `cb4a3862` | `theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed`, `openClawsRefusedChangeIsReportedToo` | Not recorded here. QA put the fault back, and new tests failed |
+| PSE-R4-1, PSE-X2, PSE-X3 | Only files with a diff were looked at, and the target of a move has none. The first correction compared the target with itself when an agent also listed it among its places. | The card says when something is already at the target, for every way in which agents name it. | `fbc0b89f`, `2690ef3f`, `8a129e64` | `aMoveSaysThatItMayReplaceWhatIsThere` | Not recorded here. The Principal Engineer saw the fault on the old code |
+| PERF-C13, SRE-C9 | Each file had a limit, but a card had none. | A card reads at most 8 MB of existing files. A patch that adds or deletes one file twice can only be denied. | `fbc0b89f` | `aShortRequestCannotLoadAnyAmountOfText` | Not recorded here. Performance and Reliability measured the old code |
+| PERF-C15, PERF-C16 | `fbc0b89f` looked up every source again for each target, and split the whole text to learn its size. | Sources are looked up once. Matches are counted only when the result could pass the limit. | `0e2ca9aa` | `manyMovesInOneRequestAreCheckedQuickly` | Not recorded here. Performance measured the old code |
+| PSE-R4-2 | `fbc0b89f` compared whole characters, and a line end or a joined emoji is one character. | Exact bytes are replaced, as agents do. | `2690ef3f` | `replacingEveryMatchFindsLineEndsAndPartsOfEmoji` | Not recorded here. The Principal Engineer saw the fault on the old code |
+| SEC-C21 | The system cuts a path at 1,024 bytes. | A path that long can only be denied. | `95a7fdc8` | `aNameTooLongForTheCardCanOnlyBeDenied` | Not recorded here. The CISO saw the fault on the old code |
+| SEC-C22 | The text of a card was cut after 20,000 characters, also ShadowCode's own notes. | If the notes don't fit, the change can only be denied. Only the agent's own words are cut. | `95a7fdc8` | `notesThatDoNotFitCanOnlyBeDenied` | Not recorded here. The CISO saw the fault on the old code |
+| SEC-C23 | The folder in an ACP agent's request was never read. The first correction put the project's path in front of "~". | The card names the folder as the agent wrote it, marks one outside the project, or says that the agent didn't say. | `94074667`, `8a129e64` | `aCommandSaysWhichFolderItRunsIn` | Not recorded here. The CISO saw the fault on the old code |
+| CX-R4-1, CX-R4-2, CX-R4-3 | A sentence in the release notes left out nanobot. "Can't be run" and "missing" were one case. nanobot had one fixed sentence for every refusal. | The three texts are corrected. | `fbc0b89f` | None | No |
 | No number: icon menus | macOS read the symbol's own name. | The menus say what they are for. Accessibility verified it. | `422a30ea` | `iconMenusSayWhatTheyAreFor` | Yes |
 | No number: web reads | A redirect from HTTPS to HTTP was accepted. | It is refused. The CISO verified it by reading, and its test passed. | `e8a46458` | `aRedirectFromHTTPSToHTTPIsRefused` | Not recorded here |
 | No number: customer texts | The README began with build notes, and some refusals gave no next step. Later, texts on approvals, backups and removal lagged behind the code. | Rewritten. Product and Support verified `be3790e4`. Product verified `a6832dfc` at `dd54dc81`. | `be3790e4`, `a6832dfc` | `theReadmeStartsWithInstallingAndNamesRealActions`, `refusalsSayWhatToDoNext` | Yes for `be3790e4` |
@@ -174,7 +182,9 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SC-078 | Withdrawn. The conflict button never appears in the Inbox. |
 | SC-052 | Only the first step was made. The rest is not small or safe enough. Now P4. |
 | SC-098, SC-099 | Outside what the owner allowed in the Rust tests. |
-| PERF-C10, PERF-C11, PERF-C12, A11Y-R4-2 | P4. See `19-REMAINING-IMPROVEMENTS.md`. |
+| CTO-C8 | A correction is being made. It is not committed and nobody has checked it. |
+| SRE-C10 | P3. See `19-REMAINING-IMPROVEMENTS.md`. |
+| PERF-C10, PERF-C11, PERF-C12, PERF-C14, A11Y-R4-2, CX-R4-4, CX-R4-5 | P4. See `19-REMAINING-IMPROVEMENTS.md`. |
 
 ## Intermittent failures
 

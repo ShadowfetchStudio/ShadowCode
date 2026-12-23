@@ -346,3 +346,71 @@ No P0 to P3 defects. The two P4 notes above cost no points.
 - Any test of 2bbd977f. The engineer reports 669 core tests passed. I did not run them or see the log.
 - The agents' own code. I rely on the engineer and Security for the field names.
 - Packaging, a release build, GitHub, real agents, and the view changes beyond a skim.
+
+## Final word at 8a129e64
+
+Added from the reviewer's own record on 23 December 2026. It replaces the score above. After it was written, a correction of CTO-C8 was started. `13-DEFECT-REGISTER.md` has its state.
+
+By reading only: `git diff ef06da3b..8a129e64` for the sources, docs and changelog, plus the four reviewers' records. I built nothing, ran no test and changed nothing in the product. Criteria and weights are those of Round 1.
+
+**Score: 94.5/100 (95 at 49554e3e). With the owner's decisions settled: 97.** The half point is for one older P3 that I had missed, not for damage by these corrections. No P0 to P2 and no regression found. **Nothing here needs correcting now.**
+
+### Architecture and maintainability
+
+**The corrections are sound, and most of the logic is in the right place.**
+
+- **`CardFiles`** is made once for each card and passed in, so one total covers the files whose current text is loaded. It holds no global state. The file an edit is based on is read outside that total, but has its own 2 MB limit.
+- **Move warning.** One shared function decides, and OpenClaw, Open Interpreter and the ACP agents all call it. The rule for ACP requests in `ChangePreview.complete` is dense, because those requests name files in many ways. Its tests must stay.
+- **Notes that can't be cut** are handled in `PermissionAsk.card`, which every card goes through. That is the right place. A new adapter must still pass its notes as `notes`, or `mustShow`, to get the protection.
+- **Path length** is checked in `ChangePreview.inside`, the one check that all adapters use.
+- **"Replace all"** compares bytes, as agents do, and stops at a limit.
+- **The folder of a command** is the exception. See CTO-C8.
+
+### New finding
+
+**CTO-C8 · P3 · Older, not a regression. Two agents' command cards can leave out the folder without saying so.**
+
+- **Evidence.** By reading. `PiRPCSession.swift`, `ask`, case `bash`: the card holds only the command. `AppServerSession.swift`, `commandAsk`: when Open Interpreter sends no folder, the card says nothing about it. The new rule is a private function in `ACPSession`, so only ACP agents get it.
+- **Expected.** The user guide says that a command card shows the folder, or tells you that the agent didn't say.
+- **Impact.** The person isn't told which folder a Pi command starts in. ShadowCode starts Pi in the project folder, so the likely harm is small. Commands are off by default.
+- **Smallest correction, later.** Move the folder line to one shared function that all command cards use. For Pi, name the project folder only if its tool is known to start there. Otherwise use the existing sentence.
+- **Regression test.** Every adapter that can ask to run a command shows a folder or that sentence.
+
+### P4, no points
+
+- The shared card code depends on `OpenClawToolPreview` for reading files and building paths, and that file also holds `ChangeNames` and `RawInputPreview`. Move the shared parts to a neutral file when they next change.
+- SRE-C10 (many waiting cards, P3) belongs to the Reliability score. I agree it isn't a reason to wait.
+
+### Score
+
+| # | Criterion | Weight | Round 1 | Round 2 | 49554e3e | Final |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Architecture, boundaries and technical decisions | 20 | 18 | 19 | 19 | 18.5 |
+| 2 | Data formats and migration readiness | 15 | 14 | 14.5 | 14.5 | 14.5 |
+| 3 | Dependencies, pins and license obligations | 15 | 11 | 14 | 14 | 14 |
+| 4 | Build and release reproducibility | 15 | 10 | 14 | 14 | 14 |
+| 5 | Platform and toolchain compatibility | 15 | 10 | 15 | 15 | 15 |
+| 6 | Maintainability and five-year sustainability | 10 | 8 | 9 | 9 | 9 |
+| 7 | Engineering and release documentation | 10 | 6 | 9.5 | 9.5 | 9.5 |
+| | **Total** | **100** | **77** | **95** | **95** | **94.5** |
+
+| Points | Criterion | Reason | Who |
+|---:|---:|---|---|
+| 1 | 1 | `Coordinator.swift` keeps growing: 2,926 lines, against 2,282 in Round 1 | Code |
+| 0.5 | 1 | CTO-C8 | Code |
+| 0.5 | 2 | Upgrade tests start from version 7 only, not 1 to 6 | Code |
+| 1 | 6 | No stated upkeep routine for fixed agent versions. It must recheck the path rule and the field names, including the names for a command's folder | Code |
+| 1 | 3 | License texts for the YaRN and ggllm.cpp code are missing | Owner |
+| 1 | 4 | The Mac jobs have not passed on GitHub for this version, which needs a push | Owner |
+| 0.5 | 7 | The separate release tool has no remote copy. I looked again | Owner |
+
+### Verdict
+
+**Approve, if the complete check of 8a129e64 passes.** 95 is the board's minimum. This score reaches it with any one of the four code points or any owner's decision. I would not reopen the code for it now.
+
+### Not checked
+
+- The complete check, which was still running, and any test of my own.
+- What Pi's command tool does with its folder, and the agents' own code.
+- The changes between 49554e3e and ef06da3b, beyond the list of commits and files.
+- Packaging, real agents and the app's windows.

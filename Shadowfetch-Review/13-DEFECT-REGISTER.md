@@ -1,26 +1,28 @@
 # Defect register · ShadowCode for Mac
 
-This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `ef06da3b`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, up to commit `8a129e64`.
 
-**No P0, P1 or P2 is open. One P3 is open: SC-099, which waits for the owner.** The other open items are P4. Every step of the complete check passed on `dd54dc81`. File 00 has the state of the check of `ef06da3b`.
+**No P0, P1 or P2 is open. Three P3s with a number are open:** SC-099, which waits for the owner; SRE-C10; and CTO-C8, whose correction is not committed yet. The other open items here are P4. Every step of the complete check passed on `ef06da3b`. The check of the final commit is pending: see the last row of "Complete runs" in `16-REGRESSION-REPORT.md`.
+
+**Five P2s were found in what was meant to be the last round:** PSE-R4-1, PSE-R4-2, SEC-C21, SEC-C22 and SEC-C23. Four were in the product before this review. PSE-R4-2 was a regression from our own correction `fbc0b89f`, which also caused PERF-C15 (P3) and PERF-C16 (P4). The reviewers caught all three. All five P2s are corrected and verified.
 
 | Severity | Verified | Verified by trace | Open | Withdrawn | Total |
 |---|---:|---:|---:|---:|---:|
 | P1 | 12 | 0 | 0 | 0 | 12 |
-| P2 | 46 | 0 | 0 | 0 | 46 |
-| P3 | 70 | 2 | 1 | 0 | 73 |
-| P4 | 1 | 0 | 7 | 0 | 8 |
+| P2 | 51 | 0 | 0 | 0 | 51 |
+| P3 | 73 | 5 | 3 | 0 | 81 |
+| P4 | 3 | 0 | 10 | 0 | 13 |
 | None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 129 | 2 | 8 | 1 | 140 |
+| **All** | 139 | 5 | 13 | 1 | 158 |
 
-Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080 and SC-081 to SC-099. Small P4s without a number are in `19-REMAINING-IMPROVEMENTS.md`.
+Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080 and SC-081 to SC-099. Smaller items without a number, a few of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
 
 How to read it:
 
 - **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected.
 - **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
 - Severity shown is after cross-examination. The Chief's rulings are applied, also those in file 20. Changes are listed in the entry.
-- `PSE-X1`, `CTO-X1` and `CARO-X5` are labels made for this register. The first two were raised without a number. The third is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
+- `PSE-X1`, `PSE-X2`, `PSE-X3`, `CTO-X1` and `CARO-X5` are labels made for this register. All but the last were raised without a number. The last is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
 - Line numbers refer to the baseline. The corrections have moved many of them.
 - SC-001 to SC-080 were in the product before this review. Section 1b gives the origin of everything later.
 - **A limit of the checking.** The plan was that a reviewer who did not raise a defect would verify it. In 52 of the first 80 cases the only verifier is a reviewer who had raised it: SC-008, SC-013, SC-014, SC-015, SC-016, SC-017, SC-018, SC-019, SC-020, SC-021, SC-023, SC-024, SC-025, SC-026, SC-027, SC-028, SC-029, SC-030, SC-031, SC-032, SC-033, SC-034, SC-035, SC-036, SC-037, SC-038, SC-039, SC-042, SC-043, SC-044, SC-046, SC-049, SC-050, SC-051, SC-056, SC-057, SC-058, SC-059, SC-062, SC-063, SC-064, SC-065, SC-066, SC-067, SC-068, SC-069, SC-071, SC-072, SC-073, SC-074, SC-075, SC-076. No engineer verified a correction of their own. At the end, the Chief also ran SC-001, SC-002, SC-003, SC-006, SC-007, SC-011, SC-012, SC-079, SC-080 and UX-C9 herself, and all passed.
@@ -193,6 +195,24 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | A11Y-R4-3 | P3 | Five more sentences were too faint in light mode | Accessibility | Older | `dd54dc81` | Accessibility (09) | Verified |
 | CX-R3-1 | P3 | Locate was offered for OpenClaw and nanobot, where it couldn't work | Support | Our correction: SC-114 | `7f7d0390` | Support (11) | Verified |
 | CX-R3-2 | P3 | Another agent's program could pass as this agent | Support | Older in Add Agent; Locate added a second way | `4274fb13` | Support (11), CISO (04) | Verified |
+| PERF-C13, SRE-C9 | P3 | A small request could load any amount of file text into one card | Performance, Reliability | Older for deleted files. SEC-C18's correction added it for replaced files | `fbc0b89f` | Performance (07), Reliability (08) | Verified |
+| PERF-C14 | P4 | Reading the list of approvals takes 5 to 8 times as long | Performance | Our correction: SC-071, `7b065800` | None | Not corrected | Open |
+| PERF-C15 | P3 | A request that named hundreds of files took seconds to check | Performance | Our correction: `fbc0b89f` | `0e2ca9aa` | Performance (07) | Verified |
+| PERF-C16 | P4 | A preview of "replace all" became slower | Performance | Our correction: `fbc0b89f` | `0e2ca9aa`, `2690ef3f` | Performance (07) | Verified |
+| SRE-C10 | P3 | Any number of cards can wait in memory, each with up to 8 MB of text | Reliability | Older | None | The CISO and CTO agree that it can wait | Open |
+| PSE-R4-1 | P2 | A card for a move didn't say that it may replace an existing file | Principal Engineer | Older | `fbc0b89f`, `2690ef3f` | Principal Engineer (03) | Verified |
+| PSE-R4-2 | P2 | A card for "replace all" could show fewer changes than were requested | Principal Engineer | Our correction: `fbc0b89f` | `2690ef3f` | Principal Engineer (03) | Verified |
+| PSE-X2 | P3 | An edit that named only where the file goes gave no warning about replacing | Principal Engineer | Our correction: `2690ef3f` | `8a129e64` | Principal Engineer (03), CISO (04) | Verified |
+| PSE-X3 | P4 | A move of a file to its own name gave a needless warning | Principal Engineer | Our correction: `2690ef3f` | `8a129e64` | Principal Engineer (03), CISO (04) | Verified |
+| SEC-C21 | P2 | A very long path was cut, so the card could name another file | CISO | Older | `95a7fdc8` | CISO (04), Principal Engineer (03) | Verified |
+| SEC-C22 | P2 | ShadowCode's notes about files, such as moves, could be cut from a card that could still be approved | CISO | Older | `95a7fdc8` | CISO (04), Principal Engineer (03) | Verified |
+| SEC-C23 | P2 | A command's card didn't show the folder the command runs in | CISO | Older | `94074667`, `8a129e64` | CISO (04), Principal Engineer (03) | Verified |
+| CTO-C8 | P3 | Command cards from Pi and Open Interpreter can leave out the folder, although the guide says that every card names it or says it is unknown | CTO; UX noted it as P4 | Older | Being made, not committed | Nobody yet | Open |
+| CX-R4-1 | P3 | The release notes said that the room reports every refusal, which was untrue for nanobot | Support | Our correction: UX-C9 | `fbc0b89f` | Support (11), by reading | Verified by trace |
+| CX-R4-2 | P3 | An agent file that can't be run was reported as gone | Support, Chief | Our correction: SC-039 | `fbc0b89f` | Support (11), by reading | Verified by trace |
+| CX-R4-3 | P3 | nanobot was told that the person declined when nobody did | Support | Older | `fbc0b89f` | Support (11), by reading | Verified by trace |
+| CX-R4-4 | P4 | The notice about a refusal gives no next step | Support | Our correction: UX-C9 | None | Not corrected | Open |
+| CX-R4-5 | P4 | Some rare refusals by ShadowCode are still not shown in the room | Support | Older | None | Not corrected | Open |
 
 **Notes**
 
@@ -204,6 +224,11 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 - **A11Y-R4-3** was verified at `dd54dc81`. The result is at the end of `09-ACCESSIBILITY-REVIEW.md`.
 - **UX-C9** also covered refusals by OpenClaw and Open Interpreter, which the room did not show. Open Interpreter's second refusal, "Change files", has no test.
 - The last changes to the customer texts, `a6832dfc`, were verified by Product (10) at `dd54dc81`. The reviewer reported this to the coordinator directly.
+- **PSE-R4-1** needed two attempts. After `fbc0b89f` an ACP request could still get past the warning. `2690ef3f` closed both ways.
+- **SEC-C23** needed two attempts. After `94074667` a card showed "~" as a folder inside the project. `8a129e64` corrected that.
+- **PSE-X2 and PSE-X3** were found by the Principal Engineer. The CISO and the Principal Engineer both checked the correction by running `8a129e64`.
+- **CTO-C8** is rated P3 by the CTO and P4 by UX. The CTO found it by reading. ShadowCode starts Pi in the project folder, so the likely harm is small.
+- The guide and the release notes changed again after Product's reading. Support read the release notes at `fbc0b89f`, and UX read the guide at `8a129e64`. The guide is part of CTO-C8 and will change once more.
 
 ## 2. Fix groups
 

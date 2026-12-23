@@ -323,3 +323,23 @@ Other P4 notes, no points: the missing-details notice ends in the generic "Chang
 **Final score: 99/100.** The point for UX-C9 is returned. One point stays held because I did not see a live window.
 
 Not checked: a live window or picture of the notice, any build or test run of my own on cb4a3862, and a full run from refusal to the end of a turn.
+
+## Final word: approval card texts at 8a129e64
+
+Added from the reviewer's own record on 23 December 2026.
+
+**99/100 stands**, by the same criteria. No P0 to P2 and no regression found in these texts. Read only: the change to the card, folder and preview code, the card's view, and the guide. I ran and drew nothing.
+
+- **"The agent didn't say which folder this runs in." helps; keep it.** It is one plain line under the command, with no warning icon or colour, and it does not block approval. The effect of a command such as `rm -rf ./*` depends on the folder, and the guide promises to show it. Leaving the line out would hide a real gap. On Hermes and OpenClaw it will become familiar and be read less. The line that matters more, "Outside the project folder.", stands first, above the command, so the repeated line does not bury it.
+- **"In PATH" and "Outside the project folder."** are short, clear and in the right order.
+- **"There is already something at PATH. This move may replace it."** names the place and claims only what is known.
+- **"…because the request names too many large files."** gives a reason a person can understand.
+- **The two "can only be denied" sentences** say why, and appear with Approve Once turned off.
+- **The guide** matches the cards for Hermes and OpenClaw. It does not match Pi (below).
+
+P4, no points:
+
+- Pi's command card shows neither a folder nor the "didn't say" line, though the guide says a card shows one or the other. This was so before, so it is not a regression. Open Interpreter's card is also silent if it sends no folder.
+- A folder value that isn't text (malformed) gets "The agent names more than one folder", which is untrue, and an empty "In " line. The request is still safely denied-only.
+
+The held point is unchanged: I did not see a live window. Not checked: a picture of the new cards, or any test run of my own on 8a129e64.

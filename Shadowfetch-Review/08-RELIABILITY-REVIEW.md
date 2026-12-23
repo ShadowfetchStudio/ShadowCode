@@ -288,3 +288,132 @@ Two notes, with no points taken:
 ### Recommendation
 
 **Ready from a reliability point of view, at 96.** No defect is open in this area. Of the 4 points left, 2 need code (a checked copy between format changes) and 2 need the owner (a full disk and a real sleep).
+
+## Final review, ef06da3b and fbc0b89f
+
+Added from the reviewer's own record on 23 December 2026. The score, 95.5, replaces the one above.
+
+Reviewed at `ef06da3b`, 23 December 2026, compared with `dc3909e3`. I built and ran my own copy.
+
+**Score: 95.5 / 100 (96 at `dc3909e3`). Recommendation: ready from a reliability point of view.** No P0, P1 or P2 was found. There is one new P3, SRE-C9, and it doesn't block a release.
+
+### Results
+
+Project tests, run on my copy of `ef06da3b`: 109 passed (96 in nine suites, 13 in one), including `DeclinedChangeTests`, `ExistingFileCardTests`, `ChangeNamesTests`, storage, handoff and recovery. The owner check was clean.
+
+"Own program" links the built engine and uses temporary folders, keys in memory and scripted agents. It ran three times. The final run passed every check. Earlier failures came from two wrong expectations in my program, which I corrected.
+
+#### Refusal notices (`Coordinator.tellDeclined`)
+
+| Case | Result | Evidence |
+| --- | --- | --- |
+| Order | Pass | In two turns: question, the agent's whole reply, then the notice. The notice stays below the reply even when the agent goes on writing after the refusal. Other notices do the same |
+| Restart | Pass | Same order after quitting and opening again. A new agent session isn't given the notice as conversation |
+| Library refuses every write at that moment | Pass | The turn ended as Failed after 0.8 s, and the database error was in the room |
+| Only the notice can't be saved | Pass, see note 1 | The turn went on, and Activity listed both refusals |
+| Stop, at 30 moments around refusals | Pass | Every turn ended and stayed ended, with at most one notice and no open reply. Half of the agents ignored Stop |
+| Agent that never stops asking | Pass | Stopped at the limit of 12 turns in under 0.1 s, with one notice |
+| 24 kills around a refusal | Pass | The library was sound, nothing was left running, there was at most one notice, and Retry worked |
+| Room deleted afterwards | Pass | Nothing was written to it |
+
+#### Previews that read existing files
+
+| Case | Result | Evidence |
+| --- | --- | --- |
+| Pipe under the name | Pass | It wasn't opened. The card says that it replaces something that isn't a regular file |
+| Link to itself, name below a plain file, new name | Pass | A card appeared at once |
+| File that takes 3 s for each look-up (simulated) | Pass, see note 2 | An unrelated save took under 1 ms. Stop ended the turn, and no card was left open |
+| One existing 2 MB file | Pass | Card in 0.2 s. The slowest other save took 4 ms |
+| Many large files in one request | **SRE-C9** | See below |
+| Retry | Pass, by reading | Retry compares paths and new text, so the added old text doesn't stop it recognising an earlier change |
+
+### New defect
+
+**SRE-C9 (P3): a small request can make ShadowCode load any amount of file text.** `ChangePreview.withExisting`, new in this range.
+
+- **Reproduction (executed):** through the real ACP session, one request listed 100 changes to an existing 2 MB file, without old text. The request was 13 KB.
+- **Expected:** a limit on the text read for one card.
+- **Actual:** peak memory rose from 15 MB to 1,037 MB. The slowest unrelated save took 0.5 to 0.7 s. With 25 changes it was 281 MB and 0.12 s.
+- **Why:** each file is limited to 2 MB, but the number of files isn't, and a file listed twice is read twice. The text is then also written to the library in one step, while other saves wait.
+- **Impact:** memory grows with the number of files. An agent's message may be up to 8 MB, so a faulty or hostile agent could name enough files to use up the Mac's memory. I didn't test beyond 100. Ordinary requests with a few source files aren't affected. No data was lost, and Stop still worked.
+- **Before:** at `dc3909e3` a card for this kind of request (ACP, no old text) didn't read the files. Two other formats, OpenClaw patches that delete files and Open Interpreter changes, already read each file without a total limit (by reading).
+- **Smallest correction:** one total for the whole card, for example 8 MB. Past it, use the sentence that already exists: "Replaces an existing file. Its current content isn't shown, because…". Read a file that is listed twice only once.
+
+### Notes, no points taken (P4)
+
+1. If saving the notice fails, later refusals in the same turn don't try again, because the turn counts as told. Activity still lists them. Setting `saidDeclined` only after a successful save would correct it.
+2. While a session looks up a file on a slow drive, its Stop waits. In my simulation that took 16.5 s, because each request makes several look-ups. Most of that is older: one request made 96 look-ups before this change, and this adds 13. Other saves weren't held up.
+3. Pi has one refusal that still says nothing in the room: a question about a tool call that ShadowCode never saw start (`PiRPCSession.handleDialog`). By reading only.
+
+My two earlier notes: the README now says that preferences aren't in a backup. The folder check in `Coordinator.addWorkspace` is unchanged, by reading.
+
+### Score
+
+| Criterion | Weight | `dc3909e3` | Now | Missing |
+| --- | ---: | ---: | ---: | --- |
+| Data integrity and atomic writes | 25 | 25 | 25 | |
+| Failure surfacing and resource exhaustion | 20 | 19 | 18.5 | 0.5 SRE-C9 (code). 1 a truly full disk was never run (owner) |
+| Crash and interrupted-work recovery | 20 | 20 | 20 | |
+| Lifecycle: quit, sleep, wake | 10 | 9 | 9 | 1 no real sleep and wake (owner) |
+| Backup, migration and rollback | 15 | 13 | 13 | 2 no checked copy is made between format changes (code) |
+| Network, timeouts and retry | 5 | 5 | 5 | |
+| Diagnostics and recovery documentation | 5 | 5 | 5 | |
+| **Total** | **100** | **96** | **95.5** | 2.5 code, 2 owner |
+
+### Not checked
+
+- **The complete check of this version.** The evidence in `final-code` is for `dd54dc81`. Every step passed there, but the refusal notices came after it. My recommendation assumes that the running check of `ef06da3b` passes too.
+- The app's own windows, a real agent, a real network drive, a full disk, power loss, sleep, and Keychain failures.
+- Memory use beyond 100 files, and memory at `dc3909e3`, which I know only from the code.
+- Which names an agent's tools really use (`ChangeNames`), and the wording and look of the cards. These belong to other reviewers.
+
+### Addendum: SRE-C9 at `fbc0b89f`
+
+**Verdict: VERIFIED for one card. Score: 95.5 / 100, unchanged.** SRE-C9 is closed (+0.5). One way round the limit remains, SRE-C10 (P3, -0.5). It isn't a regression from this commit. I found no P0 to P2 and no serious regression. **Recommendation: ready from a reliability point of view.**
+
+I built my own copy at low priority. 117 project tests passed in 13 suites, among them `aShortRequestCannotLoadAnyAmountOfText`. The owner check was clean. My fault program from above passed every check again, in two runs.
+
+#### The correction
+
+| Case | Before (`ef06da3b`) | Now | Result |
+| --- | --- | --- | --- |
+| 100 changes to a 2 MB file in one 13 KB request, peak memory | 1,037 MB | 69 MB | VERIFIED |
+| The same, slowest other save | 0.5 to 0.7 s | 0.03 s, at low priority | VERIFIED |
+| 2,000 changes to a 2 MB file | Not run | 8 MB of text, memory up by 6 MB, 0.6 s | VERIFIED |
+| 1,000 changes to a 2 MB file that isn't text | Not run | No text kept, memory up by 4 MB, 0.5 s | VERIFIED |
+| "Replace all" that grows 2 MB to 10 MB | Not run | Declined | VERIFIED |
+| "Replace all" that stays at 6 MB | Not run | Shown. Memory up by 78 MB on the first of these runs | VERIFIED |
+
+No card called an existing file new. Files past the limit gave the new reason.
+
+#### Way round the limit
+
+**SRE-C10 (P3): the limit is for one card, but any number of cards can wait.**
+
+- **Reproduction (executed, real ACP session):** an agent asked many times at once without waiting for answers. Each request named four existing 2 MB files and was well under 1 KB.
+- **Result:** peak memory was 101 MB with 5 requests, 264 MB with 25 and 549 MB with 60. That is about 8 MB for each waiting request. I didn't test beyond 60.
+- **Why:** the session prepares every card as the request arrives. The coordinator shows one at a time, and the others wait in memory with their text.
+- **Impact:** a faulty or hostile agent can still use up memory with small requests. Agents that wait for each answer aren't affected. Saves took under 10 ms, and Stop ended the turn in under 0.2 s.
+- **Not from this commit:** by reading, `ef06da3b` and `dc3909e3` also prepared each card on arrival.
+- **Smallest correction:** limit how many requests may wait in one turn, and decline the rest; or read the files only when the card opens.
+
+#### Notes, no points taken (P4)
+
+1. An ACP request to delete more than 8 MB of text files at once is now declined. Five files of 1.9 MB were enough. The refusal is safe, and the room says so, but with "couldn't show exactly what would change", not that the files are too large. A patch shows the same request with a reason for each file.
+2. The new "replace all" takes about 2.8 times as long as the old way when a 2 MB file has two million matches (0.66 s against 0.24 s, at low priority). A request with 40 such replacements took 41 s. That session, and Stop for it, would wait meanwhile. It needs an extreme file and an agent whose tool names aren't known.
+3. "Replace all" treats the two ways to write "é" as the same text, but a byte-for-byte replacement changes only one. The card can then show more changes than the agent makes. The previous code did the same.
+
+#### Score at `fbc0b89f`
+
+| Points | Kind | Reason |
+| ---: | --- | --- |
+| 0.5 | Code | SRE-C10 |
+| 2 | Code | No checked copy is made between format changes |
+| 1 | Owner | A truly full disk was never run |
+| 1 | Owner | No real sleep and wake was run |
+
+#### Not checked
+
+- The complete check of `fbc0b89f`, and the app's own windows.
+- A file that grows between the size check and the read. The size is checked first, so a hostile program could still swap it (by reading).
+- The new sentences for moves, except that their tests passed.

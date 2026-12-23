@@ -267,3 +267,39 @@ I also put five faults into my copy, one for each correction. Each made at least
 **For the score to hold:** the complete check passes on the final version, including `cb4a3862`. Any product change after that needs its own check.
 
 **Not checked:** real agents and accounts, the packaged app by hand, and how the plain-text notices look.
+
+## Addendum: ef06da3b to 2690ef3f
+
+Added from the reviewer's own record on 23 December 2026. The check it speaks of was stopped because the code changed, so it has no result.
+
+**Score: 98/100. Approve on quality grounds, if the complete check of `2690ef3f` passes.** By reading only. I found no new P0 to P2 and no regression.
+
+### Would the tests catch each fault again?
+
+| Correction | Answer | Why |
+| --- | --- | --- |
+| PSE-R4-1: a move may replace a file | **Yes** | Exact sentence for Open Interpreter, OpenClaw and ACP, with a text file, a picture, a locked file and a folder. ACP also in 18 combinations of diff, places and input. A free name, a change of capitals and a place outside the project must give no warning |
+| PSE-R4-2: "replace all" by exact bytes | **Yes** | The old Swift replacement misses a line feed after a carriage return and part of an emoji. Both are tested byte for byte |
+| PERF-C13, SRE-C9: too much text on one card | **Yes** | Repeated files, 40 files of 2 MB and a growing "replace all" are held to the limit, for OpenClaw and Open Interpreter. The reason on the card is checked too |
+| PERF-C15: one look for each source | **Yes, by time** | 400 moves must take under 3 seconds of processor time. The complete check needed 0.35 seconds in all. The engineer's note gives over 10 seconds for the old way. I didn't repeat that |
+| My finding: a test that could hang | **Closed** | `aChangeThatCannotBeShownIsDeclinedNotAsked` now has a limit of one minute |
+
+### Small gaps (P4, no points taken)
+
+- The move warning for a request of the kind "edit" has its own rule and no test. All ACP cases use "move".
+- The limit for one card isn't tested through ACP itself. The shared code is.
+- The new message "ShadowCode can't run its program at …" has no test.
+
+### Complete check
+
+Still running when I wrote this. Its ten script checks and the first group of 680 tests passed, including the four new tests. It is **not** counted as passed.
+
+### Score
+
+The half point for small gaps stays. The hanging test is corrected, but the confirming click of Delete Template and the isolation guard's exemptions remain.
+
+| Result | Score | Meaning |
+| --- | ---: | --- |
+| Complete check passes | 98 | Approve |
+| GitHub passes too | 98.5 | |
+| Complete check fails | 97 or lower | No approval until it is explained and a full check passes. Severity decides |

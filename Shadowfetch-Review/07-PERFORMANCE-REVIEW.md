@@ -316,3 +316,231 @@ Commit e1c34487, in the merged version c1f279d4. **VERIFIED.** This replaces "RE
 **Score: 95/100, unchanged.** PERF-C9 had cost no points. The five deductions above remain.
 
 **Recommendation: approve.** Nothing open in this area is above P4.
+
+## Final review, ef06da3b to 95a7fdc8
+
+Added from the reviewer's own record on 23 December 2026. The last score below, 95, replaces the ones above.
+
+**Score: 94/100 (95 at c1f279d4). Approve on performance.** Nothing open in this area is above P3. The point lost is for PERF-C13, a new finding.
+
+I compared ef06da3b with c1f279d4 by reading every change in the sources and running both versions of the engine in optimized builds. My own times are processor time, measured one after the other at a load of 5 to 7. The room probe measures waiting time. I ran it at a load of 5.5 to 6.0.
+
+### PERF-C9 and the search
+
+**Still VERIFIED.** The search comparison has not changed since c1f279d4. Its tests pass in the coordinator's runs. A search that finds nothing takes about a quarter of the time of the old comparison there.
+
+### New findings
+
+**PERF-C13, P3: a small request from an agent can make a card of hundreds of megabytes.**
+
+- **Reproduce:** put a 2 MB text file in a project. Ask OpenClaw's preview for an `apply_patch` that says "Add File: big.txt" 400 times. The patch is 10 KB.
+- **Result:** the card holds 752 MB of text, because the file's current text is read and kept again for each entry. The card can be approved. Before, "Add File" kept 0 MB.
+- **Saving it:** a card with 100 entries (188 MB) took 0.36 s to save. Memory was 675 MB higher than before the card was made, and the library's log grew to 208 MB. After that, each reading of the approval list took 0.5 s.
+- **Impact:** the text is read before a person sees the card. A patch can have 20,000 lines, so by calculation one request could use all memory. That needs a faulty or misled agent. Ordinary changes are not affected.
+- **Not only new:** "Delete File" repeated in the same way did this at c1f279d4 too, 752 MB for 400 entries. I missed it in earlier rounds. SEC-C18's correction (`withExisting`) adds the same fault for "Add File".
+- **Place:** `OpenClawToolPreview.patch` and `ChangePreview.withExisting`. The other agents' previews call `withExisting` too; I only ran OpenClaw's.
+- **Smallest correction:** refuse a change that adds or deletes the same file twice. Set a limit on all the text of one card, and allow only Deny above it.
+- **Regression test:** the 400-entry patch gives a refusal and adds under 20 MB.
+
+**PERF-C14, P4: reading the approval list is 5 to 8 times slower.** Titles are now redacted each time they are read.
+
+| Stored approvals | c1f279d4 | ef06da3b |
+| ---: | ---: | ---: |
+| 100 | 0.3 ms | 1.5 ms |
+| 1,000 | 2.0 ms | 15.5 ms |
+| 5,000 | 10.3 ms | 78.7 ms |
+
+This is off the main thread. It happens when an approval changes, and approvals are kept as long as their room. Correction: redact the old titles once, when the library is updated.
+
+### The other changes
+
+- **Previews that read existing files:** a new file takes 0.15 ms (0.06 before) and a 2 MB file 0.25 ms (0.16). A patch that updates 200 files takes 17 ms (7), and 2,000 files 205 ms (71). Files over 2 MB are not read.
+- **Checks of similar names:** an ordinary path takes 0.1 to 0.2 ms (0.04). The worst name I made took 84 ms (5) and was refused. This runs in the agent's session, not on the main thread. Each check looks at the disk more often, so a slow network drive will feel it more. I did not measure one.
+- **Links resolved outside the store:** better. Saves no longer wait for a slow project drive. By reading; I did not repeat the test.
+- **Notices:** one message in a turn at most, drawn as plain text. No cost worth measuring.
+
+### Room probe, my own run
+
+ShadowCode Test, copied from the coordinator's build of ef06da3b. 230 messages sent in a row, earlier messages of 1,000 characters.
+
+| Earlier messages | Fills over 50 ms | Slowest send in each fill |
+| ---: | ---: | --- |
+| 1,000 | 0 of 6 | 39 to 45 ms |
+| 10,000 | 4 of 6 | 29 to 53 ms |
+
+SC-048 passes at 1,000 and still fails at 10,000. It stays P4: at most one of the 230 sends was slow, and people do not send that fast. The highest memory was 235 MB.
+
+The coordinator's final runs had no earlier messages: worst 28 ms at dd54dc81 and 29 ms at ef06da3b. The queue benchmark with 10,000 messages had no send over 3 ms, and the long export passed. The complete check should also run the probe with `--history 10000 --length 1000`.
+
+### Score
+
+| Criterion | Weight | c1f279d4 | Now | Why |
+| --- | ---: | ---: | ---: | --- |
+| Launch and idle cost | 15 | 14 | 14 | Unchanged |
+| Main-thread responsiveness | 25 | 23 | 23 | Unchanged |
+| Large rooms and database | 20 | 18 | 18 | PERF-C14 shares PERF-C10's point |
+| Memory | 10 | 10 | 9 | PERF-C13 |
+| Background and network work | 10 | 10 | 10 | Unchanged |
+| Installed size | 10 | 10 | 10 | 43 MB |
+| Repeatable performance evidence | 10 | 10 | 10 | The probe covers both room sizes, and I ran it on this version |
+| **Total** | **100** | **95** | **94** | |
+
+| Points | Remaining deduction | What would remove it |
+| ---: | --- | --- |
+| 1 | Time to a usable window in an ordinary release build is unmeasured | A measurement on a quiet Mac |
+| 1 | SC-048, P4 | A lighter message row, then six fills at each size with none over 50 ms |
+| 1 | PERF-C6, the rest: a 64 KB code block took 48 ms for each word in the last round | Fewer updates for long blocks |
+| 1 | SC-052, P4: every message is read on any change | Read only the changed rows |
+| 1 | PERF-C10 and PERF-C14, P4: the approval list waits for a search and costs more to read | A separate reader for the search, and titles redacted once |
+| 1 | PERF-C13, P3 | The limit described above |
+
+Open without a deduction: PERF-C11 (an unfinished code block can lose its colour once) and PERF-C12 (a few Kannada and Sinhala words), both P4 and unchanged in the source.
+
+### Not measured
+
+- Launch of an ordinary release build, energy over a day, memory over several hours.
+- PERF-C13 in the running app or with a real agent. I ran the preview and the library code.
+- The path check inside Pi, which is written in JavaScript, and projects on a slow network drive.
+- Code blocks, searches and file checksums, again by me. Their code did not change, and their tests pass in the coordinator's run of ef06da3b.
+
+Out of scope, by the owner's decision: paid accounts, other Macs, power loss, and tests with people.
+
+### Last check: PERF-C13 at fbc0b89f
+
+**PERF-C13: VERIFIED. Score 94/100, unchanged.** PERF-C13's point returns, and a slowdown added by this commit (PERF-C15, P3) takes one. Approve on performance.
+
+I built ef06da3b and fbc0b89f in optimized builds and ran the same program with both. Times are processor time. Text size and memory are the better evidence.
+
+### The card's text
+
+The file is just under 2 MB. The patches are 2.5 to 10 KB.
+
+| Patch | ef06da3b | fbc0b89f |
+| --- | ---: | ---: |
+| Add the same file 100 times | 188 MB | 0, no diffs |
+| Add the same file 400 times | 752 MB | 0, no diffs |
+| Delete the same file 100 times | 188 MB | 0, no diffs |
+| Delete the same file 400 times | 752 MB | 0, no diffs |
+| Add it under 100 spellings with capitals | 188 MB | 0, no diffs |
+| Add it through 400 links | 752 MB | 7.5 MB, 396 say why not shown |
+| Add 400 different names of 2 MB | 752 MB | 7.5 MB, 396 say why not shown |
+| Delete 400 different names of 2 MB | 752 MB | 7.5 MB |
+| Highest memory of the whole run | 1,731 MB | 225 MB |
+
+- Saving a card at the limit took 14 ms and added 24 MB of memory. The 100-entry card at ef06da3b took 545 ms and 583 MB in this run. Reading the approval list then takes 19 ms (463 ms).
+- A patch without diffs is declined without a card. I read this in OpenClaw's adapter.
+- `ExistingFileCardTests` passes: 7 tests, including `aShortRequestCannotLoadAnyAmountOfText`. That test also covers Open Interpreter, which I did not measure myself.
+
+**A card past the total can still be approved: right on performance grounds.** The cost has a limit either way, and files past the total are not read. My proposal to allow only Deny is withdrawn. Whether a person should approve unseen text is a question for the safety reviewers.
+
+### Ordinary cards
+
+| Card | ef06da3b | fbc0b89f |
+| --- | ---: | ---: |
+| Write a new file | 0.13 ms | 0.13 ms |
+| Write over a 2 MB file | 0.23 ms | 0.25 ms |
+| Patch that updates 10 / 200 / 2,000 files | 0.8 / 16 / 172 ms | 0.8 / 16 / 172 ms |
+| Patch that adds over 10 / 200 / 2,000 files | 1.2 / 24 / 260 ms | 1.3 / 26 / 290 ms |
+| Patch that moves 200 files onto existing ones | 44 ms | 89 ms |
+| Replace all in a 50 KB file | 0.4 ms | 1.3 ms |
+
+Not slower in a way a person would notice.
+
+### New findings, both from this commit
+
+**PERF-C15, P3, regression: a request that names many destinations takes time that grows with the square of its size.**
+
+- **Reproduce:** call `ChangePreview.complete` for an edit with one diff, a `dest` list of existing files, and the same number of other files in `locations`.
+
+| Destinations and other files | ef06da3b | fbc0b89f |
+| ---: | ---: | ---: |
+| 10 and 10 | 3 ms | 22 ms |
+| 50 and 50 | 16 ms | 259 ms |
+| 100 and 100 | 33 ms | 980 ms |
+| 200 and 200 | 73 ms | 3,826 ms |
+
+- **Cause:** `replaced(byMovingTo:from:)` looks up every source on disk again for every destination.
+- **Impact:** the agent's session is busy for that time, before a card appears. This is not the main thread. By calculation, 2,000 and 2,000 would take over 6 minutes. It needs a faulty or misled agent: an ordinary move names one or two files. I did not test whether Stop works meanwhile.
+- **Who:** agents that use ACP, and Pi, call this code. OpenClaw's and Open Interpreter's moves check one source each and are not affected.
+- **Smallest correction:** in `complete`, look up the sources once, keep their file numbers in a set, and check each destination against it.
+- **Regression test:** 200 destinations and 200 other files look up each source once.
+
+**PERF-C16, P4: "replace all" is slower.** The text is now split and joined to know its size first. One replacement in a 2 MB file takes 25 to 51 ms (4 to 9 before), and 101 replacements in one request 2.9 s (0.5). Counting the matches first, then replacing as before, should cost less. It can wait.
+
+### Final score
+
+| Criterion | Weight | ef06da3b | fbc0b89f | Why |
+| --- | ---: | ---: | ---: | --- |
+| Launch and idle cost | 15 | 14 | 14 | Unchanged |
+| Main-thread responsiveness | 25 | 23 | 23 | Unchanged |
+| Large rooms and database | 20 | 18 | 18 | Unchanged |
+| Memory | 10 | 9 | 10 | PERF-C13 verified |
+| Background and network work | 10 | 10 | 9 | PERF-C15 |
+| Installed size | 10 | 10 | 10 | Not measured again |
+| Repeatable performance evidence | 10 | 10 | 10 | The new test covers the limit |
+| **Total** | **100** | **94** | **94** | |
+
+PERF-C15 loses a point because PERF-C13 did: the same severity, and the same kind of request. PERF-C16 is open without a deduction, like PERF-C11 and PERF-C12. The other four deductions are unchanged.
+
+Not measured: the running app, a real agent, and the room probe on this version. Only the approval previews and the messages about a missing program changed in the sources.
+
+### PERF-C15 and PERF-C16 at 2690ef3f and 95a7fdc8
+
+**Both VERIFIED. No performance regression found. Final score 95/100.** Approve on performance.
+
+I built fbc0b89f and 2690ef3f in optimized builds and ran the same programs with both. Times are processor time. The ef06da3b column is from the check above. The branch moved to 95a7fdc8 while I measured, so I repeated both programs there. Its results are in the last section before the score.
+
+### PERF-C15: many destinations
+
+| Destinations and other files | ef06da3b | fbc0b89f | 2690ef3f |
+| ---: | ---: | ---: | ---: |
+| 50 and 50 | 16 ms | 277 ms | 24 ms |
+| 100 and 100 | 33 ms | 941 ms | 48 ms |
+| 200 and 200 | 73 ms | 3,499 ms | 98 ms |
+| 400 and 400 | not measured | not measured | 165 ms |
+
+The time now grows in step with the size of the request. It stays so when one name is given 400 times as the source (219 ms) or as the target (149 ms). The test `manyMovesInOneRequestAreCheckedQuickly` covers it. `ExistingFileCardTests` passes at 95a7fdc8: 11 tests.
+
+### PERF-C16: replace all
+
+| Request | ef06da3b | fbc0b89f | 2690ef3f |
+| --- | ---: | ---: | ---: |
+| 2 MB file, one letter | 9.3 ms | 36 ms | 1.6 ms |
+| 2 MB file, text that isn't there | 5.2 ms | 26 ms | 3.9 ms |
+| 2 MB file, a whole line | 4.0 ms | 49 ms | 0.9 ms |
+| 2 MB file, 101 replacements | 502 ms | 2,404 ms | 99 ms |
+| 2 MB of one letter | 79 ms | 116 ms | 17 ms |
+| 50 KB file, one name | 0.4 ms | 1.1 ms | 0.2 ms |
+
+It is faster than before this round. A result over 8 MB is refused after 0.7 ms.
+
+A search text made to almost match everywhere is still slow: 40 ms for 1,000 letters, 353 ms for 10,000 and 1.7 s for 50,000. This is not a regression. The same three searches had not finished after 4 minutes with fbc0b89f, when I stopped them. The request must contain that long text itself, so I don't record a finding.
+
+### Ordinary cards and the limit
+
+- Ordinary cards take the same time as at fbc0b89f: a new file 0.14 ms, a patch that updates 200 files 16 ms, one that adds over 200 files 27 ms.
+- The limit of PERF-C13 holds: 0 for repeated entries and 7.5 MB for 400 names. Saving that card takes 15 ms. The highest memory of the run was 142 MB (224).
+
+### The new head, 95a7fdc8
+
+- PERF-C15 and PERF-C16 hold: 200 and 200 take 100 to 111 ms, 400 and 400 take 165 ms, and the 101 replacements 96 ms.
+- PERF-C13 holds: 0 and 7.5 MB, highest memory 141 MB.
+- Ordinary cards take about a tenth longer in this one run: a new file 0.16 ms, a patch that updates 200 files 19 ms, one that adds over 200 files 30 ms. The notes and the length of names are now checked too. Too little to notice, so not a finding.
+- A side effect of the new rule on notes: my patches that delete 400 files and move 200 files onto existing ones can now only be denied. That is the purpose of SEC-C22, not a performance matter.
+
+### Final score
+
+| Criterion | Weight | fbc0b89f | 95a7fdc8 | Why |
+| --- | ---: | ---: | ---: | --- |
+| Launch and idle cost | 15 | 14 | 14 | Unchanged |
+| Main-thread responsiveness | 25 | 23 | 23 | Unchanged |
+| Large rooms and database | 20 | 18 | 18 | Unchanged |
+| Memory | 10 | 10 | 10 | PERF-C13 holds |
+| Background and network work | 10 | 9 | 10 | PERF-C15 verified |
+| Installed size | 10 | 10 | 10 | Not measured again |
+| Repeatable performance evidence | 10 | 10 | 10 | New test for PERF-C15 |
+| **Total** | **100** | **94** | **95** | |
+
+The five remaining deductions, 1 point each: launch of a release build is unmeasured, SC-048, the rest of PERF-C6, SC-052, and PERF-C10 with PERF-C14. PERF-C11 and PERF-C12 stay open without a deduction.
+
+Not measured: the running app, a real agent, and the room probe on this version. Only the approval cards changed in the sources since fbc0b89f.

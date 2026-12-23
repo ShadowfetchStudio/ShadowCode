@@ -308,3 +308,213 @@ No new defects. One detail without points (P4): a deny-only card's reason is als
 | **Total** | **100** | **93** | **96** | | |
 
 **Recommendation:** approve for release once the online checks pass on this version.
+
+## Final checks, ef06da3b to 8a129e64
+
+Added from the reviewer's own record on 23 December 2026. The last score below, 96, replaces the ones above.
+
+Reviewed `ef06da3b` on 23 December 2026, against `467218aa`. I read the whole diff of `macos` and ran my own probes in a separate copy with one job slot. No product file was changed.
+
+**Score: 95/100 (96 at `467218aa`).** The corrections under review are right. The point lost is for an older fault I found while probing them. No P0 or P1. I don't recommend rejection.
+
+### New finding
+
+**PSE-R4-1, P2, older. A card for a move doesn't say that it would replace an existing file.**
+
+I put "precious" in `b.txt` and had each agent ask to move `a.txt` onto it.
+
+| Agent | What the card showed | Can be approved |
+| --- | --- | --- |
+| Open Interpreter (`move_path`) | "Edit a.txt", "Moves it to b.txt", and only the change to `a.txt` | Yes. I approved it and saw no warning |
+| OpenClaw patch (`*** Move to:`) | "Moves a.txt to b.txt." and only the change to `a.txt` | Yes, "Approve" is offered |
+| ACP agent, move sent with a diff | "Also names … b.txt." and only the change to `a.txt` | Not tried |
+| ACP agent, move without a diff | Both files, with the old text of `b.txt` | Correct |
+| Control: OpenClaw adds a file over `b.txt` | The old text "precious" | Correct |
+
+- **Why it matters:** `00c68ba3` makes a card say when an added or written file replaces another. These moves miss that rule, so a user could approve losing a file without being told.
+- **Cause:** `withExisting` receives only the diffs, and the target of a move isn't one of them. See `AppServerSession.swift` 311 and 326-328, `OpenClawToolPreview.swift` 36-46, and `alsoNames` in `ACPSession.swift`.
+- **Not known:** whether each real agent overwrites the target or refuses. That is outside this review. The missing statement on the card is confirmed.
+- **Smallest correction (code and a test):** when the target of a move exists, show its old text, or say "Replaces the existing b.txt". If it can't be read, say why, as for a replaced file. Test all three agents.
+
+### Open Interpreter's two refusals: correct
+
+I ran these through the real `AppServerSession` and `Coordinator`, against the scripted stand-in server.
+
+| Request | Result |
+| --- | --- |
+| Change never announced, missing item ID, empty list, or a second file without a path | No card. The agent gets `decline`. One room notice and a failed entry in Activity. Nothing written, and the turn finishes |
+| Write access to a whole folder, also with a line break in the name | The same, with the reason "because it also asked for write access to a whole folder". A known secret in the text is hidden |
+| Both refusals, then a good request in the same turn | Two declined. The third gets its card and is accepted |
+| Blank folder name | A normal card, as designed |
+
+P4, no points:
+- With both refusals in one turn, the room notice gives only the first reason. Activity lists both.
+- If the folder is sent as a list instead of text, the card doesn't mention it. The protocol doesn't allow that form.
+
+### Other changes
+
+| Part | Result | How checked |
+| --- | --- | --- |
+| Projects by link | Correct. A link, other capitals, `..` and both Unicode forms give one project. 60 adds at once gave one project. A link that later points elsewhere gives the other project | Run |
+| Trying an approved change again | Correct. The second request needed no new card | Run |
+| Path and approval rules (`2bbd977f`, `00c68ba3`) | No fault except PSE-R4-1 | Read. I didn't repeat my generated path test on this version |
+| `NoLocalModelPage`, plain-text notices, contrast, deletion texts | No fault found | Read only |
+
+My four probe tests ran without failures. The complete check of `ef06da3b` (`final2-code`) also passed every step, with 676, 244 and 246 tests. I read that result and didn't repeat it.
+
+### Score
+
+| Criterion | Weight | Last | Now | Deduction | Needs |
+| --- | ---: | ---: | ---: | --- | --- |
+| Correctness | 30 | 30 | 30 | | |
+| Concurrency | 20 | 19 | 19 | 1: the library lock isn't shown with two real copies of the app or on a network drive | Test |
+| Honest reporting | 15 | 15 | 14 | 1: PSE-R4-1 | Code and a test |
+| Type safety | 10 | 9 | 9 | 1: 12 uses of `@unchecked Sendable` | Code |
+| Structure | 10 | 9 | 9 | 1: `Coordinator.swift` has 2,925 lines, and "3.0.1" is written by hand in four source files | Code |
+| Regression protection | 15 | 14 | 14 | 1: the GitHub checks haven't run on this version | Owner |
+| **Total** | **100** | **96** | **95** | | |
+
+If PSE-R4-1 is corrected, tested and verified, I would return its point, for 96.
+
+**Owner's decision:** whether to allow a push, so the GitHub checks can run.
+
+**Independence:** after my probes, and before I set the score, I opened QA's report for this round (`05-QA-REVIEW.md`) by mistake. A search also showed me a few lines from the CTO and CISO reviews. The findings here come from my own runs, and my notes of them predate that. The coordinator should weigh this.
+
+**Out of scope, no weight:** real agents, paid services, a second or older Mac, power loss, spoken VoiceOver and first-time users.
+
+
+### Last round: PSE-R4-1 at `fbc0b89f`
+
+I built my own copy at low priority and ran my probes, plus the project's suites for cards, patches, paths, Open Interpreter and OpenClaw. Those suites passed. I changed nothing in the product.
+
+**Verdict: PSE-R4-1 is only partly corrected. It holds for Open Interpreter and OpenClaw, but an ACP agent can still get past it. This commit also brings one regression. Score: 94/100.**
+
+### PSE-R4-1
+
+| Agent | Move of `a.txt` onto `b.txt` | Result |
+| --- | --- | --- |
+| Open Interpreter, through the `Coordinator` | The card says "There is already something at …/b.txt. This move may replace it." | Corrected |
+| OpenClaw patch | The same | Corrected |
+| ACP, with a diff | The same | Corrected |
+| ACP, with a diff, and `b.txt` also in `locations` | **Only "Also names …/b.txt."** The card can be approved | **Still open, P2** |
+| ACP, with its diff on `b.txt` and the old text of `a.txt` | **`b.txt` is shown as "one" becoming "two". "precious" is never mentioned** | **Still open, P2** |
+
+- **It holds for:** `./b.txt`, `sub/../b.txt`, `B.TXT`, both Unicode forms, a link, a folder, an empty file and an absolute path. A new name, the file itself and a change of capitals give no false warning. Outside the project it can only be denied.
+- **Cause 1:** `ChangePreview.complete` passes `sources` to `replaced(byMovingTo:from:)`, and `sources` includes `locations`. The target is then compared with itself and taken for a rename. ACP uses `locations` for the files a call affects, so an agent may well list the target there.
+- **Cause 2:** a target that has its own diff counts as seen, so it isn't checked.
+- **Smallest correction:** leave `locations`, and any name that is the target itself, out of `from`. Check every named target, also when it has a diff. Add both cases to `aMoveSaysThatItMayReplaceWhatIsThere`.
+- **Not known:** whether an agent in use sends these forms. I used the scripted agent.
+
+### New: PSE-R4-2, P2, regression from this commit
+
+**A card for "replace all" can show fewer changes than were requested.** `RawInputPreview.diffs` now uses Swift's `components(separatedBy:)`. That compares whole characters, and CR LF or a joined emoji is one character. The earlier `replacingOccurrences` was right in all four cases.
+
+| File | Replace all | The card shows now | Should be |
+| --- | --- | --- | --- |
+| `a\r\nfoo\r\nb\nfoo\n` | `\nfoo` by `\nbar` | Only the second is changed, without a note | Both changed |
+| `a\r\n\nb\n\nc\n` | `\n\n` by `\n` | Only the second is changed, without a note | Both changed |
+| "👩 👩‍💻" | 👩 by X | Only the first is changed, without a note | Both changed |
+| `a\r\nfoo\r\n` | `\nfoo` by `\nbar` | "wasn't found exactly as written" | One change |
+
+- **Who is affected:** Grok Build, and ACP agents whose tool names aren't known, when a file has mixed line ends or such emoji. Ordinary text is right.
+- **Smallest correction:** replace the exact bytes (split the UTF-8 text on the UTF-8 of `old`), with these four cases as a test. `(text as NSString).components(separatedBy:)` also gives the right result for the four, and was never wrong in 40,000 random texts of line ends. With random emoji it was still wrong in 3,709 of 40,000, and the present call in 8,101. Don't go back to `replacingOccurrences`: it crashed inside Apple's code on one of my random texts with odd characters. The new code doesn't use it.
+
+### The 8 MB limit (`CardFiles`)
+
+No fault found. A file of exactly 2 MB is read and one byte more isn't. After 8 MB the card says "the request names too many large files", and missing files and folders are still named correctly. Nine deletes of 1 MB each: OpenClaw's card says that the last can't be shown, and the ACP request is declined without a card.
+
+### Smaller, for file 19 (no points)
+
+- **P3:** two moves to the same new name, or an added file and then a move onto it, give no warning, because nothing is there yet when the card is made.
+- **P3:** an ACP move that names its target only in `locations` gives "Also names". ShadowCode can't know which file is the target.
+- **P4:** a move onto a link that points nowhere gives no warning.
+
+### Final score
+
+| Criterion | Weight | `ef06da3b` | `fbc0b89f` | Deduction | Needs |
+| --- | ---: | ---: | ---: | --- | --- |
+| Correctness | 30 | 30 | 29 | 1: PSE-R4-2 | Code and a test |
+| Concurrency | 20 | 19 | 19 | 1: library lock not shown with two real copies or on a network drive | Test |
+| Honest reporting | 15 | 14 | 14 | 1: the rest of PSE-R4-1 | Code and a test |
+| Type safety | 10 | 9 | 9 | 1: 12 uses of `@unchecked Sendable` | Code |
+| Structure | 10 | 9 | 9 | 1: size of `Coordinator.swift`, "3.0.1" in four source files | Code |
+| Regression protection | 15 | 14 | 14 | 1: GitHub checks not run on this version | Owner |
+| **Total** | **100** | **95** | **94** | | |
+
+With both P2 findings corrected and verified, the score would be 96. No P0 or P1, and I don't recommend rejection. I didn't use the complete check of `fbc0b89f`, which was still running.
+
+
+### Closing check at `94074667`
+
+This covers `2690ef3f` (PSE-R4-1 and PSE-R4-2), `95a7fdc8` (long paths, cut notes) and `94074667` (the folder of a command). I built each in my own copy at low priority. The project's suites for this code passed each time, and I changed no product file.
+
+**Verdict: PSE-R4-1 and PSE-R4-2 are verified. No P0, P1 or P2 is open. Two small regressions remain, both P3 or lower. Final score: 96/100.**
+
+### PSE-R4-1: verified
+
+- I sent 124 ACP requests through the real `ACPSession`, once with the project opened directly and once through a link. They cover 12 kinds of target, with and without `locations`, and the diff on the source, the target or both.
+- **Both gaps are closed.** Every form that failed at `fbc0b89f` now gives the warning.
+- 12 of the 124 were not as I expected, the same 12 both times. Nine are regression 2 below, two are regression 1, and one is the P4 item about capitals.
+- Open Interpreter and OpenClaw still warn for all seven names in use that I tried.
+
+**Regression 1, P3 (from `2690ef3f`).** An ACP request of kind `edit` with a diff for `a.txt` and only `move_path: b.txt` in its input shows "Also names …/b.txt" without the warning. By reading, `fbc0b89f` did warn. The check for edits looks only at the names in the input, which are empty here, and not at the diffs. I rate it P3 because it needs an edit that names a target but not its source. I know of no agent that does this.
+
+**Regression 2, P4 (from `2690ef3f`).** A move of `a.txt` to `a.txt` now says that it may replace what is there. This happens for all three agents. It is a needless warning, and nothing is hidden.
+
+**Correction for both, if you make it:** in the check for edits, use the diffs' names when the input names no source. Give no warning when the only source named in the input is the target itself.
+
+### PSE-R4-2: verified
+
+| Check | Result |
+| --- | --- |
+| `replacingAll` against a plain byte replacement, 200,000 random texts with line ends, accents, emoji and NUL | No difference. The limit was exact each time |
+| The same through the card | 976 cards changed text, and 62 differed. The three I looked at all begin with a byte order mark, which ShadowCode leaves out when it reads a file. That is older. P4 |
+| Speed, 2 MB file, search text of 1,000 characters that nearly matches everywhere | 0.04 s. The call it replaces took 29 s |
+
+A search text of 1 MB that nearly matches everywhere took 105 s of processor time. That needs a request of 1 MB made for the purpose, and the old call was slower at 1,000 characters, so it isn't a regression. P4.
+
+### `95a7fdc8`: no fault found
+
+- **Long paths:** 17,424 cards for Open Interpreter, OpenClaw and Pi, with lengths around the limit, in plain, accented, Japanese and emoji folders. 12,376 could be approved, and every one named the right file.
+- **Cut notes:** at 20,000 characters a card can be approved, and at 20,001 it can't. Only the agent's own reason is cut.
+
+### `94074667`: works, no P0 to P2
+
+I sent 24 commands. The card gave the folder, or said that the agent didn't say. A folder outside the project, also through a link or `..`, is marked. The commit changes only what the card says, and which commands can only be denied.
+
+For file 19 (no points):
+- **P3:** for `cwd: "~"` the card says "In PROJECT/~". An agent that expands "~" would run the command in the home folder. Whether one does isn't known. Showing "~" as given, marked as outside, would be safer.
+- **P4:** the same folder written as `/p` and `/p/` counts as two folders, so the command can only be denied.
+- **P4:** if a command also has a `query`, the folder comes before the command.
+- **P4:** an ACP move that also lists its target in `paths` with other capitals gives no warning.
+
+### Final score
+
+| Criterion | Weight | `fbc0b89f` | `94074667` | Deduction | Needs |
+| --- | ---: | ---: | ---: | --- | --- |
+| Correctness | 30 | 29 | 30 | | |
+| Concurrency | 20 | 19 | 19 | 1: library lock not shown with two real copies or on a network drive | Test |
+| Honest reporting | 15 | 14 | 15 | | |
+| Type safety | 10 | 9 | 9 | 1: 12 uses of `@unchecked Sendable` | Code |
+| Structure | 10 | 9 | 9 | 1: size of `Coordinator.swift`, "3.0.1" in four source files | Code |
+| Regression protection | 15 | 14 | 14 | 1: GitHub checks not run on this version | Owner |
+| **Total** | **100** | **94** | **96** | | |
+
+The score assumes that the complete check passes on the final commit. I haven't seen a result for `94074667`.
+
+### The two regressions at `8a129e64`
+
+**Verdict: both are corrected and verified. I found no new fault. The score stays 96/100.**
+
+I read the whole change since `94074667` and ran it in my own copy at low priority. The four project suites I ran for this code passed.
+
+| Check | Result |
+| --- | --- |
+| Regression 1: an ACP edit that names only the target (`move_path: b.txt`) | The card warns, with and without `a.txt` in `locations` |
+| Regression 2: a move of `a.txt` to itself, for all three agents | No warning any more |
+| The same 124 ACP requests, with the project opened directly and through a link | 123 as expected, both times. The other is the known P4: the target also listed in `paths` with other capitals |
+| Open Interpreter and OpenClaw, 11 targets each | 22 of 22 as expected |
+| Folder of a command: `~`, `~/x`, `host:/x` | Shown as the agent wrote it, and marked as outside the project |
+| Folder of a command: `sub`, `.`, `../out`, `a:b` | Right. Only `../out` is marked as outside |
+
+My P3 note about `cwd: "~"` is closed too. The deductions are those in the table above. The complete check of `8a129e64` was still running when I finished, and the score assumes that it passes.

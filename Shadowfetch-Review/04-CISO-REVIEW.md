@@ -477,3 +477,139 @@ True of this code: path checks, Pi's read gate, move targets and no reading ahea
 | **Total** | **100** | **95.5** | **96.5** |
 
 Left: 0.5 DNS rebinding in web reads (code, documented, acceptable for release). Owner's decisions, 3 points: 1.5 not notarized, 0.5 CI not run, 0.5 private reporting off, 0.5 SC-099.
+
+## Final word, ef06da3b to 8a129e64
+
+Added from the reviewer's own record on 23 December 2026. The last score below, 96.5, replaces the ones above. Parts about another product are left out.
+
+Checked: ShadowCode ef06da3b..2690ef3f. No checkout changed. I built ShadowCode's kit alone, at low priority, in my own copy. No product test suite was run by me on these commits.
+
+| App | Verdict | Score | With the owner's decisions |
+|---|---|---:|---:|
+| ShadowCode 2690ef3f | **Not yet: two older P2 on approval cards** | **94.5** (96.5 before) | 97.5 |
+
+With SEC-C21 and SEC-C22 corrected and verified, ShadowCode returns to 96.5 (99.5).
+
+The three changes themselves are right: the move warning, the 8 MB total and byte-exact "replace all". Neither P2 is a regression. SEC-C22 also defeats the new move warning. I missed both in my earlier checks: my fuzzers used short names and small patches.
+
+**SEC-C21, P2, older. A long spelling makes the card name another file.** `OpenClawToolPreview.absolute` cuts a full path at 1,024 bytes.
+- Run: a write to `sub/` + `./` many times + `notes.txt.keep`. At 1,029 bytes the card says "Replace notes.txt" and can be approved. The file that would change is `notes.txt.keep`. At 1,038 bytes it names the folder `sub`.
+- OpenClaw's title and path are wrong. The path from RawInputPreview, which Pi and the ACP agents use, is wrong in the same way. The text shown is that of the real file.
+- Pi's and OpenClaw's own path code turns the long spelling into `sub/notes.txt.keep`, so they would change that file.
+- Smallest correction: treat a path as outside the project (deny only) when it, or its full form, has 1,024 bytes or more. `PathGuard.containsEveryReading` is the common place. Test the length after joining the project folder.
+
+**SEC-C22, P2, older. The end of a long card is cut, and the change can still be approved.** `PermissionAsk.card` cuts the text at 20,000 characters. It refuses such a request only when there are no diffs or a command is present. Moves, "This move may replace it" and "Its content can't be shown" exist only in that text.
+- Run, OpenClaw patches, last step "a.txt, move to b.txt" with b.txt in use. All were approvable, and none showed the move or the warning:
+  - 90 moves onto names in use, the last one onto b.txt
+  - 250 deletions of small binary files, then the move
+  - one move whose source is spelled with `./` 10,500 times
+- The card ends in an ellipsis, but shows only "Edit a.txt" for that step. 150 ordinary moves with ordinary names still fit.
+- Open Interpreter and the ACP agents use the same function (by reading).
+- The CHANGELOG sentences "Every file a change names is listed" and "the request says that it may be replaced" are not true in this case.
+- Smallest correction: when ShadowCode's own notes about files do not fit, offer Deny only. An agent's own long description may still be cut.
+
+Checked and fine:
+- The move warning is left out when both names are the same file. OpenClaw doesn't remove the source in that case (its source), so nothing is lost.
+- Over the 8 MB total, a replaced file is still called replaced, with the reason. Deletions say so in a patch and are declined for ACP agents.
+- Earlier attacks again on the new code: the four SEC-C20 cases refused; 50 of 50 honest writes and edits approvable; 18 of 18 outside writes refused; 40,000 generated requests, 0 wrong.
+
+**SRE-C10:** I agree with P3. It is memory use by a faulty agent, not a way past approval. No security points.
+
+P4, no action now: two files moved to one new name in the same patch show both moves, but not that the second replaces the first.
+
+### Scores, same criteria
+
+| ShadowCode | Max | Before | Now |
+|---|---:|---:|---:|
+| Access control | 20 | 20 | 18 |
+| Credential storage | 15 | 14.5 | 14.5 |
+| Local service and network | 15 | 14.5 | 14.5 |
+| Platform hardening | 15 | 13 | 13 |
+| Privacy disclosures | 15 | 14.5 | 14.5 |
+| Retention | 10 | 10 | 10 |
+| Diagnostic privacy | 10 | 10 | 10 |
+| **Total** | **100** | **96.5** | **94.5** |
+
+One point for each P2, as for SEC-C18 and SEC-C20 before.
+
+
+### Update: ShadowCode 95a7fdc8 (SEC-C21, SEC-C22) and one more look at the cards
+
+All runs used my own build of 95a7fdc8's ShadowCodeKit and temporary folders. No real agent was run.
+
+| ID | Verdict | Evidence |
+| --- | --- | --- |
+| SEC-C21 | **Verified, closed** | My earlier reproduction (442 long spellings of one file): 14 different wrong names appeared (first at 1,025 to 1,038 bytes), and each could only be denied at its first appearance; before, they could be approved. A second set of 80 or so spellings, up to about 10,500 bytes: every wrong name was refused. By reading, every file on a card gets its inside/outside answer from `ChangePreview.inside`. |
+| SEC-C21, names that grow | **None got past** | 2,000 random names with accents, Korean, ligatures and emoji, 700 to 1,100 bytes: 578 allowed, 0 showed another file. Two names through a link to an 800-byte folder: right file shown for one; the delete card for the other was refused. |
+| SEC-C22 | **Verified, closed** | OpenClaw: 250 deletions and a move, or a very long source name, are now Deny only. |
+| ACP route | **Right for files** | Real ACPSession with the project's scripted agent: 200 moves were Deny only; long names were Deny only, both from raw input and in the agent's own diff; one move plus 30,000 characters from the agent can be approved, and the move warning is shown first. |
+
+Not run: the two new product tests, and my earlier 50 honest changes against this commit.
+
+### SEC-C23 (P2, older, not a regression): an ACP command card doesn't show the folder the command runs in
+
+- **Seen:** a request for `rm -rf ./*` with `workdir` `/Users/Shared/other` gives an approvable card that says only `$ rm -rf ./*`. The same happens for a folder inside the project. `ACPSession.handleRequest` never reads the folder.
+- **Who sends it:** OpenCode. From the text of its pinned program (not a live run), its shell tool accepts `workdir` and sends it in `rawInput` and `locations`. For a folder outside the project it asks first (`external_directory`), but that card has the same text, so it doesn't name the folder either.
+- **Why P2:** the person can approve a destructive command for the wrong folder. `docs/USER_GUIDE.md` (lines 355-357) promises that a command shows "the folder it runs in". It needs commands to be allowed; they are off by default.
+- **Smallest correction:** in `handleRequest`, when there is a command, add ShadowCode's own note "In <folder>" from `rawInput` `workdir` or `cwd`, else from `locations` for kind execute, and "Outside the project folder." when it is outside. Put it in `notes`, so it can't be cut. If the request names two different folders, offer Deny only. If it names none, say "The agent didn't say which folder this runs in."
+- **Limit that remains:** Hermes's request leaves out its terminal tool's `workdir`, and OpenClaw's bridge leaves out the exec folder. ShadowCode can't know the folder there; the last sentence above and the guide should say so.
+- **Test:** outside folder, subfolder, two different folders, no folder.
+
+### Lower points (P3 or P4, no points, no correction asked)
+
+- OpenCode's `patch` tool: a move onto an existing file shows the target's new content and "Also names a.txt", but not that it is a move or may replace a file. The program offers that tool only for some GPT model names.
+- An agent's own diff with a false `oldText` is shown as sent. ShadowCode reads the old text from disk only when the agent leaves it out.
+- A request of kind other, think or read whose input ShadowCode doesn't recognise shows only its title and can be approved.
+
+### Final scores
+
+| Category (ShadowCode) | At 2690ef3f | At 95a7fdc8 | With SEC-C23 corrected |
+| --- | ---: | ---: | ---: |
+| Access control and permissions (20) | 18 | 19 | 20 |
+| Credential storage (15) | 14.5 | 14.5 | 14.5 |
+| Local service and network (15) | 14.5 | 14.5 | 14.5 |
+| Platform hardening (15) | 13 | 13 | 13 |
+| Privacy disclosures (15) | 14.5 | 14.5 | 14.5 |
+| Retention (10) | 10 | 10 | 10 |
+| Diagnostic privacy (10) | 10 | 10 | 10 |
+| **Total** | **94.5** | **95.5** | **96.5** |
+| With the owner's decisions made | 97.5 | 98.5 | 99.5 |
+
+**Verdict:** SEC-C21 and SEC-C22 are closed. I ask for SEC-C23 to be corrected before release. I can't promise that no other gap exists: this look covered the file and command cards of every adapter by reading, and the ACP and OpenClaw cards by running.
+
+
+### Update: ShadowCode 94074667 (SEC-C23)
+
+**Verdict: the reported case is corrected, but SEC-C23 stays open (P2) for one form of folder name.** No regression found in my checks.
+
+Run with my own build and the real ACPSession with the project's scripted agent. No real agent was run. I did not run the product tests.
+
+**Right (26 command requests):** outside folder (kinds execute and other), `../..`, a link to an outside folder, subfolder, project folder, empty and null values, one or several `locations`, a list command, the agent's own "In PATH" line not repeated (nanobot sends `cwd` and that line). Two different folders, a value that isn't text, and a command that doesn't fit are Deny only. The file and other cards from the last check gave the same results as at 95a7fdc8.
+
+**Still wrong:** `workdir` `~/Documents` with `rm -rf ./*` gives an approvable card: `$ rm -rf ./*` / `In <project>/~/Documents`, without "Outside the project folder." The same happens for `~` and `~sub`.
+- OpenCode's pinned program expands a leading `~/` in `workdir` to the home folder (`cL` and `B1e` in its text; read, not run). So the command would run in the home folder while the card names a folder in the project.
+- Cause: `folder` puts the project path in front before it calls `ChangePreview.inside`. For the name as written, `inside` already answers false; for the joined name it answers true.
+- `local:/Users/Shared` and `file:///Users/Shared` behave the same way on the card. OpenCode's program also accepts names of the form `machine:/path` and `machine:~/path`; I did not establish which machine name means this Mac.
+
+**Smallest correction,** in `ACPSession.folder`:
+1. Call `ChangePreview.inside` with the name as the agent wrote it, not the joined one.
+2. Show a name that starts with `~`, or has the form `word:/...` or `word:~...`, as written, without the project path, and always with "Outside the project folder." (`inside` answers true for `local:~/Documents`, so the second form needs its own check.)
+3. Add `~`, `~/Documents` and `local:~/Documents` to aCommandSaysWhichFolderItRunsIn.
+
+Cosmetic only: a value that isn't text gives "names more than one folder"; `sub/` and `<project>/sub` count as two folders (Deny only, so safe).
+
+**Scores:** ShadowCode stays at **95.5** (98.5 with the owner's decisions); **96.5** (99.5) once this is corrected.
+
+
+### Update: ShadowCode 8a129e64 (SEC-C23 and two move-warning corrections)
+
+**SEC-C23: verified, closed. The two move-warning corrections: right, no regression found.** Own build, scripted agent, temporary folders. I did not run a real agent or the product tests.
+
+- **Folder names:** `~`, `~/Documents`, `~sub`, `local:/Users/Shared`, `local:~/Documents` and `file:///Users/Shared` are now shown as written, with "Outside the project folder." first. `../..`, `@/Users/Shared`, a space before `~/` and a link to an outside folder are also marked outside. `sub`, `./`, `sub/a:b` and the project folder are not. `~` together with the project folder is Deny only. The 26 earlier requests gave the same card text, except one: a folder inside the project plus an outside `locations` entry is now marked outside, which is the careful answer.
+- **Move warning:** 1,524 checks through `ChangePreview.complete` (edit and move, three target keys, with and without a source name and `locations`), OpenClaw's patch card and the shared function; 0 differed from what I expected. An edit that names only its target warns when another file is there; a name moved to itself, in any spelling I tried, or with only its capitals changed, doesn't. Open Interpreter uses the same function (read, not run).
+- **Harmless, no correction asked:** when one request lists several edits and one of them moves a file to its own name, that file still gets a needless warning. A move request that gives an existing name only as the target also warns, as its comment intends.
+- **Limit that remains:** Hermes and OpenClaw don't name the command's folder. The card and the guide say so.
+
+**Final scores:** ShadowCode **96.5** (Access control 20 of 20; **99.5** with the owner's decisions made).
+
+No security finding of P0 to P2 that I know of is open in ShadowCode's code. The remaining 0.5 point in the code is the documented DNS rebinding limit.
