@@ -121,6 +121,18 @@ final class FakeWeb: @unchecked Sendable {
         await #expect(throws: ShadowError.self) { try await web.fetcher().fetch(away.url!) }
     }
 
+    @Test func aRedirectFromHTTPSToHTTPIsRefused() throws {
+        let fetcher = WebFetcher(policy: { _, _ in true })
+        func refusal(_ from: String, _ to: String) -> String? { fetcher.redirectRefusal(from: URL(string: from), to: URL(string: to)) }
+        for from in ["https://127.0.0.1/a", "HTTPS://127.0.0.1/a"] {
+            #expect(refusal(from, "http://127.0.0.1/b") == "The page is on a secure connection and redirects to one that isn't.")
+        }
+        #expect(refusal("https://127.0.0.1/a", "https://127.0.0.1/b") == nil)
+        #expect(refusal("http://127.0.0.1/a", "https://127.0.0.1/b") == nil)
+        #expect(refusal("http://127.0.0.1/a", "http://127.0.0.1/b") == nil)
+        #expect(refusal("https://127.0.0.1/a", "file:///etc/hosts") != nil)
+    }
+
     @Test func sendsNoCookiesAndKeepsNone() async throws {
         let web = try FakeWeb()
         let fetcher = web.fetcher()

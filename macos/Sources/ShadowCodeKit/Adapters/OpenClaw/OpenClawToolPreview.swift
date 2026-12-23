@@ -25,7 +25,7 @@ public enum OpenClawToolPreview {
                 return (old, edit["newText"].string ?? edit["new_string"].string ?? "")
             }
             // A part that can't be read is never left out of the card: the whole edit is refused.
-            if let path = path(params), !edits.isEmpty, edits.count == requested.count {
+            if let path = path(params), !edits.isEmpty, edits.count == requested.count, !hasEditBesideList(params) {
                 let original = current(path, workspace)
                 if let original, let applied = apply(edits, to: original) {
                     diffs.append(FileDiff(path: absolute(path, workspace), oldText: original, newText: applied,
@@ -68,6 +68,11 @@ public enum OpenClawToolPreview {
         return values.count == 1 ? values.first : nil
     }
 
+    /// Pi and OpenClaw add a replacement written beside the list of edits to that list.
+    static func hasEditBesideList(_ params: JSONValue) -> Bool {
+        !params["edits"].isNull && ["oldText", "old_string", "old_str"].contains { params[$0].string != nil }
+    }
+
     static func absolute(_ path: String, _ workspace: PathGuard) -> String {
         path.hasPrefix("/") ? URL(fileURLWithPath: path).standardizedFileURL.path
                             : workspace.root.appendingPathComponent(path).standardizedFileURL.path
@@ -94,6 +99,12 @@ public enum OpenClawToolPreview {
     }
 
     static let patchLineLimit = 20_000
+
+    /// OpenClaw trims the line after "Update File", so spaces before "Move to" don't make it text of the file.
+    private static func hidesMove(_ line: String) -> Bool {
+        let text = line.unicodeScalars.drop { $0.properties.isWhitespace || $0 == "\u{FEFF}" }
+        return text.count < line.unicodeScalars.count && text.starts(with: "*** Move to:".unicodeScalars)
+    }
 
     /// The `*** Begin Patch` format: Add File (+lines), Delete File, Update File with `@@`
     /// hunks of context (space or blank), removed (-) and added (+) lines, optional Move to.
@@ -122,19 +133,24 @@ public enum OpenClawToolPreview {
             let line = String(decoding: raw.last == UInt8(ascii: "\r") ? raw.dropLast() : raw, as: UTF8.self)
             func value(_ marker: String) -> String? {
                 guard line.hasPrefix(marker) else { return nil }
-                // Only plain spaces: any other kind stays in the name, so it can be refused.
                 return line.dropFirst(marker.count).trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
             }
-            if let target = value("*** Add File:") ?? value("*** Update File:") {
+            // OpenClaw drops the one space after the marker. Any other stays in the name, so it can be refused.
+            func name(_ marker: String) -> String? {
+                guard line.hasPrefix(marker) else { return nil }
+                let rest = line.dropFirst(marker.count)
+                return String((rest.first == " " ? rest.dropFirst() : rest).reversed().drop { $0 == " " || $0 == "\t" }.reversed())
+            }
+            if let target = name("*** Add File:") ?? name("*** Update File:") {
                 guard mode != .ended, !target.isEmpty else { return nil }
                 flush(); mode = line.hasPrefix("*** Add") ? .add : .update; path = target; names.append(target)
-            } else if let target = value("*** Delete File:") {
+            } else if let target = name("*** Delete File:") {
                 guard mode != .ended, !target.isEmpty else { return nil }
                 flush(); names.append(target)
                 let text = current(target, workspace)
                 diffs.append(FileDiff(path: absolute(target, workspace), oldText: text ?? "", newText: "", insideWorkspace: inside(target)))
                 notes.append("Deletes \(target)." + (text == nil ? " Its contents can't be shown." : ""))
-            } else if let target = value("*** Move to:") {
+            } else if let target = name("*** Move to:") {
                 guard mode == .update, moveTarget == nil, old.isEmpty, new.isEmpty, !target.isEmpty else { return nil }
                 moveTarget = target
                 moves.append(target); names.append(target)
@@ -152,6 +168,8 @@ public enum OpenClawToolPreview {
                 new.append(String(line.dropFirst()))
             } else if line.hasPrefix("-"), mode == .update {
                 old.append(String(line.dropFirst()))
+            } else if mode == .update, old.isEmpty, new.isEmpty, hidesMove(line) {
+                return nil
             } else if line.isEmpty || line.hasPrefix(" "), mode == .update {
                 old.append(String(line.dropFirst())); new.append(String(line.dropFirst()))
             } else if line.allSatisfy(\.isWhitespace), mode == .none || mode == .ended {
@@ -187,7 +205,7 @@ public enum RawInputPreview {
         }
         let listed = raw["edits"].array != nil
         let elsewhere = listed && requested.contains { ($0["path"].string ?? $0["file_path"].string ?? path) != path }
-        guard !edits.isEmpty, edits.count == requested.count, !elsewhere else { return ([], [], listed) }
+        guard !edits.isEmpty, edits.count == requested.count, !elsewhere, !OpenClawToolPreview.hasEditBesideList(raw) else { return ([], [], listed) }
         if let original {
             let applied: String? = raw["replace_all"].bool == true
                 ? edits.reduce(original) { text, edit in edit.0.isEmpty ? text : text.replacingOccurrences(of: edit.0, with: edit.1) }
