@@ -248,6 +248,7 @@ public actor AppServerSession: AgentSession {
             guard let turn, let itemID = params["itemId"].string, let change = changes[itemID], let files = change.array, !files.isEmpty,
                   files.allSatisfy({ $0["path"].string?.isEmpty == false }) else {
                 respond(rpcID, ["decision": "decline"])
+                turn?.yield(.declined(id: "\(params["itemId"].string ?? rpcID.compactString)-declined", .unclearChange(title: "Change files")))
                 return
             }
             // A request that also asks for write access under a folder for the rest of the
@@ -256,8 +257,7 @@ public actor AppServerSession: AgentSession {
             if let root = params["grantRoot"].string, !root.trimmingCharacters(in: .whitespaces).isEmpty {
                 respond(rpcID, ["decision": "decline"])
                 let shown = Redactor.redact(String(root.prefix(300)), knownSecrets: knownSecrets)
-                turn.yield(.toolCall(id: "\(itemID)-grant", title: "Declined: asked for blanket write access to \(shown)",
-                                     kind: ApprovalKind.edit.rawValue, status: "failed"))
+                turn.yield(.declined(id: "\(itemID)-grant", .blanketWriteAccess(folder: shown)))
                 return
             }
             let requestID = "oi-\(rpcID.compactString)-\(itemID)"

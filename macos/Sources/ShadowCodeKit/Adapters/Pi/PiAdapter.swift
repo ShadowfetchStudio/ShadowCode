@@ -209,7 +209,7 @@ public struct PiAdapter: AgentAdapter {
         if (READ_ONLY.has(event.toolName) && named.every((value) => inside(ctx.cwd, value))) return;
         const choice = await ctx.ui.select("\(PiRPCSession.approvalPrefix)" + event.toolCallId, ["\(PiRPCSession.allowValue)", "\(PiRPCSession.rejectValue)"]);
         if (choice === "\(PiRPCSession.allowValue)") return;
-        return { block: true, reason: "The person reviewing this in ShadowCode declined it." };
+        return { block: true, reason: "This was declined in ShadowCode, so it wasn't done." };
       });
     }
     """

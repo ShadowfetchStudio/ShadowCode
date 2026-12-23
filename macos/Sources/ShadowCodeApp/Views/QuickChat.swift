@@ -153,6 +153,8 @@ private struct QuickChatMessage: View {
                 let body = streamed ?? message.body
                 if body.isEmpty && !message.complete {
                     Text("Working…").foregroundStyle(.secondary)
+                } else if message.contentType == .notice || message.contentType == .error {
+                    Text(body).textSelection(.enabled)
                 } else {
                     MarkdownView(text: body, growing: streamed != nil && !message.complete).textSelection(.enabled)
                 }

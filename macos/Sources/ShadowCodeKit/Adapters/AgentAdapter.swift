@@ -236,6 +236,27 @@ public struct ConnectionConfig: Sendable {
 }
 
 /// Something an agent did or said during a turn.
+/// A request ShadowCode refuses itself, and what Activity and the room say about it.
+public enum DeclinedRequest: Sendable, Equatable {
+    case unclearChange(title: String)
+    case blanketWriteAccess(folder: String)
+
+    var log: String {
+        switch self {
+        case .unclearChange(let title): "Declined, because ShadowCode couldn't show the change: \(title)"
+        case .blanketWriteAccess(let folder): "Declined: asked for blanket write access to \(folder)"
+        }
+    }
+
+    func notice(agent name: String) -> String {
+        let start = "ShadowCode declined a request from \(name) without asking you, because it "
+        return switch self {
+        case .unclearChange(let title): start + "couldn't show exactly what would change: \(title)"
+        case .blanketWriteAccess(let folder): start + "also asked for write access to a whole folder: \(folder)"
+        }
+    }
+}
+
 public enum AgentEvent: Sendable, Equatable {
     /// Reply text. `messageID` is the agent's ACP `messageId` when it groups chunks into
     /// messages (see `ReplyAssembler`).
@@ -246,8 +267,8 @@ public enum AgentEvent: Sendable, Equatable {
     case plan([PlanStep])
     case usage(used: Int, size: Int)
     case permission(PermissionAsk)
-    /// ShadowCode refused a change without a card, because it couldn't show exactly what would change.
-    case declined(id: String, title: String)
+    /// ShadowCode refused a request without a card.
+    case declined(id: String, DeclinedRequest)
     case finished(stopReason: String, inputTokens: Int, outputTokens: Int)
 }
 

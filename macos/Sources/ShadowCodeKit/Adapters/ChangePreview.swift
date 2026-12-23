@@ -3,9 +3,6 @@ import Foundation
 /// Completes the preview of a file change: every path the request names is checked, whether or
 /// not the agent attached a diff for it. A change that can't be shown is never offered for approval.
 enum ChangePreview {
-    /// What Activity says when a change is refused without a card.
-    static func declined(_ title: String) -> String { "Declined, because ShadowCode couldn't show the change: \(title)" }
-
     /// Whether an agent's path stays inside the project, however the agent may read it.
     static func inside(_ path: String, _ workspace: PathGuard) -> Bool { workspace.containsEveryReading(of: path) }
 

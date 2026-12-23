@@ -193,7 +193,7 @@ public actor PiRPCSession: AgentSession {
         }
         guard let ask = ask(id: id, tool: call.name, args: call.args) else {
             try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
-            turn.yield(.declined(id: "\(toolCallID)-declined", title: Self.title(call.name, call.args)))
+            turn.yield(.declined(id: "\(toolCallID)-declined", .unclearChange(title: Self.title(call.name, call.args))))
             return
         }
         openDialogs.insert(id)

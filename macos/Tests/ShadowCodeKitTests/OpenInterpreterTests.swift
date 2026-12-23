@@ -89,9 +89,7 @@ struct OpenInterpreterTests {
         #expect(reply(events) == "decision=decline")
         #expect(try Data(contentsOf: calc) == original)
         let parent = project.deletingLastPathComponent().path
-        #expect(events.contains {
-            if case .toolCall(_, let title, "edit", "failed") = $0 { title == "Declined: asked for blanket write access to \(parent)" } else { false }
-        })
+        #expect(events.contains { if case .declined(_, .blanketWriteAccess(folder: parent)) = $0 { true } else { false } })
         await agent.close()
     }
 
@@ -260,6 +258,9 @@ struct OpenInterpreterTests {
         #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Run cat calc.py" })
         let shown = String(parent.path.prefix(300))
         #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Declined: asked for blanket write access to \(shown)" })
+        #expect(try await coordinator.messages(roomID: room.id).contains {
+            $0.contentType == .notice && $0.body == "ShadowCode declined a request from OI without asking you, because it also asked for write access to a whole folder: \(shown)"
+        })
         #expect(!longPath || (shown.count == 300 && shown != parent.path), "the long case must reach the display limit")
         #expect(try await coordinator.approvals().isEmpty, "no card for either")
         #expect(try Data(contentsOf: project.appendingPathComponent("calc.py")) == original)

@@ -355,6 +355,9 @@ struct MessageRow: View {
                     Text("No reply arrived before the task ended.").foregroundStyle(.hintInk)
                 } else if body.isEmpty && !message.complete {
                     Text("Thinking…").foregroundStyle(.secondary)
+                } else if message.contentType == .notice {
+                    // Plain text: it can name a file or quote an agent, and ShadowCode's own words must not gain links.
+                    Text(body).textSelection(.enabled)
                 } else if message.contentType == .error {
                     Text(body).foregroundStyle(.primary).textSelection(.enabled)
                     TaskRetryButton(taskID: message.taskID)

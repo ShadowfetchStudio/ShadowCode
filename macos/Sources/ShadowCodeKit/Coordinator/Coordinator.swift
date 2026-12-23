@@ -1739,8 +1739,8 @@ public actor Coordinator {
         emit(.messagesChanged(roomID: task.roomID))
     }
 
-    private func tellDeclined(_ title: String, for task: TaskRecord, agent: AgentRecord) async {
-        let text = "ShadowCode declined a request from \(agent.name) without asking you, because it couldn't show exactly what would change: \(Redactor.redact(title))"
+    private func tellDeclined(_ request: DeclinedRequest, for task: TaskRecord, agent: AgentRecord) async {
+        let text = Redactor.redact(request.notice(agent: agent.name))
         try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
                                         correlationID: task.correlationID, contentType: .notice, body: text, taskID: task.id,
                                         branchID: task.branchID))
@@ -1837,11 +1837,11 @@ public actor Coordinator {
             for try await received in events {
                 try Task.checkCancellation()
                 var event = received
-                if case .declined(let id, let title) = received {
+                if case .declined(let id, let request) = received {
                     // The room is told once a turn, because an agent may try again; Activity lists every one.
-                    if !saidDeclined { await tellDeclined(title, for: initial, agent: agent) }
+                    if !saidDeclined { await tellDeclined(request, for: initial, agent: agent) }
                     saidDeclined = true
-                    event = .toolCall(id: id, title: ChangePreview.declined(title), kind: ApprovalKind.edit.rawValue, status: "failed")
+                    event = .toolCall(id: id, title: request.log, kind: ApprovalKind.edit.rawValue, status: "failed")
                 }
                 switch event {
                 case .declined:

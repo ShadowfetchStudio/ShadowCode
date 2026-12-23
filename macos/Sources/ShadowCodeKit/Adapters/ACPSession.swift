@@ -263,7 +263,7 @@ public actor ACPSession: AgentSession {
                 locations: (toolCall["locations"].array ?? []).compactMap { $0["path"].string }, workspace: workspace) else {
                 deniedThisTurn = true
                 settle(key, optionID: options.first { !$0.allows }?.id)
-                turn.yield(.declined(id: "\(toolCall["toolCallId"].string ?? key)-declined", title: title))
+                turn.yield(.declined(id: "\(toolCall["toolCallId"].string ?? key)-declined", .unclearChange(title: title)))
                 return
             }
             diffs = preview.diffs

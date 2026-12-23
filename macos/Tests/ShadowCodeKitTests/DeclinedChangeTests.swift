@@ -6,8 +6,8 @@ import Testing
 struct DeclinedChangeTests {
     @Test func theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed() async throws {
         let room = try await ScriptedRoom([ScriptedAdapter { session, _ in
-            await session.emit(.declined(id: "1-declined", title: "Edit notes.txt"))
-            await session.emit(.declined(id: "2-declined", title: "Edit notes.txt again"))
+            await session.emit(.declined(id: "1-declined", .unclearChange(title: "Edit notes.txt")))
+            await session.emit(.declined(id: "2-declined", .unclearChange(title: "Edit notes.txt again")))
             await session.finish("denied")
         }])
         let c = room.coordinator
@@ -18,7 +18,7 @@ struct DeclinedChangeTests {
         let notices = try await c.messages(roomID: room.room.id).filter { $0.contentType == .notice }.map(\.body)
         #expect(notices == ["ShadowCode declined a request from Agent 1 without asking you, because it couldn't show exactly what would change: Edit notes.txt"])
         let calls = try await c.toolCalls(roomID: room.room.id)
-        #expect(calls.map(\.title) == ["Edit notes.txt", "Edit notes.txt again"].map(ChangePreview.declined))
+        #expect(calls.map(\.title) == ["Edit notes.txt", "Edit notes.txt again"].map { "Declined, because ShadowCode couldn't show the change: \($0)" })
         #expect(calls.allSatisfy { $0.status == "failed" })
         await c.shutdown()
     }
@@ -34,7 +34,7 @@ struct DeclinedChangeTests {
         var events: [AgentEvent] = []
         for try await event in await session.prompt("RAWASK \(call.compactString)") { events.append(event) }
         await session.close()
-        #expect(events.contains(.declined(id: "c-declined", title: "Write new.txt")))
+        #expect(events.contains(.declined(id: "c-declined", .unclearChange(title: "Write new.txt"))))
         #expect(!events.contains { if case .permission = $0 { true } else { false } })
     }
 
