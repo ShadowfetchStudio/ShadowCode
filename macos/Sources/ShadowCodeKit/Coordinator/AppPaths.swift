@@ -27,7 +27,8 @@ public struct AppPaths: Sendable {
     /// The released app's bundle identifier.
     public static let releasedBundleID = "com.shadowfetch.shadowcode"
 
-    /// Throws when this copy must not start: `SHADOWCODE_HOME` is set for the released app,
+    /// Throws when this copy must not start: the released app was given a private library or home
+    /// folder (its settings and saved keys would still be the person's), or `SHADOWCODE_HOME`
     /// is set but is not a full path, or is the released app's library. No other folder is used
     /// in its place.
     public static func standard(bundleID: String? = Bundle.main.bundleIdentifier,
@@ -49,6 +50,13 @@ public struct AppPaths: Sendable {
                                               nextStep: "Set SHADOWCODE_HOME to another folder, or unset it.")
             }
             return AppPaths(root: root)
+        }
+        // macOS follows this variable, and not HOME, for the library. It ignores an empty value.
+        if bundleID == releasedBundleID, let home = environment["CFFIXED_USER_HOME"], !home.isEmpty,
+           accountHome.map({ isSame(URL(fileURLWithPath: home), $0) }) != true {
+            throw ShadowError.unavailable(
+                reason: "CFFIXED_USER_HOME names another home folder. This is the released ShadowCode, which would still use your saved keys, so it did not start.",
+                nextStep: "Unset CFFIXED_USER_HOME, or use a test build.")
         }
         return AppPaths(root: support.appendingPathComponent(folderName(bundleID: bundleID), isDirectory: true))
     }

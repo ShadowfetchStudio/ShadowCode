@@ -904,6 +904,10 @@ gets the person's real library, settings and saved keys.
   build started the installed app. That start now ends in the entry point, before a setting
   is read. No script, guide or CI step starts the released app with the variable, so moving
   settings and keys with the folder as well would have been code that nothing uses.
+  `CFFIXED_USER_HOME` has the same effect: macOS follows it for the library, while the name of
+  the saved keys stays. The released app refuses it as well, unless it names the person's own
+  home or is empty. HOME alone does not move the library (measured, macOS 27.3), so a released
+  app that is started with only a private HOME opens the real library, as it would without it.
 - **Shortcut and menu bar (SC-089).** One Mac has one of each for every copy. Probe builds
   (compiled in) and starts that set `SHADOWCODE_SKIP_SYSTEM_UI` (check-start.sh, room-quit.py)
   register no global shortcut and add no menu bar item (`SystemPresence`). A test build that

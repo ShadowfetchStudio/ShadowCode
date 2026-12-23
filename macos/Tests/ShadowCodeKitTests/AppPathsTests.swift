@@ -100,6 +100,28 @@ import ShadowCodeKit
 
     // MARK: SC-083
 
+    @Test func theReleasedAppRefusesAPrivateHomeFolder() throws {
+        // macOS follows CFFIXED_USER_HOME for the library, but not for saved keys.
+        for home in ["/made-up/run/home", "relative/home"] {
+            #expect(folder(Self.released, ["CFFIXED_USER_HOME": home]) == nil)
+            #expect(folder(Self.released, ["CFFIXED_USER_HOME": home, "HOME": home]) == nil)
+        }
+        #expect((try? paths(Self.released, ["CFFIXED_USER_HOME": "/made-up/run/home"], accountHome: nil)) == nil)
+        do {
+            _ = try paths(Self.released, ["CFFIXED_USER_HOME": "/made-up/run/home"])
+        } catch {
+            #expect(error.localizedDescription.contains("CFFIXED_USER_HOME"))
+        }
+        // The person's own home moves nothing, and macOS ignores an empty value.
+        for home in ["/Users/made-up-person", "/Users/made-up-person/", ""] {
+            #expect(folder(Self.released, ["CFFIXED_USER_HOME": home]) == "ShadowCode")
+        }
+        // Test builds and other copies are given one by the scripts.
+        for bundleID in [nil, Self.madeUp, Self.testBuild] {
+            #expect(folder(bundleID, ["CFFIXED_USER_HOME": "/made-up/run/home", "SHADOWCODE_HOME": Self.privateLibrary]) != nil)
+        }
+    }
+
     @Test func theReleasedAppRefusesAPrivateLibrary() {
         // Its settings and saved keys stay the person's real ones wherever the library is.
         #expect(folder(Self.released, ["SHADOWCODE_HOME": Self.privateLibrary]) == nil)
