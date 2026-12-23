@@ -500,8 +500,8 @@ public enum MenuBarSetting {
 
 /// Records the Quick Chat shortcut: click, then press the keys. Escape cancels, Delete
 /// turns it off. Says so when macOS refuses the combination. macOS does not refuse one that
-/// another app holds (see `GlobalShortcut`), so the everyday text says what to do when the
-/// shortcut does nothing.
+/// another app holds (see `GlobalShortcut`), so the everyday text says what to do when Quick
+/// Chat stays closed or the other app responds as well.
 struct ShortcutRecorder: View {
     @Environment(AppModel.self) private var model
     @State private var shortcut = QuickChatSettings.shortcut
@@ -541,7 +541,7 @@ struct ShortcutRecorder: View {
     static func helpText(recording: Bool) -> String {
         recording
             ? "Use ⌘, ⌥ or ⌃ with a key. Escape cancels, Delete turns the shortcut off."
-            : "Opens Quick Chat from any app. If it doesn't, another app may use the same shortcut: choose another. Also in the menu bar item and Window › Quick Chat."
+            : "Opens Quick Chat from any app. Another app can use the same shortcut without a warning: if Quick Chat doesn't open, or the other app responds too, choose another. Also in the menu bar item and Window › Quick Chat."
     }
 
     func start() {

@@ -165,9 +165,11 @@
     seconds. The second process got "no error" when neither side, or only one side, asked
     for an exclusive registration. It was refused (-9878, eventHotKeyExistsErr) only when
     both asked. Inside one process the second registration was refused every time. ShadowCode
-    registers the ordinary way. The Settings caption now tells the person to choose another
-    shortcut if this one doesn't open Quick Chat, and the warning for a refusal names no
-    cause. Not measured: which of two apps gets the key press. This entry used to say that
+    registers the ordinary way. The Settings caption now says that there is no warning, and to
+    choose another shortcut if Quick Chat doesn't open or the other app responds too. The
+    warning for a refusal names no cause. Not measured: which of two apps gets the key press.
+    Apple's header (CarbonEvents.h) says every app that registered the ordinary way is told,
+    and only the exclusive one when there is one. This entry used to say that
     the second app's registration fails and Settings says so. That was never tested and is
     wrong. A `.test` build that a person opens beside the installed app registers the same
     shortcut, so both can react. Probe builds and the starts made by check-start.sh and

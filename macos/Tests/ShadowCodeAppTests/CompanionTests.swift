@@ -122,14 +122,17 @@ import ShadowCodeKit
 
     @Test func theShortcutTextPromisesNoWarningAboutOtherApps() {
         // macOS accepts a shortcut that another app holds (KNOWN_ISSUES 20), so no warning can
-        // come from it. The text for a refusal must not blame another app, and the everyday
-        // text says what to do when the shortcut does nothing.
+        // come from it. The text for a refusal must not blame another app. The everyday text
+        // says that there is no warning, and covers both things a person can notice: the other
+        // app responds as well, or Quick Chat doesn't open (the other app took it for itself).
         let shortcut = GlobalShortcut(keyCode: UInt32(kVK_F19), modifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey))
         let problem = ShortcutRecorder.problemText(shortcut)
         #expect(!problem.localizedCaseInsensitiveContains("another app"))
         #expect(problem.contains(shortcut.displayString))
         #expect(ShortcutRecorder.problemText(nil).contains("this shortcut"))
-        #expect(ShortcutRecorder.helpText(recording: false).contains("another app may use the same shortcut"))
+        let help = ShortcutRecorder.helpText(recording: false)
+        #expect(help.contains("Another app can use the same shortcut without a warning"))
+        #expect(help.contains("doesn't open") && help.contains("responds too") && help.contains("choose another"))
         #expect(ShortcutRecorder.helpText(recording: true).contains("Escape cancels"))
     }
 }

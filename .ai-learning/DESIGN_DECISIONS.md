@@ -341,7 +341,7 @@ the database or UI.
   `RegisterEventHotKey` (no Accessibility permission), default ⌃⌥⌘Space, recordable or
   off; a refused registration is shown, not hidden. macOS does not refuse a shortcut that
   another app holds (KNOWN_ISSUES 20), so no warning can come from that: the caption says
-  what to do when the shortcut does nothing.
+  so, and to choose another when Quick Chat stays closed or the other app responds too.
 - Notifications (task finished/failed, approval waiting) are off until turned on in
   Settings, which is the only place macOS's permission prompt can come from; they post only
   while ShadowCode isn't active. A pure planner decides what is news (tests).
