@@ -49,7 +49,7 @@ struct InspectorView: View {
                     if !room.objective.isEmpty || !room.instructions.isEmpty {
                         InspectorSection("Room", systemImage: "info.circle") {
                             if !room.objective.isEmpty { Text(room.objective).font(.callout) }
-                            if !room.instructions.isEmpty { Text(room.instructions).font(.caption).foregroundStyle(.secondary) }
+                            if !room.instructions.isEmpty { Text(room.instructions).font(.caption).foregroundStyle(.hintInk) }
                             Button("Edit Room…") { model.roomEditor = .edit(room) }.controlSize(.small)
                         }
                     }

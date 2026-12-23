@@ -170,7 +170,7 @@ struct ActivityTaskRow: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                detailLine.font(.caption).foregroundStyle(.secondary)
+                detailLine.font(.caption).foregroundStyle(.hintInk)
                 if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID) }
                 actions.controlSize(.small)
             }
@@ -595,7 +595,7 @@ struct MemoryDetailSheet: View {
                                     Spacer()
                                     Text(version.savedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
                                 }
-                                Text(version.body).font(.caption).lineLimit(3).foregroundStyle(.secondary)
+                                Text(version.body).font(.caption).lineLimit(3).foregroundStyle(.hintInk)
                             }
                             .accessibilityElement(children: .combine)
                         }

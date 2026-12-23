@@ -182,7 +182,7 @@ struct CatalogRow: View {
             case .failed(let reason):
                 Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.dangerInk)
             case .cancelled:
-                Label("Download cancelled. Nothing was installed.", systemImage: "xmark.circle").foregroundStyle(.secondary)
+                Label("Download cancelled. Nothing was installed.", systemImage: "xmark.circle").foregroundStyle(.hintInk)
             case .installed:
                 EmptyView()
             }

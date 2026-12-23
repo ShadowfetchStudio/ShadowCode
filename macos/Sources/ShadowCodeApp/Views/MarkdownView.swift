@@ -62,7 +62,7 @@ struct MarkdownBlockView: View, Equatable {
             }
         case .quote(let content):
             Text(inline(content))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.hintInk)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
         case .code(let language, let code, _):
