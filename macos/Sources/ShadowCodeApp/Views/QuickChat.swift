@@ -159,5 +159,6 @@ private struct QuickChatMessage: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
     }
 }

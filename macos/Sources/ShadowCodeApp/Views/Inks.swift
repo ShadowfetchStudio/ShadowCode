@@ -2,17 +2,26 @@ import AppKit
 import SwiftUI
 
 /// Colours for words (docs/ui-kit/design-tokens.json). The vivid system orange, green and red
-/// are for symbols and borders; as small text they are too faint in light mode (about 2.3:1).
-/// Every ink is at least 4.5:1 on the app's own surfaces, in both appearances.
+/// are for symbols beside their word and for borders; as small text they are too faint in light
+/// mode (about 2.3:1). A symbol that stands alone uses the ink too.
+/// Every ink is at least 4.5:1 on the app's own surfaces, in both appearances. That includes
+/// the grey window of the app's design version (scripts/stamp.sh). The status and hint inks
+/// also hold on the fills drawn on that window: an agent's or a model's box, a group box, the
+/// attachment chip and a badge's own wash, which are darker there than in Swift's test runner
+/// (InkTests, scripts/shipped-style-tests.sh).
 extension ShapeStyle where Self == Color {
     /// Warnings and "waiting for you".
     static var warningInk: Color { InkColors.warning }
     static var successInk: Color { InkColors.success }
     static var dangerInk: Color { InkColors.danger }
-    /// Work in progress.
+    /// Work in progress. For words on the page itself: on a box in the dark grey window it is
+    /// about 4.4:1.
     static var accentInk: Color { InkColors.accent }
     /// Hints and caption-size instructions. Ordinary secondary labels keep `.secondary`.
     static var hintInk: Color { InkColors.hint }
+    /// Links, in text and as buttons. The system's link colour is about 4:1 on the grey window
+    /// and on the boxes drawn on it.
+    static var linkInk: Color { InkColors.link }
 }
 
 /// A status word on a faint wash of its own ink. A stronger wash takes the ink below 4.5:1.
@@ -35,11 +44,17 @@ struct InkLabel: View {
 }
 
 enum InkColors {
-    static let warning = ink(light: 0x946013, dark: 0xFFC579)
-    static let success = ink(light: 0x23784C, dark: 0x72D69D)
-    static let danger = ink(light: 0xC5323B, dark: 0xFF797F)
+    static let warning = ink(light: 0x885912, dark: 0xFFC579)
+    static let success = ink(light: 0x217047, dark: 0x72D69D)
+    static let danger = ink(light: 0xB72F37, dark: 0xFF858A)
     static let accent = ink(light: 0x1560CB, dark: 0x6AA3FF)
     static let hint = ink(light: 0x586575, dark: 0xABB2BF)
+    static let link = ink(light: 0x145DC6, dark: 0x7DAFFF)
+    /// Keywords, numbers and comments in a code block. Its fill is darker than the boxes above,
+    /// where the hint ink has nothing to spare.
+    static let codeKeyword = ink(light: 0x8940AE, dark: 0xD694F7)
+    static let codeNumber = link
+    static let codeComment = ink(light: 0x535F6E, dark: 0xABB2BF)
 
     private static func ink(light: Int, dark: Int) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

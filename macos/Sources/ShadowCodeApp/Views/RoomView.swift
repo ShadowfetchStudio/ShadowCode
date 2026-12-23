@@ -365,6 +365,9 @@ struct MessageRow: View {
         }
         .padding(highlighted ? 6 : 0)
         .background(highlighted ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
+        // Under the wash, the content colour: on the grey window of the app's design version
+        // (scripts/stamp.sh) the wash is too dark for a status ink or a code block's words.
+        .background(highlighted ? Color(nsColor: .textBackgroundColor) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .contextMenu { menu(body) }
         .sheet(isPresented: $editing) { EditMessageSheet(message: message) }
@@ -509,11 +512,17 @@ struct ToolCallRow: View {
                 .accessibilityHidden(true)
             Text(call.title.isEmpty ? call.kind : call.title).lineLimit(2).textSelection(.enabled)
             Spacer(minLength: 4)
-            Text(call.kind).foregroundStyle(.hintInk)
+            // Without a title, the kind already stands in its place.
+            if !call.title.isEmpty { Text(call.kind).foregroundStyle(.hintInk) }
         }
         .font(.caption)
         .accessibilityElement(children: .combine)
         .accessibilityValue(Self.words(call.status))
+        // The title can be selected. With the app's design version (scripts/stamp.sh), a combined
+        // element that holds selectable text gets no role, and macOS then files these words as a
+        // value description and leaves the value empty. Marked as text, the row reads the same in
+        // every style: its label names the call, its value says how the call went.
+        .accessibilityAddTraits(.isStaticText)
     }
 
     static func symbol(_ status: String) -> String {

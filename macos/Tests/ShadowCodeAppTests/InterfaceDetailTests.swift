@@ -117,6 +117,186 @@ import Testing
         await app.close()
     }
 
+    /// The same rows where the app shows them, under a reply whose tool log is open. Each is one
+    /// piece of text: its label names the call and its value says how the call went. (With the
+    /// app's design version, a combined element that holds selectable text has no role unless it
+    /// is marked as text, and macOS then files the words under another attribute.)
+    @Test func toolRowsInARoomAreTextThatSaysHowEachCallWent() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Tools")
+        let agent = app.agents[0]
+        let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id, correlationID: "c-tools", objective: "Read the notes", state: .succeeded)
+        try await app.coordinator.store.createTask(task, message: Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user, recipient: .agent(agent.id),
+                                                                           correlationID: task.correlationID, createdAt: .now.addingTimeInterval(-60), body: "Read the notes", taskID: task.id))
+        try await app.coordinator.store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .agent(agent.id), recipient: .user,
+                                                       correlationID: task.correlationID, createdAt: .now.addingTimeInterval(-30), body: "Done reading.", taskID: task.id, complete: true))
+        let statuses = [("completed", "Completed"), ("in_progress", "In progress"), ("failed", "Failed"), ("pending", "Waiting")]
+        for (status, _) in statuses {
+            try await app.coordinator.store.recordToolCall(taskID: task.id, roomID: room.id, callID: "call-\(status)", title: "Open \(status).md", kind: "read", status: status)
+        }
+        await app.model.reloadAll()
+        app.model.selection = .room(room.id)
+        await app.model.loadRoom(room.id)
+        let view = HostedView(RootView(), model: app.model)
+        await view.settle(1)
+        #expect(await eventually { await view.press("4 tool calls") }, "the tool log opens the way VoiceOver opens it")
+        #expect(await eventually { await view.elements().contains { ($0.label + $0.value).contains("Open pending.md") } })
+        let elements = await view.elements()
+        for (status, words) in statuses {
+            let row = try #require(elements.first { ($0.label + $0.value).contains("Open \(status).md") }, "no row for the \(status) call")
+            #expect(row.role == "AXStaticText", "\(status): \(row.role)")
+            #expect(row.label == "Open \(status).md, read", "\(status): \(row.label)")
+            #expect(row.value == words, "\(status): \(row.label) | \(row.value)")
+        }
+        // No status symbol is read by its own name anywhere in the window.
+        #expect(!elements.contains { ($0.label + $0.value).contains("Selected") || ($0.label + $0.value).contains("Dotted") })
+        view.close()
+        await app.close()
+    }
+
+    /// A room's row in the sidebar is built the same way, without selectable text. It says
+    /// pinned, paused and archived in words; its symbol alone would not be read.
+    @Test func aRoomRowSaysPinnedPausedAndArchived() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        _ = try await app.room("Plain room")
+        let pinned = try await app.room("Pinned room"), paused = try await app.room("Paused room")
+        let archived = try await app.room("Archived room"), both = try await app.room("Pinned paused room")
+        try await app.coordinator.setPinned(true, roomID: pinned.id)
+        try await app.coordinator.setPaused(true, roomID: paused.id)
+        try await app.coordinator.setArchived(true, roomID: archived.id)
+        try await app.coordinator.setPinned(true, roomID: both.id)
+        try await app.coordinator.setPaused(true, roomID: both.id)
+        await app.model.reloadAll()
+        app.model.showArchived = true
+        let view = HostedView(SidebarView(), model: app.model, size: CGSize(width: 260, height: 600))
+        #expect(await eventually { await view.elements().contains { $0.label == "Archived room" } })
+        let elements = await view.elements()
+        for (title, words) in [("Plain room", ""), ("Pinned room", "Pinned"), ("Paused room", "Paused"), ("Archived room", "Archived"), ("Pinned paused room", "Pinned, Paused")] {
+            let row = try #require(elements.first { $0.label == title }, "no row for \(title)")
+            #expect(row.role == "AXStaticText", "\(title): \(row.role)")
+            #expect(row.value == words, "\(title): \(row.value)")
+        }
+        view.close()
+        await app.close()
+    }
+
+    /// The result of a connection check: a tick or a cross alone tells a VoiceOver user nothing.
+    @Test func aConnectionCheckSaysWhichStepFailed() async throws {
+        let app = try await InterfaceFixture(agents: [])
+        let check = HealthCheck(outcome: .failed, summary: "The agent did not answer.", steps: [
+            .init(name: "Find the program", passed: true, detail: "/opt/agent"), .init(name: "Start a session", passed: false, detail: "No reply")], reply: nil, duration: .zero)
+        let view = HostedView(CheckResultView(check: check).padding(20), model: app.model, size: CGSize(width: 420, height: 300))
+        let elements = await view.elements()
+        for (name, words) in [("Find the program", "Find the program: passed. /opt/agent"), ("Start a session", "Start a session: failed. No reply")] {
+            let found = elements.filter { ($0.label + $0.value).contains(name) }
+            #expect(found.count == 1 && found[0].role == "AXStaticText" && found[0].label + found[0].value == words,
+                    "\(name): \(found.map { "\($0.role) \($0.label) | \($0.value)" })")
+        }
+        #expect(!elements.contains { $0.value == "No reply" || $0.value == "/opt/agent" }, "a step's detail is read with its name, not again")
+        view.close()
+        await app.close()
+    }
+
+    /// An agent's picture beside its name would be read as the name a second time, and a tool
+    /// call without a title already shows its kind in the title's place.
+    @Test func aRowReadsANameOnce() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Work"), agent = app.agents[0]
+        let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id, correlationID: "c-once", objective: "Sort the files", state: .running)
+        func read(_ view: some View) async -> [String] {
+            let hosted = HostedView(view.padding(), model: app.model, size: CGSize(width: 520, height: 260))
+            let words = await hosted.elements().map { $0.label.isEmpty ? $0.value : $0.label }
+            hosted.close()
+            return words
+        }
+        for (place, words) in [("a compact task", await read(CompactTaskRow(task: task))), ("an agent's row", await read(ConnectedAgentRow(agent: agent))),
+                               ("a mention", await read(ComposerView(room: room).suggestion(agent, chosen: false))), ("an activity row", await read(ActivityTaskRow(task: task)))] {
+            let names = words.flatMap { $0.components(separatedBy: ", ") }.filter { $0 == "Ada" }
+            #expect(names.count == 1, "\(place): \(words)")
+        }
+        let approval = try await app.approval("a", in: room)
+        let card = await read(ApprovalCard(approval: approval))
+        #expect(card.contains { $0.hasPrefix("Ada wants to") } && !card.contains("Ada"), "a request's card: \(card)")
+
+        for (title, words) in [("", "execute"), ("Read notes.md", "Read notes.md, execute")] {
+            let call = ToolCallRecord(id: 1, taskID: "t", roomID: "r", callID: "c", title: title, kind: "execute", status: "failed", startedAt: .now, updatedAt: .now)
+            let row = await read(ToolCallRow(call: call))
+            #expect(row.contains(words), "a tool call titled \"\(title)\": \(row)")
+        }
+        await app.close()
+    }
+
+    /// The other rows that are read as one element and hold selectable text, and the memory bar.
+    /// Each is text in every style, with all of its words where VoiceOver looks for them.
+    @Test func rowsReadAsOneElementAreText() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        func check(_ view: some View, opening section: String? = nil, _ words: [String], label: String = "") async throws {
+            let hosted = HostedView(view.padding(), model: app.model, size: CGSize(width: 620, height: 620))
+            await hosted.settle()
+            if let section { #expect(await eventually { await hosted.press(section) }, "\(section) opens the way VoiceOver opens it") }
+            #expect(await eventually { await hosted.elements().contains { ($0.label + $0.value).contains(words[0]) || (!label.isEmpty && $0.label == label) } })
+            let elements = await hosted.elements()
+            for word in words {
+                let row = try #require(elements.first { ($0.label + $0.value).contains(word) || (!label.isEmpty && $0.label == label) }, "no element says \(word)")
+                #expect(row.role == "AXStaticText", "\(word): \(row.role)")
+                #expect(row.label == label && row.value.contains(word), "\(word): \(row.label) | \(row.value)")
+            }
+            hosted.close()
+        }
+
+        let release = try #require(RuntimeInstall.release(for: .opencode))
+        try await check(RuntimeInstallPanel(release: release, done: {}), opening: "Source and checksum", [release.sha256])
+        try await check(OpenClawSetupPanel(done: {}), opening: "Checksums ShadowCode expects", OpenClawInstall.pinned.map(\.sha256))
+
+        let room = try await app.room("Quick")
+        _ = try await say("Read the notes aloud", in: room, app)
+        await app.model.loadQuickChat()
+        try await check(QuickChatView(focusToken: 0, close: {}), ["Read the notes aloud"])
+
+        let thread: JSONValue = .object(["threadId": .string("1"), "projectId": .string("a"), "title": .string("Thread")])
+        let item: JSONValue = .object(["type": .string("assistant_message"), "text": .string("All tests ran."), "textTruncated": .bool(true)])
+        app.model.bridge.snapshot.threads = [T3Thread(id: "1", projectID: "a", title: "Thread", status: .completed, providerInstanceID: "codex", model: "gpt")]
+        app.model.bridge.selectedThreadID = "1"
+        app.model.bridge.detail = T3ThreadDetail(.object(["thread": thread, "items": .array([item])]))
+        try #require(app.model.bridge.detail?.items.count == 1)
+        try await check(ThreadDetailView(), ["Agent reply, All tests ran., Shortened by T3 Code."])
+
+        let memory = ResourceSnapshot(measuredAt: .now, totalBytes: 16 << 30, availableBytes: 4 << 30, modelBytes: nil, modelID: nil, appBytes: 1 << 30,
+                                      agentBytes: 0, agentProcesses: 0, generation: nil, activeRequests: 0, waitingRequests: 0)
+        try await check(MemoryBar(snapshot: memory), ["12 GB of 16 GB"], label: "Memory in use")
+        await app.close()
+    }
+
+    /// Every other place that gives VoiceOver its words as a value of their own.
+    @Test func valuesInWordsReachVoiceOver() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Plan")
+        app.model.plans["\(room.id):\(app.agents[0].id)"] = [PlanStep(id: 1, text: "Read", status: "completed"), PlanStep(id: 2, text: "Write", status: "in_progress")]
+        app.model.openClawSetup = OpenClawSetupState(folder: app.root, step: .verifying("Node.js", fraction: 0.4))
+        let release = try #require(RuntimeInstall.release(for: .opencode))
+        app.model.runtimeInstalls[.opencode] = RuntimeInstallState(release: release, step: .downloading(received: 30, total: 100))
+        let view = HostedView(VStack(alignment: .leading, spacing: 12) {
+            PlanSection(room: room)
+            SpokenTimer("Working for", since: .now.addingTimeInterval(-3600))
+            OpenClawSetupPanel(done: {})
+            RuntimeInstallPanel(release: release, done: {})
+            ShortcutRecorder()
+        }.padding(), model: app.model, size: CGSize(width: 620, height: 900))
+        let elements = await view.elements()
+        func spoken(_ element: HostedView.Element) -> String {
+            element.value + "|" + (element.object.perform(NSSelectorFromString("accessibilityValueDescription"))?.takeUnretainedValue() as? String ?? "")
+        }
+        for (role, name, words) in [("AXStaticText", "Read", "completed|"), ("AXStaticText", "Write", "in progress|"), ("AXStaticText", "Working for", "1 hour"),
+                                    ("AXProgressIndicator", "Node.js", "0.4|40 percent"), ("AXProgressIndicator", "Downloading", "0.3|30 percent")] {
+            let element = try #require(elements.first { $0.role == role && $0.label.contains(name) }, "no \(role) for \(name)")
+            #expect(spoken(element).hasPrefix(words), "\(name): \(spoken(element))")
+        }
+        let shortcut = try #require(elements.first { $0.role == "AXButton" && $0.label == "Quick Chat shortcut" })
+        #expect(!shortcut.value.isEmpty)
+        view.close()
+        await app.close()
+    }
+
     // MARK: SC-032, SC-029
 
     @Test func undoOfAConflictStaysInTheInspectorAfterItsBannerIsClosed() async throws {

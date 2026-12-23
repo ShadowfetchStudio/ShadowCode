@@ -9,7 +9,8 @@ jobs:
   macos-swift:
     name: ShadowCode for Mac (Swift tests)
     runs-on: macos-15
-    timeout-minutes: 30
+    # The app's tests run twice, once in each control style.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +39,12 @@ jobs:
         env:
           SHADOWCODE_TEST_LOGIN_KEYCHAIN: "1"
         run: swift test --no-parallel
+      - name: Test the Mac app in the control style customers get
+        working-directory: macos
+        # `swift test` runs in a program with a newer SDK stamp than the app, so it checks
+        # another window, other fills and other accessibility elements. This runs the app's
+        # tests again in a copy of that program with the app's stamp (scripts/stamp.sh).
+        run: scripts/shipped-style-tests.sh --skip-build
       - name: Verify queue order and display reads with long history
         working-directory: macos
         env:

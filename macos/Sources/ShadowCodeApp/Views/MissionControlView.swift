@@ -165,8 +165,9 @@ private struct ThreadList: View {
 struct PhaseBadge: View {
     let phase: T3ThreadPhase
     var compact = false
+    @Environment(\.backgroundProminence) private var prominence
 
-    /// For the word; the symbol keeps its vivid colour.
+    /// For the word, and for the symbol when it stands alone. Beside the word it keeps its vivid colour.
     var ink: Color {
         switch phase {
         case .needsInput: .warningInk
@@ -187,8 +188,11 @@ struct PhaseBadge: View {
         }
     }
 
+    /// On the selected row of a focused list the ink would sink into the selection colour.
+    private var loneSymbol: Color { prominence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : ink }
+
     var body: some View {
-        InkLabel(phase.label, systemImage: phase.symbol, ink: ink, symbol: tint)
+        InkLabel(phase.label, systemImage: phase.symbol, ink: ink, symbol: compact ? loneSymbol : tint)
             .labelStyle(compact ? AnyLabelStyle(.iconOnly) : AnyLabelStyle(.titleAndIcon))
             .accessibilityLabel(phase.label)
     }
@@ -254,7 +258,7 @@ private struct OverviewPane: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(waiting) { thread in
                                 Button { bridge.select(thread.id) } label: {
-                                    Label(thread.title, systemImage: T3ThreadPhase.needsInput.symbol)
+                                    Label(thread.title, systemImage: T3ThreadPhase.needsInput.symbol).foregroundStyle(.linkInk)
                                 }
                                 .buttonStyle(.link)
                                 .accessibilityLabel("Open \(thread.title), waiting for input")
@@ -391,6 +395,7 @@ struct ThreadDetailView: View {
                                         if item.truncated { Text("Shortened by T3 Code.").font(.caption2).foregroundStyle(.hintInk) }
                                     }
                                     .accessibilityElement(children: .combine)
+                                    .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -552,7 +557,7 @@ struct ConnectT3Sheet: View {
                         Text(step.detail).font(.caption).foregroundStyle(.secondary)
                     }
                 } icon: {
-                    Image(systemName: step.passed ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(step.passed ? .green : .red)
+                    Image(systemName: step.passed ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(step.passed ? .successInk : .dangerInk)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(step.name): \(step.passed ? "passed" : "failed"). \(step.detail)")

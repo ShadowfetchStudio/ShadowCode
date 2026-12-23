@@ -596,7 +596,7 @@ struct CheckResultView: View {
                 Text(check.summary)
             } icon: {
                 Image(systemName: check.outcome == .passed ? "checkmark.seal.fill" : "xmark.octagon.fill")
-                    .foregroundStyle(check.outcome == .passed ? .green : .red)
+                    .foregroundStyle(check.outcome == .passed ? .successInk : .dangerInk)
             }
             .font(.headline)
             ForEach(Array(check.steps.enumerated()), id: \.offset) { _, step in
@@ -606,8 +606,12 @@ struct CheckResultView: View {
                         Text(step.detail).font(.caption).textSelection(.enabled)
                     }
                 } icon: {
-                    Image(systemName: step.passed ? "checkmark" : "xmark").foregroundStyle(step.passed ? .green : .red)
+                    Image(systemName: step.passed ? "checkmark" : "xmark").foregroundStyle(step.passed ? .successInk : .dangerInk)
                 }
+                // The tick or cross is the only sign of how the step went, so say it.
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("\(step.name): \(step.passed ? "passed" : "failed"). \(step.detail)")
+                .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
             }
             if let reply = check.reply {
                 Text("Reply: “\(reply)”").font(.callout).textSelection(.enabled)
@@ -664,6 +668,7 @@ struct OpenClawSetupPanel: View {
                         Text(file.sha256).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
                 }
             }
             .font(.caption)

@@ -45,6 +45,7 @@ struct RuntimeInstallPanel: View {
                     Text(release.source).font(.caption2).foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isStaticText) // in every style: see ToolCallRow
             }
             .font(.caption)
         }

@@ -15,6 +15,11 @@ no secrets in git, no push/publish/deploy/delete outside `scratch/` without the 
 
 ## Build and test (Mac)
 - `cd macos && swift test` — must pass; strict Swift 6, warnings are errors.
+- `macos/scripts/shipped-style-tests.sh [--filter REGEX] [--skip-build]` — must pass too. It
+  runs the app's tests in the control style customers get. `swift test` runs in a program
+  with a newer SDK stamp than the app (`macos/scripts/stamp.sh`): another window colour, other
+  fills and other accessibility elements, so a test can pass there and fail in the app.
+  `macos/scripts/shots.sh FOLDER` draws the interfaces the same way.
 - `macos/scripts/build-app.sh [--test]` — Release bundle, signed, verified. Output goes to
   `$SHADOWCODE_BUILD_ROOT` (default `~/Library/Caches/ShadowCode-Build`),
   never inside the repository.

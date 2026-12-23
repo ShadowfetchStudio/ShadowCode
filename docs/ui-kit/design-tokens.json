@@ -7,8 +7,8 @@
   "radius": {"selection":6,"control":8,"attachment":10,"composer":14,"avatar":8},
   "type": {"family":"native system","workspaceTitle":17,"screenTitle":22,"sidebar":13,"body":14,"bodyLeading":20,"meta":11.5,"code":12.5,"button":13},
   "size": {"icon":16,"sidebarRow":32,"avatarSidebar":24,"avatarMessage":32,"avatarList":40,"avatarProfile":72},
-  "light": {"canvas":"#FFFFFF","sidebar":"#F4F5F7","raised":"#F3F5F8","line":"#E2E5EA","text":"#19212C","muted":"#586575","selection":"#E7EEF9","accent":"#1769DC","danger":"#C5323B","warning":"#946013","success":"#23784C"},
-  "dark": {"canvas":"#191B20","sidebar":"#22242A","raised":"#292C33","line":"#343741","text":"#F0F2F5","muted":"#ABB2BF","selection":"#303A4D","accent":"#6AA3FF","danger":"#FF797F","warning":"#FFC579","success":"#72D69D"},
+  "light": {"canvas":"#FFFFFF","sidebar":"#F4F5F7","raised":"#F3F5F8","line":"#E2E5EA","text":"#19212C","muted":"#586575","selection":"#E7EEF9","accent":"#1560CB","danger":"#B72F37","warning":"#885912","success":"#217047","link":"#145DC6","codeKeyword":"#8940AE","codeNumber":"#145DC6","codeComment":"#535F6E"},
+  "dark": {"canvas":"#191B20","sidebar":"#22242A","raised":"#292C33","line":"#343741","text":"#F0F2F5","muted":"#ABB2BF","selection":"#303A4D","accent":"#6AA3FF","danger":"#FF858A","warning":"#FFC579","success":"#72D69D","link":"#7DAFFF","codeKeyword":"#D694F7","codeNumber":"#7DAFFF","codeComment":"#ABB2BF"},
   "agents": {"Hermes":"#E69B38","Muse":"#9860EA","Dot":"#15A995","Grok":"#4385E7","OpenClaw":"#EC6574","ShadowCode":"#344055"},
   "motion": {"standardMs":160,"streamCoalesceMs":50,"reduceMotion":true}
 }

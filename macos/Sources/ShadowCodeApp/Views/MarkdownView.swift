@@ -62,9 +62,17 @@ struct MarkdownBlockView: View, Equatable {
     }
 
     func inline(_ source: String) -> AttributedString {
-        (try? AttributedString(markdown: source, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-            ?? AttributedString(source)
+        inlineMarkdown(source)
     }
+}
+
+/// Inline Markdown (`code`, *emphasis*, links), with links in the link ink.
+func inlineMarkdown(_ text: String) -> AttributedString {
+    guard var result = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)) else {
+        return AttributedString(text)
+    }
+    for (link, range) in result.runs[\.link] where link != nil { result[range].foregroundColor = .linkInk }
+    return result
 }
 
 enum MarkdownBlock: Equatable, Sendable {
@@ -150,7 +158,8 @@ struct CodeBlockView: View {
     }
 }
 
-/// Small, dependency-free colouring: comments, strings, numbers and common keywords.
+/// Small, dependency-free colouring: comments, strings, numbers and common keywords. The colours
+/// are inks, so every word reads on the code block's fill.
 enum SyntaxHighlighter {
     static let keywords: Set<String> = [
         "func", "let", "var", "if", "else", "for", "while", "return", "import", "struct", "class", "enum", "case", "switch",
@@ -175,7 +184,7 @@ enum SyntaxHighlighter {
             while !rest.isEmpty {
                 if rest.hasPrefix("//") || (hashComments && rest.hasPrefix("#")) {
                     flushPlain()
-                    var piece = AttributedString(rest); piece.foregroundColor = .secondary; result.append(piece); break
+                    var piece = AttributedString(rest); piece.foregroundColor = InkColors.codeComment; result.append(piece); break
                 }
                 let first = rest.first!
                 if first == "\"" || first == "'" {
@@ -193,7 +202,7 @@ enum SyntaxHighlighter {
                         }
                         end = rest.index(after: end)
                     }
-                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .orange; result.append(piece)
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .warningInk; result.append(piece)
                     rest = rest[end...]
                 } else if first.isLetter || first == "_" {
                     let end = rest.firstIndex { !($0.isLetter || $0.isNumber || $0 == "_") } ?? rest.endIndex
@@ -201,7 +210,7 @@ enum SyntaxHighlighter {
                     if keywords.contains(word) {
                         flushPlain()
                         var piece = AttributedString(word)
-                        piece.foregroundColor = .purple
+                        piece.foregroundColor = InkColors.codeKeyword
                         result.append(piece)
                     } else {
                         plain.append(contentsOf: rest[..<end])
@@ -210,7 +219,7 @@ enum SyntaxHighlighter {
                 } else if first.isNumber {
                     flushPlain()
                     let end = rest.firstIndex { !($0.isNumber || $0 == ".") } ?? rest.endIndex
-                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = .blue; result.append(piece)
+                    var piece = AttributedString(rest[..<end]); piece.foregroundColor = InkColors.codeNumber; result.append(piece)
                     rest = rest[end...]
                 } else {
                     let end = rest.firstIndex { ch in

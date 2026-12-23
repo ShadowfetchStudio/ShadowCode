@@ -77,7 +77,7 @@ struct CompactTaskRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 18) }
+            if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 18).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(model.agent(task.ownerAgentID)?.name ?? "Removed agent").font(.caption.weight(.semibold))
@@ -197,6 +197,7 @@ struct MemoryBar: View {
         }
         .frame(height: 10)
         .accessibilityElement()
+        .accessibilityAddTraits(.isStaticText) // without a role the value is left empty: see ToolCallRow
         .accessibilityLabel("Memory in use")
         .accessibilityValue("\(snapshot.usedBytes.formatted(.byteCount(style: .memory))) of \(snapshot.totalBytes.formatted(.byteCount(style: .memory)))")
     }

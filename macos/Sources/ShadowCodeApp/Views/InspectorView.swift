@@ -39,7 +39,7 @@ struct InspectorView: View {
                         InspectorSection("Waiting for you", systemImage: "hand.raised") {
                             ForEach(waiting) { approval in
                                 Button { model.scrollTarget = approval.id } label: {
-                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2)
+                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2).foregroundStyle(.linkInk)
                                 }
                                 .buttonStyle(.link)
                             }
@@ -142,7 +142,7 @@ struct ApprovalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22) }
+                if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(agentName) wants to \(approval.kind.label.lowercased())").font(.headline)
                     // Never cut: a long title scrolls.
