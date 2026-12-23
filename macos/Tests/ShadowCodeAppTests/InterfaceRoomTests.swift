@@ -205,12 +205,13 @@ import Testing
         await app.close()
     }
 
-    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; let place = PagePlace() }
+    @MainActor @Observable final class GrowingPage { var rows = 40; var position = ScrollPosition(idType: Int.self); var follows = true; var height: CGFloat = 300; let place = PagePlace() }
     struct GrowingPageView: View {
         @Bindable var page: GrowingPage
         var body: some View {
             let list = ScrollView { VStack(spacing: 0) { ForEach(0..<page.rows, id: \.self) { Text("Row \($0)").frame(height: 30) } } }.scrollPosition($page.position)
-            if page.follows { list.followsGrowth($page.position, place: page.place, systemDoes: false) } else { list }
+            Group { if page.follows { list.followsGrowth($page.position, place: page.place, systemDoes: false) } else { list } }
+                .frame(height: page.height).frame(maxHeight: .infinity, alignment: .top)
         }
     }
 
@@ -272,6 +273,31 @@ import Testing
         page.rows += 5
         await view.settle(0.3)
         #expect(abs(list.documentView!.frame.height - list.contentView.bounds.maxY) < 2, "it follows again")
+        view.close()
+        await app.close()
+    }
+
+    /// macOS 15 keeps the last visible line in place when the window gets shorter. This does the same by hand, in one
+    /// update and in two. Someone reading back keeps their first line, and may scroll on.
+    @Test(arguments: [false, true], [273.0, 327]) func aShorterWindowDoesNotPushWhatSomeoneReads(apart: Bool, height: Double) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let page = GrowingPage()
+        let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 400))
+        await view.settle(0.5)
+        let list = try #require(view.views(NSScrollView.self).first)
+        page.position.scrollTo(y: 900)
+        await view.settle(0.3)
+        page.position.scrollTo(y: 600)
+        await view.settle(0.3)
+        page.height = height
+        if apart { view.hosting.layoutSubtreeIfNeeded() }
+        page.position.scrollTo(y: 900 - height)
+        await view.settle(0.4)
+        #expect(abs(list.contentView.bounds.height - height) < 2, "\(list.contentView.bounds) \(list.frame) \(list.contentInsets)")
+        #expect(abs(list.contentView.bounds.minY - 600) < 2, "\(list.contentView.bounds.minY)")
+        page.position.scrollTo(y: 627)
+        await view.settle(0.3)
+        #expect(abs(list.contentView.bounds.minY - 627) < 2, "a later scroll stays: \(list.contentView.bounds.minY)")
         view.close()
         await app.close()
     }

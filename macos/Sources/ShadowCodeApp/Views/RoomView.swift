@@ -271,6 +271,30 @@ struct PinnedStrip: View {
         }
     }
 
+    /// Where the page was before its window last changed height.
+    private var resized: (at: ContinuousClock.Instant, from: Reach)?
+
+    /// The place to go back to when only a new height of the window moved the page. macOS 15 then keeps the last
+    /// visible line in place, so a row more in the task strip pushed up what someone was reading.
+    fileprivate func pushed(from old: Reach, to new: Reach) -> CGFloat? {
+        if let start = resized, ContinuousClock.now - start.at > .milliseconds(500) { resized = nil }
+        // The window and the page can change one after the other. A person can also scroll in between.
+        let changed = abs(new.window - old.window) >= 0.5
+        if changed { resized = (.now, resized?.from ?? old) }
+        guard let from = resized?.from, isReadingBack, abs(new.end - from.end) < 1, abs(new.top - from.top) >= 1,
+              changed || ContinuousClock.now - lastLiveScroll > .seconds(1) else { return nil }
+        resized = nil
+        return from.top
+    }
+
+    fileprivate func goBack(_ position: Binding<ScrollPosition>, to top: CGFloat) {
+        catchUp?.cancel()
+        catchUp = Task {
+            guard !Task.isCancelled, isReadingBack else { return }
+            position.wrappedValue.scrollTo(y: top)
+        }
+    }
+
     /// Never inside a layout: a scroll there, in the same update as another one, can make SwiftUI lay out the page forever.
     fileprivate func catchUp(_ position: Binding<ScrollPosition>, height: CGFloat, window: CGFloat) {
         catchUp?.cancel()
@@ -296,6 +320,8 @@ private struct GrowthFollower: ViewModifier {
             place.moved(from: old, to: new)
             if !systemDoes, place.follows, new.gap > 1, new.height > old.height || abs(new.window - old.window) >= 0.5 {
                 place.catchUp($position, height: new.height, window: new.window)
+            } else if !systemDoes, let top = place.pushed(from: old, to: new) {
+                place.goBack($position, to: top)
             }
         }
         // Sent for a trackpad, a wheel and the scroll bar, and not for what the app does.
