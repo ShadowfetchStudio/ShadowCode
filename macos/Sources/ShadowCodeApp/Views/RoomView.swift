@@ -312,7 +312,6 @@ extension View {
 
 struct ConversationView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let room: Room
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var place = PagePlace()
@@ -326,8 +325,8 @@ struct ConversationView: View {
     /// Tests also set it to false on macOS 27.
     static var isCurrentSystem = if #available(macOS 27, *) { true } else { false }
 
-    /// What the messages say about where to go: how many there are, and the last one the person sent.
-    private struct Arrived: Equatable { var count: Int, sent: String? }
+    /// What the messages say about where to go: how many there are, and when the person sent the last one.
+    private struct Arrived: Equatable { var count: Int, sent: Date? }
 
     /// The message or request asked for, once the room's messages are read. A waiting request can show the page
     /// before that, and the messages would then move it.
@@ -396,10 +395,11 @@ struct ConversationView: View {
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.visibleRect.maxY <= 24 }
                 action: { _, atEnd in model.transcriptAtEnd = atEnd }
             #endif
-            .onChange(of: Arrived(count: model.messages.count, sent: model.messages.last { $0.sender == .user }?.id)) { old, new in
+            .onChange(of: Arrived(count: model.messages.count, sent: model.messages.last { $0.sender == .user }?.createdAt)) { old, new in
                 guard old.count != new.count else { return }
-                // A room that opens, or something the person just sent.
-                let shown = old.count == 0 || old.sent != new.sent
+                // A room that opens, or something the person just sent. Another version of the conversation can
+                // end with another message of theirs, but that one is not new.
+                let shown = old.count == 0 || old.sent != new.sent && new.sent.map { $0 > .now - 10 } == true
                 if shown { gate?.hold() }
                 if shown || !place.isReadingBack { showEnd() }
             }
@@ -412,28 +412,28 @@ struct ConversationView: View {
                 opening?.cancel()
                 opening = Task {
                     try? await Task.sleep(for: .milliseconds(50))
-                    // Not animated: the way there would end where the row was expected, before the rows above it were measured.
-                    if !Task.isCancelled, model.scrollTarget == id { show(id, animated: false) }
+                    if !Task.isCancelled, model.scrollTarget == id { show(id) }
                 }
             }
             .onDisappear { opening?.cancel() }
         }
     }
 
-    private func show(_ id: String, animated: Bool = true) {
+    private func show(_ id: String) {
         model.scrollTarget = nil
-        scroll(to: id, anchor: .top, animated: animated)
+        scroll(to: id, anchor: .top)
     }
 
     private func showEnd() {
         if model.findMatchID == nil, target == nil { position.scrollTo(edge: .bottom) }
     }
 
-    func scroll(to id: String, anchor: UnitPoint, animated: Bool = true) {
+    func scroll(to id: String, anchor: UnitPoint) {
         place.leave()
         // A card can come to lie under the pointer.
         gate?.hold()
-        withAnimation(reduceMotion || !animated ? nil : .easeOut(duration: 0.15)) { position.scrollTo(id: id, anchor: anchor) }
+        // Not animated: on a busy Mac the way there could end where the row was expected, before the rows above it were measured.
+        position.scrollTo(id: id, anchor: anchor)
     }
 }
 

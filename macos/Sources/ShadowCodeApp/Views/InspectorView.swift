@@ -184,7 +184,7 @@ struct ApprovalCard: View {
                     Button("Resolve Conflict…") { model.resolvingConflict = conflict }
                         .controlSize(.small)
                         .keyboardShortcut(primary ? KeyboardShortcut("c", modifiers: [.command, .shift]) : nil)
-                        .help("Resolve overlapping edits from both agents (⇧⌘C)")
+                        .help(primary ? "Resolve overlapping edits from both agents (⇧⌘C)" : "Resolve overlapping edits from both agents")
                 }
             }
             HStack {

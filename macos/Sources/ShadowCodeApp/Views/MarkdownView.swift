@@ -15,7 +15,7 @@ struct MarkdownView: View {
         VStack(alignment: .leading, spacing: 8) {
             // While a reply grows, only its last block changes. The others are skipped.
             ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block, growing: growing).equatable()
+                MarkdownBlockView(block: block, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem).equatable()
             }
         }
         .textSelection(.enabled)
@@ -36,12 +36,18 @@ struct MarkdownView: View {
 struct MarkdownBlockView: View, Equatable {
     let block: MarkdownBlock
     var growing = false
+    /// macOS 15 needs seconds to lay out the many colours of a long block, and the window waits for it.
+    var longCodeIsPlain = false
+    nonisolated static let longCode = 8 * 1024
 
-    nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block && a.isPlain == b.isPlain }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.block == b.block && a.isArriving == b.isArriving && a.isPlain == b.isPlain }
 
     /// Only a code block that is still arriving.
-    private nonisolated var isPlain: Bool {
+    private nonisolated var isArriving: Bool {
         if case .code(_, _, closed: false) = block { growing } else { false }
+    }
+    private nonisolated var isPlain: Bool {
+        if case .code(_, let code, _) = block { isArriving || longCodeIsPlain && code.utf8.count > Self.longCode } else { false }
     }
 
     var body: some View {
@@ -66,7 +72,7 @@ struct MarkdownBlockView: View, Equatable {
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
         case .code(let language, let code, _):
-            CodeBlockView(language: language, code: code, coloured: !isPlain)
+            CodeBlockView(language: language, code: code, coloured: !isPlain, inPieces: isArriving)
         }
     }
 
@@ -144,6 +150,24 @@ struct CodeBlockView: View {
     let language: String
     let code: String
     var coloured = true
+    /// Only the last piece of a block that is still arriving is laid out again. A finished block is
+    /// one text, so that all of it can be selected.
+    var inPieces = false
+
+    /// The code in pieces of so many lines. The line break between two pieces is left out.
+    static func pieces(_ code: String, lines: Int = 100) -> [Substring] {
+        var pieces: [Substring] = []
+        var start = code.startIndex, count = 0
+        for index in code.utf8.indices where code.utf8[index] == 0x0A {
+            count += 1
+            if count == lines {
+                pieces.append(code[start..<index])
+                start = code.utf8.index(after: index)
+                count = 0
+            }
+        }
+        return pieces + [code[start...]]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -159,10 +183,20 @@ struct CodeBlockView: View {
             }
             .padding(.horizontal, 10).padding(.top, 6)
             ScrollView(.horizontal) {
-                Text(coloured ? SyntaxHighlighter.highlight(code, language: language) : AttributedString(code))
-                    .font(.system(.callout, design: .monospaced))
-                    .padding(10)
-                    .fixedSize(horizontal: true, vertical: false)
+                Group {
+                    if inPieces {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(Self.pieces(code).enumerated()), id: \.offset) { _, piece in
+                                Text(verbatim: piece.isEmpty ? " " : String(piece))
+                            }
+                        }
+                    } else {
+                        Text(coloured ? SyntaxHighlighter.highlight(code, language: language) : AttributedString(code))
+                    }
+                }
+                .font(.system(.callout, design: .monospaced))
+                .padding(10)
+                .fixedSize(horizontal: true, vertical: false)
             }
         }
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))

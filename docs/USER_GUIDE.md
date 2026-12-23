@@ -93,7 +93,7 @@ Quit checks the saved queue. If it reports work in progress, choose **Cancel** t
 
 ## Known problems on Mac
 
-- **The window is slow while a very long code block arrives or opens.** Wait a few seconds. In our tests this was worst on a virtual Mac with macOS 15.
+- **A long code block has no colors.** Before macOS 27, ShadowCode shows a code block over 8 KB without colors, because macOS 15 took seconds to draw them. A very long block can still make the window wait for a moment.
 - **macOS 15 and ShadowCode 3.0.0 or 3.0.1.** The app can quit by itself. The [README](../README.md#install-on-a-mac) says what to do.
 
 ## Remove a project on Mac

@@ -329,6 +329,9 @@ import Testing
         for size in 3...5 { await view.settle(0.05); grow(size) }
         await view.settle(0.6)
         #expect(fromEnd() > 1000, "at the message, not the end: \(fromEnd())")
+        let message = try #require(await top(of: "word 4 ", in: list, of: view))
+        // In view. On a very busy Mac the rows above are measured late, and the exact place is then about 100 points off.
+        #expect((-5...list.frame.height * (find ? 0.8 : 0.5)).contains(message), "\(message) from the top")
         view.close()
         await app.close()
     }
@@ -371,7 +374,7 @@ import Testing
             app.model.selection = .room(room.id)
         }
         app.model.scrollTarget = "elsewhere"
-        #expect(await eventually { app.model.error?.message.contains("version of the conversation") == true })
+        #expect(await eventually { app.model.error?.message.contains("isn't in the conversation shown here") == true })
         #expect(app.model.scrollTarget == nil)
         await app.close()
     }
@@ -402,7 +405,7 @@ import Testing
         await app.close()
     }
 
-    enum Arrival: CaseIterable { case reply, request, own }
+    enum Arrival: CaseIterable { case reply, request, own, version }
 
     /// Someone reading further up keeps their place when an agent starts a reply or asks for something.
     /// What they send themselves is shown.
@@ -422,6 +425,8 @@ import Testing
         func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
         func arrive(_ id: String) async throws {
             if arrival == .request { try await app.approval(id, in: room); return }
+            // The arrows on an edited message show another version, with fewer messages here.
+            if arrival == .version { app.model.messages.removeLast(3); return }
             try await app.coordinator.store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: arrival == .own ? .user : .agent("ada"), recipient: .user,
                                                            correlationID: id, body: arrival == .own ? "One more" : "", complete: arrival == .own))
             await app.model.reloadAll()
@@ -430,6 +435,8 @@ import Testing
         try await arrive("first")
         await view.settle(0.8)
         #expect(abs(fromEnd()) < 24, "at the end, what arrives is shown: \(fromEnd())")
+        // The room's own messages are older than what someone just sent.
+        if arrival == .version { for index in app.model.messages.indices { app.model.messages[index].createdAt -= 3600 } }
         let center = NotificationCenter.default
         center.post(name: NSScrollView.willStartLiveScrollNotification, object: list)
         let start = list.contentView.bounds.minY
@@ -473,6 +480,9 @@ import Testing
         let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
         let end = list.documentView!.frame.height - list.contentView.bounds.maxY
         #expect(end > 250, "\(end) from the end")
+        // The second card is at the top, with the space of the toolbar and the card's own first line.
+        let title = try #require(await top(of: "Run \(app.model.pendingApprovals[1].id)", in: list, of: view))
+        #expect((-5...120).contains(title), "\(title) from the top")
         view.close()
         await app.close()
     }
@@ -494,6 +504,12 @@ import Testing
             view.close()
         }
         await app.close()
+    }
+
+    /// How far below the top of a list a text starts, as VoiceOver finds it.
+    private func top(of text: String, in list: NSScrollView, of view: HostedView) async -> CGFloat? {
+        guard let element = await view.elements().first(where: { $0.value.hasPrefix(text) || $0.label.hasPrefix(text) }) else { return nil }
+        return list.convert(list.bounds, to: nil).maxY - view.frame(of: element).maxY
     }
 
     /// Thirty messages in the library.
@@ -679,6 +695,36 @@ import Testing
         await app.close()
     }
 
+    /// A block in pieces looks like the same block as one text, so nothing moves when it ends.
+    @Test(arguments: [1, 99, 100, 101, 350]) func codeInPiecesTakesTheSameSpace(lines: Int) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        for tail in ["", "\n", "\n\nend"] {
+            let code = (1...lines).map { "line \($0)" }.joined(separator: "\n") + tail
+            #expect(CodeBlockView.pieces(code).joined(separator: "\n") == code)
+            var heights: [CGFloat] = []
+            for pieces in [true, false] {
+                let measured = Measured()
+                let view = HostedView(CodeBlockView(language: "", code: code, coloured: false, inPieces: pieces)
+                    .fixedSize(horizontal: false, vertical: true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured.height = $0 },
+                                      model: app.model, size: CGSize(width: 400, height: 300))
+                await view.settle(0.2)
+                heights.append(measured.height)
+                view.close()
+            }
+            #expect(heights[0] > 0 && abs(heights[0] - heights[1]) < 2, "\(lines) lines, \(tail.count): \(heights)")
+        }
+        await app.close()
+    }
+
+    /// Where macOS is slow with colours, a long finished block has none. A shorter one has.
+    @Test func aLongBlockIsPlainWhereColoursAreSlow() {
+        let long = String(repeating: "let a = 1\n", count: 900)
+        for (code, slow, plain) in [(long, true, true), (long, false, false), ("let a = 1", true, false)] {
+            let view = MarkdownBlockView(block: .code("swift", code, closed: true), longCodeIsPlain: slow)
+            #expect((view == MarkdownBlockView(block: .code("swift", code, closed: true))) == !plain)
+        }
+    }
+
     /// One more word in a 32 KB code block, against the same change in a finished, coloured one.
     @Test func oneMoreWordInALongCodeBlockCostsLess() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
@@ -700,7 +746,21 @@ import Testing
         let growing = samples[true]!.sorted()[12], finished = samples[false]!.sorted()[12]
         print("LONG CODE one word: growing \(growing) ms, finished \(finished) ms")
         #expect(growing < finished * 0.7)
-        if ConversationView.isCurrentSystem { #expect(growing < 80) }
+        #expect(growing < 60)
+        // The block ends, and its room opens later. The window waits for both.
+        let reply = try await self.growing(app, text)
+        let view = HostedView(GrowingReplyView(reply: reply), model: app.model, size: CGSize(width: 760, height: 700))
+        await view.settle(1)
+        let ends = await view.work { reply.live? += "```\n" }
+        view.close()
+        let before = HostedView.mainThreadTime
+        let opened = HostedView(GrowingReplyView(reply: reply), model: app.model, size: CGSize(width: 760, height: 700))
+        await opened.settle(1.5)
+        let opens = HostedView.mainThreadTime - before
+        opened.close()
+        print("LONG CODE 32 KB: ends \(ends) ms, opens \(opens) ms")
+        #expect(ends < 600)
+        #expect(opens < 600)
         await app.close()
     }
 

@@ -628,8 +628,8 @@ public final class AppModel {
     private func dropMissingTarget() {
         guard let id = scrollTarget, !messages.contains(where: { $0.id == id }), !pendingApprovals.contains(where: { $0.id == id }) else { return }
         scrollTarget = nil
-        error = UserFacingError(message: "This message isn't in the version of the conversation shown here.",
-                                nextStep: "Use the arrows on an edited message to see its other versions.")
+        error = UserFacingError(message: "What you chose isn't in the conversation shown here.",
+                                nextStep: "A request may already be answered. To see other versions of an edited or regenerated message, use its arrows.")
     }
 
     private func clearFinishedStreams(in loaded: [Message]) {

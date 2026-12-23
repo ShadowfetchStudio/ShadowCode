@@ -5,7 +5,7 @@
 - On Mac, cancelling a turn keeps a late tool update out of the next turn. A pending action must still belong to the active turn before ShadowCode presents its approval or starts the work.
 - Long conversations now group recipient tasks once per refresh. Message order, retries and participant selection are covered by [R28 checks](.ai-learning/CRUCIBLE_R28.md).
 
-On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault, so update if you use macOS 15. Your rooms and settings are not the cause: keep them. We did not see it on macOS 27.
+On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault. If you use macOS 15, update as soon as a later version is available. Your rooms and settings are not the cause: keep them. We did not see it on macOS 27.
 
 On Mac, a room opens at the message or request you chose, also when requests are waiting in it. If you scroll up, a new reply or request no longer moves the page. A search result from another version of a conversation says so. Only the first waiting request's buttons name ⌘Y, ⌘D and ⌘R, because the keys answer that one.
 
@@ -33,7 +33,7 @@ On Mac, you can remove a project or delete a room template. Each deleted room ke
 
 On Mac, Memory stays on the project you chose. A note you just remembered is always in the list, and **Show All** appears when a filter hides everything. **Remember** also works when the first line of a message is only spaces.
 
-On Mac, searching messages ignores case in every alphabet, and is faster for words with accents and for other alphabets. Long replies and code blocks take less work to show while they arrive; a code block gets its colors when it is finished. Checking a downloaded model uses less memory.
+On Mac, searching messages ignores case in every alphabet, and is faster for words with accents and for other alphabets. Long replies and code blocks take less work to show while they arrive; a code block gets its colors when it is finished. Before macOS 27, a code block over 8 KB stays without colors, because macOS 15 took seconds to draw them. Checking a downloaded model uses less memory.
 
 On Mac, VoiceOver speaks new requests, finished replies, search results, and how setup, connection tests, agent downloads and library repairs end. A result that arrives while another app is in front is spoken when you come back. Tool calls and failed connection steps are described in words. Small text, links, badges and symbols are easier to read in light and dark mode, and with Increase Contrast.
 
