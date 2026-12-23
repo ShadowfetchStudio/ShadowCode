@@ -2564,7 +2564,7 @@ public actor Coordinator {
         var author = "You"
         if case .agent(let id) = message.sender { author = try await store.agent(id)?.name ?? "An agent" }
         let date = message.createdAt.formatted(date: .abbreviated, time: .shortened)
-        let firstLine = message.body.split(separator: "\n").first.map(String.init) ?? "Note"
+        let firstLine = message.body.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").first.map(String.init) ?? "Note"
         var record = MemoryRecord(workspaceID: room.workspaceID, agentID: message.sender.agentID, kind: .observation,
                                   title: String(firstLine.prefix(70)), body: String(message.body.prefix(Limits.memoryCharacters)),
                                   source: "\(author) in “\(room.title)”, \(date)", confidence: .medium, reviewState: .needsReview)

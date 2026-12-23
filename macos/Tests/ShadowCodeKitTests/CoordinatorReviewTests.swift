@@ -60,6 +60,19 @@ import Testing
         await c.shutdown()
     }
 
+    // MARK: SC-104
+
+    @Test(arguments: ["  \n\t\nPlan: ship it", "\u{A0}\n Plan: ship it\nmore", String(repeating: " ", count: 80) + "Plan: ship it"])
+    func aMessageThatStartsWithSpacesCanBeRemembered(_ body: String) async throws {
+        let room = try await ScriptedRoom([])
+        let c = room.coordinator
+        let message = Message(workspaceID: room.workspace.id, roomID: room.room.id, sender: .user, recipient: .room(room.room.id),
+                              correlationID: "c", body: body)
+        try await c.store.insert(message)
+        #expect(try await c.remember(messageID: message.id, roomID: room.room.id).title == "Plan: ship it")
+        await c.shutdown()
+    }
+
     // MARK: SC-012
 
     /// One long reply used to end the loop, so the next session was given no history at all.
