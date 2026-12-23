@@ -256,6 +256,16 @@ public actor ACPSession: AgentSession {
         if kind == .other, unspecified {
             if !diffs.isEmpty { kind = .edit } else if command != nil { kind = .execute }
         }
+        var missing: String?
+        if kind == .execute, command != nil {
+            let locations = (toolCall["locations"].array ?? []).compactMap { $0["path"].string }
+            let place = folder(toolCall["rawInput"], locations: locations)
+            missing = place.missing
+            // Not twice, when the agent wrote the same line itself.
+            details.removeAll { $0 == place.text }
+            details.insert(place.text, at: min(1, details.count))
+            if place.outside { details.insert("Outside the project folder.", at: 0) }
+        }
         let title = String((toolCall["title"].string ?? "Use a tool").prefix(200))
         if kind == .edit || unreadable {
             // The diffs an agent attaches may not cover every file it names.
@@ -277,8 +287,24 @@ public actor ACPSession: AgentSession {
             requestID: key, kind: kind, title: title, notes: notes.joined(separator: "\n"), text: details.joined(separator: "\n"),
             diffs: ChangePreview.withExisting(diffs, files), options: options,
             knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
-            missing: kind == .execute && details.isEmpty && notes.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil, alsoNames: alsoNames)
+            missing: kind == .execute && details.isEmpty && notes.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : missing, alsoNames: alsoNames)
         turn.yield(.permission(ask))
+    }
+
+    /// Where a command runs, as the card says it. OpenCode sends `workdir`; Hermes and OpenClaw leave the folder out.
+    private func folder(_ input: JSONValue, locations: [String]) -> (text: String, outside: Bool, missing: String?) {
+        let given = ["workdir", "cwd", "working_directory", "workingDirectory"].map { input[$0] }.filter { !$0.isNull }
+        func full(_ path: String) -> String { path.hasPrefix("/") ? path : path.isEmpty ? workspace.root.path : workspace.root.path + "/" + path }
+        var named = Set(given.compactMap(\.string).map(full))
+        guard named.count <= 1, given.allSatisfy({ $0.string != nil }) else {
+            return ("In \(named.sorted().joined(separator: " or "))", false, "The agent names more than one folder for this command, so it can only be denied.")
+        }
+        if named.isEmpty {
+            var directory: ObjCBool = false
+            named = Set(locations.map(full).filter { FileManager.default.fileExists(atPath: $0, isDirectory: &directory) && directory.boolValue })
+        }
+        guard named.count == 1, let path = named.first else { return ("The agent didn't say which folder this runs in.", false, nil) }
+        return ("In \(path)", !ChangePreview.inside(path, workspace), nil)
     }
 
     /// The whole command line: agents send it as text, as a list, or as a program with `args`.

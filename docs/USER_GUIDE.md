@@ -354,7 +354,8 @@ When the agent wants to do something that needs permission, an approval card
 shows exactly what it would do. A file change shows its diff against the file
 as it is now (the whole content for a new file), the first lines first with
 **Show all** for the rest. A command shows the full command and the folder it
-runs in. Keyboard shortcuts never approve anything. The card appears in the
+runs in. In ShadowCode for Mac, some agents, such as Hermes and OpenClaw, don't
+say which folder; the card then tells you so. Keyboard shortcuts never approve anything. The card appears in the
 conversation as soon as the agent asks.
 
 Every card also says, in one plain sentence, what the action does

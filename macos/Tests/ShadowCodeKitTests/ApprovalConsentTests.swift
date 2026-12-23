@@ -320,7 +320,7 @@ private struct GuardedAdapter: AgentAdapter {
         for input: JSONValue in [["command": "make", "args": ["deploy", "a b"]], ["command": ["make", "deploy", "a b"]]] {
             let (card, _) = try await setup.ask(["toolCallId": "c", "title": "Run make", "kind": "execute", "rawInput": input])
             let shown = try #require(card)
-            #expect(shown.detail == "$ make deploy 'a b'")
+            #expect(shown.detail == "$ make deploy 'a b'\n" + Self.unsaid)
             try await setup.coordinator.decide(approvalID: shown.id, optionID: "deny")
         }
         await setup.coordinator.shutdown()
@@ -335,6 +335,39 @@ private struct GuardedAdapter: AgentAdapter {
         return ask
     }
 
+    /// SEC-C23: a command's card says where the command runs, or that the agent didn't say.
+    @Test func aCommandSaysWhichFolderItRunsIn() async throws {
+        let folder = temporaryDirectory("where"), sub = folder.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        let root = PathGuard(root: folder).root.path
+        func ask(_ input: [String: JSONValue], kind: String = "execute", locations: [String] = [], text: String? = nil) async throws -> PermissionAsk {
+            var call: [String: JSONValue] = ["toolCallId": "c", "title": "Run", "kind": .string(kind), "rawInput": .object(input.merging(["command": "rm -rf ./*"]) { $1 }),
+                                             "locations": .array(locations.map { ["path": .string($0)] })]
+            if let text { call["content"] = [["type": "content", "content": ["type": "text", "text": .string(text)]]] }
+            let session = try await FakeACPAdapter().openSession(
+                ConnectionConfig(agentID: "a", executable: Fixtures.fakeAgent, modelID: nil, profileDirectory: temporaryDirectory(),
+                                 gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0), workingDirectory: folder)
+            defer { Task { await session.close() } }
+            return try #require(try await firstAsk(session, "RAWASK \(JSONValue.object(call).compactString)"))
+        }
+        for key in ["workdir", "cwd"] {
+            for kind in ["execute", "other"] {
+                #expect(try await ask([key: "/Users/Shared/other"], kind: kind).detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared/other")
+            }
+            #expect(try await ask([key: .string(root + "/sub")]).detail == "$ rm -rf ./*\nIn \(root)/sub")
+        }
+        #expect(try await ask(["workdir": "sub"]).detail == "$ rm -rf ./*\nIn \(root)/sub")
+        #expect(try await ask(["cwd": "/Users/Shared"], text: "In /Users/Shared").detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared", "said once")
+        #expect(try await ask([:], locations: ["/Users/Shared"]).detail == "Outside the project folder.\n$ rm -rf ./*\nIn /Users/Shared")
+        let unsaid = try await ask([:])
+        #expect(unsaid.detail == "$ rm -rf ./*\n" + Self.unsaid && unsaid.options.contains { $0.allows })
+        for input: [String: JSONValue] in [["workdir": "sub", "cwd": "/Users/Shared"], ["workdir": 1]] {
+            let ask = try await ask(input)
+            #expect(!ask.options.contains { $0.allows } && ask.detail.hasPrefix("The agent names more than one folder"), "\(ask.detail)")
+        }
+    }
+
+    static let unsaid = "The agent didn't say which folder this runs in."
     static let hidden = "BUILD_TOKEN=$(./scripts/anything.sh) make"
 
     @Test func aHiddenPartOfACommandIsShownLiveAndRedactedInTheLibrary() async throws {
@@ -344,8 +377,8 @@ private struct GuardedAdapter: AgentAdapter {
                              gatewayBaseURL: nil, gatewayToken: nil, contextLength: 0), workingDirectory: temporaryDirectory())
         let ask = try #require(try await firstAsk(session, "RAWASK \(call.compactString)"))
         await session.close()
-        #expect(ask.liveDetail?.text == "$ " + Self.hidden)
-        #expect(ask.detail == "$ BUILD_TOKEN=[redacted] make")
+        #expect(ask.liveDetail?.text == "$ " + Self.hidden + "\n" + Self.unsaid)
+        #expect(ask.detail == "$ BUILD_TOKEN=[redacted] make\n" + Self.unsaid)
         #expect(ask.options.contains { $0.allows })
 
         let pi = try await PiTests().session(temporaryDirectory("pi-live"))
@@ -362,7 +395,7 @@ private struct GuardedAdapter: AgentAdapter {
         try await setup.coordinator.decide(approvalID: try #require(card).id, optionID: "deny")
         await setup.coordinator.shutdown()
         let db = try SQLiteConnection(path: setup.coordinator.store.url.path)
-        #expect(try db.query("SELECT detail FROM approvals").first?.string("detail") == "$ BUILD_TOKEN=[redacted] make")
+        #expect(try db.query("SELECT detail FROM approvals").first?.string("detail") == "$ BUILD_TOKEN=[redacted] make\n" + Self.unsaid)
     }
 
     @Test func aKnownSecretStaysHiddenAndTheRequestCanOnlyBeDenied() {
