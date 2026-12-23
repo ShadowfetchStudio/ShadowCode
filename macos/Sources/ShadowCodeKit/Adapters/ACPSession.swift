@@ -220,7 +220,7 @@ public actor ACPSession: AgentSession {
             options.append(ApprovalOption(id: Self.refusal, kind: "reject_once", name: "Deny"))
         }
         var diffs: [FileDiff] = []
-        var details: [String] = []
+        var details: [String] = [], notes: [String] = []
         var unreadable = false
         let files = CardFiles(workspace)
         var alsoNames: [String] = []
@@ -241,7 +241,7 @@ public actor ACPSession: AgentSession {
         if diffs.isEmpty, ["edit", "delete", "move"].contains(toolCall["kind"].string ?? "") || unspecified {
             let preview = RawInputPreview.diffs(toolCall["rawInput"], names: changeNames, workspace: workspace)
             diffs = preview.diffs
-            details += preview.notes
+            notes = preview.notes
             unreadable = unreadable || preview.unreadable
         }
         if let url = toolCall["rawInput"]["url"].string, toolCall["kind"].string == "fetch" { details.insert(url, at: 0) }
@@ -268,16 +268,16 @@ public actor ACPSession: AgentSession {
                 return
             }
             diffs = preview.diffs
-            details = preview.notes + details
+            notes = preview.notes + notes
             alsoNames = preview.alsoNames
         } else if let path = toolCall["rawInput"]["path"].string, unspecified, !ChangePreview.inside(path, workspace) {
             details.insert("Outside the project folder: \(path)", at: 0)
         }
         let ask = PermissionAsk.card(
-            requestID: key, kind: kind, title: title, text: details.joined(separator: "\n"),
+            requestID: key, kind: kind, title: title, notes: notes.joined(separator: "\n"), text: details.joined(separator: "\n"),
             diffs: ChangePreview.withExisting(diffs, files), options: options,
             knownSecrets: knownSecrets, mustShow: diffs.isEmpty || command != nil,
-            missing: kind == .execute && details.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil, alsoNames: alsoNames)
+            missing: kind == .execute && details.isEmpty && notes.isEmpty ? "The agent didn't say what it would run, so this can only be denied." : nil, alsoNames: alsoNames)
         turn.yield(.permission(ask))
     }
 

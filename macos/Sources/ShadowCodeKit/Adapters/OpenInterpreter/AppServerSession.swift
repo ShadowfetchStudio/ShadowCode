@@ -328,8 +328,8 @@ public actor AppServerSession: AgentSession {
                 }
             }
         }
-        if let reason, !reason.isEmpty { details.append(reason) }
-        return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), text: details.joined(separator: "\n"),
+        return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes),
+                                  notes: details.joined(separator: "\n"), text: reason ?? "",
                                   diffs: ChangePreview.withExisting(diffs, files), options: Self.options, knownSecrets: knownSecrets,
                                   alsoNames: (changes.array ?? []).compactMap { $0["kind"]["move_path"].string })
     }

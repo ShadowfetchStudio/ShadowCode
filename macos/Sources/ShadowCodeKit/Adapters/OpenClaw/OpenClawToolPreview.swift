@@ -52,7 +52,7 @@ public enum OpenClawToolPreview {
         if diffs.isEmpty { notes.append("ShadowCode couldn't read the whole change, so it can't be shown.") }
         if !outside.isEmpty { notes.append("Outside the project folder: \(outside.joined(separator: ", ")). ShadowCode won't approve changes there.") }
         return PermissionAsk.card(requestID: requestID, kind: .edit, title: String(title.prefix(200)),
-                                  text: (["OpenClaw wants to use its \(tool) tool."] + notes).joined(separator: "\n"), diffs: diffs,
+                                  notes: (["OpenClaw wants to use its \(tool) tool."] + notes).joined(separator: "\n"), text: "", diffs: diffs,
                                   options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Approve"),
                                             ApprovalOption(id: "reject_once", kind: "reject_once", name: "Deny")],
                                   missing: missing, alsoNames: alsoNames)

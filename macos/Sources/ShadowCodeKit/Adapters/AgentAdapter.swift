@@ -300,13 +300,17 @@ extension PermissionAsk {
     /// Builds a card from its full text. If that text can't be shown in full, only refusals are
     /// offered and the card says why. A change is judged by its diffs, so `text` may then be cut.
     /// `mustShow`: the text holds something that will run. `missing`: why there is nothing to read.
-    static func card(requestID: String, kind: ApprovalKind, title: String, text: String, diffs: [FileDiff] = [],
+    /// `notes`: what ShadowCode itself says about the files, shown first. None of it may be cut.
+    static func card(requestID: String, kind: ApprovalKind, title: String, notes: String = "", text: String, diffs: [FileDiff] = [],
                      options: [ApprovalOption], knownSecrets: [String] = [], mustShow: Bool? = nil, missing: String? = nil, alsoNames: [String] = []) -> PermissionAsk {
+        let text = [notes, text].filter { !$0.isEmpty }.joined(separator: "\n")
         let shown = Redactor.hide(knownSecrets, in: text)
         var refusal = missing
+        let tooLong = "This request is too long to show in full, so it can only be denied."
+        if refusal == nil, Redactor.hide(knownSecrets, in: notes).count > detailLimit { refusal = tooLong }
         if refusal == nil, mustShow ?? diffs.isEmpty {
             if shown != text { refusal = "Part of this request holds one of ShadowCode's private keys, so it can only be denied." }
-            if text.count > detailLimit { refusal = "This request is too long to show in full, so it can only be denied." }
+            if text.count > detailLimit { refusal = tooLong }
         }
         func fitted(_ text: String) -> String {
             let body = text.count > detailLimit ? text.prefix(detailLimit) + "\n…" : text

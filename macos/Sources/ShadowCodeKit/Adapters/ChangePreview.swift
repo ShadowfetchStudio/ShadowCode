@@ -24,7 +24,10 @@ final class CardFiles {
 /// not the agent attached a diff for it. A change that can't be shown is never offered for approval.
 enum ChangePreview {
     /// Whether an agent's path stays inside the project, however the agent may read it.
-    static func inside(_ path: String, _ workspace: PathGuard) -> Bool { workspace.containsEveryReading(of: path) }
+    /// Foundation cuts a full path at PATH_MAX, so a card would name another file for a longer one.
+    static func inside(_ path: String, _ workspace: PathGuard) -> Bool {
+        (path.hasPrefix("/") ? 0 : workspace.root.path.utf8.count + 1) + path.utf8.count < Int(PATH_MAX) && workspace.containsEveryReading(of: path)
+    }
 
     /// Why a change to one of these names can only be denied although it is inside the project, or nil.
     static func rewritten(_ names: [String], _ workspace: PathGuard) -> String? {

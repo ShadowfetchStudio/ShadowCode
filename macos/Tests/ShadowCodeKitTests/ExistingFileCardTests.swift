@@ -142,6 +142,64 @@ import Testing
         }
     }
 
+    /// SEC-C21: Foundation cuts a long path, so the card would name notes.txt while notes.txt.keep changes.
+    @Test func aNameTooLongForTheCardCanOnlyBeDenied() async throws {
+        let place = try Place(), pi = try await PiTests().session(place.root)
+        let interpreter = try await OpenInterpreterTests().session(place.root)
+        try FileManager.default.createDirectory(at: place.root.appendingPathComponent("sub"), withIntermediateDirectories: true)
+        for name in ["notes.txt", "notes.txt.keep"] { try Data("old\n".utf8).write(to: place.root.appendingPathComponent("sub/" + name)) }
+        let base = place.scope.root.path.utf8.count + 1 + "sub/notes.txt.keep".utf8.count
+        for length in (1_000...1_060).filter({ ($0 - base).isMultiple(of: 2) }) {
+            let relative = "sub/" + String(repeating: "./", count: (length - base) / 2) + "notes.txt.keep"
+            for path in [relative, place.scope.root.path + "/" + relative] {
+                let write: JSONValue = ["path": .string(path), "content": "new"]
+                let asks = [OpenClawToolPreview.ask(requestID: "1", tool: "write", params: write, workspace: place.scope),
+                            try #require(await pi.ask(id: "1", tool: "write", args: write)),
+                            await interpreter.fileAsk(requestID: "1", changes: [["path": .string(path), "kind": ["type": "add"], "diff": "new"]], reason: nil)]
+                for ask in asks {
+                    let diff = try #require(ask.diffs.first)
+                    #expect(diff.insideWorkspace == (length < Int(PATH_MAX)), "\(length)")
+                    #expect(!diff.insideWorkspace || diff.path.hasSuffix("notes.txt.keep"), "\(length): \(diff.path.suffix(30))")
+                }
+            }
+        }
+        await pi.close(); await interpreter.close()
+    }
+
+    /// SEC-C22: what ShadowCode says about the files is never cut from a card that can be approved.
+    @Test func notesThatDoNotFitCanOnlyBeDenied() async throws {
+        let place = try Place(), session = try await OpenInterpreterTests().session(place.root)
+        try Data("precious\n".utf8).write(to: place.root.appendingPathComponent("b.txt"))
+        func names(_ count: Int) -> [String] { (0..<count).map { "\($0)-" + String(repeating: "n", count: 100) } }
+        func openClaw(_ count: Int) -> PermissionAsk {
+            let moves = (names(count).map { ($0, $0 + "x") } + [("a.txt", "b.txt")]).flatMap { ["*** Update File: \($0.0)", "*** Move to: \($0.1)", "@@", "-old", "+new"] }
+            return OpenClawToolPreview.ask(requestID: "1", tool: "apply_patch", params: ["input": .string((["*** Begin Patch"] + moves + ["*** End Patch"]).joined(separator: "\n"))],
+                                           workspace: place.scope)
+        }
+        func interpreter(_ count: Int, reason: String? = nil) async -> PermissionAsk {
+            let changes = (names(count).map { ($0, $0 + "x") } + [("a.txt", "b.txt")]).map {
+                ["path": .string($0.0), "kind": ["type": "update", "move_path": .string($0.1)], "diff": "@@ -1 +1 @@\n-old\n+new\n"] as JSONValue
+            }
+            return await session.fileAsk(requestID: "1", changes: .array(changes), reason: reason)
+        }
+        func check(_ ask: PermissionAsk, approvable: Bool, _ what: String) {
+            #expect(ask.options.contains { $0.allows } == approvable, "\(what)")
+            #expect(ask.options.contains { !$0.allows }, "\(what)")
+            let text = ask.liveDetail?.text ?? ask.detail
+            if approvable { #expect(text.contains("b.txt. This move may replace it."), "\(what)") } else { #expect(text.hasPrefix("This request is too long"), "\(what)") }
+        }
+        check(openClaw(20), approvable: true, "OpenClaw, 20 moves")
+        check(openClaw(300), approvable: false, "OpenClaw, 300 moves")
+        check(await interpreter(10), approvable: true, "Open Interpreter, 10 moves")
+        check(await interpreter(300), approvable: false, "Open Interpreter, 300 moves")
+        // The agent's own words may still be cut.
+        check(await interpreter(1, reason: String(repeating: "w", count: 30_000)), approvable: true, "a long reason")
+        await session.close()
+        #expect(PermissionAsk.card(requestID: "1", kind: .edit, title: "t", notes: String(repeating: "n", count: PermissionAsk.detailLimit + 1), text: "",
+                                   diffs: [FileDiff(path: "a", oldText: "a", newText: "b", insideWorkspace: true)],
+                                   options: [ApprovalOption(id: "a", kind: "allow_once", name: "Allow")]).options.isEmpty)
+    }
+
     /// PERF-C15: each source is looked up once, not once for every destination.
     @Test func manyMovesInOneRequestAreCheckedQuickly() throws {
         let root = temporaryDirectory("moves"), scope = PathGuard(root: root), count = 400

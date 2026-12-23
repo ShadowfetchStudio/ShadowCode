@@ -228,7 +228,7 @@ public actor PiRPCSession: AgentSession {
         return PermissionAsk.card(requestID: id, kind: Self.kind(tool), title: Self.title(tool, args), text: details.joined(separator: "\n"),
                                   diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
                                                           ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")],
-                                  knownSecrets: knownSecrets,
+                                  knownSecrets: knownSecrets, mustShow: diffs.isEmpty ? nil : true,
                                   missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : missing,
                                   alsoNames: alsoNames)
     }
