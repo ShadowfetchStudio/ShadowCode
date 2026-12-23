@@ -263,8 +263,7 @@ public actor ACPSession: AgentSession {
                 locations: (toolCall["locations"].array ?? []).compactMap { $0["path"].string }, workspace: workspace) else {
                 deniedThisTurn = true
                 settle(key, optionID: options.first { !$0.allows }?.id)
-                turn.yield(.toolCall(id: "\(toolCall["toolCallId"].string ?? key)-declined", title: ChangePreview.declined(title),
-                                     kind: ApprovalKind.edit.rawValue, status: "failed"))
+                turn.yield(.declined(id: "\(toolCall["toolCallId"].string ?? key)-declined", title: title))
                 return
             }
             diffs = preview.diffs
@@ -343,8 +342,8 @@ public actor ACPSession: AgentSession {
 
     private var promptSent = false
     private var cancelWhenSent = false
-    /// The person denied a request during this turn and didn't press Stop: an agent that then
-    /// ends the turn as "cancelled" (Grok Build does) stopped because of the denial.
+    /// A request was denied during this turn, by the person, by its time running out or by ShadowCode. An
+    /// agent that then ends the turn as "cancelled" (Grok Build does), without Stop, stopped because of that.
     private var deniedThisTurn = false
     private var userCancelled = false
 

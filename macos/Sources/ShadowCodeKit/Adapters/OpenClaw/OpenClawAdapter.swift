@@ -247,6 +247,7 @@ public actor OpenClawSession: AgentSession {
         let id = "guard-\(UUID().uuidString)"
         var ask = OpenClawToolPreview.ask(requestID: id, tool: tool, params: params, workspace: workspace)
         guard !ask.diffs.isEmpty else {
+            turn.yield(.declined(id: "\(toolCallID ?? id)-declined", title: ask.title))
             return .deny("ShadowCode couldn't show this change to the user, so it wasn't allowed. Use write, edit or apply_patch with a file path.")
         }
         ask.expiresIn = answerLimit

@@ -45,7 +45,7 @@ private struct GuardedAdapter: AgentAdapter {
 
         func reply(_ task: TaskRecord) async throws -> String {
             _ = try await eventually { try await coordinator.store.task(task.id)?.state.isTerminal == true }
-            return try await coordinator.messages(roomID: room.id).last { $0.taskID == task.id && $0.sender != .user }?.body ?? ""
+            return try await coordinator.messages(roomID: room.id).last { $0.taskID == task.id && $0.sender != .user && $0.sender != .system }?.body ?? ""
         }
 
         /// Approving must be impossible, and denying must still work.

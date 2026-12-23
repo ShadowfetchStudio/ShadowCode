@@ -246,6 +246,8 @@ public enum AgentEvent: Sendable, Equatable {
     case plan([PlanStep])
     case usage(used: Int, size: Int)
     case permission(PermissionAsk)
+    /// ShadowCode refused a change without a card, because it couldn't show exactly what would change.
+    case declined(id: String, title: String)
     case finished(stopReason: String, inputTokens: Int, outputTokens: Int)
 }
 

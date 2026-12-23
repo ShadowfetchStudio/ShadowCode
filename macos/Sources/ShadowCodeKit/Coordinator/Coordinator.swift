@@ -1333,8 +1333,8 @@ public actor Coordinator {
         func failed(_ text: String) -> TurnOutcome { TurnOutcome(state: .failed, reason: text) }
         switch ending {
         case .finished("denied"):
-            return TurnOutcome(state: .succeeded, reason: "\(name) stopped after you denied a request.",
-                               summary: String((reply.isEmpty ? "Stopped after you denied a request." : reply).prefix(280)))
+            return TurnOutcome(state: .succeeded, reason: "\(name) stopped after a request was denied.",
+                               summary: String((reply.isEmpty ? "Stopped after a request was denied." : reply).prefix(280)))
         case .finished(let reason) where reason == "end_turn":
             return TurnOutcome(state: .succeeded, reason: "Finished (\(reason)).", summary: String(reply.prefix(280)))
         case .finished("max_tokens"): return failed("\(name) reached its model's length limit before it finished. \(partial)")
@@ -1739,6 +1739,14 @@ public actor Coordinator {
         emit(.messagesChanged(roomID: task.roomID))
     }
 
+    private func tellDeclined(_ title: String, for task: TaskRecord, agent: AgentRecord) async {
+        let text = "ShadowCode declined a request from \(agent.name) without asking you, because it couldn't show exactly what would change: \(Redactor.redact(title))"
+        try? await store.insert(Message(workspaceID: task.workspaceID, roomID: task.roomID, sender: .system, recipient: .user,
+                                        correlationID: task.correlationID, contentType: .notice, body: text, taskID: task.id,
+                                        branchID: task.branchID))
+        emit(.messagesChanged(roomID: task.roomID))
+    }
+
     private func run(_ ticket: TurnTicket, key: String) async {
         let id = ticket.id
         // Stop and Pause can win while we wait. The store also checks the
@@ -1825,9 +1833,19 @@ public actor Coordinator {
             let events = await session.prompt(prompt)
             // Stop can also arrive during the actor hop into prompt().
             if shuttingDown || endRequests[initial.id] != nil { await session.cancel() }
-            for try await event in events {
+            var saidDeclined = false
+            for try await received in events {
                 try Task.checkCancellation()
+                var event = received
+                if case .declined(let id, let title) = received {
+                    // The room is told once a turn, because an agent may try again; Activity lists every one.
+                    if !saidDeclined { await tellDeclined(title, for: initial, agent: agent) }
+                    saidDeclined = true
+                    event = .toolCall(id: id, title: ChangePreview.declined(title), kind: ApprovalKind.edit.rawValue, status: "failed")
+                }
                 switch event {
+                case .declined:
+                    break
                 case .text(let text, let messageID):
                     assembler.append(text, messageID: messageID)
                     record.reply = assembler.text
