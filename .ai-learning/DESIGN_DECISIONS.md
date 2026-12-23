@@ -885,7 +885,7 @@ that all open source options use their own logo and icons in the app." Spec:
 macOS keeps settings (UserDefaults) and saved keys (Keychain) per user and per bundle
 identifier. A private HOME or `SHADOWCODE_HOME` moves neither. So the copy's identifier
 decides what it may open, and only the released app (`com.shadowfetch.shadowcode`, exactly)
-gets the person's real things.
+gets the person's real library, settings and saved keys.
 - **Library folder (SC-082).** `AppPaths.standard` gives `ShadowCode` to the released
   identifier only, `ShadowCode.test` to an identifier that ends in `.test`, and
   `ShadowCode.dev` to every other copy, including one with no identifier (`swift run`, the
