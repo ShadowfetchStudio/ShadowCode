@@ -189,12 +189,15 @@ public enum AppBootstrap {
     }
 
     /// The home folder agents run in, which decides whose sign-in they use: HOME, as given to
-    /// the app. A test build whose HOME is the person's own, or isn't known to be another
-    /// folder, uses one inside its library instead. There it finds none of the agents set up in
-    /// the person's home, and an agent that keeps its sign-in at home is signed out.
+    /// the app. A test build, or a copy without an identifier (`swift run`), whose HOME is the
+    /// person's own, or isn't known to be another folder, uses one inside its library instead.
+    /// There it finds none of the agents set up in the person's home, and an agent that keeps
+    /// its sign-in at home is signed out.
     static func agentHome(bundleID: String?, environment: [String: String], accountHome: URL?, library: AppPaths) -> URL {
         let given = environment["HOME"].map { URL(fileURLWithPath: $0) }
-        guard bundleID?.hasSuffix(".test") == true else { return given ?? URL(fileURLWithPath: NSHomeDirectory()) }
+        // A copy with another identifier may be someone's own app, made from this source.
+        let isDevelopment = bundleID.map { $0.isEmpty || $0.hasSuffix(".test") } ?? true
+        guard isDevelopment else { return given ?? URL(fileURLWithPath: NSHomeDirectory()) }
         guard let given, environment["HOME"]?.hasPrefix("/") == true, let accountHome, !AppPaths.isSame(given, accountHome) else {
             return library.testHome
         }

@@ -924,8 +924,10 @@ gets the person's real library, settings and saved keys.
   was given another HOME keeps it. Refusing to start without `SHADOWCODE_HOME` was the other
   choice. It would have ended the documented way to try a test build by hand, and it would
   not have closed the gap: that variable moves the library, not HOME. An agent has to be
-  signed in again inside a test build. The released app and copies with other identifiers use
-  HOME as before, so a bare `swift run` still reaches the person's agents.
+  signed in again inside a test build. A copy with no identifier (`swift run`, the bare
+  program) is treated the same way: nobody ships one, and no guide asks for the person's agents
+  there. Set HOME to a prepared folder to give it some. The released app and copies with other
+  identifiers use HOME as before. A fork is such a copy, and its users need their agents.
 - **One open copy per library (SC-092).** A copy that starts takes work in progress for the
   leftovers of a crash. Reproduced with two coordinators on one folder: the second marked the
   first's running task as failed and expired its waiting approval, and the approved edit was

@@ -17,7 +17,8 @@ public struct AppPaths: Sendable {
     public var models: URL { root.appendingPathComponent("Models", isDirectory: true) }
     public var agents: URL { root.appendingPathComponent("Agents", isDirectory: true) }
     public var logs: URL { root.appendingPathComponent("Logs", isDirectory: true) }
-    /// The home folder a test build gives its agents (`AppBootstrap.agentHome`). Other copies don't have one.
+    /// The home folder a test build, or a copy without an identifier, gives its agents
+    /// (`AppBootstrap.agentHome`). Other copies don't have one.
     public var testHome: URL { root.appendingPathComponent("Home", isDirectory: true) }
     /// Agent programs ShadowCode set up itself (OpenClaw and its Node.js).
     public var runtimes: URL { root.appendingPathComponent("Runtimes", isDirectory: true) }

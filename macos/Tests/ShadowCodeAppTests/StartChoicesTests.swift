@@ -62,6 +62,16 @@ import ShadowCodeKit
         }
     }
 
+    /// `swift run` and the bare program. Nobody ships a copy without an identifier: a fork has its own.
+    @Test func aCopyWithoutAnIdentifierDoesNotRunAgentsInThePersonsOwnHome() {
+        for bundleID in [nil, ""] {
+            for home in ["/Users/made-up-person", nil, "relative/home"] {
+                #expect(agentHome(bundleID, home: home) == Self.library.appendingPathComponent("Home").path)
+            }
+            #expect(agentHome(bundleID, home: "/made-up/run/home") == "/made-up/run/home")
+        }
+    }
+
     @Test func aPersonsHomeReachedThroughALinkIsStillTheirs() throws {
         let folder = try appTestScratch.get().appendingPathComponent("home-link-\(UUID().uuidString.prefix(8))")
         let person = folder.appendingPathComponent("person"), link = folder.appendingPathComponent("link")
@@ -82,7 +92,6 @@ import ShadowCodeKit
         #expect(agentHome(Self.released, home: "/made-up/other-home") == "/made-up/other-home")
         #expect(agentHome(Self.released, home: nil) == NSHomeDirectory())
         #expect(agentHome(Self.madeUp, home: "/Users/made-up-person") == "/Users/made-up-person")
-        #expect(agentHome(nil, home: "/Users/made-up-person") == "/Users/made-up-person")
     }
 
     /// The whole way from the start of a test build to the agent's program. The person's
