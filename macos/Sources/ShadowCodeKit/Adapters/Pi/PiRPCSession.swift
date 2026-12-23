@@ -213,7 +213,7 @@ public actor PiRPCSession: AgentSession {
             let preview = RawInputPreview.diffs(args, workspace: workspace)
             guard !preview.unreadable,
                   let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], workspace: workspace) else { return nil }
-            diffs = whole.diffs
+            diffs = ChangePreview.withExisting(whole.diffs, workspace)
             details = whole.notes + preview.notes
             alsoNames = whole.alsoNames
         case "bash":

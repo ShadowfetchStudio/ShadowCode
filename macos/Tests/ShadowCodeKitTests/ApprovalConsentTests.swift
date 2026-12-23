@@ -222,6 +222,28 @@ private struct GuardedAdapter: AgentAdapter {
         await setup.coordinator.shutdown()
     }
 
+    /// The agent says the file is new (no old text) or sends only its input. The card says what is there.
+    @Test func aWriteOverAnExistingFileIsNotShownAsNew() async throws {
+        let setup = try await make()
+        try Data([0xFF, 0x00]).write(to: setup.project.appendingPathComponent("photo.png"))
+        try "old\n".write(to: setup.project.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        let sentence = "Replaces an existing file. Its current content isn't shown, because it isn't text."
+        for (name, old, unshown) in [("photo.png", nil, sentence), ("a.txt", "old\n", nil), ("new.txt", nil, nil)] as [(String, String?, String?)] {
+            let diff: JSONValue = ["type": "diff", "path": .string(name), "oldText": .null, "newText": "x\n"]
+            for extra: [String: JSONValue] in [["content": [diff]], ["rawInput": ["file_path": .string(name), "content": "x\n"]]] {
+                var call: [String: JSONValue] = ["toolCallId": "p", "title": "Write", "kind": "edit"]
+                call.merge(extra) { $1 }
+                let (card, task) = try await setup.ask(.object(call))
+                let shown = try #require(card)
+                #expect(shown.diffs.map(\.oldText) == [old] && shown.diffs.map(\.unshown) == [unshown], "\(name)")
+                #expect(await setup.coordinator.liveApproval(shown).denyOnlyReason == nil)
+                try await setup.coordinator.decide(approvalID: shown.id, optionID: "deny")
+                #expect(try await setup.reply(task) == "outcome:deny")
+            }
+        }
+        await setup.coordinator.shutdown()
+    }
+
     @Test func aDeleteOrMoveInsideTheProjectShowsWhatChanges() async throws {
         let setup = try await make()
         try "keep me\n".write(to: setup.project.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)

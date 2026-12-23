@@ -299,12 +299,13 @@ public actor AppServerSession: AgentSession {
             if !sourceInside { details.append("Outside the project folder: \(absolute)") }
             if let move = movePath, !moveInside { details.append("Outside the project folder: \(move)") }
             let diff = change["diff"].string ?? ""
-            let current: String? = OpenClawToolPreview.current(absolute, workspace)
+            let content = OpenClawToolPreview.content(absolute, workspace)
+            let current: String? = if case .text(let text) = content { text } else { nil }
             switch change["kind"]["type"].string {
             case "add":
                 diffs.append(FileDiff(path: absolute, oldText: nil, newText: diff, insideWorkspace: inside))
             case "delete":
-                details.append("Deletes \(absolute)")
+                details.append("Deletes \(absolute)" + (inside ? content.reason.map { ". Its content can't be shown, because \($0)." } ?? "" : ""))
                 diffs.append(FileDiff(path: absolute, oldText: current ?? diff, newText: "", insideWorkspace: inside))
             default:
                 if let move = movePath { details.append("Moves it to \(move)") }
@@ -313,14 +314,17 @@ public actor AppServerSession: AgentSession {
                 } else {
                     // Shown as the changed lines when the hunks don't match the file as it is now.
                     let (old, new) = UnifiedDiff.sides(diff)
-                    details.append("These lines don't match \((absolute as NSString).lastPathComponent) as it is now, so the change may not apply.")
+                    let name = (absolute as NSString).lastPathComponent
+                    details.append(inside ? content.reason.map { "This shows only the changed lines of \(name), because \($0)." }
+                                   ?? "These lines don't match \(name) as it is now, so the change may not apply."
+                                   : "These lines don't match \(name) as it is now, so the change may not apply.")
                     diffs.append(FileDiff(path: absolute, oldText: old, newText: new, insideWorkspace: inside))
                 }
             }
         }
         if let reason, !reason.isEmpty { details.append(reason) }
         return PermissionAsk.card(requestID: requestID, kind: .edit, title: Self.changeTitle(changes), text: details.joined(separator: "\n"),
-                                  diffs: diffs, options: Self.options, knownSecrets: knownSecrets,
+                                  diffs: ChangePreview.withExisting(diffs, workspace), options: Self.options, knownSecrets: knownSecrets,
                                   alsoNames: (changes.array ?? []).compactMap { $0["kind"]["move_path"].string })
     }
 

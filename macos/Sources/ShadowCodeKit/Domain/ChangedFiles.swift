@@ -30,7 +30,7 @@ public enum ChangedFiles {
             for diff in approval.diffs {
                 let path = URL(fileURLWithPath: diff.path).standardizedFileURL.path
                 let change = ChangedFile.Change(approvalID: approval.id, taskID: approval.taskID, agentID: approval.agentID,
-                                                at: at, created: diff.oldText == nil)
+                                                at: at, created: diff.isNew)
                 // One approval can list the same file twice; keep it once.
                 if byPath[path]?.contains(where: { $0.approvalID == approval.id }) == true { continue }
                 byPath[path, default: []].append(change)

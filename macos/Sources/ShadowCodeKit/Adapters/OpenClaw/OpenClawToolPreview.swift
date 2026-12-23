@@ -35,8 +35,7 @@ public enum OpenClawToolPreview {
                     // replacement itself (OpenClaw will report the mismatch if approved).
                     diffs.append(FileDiff(path: absolute(path, workspace), oldText: edits.map(\.0).joined(separator: "\n…\n"),
                                           newText: edits.map(\.1).joined(separator: "\n…\n"), insideWorkspace: ChangePreview.inside(path, workspace)))
-                    notes.append(original == nil ? "The file can't be read for a full preview; this shows the requested replacement."
-                                                 : "The text to replace wasn't found exactly as written; this shows the requested replacement.")
+                    notes.append(partial(path, workspace))
                 }
             }
         case "apply_patch":
@@ -49,8 +48,9 @@ public enum OpenClawToolPreview {
         default:
             break
         }
+        diffs = ChangePreview.withExisting(diffs, workspace)
         let names = diffs.map { ($0.path as NSString).lastPathComponent }
-        let verb = tool == "write" ? (diffs.first?.oldText == nil ? "Create" : "Replace") : "Edit"
+        let verb = tool == "write" ? (diffs.first?.isNew == true ? "Create" : "Replace") : "Edit"
         let title = names.isEmpty ? "Change files" : "\(verb) \(names.prefix(3).joined(separator: ", "))\(names.count > 3 ? " and \(names.count - 3) more" : "")"
         let outside = diffs.filter { !$0.insideWorkspace }.map(\.path)
         if diffs.isEmpty { notes.append("ShadowCode couldn't read the whole change, so it can't be shown.") }
@@ -78,12 +78,42 @@ public enum OpenClawToolPreview {
                             : workspace.root.appendingPathComponent(path).standardizedFileURL.path
     }
 
-    static func current(_ path: String, _ workspace: PathGuard) -> String? {
-        guard let url = workspace.resolve(path) else { return nil }
+    /// What is under a name now. `hidden` says why its text can't be shown, to follow "because".
+    enum Content: Equatable {
+        case missing, folder, text(String), hidden(String)
+
+        var reason: String? {
+            switch self {
+            case .missing: "there is no such file"
+            case .folder: "it is a folder"
+            case .text: nil
+            case .hidden(let reason): reason
+            }
+        }
+    }
+
+    static func content(_ path: String, _ workspace: PathGuard) -> Content {
+        guard let url = workspace.resolve(path) else { return .hidden("ShadowCode can't read it") }
         var info = stat()
-        guard lstat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-              Int(info.st_size) <= readLimit, let data = try? Data(contentsOf: url) else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard lstat(url.path, &info) == 0 else { return errno == ENOENT || errno == ENOTDIR ? .missing : .hidden("ShadowCode can't read it") }
+        if (info.st_mode & S_IFMT) == S_IFDIR { return .folder }
+        guard (info.st_mode & S_IFMT) == S_IFREG else { return .hidden("it isn't a regular file") }
+        guard access(url.path, R_OK) == 0 else { return .hidden("ShadowCode can't read it") }
+        guard Int(info.st_size) <= readLimit else {
+            return .hidden("it is too large (\(Int64(info.st_size).formatted(.byteCount(style: .file))))")
+        }
+        guard let data = try? Data(contentsOf: url) else { return .hidden("ShadowCode can't read it") }
+        return String(data: data, encoding: .utf8).map(Content.text) ?? .hidden("it isn't text")
+    }
+
+    static func current(_ path: String, _ workspace: PathGuard) -> String? {
+        if case .text(let text) = content(path, workspace) { text } else { nil }
+    }
+
+    /// What an edit's card says when it can't show the whole file.
+    static func partial(_ path: String, _ workspace: PathGuard) -> String {
+        content(path, workspace).reason.map { "This shows only the requested replacement, not the file, because \($0)." }
+            ?? "The text to replace wasn't found exactly as written; this shows the requested replacement."
     }
 
     /// Applies each replacement once, in order; nil when one doesn't match exactly once.
@@ -149,7 +179,7 @@ public enum OpenClawToolPreview {
                 flush(); names.append(target)
                 let text = current(target, workspace)
                 diffs.append(FileDiff(path: absolute(target, workspace), oldText: text ?? "", newText: "", insideWorkspace: inside(target)))
-                notes.append("Deletes \(target)." + (text == nil ? " Its contents can't be shown." : ""))
+                notes.append("Deletes \(target)." + (content(target, workspace).reason.map { " Its content can't be shown, because \($0)." } ?? ""))
             } else if let target = name("*** Move to:") {
                 guard mode == .update, moveTarget == nil, old.isEmpty, new.isEmpty, !target.isEmpty else { return nil }
                 moveTarget = target
@@ -216,7 +246,6 @@ public enum RawInputPreview {
         }
         return ([FileDiff(path: absolute, oldText: edits.map(\.0).joined(separator: "\n…\n"), newText: edits.map(\.1).joined(separator: "\n…\n"),
                           insideWorkspace: inside)],
-                [original == nil ? "The file can't be read for a full preview; this shows the requested replacement."
-                                 : "The text to replace wasn't found exactly as written; this shows the requested replacement."], false)
+                [OpenClawToolPreview.partial(path, workspace)], false)
     }
 }
