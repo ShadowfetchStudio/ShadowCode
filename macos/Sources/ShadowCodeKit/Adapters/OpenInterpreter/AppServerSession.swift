@@ -336,10 +336,9 @@ public actor AppServerSession: AgentSession {
 
     func commandAsk(requestID: String, command: String, cwd: String?, reason: String?) -> PermissionAsk {
         var details = ["$ " + Self.display(command)]
-        if let cwd {
-            details.append("In \(cwd)")
-            if !ChangePreview.inside(cwd, workspace) { details.insert("Outside the project folder.", at: 0) }
-        }
+        let place = CommandFolder.read(["cwd": cwd.map(JSONValue.string) ?? .null], workspace)
+        details.append(place.text)
+        if place.outside { details.insert("Outside the project folder.", at: 0) }
         if let reason, !reason.isEmpty { details.append(reason) }
         return PermissionAsk.card(requestID: requestID, kind: .execute, title: "Run \(Self.display(command).prefix(80))",
                                   text: details.joined(separator: "\n"), options: Self.options, knownSecrets: knownSecrets)

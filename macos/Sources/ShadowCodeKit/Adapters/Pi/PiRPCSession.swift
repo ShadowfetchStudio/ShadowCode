@@ -217,7 +217,7 @@ public actor PiRPCSession: AgentSession {
             details = whole.notes + preview.notes
             alsoNames = whole.alsoNames
         case "bash":
-            if let command = args["command"].string { details.append("$ " + command) }
+            if let command = args["command"].string { details += ["$ " + command, CommandFolder.read([:], workspace).text] }
         default:
             if let path = args["path"].string { details.append(path) }
             if let pattern = args["pattern"].string { details.append("Pattern: \(pattern)") }

@@ -368,8 +368,16 @@ private struct GuardedAdapter: AgentAdapter {
         #expect(unsaid.detail == "$ rm -rf ./*\n" + Self.unsaid && unsaid.options.contains { $0.allows })
         for input: [String: JSONValue] in [["workdir": "sub", "cwd": "/Users/Shared"], ["workdir": 1]] {
             let ask = try await ask(input)
-            #expect(!ask.options.contains { $0.allows } && ask.detail.hasPrefix("The agent names more than one folder"), "\(ask.detail)")
+            let reason = input["cwd"] == nil ? "ShadowCode can't read which folder" : "The agent names more than one folder"
+            #expect(!ask.options.contains { $0.allows } && ask.detail.hasPrefix(reason), "\(ask.detail)")
         }
+        // CTO-C8: the other agents' cards follow the same rule.
+        let pi = try await PiTests().session(folder), interpreter = try await OpenInterpreterTests().session(folder)
+        #expect(await pi.ask(id: "p", tool: "bash", args: ["command": "ls"])?.detail == "$ ls\n" + Self.unsaid)
+        for (cwd, text) in [(nil, "$ ls\n" + Self.unsaid), (root + "/sub", "$ ls\nIn \(root)/sub"), ("~", "Outside the project folder.\n$ ls\nIn ~")] {
+            #expect(await interpreter.commandAsk(requestID: "i", command: "ls", cwd: cwd, reason: nil).detail == text)
+        }
+        await pi.close(); await interpreter.close()
     }
 
     static let unsaid = "The agent didn't say which folder this runs in."
@@ -387,12 +395,12 @@ private struct GuardedAdapter: AgentAdapter {
         #expect(ask.options.contains { $0.allows })
 
         let pi = try await PiTests().session(temporaryDirectory("pi-live"))
-        #expect(await pi.ask(id: "a", tool: "bash", args: ["command": .string(Self.hidden)])?.liveDetail?.text == "$ " + Self.hidden)
+        #expect(await pi.ask(id: "a", tool: "bash", args: ["command": .string(Self.hidden)])?.liveDetail?.text == "$ " + Self.hidden + "\n" + Self.unsaid)
         #expect(await pi.ask(id: "b", tool: "bash", args: ["command": "make"])?.liveDetail?.text == nil)
         await pi.close()
         let interpreter = try await OpenInterpreterTests().session(temporaryDirectory("oi-live"))
         let run = await interpreter.commandAsk(requestID: "r", command: Self.hidden, cwd: nil, reason: nil)
-        #expect(run.liveDetail?.text == "$ " + Self.hidden && run.detail == "$ BUILD_TOKEN=[redacted] make")
+        #expect(run.liveDetail?.text == "$ " + Self.hidden + "\n" + Self.unsaid && run.detail == "$ BUILD_TOKEN=[redacted] make\n" + Self.unsaid)
         await interpreter.close()
 
         let setup = try await make()

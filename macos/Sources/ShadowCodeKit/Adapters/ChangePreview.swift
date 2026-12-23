@@ -171,3 +171,31 @@ enum ChangePreview {
         return (diffs, notes, also)
     }
 }
+
+/// Where a command runs, as every command card says it.
+enum CommandFolder {
+    /// OpenCode sends `workdir` and Open Interpreter `cwd`; Hermes, OpenClaw and Pi leave the folder out.
+    static func read(_ input: JSONValue, locations: [String] = [], _ workspace: PathGuard) -> (text: String, outside: Bool, missing: String?) {
+        let given = ["workdir", "cwd", "working_directory", "workingDirectory"].map { input[$0] }.filter { !$0.isNull }
+        // OpenCode reads "~" as the home folder and "machine:/path" as a place on that machine.
+        func isElsewhere(_ path: String) -> Bool { path.range(of: "^(~|[^/]*:[~/])", options: .regularExpression) != nil }
+        func full(_ path: String) -> String {
+            path.hasPrefix("/") || isElsewhere(path) ? path : path.isEmpty ? workspace.root.path : workspace.root.path + "/" + path
+        }
+        // As the agent wrote it: with the project's folder in front, "~" would look like a name inside it.
+        let outside = (given.compactMap(\.string) + locations).contains { !$0.isEmpty && (isElsewhere($0) || !ChangePreview.inside($0, workspace)) }
+        var named = Set(given.compactMap(\.string).map(full))
+        guard given.allSatisfy({ $0.string != nil }) else {
+            return ("The folder for this command isn't written as text.", false, "ShadowCode can't read which folder this runs in, so it can only be denied.")
+        }
+        guard named.count <= 1 else {
+            return ("In \(named.sorted().joined(separator: " or "))", false, "The agent names more than one folder for this command, so it can only be denied.")
+        }
+        if named.isEmpty {
+            var directory: ObjCBool = false
+            named = Set(locations.map(full).filter { FileManager.default.fileExists(atPath: $0, isDirectory: &directory) && directory.boolValue })
+        }
+        guard named.count == 1, let path = named.first else { return ("The agent didn't say which folder this runs in.", false, nil) }
+        return ("In \(path)", outside || !ChangePreview.inside(path, workspace), nil)
+    }
+}
