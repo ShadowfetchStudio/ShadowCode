@@ -1,16 +1,18 @@
 # Regression report · ShadowCode for Mac
 
-Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `52cb8547`, and the texts in `c7cdc2a2`.
+Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `dada19b4`, and the later changes to the CI jobs and release notes.
 
-**Every step of the complete check passed on the product version, `52cb8547`,** on this Mac on 23 December 2026. It is called `final9`. It lists 1,174 tests: 1,138 ran and passed, 36 were skipped, and none failed. After it only the release notes, the guide and the records changed. `HelpDocumentsTests`, the 10 tests of the guide, passed again on the new texts. **The jobs on GitHub have never run for this version.**
+**Every step of the complete check passed on the product version, `dada19b4`,** on this Mac with macOS 27.3 on 23 December 2026. It is called `final10`. It lists 1,176 tests: 1,140 ran and passed, 36 were skipped, and none failed. After it only the CI jobs, the release notes and the records changed.
 
-**The Chief's ruling on this row of the gate:** met on this Mac, not run on GitHub. A release needs both GitHub jobs for the Mac app to pass on the exact commit that is released. If the product code changes, the full local check must also pass again. Her verdict, CONDITIONALLY APPROVED for the owner's own use only, is in `20-FINAL-RELEASE-DECISION.md`.
+**GitHub found a crash on macOS 15 that no check here could show: SC-117, a P1.** It is older than this review and not a regression. It is corrected in the code and awaits confirmation on macOS 15. The runs are in "Runs on GitHub" below.
+
+**The Chief's ruling on this row of the gate:** met on this Mac; on GitHub not complete. If the product code changes, the full local check must also pass again. Her verdict, CONDITIONALLY APPROVED for the owner's own use on macOS 27 only, is in `20-FINAL-RELEASE-DECISION.md`.
 
 **The last round was not the last.** The first of the new corrections, `fbc0b89f`, brought three regressions: one P2, one P3 and one P4. `2690ef3f`, which corrected them, brought two small ones. Reviewers caught all five. The same round also found four older P2s on approval cards. `13-DEFECT-REGISTER.md` lists them. A sixth P2, SEC-C24, came to light after `dcbed274`. It is older and not a regression.
 
 **Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. CX-R4-1 and CX-R4-2 were checked by reading only. Five P4s remain.** The table is below.
 
-The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline. In `final9`, 31 of the 684 engine tests were skipped, 2 of the 244 app tests, and 3 of the 246 in the shipped style. They are mainly tests with real agents, real downloads or the login Keychain, and long measurements. Two of the 31, the queue benchmark and the long export, ran as steps of their own and passed.
+The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline. In `final10`, 31 of the 684 engine tests were skipped, 2 of the 245 app tests, and 3 of the 247 in the shipped style. They are mainly tests with real agents, real downloads or the login Keychain, and long measurements. Two of the 31, the queue benchmark and the long export, ran as steps of their own and passed.
 
 ## Regressions that our corrections caused
 
@@ -79,11 +81,24 @@ UX-C9 is older and not a regression. PSE-R3-2 and PSE-R3-3 were gaps that SC-108
 | **`ef06da3b`** | 676 | 244, and 246 in the shipped style | Passed, every step, as for `dd54dc81`. The check of the owner's folders was clean | `final2-code` |
 | Approval cards, the sources of `8a129e64` before the commit | 683 | not in this run | Passed. The engineer's run | `fix-sc-data-17721` |
 | **`dcbed274`** | 683 | 244, and 246 in the shipped style | Passed, every step: the scripts, the pictures, both packages, the start check, the queue benchmark, the long export and the room probe. The check of the owner's folders was clean | `final8-code` |
-| **Product version, `52cb8547`** | 684 | 244, and 246 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final9-code` |
+| **`52cb8547`** | 684 | 244, and 246 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final9-code` |
 | The guide's tests on the texts of `c7cdc2a2` | 10 selected | not in this run | Passed | `c32` |
+| **Product version, `dada19b4`** | 684 | 245, and 247 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final10-code` |
 The checks `final3` to `final7`, on `fbc0b89f`, `0e2ca9aa`, `2690ef3f`, `94074667` and `8a129e64`, were stopped because the code changed. They are not results, although some of their steps had passed.
 
 `review/board-1` at `650db6ca` has the same content as `b66504af`. No complete run on `review/board-1` itself is recorded after the failed build.
+
+## Runs on GitHub
+
+Pull request 2, on runners with macOS 15.8.3 for the Mac jobs.
+
+| Commit | Run | Result |
+|---|---|---|
+| `46a5b9c9` | 51323425649 | **Both Mac jobs crashed** (SC-117): the tests, and the tool that draws the app's pictures while the Release app was assembled. The other jobs passed |
+| `dada19b4` | 51331341711 | Assemble and start passed. The single Swift test job was cancelled at its 45-minute limit, so it gave no test result |
+| `c27ac60d` | 51338652519 | As of 13:17 UTC on 23 December: engine tests, assemble and start, and packaging passed. Both app-test jobs, ui and flatpak were still running |
+
+The baseline `92eb5ffc` had passed on a macOS 15 runner on 22 December, with the loop already present. The Chief's explanation is that this run drew the pictures one at a time and skipped the picture suite. A passing job proves only what its tests draw.
 
 ## Intermittent failures
 
@@ -141,9 +156,11 @@ A reviewer should check that these do not surprise people.
 
 ## Not tested
 
-- GitHub: the older Swift 6 compiler on its macos-15 runner, and the new jobs. `c7cdc2a2` is on GitHub on `review/board-1`, but the jobs run only for a pull request or a push to `main`.
+- The app tests on macOS 15 for the corrected version: the jobs had not finished. macOS 26 was not tested at all.
+- The released 3.0.0 and 3.0.1 on macOS 15. They contain SC-117.
+- VoiceOver's output for agents' pictures after `dada19b4`. By reading, it is unchanged.
 - Real agents, real VoiceOver, the released app, a real sleep, a truly full disk, a network drive and a real model download.
 - goose and Open Interpreter with their new web settings. Both reach their local model over plain http and depend on the exception for this Mac. The Chief wants one reply from each before the owner relies on it, and before a release.
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.
-- A notarized build. The packaged test app was built, checked and started at `52cb8547`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.
+- A notarized build. The packaged test app was built, checked and started at `dada19b4`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.

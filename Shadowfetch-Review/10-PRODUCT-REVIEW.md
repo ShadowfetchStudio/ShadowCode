@@ -489,5 +489,6 @@ The score doesn't depend on CPO-C15. The deductions are the same as at `dcbed274
 *Written by the records officer.*
 
 - `c7cdc2a2` has the exact replacement for CPO-C15 in the release notes. The Chief read the texts after that and closed CPO-C12, CPO-C13 and CPO-C15. CPO-C14 is closed too.
-- The Chief's final verdict on `52cb8547` is CONDITIONALLY APPROVED, for the owner's own use only, with 96.0 points. She gives full points for documents that match behaviour.
+- The Chief's verdict on `52cb8547` was CONDITIONALLY APPROVED, for the owner's own use only, with 96.0 points. She gave full points for documents that match behaviour.
+- **Later, SC-117:** ShadowCode crashed on macOS 15, although the README says "macOS 15 or later". 3.0.0 and 3.0.1 are affected. The verdict now covers `dada19b4` on macOS 27 only. Product must score again and check the macOS 15 claim, the release note and the advice to people with 3.0.x.
 - Before a release she also wants README's table of live runs renewed, or a note that it describes 3.0.1. The two P3s that she marked first and second must be corrected or listed as known issues in the Mac part of the guide. See `20-FINAL-RELEASE-DECISION.md`.

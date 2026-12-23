@@ -1,16 +1,35 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for `52cb8547`.
+Updated on 23 December 2026, for `dada19b4`.
 
-**The weighted total is 96.675. It does not reach 97.** It is 0.325 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them. The lowest are the CTO, Performance and Product, at 95.
+**The weighted total for `52cb8547` was 96.675. It does not reach 97.** `dada19b4` has no weighted total yet, and 96.675 must not be shown as its score. It is 0.325 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them. The lowest are the CTO, Performance and Product, at 95.
 
 The total stands on scores for different versions, as the table below shows. The CISO checked `52cb8547` by running cards, QA read its code and tests, and Product read its texts. The others last looked at earlier versions. **QA's 98 holds:** its condition was that `final9`, the complete check of `52cb8547`, passes, and every step did.
 
-**The Chief's own score is 96.0. It does not reach 97 either.** It is 1 point short. Her verdict on `52cb8547` is **CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac only.** The release gate is not met. Her 95.0 and her verdict for `dcbed274` no longer apply.
+**The Chief's own score is 95.5, for `dada19b4`. It does not reach 97 either.** It was 96.0 for `52cb8547`. Her verdict is **CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only.** The release gate is not met, also because SC-117, a P1, is open.
+
+| The Chief's score | Points |
+|---|---:|
+| `52cb8547` | 96.0 |
+| The Release app was assembled and started on GitHub's macOS 15 | +0.5 |
+| Open P1 on a supported system, correction not yet shown there | -1.0 |
+| **`dada19b4`** | **95.5** |
+
+## Who must score again
+
+After both app-test jobs finish, by the Chief's ruling:
+
+| Reviewer | Why |
+|---|---|
+| Principal Engineer, CTO, QA | The loop, the missing test and the GitHub result |
+| CISO | Only the points he tied to a GitHub run |
+| Product, Support | The macOS 15 claim, the release note and advice to people with 3.0.x |
+| Accessibility | A confirmation only |
+| UX, Performance, Reliability | Scores may stand, with one line that confirms them for `dada19b4`, unless a job fails |
 
 ## Totals
 
-| Reviewer | Weight | Round 1 | Round 2 | Now | Weighted points now |
+| Reviewer | Weight | Round 1 | Round 2 | `52cb8547` | Weighted points, `52cb8547` |
 |---|---:|---:|---:|---:|---:|
 | CTO | 10 | 77 | 95 | **95** | 9.5 |
 | Principal Engineer | 15 | 72 | 94 | **96** | 14.4 |
@@ -24,15 +43,15 @@ The total stands on scores for different versions, as the table below shows. The
 | Support | 5 | 68 | 94 | **99** | 4.95 |
 | **Weighted total** | **100** | **74.95** | **93.275** | **96.675** | **96.675** |
 
-The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274` and **96.0** for `52cb8547`, her final score. Two half points came back at the end: for cards that showed too little, and for the documents.
+The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274` 96.0 for `52cb8547` and **95.5** for `dada19b4`. Two half points came back at `52cb8547`: for cards that showed too little, and for the documents.
 
-**If the owner's open decisions were settled, the reviewers' own figures would give 97.975.** That is a projection, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
+**If the owner's open decisions were settled, the reviewers' own figures for `52cb8547` would give 97.975.** That is a projection from before SC-117, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
-**What would lift the limit.** For a release both scores must reach 97. That needs both GitHub jobs to pass, and new scores from those four reviewers after that run. The run also returns 1 point from the Chief, which gives exactly 97.0. She has further conditions, in `20-FINAL-RELEASE-DECISION.md`, and must confirm the verdict again.
+**What would lift the limit.** For a release both scores must reach 97. That needs both app-test jobs to pass on macOS 15, SC-117 to be closed, and new scores. The Chief says that her own score would then be exactly 97.0. She has further conditions, in `20-FINAL-RELEASE-DECISION.md`, and must confirm the verdict again.
 
 | What would return the Chief's points | Points |
 |---|---:|
-| Both GitHub jobs pass | 1 |
+| Both app-test jobs pass on macOS 15 and SC-117 closes | 1.5 |
 | Both real agents answer with the new web settings, and the "Change files" refusal has a test | 0.5 |
 | The empty message is corrected, with a test | 0.5 |
 | Upgrades from library formats 1 to 6 are tested | 0.5 |
@@ -66,7 +85,7 @@ The last half point is for SC-048 and long code blocks.
 
 ## Measured improvements
 
-Each line was measured or run by a reviewer, except where it says so. Timings were taken on a busy Mac, so compare them as ratios.
+Each line was measured or run by a reviewer, except where it says so. Timings were taken on a busy Mac, so compare them as ratios. None was repeated for `dada19b4`.
 
 | What | Before | Now | Who |
 |---|---|---|---|

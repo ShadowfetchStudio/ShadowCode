@@ -1,10 +1,10 @@
 # Defect register · ShadowCode for Mac
 
-This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, for `52cb8547` and the texts in `c7cdc2a2`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, for `dada19b4`.
 
-**No P0, P1 or P2 is open. Two P3s with a number are open:** SC-099, which waits for the owner, and SRE-C10. The other open items here are P4. Every step of the complete check passed on `52cb8547`: see `16-REGRESSION-REPORT.md`. The jobs on GitHub have never run for this version.
+**One P1 is open: SC-117, a crash on macOS 15.** It is corrected in the code and awaits confirmation on macOS 15. No P0 or P2 is open. 13 P1s: 12 verified, 1 open (SC-117). Two P3s with a number are open: SC-099, which waits for the owner, and SRE-C10. The other open items here are P4. Every step of the complete local check passed on `dada19b4`. The checks on GitHub are not complete: see `16-REGRESSION-REPORT.md`.
 
-**The Chief's decision on `52cb8547`:** CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac only, with 96.0 points. The release gate is not met. `20-FINAL-RELEASE-DECISION.md` has the gate, the conditions and what would lift the limit. She closed SEC-C24 and CPO-C12 to CPO-C15, and lets both open P3s stay.
+**The Chief's decision on `dada19b4`:** CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only, with 95.5 points. The release gate is not met. `20-FINAL-RELEASE-DECISION.md` has the gate, the conditions and what would lift the limit. She had closed SEC-C24 and CPO-C12 to CPO-C15 on `52cb8547`, and lets both open P3s stay.
 
 **Five P2s were found in what was meant to be the last round:** PSE-R4-1, PSE-R4-2, SEC-C21, SEC-C22 and SEC-C23. Four were in the product before this review. PSE-R4-2 was a regression from our own correction `fbc0b89f`, which also caused PERF-C15 (P3) and PERF-C16 (P4). The reviewers caught all three. All five P2s are corrected and verified.
 
@@ -12,18 +12,18 @@ This file merges reports 02 to 12, the test matrix (14), the cross-examination a
 
 | Severity | Verified | Verified by trace | Open | Withdrawn | Total |
 |---|---:|---:|---:|---:|---:|
-| P1 | 12 | 0 | 0 | 0 | 12 |
+| P1 | 12 | 0 | 1 | 0 | 13 |
 | P2 | 52 | 0 | 0 | 0 | 52 |
 | P3 | 74 | 6 | 2 | 0 | 82 |
 | P4 | 3 | 3 | 10 | 0 | 16 |
 | None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 141 | 9 | 12 | 1 | 163 |
+| **All** | 141 | 9 | 13 | 1 | 164 |
 
-Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080 and SC-081 to SC-099. Smaller items without a number, ten of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
+Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080, SC-081 to SC-099 and SC-117. Smaller items without a number, ten of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
 
 How to read it:
 
-- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected, or that nobody has checked the correction yet.
+- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected, or that nobody has checked the correction yet. SC-117 is open because its correction is not confirmed on the system where it crashed.
 - **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
 - Severity shown is after cross-examination. The Chief's rulings are applied, also those in file 20. Changes are listed in the entry.
 - `PSE-X1`, `PSE-X2`, `PSE-X3`, `CTO-X1` and `CARO-X5` are labels made for this register. All but the last were raised without a number. The last is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
@@ -124,7 +124,7 @@ How to read it:
 - SC-027: Report a Problem opens a README section on `main`. That section must be pushed before a release.
 - SC-028: the owner has to turn on private reporting on GitHub.
 - SC-043: two credited projects, YaRN and ggllm.cpp, have no license text on this Mac. Whether the app may be given out is the owner's decision.
-- SC-062: the job has never run on GitHub.
+- SC-062: the job has now run on GitHub. It crashed at `46a5b9c9` because of SC-117, and passed at `dada19b4` and `c27ac60d`. No reviewer has rated SC-062 again since.
 - SC-075: two of its messages have no test.
 - SC-078, withdrawn: whether an Inbox card should say that its edit overlaps another one needs a decision.
 
@@ -172,6 +172,7 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | SC-114 | P3 | An agent added with Locate couldn't be pointed at its moved program | CX-R2-2 | Older | `58e3b4c0` | Support (11), Accessibility (09) | Verified |
 | SC-115 | P3 | No support route when the app can't start | CX-R2-3 | Older | `ce69eb18` | Support (11), Accessibility (09) | Verified |
 | SC-116 | P3 | The diagnostics file did not name the build | CX-R2-4 | Older | `78f40e82` | Support (11) | Verified |
+| SC-117 | P1 | On macOS 15, ShadowCode can crash when it draws an agent's picture in a list or a stack | GitHub's run on `46a5b9c9` | Older than the review; also in 3.0.0 and 3.0.1 | `dada19b4` | Checked by the Principal Engineer (03), on macOS 27 | **Open** until both app-test jobs pass on macOS 15 |
 | UX-C9 | P3 | When ShadowCode declined a request itself, the room said nothing, and a task that ended because of it said that the person had denied it | UX | Older | `a0c2166a`, `cb4a3862` | UX (06), by reading. QA (05) ran the first part; the Chief ran it with an agent connection | Verified |
 | PSE-R3-1 | P2 | Files with unusual spaces in their names, such as screenshots, counted as outside the project | Principal Engineer | Our correction: SC-100 | `f1af426f` | Principal Engineer (03) | Verified |
 | PSE-R3-2 | P3 | An approval could be recorded although the agent was told no | Principal Engineer | Left over from SC-108 | `5330c0f1` | Principal Engineer (03), Reliability (08) | Verified |
@@ -225,6 +226,8 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 
 **Notes**
 
+- **SC-117.** The crash was seen in the test program on macOS 15.8.3. The released 3.0.0 and 3.0.1 contain the same loop. That they crash in normal use is likely from the code, but nobody has run them on macOS 15. SC-117 becomes P0 if the released app is shown unable to open a library there.
+- **SC-117, more.** In the same run the tool that draws the app's pictures also crashed, while the Release app was being assembled. A passing run on main on 22 December had the loop too, but drew the pictures one at a time. SC-117 may be closed when both app-test jobs pass on macOS 15 with the product code of `dada19b4`, their logs show that `avatarsAndLogosDoNotContainEachOther` ran and passed there, and the Principal Engineer's verification is in the records. The last of the three is done: it is in file 03.
 - **SC-095** was verified by running. Two independent checkers counted stand-in agents: 27, 18, 9, 20 and 9 starts before, none after. The CTO read the change. Commit `9f934e2a` also stops one test file from using a personal OpenRouter key. The owner was asked only about agents and should be told.
 - **SC-099** was shown by running with a placeholder key. Two Rust tests in `data_care.rs` fail and print the key when `OPENAI_API_KEY` is set. Nothing is sent and the Mac app is not affected. The correction is one line and needs the owner's permission. Until then, do not run those tests with that variable set.
 - **SC-105** made search fast again. The slowness came from SC-059.
@@ -1807,10 +1810,10 @@ No reviewer placed SC-066, SC-055, SC-056, SC-057 or the G1 hand-offs. The recor
 - **Recommended correction:** Add a job that runs `build-app.sh --test` with ad hoc signing and verifies the bundle. The Chief also asks for the bundle to be started.
 - **Limits on the fix:** Must not need signing secrets in CI.
 - **Fix group:** G8, Build, licensing, CI and test evidence
-- **Correction status:** Corrected. Commit `8fdafcab`. The same commands passed on one Mac. The job has never run on GitHub.
+- **Correction status:** Corrected. Commit `8fdafcab`. The same commands passed on one Mac. **Later:** the job ran on GitHub, crashed at `46a5b9c9` because of SC-117, and passed at `dada19b4` and `c27ac60d`.
 - **Verification method:** The job itself, which also checks the SDK stamp and licenses.
 - **Independent verifier:** Principal Engineer (03)
-- **Final result:** VERIFIED BY TRACE. CTO (02). The same commands passed on this Mac. GitHub runs the jobs only for a pull request or a push to `main`, which the owner has to allow.
+- **Final result:** VERIFIED BY TRACE. CTO (02). The same commands passed on this Mac. That was before the job ran on GitHub in pull request 2.
 
 #### SC-063 · The release page names 2.3.1 as current and omits the Mac process
 

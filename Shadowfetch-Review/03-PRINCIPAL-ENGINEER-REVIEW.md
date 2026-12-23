@@ -540,3 +540,39 @@ I read the whole product change since `8a129e64` and ran 18 folder values throug
 The deductions are unchanged. The complete check of this commit (final8) was still running, and the score assumes that it passes.
 
 Note from the records officer: the complete check of `dcbed274`, `final8`, passed every step after this was written.
+
+### SC-117, the crash on macOS 15, at `dada19b4`
+
+*Shortened by the records officer from the reviewer's own record of 23 December 2026. The branch was at `c27ac60d`. The reviewer changed nothing in the product or on GitHub.*
+
+**Verdict: the correction removes the cause, and the pictures look the same. Don't call macOS 15 verified until both app-test jobs pass there.** They were running at 13:13 UTC, with no log available.
+
+**Cause.** Both crash reports, from macOS 15.8.3, show SwiftUI's `_viewListCount` going back and forth between `AgentAvatar` and `DirectoryLogo` until the stack was full. Now `AgentAvatar` contains `DirectoryTile`, `DirectoryLogo` contains `AgentAvatar` or `DirectoryTile`, and the tile contains neither. "Assemble and start" passed at `dada19b4` and `c27ac60d`, including the artwork tool that had crashed before.
+
+| Check | Result |
+| --- | --- |
+| Appearance and size, old and new side by side on macOS 27 | 715 checks: 5 sizes, light and dark, normal and increased contrast. All sizes matched and no image was blank. In each of three runs one 14-point badge differed, each time in another setting. Its code did not change, and I read it as drawing noise |
+| VoiceOver | By reading, the wording is unchanged. My probe returned no child elements, so this is **not measured** |
+| The new test | Its type check would fail on the old code on any macOS. It also states what the views should contain, so it can't pass on empty names. On macOS 15 a regression in its drawing part would crash the run, not fail one test |
+| Other loops | None found in all 137 view types in `macos/Sources`. The same search finds this loop in v3.0.1. It was a text search, not the compiler's own type graph |
+| Other dependencies on a newer macOS, `92eb5ffc` to `c27ac60d` | None found. The app and tests compiled with Xcode 16.4, warnings as errors. 684 of 684 engine tests passed on macOS 15.8.3 at `c27ac60d` |
+| CI split | Leaves out no test |
+
+**Limits**
+
+- The test guards only these three views by name. It would not catch a loop through another view, such as `OfficialAvatar`.
+- Some app tests check layout or accessibility elements and were written on macOS 27. They could fail on macOS 15 without a product fault.
+- **P4:** the plain app-tests job doesn't check that any test ran, so a filter that matches nothing might pass. The shipped-style script does check.
+
+**The released versions 3.0.0 and 3.0.1: P1**
+
+- Both contain the loop. Their minimum system is 15.0, and the README says "macOS 15 or later".
+- The test that crashed, `aHeldKeyAnswersOneRequest`, draws the real main window with rooms that have agents. The sidebar row in it is the same code in v3.0.1.
+- A single picture did not crash. `OfficialAgentArtTests` passed on macOS 15 with the loop present, which is why main looked healthy.
+- The macOS 15 job of v3.0.1 itself failed to compile, so the released code was never tested there.
+- **Inference, not shown:** an empty library probably starts. A crash is very likely in onboarding or once a room has an agent, and then probably at every launch. I saw nothing that suggests data loss. If someone reproduces the crash at launch with the released app, treat it as P0.
+- Few people are affected so far: GitHub shows 3 downloads of the 3.0.1 zip and 1 of the 3.0.0 zip. I recommend a corrected release, and until then a note that 3.0.x is not usable on macOS 15.
+
+**What I could not check:** the app-test results on macOS 15, the released app on macOS 15, which view started the crash (the reports stop at 511 frames), VoiceOver output at runtime, and pixels on macOS 15.
+
+The record gives no new score.

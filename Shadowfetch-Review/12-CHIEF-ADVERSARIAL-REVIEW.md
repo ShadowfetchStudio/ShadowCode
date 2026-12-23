@@ -253,3 +253,15 @@ On `dcbed274` I let a P3 stay: a request of an unknown kind that showed only its
 - **SEC-C24:** P2, closed.
 - **The CISO's six new P3s:** P3, may stay. Two should be corrected first: extra input hidden beside an attached change, and arguments shown as if they were the command.
 - **The new P4s of the CISO and QA:** may stay.
+
+## Ruling on SC-117 and `dada19b4`
+
+23 December 2026. It replaces the score and the approval in "Final decision on `52cb8547`".
+
+SC-117 is a confirmed P1. AgentAvatar contained DirectoryLogo, which contained AgentAvatar, and macOS 15 followed that loop until the stack overflowed. The fault is older than this review and is in 3.0.0 and 3.0.1. Every round missed it, including mine, and I approved `52cb8547` with it. An earlier GitHub run on macOS 15 also passed with the loop present, so a passing job proves only what its tests draw.
+
+The correction is small. I read it, the Principal Engineer verified it, and the complete check passed on macOS 27. It is not yet confirmed on macOS 15, so SC-117 stays open.
+
+My score is 95.5. The Release app assembled and started on GitHub returns 0.5. An open P1 on a supported system costs 1.0. If both app-test jobs pass and SC-117 closes, my score is 97.0. If either fails because of the product, I rule again.
+
+My approval for the owner's own use carries over from `52cb8547` to `dada19b4`, on macOS 27 only.

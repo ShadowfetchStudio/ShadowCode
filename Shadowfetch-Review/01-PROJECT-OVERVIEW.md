@@ -15,6 +15,8 @@ Review Board baseline: commit 92eb5ffc. Branch `review/board-1`. Started 22 Dece
 | CI | `.github/workflows/ci.yml` on macos-15 with an older compiler than local Xcode 27.1 |
 | Out of scope | `native/`, `src-tauri/`, `ui/`: 2.x for Linux and Windows, deprecated on Mac |
 
+macOS 15 or later is the stated requirement. The complete checks ran on macOS 27.3. GitHub's macOS 15.8.3 runner found SC-117, so support for macOS 15 is unproven until the app tests pass there. macOS 26 was not tested. Versions 3.0.0 and 3.0.1 are affected by SC-117.
+
 **Features.** Onboarding and agent setup, rooms and participants, mentions, message queue with pause/resume/stop, approvals and edit review, conflict resolution and undo, versions, activity, inbox, memory, Mission Control, Quick Chat and Companion, local models and gateway, export, recovery, Settings and Help.
 
 ## Acceptance criteria

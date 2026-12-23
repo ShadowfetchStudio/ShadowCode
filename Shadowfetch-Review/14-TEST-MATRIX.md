@@ -16,7 +16,7 @@ Baseline totals: 483 ShadowCodeKit tests in 105 suites with 1 issue, and 89 Shad
 
 ## Update of 23 December 2026
 
-Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `52cb8547`, `final9`: 684 engine and 244 app tests, and 246 app tests in the control style customers get. These totals include 36 skipped opt-in tests: 653, 242 and 243 really ran. `HelpDocumentsTests`, 10 tests, passed again after the texts changed in `c7cdc2a2`. A commit in a row says where the tested correction was made. `16-REGRESSION-REPORT.md` has every complete run.
+Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `dada19b4`, `final10`, on macOS 27.3: 684 engine and 245 app tests, and 247 app tests in the control style customers get. These totals include 36 skipped opt-in tests: 653, 243 and 244 really ran. "Passed" says nothing about macOS 15. See "macOS 15" below. A commit in a row says where the tested correction was made. `16-REGRESSION-REPORT.md` has every complete run.
 
 ### Baseline rows that were open
 
@@ -77,6 +77,11 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 | Approval | A request that is neither a command nor a change, and extra input beside one (SEC-C24), `52cb8547` | `aRequestThatIsNeitherCommandNorChangeShowsAllItsInput` | Passed |
 | Approval | A listed place is not taken for the folder of a command (CPO-C14), and Open Interpreter's folder must be text, `52cb8547` | `aCommandSaysWhichFolderItRunsIn`, with new cases | Passed |
 | Agents | Web access closed for goose, `52cb8547` | `environmentIsPrivateLocalAndAsksFirst` | Passed. It checks the setting, not the real program |
+| Pictures | An agent's picture in a list or a stack (SC-117), `dada19b4` | `avatarsAndLogosDoNotContainEachOther` | Passed on macOS 27.3. No result on macOS 15 yet. With the old code put back it failed on macOS 27.3 |
+
+### macOS 15
+
+GitHub's runner has macOS 15.8.3. At `c27ac60d`, as of 13:17 UTC on 23 December 2026, the engine tests, assemble and start, and packaging had passed. Both app-test jobs, ui and flatpak were still running. So no app test has a complete result on macOS 15 for the corrected version, and macOS 26 was not tested. "Assemble and start" opens an empty library, with no room or agent picture.
 
 ### Still without a test
 
@@ -92,7 +97,9 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 - The confirming click of Delete Template.
 - A successful agent install being spoken.
 - The packaged app with the keyboard only, a real sleep, a full disk and a network drive.
-- The jobs on GitHub. They have never run for this version. A release needs both to pass on the exact commit.
+- The app tests on macOS 15: the jobs had not finished. A release needs them to pass.
+- The released 3.0.0 and 3.0.1 on macOS 15.
+- Loops between other views than `AgentAvatar`, `DirectoryLogo` and `DirectoryTile`. The Principal Engineer searched the source and found none.
 - The empty message after a reply without text, and the time to a usable window.
 
 The Chief lets these gaps stay for the owner's own use. `20-FINAL-RELEASE-DECISION.md` says which of them would return points.

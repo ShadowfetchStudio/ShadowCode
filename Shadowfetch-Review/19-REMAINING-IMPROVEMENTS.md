@@ -1,10 +1,10 @@
 # Remaining improvements · ShadowCode for Mac
 
-Updated on 23 December 2026, for `52cb8547`. No P0, P1 or P2 is open. Nothing in this file has been done, except where it says so.
+Updated on 23 December 2026, for `dada19b4`. One P1 is open: SC-117, a crash on macOS 15. It is corrected in the code and awaits confirmation on macOS 15, so it is not listed below. No P0 or P2 is open. Nothing in this file has been done, except where it says so.
 
-**The Chief's rulings, for `52cb8547`.** All twelve open P3s may stay, and so may the P4s: "The reasons are fair." That no library copy exists until the format changes may stay as a stated limit. Two of the P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
+**The Chief's rulings on P3s and P4s, given for `52cb8547`.** All twelve open P3s may stay, and so may the P4s: "The reasons are fair." That no library copy exists until the format changes may stay as a stated limit. Two of the P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
 
-Her verdict is CONDITIONALLY APPROVED, for the owner's own use only. `20-FINAL-RELEASE-DECISION.md` has her conditions.
+Her verdict on `dada19b4` is CONDITIONALLY APPROVED, for the owner's own use on macOS 27 only. `20-FINAL-RELEASE-DECISION.md` has her conditions.
 
 Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
@@ -75,6 +75,8 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | QA | The new web settings have not been tried with the real goose and Open Interpreter. Both reach their local model over plain http, so they depend on the exception for this Mac | nanobot already uses the same settings. If a program ignored the exception, it would get no answers at all. **One reply from each would settle it.** The Chief gives it no severity, because it is missing evidence and not a known defect. It may stay open for the owner's use, but not for a release |
 | QA | No test records that extra input beside an agent's own attached change is not listed | The test should come with the correction. See the CISO's item under P3 |
 | QA | No test for text sent with a move, or for extra input of a "fetch" request | The shared rule is tested in other cases |
+| Principal Engineer | The plain app-test job on GitHub doesn't check that any test ran, so a filter that matches nothing might pass | The shipped-style job does check. The "Test run with" lines must be read when the jobs finish. Not yet ruled on by the Chief |
+| Principal Engineer | The new test for SC-117 guards only three views by name | A search of all 137 view types found no other loop. Not rated |
 | CISO | `locations` or `content` of an unexpected type are dropped without a word, and empty text gives an empty card | The CISO knows of no supported agent that acts on it |
 | CISO | A line separator inside a value isn't marked, the agent's own text can look like a field, and very large numbers are rounded | As above |
 | CISO | `working_dir` is listed, but the card also says that the agent gave no folder | As above |
@@ -116,6 +118,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 - A person has no library copy to restore until the library's format changes.
 - A drive that can't lock opens its library without protection against a second copy. Versions from before this review take no lock.
 - Locate refuses a nanobot launcher that starts with `env` or a shell line, and says what to choose.
+- macOS 15 is unproven until the app tests pass there, and macOS 26 was not tested.
 - Agents were stand-ins in every check, and VoiceOver was not listened to.
 
 ## Decisions for the owner
@@ -123,7 +126,8 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 | Decision | What waits for it |
 |---|---|
 | Notarize the public build | CISO 1.5 points, Product 2, Chief 0.5 |
-| Allow a pull request or a push to `main`, so that the checks run on GitHub. `c7cdc2a2` is there on `review/board-1`, but the jobs do not run for that branch. A pull request is not a release. The Chief requires both jobs to pass on the exact commit that is released | CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5, Chief 1. Product 1 needs the version on `main`. SC-062 has never run there |
+| Put a warning about macOS 15 on the release pages of 3.0.0 and 3.0.1 and in the README. Both versions contain SC-117. The Chief and the Principal Engineer recommend it. The Chief's text is in file 20 | People with macOS 15 can download 3.0.1 today |
+| Merge to `main`, after the checks pass. Pull request 2 is open, and its checks had not finished at 13:17 UTC on 23 December. A pull request is not a release | Product 1. The points for a GitHub run (CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5) wait for the app tests, and then for those reviewers |
 | Publish README's "Get help" section before or with the release | Support 0.5. Report a Problem opens it |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |
