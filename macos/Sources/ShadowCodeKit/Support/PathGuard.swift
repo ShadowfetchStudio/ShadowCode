@@ -101,6 +101,7 @@ extension PathGuard {
 
     /// The part of a full path that is the project's own folder, which the agent didn't spell, and the rest.
     private func split(_ path: String) -> (folder: String, rest: String) {
+        if path != "/", rootSpellings.contains(where: { $0.utf8.elementsEqual(path.utf8) }) { return (path, "") }
         for root in rootSpellings where root != "/" && path.utf8.starts(with: (root + "/").utf8) {
             return (root + "/", String(decoding: path.utf8.dropFirst(root.utf8.count + 1), as: UTF8.self))
         }
@@ -109,12 +110,11 @@ extension PathGuard {
 
     private func isPlain(_ path: String) -> Bool {
         let (folder, rest) = split(path)
-        let odd = { (scalar: Unicode.Scalar) in
-            scalar != " " && scalar.properties.isWhitespace || scalar.properties.generalCategory == .control
-        }
-        guard !(agentRewritesSpaces ? path : rest).unicodeScalars.contains(where: odd),
-              // Agents trim the ends, of spaces and of some invisible characters.
-              ![rest.unicodeScalars.first, rest.unicodeScalars.last].contains(where: { $0 == " " || $0?.properties.generalCategory == .format }),
+        let breaks: [Unicode.GeneralCategory?] = [.control, .lineSeparator, .paragraphSeparator]
+        // Agents trim the ends, of spaces and of some invisible characters.
+        let trimmed: [Unicode.GeneralCategory?] = [.spaceSeparator, .format]
+        guard !rest.unicodeScalars.contains(where: { breaks.contains($0.properties.generalCategory) }),
+              ![rest.unicodeScalars.first, rest.unicodeScalars.last].contains(where: { trimmed.contains($0?.properties.generalCategory) }),
               // Markup left over from a tool call, such as "</arg_value>>".
               !rest.unicodeScalars.contains("<") else { return false }
         // A mark joined to one of these hides it from code that compares whole characters.
@@ -137,8 +137,16 @@ extension PathGuard {
         if folder.isEmpty, let first = rest.unicodeScalars.first, Self.opening.contains(first) {
             readings.append(String(rest.unicodeScalars.dropFirst()))
         }
-        return readings.map { folder + $0 } + [Self.tidied(path)]
+        return readings.map { folder + $0 } + [Self.tidied(path), agentRewritesSpaces ? Self.plainSpaces(path) : folder + Self.plainSpaces(rest)]
     }
+
+    /// Every other kind of space, such as the narrow one in the names of screenshots, made plain.
+    private static func plainSpaces(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { $0.properties.generalCategory == .spaceSeparator ? " " : $0 }))
+    }
+
+    /// Whether the agent changes a space in this name, which can make it the name of another file in the folder.
+    func isRewritten(_ path: String) -> Bool { agentRewritesSpaces && !Self.plainSpaces(path).utf8.elementsEqual(path.utf8) }
 
     /// Without ".", ".." and extra slashes, worked out from the text alone. That is another place
     /// than the system finds when a folder before the ".." is a link.

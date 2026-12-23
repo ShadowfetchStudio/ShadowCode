@@ -11,6 +11,7 @@ public enum OpenClawToolPreview {
         var diffs: [FileDiff] = []
         var notes: [String] = []
         var alsoNames: [String] = []
+        var missing = ChangePreview.rewritten(in: params, workspace)
         switch tool {
         case "write":
             if let path = path(params), let content = params["content"].string {
@@ -43,6 +44,7 @@ public enum OpenClawToolPreview {
                 diffs = parsed.diffs
                 notes += parsed.notes
                 alsoNames = parsed.moves
+                missing = ChangePreview.rewritten(parsed.names, workspace)
             }
         default:
             break
@@ -57,7 +59,7 @@ public enum OpenClawToolPreview {
                                   text: (["OpenClaw wants to use its \(tool) tool."] + notes).joined(separator: "\n"), diffs: diffs,
                                   options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Approve"),
                                             ApprovalOption(id: "reject_once", kind: "reject_once", name: "Deny")],
-                                  alsoNames: alsoNames)
+                                  missing: missing, alsoNames: alsoNames)
     }
 
     static func path(_ params: JSONValue) -> String? {
@@ -96,10 +98,11 @@ public enum OpenClawToolPreview {
     /// The `*** Begin Patch` format: Add File (+lines), Delete File, Update File with `@@`
     /// hunks of context (space or blank), removed (-) and added (+) lines, optional Move to.
     /// Returns nil unless every line was understood, so a file can't be missing from the card.
-    static func patch(_ input: String, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], moves: [String])? {
+    static func patch(_ input: String, workspace: PathGuard) -> (diffs: [FileDiff], notes: [String], moves: [String], names: [String])? {
         var diffs: [FileDiff] = []
         var notes: [String] = []
         var moves: [String] = []
+        var names: [String] = []
         enum Mode { case none, add, update, ended }
         var mode = Mode.none
         var path = ""
@@ -124,17 +127,17 @@ public enum OpenClawToolPreview {
             }
             if let target = value("*** Add File:") ?? value("*** Update File:") {
                 guard mode != .ended, !target.isEmpty else { return nil }
-                flush(); mode = line.hasPrefix("*** Add") ? .add : .update; path = target
+                flush(); mode = line.hasPrefix("*** Add") ? .add : .update; path = target; names.append(target)
             } else if let target = value("*** Delete File:") {
                 guard mode != .ended, !target.isEmpty else { return nil }
-                flush()
+                flush(); names.append(target)
                 let text = current(target, workspace)
                 diffs.append(FileDiff(path: absolute(target, workspace), oldText: text ?? "", newText: "", insideWorkspace: inside(target)))
                 notes.append("Deletes \(target)." + (text == nil ? " Its contents can't be shown." : ""))
             } else if let target = value("*** Move to:") {
                 guard mode == .update, moveTarget == nil, old.isEmpty, new.isEmpty, !target.isEmpty else { return nil }
                 moveTarget = target
-                moves.append(target)
+                moves.append(target); names.append(target)
                 notes.append("Moves \(path) to \(target).")
                 if !inside(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
             } else if value("*** Begin Patch") == "" {
@@ -158,7 +161,7 @@ public enum OpenClawToolPreview {
             }
         }
         flush()
-        return diffs.isEmpty ? nil : (diffs, notes, moves)
+        return diffs.isEmpty ? nil : (diffs, notes, moves, names)
     }
 }
 

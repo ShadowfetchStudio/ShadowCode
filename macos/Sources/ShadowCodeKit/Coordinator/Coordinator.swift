@@ -1956,6 +1956,7 @@ public actor Coordinator {
         if approval.diffs.contains(where: { !$0.insideWorkspace }) {
             return "This change is outside the project folder, so ShadowCode won't approve it."
         }
+        if let reason = liveDetails[approval.id]?.denyReason { return reason }
         // The person approves what they can read, all of it.
         let hidden = liveDetails[approval.id].map { !$0.isComplete }
             ?? (approval.kind == .execute && approval.detail.contains(Redactor.placeholder))

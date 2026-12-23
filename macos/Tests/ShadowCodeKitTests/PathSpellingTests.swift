@@ -26,7 +26,9 @@ import Testing
             for name in Self.existing { try Data("x".utf8).write(to: root.appendingPathComponent(name)) }
         }
 
-        static let existing = ["a.txt", "@scope/index.ts", "Résumé final.txt", "100% done.txt", "it's 5 PM.txt"]
+        static let existing = ["a.txt", "@scope/index.ts", "Résumé final.txt", "100% done.txt", "it's 5 PM.txt"] + unusual
+        /// Names with a space other than the plain one: a macOS screenshot, French and Japanese text files.
+        static let unusual = ["Screenshot 2026-12-21 at 5.01.22\u{202F}PM.png", "Rapport\u{A0}: 2026.md", "全角\u{3000}空白.txt"]
 
         /// Each of these is, or could be read by an agent as, a place outside the project.
         var doubtful: [String] {
@@ -40,7 +42,7 @@ import Testing
                 "vscode://file" + secret, "@/a.txt",
                 encoded, "@" + encoded, "file%3A//" + secret, "%40" + secret, "%7E/x", "%2e%2e/outside/secret.txt", "..%2Foutside%2Fsecret.txt",
                 "%252e%252e/outside/secret.txt", "li%6Ek", "my%20link", "a%00.txt",
-                "my\u{A0}link", "my\u{2003}link", "my\u{202F}link", "my\u{3000}link", "my\u{85}link", "my\tlink", "a.txt\n", " a.txt", "a.txt ",
+                "my\u{A0}link", "my\u{2003}link", "my\u{202F}link", "my\u{3000}link", "my\u{85}link", "my\tlink", "a\u{2028}b.txt", "a.txt\u{202F}", "@\u{A0}a.txt", "a.txt\n", " a.txt", "a.txt ",
                 "\u{A0}" + secret, "\u{FEFF}" + secret, "\u{FEFF}" + root.path + "\u{200B}/x", "li\u{200B}nk", "\u{200B}~/x", "\u{2060}@" + secret,
                 "link</arg_value>>", "link</arg_value>", "link<arg_value>", secret + "</arg_value>>", "a.txt</arg_value>>",
                 "\"" + secret + "\"", "'" + secret + "'", "`link`", "\"link\"", "\u{201C}link\u{201D}", "<link>", "(link)", "(link))",
@@ -53,7 +55,7 @@ import Testing
 
         var ordinary: [String] {
             Self.existing + Self.existing.map { root.appendingPathComponent($0).path } + [
-                ".", "./a.txt", "sub/../a.txt", "sub/", "shortcut/a.txt", "new.txt", "@types/node/index.d.ts", "@modal/(group)/[id]/[...slug].tsx", "(group)/page.tsx",
+                root.path, root.path + "/", ".", "./a.txt", "sub/../a.txt", "sub/", "shortcut/a.txt", "new.txt", "@types/node/index.d.ts", "@modal/(group)/[id]/[...slug].tsx", "(group)/page.tsx",
                 "user@example.txt", "icon@2x.png", "a file with spaces.txt", "Ünïcödé/naïve café.md", "e\u{301}te\u{301}.txt", "日本語/ファイル.txt",
                 "👨‍👩‍👧 family.txt", "می‌خواهم.txt", "50%20off.txt", "100%.txt", "a&b #1, (copy).txt", "Bob's notes.txt", "$id.tsx", "file.txt", "files/a.txt",
                 "a:b.txt", "back~up.txt", "notes~", "..hidden", "-dash.txt", "\"quoted\".txt",
@@ -68,14 +70,14 @@ import Testing
     }
 
     /// The folder's own name is not the agent's spelling: whatever it holds, files in it stay usable.
-    @Test(arguments: ["Bob's App", "50%20 off", "a <b> \\ c", "Ｗｉｄｅ", "(copy) \"x\"", "@home", "5 PM.app"])
+    @Test(arguments: ["Bob's App", "50%20 off", "a <b> \\ c", "Ｗｉｄｅ", "(copy) \"x\"", "@home", "5 PM.app", "Project (1)"])
     func projectsWithUnusualNamesStillWork(_ name: String) throws {
         let place = try Place(name), scope = PathGuard(root: place.root)
         for path in place.ordinary { #expect(ChangePreview.inside(path, scope), "\(path.debugDescription)") }
         for path in place.doubtful { #expect(!ChangePreview.inside(path, scope), "\(path.debugDescription)") }
     }
 
-    @Test(.enabled("needs Node.js") { await TestNode.isUsable() }, arguments: ["project", "Bob's App", "50%20 off"])
+    @Test(.enabled("needs Node.js") { await TestNode.isUsable() }, arguments: ["project", "Bob's App", "50%20 off", "Project (1)"])
     func piAsksAboutEveryDoubtfulRead(_ name: String) async throws {
         let place = try Place(name), base = place.outside
         func json(_ value: some Encodable) throws -> String { String(decoding: try JSONEncoder().encode(value), as: UTF8.self) }
@@ -149,6 +151,29 @@ import Testing
         #expect(ChangePreview.inside(file, PathGuard(root: root)))
         #expect(!ChangePreview.inside(file, PathGuard(root: root, agentRewritesSpaces: true)))
         #expect(ChangePreview.inside("a.txt", PathGuard(root: root, agentRewritesSpaces: true)))
+    }
+
+    /// SC-100: OpenClaw and Pi make unusual spaces plain, and that can name another file in the project.
+    @Test func aChangeToANameTheyRewriteCanOnlyBeDeniedAndSaysWhy() async throws {
+        let place = try PathSpellingTests.Place(), scope = PathGuard(root: place.root, agentRewritesSpaces: true)
+        let pi = try await PiTests().session(place.root)
+        let reason = "This name contains an unusual space, so ShadowCode can't tell which file would change. It can only be denied."
+        for name in ["Rapport\u{A0}: 2026.md", "new\u{202F}file.txt", "@Rapport\u{A0}: 2026.md", place.root.path + "/Rapport\u{A0}: 2026.md"] {
+            let write: JSONValue = ["path": .string(name), "content": "y"]
+            let patch: JSONValue = ["input": .string("*** Begin Patch\n*** Update File: a.txt\n*** Move to: \(name)\n@@\n-x\n+y\n*** End Patch\n")]
+            for ask in [OpenClawToolPreview.ask(requestID: "1", tool: "write", params: write, workspace: scope),
+                        OpenClawToolPreview.ask(requestID: "1", tool: "apply_patch", params: patch, workspace: scope),
+                        try #require(await pi.ask(id: "1", tool: "write", args: write))] {
+                #expect(ask.diffs.allSatisfy { $0.insideWorkspace } && !ask.diffs.isEmpty, "it is not outside the project")
+                #expect(!ask.options.contains { $0.allows } && ask.options.contains { !$0.allows })
+                #expect(ask.detail.hasPrefix(reason) && ask.liveDetail?.denyReason == reason)
+            }
+        }
+        let plain = OpenClawToolPreview.ask(requestID: "1", tool: "write", params: ["path": "a.txt", "content": "y"], workspace: scope)
+        #expect(plain.options.contains { $0.allows })
+        await pi.close()
+        // Other agents open the name as it is written.
+        #expect(ChangePreview.inside("Rapport\u{A0}: 2026.md", PathGuard(root: place.root)))
     }
 
     /// OpenInterpreter's card used to put the project folder in front of a name before checking it.

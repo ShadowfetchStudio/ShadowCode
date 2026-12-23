@@ -9,6 +9,15 @@ enum ChangePreview {
     /// Whether an agent's path stays inside the project, however the agent may read it.
     static func inside(_ path: String, _ workspace: PathGuard) -> Bool { workspace.containsEveryReading(of: path) }
 
+    /// Why a change to one of these names can only be denied although it is inside the project, or nil.
+    static func rewritten(_ names: [String], _ workspace: PathGuard) -> String? {
+        guard names.contains(where: workspace.isRewritten) else { return nil }
+        return "This name contains an unusual space, so ShadowCode can't tell which file would change. It can only be denied."
+    }
+
+    /// The same, for the names in a tool's input.
+    static func rewritten(in input: JSONValue, _ workspace: PathGuard) -> String? { rewritten(paths(input, pathKeys + destinationKeys), workspace) }
+
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]
     private static let sourceKeys = ["source", "src", "from", "old_path", "oldPath"]
     private static let destinationKeys = ["destination", "dest", "new_path", "newPath", "move_path", "movePath"]

@@ -206,8 +206,10 @@ public actor PiRPCSession: AgentSession {
         var diffs: [FileDiff] = []
         var details: [String] = []
         var alsoNames: [String] = []
+        var missing: String?
         switch tool {
         case "edit", "write":
+            missing = ChangePreview.rewritten(in: args, workspace)
             let preview = RawInputPreview.diffs(args, workspace: workspace)
             guard !preview.unreadable,
                   let whole = ChangePreview.complete(preview.diffs, kind: "edit", input: args, locations: [], workspace: workspace) else { return nil }
@@ -227,7 +229,7 @@ public actor PiRPCSession: AgentSession {
                                   diffs: diffs, options: [ApprovalOption(id: "allow_once", kind: "allow_once", name: "Allow once"),
                                                           ApprovalOption(id: "reject_once", kind: "reject_once", name: "Reject")],
                                   knownSecrets: knownSecrets,
-                                  missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : nil,
+                                  missing: tool == "bash" && details.isEmpty ? "Pi didn't say what it would run, so this can only be denied." : missing,
                                   alsoNames: alsoNames)
     }
 

@@ -157,9 +157,10 @@ public struct PiAdapter: AgentAdapter {
       while (open.length > 0) {
         const reading = open.pop();
         // The project's own folder is not the agent's spelling.
-        const folder = [root, path.resolve(cwd)].map((name) => name + path.sep).find((name) => reading.startsWith(name)) ?? "";
+        const own = [root, path.resolve(cwd)].filter((name) => name !== path.sep);
+        const folder = own.find((name) => reading === name) ?? own.map((name) => name + path.sep).find((name) => reading.startsWith(name)) ?? "";
         const rest = reading.slice(folder.length);
-        if (/[^\\P{White_Space} ]|\\p{Cc}|\\p{Cs}/u.test(reading) || /^[ \\p{Cf}]|[ \\p{Cf}]$|</u.test(rest)) return false;
+        if (/[\\p{Cc}\\p{Cs}\\p{Zl}\\p{Zp}]/u.test(rest) || /^[\\p{Zs}\\p{Cf}]|[\\p{Zs}\\p{Cf}]$|</u.test(rest)) return false;
         if (folder === "" && (rest === "" || /^(~|file:|[a-z][a-z0-9+.-]*:\\/)/i.test(rest))) return false;
         if (!contains(reading)) return false;
         // Pi tries these names when there is no file by the name it was given.
@@ -173,7 +174,8 @@ public struct PiAdapter: AgentAdapter {
         if (folder === "" && OPENING.has(rest[0])) others.push(rest.slice(1));
         // Pi also tidies "..", from the text alone: another place when the folder before it is a link.
         const tidied = path.normalize(reading);
-        const next = [...others.map((other) => folder + other), tidied === "/" ? tidied : tidied.replace(/\\/$/, "")];
+        // Unusual spaces, such as the narrow one in the names of screenshots, become plain in the whole path.
+        const next = [...others.map((other) => folder + other), reading.replace(/\\p{Zs}/gu, " "), tidied === "/" ? tidied : tidied.replace(/\\/$/, "")];
         for (const other of next) {
           if (seen.has(other)) continue;
           seen.add(other);
