@@ -58,15 +58,20 @@ enum ChangePreview {
 
     /// What a card says when something is already at the place a file is moved to, or nil. Whether the
     /// agent would replace it isn't known. Renaming only the capitals of a name finds the same file.
-    static func replaced(byMovingTo target: String, from sources: [String], _ workspace: PathGuard) -> String? {
-        func file(_ path: String) -> stat? {
-            var info = stat()
-            guard inside(path, workspace), let url = workspace.resolve(path), lstat(url.path, &info) == 0 else { return nil }
-            return info
-        }
-        guard let there = file(target),
-              !sources.lazy.compactMap(file).contains(where: { $0.st_ino == there.st_ino && $0.st_dev == there.st_dev }) else { return nil }
+    static func replaced(byMovingTo target: String, from sources: Set<FileID>, _ workspace: PathGuard) -> String? {
+        guard let there = FileID(target, workspace), !sources.contains(there) else { return nil }
         return "There is already something at \(OpenClawToolPreview.absolute(target, workspace)). This move may replace it."
+    }
+
+    /// Which file on which disk a name leads to now; nil when there is none, or outside the project.
+    struct FileID: Hashable {
+        let disk: dev_t, number: ino_t
+
+        init?(_ path: String, _ workspace: PathGuard) {
+            var info = stat()
+            guard ChangePreview.inside(path, workspace), let url = workspace.resolve(path), lstat(url.path, &info) == 0 else { return nil }
+            (disk, number) = (info.st_dev, info.st_ino)
+        }
     }
 
     private static let pathKeys = ["path", "file_path", "filePath", "filepath", "file", "target_file", "paths", "files"]
@@ -112,6 +117,7 @@ enum ChangePreview {
                 seen.formUnion([source, target])
             }
         }
+        lazy var moved = Set((sources + given.map(\.path)).compactMap { FileID($0, workspace) })
         for path in sources + destinations where !inside(path, workspace) || !seen.contains(location(path)) {
             let place = location(path)
             if !inside(path, workspace) {
@@ -126,7 +132,7 @@ enum ChangePreview {
             } else if !given.isEmpty {
                 notes.append("Also names \(place).")
                 also.append(place)
-                if destinations.contains(path), let replaced = replaced(byMovingTo: path, from: sources + given.map(\.path), workspace) { notes.append(replaced) }
+                if destinations.contains(path), let replaced = replaced(byMovingTo: path, from: moved, workspace) { notes.append(replaced) }
             }
             seen.insert(place)
         }

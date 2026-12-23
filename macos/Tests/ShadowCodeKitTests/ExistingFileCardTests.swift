@@ -112,6 +112,19 @@ import Testing
         await session.close()
     }
 
+    /// PERF-C15: each source is looked up once, not once for every destination.
+    @Test func manyMovesInOneRequestAreCheckedQuickly() throws {
+        let root = temporaryDirectory("moves"), scope = PathGuard(root: root), count = 400
+        for index in 0..<count { try Data("x".utf8).write(to: root.appendingPathComponent("to\(index)")) }
+        let list = { (name: String) in JSONValue.array((0..<count).map { .string("\(name)\($0)") }) }
+        let given = [FileDiff(path: "from0", oldText: "a", newText: "b", insideWorkspace: true)]
+        let start = clock()
+        let whole = try #require(ChangePreview.complete(given, kind: "move", input: ["paths": list("from"), "to": list("to")], locations: [], files: CardFiles(scope)))
+        #expect(whole.notes.count { $0.contains("already something") } == count)
+        // About 0.2 s of processor time. One look for each pair would take over 10 s.
+        #expect(Double(clock() - start) / Double(CLOCKS_PER_SEC) < 3)
+    }
+
     /// PERF-C13 and SRE-C9: a short request can't fill a card with any amount of text.
     @Test func aShortRequestCannotLoadAnyAmountOfText() async throws {
         let root = temporaryDirectory("large"), scope = PathGuard(root: root, agentRewritesSpaces: true)
@@ -145,6 +158,8 @@ import Testing
         let every: JSONValue = ["file_path": "0.txt", "old_string": "a", "new_string": .string(String(repeating: "b", count: 1_000)), "replace_all": true]
         let grown = RawInputPreview.diffs(every, names: .grokBuild, workspace: scope)
         #expect(grown.unreadable && grown.diffs.isEmpty)
+        let small: JSONValue = ["file_path": "0.txt", "old_string": "a", "new_string": "bb", "replace_all": true]
+        #expect(RawInputPreview.diffs(small, names: .grokBuild, workspace: scope).diffs.first?.newText.utf8.count == size * 2)
         try FileManager.default.removeItem(at: root)
     }
 

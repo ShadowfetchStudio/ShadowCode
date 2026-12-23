@@ -188,7 +188,7 @@ public enum OpenClawToolPreview {
                 moveTarget = target
                 moves.append(target); names.append(target)
                 notes.append("Moves \(path) to \(target).")
-                if let replaced = ChangePreview.replaced(byMovingTo: target, from: [path], workspace) { notes.append(replaced) }
+                if let replaced = ChangePreview.replaced(byMovingTo: target, from: Set([ChangePreview.FileID(path, workspace)].compactMap { $0 }), workspace) { notes.append(replaced) }
                 if !inside(target) { notes.append("Outside the project folder: \(absolute(target, workspace)).") }
             } else if value("*** Begin Patch") == "" {
                 guard mode == .none, diffs.isEmpty else { return nil }
@@ -319,9 +319,11 @@ public enum RawInputPreview {
                 // Replacing every match can turn a short request into any amount of text.
                 if every {
                     for edit in edits where !edit.old.isEmpty {
-                        let parts = (applied ?? "").components(separatedBy: edit.old)
-                        guard (applied ?? "").utf8.count + (parts.count - 1) * (edit.new.utf8.count - edit.old.utf8.count) <= CardFiles.limit else { return ([], [], true) }
-                        applied = parts.joined(separator: edit.new)
+                        let text = applied ?? "", growth = edit.new.utf8.count - edit.old.utf8.count
+                        // Matches are only counted when so many could fit in the text that it might grow too long.
+                        if growth > 0, text.utf8.count / edit.old.utf8.count > (CardFiles.limit - text.utf8.count) / growth,
+                           text.utf8.count + (text.components(separatedBy: edit.old).count - 1) * growth > CardFiles.limit { return ([], [], true) }
+                        applied = text.replacingOccurrences(of: edit.old, with: edit.new)
                     }
                 } else { applied = OpenClawToolPreview.apply(edits, to: original) }
                 if let applied, applied != original {
