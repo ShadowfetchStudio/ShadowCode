@@ -248,6 +248,13 @@ struct ConversationView: View {
     let room: Room
     @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var compactTranscript = false
+    /// The page has been on screen for a moment.
+    @State private var opened = false
+    /// The message to open at, until then.
+    @State private var firstTarget: String?
+
+    /// Whether a page can be sent to a message while it opens. Seen on macOS 27, and not on macOS 15.
+    private static var opensAtTarget: Bool { if #available(macOS 27, *) { true } else { false } }
 
     var body: some View {
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
@@ -313,8 +320,18 @@ struct ConversationView: View {
             .onChange(of: waiting.count) { if model.findMatchID == nil { position.scrollTo(edge: .bottom) } }
             .onChange(of: model.findMatchID) { if let id = model.findMatchID { scroll(to: id, anchor: .center) } }
             .onChange(of: model.scrollTarget, initial: true) {
-                if let id = model.scrollTarget { scroll(to: id, anchor: .top); model.scrollTarget = nil }
+                guard let id = model.scrollTarget else { return }
+                model.scrollTarget = nil
+                if opened || Self.opensAtTarget { scroll(to: id, anchor: .top) } else { firstTarget = id }
             }
+            .task {
+                // Until the page is on screen, macOS 15 puts "start at the end" above the message asked for.
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled else { return }
+                opened = true
+                if let id = firstTarget { firstTarget = nil; scroll(to: id, anchor: .top) }
+            }
+            .onDisappear { opened = false }
         }
     }
 

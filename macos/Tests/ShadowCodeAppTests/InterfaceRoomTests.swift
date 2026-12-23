@@ -179,11 +179,16 @@ import Testing
         }
         app.model.scrollTarget = app.model.messages[4].id
         let view = HostedView(RootView(), model: app.model)
-        await view.settle(1.5)
+        var seen: [String] = []
+        for _ in 0..<15 {
+            await view.settle(0.1)
+            let list = view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height }
+            seen.append("\(Int(list?.contentView.bounds.minY ?? -1)) of \(Int(list?.documentView?.frame.height ?? -1))")
+        }
         let list = try #require(view.views(NSScrollView.self).filter { $0.frame.width > 480 }.max { $0.frame.height < $1.frame.height })
         func fromEnd() -> CGFloat { list.documentView!.frame.height - list.contentView.bounds.maxY }
         let place = list.contentView.bounds.minY
-        #expect(fromEnd() > 1000, "opened at the fifth message: \(place)")
+        #expect(fromEnd() > 1000, "opened at the fifth message: \(seen)")
         let last = try #require(app.model.messages.last).id
         for size in 1...3 { app.model.streaming[last] = String(repeating: "grow ", count: 400 * size); await view.settle(0.3) }
         #expect(abs(list.contentView.bounds.minY - place) < 2, "\(list.contentView.bounds.minY), not \(place)")
