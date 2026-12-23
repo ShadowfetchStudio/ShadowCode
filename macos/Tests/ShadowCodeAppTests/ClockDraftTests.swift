@@ -20,7 +20,7 @@ import Testing
         try await c.setPaused(true, roomID: a.id)
         let old = Draft(roomID: a.id, body: previous, updatedAt: Date().addingTimeInterval(3600))
         try await c.saveDraft(old)
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         #expect(model.ready)
         let restored = try await model.roomDraft(a.id)
@@ -53,7 +53,7 @@ import Testing
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         let c = try Coordinator(paths: AppPaths(root: root.appending(path: "data")),
                                 secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         await model.start()
         let w = try await c.addWorkspace(name: "Conflict", folder: project)
         let room = try await c.createRoom(workspaceID: w.id, title: "Work", agentIDs: [])

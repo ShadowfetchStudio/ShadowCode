@@ -22,7 +22,7 @@ extension AppModelTests {
         try await c.setPaused(true, roomID: room.id)
         let a = try #require(try await c.send("First", roomID: room.id).first)
         let b = try #require(try await c.send("Second", roomID: room.id).first)
-        let model = AppModel(coordinator: c)
+        let model = AppModel(coordinator: c, settings: MemorySettings())
         model.rooms = [room, other]
         model.selection = .room(room.id)
         let refreshed = Mutex(false)

@@ -107,7 +107,7 @@ struct SnapshotTests {
                                               .hermes: OnboardingTests.ScriptedAdapter(kind: .hermes),
                                               .opencode: OnboardingTests.ScriptedAdapter(kind: .opencode),
                                           ])
-        let model = AppModel(coordinator: coordinator)
+        let model = AppModel(coordinator: coordinator, settings: MemorySettings())
         await model.start()
         do {
             try await renderInterfaces(model: model, project: project, folder: folder)
@@ -259,7 +259,7 @@ struct SnapshotTests {
                                               .hermes: OnboardingTests.ScriptedAdapter(kind: .hermes, localModel: true),
                                               .opencode: OnboardingTests.ScriptedAdapter(kind: .opencode),
                                           ])
-        let newcomer = AppModel(coordinator: coordinator)
+        let newcomer = AppModel(coordinator: coordinator, settings: MemorySettings())
         await newcomer.start()
         do {
             let setup = OnboardingModel(app: newcomer)

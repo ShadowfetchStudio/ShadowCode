@@ -71,7 +71,7 @@ import ShadowCodeKit
             home: root,
             llamaServer: nil,
             adapters: [:])
-        let model = AppModel(coordinator: coordinator)
+        let model = AppModel(coordinator: coordinator, settings: MemorySettings())
         await model.start()
         defer { Task { await model.shutdown() } }
 

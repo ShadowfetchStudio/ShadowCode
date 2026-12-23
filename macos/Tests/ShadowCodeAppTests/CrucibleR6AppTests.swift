@@ -43,7 +43,8 @@ import Testing
 
         // --- NEW USER PASS ---
         let coordinator = try Coordinator(paths: AppPaths(root: dataDir), secrets: secrets, home: root, llamaServer: nil, adapters: adapters)
-        let model = AppModel(coordinator: coordinator)
+        let settings = MemorySettings()
+        let model = AppModel(coordinator: coordinator, settings: settings)
         await model.start()
 
         let clock = ContinuousClock()
@@ -74,7 +75,7 @@ import Testing
         // --- RETURNING USER PASS (relaunch against existing profile) ---
         let rStart = clock.now
         let returningCoord = try Coordinator(paths: AppPaths(root: dataDir), secrets: secrets, home: root, llamaServer: nil, adapters: adapters)
-        let returningModel = AppModel(coordinator: returningCoord)
+        let returningModel = AppModel(coordinator: returningCoord, settings: settings)
         await returningModel.start()
         let rLaunch = clock.now - rStart
         #expect(returningModel.workspaces.count == 1)
