@@ -173,6 +173,15 @@ public struct HermesAdapter: AgentAdapter {
 /// The real round trip every adapter's check uses: start, handshake, ask for a fixed
 /// phrase, verify it came back, stop. Nothing is simulated; a failure says which step.
 public enum ConnectionCheck {
+    /// Why this isn't the agent that was asked for, when the program names itself as another one
+    /// ShadowCode knows. Several agents start the same way, but each needs its own settings and limits.
+    static func mistaken(_ session: any AgentSession, for kind: AgentKind) async -> String? {
+        guard let name = await (session as? ACPSession)?.agentName.lowercased().filter(\.isLetter), !name.contains(kind.rawValue) else { return nil }
+        let known: [AgentKind] = [.hermes, .openclaw, .opencode, .goose, .nanobot, .grok]
+        guard let other = known.first(where: { name.contains($0.rawValue) }) else { return nil }
+        return "That is \(other.displayName), not \(kind.displayName). Choose the \(kind.displayName) program."
+    }
+
     public static let phrase = "ShadowCode connection check OK"
 
     /// Liveness and capability check without asking the model anything: start the agent,
@@ -183,6 +192,10 @@ public enum ConnectionCheck {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let session = try await adapter.openSession(config, workingDirectory: folder)
+            if let mistake = await mistaken(session, for: adapter.kind) {
+                await session.close()
+                throw ShadowError.processFailed(mistake)
+            }
             var detail = "Started and completed the Agent Client Protocol handshake."
             if let acp = session as? ACPSession {
                 let name = await acp.agentName, version = await acp.agentVersion
@@ -207,6 +220,10 @@ public enum ConnectionCheck {
         let session: any AgentSession
         do {
             session = try await adapter.openSession(config, workingDirectory: folder)
+            if let mistake = await mistaken(session, for: adapter.kind) {
+                await session.close()
+                throw ShadowError.processFailed(mistake)
+            }
             steps.append(.init(name: "Start \(adapter.kind.displayName)", passed: true, detail: "Started and opened a session."))
         } catch {
             steps.append(.init(name: "Start \(adapter.kind.displayName)", passed: false, detail: error.localizedDescription))

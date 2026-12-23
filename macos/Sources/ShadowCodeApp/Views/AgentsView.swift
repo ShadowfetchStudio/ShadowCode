@@ -313,7 +313,7 @@ struct AgentProfileSheet: View {
     @ViewBuilder private var checkAgain: some View {
         HStack {
             Button("Check Again") { ask(nil) }.disabled(checking)
-            if programIsMissing {
+            if canLocate {
                 Button("Locate \(agent.kind.displayName)…") { if let program = chooseProgram(agent.kind) { ask(program) } }
                     .disabled(checking)
             }
@@ -326,9 +326,11 @@ struct AgentProfileSheet: View {
 
     private var usesAccount: Bool { model.coordinator.adapter(agent.kind).capabilities.contains(.usesAccount) }
 
-    private var programIsMissing: Bool {
+    /// The program is missing, or the last check failed and it may be the wrong one.
+    private var canLocate: Bool {
         // Grok Bot is reached through its webhook, not a program on this Mac.
-        model.coordinator.adapter(agent.kind).profile.transport != .rest && !FileManager.default.isExecutableFile(atPath: current.executablePath)
+        model.coordinator.adapter(agent.kind).profile.transport != .rest
+            && (current.state == .needsAttention || !FileManager.default.isExecutableFile(atPath: current.executablePath))
     }
 
     /// Checks at once, or asks first when the check uses an account.

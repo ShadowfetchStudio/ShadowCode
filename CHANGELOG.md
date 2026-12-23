@@ -21,7 +21,7 @@ On Mac, your Mac stays awake while an agent works. It can sleep while a task onl
 
 On Mac, setup and Models take your Mac's memory and your limits into account before they suggest a model. You can choose **Continue While Downloading**: agents that need the model connect when it is ready, as long as setup stays open. An install that was interrupted is put right at the next launch.
 
-On Mac, an agent's profile has **Check Again**. If its program has moved, **Locate** lets you choose it, for OpenClaw and nanobot too. When you remove an agent, you choose what happens to its folder. Signing in to Grok uses the same home folder as the agent.
+On Mac, an agent's profile has **Check Again**. If its program has moved, **Locate** lets you choose it, for OpenClaw and nanobot too. If you choose another agent's program, ShadowCode names it and asks for the right one. When you remove an agent, you choose what happens to its folder. Signing in to Grok uses the same home folder as the agent.
 
 On Mac, opening a folder you already added goes to its project and keeps its memories, even if you archived or deleted its rooms.
 

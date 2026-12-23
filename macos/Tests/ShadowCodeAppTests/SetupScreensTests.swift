@@ -443,6 +443,44 @@ import Testing
         await model.shutdown()
     }
 
+    /// CX-R3-2: another agent's program answers the same protocol. It is refused by the name it gives,
+    /// the next step is on the screen, and Locate stays there to choose again.
+    @Test func anotherAgentsProgramIsRefusedInLocateAndInAddAgent() async throws {
+        let folder = try appTestScratch.get().appendingPathComponent("sc-mistaken-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let missing = folder.appendingPathComponent("hermes"), other = folder.appendingPathComponent("opencode"), right = folder.appendingPathComponent("right")
+        let source = try String(contentsOf: OnboardingTests.fakeAgent, encoding: .utf8)
+        for (file, name) in [(other, "OpenCode"), (right, "hermes-agent")] {
+            let program = source.replacingOccurrences(of: #""name": "fake-agent""#, with: #""name": "\#(name)""#)
+            try #require(program != source)
+            try Data(program.utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        let model = try await makeModel([.hermes: Scripted(kind: .hermes, account: false, places: [missing])])
+        let words = "Choose the \(AgentKind.hermes.displayName) program."
+        let agent = try await connected(.hermes, missing, model)
+        var chosen = other
+        let view = HostedView(AgentProfileSheet(agent: agent, chooseProgram: { _ in chosen }), model: model, size: CGSize(width: 520, height: 1600))
+        await view.settle()
+        let locate = "Locate \(AgentKind.hermes.displayName)…"
+        #expect(ScreenText.press(locate, in: view))
+        #expect(await eventually { ScreenText.text(in: view).contains(words) }, "\(ScreenText.text(in: view))")
+        #expect(model.agents.first?.state == .needsAttention && model.agents.first?.executablePath == missing.path)
+        await view.settle()
+        chosen = right
+        #expect(ScreenText.press(locate, in: view), "Locate is still offered")
+        #expect(await eventually { model.agents.first?.state == .connected }, "\(ScreenText.text(in: view))")
+        #expect(model.agents.first?.executablePath == right.path)
+        view.close()
+
+        // Add Agent: both its first look and its test message.
+        let first = await model.coordinator.probeConnection(kind: .hermes, executable: other, agentID: "new")
+        #expect(first.outcome == .failed && first.summary.contains(words), "\(first.summary)")
+        let test = await model.coordinator.checkConnection(kind: .hermes, executable: other, modelID: nil, agentID: "new")
+        #expect(test.outcome == .failed && test.summary.contains(words), "\(test.summary)")
+        await model.shutdown()
+    }
+
     @Test func theReconnectGuidanceNamesARealAction() {
         #expect(WorkspaceSetupAction.reconnect.guidance.contains("Check Again"))
     }
