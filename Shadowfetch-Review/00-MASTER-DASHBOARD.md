@@ -10,9 +10,9 @@
 | Weighted score reaches 97 | **No** |
 | Chief's score | **96.25 for the published 3.0.2.** The source keeps the 96.5 of `7ad464d2`. It was 96.0 at publication, because the published app had never been started. It has now been started once, with an empty library, and half of that 0.5 returned. It does not reach 97 |
 | Every weighted reviewer at 95 or more | **No.** The CTO and Reliability gave 94.5. All ten approve |
-| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected. SC-140 and SC-141, both P3, are closed. SC-142 and SC-143, both P4, are open |
-| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 12 with a number, SC-142 and SC-143 among them, and more in file 19 |
-| Findings | 190: 148 verified, 25 by trace, 16 open, 1 withdrawn |
+| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected. SC-140 and SC-141, both P3, are closed. SC-142, SC-143 (in part) and SC-144, all P4, are open |
+| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 13 with a number, SC-142, SC-143 and SC-144 among them, and more in file 19 |
+| Findings | 191: 148 verified, 25 by trace, 17 open, 1 withdrawn |
 | Complete check of `7ad464d2` | `final29`: every step passed on this Mac, with macOS 27.3: 1,214 tests listed (684 engine, 264 app, 266 app in the shipped control style), 1,178 ran and passed, 36 were skipped, none failed. `final28` on the same commit was not complete (SC-138). **A local pass does not stand for macOS 15:** see file 16 |
 | Complete checks of 3.0.2 | `final30` on `9568e8fb` and `final31` on `fc80c2c8`, the published source: every step passed, with the same numbers of tests as `final29` |
 | Earlier versions | `52cb8547` and `46a5b9c9` have SC-117 and must not be used on macOS 15. `dcbed274` also has SEC-C24 and should not be used at all. Their approvals no longer apply |
@@ -67,7 +67,7 @@
 1. Finish the check of the first start. Done: it starts, shows its version, moves an empty library to the new format and quits. Missing: a library with a room that has an agent, and a second start with it. Keep a copy of the library and settings first.
 2. Settle the licence questions for the YaRN code and the code from ggllm.cpp.
 3. Watch the reports. If anyone reports that the app closed by itself, lost data, or did something that a card did not show, it counts as P1 or higher until it is explained. A warning goes on top of the release page the same day. If there is no safe way around the fault, the version is no longer offered as the latest.
-4. Keep the warnings on the pages of 3.0.0 and 3.0.1, and the limits on the page of 3.0.2. Do not write that the board approved 3.0.2.
+4. Keep the warnings on the pages of 3.0.0 and 3.0.1, and the limits and the warning about 3.0.1's button on the page of 3.0.2. Do not write that the board approved 3.0.2.
 
 **For 3.0.3, or any next version:**
 

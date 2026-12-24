@@ -116,7 +116,8 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | Chief, new | README's note for people with 2.x names only 3.0.0 as the version they may be offered | It should name the current one. She wants it for the next version |
 | SC-139, the rest | The corrected test keeps no record of what the system reported | It is a fault of the test. For the next version she wants the record, and another reviewer to read the failed log of `9568e8fb` |
 | SC-142, new | No text tells someone who has already chosen 3.0.1's **Move Damaged Database Aside…** how to get the library back | Nothing is deleted: the old library stays in the folder under another name. It becomes P3 if one person reports it. For the next version the Chief wants the way back described. Someone must try it on a test library before it is published |
-| SC-143, new | The release page of 3.0.2 doesn't name that button, and its links lead to the uncorrected texts of the tag `v3.0.2` | The page does say to make a copy first and not to go back. The owner decides, and the Chief recommends the change |
+| The rest of SC-143 | Three links on the release page of 3.0.2 still lead to the uncorrected texts of the tag `v3.0.2` | The page itself now warns about the button and links to the README on `main`. The owner decides, and the Chief recommends the change |
+| SC-144, new | The release page says to keep a copy of the library only after the step that replaces the app | It does say "before you update". The owner decides, and the Chief's wording is in file 20 |
 
 ## Recommendations that would return points
 
@@ -166,7 +167,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 | Decision | What waits for it |
 |---|---|
 | Notarize the public build. 3.0.2 is not notarized | CISO 1.5 points, Product 2, Chief 0.5 |
-| Add one sentence about 3.0.1's button to the release page of 3.0.2 (SC-143). The Chief recommends it, and her text is in file 20 | None |
+| At the next change of the 3.0.2 release page: let three links lead to `main` (the rest of SC-143), and put the copy first (SC-144). The Chief recommends both | None |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |
 | Get the YaRN and ggllm.cpp license texts, or record a decision to do without them. 3.0.2 was published with this open. The Chief: settle it at once | CTO 1 |

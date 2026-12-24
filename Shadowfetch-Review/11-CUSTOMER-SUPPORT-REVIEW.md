@@ -627,3 +627,20 @@ Reading only. I saw no GitHub log for this commit, so its results are from the c
 - **`4e654060`: not confirmed. Score for these texts: 98.5.** The changelog and the guide said that 3.0.0 and 3.0.1 leave the newer library alone. Support found that 3.0.1 offers **Move Damaged Database Aside…** for it, as its main button.
 - **`9e597594`: confirmed. Score for these texts: 99.** The changelog, README and guide now say not to choose that button, and how to go back with one's own copy.
 - The 99 is for the customer texts at `9e597594` only. It does not replace Support's 98.5 for `7ad464d2`, and the weighted score stays 96.525.
+
+## Check of the live release page of 3.0.2
+
+*Written by the records officer on 24 December 2026, from the coordinator's relay of Support's report. The report itself is not copied here.* By reading only.
+
+**Confirmed:**
+
+- The warning about 3.0.1's button is in "Install or update", after "don't go back to an older version with it".
+- The link to the README on `main` works.
+- Nothing on the page contradicts the texts at `9e597594`.
+- The release is still the latest one, and not a draft or a prerelease. It has the same tag and the same two files. The ZIP's checksum at GitHub matches the page.
+
+**Score: 99, for the customer texts only.** It does not replace Support's 98.5 for `7ad464d2`. The remaining point: setup walked in the running packaged app, and the packaged app started on macOS 15 with a library that isn't empty.
+
+**Still open:** the links to the tag (the rest of SC-143), the order of the steps (now SC-144) and SC-142.
+
+**Not checked by Support:** the page before the change, the ZIP's contents (only checksums), 3.0.1 when it runs, and the page in a browser.
