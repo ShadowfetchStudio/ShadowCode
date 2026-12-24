@@ -90,8 +90,8 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 > open the app, and we know of no setting that avoids it. If you have macOS 15, wait for the
 > next version before you install. If it already happens to you, keep the folder
 > `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting
-> it does not solve the problem. The fault is corrected in the source. We have not seen it on
-> macOS 27.
+> it does not solve the problem. The next version will contain the correction. We have not seen
+> it on macOS 27.
 
 1. From the [3.0.1 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1),
    download the ZIP (`ShadowCode-3.0.1-…-arm64.zip`) and the `.sha256` file beside it.
