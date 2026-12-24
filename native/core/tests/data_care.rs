@@ -349,7 +349,7 @@ async fn a_scheduled_restore_finishes_at_the_next_start_after_backing_up_the_cur
         "settings restored"
     );
     assert_eq!(
-        config::secret(&p.paths, "OPENAI_API_KEY")
+        config::file_secret(&p.paths, "OPENAI_API_KEY")
             .unwrap()
             .as_deref(),
         Some("second-value"),
@@ -379,7 +379,7 @@ async fn a_scheduled_restore_finishes_at_the_next_start_after_backing_up_the_cur
     .unwrap();
     let engine = Engine::open(p.paths.clone()).unwrap();
     assert_eq!(
-        config::secret(&p.paths, "OPENAI_API_KEY")
+        config::file_secret(&p.paths, "OPENAI_API_KEY")
             .unwrap()
             .as_deref(),
         Some("first-value")
@@ -997,7 +997,7 @@ async fn remote_pairing_comes_back_only_when_asked_for_and_switched_off() {
     #[cfg(unix)]
     assert_eq!(mode(&remote::path(&p.paths)), 0o600);
     assert_eq!(
-        config::secret(&p.paths, "OPENAI_API_KEY")
+        config::file_secret(&p.paths, "OPENAI_API_KEY")
             .unwrap()
             .as_deref(),
         Some("first-value")
