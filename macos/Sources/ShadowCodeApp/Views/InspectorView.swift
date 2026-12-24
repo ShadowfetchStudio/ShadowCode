@@ -206,6 +206,10 @@ struct ApprovalCard: View {
         .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.orange.opacity(0.6), lineWidth: 1))
         .background(ApprovalCardPlace(id: approval.id, gate: gate))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { _ in
+            gate?.samplePositions()
+            gate?.hold()
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Approval request from \(agentName)")
         .task(id: approval.id) { live = await model.coordinator.liveApproval(approval) }

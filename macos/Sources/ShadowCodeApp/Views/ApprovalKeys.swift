@@ -15,7 +15,22 @@ import SwiftUI
     private var clicksFrom = now()
     private var keysFrom = now()
     private var cards: [String: Weak] = [:]
-    private struct Weak { weak var view: NSView? }
+    private struct Weak {
+        weak var view: NSView?
+        var frame: CGRect
+    }
+
+    // Recheck AppKit synchronously in case SwiftUI has yet to deliver a geometry change.
+    func samplePositions() {
+        for (id, item) in cards {
+            guard let view = item.view else { cards[id] = nil; continue }
+            let frame = view.convert(view.bounds, to: nil)
+            if frame != item.frame {
+                cards[id]?.frame = frame
+                hold()
+            }
+        }
+    }
 
     /// The requests on the page, in order.
     func show(_ new: [String]) {
@@ -34,6 +49,7 @@ import SwiftUI
     /// Whether this click may answer. A refused click starts the pause again, so a run of quick
     /// clicks ends with the first answer.
     func takesClick() -> Bool {
+        samplePositions()
         let ready = Self.now() >= clicksFrom
         hold()
         return ready
@@ -48,7 +64,12 @@ import SwiftUI
 
     func holdKeys() { keysFrom = Self.now() + Self.settling }
 
-    func place(_ view: NSView, for id: String) { cards[id] = Weak(view: view) }
+    func place(_ view: NSView, for id: String) {
+        if cards[id]?.view !== view {
+            cards[id] = Weak(view: view, frame: view.convert(view.bounds, to: nil))
+            hold()
+        }
+    }
 
     /// All of the card can be seen, or as much as fits.
     func isInView(_ id: String) -> Bool {

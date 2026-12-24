@@ -6,6 +6,25 @@ import Testing
 
 /// SC-007, SC-034, SC-032: real key events sent to the real window content.
 @MainActor @Suite(.serialized) struct ApprovalKeyTests {
+    @Test func movingAnAncestorOrResizingACardRestartsClickDelay() {
+        var time = ContinuousClock.now
+        ApprovalGate.now = { time }
+        defer { ApprovalGate.now = { .now } }
+        let gate = ApprovalGate()
+        let parent = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+        let card = NSView(frame: parent.bounds)
+        parent.addSubview(card)
+        gate.place(card, for: "a")
+        time += ApprovalGate.settling
+        parent.setBoundsOrigin(NSPoint(x: 0, y: 80))
+        #expect(!gate.takesClick())
+        time += ApprovalGate.settling
+        card.setFrameSize(NSSize(width: 300, height: 200))
+        #expect(!gate.takesClick())
+        time += ApprovalGate.settling
+        #expect(gate.takesClick())
+    }
+
     static let y: CGKeyCode = 16, d: CGKeyCode = 2, z: CGKeyCode = 6, delete: CGKeyCode = 51
 
     /// Three requests waiting, in one room or one room each (Inbox).
