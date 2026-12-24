@@ -74,7 +74,7 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 - A Mac with Apple silicon. The app is arm64 only; Intel Macs are not supported.
 - macOS 15 Sequoia or later. Don't use 3.0.0 or 3.0.1 on macOS 15: they have a
   [known problem](#install-on-a-mac) there. Release testing of 3.0.1 ran on macOS 27.2
-  (Mac mini, 24 GB). The current source also passes its automated tests on macOS 15.8.3, on
+  (Mac mini, 24 GB). The source of 23 December 2026 also passed its automated tests on macOS 15.8.3, on
   GitHub's virtual Mac. macOS 26 was not tested.
 - For local agents, enough memory for the local model. The model ShadowCode suggests,
   Qwen3 4B Instruct (a 2.5 GB download, Apache 2.0), needs about 8 GB with its 64K context

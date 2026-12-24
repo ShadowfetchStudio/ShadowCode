@@ -39,7 +39,10 @@ jobs:
         # loopback services are active. Each concurrency test still runs its own tasks.
         env:
           SHADOWCODE_TEST_LOGIN_KEYCHAIN: "1"
-        run: swift test --no-parallel --skip '^ShadowCodeAppTests\.'
+        run: |
+          set -o pipefail
+          swift test --no-parallel --skip '^ShadowCodeAppTests\.' 2>&1 | tee "$RUNNER_TEMP/engine-tests.log"
+          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/engine-tests.log" || { echo "The tests stopped before their summary" >&2; exit 1; }
       - name: Verify queue order and display reads with long history
         working-directory: macos
         env:
@@ -47,12 +50,18 @@ jobs:
           SHADOWCODE_QUEUE_HISTORY: "10000"
           SHADOWCODE_QUEUE_SIZES: "230,500"
           SHADOWCODE_BENCH_ROUNDS: "1"
-        run: swift test --skip-build --no-parallel --filter QueueFillBenchmark
+        run: |
+          set -o pipefail
+          swift test --skip-build --no-parallel --filter QueueFillBenchmark 2>&1 | tee "$RUNNER_TEMP/queue-benchmark.log"
+          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/queue-benchmark.log" || { echo "The tests stopped before their summary" >&2; exit 1; }
       - name: Verify complete export beyond 100,000 messages
         working-directory: macos
         env:
           SHADOWCODE_BENCH: "1"
-        run: swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand
+        run: |
+          set -o pipefail
+          swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand 2>&1 | tee "$RUNNER_TEMP/long-export.log"
+          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/long-export.log" || { echo "The tests stopped before their summary" >&2; exit 1; }
       - name: Show where a program crashed
         if: failure()
         run: python3 -B macos/scripts/crash-reports.py
