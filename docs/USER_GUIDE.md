@@ -94,7 +94,10 @@ Quit checks the saved queue. If it reports work in progress, choose **Cancel** t
 ## Known problems on Mac
 
 - **A long code block has no colors.** Before macOS 27, ShadowCode shows a code block over 8 KB without colors, because macOS 15 took seconds to draw them. A very long block can still make the window wait for a moment.
-- **macOS 15 and ShadowCode 3.0.0 or 3.0.1.** The app can quit by itself. The [README](../README.md#install-on-a-mac) says what to do.
+- **A waiting request can move just before you click.** This can happen when two or more requests wait in a room and something above or below them changes height. Look at the request again before you click, or use ⌘Y, ⌘D and ⌘R, which always answer the first one.
+- **A request can leave out part of what an agent sent.** If an agent attaches a file change and other input to the same request, the card shows only the change. If an agent sends a command in an unusual form, the card can show only its arguments. We know of no supported agent that does something the card doesn't show. Deny a request that doesn't make clear what will happen.
+- **On macOS 15, a busy room can jump for a moment** when several messages arrive together, and the last line can stay partly out of view. The next message or a small scroll corrects it.
+- **macOS 15 and ShadowCode 3.0.0 or 3.0.1.** The app can quit by itself. Version 3.0.2 corrects this. Install it, and keep your ShadowCode folder. The [README](../README.md#install-on-a-mac) says more.
 
 ## Remove a project on Mac
 

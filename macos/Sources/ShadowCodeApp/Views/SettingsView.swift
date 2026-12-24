@@ -110,9 +110,9 @@ struct GeneralSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage("appearance") private var appearance = AppearanceChoice.system.rawValue
 
-    /// "3.0.1 (build 885)": several builds share one version, so support needs both.
+    /// "3.0.2 (build 1213)": several builds share one version, so support needs both.
     static func versionText(_ info: [String: Any]) -> String {
-        let version = info["CFBundleShortVersionString"] as? String ?? "3.0.1"
+        let version = info["CFBundleShortVersionString"] as? String ?? "3.0.2"
         return (info["CFBundleVersion"] as? String).map { "\(version) (build \($0))" } ?? version
     }
 

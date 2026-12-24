@@ -73,7 +73,7 @@ a secret, so read a diagnostics file before you share it.
 **T3 Code.** The connection is read-only, covers the projects you choose and ends after 30
 days.
 
-**The download.** The public build 885 has a development signature and is not notarized by
+**The download.** The Mac app has a development signature and is not notarized by
 Apple. Check it against its `.sha256` file as described in the
 [README](README.md#install-on-a-mac). A checksum finds a damaged file. It does not prove
 who published it.

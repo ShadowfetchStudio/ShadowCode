@@ -526,7 +526,7 @@ import Testing
     /// SC-027: support can tell which build this is, and people know where a report goes.
     @Test func settingsShowsTheBuildAndWhereDiagnosticsGo() async throws {
         #expect(GeneralSettings.versionText(["CFBundleShortVersionString": "3.0.1", "CFBundleVersion": "885"]) == "3.0.1 (build 885)")
-        #expect(GeneralSettings.versionText(["CFBundleShortVersionString": "3.0.1"]) == "3.0.1")
+        #expect(GeneralSettings.versionText(["CFBundleShortVersionString": "3.0.2"]) == "3.0.2")
         let model = try await makeModel()
         let text = await ScreenText.of(PrivacySettings(), model: model)
         #expect(text.contains("Help › Report a Problem"))

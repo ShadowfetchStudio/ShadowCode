@@ -4,7 +4,7 @@ ShadowCode is a free, open-source app where AI agents work together on your proj
 
 **One harness. All models.**
 
-**Download:** [ShadowCode 3.0.1 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1) (Apple silicon, macOS 15 or later; [known problem on macOS 15](#install-on-a-mac)) · [how to install it](#install-on-a-mac)
+**Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
 ### An open-source project by Shadowfetch
 
@@ -30,8 +30,8 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
   <img src="assets/branding/shadowcode-original.png" alt="ShadowCode — One Harness. All Models." width="420" />
 </p>
 
-ShadowCode **3.0.1** for Mac is the current release, on
-[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1).
+ShadowCode **3.0.2** for Mac is the current release, on
+[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2).
 What changed: [CHANGELOG](CHANGELOG.md). The earlier 2.x app for Linux and Windows is
 described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
 
@@ -73,9 +73,9 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 
 - A Mac with Apple silicon. The app is arm64 only; Intel Macs are not supported.
 - macOS 15 Sequoia or later. Don't use 3.0.0 or 3.0.1 on macOS 15: they have a
-  [known problem](#install-on-a-mac) there. Release testing of 3.0.1 ran on macOS 27.2
-  (Mac mini, 24 GB). The source of 23 December 2026 also passed its automated tests on macOS 15.8.3, on
-  GitHub's virtual Mac. macOS 26 was not tested.
+  [known problem](#install-on-a-mac) there, which 3.0.2 corrects. 3.0.2 was tested on macOS 27.3
+  (Mac mini, 24 GB). Its automated tests also passed on macOS 15.8.3, on GitHub's virtual Mac.
+  No real Mac with macOS 15 was tried, and macOS 26 was not tested.
 - For local agents, enough memory for the local model. The model ShadowCode suggests,
   Qwen3 4B Instruct (a 2.5 GB download, Apache 2.0), needs about 8 GB with its 64K context
   by ShadowCode's estimate. Use a Mac with 16 GB of unified memory or more; on an 8 GB Mac
@@ -87,24 +87,23 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 
 > **Known problem on macOS 15:** ShadowCode 3.0.0 and 3.0.1 can quit by themselves when they
 > show agents' pictures, for example for a room in the sidebar. This may happen each time you
-> open the app, and we know of no setting that avoids it. If you have macOS 15, wait for the
-> next version before you install. If it already happens to you, keep the folder
+> open the app, and we know of no setting that avoids it. Version 3.0.2 corrects
+> it. If it happens to you, install 3.0.2 and keep the folder
 > `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting
-> it does not solve the problem. The next version will contain the correction. We have not seen
-> it on macOS 27.
+> it does not solve the problem. We have not seen it on macOS 27.
 
-1. From the [3.0.1 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1),
-   download the ZIP (`ShadowCode-3.0.1-…-arm64.zip`) and the `.sha256` file beside it.
+1. From the [3.0.2 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2),
+   download the ZIP (`ShadowCode-3.0.2-…-arm64.zip`) and the `.sha256` file beside it.
 2. Check the download in Terminal, in the folder you saved both files to:
 
    ```bash
-   shasum -a 256 -c ShadowCode-3.0.1-*-arm64.zip.sha256
+   shasum -a 256 -c ShadowCode-3.0.2-*-arm64.zip.sha256
    ```
 
    It should print the ZIP's name followed by `OK`.
 3. Open the ZIP and drag **ShadowCode** to Applications. It replaces a 2.x ShadowCode for
    Mac if you have one (see [Your data](#your-data)).
-4. The public build 885 is signed for development (Apple Development, team
+4. The app is signed for development (Apple Development, team
    MJ53Q33F9P, hardened runtime) and **is not notarized** by Apple, so Gatekeeper may block
    it on your Mac with a message that Apple could not verify it. Choose **Done**, then open
    **System Settings › Privacy & Security**, scroll to **Security**, click **Open Anyway**
@@ -181,7 +180,7 @@ installed yourself in another version is used as found and may behave differentl
 
 **Preview** means the adapter exists and passed its tests against a stand-in, but its live
 round trip with the real agent hasn't run. You can choose it and set it up; the first real
-run is yours. Grok Bot is the only Preview in 3.0.1.
+run is yours. Grok Bot is the only Preview in 3.0.2.
 
 | Agent | Status | How ShadowCode runs it | How you get it | Verified live |
 | --- | --- | --- | --- | --- |
@@ -192,7 +191,7 @@ run is yours. Grok Bot is the only Preview in 3.0.1.
 | [Open Interpreter](https://github.com/openinterpreter/openinterpreter) | Supported | `app-server` (Codex app-server protocol); its commands run in a read-only sandbox with no network | **Install** (rust-v0.0.71) or your own | rust-v0.0.71 |
 | [goose](https://github.com/aaif-goose/goose) | Supported | `goose-acp` in Manual Approval mode | **Install** (1.63.0) or your own | 1.63.0 |
 | [nanobot](https://github.com/HKUDS/nanobot) | Supported | Its ACP server, through ShadowCode's approval gate (nanobot doesn't ask before acting on its own) | **Install** (0.5.1; needs Python 3.15 from Homebrew or python.org) | 0.5.1 |
-| [OpenHands](https://github.com/OpenHands/OpenHands) | Coming soon | Not connectable in 3.0.1 | | |
+| [OpenHands](https://github.com/OpenHands/OpenHands) | Coming soon | Not connectable in 3.0.2 | | |
 | [AutoGPT](https://github.com/Significant-Gravitas/AutoGPT) | Not supported | A Docker-hosted web platform, not an agent ShadowCode can start on your Mac | | |
 | Grok (Grok Build, xAI) | Supported | `grok agent stdio` (Agent Client Protocol), on xAI's service with your Grok sign-in | Install Grok Build, then sign in (`grok login`; the setup's **Sign in to Grok** runs it) | 1.0.112 |
 | Grok Bot | Preview, **not verified end to end** | A routine webhook out, a watched drop folder back | Create a routine in Grok Bot and paste its webhook address and key | Against a stand-in only |
@@ -214,7 +213,8 @@ run is yours. Grok Bot is the only Preview in 3.0.1.
   Connected only after its own check task comes back.
 - **Last live runs.** OpenCode, Pi, goose, Open Interpreter and nanobot were run live again
   on 2026-12-16 for 3.0.1. Hermes, OpenClaw and Grok were last run live on
-  2026-12-15 and not after the final hardening pass.
+  2026-12-15 and not after the final hardening pass. None of them was run live again for
+  3.0.2, which was tested with stand-ins.
 - **Small models.** With Qwen3 4B, Open Interpreter can't write its patch format unaided
   (its live test gives it the patch); OpenClaw needs a context budget of 16K or more; and
   in a busy room a small model may answer from the room's history instead of acting.
@@ -226,7 +226,7 @@ make a PDF (with a Markdown copy) for the room. Each use waits for your approval
 shows the search, the full address or the start of the document. Pages are read without
 cookies or sign-ins, and addresses on your Mac or your local network are refused. Hermes
 gives up on a tool call after 30 seconds, so its cards expire after 27. These tools are not
-offered to Grok or OpenClaw in 3.0.1.
+offered to Grok or OpenClaw in 3.0.2.
 
 ### Working with agents
 
@@ -264,7 +264,7 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 
 ### Known limitations
 
-- The public ZIP for build 885 predates notarization. See [Install on a Mac](#install-on-a-mac).
+- The app is not notarized by Apple. See [Install on a Mac](#install-on-a-mac).
 - Grok Bot is a Preview: it hasn't completed a live round trip with Grok Bot itself.
 - An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
   [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
@@ -304,7 +304,7 @@ The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_
 
 **Local verification** · 538 tests passed and 34 were skipped. In paired runs with 10,000 earlier messages, 9 of 4,000 sends exceeded 50 ms, compared with 15 on R27. Pauses while returning to the window did not improve, with eight in each version. See [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
 
-The [public Mac download](#install-on-a-mac) remains 3.0.1 build 885. Older builds can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
+ShadowCode 3.0.1 and earlier can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
 
 **Start on Mac.** Use **Choose Agents** to pick a connection, even if you skipped setup earlier. A provider account can work without a local download. **Get a Local Model** is available for agents that use one. Choose **Open a Project Folder** in the sidebar and then **New Conversation**. [See setup and data handling](docs/USER_GUIDE.md#start-on-mac).
 

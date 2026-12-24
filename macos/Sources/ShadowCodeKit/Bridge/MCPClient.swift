@@ -103,7 +103,7 @@ public final class MCPClient: Sendable {
         var legacy = false
     }
 
-    public init(url: URL, token: String, allowedTools: Set<String> = T3ToolPolicy.readOnly, clientVersion: String = "3.0.1") {
+    public init(url: URL, token: String, allowedTools: Set<String> = T3ToolPolicy.readOnly, clientVersion: String = "3.0.2") {
         self.url = url
         self.token = token
         self.allowedTools = allowedTools

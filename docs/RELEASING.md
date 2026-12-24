@@ -3,7 +3,7 @@
 ## ShadowCode 3 for Mac
 
 The current Mac release is
-[**3.0.1**](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1). No
+[**3.0.2**](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2). No
 workflow publishes the Mac app. The owner approves and publishes each release by hand.
 
 1. Set the version in `macos/Resources/Info.plist.in`, and update `CHANGELOG.md` and the
