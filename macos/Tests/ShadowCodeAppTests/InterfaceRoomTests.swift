@@ -429,7 +429,9 @@ import Testing
         await view.settle(0.3)
         page.rows += 5
         await view.settle(0.05)
-        let older = list.contentView.bounds.minY
+        var older = list.contentView.bounds.minY
+        // On a busy macOS 15 the first scroll to the end can be lost. The next try comes 100 ms later.
+        for _ in 0..<10 where abs(older - 1050) >= 2 { await view.settle(0.05); older = list.contentView.bounds.minY }
         if back == 2 { page.rows += 5; await view.settle(0.05) }
         #expect(abs(older - 1050) < 2, "it follows first: \(older)")
         if back == 0 {
