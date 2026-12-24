@@ -641,7 +641,7 @@ Reading only. I saw no GitHub log for this commit, so its results are from the c
 
 **Score: 99, for the customer texts only.** It does not replace Support's 98.5 for `7ad464d2`. The remaining point: setup walked in the running packaged app, and the packaged app started on macOS 15 with a library that isn't empty.
 
-**Still open at that check:** the links to the tag and the order of the steps. Both were corrected later that day (see below). SC-142 stays open.
+**Still open at that check:** the links to the tag and the order of the steps. Both were corrected later that day (see below). SC-142 remained open at that point.
 
 **Not checked by Support:** the page before the change, the ZIP's contents (only checksums), 3.0.1 when it runs, and the page in a browser.
 
@@ -662,3 +662,7 @@ Reading only. I saw no GitHub log for this commit, so its results are from the c
 Support's note on the next version is in file 20, requirement 7.
 
 **Not checked by Support:** the page in a browser, the ZIP's contents, and 3.0.1 when it runs. Support took the text from before the change from the coordinator's evidence folder outside the repository.
+
+## SC-142 closure · 24 December 2026
+
+The README now links to [recovery after the 3.0.1 button](../docs/USER_GUIDE.md#recover-a-library-moved-aside-by-301). The guide covers a fresh replacement library and preserving matching sidecars. Stop if the set is incomplete or ambiguous. [Both synthetic trials passed](SC-142/README.md). Closed at the owner's direction without a new Support score.

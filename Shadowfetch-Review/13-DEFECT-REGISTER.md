@@ -8,7 +8,7 @@ This file merges reports 02 to 12, the test matrix (14), the cross-examination a
 
 **SC-139 is new since the Chief's ruling on `7ad464d2`:** a test that failed on GitHub at `9568e8fb`. The Chief: P4, a fault of the test, corrected in `fc80c2c8`. It reopens nothing. She read the log and the correction, so it is verified by trace. The exact cause is not proven.
 
-**SC-140 to SC-144 are new since the publication of 3.0.2.** They are about going back to an older version. SC-140 and SC-141 are P3 and closed. SC-143 and SC-144 are P4 and closed. SC-142 is P4 and open.
+**SC-140 to SC-144 are new since the publication of 3.0.2.** They are about going back to an older version. SC-140 and SC-141 are P3 and closed. SC-143 and SC-144 are P4 and closed. SC-142 is P4 and closed at the owner’s direction.
 
 Every step of the complete local check passed on `7ad464d2`, and all ten GitHub jobs passed there twice. See `16-REGRESSION-REPORT.md`.
 
@@ -18,14 +18,14 @@ Every step of the complete local check passed on `7ad464d2`, and all ten GitHub 
 
 **A sixth, SEC-C24, was found after the Chief had decided on `dcbed274`.** It is older too. An approval card for some requests showed only a title, so goose could have sent data that the person didn't see. It is corrected and verified, and the Chief closed it. `dcbed274` still has the fault and should not be used.
 
-| Severity | Verified | Verified by trace | Open | Withdrawn | Total |
-|---|---:|---:|---:|---:|---:|
-| P1 | 13 | 0 | 0 | 0 | 13 |
-| P2 | 52 | 5 | 0 | 0 | 57 |
-| P3 | 80 | 16 | 4 | 0 | 100 |
-| P4 | 3 | 6 | 11 | 0 | 20 |
-| None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 148 | 27 | 15 | 1 | 191 |
+| Severity | Verified | Verified by trace | Owner closed | Open | Withdrawn | Total |
+|---|---:|---:| ---: |---:|---:|---:|
+| P1 | 13 | 0 | 0 | 0 | 0 | 13 |
+| P2 | 52 | 5 | 0 | 0 | 0 | 57 |
+| P3 | 80 | 16 | 0 | 4 | 0 | 100 |
+| P4 | 3 | 6 | 1 | 10 | 0 | 20 |
+| None | 0 | 0 | 0 | 0 | 1 | 1 |
+| **All** | 148 | 27 | 1 | 14 | 1 | 191 |
 
 Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080, SC-081 to SC-099 and SC-117 to SC-144. Smaller items without a number, ten of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
 
@@ -205,7 +205,7 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | SC-139 | P4 | A test failed on GitHub's macOS 15: `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0. It read the page's place too early | GitHub's run 51491961467 on `9568e8fb`, shipped style | Our test, added in `7ad464d2` | `fc80c2c8`, only the test | Chief (20), by reading the log and the correction. The test passed on macOS 15.8.3 | Verified by trace |
 | SC-140 | P3 (raised from P4 by the Chief) | 3.0.2 moves a library to format 8 when it first opens it, and the public 3.0.0 (build 879) and 3.0.1 (build 885) then refuse it. The changelog, README's update steps and the guide did not say that going back needs a copy made before the update | The coordinator's check of the first start | Format 8 is older than this review | `9e597594`. The first try, `4e654060`, was wrong | Support (11), by reading. The Chief (20) read the texts against the source | Verified by trace |
 | SC-141 | P3 | 3.0.1 calls an intact, newer library damaged, and its main button moves it aside | Support | Older than this review; in the public 3.0.1 | `f1d92550`, of 19 December | Chief (20), by reading. `newerLibraryOffersUpdateWithoutMovingFiles` passed in `final31` | Verified by trace: closed in the source |
-| SC-142 | P4 | No text tells someone who has already chosen that button how to get the library back | Support's check of SC-140; ruled by the Chief (20) | Older than this review | None | No correction to check | Open: may stay |
+| SC-142 | P4 | Missing instructions after moving a newer library aside | Support (11), Chief (20) | Older than this review | README and guide in `d83944eb` | Codex executed [two recovery trials](SC-142/README.md) and wrote the guide | Closed by owner direction |
 | SC-143 | P4 | The release page of 3.0.2 doesn't name the button, and its links lead to the texts of the tag `v3.0.2`, which stay uncorrected | Support's check of SC-140; ruled by the Chief (20) | The publication of 3.0.2 | The release page's text, changed twice on 24 December: the warning, then the links. No commit | Support (11) and the Chief (20), by reading the live text | Verified by trace |
 | SC-144 | P4 | The release page of 3.0.2 says to drag the new version to Applications, and only then to keep a copy of the library folder | Support's check of SC-143; ruled by the Chief (20) | The publication of 3.0.2 | The release page's text, 24 December. No commit. The first wording, the Chief's, left out "before you update" | Support (11) the first wording, the Chief (20) the final one, by reading the live text | Verified by trace |
 | UX-C9 | P3 | When ShadowCode declined a request itself, the room said nothing, and a task that ended because of it said that the person had denied it | UX | Older | `a0c2166a`, `cb4a3862` | UX (06), by reading. QA (05) ran the first part; the Chief ran it with an agent connection | Verified |
@@ -279,7 +279,7 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 - **SC-139.** 50 ms after new rows the page was still at 900, and the test expected 1050. Later it was 31 points from the end, and 181 after five more rows, so in that run the room had stopped following. The Chief's reading: the test read the page at 900, too early, and then moved it to one point above that place. If the app's own scroll had arrived in between, that was a move up of about 150 points, which the app must take for a person's. The coordinator's explanation, that the first scroll was lost, is not proven: it could also have been late. The test keeps no record of what the system reported, so the order of the events is her reading. **Another reviewer should still read the log.** The test now waits up to 0.5 s more, and she calls that correction right. SC-137 opens again if this test, or a room in use, stops following on macOS 15 without such a move.
 - **SC-140.** The refusal itself is right: an older version must not write to a format it doesn't know. The move from format 7 to 8 was executed with an empty library. That the older versions refuse format 8 is traced. The Chief first ruled P4. She now says that it was P3 already before the correction, and that her P4 was too low. The correction is on GitHub's `main` since 24 December, and with that SC-140 is closed.
 - **SC-141.** 3.0.0 offers only Quit. 3.0.1 also offers **Move Damaged Database Aside…**. Whoever chooses it and opens the app again sees an empty library. Nothing is deleted: the old library stays in the folder under another name. All of this is traced. Nobody ran it. 3.0.1 keeps the fault, so the warnings in the texts stay. The Chief records that she had seen this button on 23 December and did not report it. Support found it.
-- **SC-142.** It becomes P3 if one person reports it. File 20 has the steps for the way back. Someone must try them on a test library before they are published.
+- **SC-142.** Closed on 24 December after recovery testing. The owner requested closure. The separate count avoids attributing independent verification to the author. Reopen as P3 if a person reports this problem.
 - **SC-143.** Since 24 December the page names the button, and its links lead to `main`. They will follow `main` to later versions: see file 20, requirement 7 for the next version.
 - **SC-144.** The Chief's first wording told new users too to copy a folder that they don't have. Support found it, and Support's sentence is on the page. It has no number of its own.
 - **Known problems in the guide of 3.0.2.** Three are new there: a waiting request can move just before a click (SC-130); a request can leave out part of what an agent sent (the Chief's second and third P3); and on macOS 15 a busy room can jump for a moment and its last line can stay partly out of view (QA-C19 and UX's P4). They stay open.

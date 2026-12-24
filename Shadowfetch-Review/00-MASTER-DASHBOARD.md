@@ -10,9 +10,9 @@
 | Weighted score reaches 97 | **No** |
 | Chief's score | **96.25 for the published 3.0.2.** The source keeps the 96.5 of `7ad464d2`. It was 96.0 at publication, because the published app had never been started. It has now been started once, with an empty library, and half of that 0.5 returned. It does not reach 97 |
 | Every weighted reviewer at 95 or more | **No.** The CTO and Reliability gave 94.5. All ten approve |
-| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected. SC-140 and SC-141, both P3, and SC-143 and SC-144, both P4, are closed. SC-142, P4, is open |
-| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 11 with a number, SC-142 among them, and more in file 19 |
-| Findings | 191: 148 verified, 27 by trace, 15 open, 1 withdrawn |
+| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected. SC-140 and SC-141, both P3, and SC-143 and SC-144, both P4, are closed. SC-142, P4, is closed by owner direction after [two recovery trials](SC-142/README.md) |
+| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 10 with a number, and more in file 19 |
+| Findings | 191: 148 verified, 27 by trace, 1 closed by owner direction, 14 open, 1 withdrawn |
 | Complete check of `7ad464d2` | `final29`: every step passed on this Mac, with macOS 27.3: 1,214 tests listed (684 engine, 264 app, 266 app in the shipped control style), 1,178 ran and passed, 36 were skipped, none failed. `final28` on the same commit was not complete (SC-138). **A local pass does not stand for macOS 15:** see file 16 |
 | Complete checks of 3.0.2 | `final30` on `9568e8fb` and `final31` on `fc80c2c8`, the published source: every step passed, with the same numbers of tests as `final29` |
 | Earlier versions | `52cb8547` and `46a5b9c9` have SC-117 and must not be used on macOS 15. `dcbed274` also has SEC-C24 and should not be used at all. Their approvals no longer apply |

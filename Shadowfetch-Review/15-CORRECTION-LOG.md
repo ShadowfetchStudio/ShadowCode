@@ -1,6 +1,6 @@
 # Correction log · ShadowCode for Mac
 
-Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 24 December 2026, up to `9e597594`. The app itself has not changed since `fc80c2c8`, version 3.0.2.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 24 December 2026, up to `d83944eb`. The app itself has not changed since `fc80c2c8`, version 3.0.2.
 
 **Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
@@ -207,6 +207,7 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SC-139 | The test read the page's place after 50 ms, before the page had reached the end, and then moved it from there. By the coordinator's reading the first scroll was lost. The Chief: not proven, it could have been late. | The test waits up to 0.5 s more. The app is unchanged. | `fc80c2c8` | `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0 | It failed on GitHub at `9568e8fb` and passed there after the change |
 | SC-140 | The changelog, README and guide did not say that 3.0.0 and 3.0.1 can't open a library that 3.0.2 has opened. | The three texts say it, say not to choose 3.0.1's button, and say how to go back with one's own copy. | `4e654060`, which was wrong, then `9e597594` | None checks the content. `HelpDocumentsTests` passed at both | No |
 | SC-141 | 3.0.1 offered to move aside any library that it could not open, also an intact, newer one. | Only an unreadable library gets that button. | `f1d92550`, of 19 December, before this review | `newerLibraryOffersUpdateWithoutMovingFiles` | Not recorded here |
+| SC-142 | Missing recovery steps after the 3.0.1 move. | README links to tested steps in the guide. | `d83944eb` | [Normal quit and interrupted library](SC-142/README.md) | Both passed |
 | SC-143 | The release page did not name the button, and three links led to the uncorrected texts of the tag. | It names the button, says not to choose it, and all its links to the documents lead to `main`. | The page's text, no commit | None | No |
 | SC-144 | The release page put the copy of the library after the step that replaces the app. | The copy comes first, and only for people who are updating. | The page's text, no commit | None | No |
 | No number: warning on `main` | README on `main` had no macOS 15 warning. | Eight lines, on the owner's instruction. `03743a4f` brought them into this branch. | `6a27dc05`, `48d5de7a`, `03743a4f` | None | Not applicable |

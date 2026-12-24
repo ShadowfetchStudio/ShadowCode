@@ -115,7 +115,6 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | UX, new | After a jump, the message or request is not marked. Only Find marks its match | Optional |
 | Chief, new | README's note for people with 2.x names only 3.0.0 as the version they may be offered | It should name the current one. She wants it for the next version |
 | SC-139, the rest | The corrected test keeps no record of what the system reported | It is a fault of the test. For the next version she wants the record, and another reviewer to read the failed log of `9568e8fb` |
-| SC-142, new | No text tells someone who has already chosen 3.0.1's **Move Damaged Database Aside…** how to get the library back | Nothing is deleted: the old library stays in the folder under another name. It becomes P3 if one person reports it. For the next version the Chief wants the way back described. Someone must try it on a test library before it is published |
 | Chief and Support, no number | The page of 3.0.2 links to `main`, which will later describe the next version | No fault today. Requirement 7 for the next version in file 20 covers it |
 
 ## Recommendations that would return points

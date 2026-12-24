@@ -124,8 +124,7 @@ The tests run both ways of scrolling on macOS 27, also the one that is used befo
 - The four picture tests on macOS 15.
 - The released 3.0.0 and 3.0.1 on macOS 15. The published 3.0.2 was started once, on macOS 27.3, with an empty library. File 16 has the check.
 - The published 3.0.2 with content in the library, with a room that has an agent, or a second time.
-- An older version that meets a library in format 8, and 3.0.1's button **Move Damaged Database Aside…** (SC-140, SC-141). Both are known only from the source.
-- The way back for someone who chose that button (SC-142).
+- The 3.0.0 response to format 8 remains untested. The 3.0.1 test copy was exercised below.
 - Loops between other views than `AgentAvatar`, `DirectoryLogo` and `DirectoryTile`. The Principal Engineer searched the source and found none.
 - The empty message after a reply without text.
 - The time to a usable window has no test. Performance measured it by hand in the packaged test app: see file 17.
@@ -251,3 +250,7 @@ The Chief let the gaps known at `dada19b4` stay for the owner's own use. For `7a
 ## Gated tests and what they leave open
 
 Benchmarks (`SHADOWCODE_BENCH`) leave speed regressions unguarded in the ordinary suite. The timed session, endurance tests cover leaks that only build up over time. Four real-release install tests cover archive layout changes. The login-Keychain test covers the one path where a real credential is stored.
+
+## SC-142 · Passed on 24 December 2026
+
+The [trial record](SC-142/README.md) covers the 3.0.1 warning, confirmation, recovery with and without a replacement library, and reopening in a 3.0.2 test bundle. Both restored databases matched all 24 tables before launch. The interrupted case matched a direct launch except for timestamps. Actual corruption and partial moves remain untested.

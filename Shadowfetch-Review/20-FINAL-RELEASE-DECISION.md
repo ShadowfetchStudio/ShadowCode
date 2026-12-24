@@ -73,7 +73,7 @@ On 23 December, after the publication and with the owner's agreement, the coordi
 |---|---|---|
 | **SC-140.** The changelog, README's update steps and the guide did not say that going back needs a copy made before the update | **P3**, raised from P4 | **Closed.** Corrected in `9e597594`, confirmed by Support, by reading, and on GitHub's `main` since 24 December |
 | **SC-141.** 3.0.1 calls an intact, newer library damaged and offers to move it aside | **P3**, older than this review | **Closed in the source.** `f1d92550` corrected it on 19 December, before the review: only an unreadable library gets that button. `newerLibraryOffersUpdateWithoutMovingFiles` tests it. 3.0.1 keeps the fault, so the warnings stay |
-| **SC-142.** No text tells someone who has already chosen that button how to get the library back | **P4** | Open, may stay. It becomes P3 if one person reports it |
+| **SC-142.** Missing recovery instructions after the 3.0.1 move | **P4** | Closed by owner direction after [testing](SC-142/README.md). Reopen as P3 on a user report. |
 | **SC-143.** The release page of 3.0.2 does not name the button. Its links lead to the changelog and README of the tag `v3.0.2`, which will never have the corrected texts | **P4** | **Closed** on 24 December. The page names the button and says not to choose it, and its links lead to the corrected texts on `main` |
 | **SC-144.** The release page says to drag the new version to Applications, and only then to keep a copy of the library folder | **P4** | **Closed** on 24 December. The copy is now the step before the ZIP is opened, and only people who are updating are told to make it |
 
@@ -106,7 +106,7 @@ The second change went public without a separate question to the owner. The coor
 
 I did not look at the page in a browser, open the ZIP again or run 3.0.1. Nobody has tried the way back with a copy.
 
-**For a person who already chose the button (SC-142),** the text must say to quit first, to move the new library's files out of the way, and to give the three files named `shadowcode.sqlite.damaged-…` their old names together. Someone must try these steps on a test library before they are published.
+**SC-142 follow-up, 24 December.** The [guide](../docs/USER_GUIDE.md#recover-a-library-moved-aside-by-301) now covers quitting, preserving a fresh library and restoring copies of all three matching files. Both synthetic cases passed. This update records owner-directed closure without a new ruling by the Chief.
 
 ### What I require now
 
@@ -374,3 +374,4 @@ The owner may use this version, with care, on macOS 27. I do not approve it for 
 | 24 December 2026, after the texts for SC-140 were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-140, P3, is closed: `9e597594` is on `main`. SC-141, P3, is closed in the source. SC-142 and SC-143, both P4, are open |
 | 24 December 2026, after the release page was changed | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-143, P4, is closed in part: the page of 3.0.2 now warns about 3.0.1's button. The rest of SC-143, SC-142 and the new SC-144, all P4, are open |
 | 24 December 2026, after the links and the order on the release page were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-143 and SC-144, both P4, are closed. SC-142, P4, is open |
+| 24 December 2026, after recovery testing | the published 3.0.2 (build 1214) | 96.25 | SC-142 closed by owner direction. Documentation and test evidence only. No rescore or change to the verdict. |
