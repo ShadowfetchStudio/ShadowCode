@@ -9,6 +9,18 @@ import Testing
                                                                 contextLength: 0), workingDirectory: folder)
     }
 
+    @Test func burstBoundsOutstandingPermissions() async throws {
+        let session = try await open(temporaryDirectory())
+        var cards = 0, text = ""
+        for try await event in await session.prompt("BURST60") {
+            if case .permission = event { cards += 1 }
+            if case .text(let part, _) = event { text += part }
+        }
+        await session.close()
+        #expect(cards == 4)
+        #expect(text.contains("overflow:cancelled"))
+    }
+
     @Test func streamsTextPlanAndUsageThenFinishes() async throws {
         let session = try await open(temporaryDirectory())
         var text = "", plan: [PlanStep] = [], finished = false

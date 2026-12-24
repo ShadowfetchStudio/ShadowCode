@@ -207,6 +207,11 @@ public actor ACPSession: AgentSession {
             try? send(["jsonrpc": "2.0", "id": id, "error": ["code": -32600, "message": "Duplicate permission request id."]])
             return
         }
+        // Bound the buffered previews before reading any files. Each can retain 8 MB.
+        guard permissionRequests.count < 4 else {
+            try? send(["jsonrpc": "2.0", "id": id, "result": ["outcome": ["outcome": "cancelled"]]])
+            return
+        }
         permissionRequests[key] = id
         let toolCall = params["toolCall"]
         var options: [ApprovalOption] = (params["options"].array ?? []).prefix(8).compactMap { option in

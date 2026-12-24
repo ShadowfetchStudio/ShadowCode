@@ -95,6 +95,15 @@ def run_prompt(rid, sid, full_text):
         chunk(sid, "Half")
         send({"jsonrpc": "2.0", "id": rid, "result": json.loads(text.split("ENDWITH", 1)[1])})
         return
+    if text == "BURST60":
+        for n in range(1000, 1060):
+            send({"jsonrpc": "2.0", "id": n, "method": "session/request_permission",
+                  "params": {"sessionId": sid, "toolCall": {"title": "Burst", "kind": "read"}, "options": []}})
+        with answer_ready:
+            answer_ready.wait_for(lambda: 1059 in answers, timeout=5)
+        chunk(sid, "overflow:" + answers.get(1059, {}).get("outcome", {}).get("outcome", "missing"))
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+        return
     if "RAWASK" in text:
         next_id[0] += 1
         pid_ = next_id[0]
