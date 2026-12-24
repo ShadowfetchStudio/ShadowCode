@@ -20,6 +20,29 @@ import Testing
         try await store.save(room)
     }
 
+    @Test func conversationRefreshReadsOnlyChangedMessages() async throws {
+        let (writer, workspace, initial, agent, _) = try makeStore()
+        var room = initial
+        try await seed(writer, workspace, &room, agent)
+        let reader = try Store(reading: writer)
+        for n in 0..<5 {
+            try await writer.insert(Message(workspaceID: workspace.id, roomID: room.id, sender: .user,
+                                            recipient: .room(room.id), correlationID: "test", body: String(n)))
+            let result = try await reader.conversation(roomID: room.id)
+            #expect(result.messages.count == n + 1)
+            #expect(await reader.decodedHistoryRows == 1)
+        }
+        let first = try await reader.conversation(roomID: room.id).messages[0]
+        #expect(await reader.decodedHistoryRows == 0)
+        try await writer.updateMessage(id: first.id, body: "new", complete: true)
+        try await writer.setMessagePinned(true, messageID: first.id)
+        let changed = try await reader.conversation(roomID: room.id).messages[0]
+        #expect(changed.body == "new" && changed.pinnedAt != nil)
+        #expect(await reader.decodedHistoryRows == 1)
+        try await writer.deleteRoom(room.id)
+        #expect(try await reader.conversation(roomID: room.id).messages.isEmpty)
+    }
+
     @Test func migratesOnceAndRefusesNewerSchemas() async throws {
         let (store, _, _, _, url) = try makeStore()
         #expect(try await store.schemaVersion() == Store.migrations.count)

@@ -1,9 +1,28 @@
 import Foundation
+import Synchronization
 
 /// Each Store serializes access to one connection. Only the primary Store
 /// writes. It commits state before any side effect. Display reads can use
 /// an independent, read-only WAL snapshot without blocking admission.
 public actor Store {
+    // One writer, multiple snapshot readers. Appends have increasing SQLite rowids.
+    // Publish in-place changes after writing, and bound the journal even if no room is open.
+    private final class Changes: Sendable {
+        struct State: Sendable {
+            var generation = 0
+            var ids: [String] = []
+        }
+        let state = Mutex(State())
+        func mark(_ id: String? = nil) {
+            state.withLock { value in
+                if let id, value.ids.count < 128 { value.ids.append(id) }
+                else { value.generation &+= 1; value.ids = [] }
+            }
+        }
+    }
+    private nonisolated let changes: Changes
+    private var history: (room: String, generation: Int, offset: Int, last: Int, rows: [Message])?
+    private(set) var decodedHistoryRows = 0
     let db: SQLiteConnection
     public nonisolated let url: URL
 
@@ -172,6 +191,7 @@ public actor Store {
         // Normal checkpoints wait for a pause. The hard WAL limit still applies during a burst.
         let checkpointer = IdleCheckpointer()
         connection.onWalGrowth = { checkpointer.schedule() }
+        changes = Changes()
         db = connection
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         try configure(db)
@@ -276,6 +296,7 @@ public actor Store {
 
     /// Open only after the writer has completed migrations.
     init(reading writer: Store) throws {
+        changes = writer.changes
         url = writer.url
         db = try SQLiteConnection(path: writer.url.path, readOnly: true)
     }
@@ -451,6 +472,7 @@ public actor Store {
     }
 
     public func deleteWorkspace(_ id: String) throws {
+        defer { changes.mark() }
         try db.transaction {
             for room in try db.query("SELECT id FROM rooms WHERE workspace_id = ?", [id]).compactMap({ $0.string("id") }) {
                 try removeRoom(room)
@@ -711,7 +733,8 @@ public actor Store {
     /// approvals, drafts and activity (one transaction).
     @discardableResult
     public func purgeDeletedRooms(before cutoff: Date) throws -> [String] {
-        try db.transaction {
+        defer { changes.mark() }
+        return try db.transaction {
             let ids = try db.query("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", [cutoff]).compactMap { $0.string("id") }
             for id in ids { try removeRoom(id) }
             return ids
@@ -719,6 +742,7 @@ public actor Store {
     }
 
     public func deleteRoom(_ id: String) throws {
+        defer { changes.mark() }
         try db.transaction { try removeRoom(id) }
     }
 
@@ -888,11 +912,48 @@ public actor Store {
         }
     }
 
+    // Capture the journal before opening the snapshot. Changes concurrent with this
+    // read are therefore replayed on the next refresh, never acknowledged too early.
+    private func historyRows(_ room: String, _ state: Changes.State) throws -> [Message] {
+        decodedHistoryRows = 0
+        let last = try db.query("SELECT max(rowid) AS last FROM messages").first?.int("last") ?? 0
+        func save(_ rows: [Message]) -> [Message] {
+            history = (room, state.generation, state.ids.count, last, rows)
+            return rows
+        }
+        if let old = history, old.room == room, old.generation == state.generation,
+           old.last <= last, last - old.last < 512 {
+            let added = try db.query("""
+                SELECT * FROM messages WHERE rowid > ? AND room_id = ? ORDER BY created_at, rowid
+                """, [old.last, room]).map(Self.message)
+            if added.isEmpty || old.rows.isEmpty || added[0].createdAt >= old.rows[old.rows.count - 1].createdAt {
+                var rows = old.rows
+                let dirty = Set(state.ids.dropFirst(old.offset))
+                if !dirty.isEmpty {
+                    for index in rows.indices where dirty.contains(rows[index].id) {
+                        if let fresh = try message(rows[index].id) {
+                            rows[index] = fresh
+                            decodedHistoryRows += 1
+                        }
+                    }
+                }
+                decodedHistoryRows += added.count
+                if !added.isEmpty { rows.append(contentsOf: added) }
+                if rows.count > 50_000 { rows.removeFirst(rows.count - 50_000) }
+                return save(rows)
+            }
+        }
+        let rows = try allMessages(roomID: room)
+        decodedHistoryRows = rows.count
+        return save(rows)
+    }
+
     /// One read for the current branch and the revision switchers. In a busy room a
     /// second read can include a different set of messages, as well as double the work.
     func conversation(roomID: String) throws -> (messages: [Message], revisions: [String: [Message]]) {
+        let state = changes.state.withLock { $0 }
         let (all, visible) = try db.transaction(readOnly: true) {
-            let all = try allMessages(roomID: roomID)
+            let all = try historyRows(roomID, state)
             return (all, try transcript(roomID: roomID, branchID: nil, all: all))
         }
         // With no edits or regenerations each revision root is just the
@@ -948,6 +1009,7 @@ public actor Store {
     }
 
     public func setMessagePinned(_ pinned: Bool, messageID: String) throws {
+        defer { changes.mark(messageID) }
         try db.run("UPDATE messages SET pinned_at = ? WHERE id = ?", [pinned ? Date.now : nil, messageID])
     }
 
@@ -1010,6 +1072,7 @@ public actor Store {
     }
 
     public func updateMessage(id: String, body: String, complete: Bool) throws {
+        defer { changes.mark(id) }
         try db.run("UPDATE messages SET body = ?, complete = ? WHERE id = ?", [body, complete, id])
     }
 
@@ -1364,6 +1427,7 @@ public actor Store {
     /// Settle all turns, approval cards and partial replies in the same transaction.
     /// A failed commit must leave the running marker set so launch can repair it.
     func settleInterruptedWork(quitting: Bool) throws -> RecoveryReport {
+        defer { changes.mark() }
         let hold = quitting
             ? "ShadowCode quit before this was sent. Resume it when you're ready."
             : "ShadowCode restarted before this was sent. Resume it when you're ready."
