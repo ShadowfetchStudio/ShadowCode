@@ -716,7 +716,7 @@ async fn subagents_can_be_turned_off_and_nested_guidance_reaches_tool_results() 
             return (response("Read.", json!([])), Duration::ZERO);
         }
         (
-            response("", json!([tool("read_file", json!({"path":"pkg/lib.rs"}))])),
+            response("", json!([tool("read_file", json!({"path":"pkg/lib.txt"}))])),
             Duration::ZERO,
         )
     })
@@ -725,7 +725,7 @@ async fn subagents_can_be_turned_off_and_nested_guidance_reaches_tool_results() 
     fs::write(project.join("CLAUDE.md"), "Claude rules here\n").unwrap();
     fs::create_dir_all(project.join("pkg")).unwrap();
     fs::write(project.join("pkg/AGENTS.md"), "Use tabs in pkg\n").unwrap();
-    fs::write(project.join("pkg/lib.rs"), "fn main() {}\n").unwrap();
+    fs::write(project.join("pkg/lib.txt"), "fn main() {}\n").unwrap();
     let job = engine
         .start(request(&project, "Look at pkg"))
         .await

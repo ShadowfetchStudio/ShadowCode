@@ -798,6 +798,7 @@ fn shadowcode(profile: &Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .current_dir(profile.parent().unwrap())
         .env("HOME", profile.parent().unwrap())
+        .env("TERM", "dumb")
         .output()
         .expect("build target/debug/shadowcode first (cargo build -p shadowcode-desktop)");
     output

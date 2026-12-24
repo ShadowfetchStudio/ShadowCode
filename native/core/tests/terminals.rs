@@ -165,6 +165,22 @@ async fn call(service: &Service, method: &str, path: &str, body: Value) -> anyho
 #[tokio::test(flavor = "multi_thread")]
 async fn routes_open_type_read_and_close_terminals_per_view() {
     let root = tempfile::tempdir().unwrap();
+    // Run the service in a fresh process so no parallel test inherits our shell settings.
+    if std::env::var_os("SC_TERMINAL_ROUTE_CHILD").is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "routes_open_type_read_and_close_terminals_per_view"])
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("SHELL", "/bin/sh")
+            .env("HOME", root.path())
+            .env("TMPDIR", root.path())
+            .env("SC_TERMINAL_ROUTE_CHILD", "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    assert_eq!(std::env::var("SHELL").unwrap(), "/bin/sh");
     let workspace = root.path().join("project");
     std::fs::create_dir(&workspace).unwrap();
     let paths = AppPaths::isolated(&root.path().join("profile")).unwrap();

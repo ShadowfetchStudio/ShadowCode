@@ -397,7 +397,7 @@ async fn invalid_args_do_not_panic_and_truncation_is_visible() {
     let (_root, tools) = fixture(Config::default());
     tools
         .workspace
-        .write("big.rs", "line\n".repeat(500).as_bytes(), None)
+        .write("big.txt", "line\n".repeat(500).as_bytes(), None)
         .unwrap();
     let invalid = tools
         .execute(ToolCall {
@@ -412,7 +412,7 @@ async fn invalid_args_do_not_panic_and_truncation_is_visible() {
     let ranged = call(
         &tools,
         "read_file",
-        json!({"path":"big.rs","offset":1,"limit":10}),
+        json!({"path":"big.txt","offset":1,"limit":10}),
     )
     .await;
     assert!(ranged.success);
