@@ -116,7 +116,8 @@ Version 3.0.2 changes the format of your library when it first opens it, and ver
 and 3.0.1 can't open the new format. ShadowCode normally keeps its own copy in the old
 format, but offers it only if the library can't be read. If you go back to 3.0.1 without
 your copy and it offers **Move Damaged Database Aside…**, don't choose it: your library
-isn't damaged. Quit and install 3.0.2 again.
+isn't damaged. Quit and install 3.0.2 again. If you already moved it aside,
+follow the [recovery steps](docs/USER_GUIDE.md#recover-a-library-moved-aside-by-301).
 
 To update, choose **Help › Download Updates**, get the new release and replace the app;
 your data stays where it is. To go back to an earlier version, quit ShadowCode, move the
