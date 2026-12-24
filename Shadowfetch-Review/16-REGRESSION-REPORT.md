@@ -1,6 +1,6 @@
 # Regression report · ShadowCode for Mac
 
-Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `fc80c2c8`, version 3.0.2.
+Updated on 24 December 2026. It covers the corrections from tag `board1-before-fixes` to `fc80c2c8`, version 3.0.2.
 
 **Every step of the complete check passed on the product version, `7ad464d2`,** on this Mac with macOS 27.3 on 23 December 2026. It is called `final29`. It lists 1,214 tests: 1,178 ran and passed, 36 were skipped, and none failed. **`final30` on `9568e8fb` and `final31` on `fc80c2c8`, the source of the published 3.0.2, passed every step too,** with the same numbers. In the app only the version number changed after `7ad464d2`.
 
@@ -252,9 +252,11 @@ The owner's library was put back afterwards, and the installed 3.0.1 was not tou
 - A clean account or a second Mac.
 - A library with content. No agent was started, no model was downloaded and no message was sent.
 - A second start.
-- Older versions with a library in format 8. What is said about them comes from reading the source (SC-140).
+- Older versions with a library in format 8. What is said about them comes from reading the source (SC-140). That includes 3.0.1's button **Move Damaged Database Aside…** (SC-141): nobody ran it.
 
 **Two corrections to the coordinator's first record.** It said that the 3.0.1 installed on the owner's Mac would refuse format 8, and that the release page said nothing about going back. The Chief corrected both. The installed 3.0.1 is build 985, not the public build 885. Its source already has format 8, so by reading it would open the library. The release page has warned about going back since the publication.
+
+**After the publication** only documents changed, in `4e654060` and `9e597594` (SC-140). `HelpDocumentsTests`, 10 tests, passed at both commits on this Mac. No complete check was run for them.
 
 ## Not tested
 

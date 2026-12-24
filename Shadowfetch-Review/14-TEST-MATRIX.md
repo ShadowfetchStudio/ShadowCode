@@ -124,10 +124,13 @@ The tests run both ways of scrolling on macOS 27, also the one that is used befo
 - The four picture tests on macOS 15.
 - The released 3.0.0 and 3.0.1 on macOS 15. The published 3.0.2 was started once, on macOS 27.3, with an empty library. File 16 has the check.
 - The published 3.0.2 with content in the library, with a room that has an agent, or a second time.
-- An older version that meets a library in format 8 (SC-140).
+- An older version that meets a library in format 8, and 3.0.1's button **Move Damaged Database Aside…** (SC-140, SC-141). Both are known only from the source.
+- The way back for someone who chose that button (SC-142).
 - Loops between other views than `AgentAvatar`, `DirectoryLogo` and `DirectoryTile`. The Principal Engineer searched the source and found none.
 - The empty message after a reply without text.
 - The time to a usable window has no test. Performance measured it by hand in the packaged test app: see file 17.
+
+The corrections of SC-140 changed only documents. `HelpDocumentsTests`, 10 tests, passed at `4e654060` and at `9e597594`. Nothing else was run. They passed with the wrong text of `4e654060` too, so they don't show that a text is true.
 
 The Chief let the gaps known at `dada19b4` stay for the owner's own use. For `7ad464d2` she lets the open P3s and P4s stay for the owner's own use. The web settings, never tried with the real programs, may stay open for that use but not for a release. `20-FINAL-RELEASE-DECISION.md` says which corrections and tests would return points.
 

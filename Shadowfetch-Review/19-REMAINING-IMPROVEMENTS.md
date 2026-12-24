@@ -1,6 +1,6 @@
 # Remaining improvements · ShadowCode for Mac
 
-Updated on 23 December 2026, for `fc80c2c8`, version 3.0.2. No P0, P1 or P2 is open. The Chief closed SC-117 in the source. Nothing in this file has been done, except where it says so. All open items are also in the published 3.0.2.
+Updated on 24 December 2026, for `fc80c2c8`, version 3.0.2. No P0, P1 or P2 is open. The Chief closed SC-117 in the source. Nothing in this file has been done, except where it says so. All open items are also in the published 3.0.2.
 
 **The Chief's rulings, for `7ad464d2`.** All fourteen open P3s may stay for the owner's own use, and so may the P4s: "All may stay." SC-138 may not simply stay open for a release. That no library copy exists until the format changes may stay as a stated limit. Three P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
 
@@ -115,7 +115,8 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | UX, new | After a jump, the message or request is not marked. Only Find marks its match | Optional |
 | Chief, new | README's note for people with 2.x names only 3.0.0 as the version they may be offered | It should name the current one. She wants it for the next version |
 | SC-139, the rest | The corrected test keeps no record of what the system reported | It is a fault of the test. For the next version she wants the record, and another reviewer to read the failed log of `9568e8fb` |
-| SC-140, new | 3.0.2 moves a library to format 8 when it first opens it. The public 3.0.0 and 3.0.1 then refuse it, by reading. The changelog, README's update steps and the guide don't say so | The release page does. The app keeps a copy in format 7 first, and nothing is lost. The Chief: P4, and P3 if a person is shown to lose access to their rooms. She wants the texts for the next version |
+| SC-142, new | No text tells someone who has already chosen 3.0.1's **Move Damaged Database Aside…** how to get the library back | Nothing is deleted: the old library stays in the folder under another name. It becomes P3 if one person reports it. For the next version the Chief wants the way back described. Someone must try it on a test library before it is published |
+| SC-143, new | The release page of 3.0.2 doesn't name that button, and its links lead to the uncorrected texts of the tag `v3.0.2` | The page does say to make a copy first and not to go back. The owner decides, and the Chief recommends the change |
 
 ## Recommendations that would return points
 
@@ -165,6 +166,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 | Decision | What waits for it |
 |---|---|
 | Notarize the public build. 3.0.2 is not notarized | CISO 1.5 points, Product 2, Chief 0.5 |
+| Add one sentence about 3.0.1's button to the release page of 3.0.2 (SC-143). The Chief recommends it, and her text is in file 20 | None |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |
 | Get the YaRN and ggllm.cpp license texts, or record a decision to do without them. 3.0.2 was published with this open. The Chief: settle it at once | CTO 1 |
@@ -176,7 +178,7 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 **Decided by the owner on 23 December:**
 
 - **The warnings.** The release pages of 3.0.0 and 3.0.1 start with Support's macOS 15 warning and now point to 3.0.2. README on `main` has the warning since `6a27dc05`. The Chief read both pages before they pointed to 3.0.2.
-- **The merge.** `main` is at `fc80c2c8`, and pull request 2 is merged. README's "Get help" section is on `main`. Product had held 1 point for this and Support 0.5. They have not scored again.
+- **The merge.** Pull request 2 is merged, and 3.0.2 was made from `fc80c2c8`. After that `main` got only these records and the texts for SC-140. README's "Get help" section is on `main`. Product had held 1 point for this and Support 0.5. They have not scored again.
 - **The publication of 3.0.2.** The owner had been told before that the board had not approved a release, what was missing, and that the licence questions in the release steps were open. Not met when it was published: 1 (the scores), 3 (SC-138), 4 (one reply each from the real goose and Open Interpreter), 6 (Apple's approval, and the first start of the final package) and 8 (the Chief's confirmation). File 00 has the details.
 
 The owner should also know that `9f934e2a` stops one Rust test file from using a personal OpenRouter key. The permission given was about agents only.

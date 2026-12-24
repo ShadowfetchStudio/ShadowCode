@@ -619,3 +619,11 @@ Reading only. I saw no GitHub log for this commit, so its results are from the c
 **No new finding at P0 to P3.** The early end of a test run (final24 and final28) is unexplained, and nobody has seen it in the app. I take no points and want no customer text for it. It must stay in the records as an open question, because an app that ends itself would look to a customer like SC-117. If it is ever traced to the product, I score again.
 
 **SC-117 can close.** The avatar code has not changed since I saw its test pass on macOS 15.8.3.
+
+## Check of the texts for SC-140
+
+*Written by the records officer on 24 December 2026, from the Chief's ruling in file 20 and the coordinator's report. Support's two reports themselves are not copied here.* By reading only.
+
+- **`4e654060`: not confirmed. Score for these texts: 98.5.** The changelog and the guide said that 3.0.0 and 3.0.1 leave the newer library alone. Support found that 3.0.1 offers **Move Damaged Database Aside…** for it, as its main button.
+- **`9e597594`: confirmed. Score for these texts: 99.** The changelog, README and guide now say not to choose that button, and how to go back with one's own copy.
+- The 99 is for the customer texts at `9e597594` only. It does not replace Support's 98.5 for `7ad464d2`, and the weighted score stays 96.525.

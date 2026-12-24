@@ -1,6 +1,6 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for `7ad464d2`.
+Updated on 24 December 2026, for `7ad464d2`.
 
 **The weighted total for `7ad464d2` is 96.525. It does not reach 97.** All ten reviewers have scored it and approve. The CTO and Reliability are below 95, with 94.5 each. It was 96.675 for `52cb8547`, before anyone knew of SC-117, and 95.025 for `1690a8c8`.
 
@@ -31,6 +31,11 @@ Her history rows for 3.0.2, as she gives them in file 20:
 |---|---|---:|---|
 | 23 December 2026 | `fc80c2c8`, published as 3.0.2 (build 1214) | 96.0 | NOT APPROVED FOR RELEASE. Published by the owner's decision. The conditional approval for the owner's own use on macOS 27 continues |
 | 23 December 2026, after the first start was checked | the published 3.0.2 (build 1214) | 96.25 | Unchanged: NOT APPROVED FOR RELEASE. The conditional approval for the owner's own use on macOS 27 now covers the published package. SC-140 is open |
+| 24 December 2026, after the texts for SC-140 were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-140, P3, is closed: `9e597594` is on `main`. SC-141, P3, is closed in the source. SC-142 and SC-143, both P4, are open |
+
+`9e597594` is on `main` since 24 December, so SC-140 is closed.
+
+Support gave the customer texts 98.5 at `4e654060` and 99 at `9e597594`. That is for the texts only. Its 98.5 for `7ad464d2` stays in the table below, and the weighted score stays 96.525.
 
 ## Scores since GitHub's first run
 

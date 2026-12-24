@@ -1,6 +1,6 @@
 # Correction log · ShadowCode for Mac
 
-Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 23 December 2026, up to `fc80c2c8`, version 3.0.2.
+Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 24 December 2026, up to `9e597594`. The app itself has not changed since `fc80c2c8`, version 3.0.2.
 
 **Everything in the last two columns is the engineer's own claim.** Reviewers have checked the corrections since. `13-DEFECT-REGISTER.md` says who verified what. The records officer ran nothing, and only compared the commits, the test names and some run logs with the records.
 
@@ -205,6 +205,8 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SC-137 | A move of one point up while a line was coming counted as the person leaving. | A move up has to be more than 1.5 points, unless a scroll or a scroll key was just reported. | `7ad464d2` | `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0; `messagesRightAfterEachOtherAreFollowed`, five times | Yes, in both control styles |
 | SC-138 | Not known. | None. The local check, and in `bb0e7d7a` also GitHub's engine tests, queue benchmark and long export, refuse a run without its summary. The app-test jobs did so before. | `bb0e7d7a` for GitHub | None | Not applicable |
 | SC-139 | The test read the page's place after 50 ms, before the page had reached the end, and then moved it from there. By the coordinator's reading the first scroll was lost. The Chief: not proven, it could have been late. | The test waits up to 0.5 s more. The app is unchanged. | `fc80c2c8` | `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0 | It failed on GitHub at `9568e8fb` and passed there after the change |
+| SC-140 | The changelog, README and guide did not say that 3.0.0 and 3.0.1 can't open a library that 3.0.2 has opened. | The three texts say it, say not to choose 3.0.1's button, and say how to go back with one's own copy. | `4e654060`, which was wrong, then `9e597594` | None checks the content. `HelpDocumentsTests` passed at both | No |
+| SC-141 | 3.0.1 offered to move aside any library that it could not open, also an intact, newer one. | Only an unreadable library gets that button. | `f1d92550`, of 19 December, before this review | `newerLibraryOffersUpdateWithoutMovingFiles` | Not recorded here |
 | No number: warning on `main` | README on `main` had no macOS 15 warning. | Eight lines, on the owner's instruction. `03743a4f` brought them into this branch. | `6a27dc05`, `48d5de7a`, `03743a4f` | None | Not applicable |
 | No number: version 3.0.2 | The version was 3.0.1. | Version, README, changelog, guide, security page and release steps name 3.0.2. The guide lists three more known problems: requests that move before a click, requests that leave something out, and jumps on macOS 15. | `9568e8fb` | `settingsShowsTheBuildAndWhereDiagnosticsGo`, changed to 3.0.2 | Not applicable |
 | No number: room code | The code that keeps a room's place had grown inside `RoomView.swift`. | It has its own file, unchanged, with a table of its limits. The CTO asked for it. | `cad1c172` | The room tests | Not applicable |
@@ -256,6 +258,7 @@ These followed the isolation audit, Round 2 and the later checks. "Failed on the
 | SC-135, first version (`e8b44c0a`) | **Wrong correction by the coordinator.** A first small scroll up was taken back (SC-136). GitHub found it | `e180b3fe` |
 | SC-135, second version (`e180b3fe`) | **Wrong correction by the coordinator.** It remembered only the last end, so following could still stop. GitHub and QA found it | `56372a6c` |
 | SC-135, third version (`56372a6c`) | **Fault by the coordinator.** Its half-point steps let the room stop following (SC-137). GitHub found it at `cad1c172` | `7ad464d2` |
+| SC-140, first version (`4e654060`) | **Wrong correction by the coordinator.** The changelog and the guide said that 3.0.0 and 3.0.1 leave the newer library alone. 3.0.1 offers to move it aside (SC-141). Support found it. The wrong text was on GitHub's `main` until the second version was pushed on 24 December | `9e597594` |
 
 None of those for macOS 15 was released. 3.0.2 has the corrected code.
 

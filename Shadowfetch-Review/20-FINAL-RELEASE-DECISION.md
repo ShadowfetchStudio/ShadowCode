@@ -1,6 +1,6 @@
 # Final release decision · ShadowCode for Mac
 
-Catherine Blackwood, Chief Adversarial Review Officer. 23 December 2026. This file now covers ShadowCode 3.0.2, build 1214, from `fc80c2c8`, as it was published. The decision on `7ad464d2`, on which it rests, is kept below. The history is at the end.
+Catherine Blackwood, Chief Adversarial Review Officer. 23 December 2026, last changed on 24 December. This file now covers ShadowCode 3.0.2, build 1214, from `fc80c2c8`, as it was published. The decision on `7ad464d2`, on which it rests, is kept below. The history is at the end.
 
 ## Verdict on 3.0.2 as published
 
@@ -63,19 +63,30 @@ On 23 December, after the publication and with the owner's agreement, the coordi
 
 **Half of the 0.5 returns.** The published app does start, and that was the main doubt. The room with an agent was the part of my condition that comes closest to real use and to SC-117, and it is missing. The other 0.25 returns when the published app has opened a library with a room that has an agent, and has been started a second time with it. The "Open Anyway" step belongs to the missing notarization, for which I already take 0.5.
 
-### SC-140: going back to an older version
+### SC-140 to SC-143: going back to an older version
 
-**P4, open. The behaviour is expected. The gap is in the documents.**
+*Ruled again on 24 December 2026, after the Support reviewer checked the correction.*
 
-- **What happens:** 3.0.2 moves a library in format 7 to format 8 when it first opens it. The public versions 3.0.0 (build 879) and 3.0.1 (build 885) know only format 7. By their source, they then refuse the library with "This database was made by a newer ShadowCode (schema 8). Update ShadowCode to open it." Nobody tried this.
-- **Why it is not a defect:** an older version must not write to a format it doesn't know. 3.0.2 keeps a copy in format 7 first, and nothing is lost.
-- **What people are told:** the release page says it, and has said it since the publication: "Keep a copy of `~/Library/Application Support/ShadowCode` before you update. Once 3.0.2 has opened your library, don't go back to an older version with it." The changelog, README's steps for updating and the guide do not. README explains only how to put a copied folder back.
-- **Why P4:** it needs someone to go back, the page with the download warns them, and the content stays. It becomes P3 if a person is shown to lose access to their rooms because of it.
-- **A correction to the record of the check:** the 3.0.1 that is installed on the owner's Mac is build 985, not the public build 885. Its source already has format 8, and the installed program contains that format's table. So by reading it would open the library after 3.0.2. The record says the opposite.
+**What happens.** 3.0.2 moves a library in format 7 to format 8 when it first opens it. The public versions 3.0.0 (build 879) and 3.0.1 (build 885) know only format 7. By their source, they then refuse the library with "This database was made by a newer ShadowCode (schema 8). Update ShadowCode to open it." That refusal is right, because an older version must not write to a format it doesn't know. 3.0.0 then offers only Quit. 3.0.1 also offers **Move Damaged Database Aside…** as its main button, for a library that is not damaged. Whoever chooses it and opens the app again sees an empty library. Nothing is deleted: the old library stays in the folder under another name. All of this was read from the source. Nobody ran it.
 
-Suggested text for the changelog and README:
+| Finding | Severity | State |
+|---|---|---|
+| **SC-140.** The changelog, README's update steps and the guide did not say that going back needs a copy made before the update | **P3**, raised from P4 | **Closed.** Corrected in `9e597594`, confirmed by Support, by reading, and on GitHub's `main` since 24 December |
+| **SC-141.** 3.0.1 calls an intact, newer library damaged and offers to move it aside | **P3**, older than this review | **Closed in the source.** `f1d92550` corrected it on 19 December, before the review: only an unreadable library gets that button. `newerLibraryOffersUpdateWithoutMovingFiles` tests it. 3.0.1 keeps the fault, so the warnings stay |
+| **SC-142.** No text tells someone who has already chosen that button how to get the library back | **P4** | Open, may stay. It becomes P3 if one person reports it |
+| **SC-143.** The release page of 3.0.2 does not name the button. Its links lead to the changelog and README of the tag `v3.0.2`, which will never have the corrected texts | **P4** | Open. The page does say to make a copy first and not to go back. A change to the page is the owner's decision, and I recommend it |
 
-> "3.0.2 changes the format of your library when it first opens it, and keeps a copy in the old format. The earlier public versions 3.0.0 and 3.0.1 can't open the new format. To be able to go back, quit ShadowCode and copy the whole `~/Library/Application Support/ShadowCode` folder before you update."
+**My P4 for SC-140 was too low.** I had said that it would become P3 if a person was shown to lose access to their rooms. Nobody has reported that. But the source shows a short way there, along the button that the app itself puts first, and that is enough. I had that button on my screen when I ruled on 23 December, and I did not report it. The text I suggested then did not warn about it either. Support found it, and that is why someone else checks a correction.
+
+**The first correction was wrong.** `4e654060` said that the earlier versions leave the library alone. The public changelog and guide gave that false assurance until `9e597594` was pushed to `main` on 24 December.
+
+I read the new texts against the source of 3.0.0, 3.0.1 and 3.0.2, and they are right.
+
+Suggested sentence for the release page:
+
+> "If you go back to 3.0.1 and it offers **Move Damaged Database Aside…**, don't choose it: your library isn't damaged. Quit and install 3.0.2 again."
+
+**For a person who already chose the button (SC-142),** the text must say to quit first, to move the new library's files out of the way, and to give the three files named `shadowcode.sqlite.damaged-…` their old names together. Someone must try these steps on a test library before they are published.
 
 ### What I require now
 
@@ -94,7 +105,7 @@ Suggested text for the changelog and README:
 4. A notarized package, whose first start is checked **before** it is published.
 5. `anOlderScrollToTheEndDoesNotStopFollowing` records what the system reported, and another reviewer reads the failed log of `9568e8fb`.
 6. README's note for people with 2.x still names only 3.0.0 as the version they may be offered. It should name the current one (P4).
-7. The changelog and README say what SC-140 is about.
+7. The texts of SC-140 stay in the changelog, README and guide, and the way back after SC-141's button is described and tried (SC-142).
 8. All scores reach the gate, and I confirm the verdict **before** publishing.
 
 ## The decision on `7ad464d2`
@@ -340,3 +351,4 @@ The owner may use this version, with care, on macOS 27. I do not approve it for 
 | 23 December 2026 | `7ad464d2` | 96.5 | CONDITIONALLY APPROVED, for the owner's own use on macOS 27 only. SC-117 is closed. SC-138 is open |
 | 23 December 2026 | `fc80c2c8`, published as 3.0.2 (build 1214) | 96.0 | NOT APPROVED FOR RELEASE. Published by the owner's decision. The conditional approval for the owner's own use on macOS 27 continues |
 | 23 December 2026, after the first start was checked | the published 3.0.2 (build 1214) | 96.25 | Unchanged: NOT APPROVED FOR RELEASE. The conditional approval for the owner's own use on macOS 27 now covers the published package. SC-140 is open |
+| 24 December 2026, after the texts for SC-140 were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-140, P3, is closed: `9e597594` is on `main`. SC-141, P3, is closed in the source. SC-142 and SC-143, both P4, are open |
