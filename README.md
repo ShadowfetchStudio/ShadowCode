@@ -115,6 +115,14 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 
 ### Install on a Mac
 
+> **Known problem on macOS 15:** ShadowCode 3.0.0 and 3.0.1 can quit by themselves when they
+> show agents' pictures, for example for a room in the sidebar. This may happen each time you
+> open the app, and we know of no setting that avoids it. If you have macOS 15, wait for the
+> next version before you install. If it already happens to you, keep the folder
+> `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting
+> it does not solve the problem. The next version will contain the correction. We have not seen
+> it on macOS 27.
+
 1. From the [3.0.1 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.1),
    download the ZIP (`ShadowCode-3.0.1-…-arm64.zip`) and the `.sha256` file beside it.
 2. Check the download in Terminal, in the folder you saved both files to:
