@@ -110,13 +110,18 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
    next to ShadowCode and confirm. You do this once. (On macOS 15 and later, Control-click ›
    Open no longer gets past this check.)
 
-ShadowCode doesn't check for updates. To update, choose **Help › Download Updates**, get
-the new release and replace the app; your data stays where it is.
+ShadowCode doesn't check for updates. Before you update to 3.0.2, quit ShadowCode and copy
+the whole `~/Library/Application Support/ShadowCode` folder, so that you can go back.
+Version 3.0.2 changes the format of your library when it first opens it, and versions 3.0.0
+and 3.0.1 can't open the new format. ShadowCode normally keeps its own copy in the old
+format, but offers it only if the library can't be read. If you go back to 3.0.1 without
+your copy and it offers **Move Damaged Database Aside…**, don't choose it: your library
+isn't damaged. Quit and install 3.0.2 again.
 
-Version 3.0.2 changes the format of your library when it first opens it, and keeps a copy
-in the old format. Versions 3.0.0 and 3.0.1 can't open the new format. To be able to go
-back to one of them, quit ShadowCode and copy the whole
-`~/Library/Application Support/ShadowCode` folder before you update.
+To update, choose **Help › Download Updates**, get the new release and replace the app;
+your data stays where it is. To go back to an earlier version, quit ShadowCode, move the
+present folder somewhere else, put your copy in its place and install the earlier version.
+Anything added after you made the copy is not in it.
 
 ### Get help
 
@@ -273,7 +278,7 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 - Grok Bot is a Preview: it hasn't completed a live round trip with Grok Bot itself.
 - An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
   [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
-- On **main**, if the library is full, free space on its disk and try again. If a newer
+- In 3.0.2, if the library is full, free space on its disk and try again. If a newer
   ShadowCode wrote it, update the app. Only an unreadable library that failed to open
   offers **Move Damaged Database Aside…**. Use **Reveal Data Folder** to find your files.
   Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
@@ -287,7 +292,7 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   which are in the Mac's preferences. If you
   see a warning about an incomplete move, keep all files with the displayed backup name
   together with the original folder.
-- On **main**, only one copy of ShadowCode can have a library open. A second copy, such as a
+- In 3.0.2, only one copy of ShadowCode can have a library open. A second copy, such as a
   download opened beside the installed app, says that ShadowCode is already open and changes
   nothing. Quit the other copy first to use it. On a drive that can't lock files (some
   network drives) ShadowCode can't tell, so open one copy only.
