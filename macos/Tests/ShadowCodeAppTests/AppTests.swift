@@ -9,13 +9,12 @@ import Testing
 /// Foundation can ignore TMPDIR on macOS. Give this run a private root
 /// on the configured volume and remove only that root at normal exit.
 let appTestScratch: Result<URL, Error> = Result {
-    // SC-138: capture the caller of an unexpected main-thread exit in either runner.
+    // SC-138: record the exit caller on success too, so that an early exit can be compared.
     // Never turn a missing test summary into a pass.
     atexit {
-        if Thread.isMainThread {
-            let trace = Thread.callStackSymbols.joined(separator: "\n")
-            FileHandle.standardError.write(Data("App test runner main-thread exit\n\(trace)\n".utf8))
-        }
+        let thread = Thread.isMainThread ? "main" : "worker"
+        let trace = Thread.callStackSymbols.prefix(24).joined(separator: "\n")
+        FileHandle.standardError.write(Data("App test runner exit on \(thread)\n\(trace)\n".utf8))
     }
     let base = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
         ?? FileManager.default.temporaryDirectory
