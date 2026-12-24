@@ -924,7 +924,7 @@ public actor Store {
         if let old = history, old.room == room, old.generation == state.generation,
            old.last <= last, last - old.last < 512 {
             let added = try db.query("""
-                SELECT * FROM messages WHERE rowid > ? AND room_id = ? ORDER BY created_at, rowid
+                SELECT * FROM messages NOT INDEXED WHERE rowid > ? AND room_id = ? ORDER BY created_at, rowid
                 """, [old.last, room]).map(Self.message)
             if added.isEmpty || old.rows.isEmpty || added[0].createdAt >= old.rows[old.rows.count - 1].createdAt {
                 var rows = old.rows
@@ -1480,10 +1480,14 @@ public actor Store {
     }
 
     private func approval(_ row: SQLRow) -> ApprovalRequest? {
+        Self.decodeApproval(row, title: safeTitle(row.string("title") ?? ""))
+    }
+
+    private static func decodeApproval(_ row: SQLRow, title: String) -> ApprovalRequest? {
         guard let kind = ApprovalKind(rawValue: row.string("kind") ?? ""),
               let state = ApprovalState(rawValue: row.string("state") ?? "") else { return nil }
         return ApprovalRequest(id: row.string("id") ?? "", taskID: row.string("task_id") ?? "", agentID: row.string("agent_id") ?? "",
-                               roomID: row.string("room_id") ?? "", kind: kind, title: safeTitle(row.string("title") ?? ""),
+                               roomID: row.string("room_id") ?? "", kind: kind, title: title,
                                detail: row.string("detail") ?? "", diffs: decode([FileDiff].self, row.string("diffs"), default: []),
                                options: decode([ApprovalOption].self, row.string("options"), default: []), state: state,
                                createdAt: row.date("created_at") ?? .now, decidedAt: row.date("decided_at"),
@@ -1635,7 +1639,7 @@ public actor Store {
         }
 
         func conflicts(at path: String? = nil) async -> [EditConflict] {
-            let approvals = rows.filter(Self.isActive).compactMap(Store.approval)
+            let approvals = rows.filter(Self.isActive).compactMap { Store.decodeApproval($0, title: Redactor.redact($0.string("title") ?? "")) }
             return EditConflictDetector.detect(approvals: approvals, agents: agents, roomID: roomID, at: path)
                 .filter { !resolved.contains($0.id) }
         }
