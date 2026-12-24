@@ -187,6 +187,7 @@ public actor PiRPCSession: AgentSession {
         }
         let toolCallID = String(title.dropFirst(Self.approvalPrefix.count))
         guard let call = toolArgs[toolCallID] else {
+            turn.yield(.declined(id: "pi-\(id)-declined", .unidentifiedTool))
             // A request ShadowCode can't show truthfully is refused, never guessed.
             try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
             return

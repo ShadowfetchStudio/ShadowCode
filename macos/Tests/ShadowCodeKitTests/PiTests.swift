@@ -65,6 +65,7 @@ struct PiTests {
         #expect(reply(dialog).contains(#""cancelled": true"#))
         #expect(!dialog.contains { if case .permission = $0 { true } else { false } })
         let unknown = try await run(pi, "unknown call")
+        #expect(unknown.contains { if case .declined(_, .unidentifiedTool) = $0 { true } else { false } })
         #expect(reply(unknown).contains(#""value": "Reject""#), "a request ShadowCode can't show is refused")
         await pi.close()
     }

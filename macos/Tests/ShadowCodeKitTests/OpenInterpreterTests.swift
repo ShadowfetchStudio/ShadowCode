@@ -108,9 +108,13 @@ struct OpenInterpreterTests {
         let locked = try await session(project)
         let refused = try await run(locked, "command please", answer: "allow_once")
         #expect(asks(refused).isEmpty && reply(refused) == "decision=decline")
+        #expect(refused.contains { if case .declined(_, .commandsDisabled) = $0 { true } else { false } })
         await locked.close()
 
         let open = try await session(project, allowCommands: true)
+        let empty = try await run(open, "empty command", answer: "allow_once")
+        #expect(empty.contains { if case .declined(_, .emptyCommand) = $0 { true } else { false } })
+        #expect(asks(empty).isEmpty && reply(empty) == "decision=decline")
         let events = try await run(open, "command please", answer: "reject_once")
         let ask = try #require(asks(events).first)
         #expect(ask.kind == .execute && ask.title == "Run rm -rf build")
@@ -259,7 +263,7 @@ struct OpenInterpreterTests {
         let shown = String(parent.path.prefix(300))
         #expect(log.contains { $0.kind == "tool" && $0.text == "OI: Declined: asked for blanket write access to \(shown)" })
         #expect(try await coordinator.messages(roomID: room.id).contains {
-            $0.contentType == .notice && $0.body == "ShadowCode declined a request from OI without asking you, because it also asked for write access to a whole folder: \(shown)"
+            $0.contentType == .notice && $0.body == "ShadowCode declined a request from OI without asking you, because it also asked for write access to a whole folder: \(shown). That change was not made. Ask the agent for the specific change only."
         })
         #expect(!longPath || (shown.count == 300 && shown != parent.path), "the long case must reach the display limit")
         #expect(try await coordinator.approvals().isEmpty, "no card for either")

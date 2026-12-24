@@ -16,7 +16,7 @@ struct DeclinedChangeTests {
         #expect(ended.state == .succeeded)
         #expect(ended.resultSummary == "Stopped after a request was denied.")
         let notices = try await c.messages(roomID: room.room.id).filter { $0.contentType == .notice }.map(\.body)
-        #expect(notices == ["ShadowCode declined a request from Agent 1 without asking you, because it couldn't show exactly what would change: Edit notes.txt"])
+        #expect(notices == ["ShadowCode declined a request from Agent 1 without asking you, because it couldn't show exactly what would change: Edit notes.txt. That change was not made. Ask the agent for the file and the exact change."])
         let calls = try await c.toolCalls(roomID: room.room.id)
         #expect(calls.map(\.title) == ["Edit notes.txt", "Edit notes.txt again"].map { "Declined, because ShadowCode couldn't show the change: \($0)" })
         #expect(calls.allSatisfy { $0.status == "failed" })

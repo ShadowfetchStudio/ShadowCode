@@ -154,7 +154,7 @@ def run(turn, text):
             "type": "commandExecution", "id": "cmd-1", "command": "/bin/zsh -lc 'rm -rf build'", "cwd": os.getcwd(),
             "status": "inProgress"}})
         answer = ask("item/commandExecution/requestApproval", {"threadId": thread_id, "turnId": turn, "itemId": "cmd-1",
-                                                               "command": "/bin/zsh -lc 'rm -rf build'", "cwd": os.getcwd(),
+                                                               "command": "  " if "empty command" in text else "/bin/zsh -lc 'rm -rf build'", "cwd": os.getcwd(),
                                                                "reason": "clean up"})
         decision = answer.get("result", {}).get("decision")
         notify("item/completed", {"threadId": thread_id, "turnId": turn, "item": {

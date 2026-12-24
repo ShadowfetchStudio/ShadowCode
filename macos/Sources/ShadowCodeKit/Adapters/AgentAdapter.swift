@@ -239,9 +239,15 @@ public struct ConnectionConfig: Sendable {
 public enum DeclinedRequest: Sendable, Equatable {
     case unclearChange(title: String)
     case blanketWriteAccess(folder: String)
+    case unidentifiedTool
+    case emptyCommand
+    case commandsDisabled
 
     var log: String {
         switch self {
+        case .unidentifiedTool: "Declined an unidentified tool request"
+        case .emptyCommand: "Declined an empty command"
+        case .commandsDisabled: "Declined because commands are off"
         case .unclearChange(let title): "Declined, because ShadowCode couldn't show the change: \(title)"
         case .blanketWriteAccess(let folder): "Declined: asked for blanket write access to \(folder)"
         }
@@ -250,8 +256,11 @@ public enum DeclinedRequest: Sendable, Equatable {
     func notice(agent name: String) -> String {
         let start = "ShadowCode declined a request from \(name) without asking you, because it "
         return switch self {
-        case .unclearChange(let title): start + "couldn't show exactly what would change: \(title)"
-        case .blanketWriteAccess(let folder): start + "also asked for write access to a whole folder: \(folder)"
+        case .unidentifiedTool: start + "couldn't match the request to a tool. Ask the agent to explain the action and try again."
+        case .emptyCommand: start + "received an empty command. No command ran. Ask the agent to show the exact command."
+        case .commandsDisabled: start + "has commands turned off. No command ran. Ask the agent for a solution without commands."
+        case .unclearChange(let title): start + "couldn't show exactly what would change: \(title). That change was not made. Ask the agent for the file and the exact change."
+        case .blanketWriteAccess(let folder): start + "also asked for write access to a whole folder: \(folder). That change was not made. Ask the agent for the specific change only."
         }
     }
 }

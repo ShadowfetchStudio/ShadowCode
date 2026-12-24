@@ -264,7 +264,10 @@ public actor AppServerSession: AgentSession {
             open[requestID] = (rpcID, method)
             turn.yield(.permission(fileAsk(requestID: requestID, changes: change, reason: params["reason"].string)))
         case "item/commandExecution/requestApproval":
-            guard let turn, let command = params["command"].string, !command.isEmpty, allowCommands else {
+            let command = params["command"].string ?? ""
+            let empty = command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard let turn, !empty, allowCommands else {
+                turn?.yield(.declined(id: "oi-\(rpcID.compactString)-declined", empty ? .emptyCommand : .commandsDisabled))
                 respond(rpcID, ["decision": "decline"])
                 return
             }
