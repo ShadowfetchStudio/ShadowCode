@@ -7,7 +7,7 @@
 
 On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault. If you use macOS 15, update as soon as a later version is available. Your rooms and settings are not the cause: keep them. We did not see it on macOS 27.
 
-On Mac, a room opens at the message or request you chose, also when requests are waiting in it. If you scroll up, a new reply or request no longer moves the page. A search result from another version of a conversation says so. Only the first waiting request's buttons name ⌘Y, ⌘D and ⌘R, because the keys answer that one.
+On Mac, a room opens at the message or request you chose, also when requests are waiting in it. If you scroll up, a new reply or request no longer takes you away from what you are reading. A search result from another version of a conversation says so. Only the first waiting request's buttons name ⌘Y, ⌘D and ⌘R, because the keys answer that one.
 
 On Mac, only one copy of ShadowCode can have a library open. A second copy says "ShadowCode is already open with this library." and leaves it alone.
 
