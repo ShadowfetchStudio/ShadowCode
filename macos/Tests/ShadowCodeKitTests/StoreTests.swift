@@ -173,6 +173,25 @@ import Testing
         #expect(try await reopened.recoverAfterRestart() == Store.RecoveryReport())
     }
 
+    @Test func repeatedApprovalReadsKeepRedactingChangedTitles() async throws {
+        let (store, workspace, initial, agent, url) = try makeStore()
+        var room = initial
+        try await seed(store, workspace, &room, agent)
+        let task = TaskRecord(workspaceID: workspace.id, roomID: room.id, ownerAgentID: agent.id, correlationID: "fixture", objective: "test")
+        try await store.createTask(task, message: nil)
+        try await store.transition(task.id, to: .running, reason: "go", dispatch: true)
+        try await store.openApproval(ApprovalRequest(id: "a", taskID: task.id, agentID: agent.id, roomID: room.id, kind: .edit,
+                                                     title: "write", detail: "", diffs: [], options: [], state: .pending, createdAt: .now))
+        for _ in 0..<2 { #expect(try await store.approvals().first?.title == "write") }
+        let db = try SQLiteConnection(path: url.path)
+        let unsafeTitle = "Authorization: Bearer " + String(repeating: "x", count: 32)
+        try db.run("UPDATE approvals SET title = ? WHERE id = 'a'", [unsafeTitle])
+        for _ in 0..<2 {
+            let title = try #require(try await store.approvals().first?.title)
+            #expect(title == Redactor.redact(unsafeTitle) && title != unsafeTitle)
+        }
+    }
+
     @Test func approvalsAreDecidedOnceAndMoveTheTask() async throws {
         var (store, workspace, room, agent, _) = try makeStore()
         try await seed(store, workspace, &room, agent)

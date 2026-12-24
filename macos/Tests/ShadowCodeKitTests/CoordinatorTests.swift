@@ -152,6 +152,14 @@ import Testing
 }
 
 @Suite(.serialized) struct CoordinatorTests {
+    @Test func textSearchDoesNotShareTheDisplayQueue() async throws {
+        let c = try await make().coordinator
+        let display = await c.displayStore
+        let search = await c.searchStore
+        #expect(display !== search && search !== c.store)
+        await c.shutdown()
+    }
+
     struct Setup {
         let coordinator: Coordinator
         let workspace: Workspace
