@@ -394,7 +394,8 @@ import Testing
 
     /// The next message comes while the page still catches up with the last one. That once made SwiftUI lay out the
     /// page forever, so a failure here can be a run that stops.
-    @Test(.timeLimit(.minutes(1))) func messagesRightAfterEachOtherAreFollowed() async throws {
+    /// Several times, because macOS 15 failed here only now and then.
+    @Test(.timeLimit(.minutes(1)), arguments: 1...5) func messagesRightAfterEachOtherAreFollowed(time: Int) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let page = GrowingPage()
         let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
@@ -415,8 +416,9 @@ import Testing
     }
 
     /// Two scrolls to the end can cross: the page is at the new end, and the older one then takes it back up.
-    /// That is not a person leaving. macOS 15 also went back one step further for a moment.
-    @Test(arguments: [1, 2]) func anOlderScrollToTheEndDoesNotStopFollowing(back: Int) async throws {
+    /// That is not a person leaving. macOS 15 also went back one step further for a moment, and up a single point
+    /// just when a line arrived (0).
+    @Test(arguments: [0, 1, 2]) func anOlderScrollToTheEndDoesNotStopFollowing(back: Int) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let page = GrowingPage()
         let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
@@ -430,12 +432,17 @@ import Testing
         let older = list.contentView.bounds.minY
         if back == 2 { page.rows += 5; await view.settle(0.05) }
         #expect(abs(older - 1050) < 2, "it follows first: \(older)")
-        page.showsEnd = true
-        page.rows += 5
-        await view.settle(0.03)
-        #expect(abs(fromEnd()) < 2)
-        page.showsEnd = false
-        list.contentView.scroll(to: NSPoint(x: 0, y: older))
+        if back == 0 {
+            page.rows += 1
+            view.hosting.layoutSubtreeIfNeeded()
+        } else {
+            page.showsEnd = true
+            page.rows += 5
+            await view.settle(0.03)
+            #expect(abs(fromEnd()) < 2)
+            page.showsEnd = false
+        }
+        list.contentView.scroll(to: NSPoint(x: 0, y: back == 0 ? older - 1 : older))
         list.reflectScrolledClipView(list.contentView)
         await view.settle(0.3)
         #expect(abs(fromEnd()) < 2, "back at the end: \(fromEnd())")

@@ -6,7 +6,8 @@ import SwiftUI
 // macOS 27 follows a growing page by itself (`ConversationView.isCurrentSystem`). There `PagePlace` only notes whether
 // the person left the end. On macOS 15 `GrowthFollower` also scrolls. macOS 26 takes the same way and was not tried.
 // When macOS 27 is the oldest supported version, everything that `systemDoes` switches off can go: `pushed`, `goBack`,
-// `catchUp`, `Wanted`, and what only they use.
+// `catchUp`, `Wanted`, and what only they use. `isCurrentSystem` also has a use in RoomView.swift (a wait of 50 ms) and
+// in MarkdownView.swift (long code blocks).
 //
 // Two rules came from faults:
 // - Scroll only in `onChange`. A scroll in a layout, or from a task in the same update as a new message, can make
@@ -16,12 +17,15 @@ import SwiftUI
 // The limits, and why they are what they are. Those marked * were chosen to fit GitHub's macOS 15.8.
 //   1 point          the page is at its end, or two places are the same (SwiftUI rounds to whole points)
 //   24 points        still counts as the end when the page settles or a line is a little taller
-//   0.5 point        the window's height changed; also the change that makes SwiftUI scroll to the same place again
+//   0.1 point        less is no move of the page
+//   0.5 point        the window's height changed, or the page bounced past its end; also the change that makes SwiftUI
+//                    scroll to the same place again
+//   1.5 points *     a smaller move up is rounding or the half point above, not a person
 //   1.5 times *      a page moved by a new window height moves by about that height (22 points gave 27)
 //   100 ms *         a person's scroll and the page's move belong together
 //   300 ms *         a new window height and the page's move belong together
 //   500 ms *         after a jump nothing is taken back; older scrolls to an end can still arrive
-//   1 s              a scroll or a scroll key is still the person's
+//   1 s              a scroll or a scroll key is still the person's; following does not start again right after a jump
 //   0, 100, 200 ms * tries to reach the end, when macOS 15 lost a scroll
 //
 // These faults depend on timing. After a change here, run the app tests on macOS 15 more than once: a pass on macOS 27
@@ -91,8 +95,9 @@ import SwiftUI
         ends.removeAll { time - $0.at > .milliseconds(500) }
         crossed = ends.contains { abs(new.top - $0.top) < 1 && old.top - $0.top > 1 }
             && time - lastLiveScroll > .seconds(1) && !Self.scrollKeyIsRecent()
+        // A line that arrives makes the way to the end long. Only a move of more than a point is then someone's.
         if new.gap > 1, new.top < old.top, new.gap > old.gap, sameWindow, old.gap > -0.5, !crossed,
-           new.gap > 24 || ContinuousClock.now - lastLiveScroll < .seconds(1) || Self.scrollKeyIsRecent() {
+           new.gap > 24 && old.top - new.top > 1.5 || ContinuousClock.now - lastLiveScroll < .seconds(1) || Self.scrollKeyIsRecent() {
             follows = false
             left = true
         } else if new.gap <= 1 || new.gap <= 24 && (!left || new.top > old.top && new.height == old.height) {
@@ -120,7 +125,7 @@ import SwiftUI
         guard time - jumped > .milliseconds(500) else { return nil }
         // A reply that only grows below is no change here, and must not keep an old place alive.
         if abs(new.window - old.window) < 0.5, abs(new.top - old.top) < 0.1 { return nil }
-        // AppKit tells of a person's scroll a moment before the page has moved.
+        // On macOS 27 AppKit tells of a person's scroll a moment before the page has moved.
         if let known = before, time - known.last < .milliseconds(300), lastLiveScroll < known.start - .milliseconds(100), !Self.scrollKeyIsRecent() {
             // Only the window keeps the old place alive. Steps someone makes later are theirs.
             if abs(new.window - old.window) >= 0.5 { before?.last = time }
