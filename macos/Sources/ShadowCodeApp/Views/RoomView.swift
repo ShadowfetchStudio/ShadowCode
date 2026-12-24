@@ -274,6 +274,7 @@ struct ConversationView: View {
                     ForEach(model.messages) { message in
                         MessageRow(message: message, liveBody: model.streaming[message.id],
                                    highlighted: model.findMatchID == message.id)
+                            .equatable()
                             .id(message.id)
                     }
                     ForEach(Array(waiting.enumerated()), id: \.element.id) { index, approval in
@@ -372,7 +373,12 @@ struct ReplyInterruption: Equatable {
     }
 }
 
-struct MessageRow: View {
+struct MessageRow: View, Equatable {
+    // Observable environment dependencies still invalidate the individual row.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.highlighted == rhs.highlighted && lhs.liveBody == rhs.liveBody && lhs.message == rhs.message
+    }
+
     @Environment(AppModel.self) private var model
     let message: Message
     let liveBody: String?
@@ -383,7 +389,7 @@ struct MessageRow: View {
 
     var interruption: ReplyInterruption? {
         guard case .agent = message.sender, let id = message.taskID else { return nil }
-        return ReplyInterruption(message: message, task: model.allTasks.first { $0.id == id })
+        return ReplyInterruption(message: message, task: model.taskByID[id])
     }
 
     /// Still arriving (not cut off).

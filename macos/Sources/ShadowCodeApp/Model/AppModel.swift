@@ -129,8 +129,10 @@ public final class AppModel {
     }
     // Sidebar and status item depend only on work that needs attention and
     // the number of active agents. A queued turn changes neither value.
+    private(set) var taskByID: [String: TaskRecord] = [:]
     public var allTasks: [TaskRecord] = [] {
         didSet {
+            taskByID = Dictionary(allTasks.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let attention = allTasks.filter(\.needsAttention)
             if attentionTasks != attention { attentionTasks = attention }
             let running = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
