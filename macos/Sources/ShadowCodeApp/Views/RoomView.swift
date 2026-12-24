@@ -385,6 +385,15 @@ struct MessageRow: View, Equatable {
     var highlighted = false
     @State private var editing = false
 
+    // A single plain line has no Markdown runs, links or list markers. Keep the
+    // fast path narrow so that Markdown and multiline text retain their semantics.
+    nonisolated static func plainLine(_ text: String) -> Bool {
+        guard !text.isEmpty, text.utf8.count <= 512, text.utf8.first != 32, text.utf8.last != 32 else { return false }
+        return text.utf8.allSatisfy { byte in
+            byte == 32 || (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+        }
+    }
+
     var author: SenderLabel { SenderLabel(message.sender, directory: model.agentDirectory) }
 
     var interruption: ReplyInterruption? {
@@ -421,6 +430,8 @@ struct MessageRow: View, Equatable {
                 } else if message.contentType == .error {
                     Text(body).foregroundStyle(.primary).textSelection(.enabled)
                     TaskRetryButton(taskID: message.taskID)
+                } else if message.sender == .user && Self.plainLine(body) {
+                    Text(verbatim: body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 } else {
                     MarkdownView(text: body, growing: isWriting)
                 }

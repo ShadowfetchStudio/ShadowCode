@@ -6,6 +6,13 @@ import Testing
 
 /// SC-007, SC-034, SC-032: real key events sent to the real window content.
 @MainActor @Suite(.serialized) struct ApprovalKeyTests {
+    @Test func queuedTextFastPathExcludesMarkupAndWhitespace() {
+        #expect(MessageRow.plainLine("Review this file 42"))
+        for text in ["# title", "1. item", "a_b", "a\nb", " x", "a ", "[link](url)", "a@b.com", "`code`"] {
+            #expect(!MessageRow.plainLine(text))
+        }
+    }
+
     @Test func movingAnAncestorOrResizingACardRestartsClickDelay() {
         var time = ContinuousClock.now
         ApprovalGate.now = { time }

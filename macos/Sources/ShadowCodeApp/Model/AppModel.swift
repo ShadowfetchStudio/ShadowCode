@@ -309,6 +309,7 @@ public final class AppModel {
     public var ready = false
     public private(set) var startupFailure: StartupFailure?
     private var listener: Task<Void, Never>?
+    @ObservationIgnored private var roomChangeSerial: UInt64 = 0
     @ObservationIgnored private var changedRooms = Set<String>()
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var pendingToolRoom: String?
@@ -656,6 +657,7 @@ public final class AppModel {
     /// A send announces both a message and a task. Read the latest snapshot once
     /// per burst, leaving the event listener free for tokens and approval cards.
     private func refreshRoom(_ id: String) {
+        roomChangeSerial &+= 1
         changedRooms.insert(id)
         scheduleRefresh()
     }
@@ -728,6 +730,16 @@ public final class AppModel {
             // for drawing and for the separate approval and token events.
             var interval = 16
             while (!changedRooms.isEmpty || pendingToolRoom != nil || pendingReviewRoom != nil) && !Task.isCancelled {
+                // Coalesce a burst before building the next snapshot. Stop waiting
+                // after four frames even if the sender never pauses. Tokens and
+                // approval notifications use separate paths and stay immediate.
+                if let id = currentRoom?.id, changedRooms.contains(id), !pendingApprovals.isEmpty {
+                    for _ in 0..<4 {
+                        let serial = roomChangeSerial
+                        do { try await Task.sleep(for: .milliseconds(12)) } catch { return }
+                        if roomChangeSerial == serial { break }
+                    }
+                }
                 let changed = changedRooms
                 let tools = pendingToolRoom
                 let review = pendingReviewRoom
