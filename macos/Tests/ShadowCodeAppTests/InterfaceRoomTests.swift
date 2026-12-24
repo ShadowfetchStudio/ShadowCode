@@ -415,8 +415,8 @@ import Testing
     }
 
     /// Two scrolls to the end can cross: the page is at the new end, and the older one then takes it back up.
-    /// That is not a person leaving.
-    @Test func anOlderScrollToTheEndDoesNotStopFollowing() async throws {
+    /// That is not a person leaving. macOS 15 also went back one step further for a moment.
+    @Test(arguments: [1, 2]) func anOlderScrollToTheEndDoesNotStopFollowing(back: Int) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let page = GrowingPage()
         let view = HostedView(GrowingPageView(page: page), model: app.model, size: CGSize(width: 400, height: 300))
@@ -428,6 +428,7 @@ import Testing
         page.rows += 5
         await view.settle(0.05)
         let older = list.contentView.bounds.minY
+        if back == 2 { page.rows += 5; await view.settle(0.05) }
         #expect(abs(older - 1050) < 2, "it follows first: \(older)")
         page.showsEnd = true
         page.rows += 5
@@ -601,9 +602,13 @@ import Testing
             await app.model.reloadAll()
         }
         #expect(abs(fromEnd()) < 24, "a room opens at its end: \(fromEnd())")
+        // On GitHub's Macs this is the only way to see what an older macOS did.
+        var events: [String] = []
+        PagePlace.trace = { events.append("\(Int(Date.now.timeIntervalSinceReferenceDate * 1000) % 100_000) \($0)") }
+        defer { PagePlace.trace = nil }
         try await arrive("first")
         await view.settle(0.8)
-        #expect(abs(fromEnd()) < 24, "at the end, what arrives is shown: \(fromEnd())")
+        #expect(abs(fromEnd()) < 24, "at the end, what arrives is shown: \(fromEnd())\n\(events.joined(separator: "\n"))")
         // The room's own messages are older than what someone just sent.
         if arrival == .version { for index in app.model.messages.indices { app.model.messages[index].createdAt -= 3600 } }
         let center = NotificationCenter.default
@@ -619,10 +624,7 @@ import Testing
         await view.settle(0.5)
         let place = list.contentView.bounds.minY
         #expect(fromEnd() > 300, "scrolled up: \(fromEnd())")
-        // On GitHub's Macs this is the only way to see what an older macOS did.
-        var events = ["\(list.contentView.bounds), insets \(list.contentInsets.top) \(list.contentInsets.bottom)"]
-        PagePlace.trace = { events.append("\(Int(Date.now.timeIntervalSinceReferenceDate * 1000) % 100_000) \($0)") }
-        defer { PagePlace.trace = nil }
+        events = ["\(list.contentView.bounds), insets \(list.contentInsets.top) \(list.contentInsets.bottom)"]
         try await arrive("second")
         await view.settle(0.8)
         if arrival == .request { try await arrive("third"); await view.settle(0.8) }

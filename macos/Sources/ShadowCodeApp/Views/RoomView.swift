@@ -226,8 +226,8 @@ struct PinnedStrip: View {
     private var now: Reach?
     /// The last change was an older scroll to the end that came after a newer one.
     fileprivate var crossed = false
-    /// Where the app itself last went to follow the end.
-    private var sentTo: (at: ContinuousClock.Instant, top: CGFloat)?
+    /// Where the end was in the last half second, and where the app itself went for it.
+    private var ends: [(at: ContinuousClock.Instant, top: CGFloat)] = []
     fileprivate var lastLiveScroll = ContinuousClock.now - .seconds(60)
     private var lastJump = ContinuousClock.now - .seconds(60)
     private var catchUp: Task<Void, Never>?
@@ -273,10 +273,12 @@ struct PinnedStrip: View {
         // A page that is opening can settle a little by itself, and a bounce at the end goes up too.
         // However slowly a person scrolls up, the next line must not take the page away from them.
         // The page can also get shorter in the same step, when rows turn out smaller than expected.
-        // Nor is it the person when the page was further down, and goes up to where the app sent it a moment ago.
+        // Nor is it the person when the page was further down, and goes up to an end it was at or sent to a moment ago.
         // Any other way up can be a person: macOS 15 says so only after the page has moved.
-        crossed = sentTo.map { ContinuousClock.now - $0.at < .milliseconds(500) && abs(new.top - $0.top) < 1 && old.top - $0.top > 1 } == true
-            && ContinuousClock.now - lastLiveScroll > .seconds(1) && !Self.scrollKeyIsRecent()
+        let time = ContinuousClock.now
+        ends.removeAll { time - $0.at > .milliseconds(500) }
+        crossed = ends.contains { abs(new.top - $0.top) < 1 && old.top - $0.top > 1 }
+            && time - lastLiveScroll > .seconds(1) && !Self.scrollKeyIsRecent()
         if new.gap > 1, new.top < old.top, new.gap > old.gap, sameWindow, old.gap > -0.5, !crossed,
            new.gap > 24 || ContinuousClock.now - lastLiveScroll < .seconds(1) || Self.scrollKeyIsRecent() {
             follows = false
@@ -284,6 +286,7 @@ struct PinnedStrip: View {
         } else if new.gap <= 1 || new.gap <= 24 && (!left || new.top > old.top && new.height == old.height) {
             follows = true
             left = false
+            if new.top != old.top { ends.append((time, new.top)) }
         } else if !follows, abs(old.gap) <= 1, new.height > old.height, ContinuousClock.now - lastJump > .seconds(1) {
             // The app brought something into view that was already there, so the page never left the end.
             follows = true
@@ -331,10 +334,11 @@ struct PinnedStrip: View {
     fileprivate func destination(_ wanted: Wanted) -> CGFloat? {
         guard wanted.turn == turn, let now else { return nil }
         if let back = wanted.back { return isReadingBack ? back : nil }
-        // A place, not the edge: a position that already is the edge doesn't scroll again.
+        // A place, not the edge: a position that already is the edge doesn't scroll again. Nor does the same place,
+        // so every other time it is half a point less, which is not seen.
         guard follows, gap > 1 else { return nil }
-        let end = now.height - now.window
-        sentTo = (.now, end)
+        let end = now.height - now.window - (turn % 2 == 0 ? 0 : 0.5)
+        ends.append((.now, end))
         Self.trace?("to the end \(end)")
         return end
     }
@@ -357,11 +361,16 @@ struct PinnedStrip: View {
     fileprivate func catchUp(_ want: @escaping (Wanted) -> Void) {
         catchUp?.cancel()
         catchUp = Task {
-            // Leaving the end cancels this, or the next change of the page does with its own.
-            guard !Task.isCancelled, follows, gap > 1 else { return }
-            turn += 1
-            want(Wanted(turn: turn))
-            Self.trace?("catch up")
+            let asked = ContinuousClock.now
+            // Once more a little later, when the page did not get there. macOS 15 can lose a scroll in a busy moment.
+            for wait in [0, 100, 200] {
+                if wait > 0 { try? await Task.sleep(for: .milliseconds(wait)) }
+                // Leaving the end cancels this, or the next change of the page does with its own.
+                guard !Task.isCancelled, follows, gap > 1, wait == 0 || lastLiveScroll < asked && !Self.scrollKeyIsRecent() else { return }
+                turn += 1
+                want(Wanted(turn: turn))
+                Self.trace?("catch up")
+            }
         }
     }
 }
