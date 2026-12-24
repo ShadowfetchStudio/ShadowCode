@@ -641,6 +641,24 @@ Reading only. I saw no GitHub log for this commit, so its results are from the c
 
 **Score: 99, for the customer texts only.** It does not replace Support's 98.5 for `7ad464d2`. The remaining point: setup walked in the running packaged app, and the packaged app started on macOS 15 with a library that isn't empty.
 
-**Still open:** the links to the tag (the rest of SC-143), the order of the steps (now SC-144) and SC-142.
+**Still open at that check:** the links to the tag and the order of the steps. Both were corrected later that day (see below). SC-142 stays open.
 
 **Not checked by Support:** the page before the change, the ZIP's contents (only checksums), 3.0.1 when it runs, and the page in a browser.
+
+## Check of the links and the order on the release page
+
+*Written by the records officer on 24 December 2026, from the coordinator's relay of Support's report. The report itself is not copied here.* By reading only. It covers the first of the two later changes of the page.
+
+**Confirmed:**
+
+- The three links lead to `main`, and their targets exist.
+- The README, changelog and guide there are the same as at `9e597594`.
+- Only four lines of the page changed. The release and its files are unchanged.
+
+**Score: 99, for the customer texts only.**
+
+**Support found a fault in the new step:** "before you update" was missing. Support proposed the sentence that is now on the page. The Chief checked that second change, not Support.
+
+Support's note on the next version is in file 20, requirement 7.
+
+**Not checked by Support:** the page in a browser, the ZIP's contents, and 3.0.1 when it runs. Support took the text from before the change from the coordinator's evidence folder outside the repository.

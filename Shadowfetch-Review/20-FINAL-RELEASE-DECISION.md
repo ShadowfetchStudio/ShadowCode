@@ -65,7 +65,7 @@ On 23 December, after the publication and with the owner's agreement, the coordi
 
 ### SC-140 to SC-144: going back to an older version
 
-*Ruled again on 24 December 2026, after the Support reviewer checked the correction, and once more after the release page was changed.*
+*Ruled again on 24 December 2026, after the Support reviewer checked the correction, and again after each change of the release page.*
 
 **What happens.** 3.0.2 moves a library in format 7 to format 8 when it first opens it. The public versions 3.0.0 (build 879) and 3.0.1 (build 885) know only format 7. By their source, they then refuse the library with "This database was made by a newer ShadowCode (schema 8). Update ShadowCode to open it." That refusal is right, because an older version must not write to a format it doesn't know. 3.0.0 then offers only Quit. 3.0.1 also offers **Move Damaged Database Aside…** as its main button, for a library that is not damaged. Whoever chooses it and opens the app again sees an empty library. Nothing is deleted: the old library stays in the folder under another name. All of this was read from the source. Nobody ran it.
 
@@ -74,8 +74,8 @@ On 23 December, after the publication and with the owner's agreement, the coordi
 | **SC-140.** The changelog, README's update steps and the guide did not say that going back needs a copy made before the update | **P3**, raised from P4 | **Closed.** Corrected in `9e597594`, confirmed by Support, by reading, and on GitHub's `main` since 24 December |
 | **SC-141.** 3.0.1 calls an intact, newer library damaged and offers to move it aside | **P3**, older than this review | **Closed in the source.** `f1d92550` corrected it on 19 December, before the review: only an unreadable library gets that button. `newerLibraryOffersUpdateWithoutMovingFiles` tests it. 3.0.1 keeps the fault, so the warnings stay |
 | **SC-142.** No text tells someone who has already chosen that button how to get the library back | **P4** | Open, may stay. It becomes P3 if one person reports it |
-| **SC-143.** The release page of 3.0.2 does not name the button. Its links lead to the changelog and README of the tag `v3.0.2`, which will never have the corrected texts | **P4** | **Closed in part.** Since 24 December the page names the button and says not to choose it. Open: three links still lead to the texts of the tag. This part may stay, and the owner decides |
-| **SC-144.** The release page says to drag the new version to Applications, and only then to keep a copy of the library folder | **P4** | Open, may stay. The page does say "before you update", so it is not wrong, but the copy should be the first step. The owner decides |
+| **SC-143.** The release page of 3.0.2 does not name the button. Its links lead to the changelog and README of the tag `v3.0.2`, which will never have the corrected texts | **P4** | **Closed** on 24 December. The page names the button and says not to choose it, and its links lead to the corrected texts on `main` |
+| **SC-144.** The release page says to drag the new version to Applications, and only then to keep a copy of the library folder | **P4** | **Closed** on 24 December. The copy is now the step before the ZIP is opened, and only people who are updating are told to make it |
 
 **My P4 for SC-140 was too low.** I had said that it would become P3 if a person was shown to lose access to their rooms. Nobody has reported that. But the source shows a short way there, along the button that the app itself puts first, and that is enough. I had that button on my screen when I ruled on 23 December, and I did not report it. The text I suggested then did not warn about it either. Support found it, and that is why someone else checks a correction.
 
@@ -83,16 +83,26 @@ On 23 December, after the publication and with the owner's agreement, the coordi
 
 I read the new texts against the source of 3.0.0, 3.0.1 and 3.0.2, and they are right.
 
-**The release page (SC-143).** By the coordinator's report the owner agreed to the warning. The coordinator added it on 24 December. Support checked the live page, and I read its text on GitHub myself. After "don't go back to an older version with it" it now says:
+**The release page (SC-143).** By the coordinator's report the owner agreed to the warning. The coordinator added it on 24 December. Support checked the live page, and I read its text on GitHub myself. After "don't go back to an older version with it" it says since then:
 
 > "If you go back to 3.0.1 and it offers **Move Damaged Database Aside…**, don't choose it: your library isn't damaged. Quit and install 3.0.2 again. The current README says how to go back with your copy."
 
-The last sentence was not in my suggestion. It is right, and its link leads to the README on `main`, which has the corrected steps. Nothing else in the page's text changed. The tag, the ZIP's size and checksum, and its place as the latest version are the same as before.
+The last sentence was not in my suggestion. It is right, and its link leads to the README on `main`, which has the corrected steps. Nothing else in the page's text changed that time. The tag, the ZIP's size and checksum, and its place as the latest version are the same as before.
 
-**What I recommend for the next change of that page.** Neither point needs a change of its own.
+**The links and the order (the rest of SC-143, and SC-144).** By the coordinator's report the owner then said to fix the page first, before the records are pushed. The coordinator changed it twice on 24 December.
 
-- Let the three links lead to `main` instead of the tag: "Install on a Mac", the changelog and "Known problems" (the rest of SC-143). Support named the last two. The first is the same case.
-- Put the copy first (SC-144): "Quit ShadowCode and keep a copy of `~/Library/Application Support/ShadowCode`. Then open the ZIP and drag **ShadowCode** to Applications."
+1. "Install on a Mac", the changelog and "Known problems" now lead to `main`, and the copy comes before the ZIP is opened, in the words I had suggested. Support checked the live page and confirmed this.
+2. **My wording had a fault.** I had left out "before you update", so it also told people who install ShadowCode for the first time to copy a folder that they don't have. Support found it. The coordinator put Support's sentence on the page, and I checked that change. By the times of the saved copies, my wording was public for less than two minutes. It belongs to SC-144 and gets no number of its own.
+
+The step now reads:
+
+> "If you are updating, quit ShadowCode and copy the whole `~/Library/Application Support/ShadowCode` folder first. Then open the ZIP and drag **ShadowCode** to Applications."
+
+I read the live text on GitHub. Only four lines differ from the page before these two changes: the three links and this step. No link leads to the tag any more. The README, changelog and guide on `main` are the same as at `9e597594`, and both linked sections are there. The step agrees with README. The release, its tag and its two files are unchanged.
+
+The second change went public without a separate question to the owner. The coordinator says that the owner will be told.
+
+**Links to `main` move with `main`.** I recommended them, and they have a price: when `main` describes a later version, the page of 3.0.2 leads to that text. That is no fault today. It is part of requirement 7 for the next version.
 
 I did not look at the page in a browser, open the ZIP again or run 3.0.1. Nobody has tried the way back with a copy.
 
@@ -115,7 +125,7 @@ I did not look at the page in a browser, open the ZIP again or run 3.0.1. Nobody
 4. A notarized package, whose first start is checked **before** it is published.
 5. `anOlderScrollToTheEndDoesNotStopFollowing` records what the system reported, and another reviewer reads the failed log of `9568e8fb`.
 6. README's note for people with 2.x still names only 3.0.0 as the version they may be offered. It should name the current one (P4).
-7. The texts of SC-140 stay in the changelog, README and guide, and the way back after SC-141's button is described and tried (SC-142).
+7. The texts of SC-140 stay in the changelog, README and guide, and the way back after SC-141's button is described and tried (SC-142). Before `main` describes the next version, someone checks that the way back from 3.0.2 and its known problems are still there. If not, the links on the page of 3.0.2 must lead to a fixed commit that has them.
 8. All scores reach the gate, and I confirm the verdict **before** publishing.
 
 ## The decision on `7ad464d2`
@@ -363,3 +373,4 @@ The owner may use this version, with care, on macOS 27. I do not approve it for 
 | 23 December 2026, after the first start was checked | the published 3.0.2 (build 1214) | 96.25 | Unchanged: NOT APPROVED FOR RELEASE. The conditional approval for the owner's own use on macOS 27 now covers the published package. SC-140 is open |
 | 24 December 2026, after the texts for SC-140 were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-140, P3, is closed: `9e597594` is on `main`. SC-141, P3, is closed in the source. SC-142 and SC-143, both P4, are open |
 | 24 December 2026, after the release page was changed | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-143, P4, is closed in part: the page of 3.0.2 now warns about 3.0.1's button. The rest of SC-143, SC-142 and the new SC-144, all P4, are open |
+| 24 December 2026, after the links and the order on the release page were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-143 and SC-144, both P4, are closed. SC-142, P4, is open |

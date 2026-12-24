@@ -13,7 +13,7 @@
 - `final29`, the complete local check of `7ad464d2`, passed every step on macOS 27.3: 1,214 tests listed, 36 skipped, none failed. `final30` on `9568e8fb` and `final31` on `fc80c2c8` passed too. They do not stand for macOS 15. `final24` and `final28` were not complete (SC-138).
 - **GitHub's run 51479829152 on `7ad464d2`: all 10 jobs passed in both attempts.** At `bb0e7d7a` all 10 jobs passed (run 51489256435). At `9568e8fb` one job failed (SC-139), and at `fc80c2c8` all 10 passed, once. File 16 has every run.
 - **SC-117, a P1, is closed in the source by the Chief.** Its test passed on macOS 15.8.3, last at `7ad464d2`. 3.0.0 and 3.0.1 have the fault. Their release pages warn people with macOS 15 and point to 3.0.2, which corrects it.
-- SC-118 to SC-144 are new. SC-139, a failed test, is P4 and corrected. SC-140 to SC-144 are about going back to an older version: SC-140 and SC-141 are P3 and closed, SC-142, SC-143 (in part) and SC-144 are P4 and open. Five are P2 and corrected. A part of SC-130 is open, and so is SC-138. File 13 has the states.
+- SC-118 to SC-144 are new. SC-139, a failed test, is P4 and corrected. SC-140 to SC-144 are about going back to an older version: SC-140 and SC-141 are P3 and closed, SC-143 and SC-144 are P4 and closed, SC-142 is P4 and open. Five are P2 and corrected. A part of SC-130 is open, and so is SC-138. File 13 has the states.
 - `5deeb98b` was never sent to GitHub, and its complete check was stopped, because `3c30d5f8` replaced it. The scores for it were provisional.
 - `dcbed274` has SEC-C24 and should not be used. `52cb8547` and `46a5b9c9` must not be used on macOS 15.
 - The checks `final3` to `final7` were stopped because the code changed. They are not results. Product has closed CPO-C12 to CPO-C14, and CPO-C15 is corrected.
@@ -26,7 +26,8 @@
   3. If a test program ends early again, read the record of who ended it (SC-138).
   4. A reviewer other than the Chief reads the failed log of SC-139.
   5. If ShadowCode itself ever closes by itself, stop using it and report it. The approval is then suspended.
-- **Still open after the publication:** one reply each from goose and Open Interpreter, Apple's approval, the rest of the published app's first start, the way back after 3.0.1's button (SC-142), the release page of 3.0.2 (the rest of SC-143, and SC-144; the owner decides), SC-138, the scores and the licence texts. The guide lists the three P3s marked in file 19.
+- **Still open after the publication:** one reply each from goose and Open Interpreter, Apple's approval, the rest of the published app's first start, the way back after 3.0.1's button (SC-142), SC-138, the scores and the licence texts. The guide lists the three P3s marked in file 19.
+- **For the next version:** check the links on the page of 3.0.2 before `main` describes it (file 20, requirement 7).
 - Whenever an agent's fixed version changes, someone must check again whether it can use one of the six P3s from the CISO's check of SEC-C24.
 - App tests must also run in the control style customers get: `macos/scripts/shipped-style-tests.sh`. The ordinary runner hides contrast and VoiceOver faults.
 - Do not run the Rust tests in `data_care.rs` with `OPENAI_API_KEY` set. They would print it (SC-099).
