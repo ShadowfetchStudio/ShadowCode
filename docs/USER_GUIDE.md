@@ -98,6 +98,7 @@ Quit checks the saved queue. If it reports work in progress, choose **Cancel** t
 - **A request can leave out part of what an agent sent.** If an agent attaches a file change and other input to the same request, the card shows only the change. If an agent sends a command in an unusual form, the card can show only its arguments. We know of no supported agent that does something the card doesn't show. Deny a request that doesn't make clear what will happen.
 - **On macOS 15, a busy room can jump for a moment** when several messages arrive together, and the last line can stay partly out of view. The next message or a small scroll corrects it.
 - **macOS 15 and ShadowCode 3.0.0 or 3.0.1.** The app can quit by itself. Version 3.0.2 corrects this. Install it, and keep your ShadowCode folder. The [README](../README.md#install-on-a-mac) says more.
+- **Going back from 3.0.2 to 3.0.0 or 3.0.1.** Version 3.0.2 changes the format of your library when it first opens it, and keeps a copy in the old format. The two earlier versions can't open the new format: they say the library was made by a newer ShadowCode and leave it alone. To be able to go back, quit ShadowCode and copy the whole `~/Library/Application Support/ShadowCode` folder before you update. To go back, quit ShadowCode and put that copy in the same place.
 
 ## Remove a project on Mac
 

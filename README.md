@@ -113,6 +113,11 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 ShadowCode doesn't check for updates. To update, choose **Help › Download Updates**, get
 the new release and replace the app; your data stays where it is.
 
+Version 3.0.2 changes the format of your library when it first opens it, and keeps a copy
+in the old format. Versions 3.0.0 and 3.0.1 can't open the new format. To be able to go
+back to one of them, quit ShadowCode and copy the whole
+`~/Library/Application Support/ShadowCode` folder before you update.
+
 ### Get help
 
 - **ShadowCode Help** in the Help menu covers rooms, approvals and shortcuts. The
