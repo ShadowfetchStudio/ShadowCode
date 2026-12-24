@@ -5,14 +5,14 @@
 | Phase | 3.0.2 was published on 23 December 2026 from `fc80c2c8`. The Chief has ruled on it. The other scores are for `7ad464d2`. The checks on `main` passed (run 51498691735) |
 | Baseline | 92eb5ffc |
 | Version under review | `7ad464d2`. In the app, `fc80c2c8` (3.0.2) differs from it only in the version number |
-| **Verdict** | **3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** The Chief does not ask for it to be withdrawn. The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. It covers the source of 3.0.2 now, and the published package once its first start is checked. Not covered: release, macOS 15, macOS 26 or anyone else. See `20-FINAL-RELEASE-DECISION.md` |
+| **Verdict** | **3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** The Chief does not ask for it to be withdrawn. The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. Since the check of its first start it covers the published 3.0.2 too, with a new condition 10. Not covered: release, macOS 15, macOS 26 or anyone else. See `20-FINAL-RELEASE-DECISION.md` |
 | Weighted score | **96.525 for `7ad464d2`**, from all ten reviewers. It was 95.025 for `1690a8c8` and 96.675 for `52cb8547`. Round 1 was 74.95 and Round 2 was 93.275 |
 | Weighted score reaches 97 | **No** |
-| Chief's score | **96.0 for 3.0.2.** The source keeps the 96.5 of `7ad464d2`. She takes 0.5 because the published app was never started, and it returns when the first start is checked. It does not reach 97 |
+| Chief's score | **96.25 for the published 3.0.2.** The source keeps the 96.5 of `7ad464d2`. It was 96.0 at publication, because the published app had never been started. It has now been started once, with an empty library, and half of that 0.5 returned. It does not reach 97 |
 | Every weighted reviewer at 95 or more | **No.** The CTO and Reliability gave 94.5. All ten approve |
-| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected |
-| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 10 with a number, and more in file 19 |
-| Findings | 186: 148 verified, 23 by trace, 14 open, 1 withdrawn |
+| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected. SC-140 is P4 and open |
+| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 11 with a number, SC-140 among them, and more in file 19 |
+| Findings | 187: 148 verified, 23 by trace, 15 open, 1 withdrawn |
 | Complete check of `7ad464d2` | `final29`: every step passed on this Mac, with macOS 27.3: 1,214 tests listed (684 engine, 264 app, 266 app in the shipped control style), 1,178 ran and passed, 36 were skipped, none failed. `final28` on the same commit was not complete (SC-138). **A local pass does not stand for macOS 15:** see file 16 |
 | Complete checks of 3.0.2 | `final30` on `9568e8fb` and `final31` on `fc80c2c8`, the published source: every step passed, with the same numbers of tests as `final29` |
 | Earlier versions | `52cb8547` and `46a5b9c9` have SC-117 and must not be used on macOS 15. `dcbed274` also has SEC-C24 and should not be used at all. Their approvals no longer apply |
@@ -48,7 +48,7 @@
 | Corrections verified by someone else | With the limit stated in file 13. Many late corrections were checked by reading only | Met with a gap |
 | Remaining P3s documented and justified | Fourteen, all ruled on | Met |
 
-**For 3.0.2 the same three conditions fail:** CTO and Reliability 94.5, weighted 96.525, Chief 96.0.
+**For 3.0.2 the same three conditions fail:** CTO and Reliability 94.5, weighted 96.525, Chief 96.0 at publication and 96.25 now.
 
 ## The publication of 3.0.2
 
@@ -57,14 +57,14 @@
 - **What the owner knew:** the owner had been told before that the board had not approved a release, what was missing, and that the licence questions in the release steps were open, as recorded by the coordinator.
 - **The Chief's conditions for a release**, listed below. Not met when it was published: 1 (the scores), 3 (SC-138), 4 (one reply each from the real goose and Open Interpreter), 6 (Apple's approval, and the first start of the final package) and 8 (the Chief's confirmation). Met: 2, the GitHub jobs; 5, because the guide lists the three P3s; and 7, the warnings. One macOS 15 pass on `fc80c2c8` is enough, she says, because the scrolling code did not change.
 - **Two steps of the project's own release procedure were not done,** by her account: opening the app from the ZIP on another Mac, and settling the licence questions before giving the app to anyone else.
-- **The package:** signed for development, not notarized. Its signature, its ZIP and the public download were checked. The published app was never started. The test build of the same commit passed its start check. It was not installed on the owner's Mac.
+- **The package:** signed for development, not notarized. Its signature, its ZIP and the public download were checked. The test build of the same commit passed its start check. The published app was not started before it was published. Afterwards it was started once, with an empty library: see file 16. It is not installed on the owner's Mac.
 - **What the release page says:** not notarized, no real Mac with macOS 15, agents only as stand-ins, SC-138, and that the review did not reach its score for a full release approval.
 
 ### What the Chief requires now
 
 **At once, for 3.0.2:**
 
-1. Check the first start of the published ZIP, with the owner's agreement and with a copy of the library and settings kept first. File 20 says what to look at.
+1. Finish the check of the first start. Done: it starts, shows its version, moves an empty library to the new format and quits. Missing: a library with a room that has an agent, and a second start with it. Keep a copy of the library and settings first.
 2. Settle the licence questions for the YaRN code and the code from ggllm.cpp.
 3. Watch the reports. If anyone reports that the app closed by itself, lost data, or did something that a card did not show, it counts as P1 or higher until it is explained. A warning goes on top of the release page the same day. If there is no safe way around the fault, the version is no longer offered as the latest.
 4. Keep the warnings on the pages of 3.0.0 and 3.0.1, and the limits on the page of 3.0.2. Do not write that the board approved 3.0.2.
@@ -77,7 +77,8 @@
 4. A notarized package, whose first start is checked before it is published.
 5. The test of SC-139 records what the system reported, and another reviewer reads the failed log.
 6. README's note for people with 2.x names the current version, not 3.0.0 (P4).
-7. All scores reach the gate, and she confirms the verdict before publishing.
+7. The changelog and README say what SC-140 is about: 3.0.0 and 3.0.1 can't open a library that 3.0.2 has opened.
+8. All scores reach the gate, and she confirms the verdict before publishing.
 
 ## The last round
 
@@ -97,7 +98,7 @@ Two local checks ended a test program early without a failure (SC-138). The caus
 
 ## Conditions for the owner's own use
 
-*Given for `7ad464d2`. They continue for the source of 3.0.2, and for the published package once its first start is checked.* File 20 has the exact words. In short:
+*Given for `7ad464d2`. They continue for 3.0.2, now also for the published package. Condition 10 was added for it.* File 20 has the exact words. In short:
 
 1. Keep a copy of the installed app, its library and its settings before replacing it.
 2. Use it on projects that have a backup or version control.
@@ -108,6 +109,7 @@ Two local checks ended a test program early without a failure (SC-138). The caus
 7. Use it only on macOS 27.
 8. If the app ever closes by itself, stop using it, note the time and report it. The approval is then suspended (SC-138).
 9. This approval replaces all earlier ones. Do not go back to an earlier version of this branch.
+10. For the published 3.0.2: copy the whole library folder before the first start. Then make a room with an agent, quit, and start the app again before relying on it. If the app closes by itself, condition 8 applies.
 
 ## What would lift the limit
 
@@ -122,7 +124,7 @@ Two local checks ended a test program early without a failure (SC-138). The caus
 7. The warnings stay on both release pages, and README on `main` has its warning before or with the release.
 8. The records carry her rulings, and she confirms the verdict again.
 
-Any one of the seven half points in file 17 would have brought her 96.5 for `7ad464d2` to 97.0. For 3.0.2 she is at 96.0. The other gate conditions are separate.
+Any one of the seven half points in file 17 would have brought her 96.5 for `7ad464d2` to 97.0. For the published 3.0.2 she is at 96.25. The other gate conditions are separate.
 
 If the product code changes, the full local check must also pass again. Publishing, merging and installing each need the owner's own go-ahead.
 

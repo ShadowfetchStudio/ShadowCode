@@ -232,13 +232,37 @@ A reviewer should check that these do not surprise people.
 - Only the first waiting request's buttons name the keys.
 - A room asked for something that isn't in the conversation shown there says so.
 
+## The first start of the published 3.0.2
+
+Done by the coordinator on 23 December 2026, after the publication and with the owner's agreement: one start, on the owner's Mac with macOS 27.3. The ZIP came from the public release page. The Chief read the record, compared the checksums and opened copies of the library from before and after. She did not see the app run. The evidence is in the coordinator's evidence folder outside the repository.
+
+| Checked | Result |
+|---|---|
+| Package | The checksum is the published one, and the signature is valid |
+| Start | It ran for about two minutes. The start, Agents, Models, Activity and Settings pages were looked at |
+| Version | Settings shows 3.0.2 (build 1214) |
+| Library | It was empty. The app wrote its own copy in format 7 first, then moved the library from format 7 to 8. Both are intact, with the same numbers of rows, apart from one new settings row |
+| Quit | Through the menu. No process was left, and no crash report was found |
+
+The owner's library was put back afterwards, and the installed 3.0.1 was not touched.
+
+**Not covered:**
+
+- What a person meets after a download with a browser. The ZIP had no download mark, so the "Open Anyway" step was not seen. The system's own check, `spctl`, rejects the app, as expected for one that is not notarized.
+- A clean account or a second Mac.
+- A library with content. No agent was started, no model was downloaded and no message was sent.
+- A second start.
+- Older versions with a library in format 8. What is said about them comes from reading the source (SC-140).
+
+**Two corrections to the coordinator's first record.** It said that the 3.0.1 installed on the owner's Mac would refuse format 8, and that the release page said nothing about going back. The Chief corrected both. The installed 3.0.1 is build 985, not the public build 885. Its source already has format 8, so by reading it would open the library. The release page has warned about going back since the publication.
+
 ## Not tested
 
 - GitHub's Mac is a virtual one. Nobody tried macOS 26, a real Mac with macOS 15, or a real trackpad or VoiceOver there.
 - The released 3.0.0 and 3.0.1 on macOS 15. They contain SC-117.
-- The published 3.0.2. Its signature, ZIP and download were checked, but it was never started. The test build of the same commit was.
+- The published 3.0.2 beyond one start with an empty library. See the section above.
 - VoiceOver's output for agents' pictures after `dada19b4`. By reading, it is unchanged.
-- Real agents, real VoiceOver, the released app, a real sleep, a truly full disk, a network drive and a real model download.
+- Real agents, real VoiceOver, a real sleep, a truly full disk, a network drive and a real model download.
 - goose and Open Interpreter with their new web settings. Both reach their local model over plain http and depend on the exception for this Mac. The Chief wants one reply from each before the owner relies on it, and before a release.
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.

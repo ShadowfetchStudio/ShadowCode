@@ -6,7 +6,7 @@ Updated on 23 December 2026, for `7ad464d2`.
 
 **The Chief's own score is 96.5, for `7ad464d2`. It does not reach 97 either.** It was 96.0 for `52cb8547` and 95.5 for `dada19b4`. Her verdict is **CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only.** The release gate was not met.
 
-**The Chief gives 3.0.2, as published, 96.0, and does not approve it for release.** The ten reviewers have not scored it. Their scores are for `7ad464d2`. The owner decided to publish it on 23 December with these scores known.
+**The Chief gives the published 3.0.2 96.25, and does not approve it for release.** It was 96.0 at publication. The ten reviewers have not scored it. Their scores are for `7ad464d2`. The owner decided to publish it on 23 December with these scores known.
 
 | The Chief's score | Points |
 |---|---:|
@@ -20,14 +20,17 @@ Updated on 23 December 2026, for `7ad464d2`.
 | SC-130, and what is left of the macOS 15 scrolling faults | -0.5 |
 | SC-138 | -0.5 |
 | **`7ad464d2`** | **96.5** |
-| The published app was never started before customers could download it. This returns when its first start is checked | -0.5 |
+| The published app was never started before customers could download it. | -0.5 |
 | **3.0.2, build 1214, as published** | **96.0** |
+| The published app was started once, with an empty library | +0.25 |
+| **The published 3.0.2, after the check of its first start** | **96.25** |
 
-Her history row for 3.0.2, as she gives it in file 20:
+Her history rows for 3.0.2, as she gives them in file 20:
 
 | Date | Commit | Score | Verdict |
 |---|---|---:|---|
 | 23 December 2026 | `fc80c2c8`, published as 3.0.2 (build 1214) | 96.0 | NOT APPROVED FOR RELEASE. Published by the owner's decision. The conditional approval for the owner's own use on macOS 27 continues |
+| 23 December 2026, after the first start was checked | the published 3.0.2 (build 1214) | 96.25 | Unchanged: NOT APPROVED FOR RELEASE. The conditional approval for the owner's own use on macOS 27 now covers the published package. SC-140 is open |
 
 ## Scores since GitHub's first run
 
@@ -85,7 +88,7 @@ They did so at `1690a8c8`, and all ten did at `7ad464d2`.
 | Support | 5 | 68 | 94 | **99** | 4.95 |
 | **Weighted total** | **100** | **74.95** | **93.275** | **96.675** | **96.675** |
 
-The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274`, 96.0 for `52cb8547`, 95.5 for `dada19b4`, 96.5 for `7ad464d2` and **96.0** for 3.0.2 as published. Two half points came back at `52cb8547`: for cards that showed too little, and for the documents.
+The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274`, 96.0 for `52cb8547`, 95.5 for `dada19b4`, 96.5 for `7ad464d2` 96.0 for 3.0.2 at publication and **96.25** for it after the check of its first start. Two half points came back at `52cb8547`: for cards that showed too little, and for the documents.
 
 **If the owner's open decisions were settled, the reviewers' own figures for `52cb8547` would give 97.975.** That is a projection from before SC-117, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
@@ -101,7 +104,7 @@ The Chief scores separately and carries no weight. Her Round 1 score was 71. She
 | A notarized build is checked | 0.5 |
 | SC-048 and the cost of long code blocks are settled | 0.5 |
 
-Any one of these would have brought her 96.5 for `7ad464d2` to 97.0. For 3.0.2 there is one more: 0.5 for the checked first start of the published app.
+Any one of these would have brought her 96.5 for `7ad464d2` to 97.0. For the published 3.0.2 there is one more: 0.25, when it has opened a library with a room that has an agent and been started a second time with it.
 
 ## What each score rests on, up to `52cb8547`
 

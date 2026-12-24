@@ -122,7 +122,9 @@ The tests run both ways of scrolling on macOS 27, also the one that is used befo
 - The pause after the page itself moves the cards (SC-130). Taking it out would fail no test.
 - The real key codes for Page Up, Home and the up arrow, and a real trackpad.
 - The four picture tests on macOS 15.
-- The released 3.0.0 and 3.0.1 on macOS 15. The published 3.0.2 was not started at all. Its test build was.
+- The released 3.0.0 and 3.0.1 on macOS 15. The published 3.0.2 was started once, on macOS 27.3, with an empty library. File 16 has the check.
+- The published 3.0.2 with content in the library, with a room that has an agent, or a second time.
+- An older version that meets a library in format 8 (SC-140).
 - Loops between other views than `AgentAvatar`, `DirectoryLogo` and `DirectoryTile`. The Principal Engineer searched the source and found none.
 - The empty message after a reply without text.
 - The time to a usable window has no test. Performance measured it by hand in the packaged test app: see file 17.

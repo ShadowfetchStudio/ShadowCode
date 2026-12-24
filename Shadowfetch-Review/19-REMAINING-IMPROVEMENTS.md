@@ -4,7 +4,7 @@ Updated on 23 December 2026, for `fc80c2c8`, version 3.0.2. No P0, P1 or P2 is o
 
 **The Chief's rulings, for `7ad464d2`.** All fourteen open P3s may stay for the owner's own use, and so may the P4s: "All may stay." SC-138 may not simply stay open for a release. That no library copy exists until the format changes may stay as a stated limit. Three P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
 
-**3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. It covers the source of 3.0.2 now, and the published package once its first start is checked. `20-FINAL-RELEASE-DECISION.md` has her conditions. She rules on the most important P4s marked "new" one by one. The others fall under "All may stay". That was for `7ad464d2`. **For the next version** she wants the three marked P3s corrected: a text in the guide is no longer enough.
+**3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. Since the check of its first start it covers the published 3.0.2 too, with a new condition 10. `20-FINAL-RELEASE-DECISION.md` has her conditions. She rules on the most important P4s marked "new" one by one. The others fall under "All may stay". That was for `7ad464d2`. **For the next version** she wants the three marked P3s corrected: a text in the guide is no longer enough.
 
 Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
@@ -115,6 +115,7 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | UX, new | After a jump, the message or request is not marked. Only Find marks its match | Optional |
 | Chief, new | README's note for people with 2.x names only 3.0.0 as the version they may be offered | It should name the current one. She wants it for the next version |
 | SC-139, the rest | The corrected test keeps no record of what the system reported | It is a fault of the test. For the next version she wants the record, and another reviewer to read the failed log of `9568e8fb` |
+| SC-140, new | 3.0.2 moves a library to format 8 when it first opens it. The public 3.0.0 and 3.0.1 then refuse it, by reading. The changelog, README's update steps and the guide don't say so | The release page does. The app keeps a copy in format 7 first, and nothing is lost. The Chief: P4, and P3 if a person is shown to lose access to their rooms. She wants the texts for the next version |
 
 ## Recommendations that would return points
 
@@ -127,7 +128,7 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | Fewer `@unchecked Sendable` types (12 now) | Principal Engineer | 1 |
 | Close the DNS rebinding gap in web reads. It is documented | CISO | 0.5 |
 | Find the cause of SC-138, outside the app | CTO, Reliability, Chief | 0.5 each |
-| Check the first start of the published 3.0.2, with the owner's agreement | Chief, at once | 0.5 |
+| Finish the check of the published 3.0.2's first start. It was started once, with an empty library, and 0.25 returned. The rest returns when it has opened a library with a room that has an agent and been started a second time with it | Chief, at once | 0.25 |
 | Correct SC-130 with a test, and the last line that stays short on macOS 15 | Chief | 0.5 |
 | Settle SC-048 and the cost of long code blocks | Chief | 0.5 |
 | One interface run with another region's dates and numbers | QA | 0.5 |

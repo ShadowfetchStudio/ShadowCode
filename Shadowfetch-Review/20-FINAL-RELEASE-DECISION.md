@@ -8,9 +8,9 @@ Catherine Blackwood, Chief Adversarial Review Officer. 23 December 2026. This fi
 
 The owner was told before publishing that the board had not approved a release, and what was missing. Publishing was the owner's right. This file records it and does not approve it afterwards.
 
-- **What still holds:** my conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only. It now covers the source of 3.0.2, because the app's behaviour has not changed since `7ad464d2`. It covers the published package once condition 1 under "What I require now" is met.
+- **What still holds:** my conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only. It now covers the source of 3.0.2, because the app's behaviour has not changed since `7ad464d2`. Since the check of its first start it covers the published package too, with condition 10 below.
 - **What it does not cover:** release, macOS 15, macOS 26 or anyone else.
-- **My score for 3.0.2: 96.0.** The source keeps its 96.5. I take 0.5 from "What ships is what was tested", because the published app itself was never started before customers could download it. The point returns when its first start is checked.
+- **My score for 3.0.2: 96.25.** The source keeps its 96.5. I had taken 0.5 from "What ships is what was tested", because the published app was never started before customers could download it. Half of that returns: see "The first start of the published app".
 - No P0, P1 or P2 is known to be open.
 
 **I do not ask for 3.0.2 to be withdrawn.** It corrects a P1 that is in both earlier public versions, and its release page states its limits honestly: not notarized, not started before publishing, agents only as stand-ins, the unexplained early end, and that the review did not reach its score. For the people who already have 3.0.0 or 3.0.1, it is the better version. That is a comparison, not an approval.
@@ -19,12 +19,12 @@ The owner was told before publishing that the board had not approved a release, 
 
 | Condition | Result |
 |---|---|
-| 1. Every reviewer 95, weighted 97, Chief 97 | **Not met.** CTO and Reliability 94.5, weighted 96.525, Chief 96.0 |
+| 1. Every reviewer 95, weighted 97, Chief 97 | **Not met.** CTO and Reliability 94.5, weighted 96.525, Chief 96.0 at publication |
 | 2. All GitHub jobs pass on the exact commit | Met. Run 51495175044 passed 10 of 10 on `fc80c2c8` |
 | 3. SC-138 explained, or three complete checks in a row with an exit record in both app-test suites | **Not met.** `final31` is one complete check of this commit |
 | 4. One reply each from the real goose and Open Interpreter; README's table of live runs renewed or says so | **Not met.** README says that no agent was run live again, but no reply exists |
 | 5. My three "correct first" P3s corrected or listed in the guide | Met, by listing them |
-| 6. Real signature, Apple's approval, first start checked | **Not met.** It has the owner's development signature. It is not notarized, and the published app was not started |
+| 6. Real signature, Apple's approval, first start checked | **Not met.** It has the owner's development signature. It is not notarized, and the published app was not started before it was published. It was started once afterwards |
 | 7. Warnings on both release pages and in README on `main` | Met |
 | 8. I confirm the verdict again | **Not met** |
 
@@ -47,11 +47,41 @@ If this test, or a room in use, stops following again on macOS 15 without such a
 
 **One macOS 15 pass on `fc80c2c8` is enough.** My rule of two separate passes applies when the scrolling code changes. It did not. That code passed both app-test jobs in both attempts on `7ad464d2`, and again on `bb0e7d7a` and `fc80c2c8`. The one failure, on `9568e8fb`, is explained above. A second run for the same commit, 51498691735 on `main`, then passed too. Six jobs ran there, with both macOS 15 app-test jobs among them. Three packaging jobs are skipped on `main`: packaging-changes, the packaging dry run and flatpak. So `fc80c2c8` now has two separate macOS 15 passes.
 
+### The first start of the published app
+
+On 23 December, after the publication and with the owner's agreement, the coordinator started the app from the public ZIP once, on the owner's Mac with macOS 27.3. I read the record of the check, compared the checksums of the library files, and opened copies of the library from before and after. I did not see the app run.
+
+| I had asked for | Result |
+|---|---|
+| It starts | Yes. It ran for about two minutes. No crash report was found |
+| It shows 3.0.2 (build 1214) | Yes |
+| It opens a library with a room that has an agent | **Not done.** The library was empty |
+| It quits | Yes, through the menu, and no process was left |
+
+- **The library:** the app first wrote its own copy in format 7, then moved the library to format 8. Both are intact. The owner's library was put back afterwards.
+- **Not covered:** a room, an agent or a message, a library with content, a second start, another Mac or account, and what a person meets after a download with a browser. The system's own check rejects the app, as it must for one that is not notarized. The ZIP in this check had no download mark, so the "Open Anyway" step was not seen.
+
+**Half of the 0.5 returns.** The published app does start, and that was the main doubt. The room with an agent was the part of my condition that comes closest to real use and to SC-117, and it is missing. The other 0.25 returns when the published app has opened a library with a room that has an agent, and has been started a second time with it. The "Open Anyway" step belongs to the missing notarization, for which I already take 0.5.
+
+### SC-140: going back to an older version
+
+**P4, open. The behaviour is expected. The gap is in the documents.**
+
+- **What happens:** 3.0.2 moves a library in format 7 to format 8 when it first opens it. The public versions 3.0.0 (build 879) and 3.0.1 (build 885) know only format 7. By their source, they then refuse the library with "This database was made by a newer ShadowCode (schema 8). Update ShadowCode to open it." Nobody tried this.
+- **Why it is not a defect:** an older version must not write to a format it doesn't know. 3.0.2 keeps a copy in format 7 first, and nothing is lost.
+- **What people are told:** the release page says it, and has said it since the publication: "Keep a copy of `~/Library/Application Support/ShadowCode` before you update. Once 3.0.2 has opened your library, don't go back to an older version with it." The changelog, README's steps for updating and the guide do not. README explains only how to put a copied folder back.
+- **Why P4:** it needs someone to go back, the page with the download warns them, and the content stays. It becomes P3 if a person is shown to lose access to their rooms because of it.
+- **A correction to the record of the check:** the 3.0.1 that is installed on the owner's Mac is build 985, not the public build 885. Its source already has format 8, and the installed program contains that format's table. So by reading it would open the library after 3.0.2. The record says the opposite.
+
+Suggested text for the changelog and README:
+
+> "3.0.2 changes the format of your library when it first opens it, and keeps a copy in the old format. The earlier public versions 3.0.0 and 3.0.1 can't open the new format. To be able to go back, quit ShadowCode and copy the whole `~/Library/Application Support/ShadowCode` folder before you update."
+
 ### What I require now
 
 **At once, for 3.0.2:**
 
-1. **Check the first start of the published ZIP,** with the owner's agreement, and with a copy of the library and settings kept first. Use another Mac or another user account if possible. Check that it starts, shows 3.0.2 (build 1214), opens a library with a room that has an agent, and quits.
+1. **Finish the check of the first start.** Done: it starts, shows its version, moves an empty library to the new format and quits. Missing: a library with a room that has an agent, and a second start with it. Keep a copy of the library and settings first.
 2. **Settle the licence questions** for the YaRN code and the code from ggllm.cpp. The app is now with other people, so this no longer waits for a next version. I judge no legal question here.
 3. **Watch the reports.** If anyone reports that the app closed by itself, lost data, or did something that a card did not show, treat it as P1 or higher until it is explained. Put a warning at the top of the release page the same day, and stop offering the version as the latest if there is no safe way around the fault.
 4. Keep the warnings on the pages of 3.0.0 and 3.0.1, and the limits on the page of 3.0.2. Do not write that the board approved 3.0.2.
@@ -64,7 +94,8 @@ If this test, or a room in use, stops following again on macOS 15 without such a
 4. A notarized package, whose first start is checked **before** it is published.
 5. `anOlderScrollToTheEndDoesNotStopFollowing` records what the system reported, and another reviewer reads the failed log of `9568e8fb`.
 6. README's note for people with 2.x still names only 3.0.0 as the version they may be offered. It should name the current one (P4).
-7. All scores reach the gate, and I confirm the verdict **before** publishing.
+7. The changelog and README say what SC-140 is about.
+8. All scores reach the gate, and I confirm the verdict **before** publishing.
 
 ## The decision on `7ad464d2`
 
@@ -231,6 +262,7 @@ All may stay. These are the new ones that matter most:
 7. Use it only on macOS 27.
 8. **If the app ever closes by itself, stop using it, note the time and report it.** This approval is then suspended (SC-138).
 9. This approval replaces all earlier ones. Do not go back to an earlier version of this branch.
+10. *Added for the published 3.0.2:* copy the whole library folder before the first start. Then make a room with an agent, quit, and start the app again before you rely on it. If the app closes by itself, condition 8 applies.
 
 **For APPROVED FOR RELEASE, in addition:**
 
@@ -307,3 +339,4 @@ The owner may use this version, with care, on macOS 27. I do not approve it for 
 | 23 December 2026 | `dada19b4` | 95.5 | CONDITIONALLY APPROVED, for the owner's own use on macOS 27 only. SC-117 was open. Replaced |
 | 23 December 2026 | `7ad464d2` | 96.5 | CONDITIONALLY APPROVED, for the owner's own use on macOS 27 only. SC-117 is closed. SC-138 is open |
 | 23 December 2026 | `fc80c2c8`, published as 3.0.2 (build 1214) | 96.0 | NOT APPROVED FOR RELEASE. Published by the owner's decision. The conditional approval for the owner's own use on macOS 27 continues |
+| 23 December 2026, after the first start was checked | the published 3.0.2 (build 1214) | 96.25 | Unchanged: NOT APPROVED FOR RELEASE. The conditional approval for the owner's own use on macOS 27 now covers the published package. SC-140 is open |
