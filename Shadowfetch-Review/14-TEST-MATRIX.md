@@ -16,7 +16,7 @@ Baseline totals: 483 ShadowCodeKit tests in 105 suites with 1 issue, and 89 Shad
 
 ## Update of 23 December 2026
 
-Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `dada19b4`, `final10`, on macOS 27.3: 684 engine and 245 app tests, and 247 app tests in the control style customers get. These totals include 36 skipped opt-in tests: 653, 243 and 244 really ran. "Passed" says nothing about macOS 15. See "macOS 15" below. A commit in a row says where the tested correction was made. `16-REGRESSION-REPORT.md` has every complete run.
+Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section shows what changed. "Passed" here means passed in the complete check of `7ad464d2`, `final29`, on macOS 27.3: 684 engine and 264 app tests, and 266 app tests in the control style customers get. These totals include 36 skipped opt-in tests: 653, 262 and 263 really ran. "Passed" says nothing about macOS 15. See "macOS 15" below. A commit in a row says where the tested correction was made. `final31` passed with the same numbers on `fc80c2c8`, version 3.0.2. `16-REGRESSION-REPORT.md` has every complete run.
 
 ### Baseline rows that were open
 
@@ -77,11 +77,32 @@ Sections 1 to 8 below are the Round 1 baseline, kept as it was. This section sho
 | Approval | A request that is neither a command nor a change, and extra input beside one (SEC-C24), `52cb8547` | `aRequestThatIsNeitherCommandNorChangeShowsAllItsInput` | Passed |
 | Approval | A listed place is not taken for the folder of a command (CPO-C14), and Open Interpreter's folder must be text, `52cb8547` | `aCommandSaysWhichFolderItRunsIn`, with new cases | Passed |
 | Agents | Web access closed for goose, `52cb8547` | `environmentIsPrivateLocalAndAsksFirst` | Passed. It checks the setting, not the real program |
-| Pictures | An agent's picture in a list or a stack (SC-117), `dada19b4` | `avatarsAndLogosDoNotContainEachOther` | Passed on macOS 27.3. No result on macOS 15 yet. With the old code put back it failed on macOS 27.3 |
+| Pictures | An agent's picture in a list or a stack (SC-117), `dada19b4` | `avatarsAndLogosDoNotContainEachOther` | Passed on macOS 27.3, and on macOS 15.8.3 at `1690a8c8`. With the old code put back it failed on macOS 27.3 |
+| Room | A growing reply is followed only from the end; a slow scroll up is not taken back, `6f60f247`, `1690a8c8` | `aGrowingReplyIsFollowedOnlyFromTheEnd`, `aGrowingPageIsFollowedWithoutTheSystem`, `aSlowScrollUpIsNotTakenBack` | Passed. The scroll is simulated |
+| Room | Opens at the message asked for, also while a request waits, `d940f244`, `6f60f247` | `aRoomOpenedAtAnOlderMessageStaysThere`, `aRoomWithARequestOpensAtTheMessageAskedFor` | Passed |
+| Room | A new reply, a request or another version doesn't move someone reading back (SC-118, SC-127) | `whatArrivesDoesNotMoveSomeoneReadingBack` | Passed. On macOS 15.8.3 the case of a request failed up to `986f11f4` and passed from `48d150db` (SC-131) |
+| Approval | Only the first card names the keys (SC-119), `5deeb98b` | `onlyTheFirstCardNamesTheKeys` | Passed |
+| Inbox | The link opens the room at the chosen request (SC-122) | `aRoomOpensAtTheRequestAskedFor` | Passed. `3c30d5f8` also checks that the chosen card is near the top |
+| Search | A result from another version says so (SC-123) | `aMessageOfAnotherVersionIsNotSilentlyMissed` | Passed |
+| Room | Jumps while a reply grows arrive, and the page doesn't freeze (SC-121, SC-126) | `aJumpWhileThePageGrowsArrives`, `aRoomJumpsWhileAReplyGrows` | Passed, with a time limit of one minute |
+| Room | Small steps up with the keyboard (SC-125) | `smallStepsWithTheKeyboardAreNotTakenBack` | Passed. The test states that a scroll key was pressed. No real key press |
+| Speed | One more word in a long reply (SC-124) | `oneMoreWordInALongReplyIsCheap` | Passed: 10.2 and 8.8 ms on macOS 27.3. The limit there is 20 ms |
+| Speed | Long code blocks (SC-129), `3c30d5f8` | `oneMoreWordInALongCodeBlockCostsLess`, `codeInPiecesTakesTheSameSpace`, `aLongBlockIsPlainWhereColoursAreSlow` | Passed on macOS 27.3 and 15.8.3 |
+| Tests | The simulated click works with a button that waits, `a8df5cf1` | `aClickPressesAButtonThatWaitsForItsEnd` | Passed, also on macOS 15.8.3 |
+| Room | Another window height doesn't push what someone reads (SC-131) | `anotherWindowHeightDoesNotPushWhatSomeoneReads` | Passed, also on macOS 15.8.3 from `48d150db` |
+| Room | A new row doesn't undo a jump or the way to one's own message (SC-133) | `aJumpIsNotUndoneByAnotherWindowHeight` | Passed, also on macOS 15.8.3 |
+| Room | Messages one right after the other are followed, without a freeze (SC-132) | `messagesRightAfterEachOtherAreFollowed` | Passed, with a time limit of one minute. It now runs five times. On macOS 15.8.3 it failed at `48d150db` and `e180b3fe` (SC-135) and at `cad1c172` (SC-137), and passed 20 times out of 20 at `7ad464d2` |
+| Room | A growing reply doesn't mix up later moves (SC-134) | `aGrowingReplyDoesNotMixUpLaterChanges` | Passed, also on macOS 15.8.3 at `e8b44c0a` |
+| Room | An older scroll to the end, one or two steps back, or a single point up doesn't stop the following (SC-135, SC-137) | `anOlderScrollToTheEndDoesNotStopFollowing`, three cases | Passed, also on macOS 15.8.3 at `7ad464d2`. At `9568e8fb` the case 0 failed there in the shipped style (SC-139). The test was changed, and passed there at `fc80c2c8` |
+| Room | The first small scroll up stays, also when the system says so late (SC-136) | `aSlowScrollUpIsNotTakenBack`, with new cases | Passed on macOS 27.3. It failed on macOS 15.8.3 at `e8b44c0a`, and passed there from `e180b3fe` |
 
 ### macOS 15
 
-GitHub's runner has macOS 15.8.3. At `c27ac60d`, as of 13:17 UTC on 23 December 2026, the engine tests, assemble and start, and packaging had passed. Both app-test jobs, ui and flatpak were still running. So no app test has a complete result on macOS 15 for the corrected version, and macOS 26 was not tested. "Assemble and start" opens an empty library, with no room or agent picture.
+GitHub's runner is a virtual Mac with macOS 15.8.3. **At `1690a8c8` all 10 jobs passed.** The two app-test jobs listed 252 tests each: 246 ran and passed and 6 were skipped. The engine job listed 684, of which 30 were skipped, by QA's count. **At `7ad464d2` all 10 jobs passed twice.** The four app-test jobs listed 266 tests each and none failed. The engine job listed 684 both times.
+
+All 10 also passed at `bb0e7d7a` and, once, at `fc80c2c8`.
+
+The tests run both ways of scrolling on macOS 27, also the one that is used before macOS 27. Four picture tests never run on macOS 15. Not tried: macOS 26, a real Mac with macOS 15, and a real trackpad.
 
 ### Still without a test
 
@@ -97,12 +118,16 @@ GitHub's runner has macOS 15.8.3. At `c27ac60d`, as of 13:17 UTC on 23 December 
 - The confirming click of Delete Template.
 - A successful agent install being spoken.
 - The packaged app with the keyboard only, a real sleep, a full disk and a network drive.
-- The app tests on macOS 15: the jobs had not finished. A release needs them to pass.
-- The released 3.0.0 and 3.0.1 on macOS 15.
+- That a new line, two or three tries and a late notice from macOS 15 together leave the page at its end (QA-C18, QA-C19).
+- The pause after the page itself moves the cards (SC-130). Taking it out would fail no test.
+- The real key codes for Page Up, Home and the up arrow, and a real trackpad.
+- The four picture tests on macOS 15.
+- The released 3.0.0 and 3.0.1 on macOS 15. The published 3.0.2 was not started at all. Its test build was.
 - Loops between other views than `AgentAvatar`, `DirectoryLogo` and `DirectoryTile`. The Principal Engineer searched the source and found none.
-- The empty message after a reply without text, and the time to a usable window.
+- The empty message after a reply without text.
+- The time to a usable window has no test. Performance measured it by hand in the packaged test app: see file 17.
 
-The Chief lets these gaps stay for the owner's own use. `20-FINAL-RELEASE-DECISION.md` says which of them would return points.
+The Chief let the gaps known at `dada19b4` stay for the owner's own use. For `7ad464d2` she lets the open P3s and P4s stay for the owner's own use. The web settings, never tried with the real programs, may stay open for that use but not for a release. `20-FINAL-RELEASE-DECISION.md` says which corrections and tests would return points.
 
 ## 1. Launch, setup and migration
 

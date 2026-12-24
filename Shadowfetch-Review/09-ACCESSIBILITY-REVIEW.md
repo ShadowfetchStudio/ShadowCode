@@ -405,3 +405,71 @@ The tightest is "Download cancelled. Nothing was installed.", at 4.67 in light m
 **Suggestion, P4, no points:** no test covers these five lines.
 
 **Remaining deduction:** 1 point, because there is no recorded keyboard-only run of the packaged app. A11Y-R4-2 stays open as P4 and takes no points.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met. In run 51470115919 on `56372a6c` only the plain app-test job ran twice. The shipped-style result of the second attempt was carried over from the first.
+
+### Accessibility: ShadowCode 3c30d5f8
+
+Reading only. The one local check record quoted here is evidence/final18-code.
+
+1. **Diff:** nothing at P3 or above. One P4, by reading, not tried with VoiceOver:
+   **A11Y-R6-1.** When a code block's end arrives, the pieces are replaced by one text, even when there was only one piece.
+   Someone reading inside the block with VoiceOver at that moment can lose their place, once. Before, the same text stayed.
+2. **VoiceOver while a block arrives:** up to 100 lines it is one text, as before. A longer block is several texts of 100
+   lines, in order, whole lines only. Finished pieces no longer change, so reading an earlier one is calmer than before.
+   Nothing says that a text is a piece. Selecting reaches only one piece until the block ends; Copy takes everything so far.
+   New code is not spoken by itself.
+3. **Earlier items:** A11Y-R5-1 is closed by reading; a real key press is still not proven. Its code is unchanged here.
+   Only the first card names its keys, now ⇧⌘C too. Jumps have no animation, which also suits Reduce Motion.
+   Long blocks without colours lose no meaning, and plain text has more contrast.
+   Still open, P4, no points: a change ShadowCode declines itself is not spoken; A11Y-R4-2.
+4. **Score:** 99 if all ten GitHub jobs pass. The missing point is the keyboard-only run of the packaged app.
+   If a job fails, 99 stands only when the failure has nothing to do with accessibility, and my approval waits either way.
+5. **Approve**, if all ten jobs pass.
+
+### Accessibility: ShadowCode 56372a6c
+
+Reading only. Nothing was built or run, and nobody tried VoiceOver.
+
+1. **My area:** yes, how scrolling by keyboard and assistive tools is told from the app's own scrolling (`PagePlace` in
+   `RoomView.swift`), before macOS 27 only. Names, colours, announcements and Reduce Motion are unchanged.
+   End, Page Down and the down arrow now count as the person's keys too. That is right.
+2. **Approve.** No P3 or above.
+   **A11Y-R7-1 · P4 · An assistive scroll can be taken back in three narrow cases.**
+   - Reading further up, within 0.3 s of a new or leaving task row: only a step in the direction the row pushes the page,
+     and at most 1.5 times the row's change (about 33 points for 22). A larger step or the other direction stays.
+   - Following a reply: a step up of 24 points or less, as before. More than 24 points lets go.
+   - Following a reply: a longer step up that lands within 1 point of an end the page had in the last half second.
+   Why P4: the VoiceOver cursor and the keyboard focus do not move, nothing is lost or answered, and a longer or later
+   scroll works. It matters most to people who see the page and scroll with Switch Control or Voice Control.
+   It becomes P3 if a real tool is found that scrolls in steps of 24 points or less: it could not leave the end until
+   the reply stops.
+   Still open, P4: A11Y-R6-1, A11Y-R4-2, and a change ShadowCode declines itself is not spoken.
+3. **Score:** 99 if the second macOS 15 run passes. 99 also if it fails for a reason outside accessibility, but my approval
+   then waits for the cause. 98.5 if someone's place while reading back, or a keyboard step, is what fails.
+   The missing point is the keyboard-only run of the packaged app.
+4. **SC-117:** I support closing it. The logo tile contains neither view, and pictures and logos keep their spoken names.
+
+### Accessibility: ShadowCode 7ad464d2
+
+Reading only. Nothing was built or run, and no assistive tool was tried.
+
+- **Score 99, unchanged. Approve**, once the complete local check of this commit has finished with every suite's summary.
+  The missing point is the keyboard-only run of the packaged app. No objection, nothing at P3 or above.
+- **Can the 1.5-point rule take back more assistive scrolls (A11Y-R7-1)? Yes, a little. It stays P4.**
+  - One step of more than 24 points: no change, it still lets go.
+  - One step of 24 points or less: no change, it could already be taken back.
+  - New: a scroll reported in moves of 1.5 points or less each, with no live scroll and no key. Before, it let go once it
+    was 24 points from the end. Now it does not let go at any distance while every move is that small, about 90 points a
+    second at 60 reports a second. Before macOS 27 the next line of a reply takes the page back to the end. On every
+    version a new message or request does.
+  - New, smaller: an animated scroll of a little over 24 points that slows down as it passes 24.
+  - A normal animated page scroll has larger moves in it and lets go as before.
+  - I know of no assistive tool that scrolls so slowly without wheel events. If one is found, this is P3.
+  - Possible later correction: add up the small moves up, and let go when they make more than 24 points together. The one
+    point that caused the fault stays far below that.
+- **Still open, P4:** A11Y-R6-1, A11Y-R4-2, and a change ShadowCode declines itself is not spoken.
+- **SC-117 can close.** This change does not touch it.
+- The early end of the test program (final24, final28) is outside my area. I have no evidence that the app does it.

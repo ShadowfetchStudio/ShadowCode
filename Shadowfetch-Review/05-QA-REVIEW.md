@@ -391,3 +391,309 @@ None was weakened.
 | Fails | No approval until it is explained and a full check passes. Severity decides |
 
 When I last looked, its ten script checks had passed and the Swift tests were running. It is not counted as passed here.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met. In run 51470115919 on `56372a6c` only the plain app-test job ran twice. The shipped-style result of the second attempt was carried over from the first. So the words "whose second macOS 15 run did pass" hold for the plain job only.
+
+### Re-score: `52cb8547..1690a8c8`, macOS 15
+
+**Score: 97.5/100. Approve on quality grounds.** No open P0 to P2 found. By reading; nothing was built.
+
+My 98 for `52cb8547` was too high. That version had a P1, SC-117, which no test on macOS 27 could show. I had counted "no GitHub run" as half a point.
+
+#### Checked by me
+
+**The split jobs leave no test out.** The two filters are exact opposites, and there are only two test targets. I compared the names in all logs.
+
+| Suite | Local: listed, skipped | GitHub: listed, skipped | Names |
+| --- | --- | --- | --- |
+| Engine | 684, 31 | 684, 30 | Same. GitHub also runs the login keychain test |
+| App, plain | 250, 2 | 252, 6 | GitHub also lists two picture tests that the local step leaves out |
+| App, shipped style | 252, 3 | 252, 6 | Same |
+
+- **"252 of 252" in the brief is not exact.** On GitHub 246 ran and passed and 6 were skipped, in each style. Four of the six draw the app's screens for review and need a switch. They ran only on macOS 27.
+- GitHub tested the merge with main. Main is an ancestor of this commit, so the content is the same.
+- **SC-117:** its test passed on macOS 15 in both styles. A search of the view sources for types that contain themselves finds `AgentAvatar` and `DirectoryLogo` in the old version and no view in the new one. The search is by text and can miss cases.
+
+**Changed expectations.** No test was removed or newly switched off.
+
+| Change | Judgment |
+| --- | --- |
+| Simulated click | Better. It has its own test with a button that waits |
+| Quick clicks and the quick double press use their own time | Better. They now use the real pause, and `keys-off.log` shows all three tests failing without the guard |
+| Find | Fair. "One search for quick typing" is still exact |
+| Place kept after scrolling up | Fair. The start may differ, the 2-point limit is the same |
+| Menu role, code ink, memory of the Mac | Fair |
+| **Long reply, one more word** | **Weakened.** See QA-C10 |
+
+#### The intermittent failures
+
+| Failure | Cause | Correction |
+| --- | --- | --- |
+| Quick clicks (`1e65397a`) and quick double press (`d940f244`), once each | On a busy Mac the presses came more than 0.75 s apart, so the app rightly took them as separate | Good. It removes the cause and hides no failure |
+| Find, once | The spoken result came later than the fixed wait | Good |
+
+They were test faults, not app faults. The corrected tests passed in two complete local checks and on GitHub.
+
+#### Findings
+
+| ID | Severity | What |
+| --- | --- | --- |
+| QA-C10 | **P3**, new | `oneMoreWordInALongReplyIsCheap` lost its force. The limit was 16 ms. It is now an eighth of the time for the whole reply: 32 and 57 ms in the last local check, where the result was 10 and 8 ms. The fault it guards (SC-050) cost about 31 ms, so its return could pass. The way of measuring changed too, so only putting the fault back would prove it. Suggested: keep 16 ms on macOS 27 and use the ratio on older systems |
+| Inbox link opens the last request | **P3**, older | Agreed, not new. The likely cause, by reading: the request is on the page before the messages are, so `show` clears the target. Then the messages arrive and `onChange(of: messages.count)` goes to the end. The old code did the same. Suggested: keep the target until the messages are read |
+| Long code block is slow on macOS 15 | P3, older | Agreed. 0.31 and 0.32 s for one word while it grows, about 4 s finished, on a virtual Mac |
+| Search result from another version | P4, new | Agreed |
+| The pause is measured when the app handles a press, not when the person made it | P4, older | If the app stalls for over 0.75 s just after a new request appears, a press made before could count for it. Not shown, and the tests' own time can't show it. The time in the event itself would settle it |
+| Four picture tests never run on macOS 15 | P4 | The crash was of this kind. Worth switching on in the GitHub job |
+
+#### Score
+
+| Criterion | Weight | Score | Missing |
+| --- | ---: | ---: | --- |
+| Core workflow correctness | 25 | 24.5 | Inbox link (P3) |
+| Boundaries and unexpected input | 20 | 20 | |
+| State, persistence and recovery | 20 | 19.5 | No filled library from each older format |
+| Automated coverage and regression protection | 15 | 14 | 0.5 for QA-C10. 0.5 for small gaps: Delete Template's click, the isolation guard, pictures on macOS 15 |
+| Empty, loading and error states | 10 | 10 | |
+| Localization and window sizes | 10 | 9.5 | No other region's formats |
+| **Total** | **100** | **97.5** | |
+
+GitHub's half point is now earned. The Inbox link and QA-C10 cost half a point each.
+
+**From the brief, not checked:** contrast 4.96, that 3.0.0 and 3.0.1 crash in normal use, and the two wrong corrections on the way. Not tried by anyone: macOS 26, a real Mac with macOS 15, a real trackpad.
+
+
+### Re-score: `1690a8c8..5deeb98b`
+
+**Score: 98.5/100 when `final17` and GitHub both pass on this commit. 98 with only `final17`.** By reading. No new P0 to P2.
+
+GitHub counts here because the scrolling code for macOS 15 changed again, and two earlier corrections of it were wrong. When I last looked, `final17` had passed its ten script checks, and the pull request's checks had not run on this commit.
+
+#### Closed
+
+- **QA-C10.** I agree with 20 ms. The old fault took about 31 ms by the record, and 38 ms or more in slow local runs. A normal result is 3.5 to 14 ms in the logs. It is processor time, so a busy Mac matters less. 80 ms for growing code is a wide limit, but the comparison with a finished block (0.7) is still there.
+- **Inbox link.** The target now waits until the room's messages are read. That removes the cause.
+- **Search result from another version.** The app says so and forgets the target.
+- **The intermittent failure in `aRoomOpenedAtAnOlderMessageStaysThere`.** The correction is in the app, not only in the test, which is right: a person could have landed 144 points off. The logs show 40 passing runs of 3 tests. The 25 failures in 60 are from the message, not checked.
+
+#### The seven new tests
+
+| Test | Judgment |
+| --- | --- |
+| `aJumpWhileThePageGrowsArrives` | **Strong.** Exact places, before and after one more line, with a time limit |
+| `whatArrivesDoesNotMoveSomeoneReadingBack` | **Strong.** Place within 2 points, and what the person sends is shown. It doesn't check that the reply or request is on the page |
+| `aMessageOfAnotherVersionIsNotSilentlyMissed` | **Good.** Both ways, with a message that does exist as the opposite case |
+| `onlyTheFirstCardNamesTheKeys` | **Good** |
+| `aRoomOpensAtTheRequestAskedFor` | **Weak (QA-C11).** It asks for the second of six requests but checks only "more than 250 points from the end". It catches the old fault. It would also pass at the wrong request or at the first message |
+| `aRoomJumpsWhileAReplyGrows` | **Weak (QA-C11).** "More than 1,000 points from the end" may also be true if the page never jumps: it stops following, and the reply itself grows by 6,000 characters. The time limit does catch the endless layout |
+| `smallStepsWithTheKeyboardAreNotTakenBack` | **Fair, but the name promises more.** It says "a scroll key was pressed" itself, so the real key codes and the one-second limit are untested |
+
+**QA-C11, P4, no points taken.** For the two weak tests, check that the chosen request or message is at the top of the view, as `elements()` and `frame(of:)` already allow.
+
+#### Small new point (P4)
+
+If the request behind an Inbox link has just been answered, or a memory's message was deleted, the app says "This message isn't in the version of the conversation shown here". That is the wrong reason. By reading.
+
+#### Score
+
+| Criterion | Weight | Score | Missing |
+| --- | ---: | ---: | --- |
+| Core workflow correctness | 25 | 25 | |
+| Boundaries and unexpected input | 20 | 20 | |
+| State, persistence and recovery | 20 | 19.5 | No filled library from each older format |
+| Automated coverage and regression protection | 15 | 14.5 | Delete Template's click, the isolation guard, pictures on macOS 15 |
+| Empty, loading and error states | 10 | 10 | |
+| Localization and window sizes | 10 | 9.5 | No other region's formats |
+| **Total** | **100** | **98.5** | 14 instead of 14.5 for coverage until GitHub passes |
+
+If either check fails: no approval until it is explained and both pass. Severity decides.
+
+Still open, no points: the pause that counts from handling (P4), and the slow long code block (P3, now in the guide's known problems).
+
+
+### `3c30d5f8`: GitHub failed, so I object for now
+
+**GitHub run 51436066857 on this commit has ended: eight of ten jobs passed, both app-test jobs failed.** The brief was written before that. I read the results from GitHub.
+
+**1. Wrong in my field**
+
+- **QA-C12, P3, release gate.** `whatArrivesDoesNotMoveSomeoneReadingBack` failed once in each style, with the same arguments (`.request`, `system: false`) and the same number: the scroll position moved by exactly **27 points** when a request arrived. The limit is 2. The same number twice means a repeatable effect of macOS 15, not chance or load. The other 260 tests had no failure.
+  - Not known: whether the text in view moved, or only the position because something above it changed its height. The test measures only the position.
+  - The same case passes on macOS 27, so the simulated older system doesn't show this. The test is new since `1690a8c8` and had never run on macOS 15.
+  - Don't widen the limit to 27. First measure where a visible message lies before and after. If it stays, let the test check that. If it moves, correct the app, or the CHANGELOG sentence "a new reply or request no longer moves the page" is not true on macOS 15.
+- **P4:** the 20 ms limit for a long reply is close. The last local check had 15.8 ms in the shipped style. It may fail one day without a fault. On GitHub the ratio had 35.5 ms against 43.
+- **P4:** what a person sends is shown only if its message is less than 10 seconds old when it appears. On a stalled Mac the page could stay where it was.
+
+**2. Earlier items**
+
+| Item | State |
+| --- | --- |
+| QA-C11, two weak tests | **Closed.** Both now find the chosen card or message on the page. The wide range for the message is explained |
+| Wrong reason in the note | **Closed** |
+| Slow long code block on macOS 15 | **Closed.** One more word: 322 to 6 and 9 ms on GitHub. Finished 32 KB: about 4 s to 0.3 and 0.4 s |
+| QA-C10, Inbox link | Still closed |
+
+No test was weakened. The limit for growing code went from 80 to 60 ms and now holds on every system.
+
+`final18` passed every step: 684, 259 and 261 tests, owner check clean.
+
+**3. Score**
+
+| | Score |
+| --- | ---: |
+| All ten GitHub jobs pass on the final commit | 98.5 |
+| As it is now | 97.5: half a point for QA-C12, half for GitHub |
+
+**4. Object**, until QA-C12 is explained and all ten jobs pass. It is a small fault, not a reason to doubt the rest.
+
+#### Second correction of QA-C12, commit a9fb5169
+
+**Object for now.** The correction works for the reader it was made for, but it can undo a jump or the scroll to someone's own new message (QA-C13, below).
+
+**What I ran:** the shipped page-place code, copied unchanged into a small window program of my own, built for macOS 15 and run on this Mac (macOS 27). It ran 15 cases, two or three times each, with the correction on and off. Off is the comparison. I imitated macOS 15's push with hand-made scrolls, so whether macOS 15 sends events in this order is not proven. I did not run the app's own test suite.
+
+| Case | Correction off | Correction on |
+| --- | --- | --- |
+| One row in the task strip while reading back | pushed 27 points | stays |
+| Own message and a row in the same update | at the end | **417 points from the end** |
+| A row and then a jump, same update | arrives | **back at the old place** |
+| A jump and then a row, same update | arrives | **back at the old place** |
+| Own message or jump 20 to 50 ms after the row | arrives | arrives |
+| Jump, row 100 ms later | 27 points off | 27 points off |
+| Key step, row 100 ms later | 27 points off | 27 points off |
+| Key step just after a row | kept | kept |
+| Live scrolling with a row on the way | same path | same path |
+| Resize by hand, 40 quick steps of 4 points | pushed 160 | pushed 151 |
+| 12 rows, 0.6 s apart | pushed 108 | drifts 3 |
+
+**QA-C13 (P3, new, caused by the correction).** The way back is a task that runs after the jump was asked for and replaces it. `leave()` cancels only a task that already exists. `showEnd()`, used for a message the person just sent, tells the page place nothing. Sending can add a task row in the same moment, so this is an ordinary path before macOS 27. Remedy tried in my copy: both record the jump and cancel the task, and `pushed` forgets `before` and returns nothing for half a second after a jump. All three cases then passed and no other case changed. It needs a test with a jump and an own message in the same update as a row.
+
+**P4:** the half-point nudge adds up: 1 point after 2 rows, 3 after 12. Rows and hand resizing within half a second of a jump or key step are still not corrected; that is as before.
+
+**Read only:** the coordinator's logs. The six new cases fail on 68715032 (12 issues) and pass on a9fb5169, plain and shipped style, so the test has teeth. The limit is still 2 points. The GitHub logs of 68715032 show one failure per app job, the same 27 points.
+
+| Score | |
+| --- | ---: |
+| All ten GitHub jobs pass, QA-C13 open | 98 |
+| All ten pass, QA-C13 corrected and checked | 98.5 |
+| Not all pass, QA-C13 open | 97 |
+
+#### Commit 48d150db: QA-C13 and the new rule
+
+**QA-C13 is closed. I object because of a new fault, QA-C14.**
+
+**What I ran:** the shipped page-place code in my own window program, built for macOS 15 and run on macOS 27, with the correction on and off. Pushes and key steps were hand-made scrolls. I did not run the app's own tests.
+
+| Case | Off | On |
+| --- | --- | --- |
+| The order in the GitHub trace (22 shorter, then 27 up) | pushed 27 | stays, within 1 |
+| Own message or jump in the same update as a row (3 cases) | arrives | arrives |
+| Edge dragged in 40 quick steps | pushed 160 | stays, within 1 |
+| Edge dragged up and down again | stays | stays, within 1 |
+| Live scroll with a row on the way | same path | same path |
+| Row, then a reply that grows every 0.1 s, then 5 steps down of 10 points | moves 50 | **0 of 5 kept** |
+| The same with 5 pages down in 12 frames each | moves until it follows the end | **0 of 5 kept, moves 0** |
+| Row above measured 20 higher, page moved along, with a task row | text stays | **text moves 20** |
+| 12 rows, 0.6 s apart | pushed 108 | drifts 6 (3 before) |
+
+**QA-C14 (P3, new).** `before` lives on as long as changes come less than 300 ms apart. A growing reply sends them all the time, so the old, higher window is still the measure long after the task row came. Each step down is then taken for the push. `scrollKeyIsRecent` knows Page Up, Home and the up arrow only. Real key events did nothing in my hidden window, with the correction on or off, so the key itself is not shown here.
+
+Remedy tried: compare with the later of `before`'s start and the last change of the window's height, and not with the last change of any kind. The downward steps then behaved as with the correction off, and all other cases as in the shipped code. It needs a test.
+
+**QA-C15 (P4).** A legitimate shift that comes with a row is taken back when it is at most 1.5 times the row. Whether macOS 15 makes such a shift is not known.
+
+**P4, drift.** Half a point a row, 2 points after 4 rows. The test stops at 3.
+
+| Score | |
+| --- | ---: |
+| All ten GitHub jobs pass, QA-C14 open | 98 |
+| All ten pass, QA-C14 corrected and checked | 98.5 |
+| Not all pass, QA-C14 open | 97 |
+
+#### Commit 80f1a50a: QA-C14
+
+**QA-C14 is closed. No objection to the code.** Approval still needs all ten GitHub jobs on 80f1a50a.
+
+I ran the new page-place code in my window program, with the correction on and off (hand-made scrolls, macOS 27; not the app's own tests).
+
+- Steps and pages down while a reply grows, starting more than 0.3 s after a row: the same as with the correction off.
+- The same starting 0.02, 0.1 and 0.2 s after a row, with the key check answering yes for the first two frames only: also the same as off.
+- A row that comes and leaves while a reply grows: the place is kept. The order seen on macOS 15: 1 point off.
+- The other earlier cases that finished did not get worse. The run stopped at my time limit before the last seven, among them the edge drag in one direction, live scrolling and the drift over 12 rows.
+
+**QA-C16 (P4):** a move down that is neither a listed key nor a reported scroll (Space, an assistive tool) is still taken back when it starts within 0.3 s of a row. It works after that.
+
+| Score | |
+| --- | ---: |
+| All ten GitHub jobs pass on 80f1a50a | 98.5 |
+| Not all pass | 97.5 |
+
+#### Commit e180b3fe: scrolls to the end that cross
+
+**Objection.** GitHub run 51465785720 failed in both app-test jobs; the other eight passed.
+
+**1. Plain job, `messagesRightAfterEachOtherAreFollowed`, 510 points from the end: explained (QA-C17, P3).** The trace shows the app going to 1230, then 1290, and the page then falling back to 1230. `crossed` compares with the last target only (1290), so the older one counts as a person leaving.
+
+I repeated it by hand in my window program. Thrown back to the target 1, 2 or 3 before the last, following stops: 180, 210 and 240 points from the end after five lines. With all targets of the last half second remembered, all three end at the end, and the 16 slow scrolls, 4 crossed-scroll cases and the key step still pass.
+
+**2. Shipped-style job, `whatArrivesDoesNotMoveSomeoneReadingBack(.request, system: false)`, 31 points from the end, limit 24: not explained.** It fails at the check before anyone scrolls back, and that check prints no events. `showEnd()` does not record its target, which is a possible cause and no more than that.
+
+**Rerun on e180b3fe:** slow scrolls (notice first and late, reply still and growing), edge drags, QA-C13 and QA-C14 cases are as they should be. The known P4 cases are unchanged.
+
+80f1a50a passed all ten jobs, but it has the same weakness: 48d150db failed in the same way. Its green run is not proof that the fault is absent.
+
+| Score | |
+| --- | ---: |
+| As it is now, e180b3fe | 97 |
+| QA-C17 corrected, second failure explained or not seen again, all ten jobs pass | 98.5 |
+
+#### Final confirmation: 56372a6c
+
+**Approved, on condition that the second macOS 15 app-test run passes.** GitHub run 51470115919 passed all ten jobs the first time. On the second attempt the shipped-style job passed and the plain job was still running at 00:35 UTC.
+
+I ran the new page-place code in my window program (hand-made scrolls, macOS 27, not the app's own tests).
+
+- **QA-C17 is closed.** Thrown back to the target 1, 2 or 3 before the last, the page follows on to the end.
+- 16 slow scrolls up, 4 crossed-scroll cases, the key step, and the drag, QA-C13 and QA-C14 cases: as they should be. The known P4 cases are unchanged.
+
+**QA-C18 (P4, new): the retry can take back a person's first small step.** 120 starts up from the end, 0.02 to 0.25 s after a new line, in steps of 2, 5, 12 and 40 points:
+
+| The system's notice comes | 56372a6c | e180b3fe |
+| --- | ---: | ---: |
+| 10 ms late | 34 of 40 kept | 40 of 40 |
+| 50 ms late | 28 of 40 kept | 40 of 40 |
+| 130 ms late | 22 of 40 kept | 40 of 40 |
+
+It happens when a step of up to 24 points falls just before the look at 100 ms and its notice comes after it. Only that first step is lost; in every run of six steps the other five stayed. Steps of 40 points were always kept. It does not block.
+
+The cause of the 31-point case is still unproven, and so is the 311-point case on e8b44c0a.
+
+**SC-117:** I support closing it. The macOS 15 app tests that used to crash now run to the end. 3.0.0 and 3.0.1 still contain the fault.
+
+| Score | |
+| --- | ---: |
+| The second macOS 15 run passes | 98.5 |
+| It fails | 97.5, objection until explained |
+
+#### Commit 7ad464d2: one point up is not a person
+
+**Read only. No new fault found in the correction; no approval before clean macOS 15 runs.**
+
+My last approval was for 56372a6c, whose second macOS 15 run did pass. cad1c172 has the same code, moved to its own file, and failed in both app-test jobs. So two clean runs did not prove that the fault was gone. I relied on that too much.
+
+**Cause.** The traces support it: gap 30, then 31, and the room stops following. Two details differ from the coordinator's reading:
+
+- The point is the app's own. It asked for 1169.5 (and 1469.5) because every other catch-up aims half a point lower, and macOS 15 landed on 1169 (1469). That came with 56372a6c. `crossed` misses it, because the page was only half a point below that target.
+- The line did not arrive in the same reported step. The old height in that event is already the new one. The line's own event is missing from the trace.
+
+**QA-C19 (P4, by reading).** Because that event is missing, nothing starts a new catch-up for the line. The step of one point does not start one either. The room then depends on the second or third try of the earlier catch-up, or on the next line. If that was the last try, the page stays 31 points short until something else changes.
+
+**A person's slow scroll (P4, by reading).** New: when a line has just arrived and the notice is late, a first step of up to 1.5 points no longer counts at once, and the page goes to the end. From the notice on, every step counts again. No test covers this: in `aSlowScrollUp` the 1-point case gets its line only after the 90th step.
+
+**The test** fails on the old code in both styles (one-o1, one-o2) and passes now. It shows that one point up with a line pending does not stop following. It does not show the half-point target, and its line does report its own event, unlike on macOS 15.
+
+| Score | |
+| --- | ---: |
+| Two clean macOS 15 runs on 7ad464d2 | 98 |
+| Without them | 97, objection |

@@ -576,3 +576,27 @@ Note from the records officer: the complete check of `dcbed274`, `final8`, passe
 **What I could not check:** the app-test results on macOS 15, the released app on macOS 15, which view started the crash (the reports stop at 511 frames), VoiceOver output at runtime, and pixels on macOS 15.
 
 The record gives no new score.
+
+Note from the records officer: both app-test jobs have since passed on macOS 15.8.3, first at `d940f244` and again at `1690a8c8`. The P4 about the plain app-test job is corrected in `a8df5cf1`: the job now fails if no test ran.
+
+### After SC-117: `1690a8c8` to `7ad464d2`
+
+*Where this comes from: the coordinator reported these results. There is no separate record from the reviewer, so his method and his table of points are not known here.*
+
+| Version | Score |
+| --- | --- |
+| `1690a8c8` | 92 |
+| `5deeb98b` | 95, provisional |
+| `3c30d5f8` | 95, and 96 if GitHub passes. GitHub did not pass |
+| `e180b3fe` | 96 if all ten jobs pass, 90 if a room test fails. Both app-test jobs failed |
+| `7ad464d2` | **95.** Nothing at P3 or above in the correction |
+
+What he found on the way:
+
+- **The page was taken from someone who scrolls up slowly.** The follower added for macOS 15 did this, on macOS 27 too. Corrected in `6f60f247`. Never released.
+- **SC-121, P2: a scroll during a layout could make SwiftUI lay out a page forever.** He reproduced it on a small page on macOS 27. It was never seen in the real room. It came with `1e65397a` on this branch and was never released. Corrected in `5deeb98b`, and he verified the correction.
+- **SC-127, P3: the arrows for another version of a conversation moved the page.** Corrected in `3c30d5f8`.
+- **SC-132, P2: a second way to the endless layout.** He found it, on macOS 27 only. He could not make the corrected code hang again.
+- **SC-134, P3:** his P3-1 and P3-2, small steps down taken back and a page that moved by 27 points while a reply grew. He verified the correction.
+- He also verified the corrections of SC-131, in his own program, and SC-135.
+- **SC-137:** he rates it P3. New and P4: the test that runs five times may measure before the third try to reach the end.

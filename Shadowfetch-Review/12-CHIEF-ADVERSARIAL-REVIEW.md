@@ -265,3 +265,7 @@ The correction is small. I read it, the Principal Engineer verified it, and the 
 My score is 95.5. The Release app assembled and started on GitHub returns 0.5. An open P1 on a supported system costs 1.0. If both app-test jobs pass and SC-117 closes, my score is 97.0. If either fails because of the product, I rule again.
 
 My approval for the owner's own use carries over from `52cb8547` to `dada19b4`, on macOS 27 only.
+
+### Note from the records officer, after this ruling
+
+*Not the Chief's words.* Both app-test jobs passed on macOS 15.8.3 at `d940f244`, `1690a8c8`, `80f1a50a` and `56372a6c`, and twice at `7ad464d2`. `avatarsAndLogosDoNotContainEachOther` ran and passed in every one of those logs that was read, among them all four of `7ad464d2`. By then the product had changed since `dada19b4`, and it changed again up to `7ad464d2`. **The Chief has since ruled on `7ad464d2`:** SC-117 is closed in the source, her score is 96.5, and her approval is for the owner's own use on macOS 27 only. `20-FINAL-RELEASE-DECISION.md` has the ruling, and it replaces the one above. 3.0.2 was published after that ruling, on the owner's decision. She has ruled on it too: not approved for release, 96.0 points, and the approval for the owner's own use continues. File 20 has the words.

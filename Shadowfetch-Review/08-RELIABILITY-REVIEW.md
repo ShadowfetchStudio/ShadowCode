@@ -417,3 +417,67 @@ No card called an existing file new. Files past the limit gave the new reason.
 - The complete check of `fbc0b89f`, and the app's own windows.
 - A file that grows between the size check and the read. The size is checked first, so a hostile program could still swap it (by reading).
 - The new sentences for moves, except that their tests passed.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met. The two gaps it names: the first is closed in `bb0e7d7a`; there all 10 jobs passed (run 51489256435). The second is open.
+
+#### Confirmation at `1690a8c8` and `3c30d5f8`
+
+By reading only, 23 December 2026: code, logs and GitHub's run status. I built and ran nothing.
+
+**`1690a8c8`: 95.5.** SC-117 is corrected at its cause. Its test passed on macOS 15.8.3 in both control styles, and I support closing it. I missed SC-121, the possible endless layout in `GrowthFollower`, in that version. The Principal Engineer found it.
+
+**`3c30d5f8`:**
+
+1. **Anything wrong in my field:** no new defect. The follower no longer scrolls inside a layout: `catchUp` runs afterwards in its own task, a newer change cancels it, and it scrolls only while the person is still at the end. So SC-121 is closed by reading. A room is read again once for something that isn't there, and the request is then dropped, so that can't repeat. I found no change to the coordinator, storage or process code since `1690a8c8`.
+2. **Earlier items:** the texts in files 13, 16 and 19 are corrected (not committed). SRE-C10 (P3) stays open. My two P4s also stay: the start check opens an empty library, and a job that reaches its time limit probably shows no crash report.
+3. **Score:** 95.5 if all ten GitHub jobs pass. Until then, or if an app-test job fails without an explanation, 93.5: 2 points less under crash recovery, because the new follower is used only before macOS 27 and would be unproven on macOS 15. A crash or a hang there would block the release, whatever the number.
+4. **Decision:** approve, on condition that all ten jobs pass.
+
+Deductions at 95.5: 0.5 SRE-C10, 2 no checked copy between format changes, 1 full disk (owner), 1 sleep and wake (owner).
+
+When I looked at 16:10 EST, seven jobs had passed. Both app-test jobs and flatpak were still running. The complete local check of `3c30d5f8` passed every step, and its owner check was clean. Not tried: macOS 26, and a real Mac with macOS 15.
+
+#### Confirmation at `56372a6c`
+
+By reading only, 23 December 2026, 19:30 EST: the diff, the logs and GitHub's run status. I built and ran nothing. `3c30d5f8` failed both macOS 15 app-test jobs, so my condition for it was not met.
+
+1. **My area:** yes. The freeze (P2) was a hang, and I missed it at `3c30d5f8`: I called the scroll in its own task safe. It is corrected by reading. Tasks now only ask for a scroll, every scroll starts from a change handler, and a catch-up tries at most three times for each change of the page. The test for it passed on macOS 15.8.3 in both control styles. No coordinator, storage or process code changed.
+2. **Decision:** approve, on condition that both macOS 15 app-test jobs pass a second time on this commit. No new P0 to P3 found. The known P4s are accepted.
+3. **Score:** 95.0 if both pass again, 93.5 if one fails without an explanation outside the product. A freeze or a crash blocks release, whatever the number.
+4. **SC-117:** I support closing it. Its test passed again in both jobs of run 51470115919.
+
+**Is one green run and a second one enough?** Enough to approve, not proof that no rare timing fault is left. `80f1a50a` was green too, and the next two commits failed. Four clean job runs still allow a fault that shows in up to about half of all job runs (95% confidence). I accept that because the failures GitHub showed were wrong page positions, with no loss of data. I recommend repeating the room tests about 20 times on macOS 15 after this; that is not a condition.
+
+**The second run covers one job so far.** In attempt 2 of run 51470115919 only "app tests" has a new start time (00:27:37 UTC). "App tests, shipped control style" shows the times of attempt 1, so its result is carried over. It has to be run again too.
+
+Deductions at 95.0: 0.5 SRE-C10; 0.5 the follower on macOS 15 (one failure unexplained, on `e8b44c0a`, and one cause unproven, on `e180b3fe`); 2 no checked copy between format changes; 1 full disk (owner); 1 sleep and wake (owner).
+
+Not tried: macOS 26, and a real Mac with macOS 15.
+
+#### Reconfirmation at `7ad464d2`
+
+By reading only, 23 December 2026, about 20:55 EST. I built and ran nothing. The complete local check final29 was still running.
+
+**Score: 94.5. Approve**, on condition that final29 finishes with a passing summary from all three suites. If a suite ends early again, its trace must be read before release.
+
+**The correction.** I found no fault in it. A move up of 1.5 points or less no longer counts as the person leaving, unless a scroll was just reported. My two-run condition at `56372a6c` would have let this fault through: `cad1c172`, with the same scrolling code, then failed both macOS 15 jobs. On `7ad464d2` I read the logs of all four app-test jobs (run 51479829152, attempts 1 and 2, both really run): 266 tests passed in each, and the repeated test passed 5 times in each, 20 in all. Twenty passes make a fault that shows in more than about 14% of tries unlikely (95% confidence). The other room tests ran once per job, so four times.
+
+**The early end: P3, open, cause unknown.**
+
+- In both cases the exit began on the program's main thread. A normal end of the test runner calls `exit` from a worker thread (trace `one-trace-a.log`). So something on the main thread ended the program, not the test runner finishing its work.
+- ShadowCode's Mac source has no direct call of `exit`. It calls `NSApp.terminate` in two places, both for Quit. I found no test that calls them. A quit request through AppKit is possible, but not shown.
+- For the app: not seen, not excluded. An AppKit quit in the app asks the app delegate first, which checks for running work and saves drafts. A direct `exit` would skip that. It would then be like a kill, which the storage tests cover, but a draft not yet saved could be lost. Seen in the app, this would be P2 or worse.
+- Three older incomplete logs (final12, final14, final17) are no evidence of it: those whole checks stopped, with no result line for the suite.
+
+**The guards.** Enough for the app tests, locally and on GitHub: a run without a passing summary fails. Two gaps, P4:
+
+1. On GitHub, the engine tests, the queue benchmark and the long export check only the exit status (`ci.yml` lines 42, 50 and 55). So "GitHub's jobs fail when a run has no summary" is true for the app-test jobs only. Both engine jobs of this run did show 684 passed. Locally, the queue benchmark and the long export have no summary check either.
+2. The exit hook is set for the shipped-style suite only. The early end in final24 was in the plain suite.
+
+**SC-117:** can close. Its test passed in all four jobs on macOS 15.8.3.
+
+Deductions: 0.5 SRE-C10; 0.5 the follower on macOS 15 (two older failures not explained for certain); 0.5 the early end (new); 2 no checked copy between format changes; 1 full disk (owner); 1 sleep and wake (owner).
+
+Not tried: macOS 26, and a real Mac with macOS 15.

@@ -2,21 +2,22 @@
 
 | | |
 |---|---|
-| Phase | GitHub found a crash on macOS 15, SC-117. It is corrected in the code. The app tests have not yet passed on macOS 15: their simulated clicks did not work there. That is corrected in the tests and awaits a new run |
+| Phase | 3.0.2 was published on 23 December 2026 from `fc80c2c8`. The Chief has ruled on it. The other scores are for `7ad464d2`. The checks on `main` passed (run 51498691735) |
 | Baseline | 92eb5ffc |
-| Version under review | `dada19b4`. After it only the CI jobs (`c27ac60d`), the release notes (`6f918b0b`) and the records changed |
-| **Verdict** | **CONDITIONALLY APPROVED** for `dada19b4`, for the owner's own use on the owner's own Mac with macOS 27 only. Not approved for macOS 15, for release or for anyone else. See `20-FINAL-RELEASE-DECISION.md` |
-| Weighted score | 96.675 for `52cb8547`. Not yet scored for `dada19b4`. Round 1 was 74.95 and Round 2 was 93.275 |
-| Weighted score reaches 97 | **No.** It was 0.325 points short for `52cb8547` |
-| Chief's score | 95.5 (96.0 for `52cb8547`). It does not reach 97 |
-| Every weighted reviewer at 95 or more | Yes, for `52cb8547`. The lowest are CTO, Performance and Product, at 95. Most must score again |
-| Open P0 / P1 / P2 | 0 / **1** / 0. SC-117 is corrected in the code but not yet confirmed on macOS 15 |
-| Open P3 / P4 | 2 (SC-099, which waits for the owner, and SRE-C10) / 10 with a number. Others without a number are in file 19, ten of them P3. The Chief lets all twelve P3s stay |
-| Findings | 164 (141 verified, 9 by trace, 13 open, 1 withdrawn) |
-| Complete check of `dada19b4` | Every step passed on this Mac, with macOS 27.3: 1,176 tests listed (684 engine, 245 app, 247 app in the shipped control style), 1,140 ran and passed, 36 were skipped, none failed. File 16 names the skipped kinds |
+| Version under review | `7ad464d2`. In the app, `fc80c2c8` (3.0.2) differs from it only in the version number |
+| **Verdict** | **3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** The Chief does not ask for it to be withdrawn. The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. It covers the source of 3.0.2 now, and the published package once its first start is checked. Not covered: release, macOS 15, macOS 26 or anyone else. See `20-FINAL-RELEASE-DECISION.md` |
+| Weighted score | **96.525 for `7ad464d2`**, from all ten reviewers. It was 95.025 for `1690a8c8` and 96.675 for `52cb8547`. Round 1 was 74.95 and Round 2 was 93.275 |
+| Weighted score reaches 97 | **No** |
+| Chief's score | **96.0 for 3.0.2.** The source keeps the 96.5 of `7ad464d2`. She takes 0.5 because the published app was never started, and it returns when the first start is checked. It does not reach 97 |
+| Every weighted reviewer at 95 or more | **No.** The CTO and Reliability gave 94.5. All ten approve |
+| Open P0 / P1 / P2 | None known. The Chief closed SC-117, a P1, in the source. All 13 P1s are closed. SC-118 to SC-121 and SC-132, the new P2s, are corrected. SC-139, a test that failed on GitHub, is P4 and corrected |
+| Open P3 / P4 | **P3: fourteen, all ruled on by the Chief.** Four have a number: SC-099, SRE-C10, part of SC-130 (SEC-C26) and SC-138, the early end of the test program. Ten have none and are in file 19. P4: 10 with a number, and more in file 19 |
+| Findings | 186: 148 verified, 23 by trace, 14 open, 1 withdrawn |
+| Complete check of `7ad464d2` | `final29`: every step passed on this Mac, with macOS 27.3: 1,214 tests listed (684 engine, 264 app, 266 app in the shipped control style), 1,178 ran and passed, 36 were skipped, none failed. `final28` on the same commit was not complete (SC-138). **A local pass does not stand for macOS 15:** see file 16 |
+| Complete checks of 3.0.2 | `final30` on `9568e8fb` and `final31` on `fc80c2c8`, the published source: every step passed, with the same numbers of tests as `final29` |
 | Earlier versions | `52cb8547` and `46a5b9c9` have SC-117 and must not be used on macOS 15. `dcbed274` also has SEC-C24 and should not be used at all. Their approvals no longer apply |
-| GitHub | Pull request 2 tested the reviewed version for the first time and found SC-117, a crash on macOS 15.8.3. At `c27ac60d` the engine tests passed and the assembled app started there with an empty library. ui and flatpak passed too. Both app-test jobs gave no result, because of a fault in the tests' simulated clicks. File 16 has the details |
-| Released versions | 3.0.0 and 3.0.1 contain SC-117, and their pages say "macOS 15 or later". Whether to warn people there is the owner's decision |
+| GitHub | At `7ad464d2` all 10 jobs passed twice, and all of them really ran twice, with the app tests on macOS 15.8.3 in both control styles. At `bb0e7d7a` all 10 jobs passed (run 51489256435). At `9568e8fb` one job failed (SC-139). At `fc80c2c8` all 10 passed, once. On `main`, run 51498691735: the six jobs that run there passed, with both macOS 15 app-test jobs, and three packaging jobs were skipped. File 16 has every run |
+| Released versions | **3.0.2, build 1214, is published and is the current version.** The owner decided on 23 December to publish it. The board's conditions for a release were not all met: see "The publication of 3.0.2" below. It corrects SC-117 and is not notarized. 3.0.0 and 3.0.1 contain SC-117. Their release pages start with Support's macOS 15 warning and now point to 3.0.2. README on `main` has the warning too |
 
 ## Scores
 
@@ -25,19 +26,58 @@
 |Round 1|77|72|76|77|74|81|80|66|66|68|71|
 |Round 2|95|94|89|96.5|98|87|94|93|92|94|none given|
 |At `52cb8547`|95|96|96.5|98|99|95|95.5|99|95|99|96.0|
-|At `dada19b4`|not yet|not yet|not yet|not yet|not yet|not yet|not yet|not yet|not yet|not yet|95.5|
+|At `dada19b4`|–|–|–|–|–|–|–|–|–|–|95.5|
+|At `1690a8c8`|95|92|96|97.5|95|92|95.5|99|93.5|96.5|none given|
+|At `5deeb98b`, provisional|94|95|96.5|98.5|99|93|not asked|99|95|98.5|none given|
+|At `3c30d5f8`, if all ten jobs had passed|95|96|97|98.5|99|96|95.5|99|95|98.5|none given|
+|At `3c30d5f8`, as it was: both app-test jobs failed|94|95|96.5|97.5|95|see file 17|93.5|see file 17|94|see file 17|none given|
+|At `7ad464d2`|94.5|95|97|98|99|96|94.5|99|95|98.5|96.5|
 
-## The gate, as the Chief decided it
+## The gate, as the Chief decided it for `7ad464d2`
+
+**Not met.** Three conditions fail.
 
 | Condition | State | Result |
 |---|---|---|
-| Every reviewer at least 95 | The lowest are 95, for `52cb8547` | Met for `52cb8547`. Not yet scored for `dada19b4` |
-| Weighted score at least 97 | 96.675 for `52cb8547`; not yet scored for `dada19b4` | **Not met** |
-| Chief at least 97 | 95.5 | **Not met** |
-| No open P0, P1 or confirmed P2 | SC-117, a P1, is open | **Not met** |
-| All builds and tests pass | Every step of the local check passed. On GitHub the engine tests and assemble-and-start passed; app tests, ui and flatpak unfinished | Met on this Mac. GitHub: **not complete** |
-| Corrections verified by someone else | With the limit stated in file 13. Some late corrections were checked by reading only. SC-117 is not yet confirmed on macOS 15 | Met with a gap |
-| Remaining P3s documented and justified | Twelve, all ruled on | Met |
+| Every reviewer at least 95 | CTO 94.5, Reliability 94.5. The other eight are at 95 or more | **Not met** |
+| Weighted score at least 97 | 96.525 | **Not met** |
+| Chief at least 97 | 96.5 | **Not met** |
+| No open P0, P1 or confirmed P2 | None known | Met |
+| All builds and tests pass on this Mac | `final29` passed. `final28`, on the same code, did not complete | Met, with SC-138 open |
+| GitHub | All ten jobs passed twice on `7ad464d2` | Met for `7ad464d2` |
+| Corrections verified by someone else | With the limit stated in file 13. Many late corrections were checked by reading only | Met with a gap |
+| Remaining P3s documented and justified | Fourteen, all ruled on | Met |
+
+**For 3.0.2 the same three conditions fail:** CTO and Reliability 94.5, weighted 96.525, Chief 96.0.
+
+## The publication of 3.0.2
+
+- **The Chief's verdict:** not approved for release. "Publishing was the owner's right. This file records it and does not approve it afterwards." She does not ask for a withdrawal: 3.0.2 corrects a P1 that is in both earlier versions, and its page states its limits. She calls that a comparison, not an approval.
+- **What was published:** `main` was moved to `fc80c2c8`, pull request 2 was merged, and tag `v3.0.2` and a release page with the ZIP of build 1214 were made. The coordinator did this on the owner's instruction, "Publish when green".
+- **What the owner knew:** the owner had been told before that the board had not approved a release, what was missing, and that the licence questions in the release steps were open, as recorded by the coordinator.
+- **The Chief's conditions for a release**, listed below. Not met when it was published: 1 (the scores), 3 (SC-138), 4 (one reply each from the real goose and Open Interpreter), 6 (Apple's approval, and the first start of the final package) and 8 (the Chief's confirmation). Met: 2, the GitHub jobs; 5, because the guide lists the three P3s; and 7, the warnings. One macOS 15 pass on `fc80c2c8` is enough, she says, because the scrolling code did not change.
+- **Two steps of the project's own release procedure were not done,** by her account: opening the app from the ZIP on another Mac, and settling the licence questions before giving the app to anyone else.
+- **The package:** signed for development, not notarized. Its signature, its ZIP and the public download were checked. The published app was never started. The test build of the same commit passed its start check. It was not installed on the owner's Mac.
+- **What the release page says:** not notarized, no real Mac with macOS 15, agents only as stand-ins, SC-138, and that the review did not reach its score for a full release approval.
+
+### What the Chief requires now
+
+**At once, for 3.0.2:**
+
+1. Check the first start of the published ZIP, with the owner's agreement and with a copy of the library and settings kept first. File 20 says what to look at.
+2. Settle the licence questions for the YaRN code and the code from ggllm.cpp.
+3. Watch the reports. If anyone reports that the app closed by itself, lost data, or did something that a card did not show, it counts as P1 or higher until it is explained. A warning goes on top of the release page the same day. If there is no safe way around the fault, the version is no longer offered as the latest.
+4. Keep the warnings on the pages of 3.0.0 and 3.0.1, and the limits on the page of 3.0.2. Do not write that the board approved 3.0.2.
+
+**For 3.0.3, or any next version:**
+
+1. SC-130 and the two P3s where a card leaves something out are corrected. A text in the guide is no longer enough.
+2. SC-138 is explained, or its condition below is met. Both app-test suites need the exit record.
+3. One reply each from the real goose and Open Interpreter.
+4. A notarized package, whose first start is checked before it is published.
+5. The test of SC-139 records what the system reported, and another reviewer reads the failed log.
+6. README's note for people with 2.x names the current version, not 3.0.0 (P4).
+7. All scores reach the gate, and she confirms the verdict before publishing.
 
 ## The last round
 
@@ -45,34 +85,44 @@ It was meant to be the last, and it found five P2s on approval cards. Four were 
 
 A sixth came to light after the Chief had decided on `dcbed274`: SEC-C24. For some requests an approval card showed only a title, and goose could have sent data that the person didn't see. It is older than this review. `52cb8547` corrects it, and the CISO verified that. The Chief closed it.
 
-Then GitHub's first run of the reviewed version found **SC-117, a P1**. An agent's picture and a directory logo contained each other, and macOS 15.8.3 followed that loop until the program crashed. It is older than this review, and every round missed it. `dada19b4` corrects it. The Principal Engineer verified the correction on macOS 27.
+Then GitHub's first run of the reviewed version found **SC-117, a P1**. An agent's picture and a directory logo contained each other, and macOS 15.8.3 followed that loop until the program crashed. It is older than this review, and every round missed it. `dada19b4` corrects it. The Principal Engineer verified the correction on macOS 27, and its test has since passed on macOS 15.8.3.
+
+GitHub's Mac also showed that a room on macOS 15 did not follow a growing reply, did not open at the message asked for, and that text in code was a little too faint. Three of the coordinator's own corrections for this were wrong on the way. File 15 lists them. None was released.
+
+At `1690a8c8` the reviewers scored again and found more, most of it older: a new message or request moved someone who was reading back, every approval card named the shortcut keys, and README offered 3.0.1 for macOS 15 without a warning. The Principal Engineer also found that a scroll during a layout could make SwiftUI lay out a page forever. All four are P2 and corrected.
+
+At `3c30d5f8` GitHub's Mac showed that a new request still moved the page by 27 points for someone reading back on macOS 15. It took three corrections, and on the way six more faults in rooms were found (SC-132 to SC-137). One of them, a freeze, is P2. The last one was corrected in `7ad464d2`, after two green runs had not shown it. None was released.
+
+Two local checks ended a test program early without a failure (SC-138). The cause is unknown. It was never seen in the app, and that is not excluded either.
 
 ## Conditions for the owner's own use
 
-File 20 has the exact words. In short:
+*Given for `7ad464d2`. They continue for the source of 3.0.2, and for the published package once its first start is checked.* File 20 has the exact words. In short:
 
 1. Keep a copy of the installed app, its library and its settings before replacing it.
 2. Use it on projects that have a backup or version control.
-3. Deny any card that does not make clear what would change, run or be sent, or that says ShadowCode can't read or show something.
+3. Deny any card that does not make clear what would change, run or be sent, or that says ShadowCode can't read or show something. With several requests waiting, look at the card again just before clicking.
 4. Get one reply each from goose and Open Interpreter before relying on them.
 5. Don't run the two tests of SC-099 with a real key set.
 6. If a card ever shows something other than what happened, stop using the app and report it. The approval is then suspended.
 7. Use it only on macOS 27.
-8. This approval is suspended if GitHub's app tests find a product fault that also affects macOS 27.
-9. It replaces the approvals of `52cb8547` and `46a5b9c9`, which must not be used on macOS 15.
+8. If the app ever closes by itself, stop using it, note the time and report it. The approval is then suspended (SC-138).
+9. This approval replaces all earlier ones. Do not go back to an earlier version of this branch.
 
 ## What would lift the limit
 
-For APPROVED FOR RELEASE the Chief requires, in addition:
+*These conditions were given for `7ad464d2`, before 3.0.2 was published. What she requires now is above.* For APPROVED FOR RELEASE the Chief requires, in addition:
 
-1. SC-117 is closed. Both app-test jobs must pass on macOS 15 with the product code of `dada19b4`, and their logs must show that `avatarsAndLogosDoNotContainEachOther` ran and passed there. The jobs for the Mac app must also pass on the exact commit that is released.
-2. The weighted score reaches 97, after new scores. File 17 lists who must score again.
-3. The Chief's score reaches 97. If both app-test jobs pass and SC-117 closes, she says it becomes exactly 97.0, with no margin.
+1. Every reviewer reaches 95, the weighted score 97 and her score 97.
+2. All GitHub jobs pass on the exact commit that is released. If the scrolling code changes, both macOS 15 app-test jobs must pass twice, in runs that are really separate.
+3. SC-138 is explained and not a fault of the app. If it can't be explained, the exact release commit needs three complete local checks in a row, with a record of who asks for an exit in both app-test suites, and her written acceptance.
 4. The real goose and Open Interpreter have each given one reply with the new web settings, and README's table of live runs is renewed or says that it describes 3.0.1.
-5. The two P3s that she marked first and second in file 20 are corrected, or listed as known issues in the guide.
+5. The three P3s that she marked first, second and third are corrected, or listed as known problems in the Mac part of the guide.
 6. The final package has the real signature and Apple's approval, and its first start is checked.
-7. The records carry her rulings.
-8. She confirms the verdict again.
+7. The warnings stay on both release pages, and README on `main` has its warning before or with the release.
+8. The records carry her rulings, and she confirms the verdict again.
+
+Any one of the seven half points in file 17 would have brought her 96.5 for `7ad464d2` to 97.0. For 3.0.2 she is at 96.0. The other gate conditions are separate.
 
 If the product code changes, the full local check must also pass again. Publishing, merging and installing each need the owner's own go-ahead.
 

@@ -1,10 +1,10 @@
 # Remaining improvements · ShadowCode for Mac
 
-Updated on 23 December 2026, for `dada19b4`. One P1 is open: SC-117, a crash on macOS 15. It is corrected in the code and awaits confirmation on macOS 15, so it is not listed below. No P0 or P2 is open. Nothing in this file has been done, except where it says so.
+Updated on 23 December 2026, for `fc80c2c8`, version 3.0.2. No P0, P1 or P2 is open. The Chief closed SC-117 in the source. Nothing in this file has been done, except where it says so. All open items are also in the published 3.0.2.
 
-**The Chief's rulings on P3s and P4s, given for `52cb8547`.** All twelve open P3s may stay, and so may the P4s: "The reasons are fair." That no library copy exists until the format changes may stay as a stated limit. Two of the P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
+**The Chief's rulings, for `7ad464d2`.** All fourteen open P3s may stay for the owner's own use, and so may the P4s: "All may stay." SC-138 may not simply stay open for a release. That no library copy exists until the format changes may stay as a stated limit. Three P3s should be corrected first. They are marked below. **Any of the six P3s from the CISO's check of SEC-C24 becomes P2 if a supported agent can use it to change files, run something or send data that the card doesn't show.** Someone must check that again whenever an agent's fixed version changes. Her three earlier "correct first" items are closed: requests that show only a title, commands that hold only the agent's own text, and CPO-C14.
 
-Her verdict on `dada19b4` is CONDITIONALLY APPROVED, for the owner's own use on macOS 27 only. `20-FINAL-RELEASE-DECISION.md` has her conditions.
+**3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. It covers the source of 3.0.2 now, and the published package once its first start is checked. `20-FINAL-RELEASE-DECISION.md` has her conditions. She rules on the most important P4s marked "new" one by one. The others fall under "All may stay". That was for `7ad464d2`. **For the next version** she wants the three marked P3s corrected: a text in the guide is no longer enough.
 
 Where a reviewer gave a reason why an item may stay, it is used here. The other reasons are the records officer's summary of the evidence.
 
@@ -14,14 +14,16 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 |---|---|---|
 | SC-099 | Two Rust tests print `OPENAI_API_KEY` when it is set | Only developers run them, and only with that variable set. Nothing is sent and the Mac app is not affected. The one-line correction needs the owner's permission. **Until then, nobody should run those tests with the key set or share their output** |
 | SRE-C10 | The 8 MB limit is for one card, but any number of cards can wait. 60 waiting requests took 549 MB | It needs a faulty or hostile agent that doesn't wait for answers. Stop still worked and saves stayed fast. The CISO, the CTO and the Chief agree that it can stay |
+| SC-130 (SEC-C26), new | **Correct first.** Cards can move without a new pause for clicks: in a conversation shorter than the window, when the task strip, a banner or the message field changes height, when a card changes height, and for a moment on macOS 15 and 26. One click aimed at a card can reach its neighbour | By the CISO's reading it needs two or more waiting cards and a move of about a card's height just before the click. A second quick click is refused, and the keys are not affected. Since `56372a6c` a late try to reach the end can move the cards up to about 300 ms later. His correction: refuse a click when another card has come under the pointer within the pause |
+| SC-138, new | The program that runs the app tests ended early twice, with no failure. The cause is unknown | The checks now refuse such a run. It did not come back in 20 repeats, `final29`, `final30` and `final31`. It was never seen in the app, and that is not excluded. If it is, Reliability says P2 or worse, and Product and Support must score again |
 | No number | Two moves to one new name, or an added file and then a move onto it, give no warning, because nothing is there yet | Both moves are on the card. The Chief ruled P3, because a file's content can be lost. The CISO had said P4 |
 | No number | An ACP move that names its target only among its places says "Also names", without a warning | ShadowCode can't know which file is the target. The Chief lets it stay |
 | No number | OpenCode's `patch` tool: a move onto an existing file shows the new content, but not that it is a move or may replace a file | OpenCode offers the tool only for some models. The Chief ruled P3. It becomes P2 if a model that ShadowCode offers gets the tool |
 | No number | If an agent sends a false old text with its own diff, the card shows it as sent | ShadowCode reads the file only when the agent leaves the old text out. The Chief ruled P3. She says that ShadowCode should compare it with the file |
 | CISO | A path name that holds an object counts as shown: `{path, content, destination: {…}}`, also `dest`, `file`, `files`, and extra input inside a `files` entry | For this and the next five: the CISO knows of no supported agent that acts on what is hidden, and the Chief lets them stay |
 | CISO | An extra field inside an `edits` entry is hidden, for an agent whose names ShadowCode doesn't know | As above |
-| CISO | **Correct second.** If `command` is an object or a number and `args` is a list, only the arguments are shown, as if they were the command | As above. The Chief says that such a card shows something untrue and should only be deniable |
-| CISO | **Correct first.** Extra input beside a change that the agent attached itself is hidden. QA counts the missing test for this as P4 | As above. Attaching the change is the protocol's normal form, so this gap is the easiest one to meet |
+| CISO | **Correct third.** If `command` is an object or a number and `args` is a list, only the arguments are shown, as if they were the command | As above. The Chief says that such a card shows something untrue and should only be deniable |
+| CISO | **Correct second.** Extra input beside a change that the agent attached itself is hidden. QA counts the missing test for this as P4 | As above. Attaching the change is the protocol's normal form, so this gap is the easiest one to meet |
 | CISO | A title over 200 characters is cut without a mark, and with no input the card says that the agent sent no details | As above |
 | CISO | Right-to-left and invisible characters aren't marked on any card | As above. Older |
 
@@ -75,12 +77,44 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | QA | The new web settings have not been tried with the real goose and Open Interpreter. Both reach their local model over plain http, so they depend on the exception for this Mac | nanobot already uses the same settings. If a program ignored the exception, it would get no answers at all. **One reply from each would settle it.** The Chief gives it no severity, because it is missing evidence and not a known defect. It may stay open for the owner's use, but not for a release |
 | QA | No test records that extra input beside an agent's own attached change is not listed | The test should come with the correction. See the CISO's item under P3 |
 | QA | No test for text sent with a move, or for extra input of a "fetch" request | The shared rule is tested in other cases |
-| Principal Engineer | The plain app-test job on GitHub doesn't check that any test ran, so a filter that matches nothing might pass | The shipped-style job does check. The "Test run with" lines must be read when the jobs finish. Not yet ruled on by the Chief |
 | Principal Engineer | The new test for SC-117 guards only three views by name | A search of all 137 view types found no other loop. Not rated |
 | CISO | `locations` or `content` of an unexpected type are dropped without a word, and empty text gives an empty card | The CISO knows of no supported agent that acts on it |
 | CISO | A line separator inside a value isn't marked, the agent's own text can look like a field, and very large numbers are rounded | As above |
 | CISO | `working_dir` is listed, but the card also says that the agent gave no folder | As above |
 | CISO | Pi's read cards show only path and pattern | By reading. The guide and the release notes no longer promise that a card shows everything, so the Chief calls this nearly settled |
+| UX, new | "Waiting for approval" above the message field could take the person to the card | The row is there to see, and the inspector links to the card |
+| QA, new | The pause for clicks is counted from when the app handles a press, not from when the person made it | Older. It needs a stall of over 0.75 s just after a new request. Not shown |
+| QA, new | Four picture tests never run on macOS 15 | SC-117 was a fault of that kind. QA suggests switching them on in GitHub's job |
+| CISO, new | No test checks that the pause for clicks begins when the app scrolls | By reading: taking it out would fail no test |
+| QA, new | The keyboard test states that a scroll key was pressed. The real key codes and the limit of one second are untested | The rule itself is tested |
+| CISO, new | If a room's messages can't be read, ⌘Y or ⌘D on a card out of view says "Request shown" but doesn't scroll | It answers nothing |
+| CISO, new | `crash-reports.py` prints every crash report in the folder, with its notes uncut | On GitHub these are the runner's own. On a person's Mac it would include other programs. No product code calls it |
+| Performance, new | A long code block without line breaks is one piece, so it gains nothing while it grows | By reading. No points taken |
+| Coordinator, new | Following can stop after a jump to a message that is already in view at the end | Reported by the coordinator, as the next six. No reason is recorded |
+| Coordinator, new | A very new search result can be called missing | As above |
+| Coordinator, new | A bounce at the end while a line arrives can stop or disturb following | As above |
+| Coordinator, new | A live scroll of another scroll view counts as one of the conversation | As above |
+| Coordinator, new | While code arrives, text can be selected only within one piece of 100 lines | As above. A finished block is one text |
+| Coordinator, new | On a very busy Mac a jump can end about 100 points off | The message is in view, and a test requires that |
+| Coordinator, new | At the end of a conversation, the version arrows go to the other version's end | As above |
+| Not explained, new | `aRoomOpensAtTheRequestAskedFor` failed once on macOS 15 at `e8b44c0a`, with the way used before macOS 27: the chosen card was 311 points from the top, and the limit is 120 | It passed in the other job of that run and in 14 other logs, by the coordinator's count. The cause is not known. The Chief: P4, and P3 if it is seen again |
+| Not explained, new | `whatArrivesDoesNotMoveSomeoneReadingBack` ended 31 points from the end once on macOS 15 at `e180b3fe`, with a limit of 24 | It passed in every later log that was read |
+| QA-C19, new | The last line can stay about 31 points short if the last try lands short | By reading. The next line or a small scroll corrects it. UX: about 11 points of content are hidden |
+| QA-C18 and QA, new | A person's first small step up can be taken back once: up to 24 points just before a try, or up to 1.5 points when a line has just come and the notice is late | Only the first step. The next one counts |
+| A11Y-R7-1, new | A scroll by an assistive tool can be taken back in narrow cases. A very slow one, 1.5 points or less at a time with no scroll or key reported, never lets go of the end | No tool that scrolls this way is known. If one is found, it becomes P3. Idea: add up the small moves, and let go after 24 points |
+| UX, new | On macOS 15 the page can jump back visibly several times in a burst | It passes, and no place is lost. UX: P3 if it is seen in ordinary use |
+| Principal Engineer, new | The test that runs five times may measure before the third try | Reported by the coordinator |
+| Reliability, new | The record of who ends the test program exists for the shipped style only. `final24` was in the plain style | It helps only if SC-138 comes back. The local queue benchmark and long export also have no check for a summary, by Reliability's reading |
+| QA-C15, new | If a row above is measured again at the moment a task row comes, the page can be moved back by mistake, 20 points in QA's program | Whether macOS 15 does this is not known |
+| QA-C16, new | A move down by Space or an assistive tool within 0.3 s of a new row is taken back | It works after that |
+| QA, new | Over many new rows the page drifts by about half a point a row: 6 points after 12 rows at `48d150db` | Small |
+| Coordinator, new | A row that comes and goes within 300 ms, or comes 0.1 to 0.4 s after a jump, still moves the page by 27 points | No reason is recorded |
+| Coordinator, new | Nothing limits the number of corrections if a system kept pushing the page | As above |
+| QA and CTO, new | A person's own message is shown only if it is less than 10 seconds old by the Mac's clock | It needs a stall or a change of the clock at that moment |
+| A11Y-R6-1, new | When a code block ends, its pieces become one text, so someone reading inside it with VoiceOver can lose their place once | By reading, not tried with VoiceOver |
+| UX, new | After a jump, the message or request is not marked. Only Find marks its match | Optional |
+| Chief, new | README's note for people with 2.x names only 3.0.0 as the version they may be offered | It should name the current one. She wants it for the next version |
+| SC-139, the rest | The corrected test keeps no record of what the system reported | It is a fault of the test. For the next version she wants the record, and another reviewer to read the failed log of `9568e8fb` |
 
 ## Recommendations that would return points
 
@@ -92,14 +126,17 @@ Where a reviewer gave a reason why an item may stay, it is used here. The other 
 | Tests that upgrade a filled library from versions 1 to 6 | CTO, QA, Chief | 0.5 each |
 | Fewer `@unchecked Sendable` types (12 now) | Principal Engineer | 1 |
 | Close the DNS rebinding gap in web reads. It is documented | CISO | 0.5 |
-| Measure the time to a usable window in an ordinary release build | Performance, Chief | 1 and 0.5 |
+| Find the cause of SC-138, outside the app | CTO, Reliability, Chief | 0.5 each |
+| Check the first start of the published 3.0.2, with the owner's agreement | Chief, at once | 0.5 |
+| Correct SC-130 with a test, and the last line that stays short on macOS 15 | Chief | 0.5 |
+| Settle SC-048 and the cost of long code blocks | Chief | 0.5 |
 | One interface run with another region's dates and numbers | QA | 0.5 |
 | One recorded run of the packaged test app with the keyboard only | Accessibility | 1 |
 | One observed walk through setup in the packaged test app | Support | 0.5 |
 | Correct the empty message, with a test | Chief | 0.5 |
 | Start goose and Open Interpreter once with the new web settings and get one reply from each, and test Open Interpreter's "Change files" refusal | Chief; QA and CISO asked for the replies | 0.5 |
-| Correct the two P3s marked above, or list them as known issues in the Mac part of the guide | Chief, for a release | None |
-| Renew README's table of live runs, or say that it describes 3.0.1 | Chief, for a release | None |
+| Correct the three P3s marked above. Since 3.0.2 the guide lists them under "Known problems on Mac". For the next version that is not enough | Chief, for the next version | None |
+| Renew the live runs. README says that they were for 3.0.1 and that none was repeated for 3.0.2 | Chief, for a release: said so | None |
 | Limit goose to its developer tools. By the CISO's reading, goose switches on more tools by itself, such as `delegate` and `manage_extensions`. Nobody has seen this live | Proposed by the coordinator | None |
 | Limit how many requests may wait in one turn, or read the files only when the card opens (SRE-C10) | Reliability | 0.5 |
 | See the app in a live window | UX | 1 |
@@ -118,24 +155,28 @@ The enhancements from Round 1 are in section 4 of `13-DEFECT-REGISTER.md`.
 - A person has no library copy to restore until the library's format changes.
 - A drive that can't lock opens its library without protection against a second copy. Versions from before this review take no lock.
 - Locate refuses a nanobot launcher that starts with `env` or a shell line, and says what to choose.
-- macOS 15 is unproven until the app tests pass there, and macOS 26 was not tested.
+- On macOS 15 the tests ran only on GitHub's virtual Mac. A real Mac with macOS 15, macOS 26 and a real trackpad were not tried.
+- Before macOS 27, a code block over 8 KB has no colours.
 - Agents were stand-ins in every check, and VoiceOver was not listened to.
 
 ## Decisions for the owner
 
 | Decision | What waits for it |
 |---|---|
-| Notarize the public build | CISO 1.5 points, Product 2, Chief 0.5 |
-| Put a warning about macOS 15 on the release pages of 3.0.0 and 3.0.1 and in the README. Both versions contain SC-117. The Chief and the Principal Engineer recommend it. The Chief's text is in file 20 | People with macOS 15 can download 3.0.1 today |
-| Merge to `main`, after the checks pass. Pull request 2 is open, and its checks had not finished at 13:17 UTC on 23 December. A pull request is not a release | Product 1. The points for a GitHub run (CTO 1, Principal Engineer 1, CISO 0.5, QA 0.5) wait for the app tests, and then for those reviewers |
-| Publish README's "Get help" section before or with the release | Support 0.5. Report a Problem opens it |
+| Notarize the public build. 3.0.2 is not notarized | CISO 1.5 points, Product 2, Chief 0.5 |
 | Turn on private reporting on GitHub | CISO 0.5 |
 | Allow the one-line correction of SC-099 | CISO 0.5 |
-| Get the YaRN and ggllm.cpp license texts, or decide without them | CTO 1 |
+| Get the YaRN and ggllm.cpp license texts, or record a decision to do without them. 3.0.2 was published with this open. The Chief: settle it at once | CTO 1 |
 | Keep a remote copy of the separate release tool | CTO 0.5 |
 | Allow a full-disk test on a small disposable volume | Reliability 1 |
 | Allow one supervised sleep longer than a task's limit | Reliability 1 |
 | Allow one live agent install from GitHub, and one live run of the local model with Open Interpreter | Product 1 each |
+
+**Decided by the owner on 23 December:**
+
+- **The warnings.** The release pages of 3.0.0 and 3.0.1 start with Support's macOS 15 warning and now point to 3.0.2. README on `main` has the warning since `6a27dc05`. The Chief read both pages before they pointed to 3.0.2.
+- **The merge.** `main` is at `fc80c2c8`, and pull request 2 is merged. README's "Get help" section is on `main`. Product had held 1 point for this and Support 0.5. They have not scored again.
+- **The publication of 3.0.2.** The owner had been told before that the board had not approved a release, what was missing, and that the licence questions in the release steps were open. Not met when it was published: 1 (the scores), 3 (SC-138), 4 (one reply each from the real goose and Open Interpreter), 6 (Apple's approval, and the first start of the final package) and 8 (the Chief's confirmation). File 00 has the details.
 
 The owner should also know that `9f934e2a` stops one Rust test file from using a personal OpenRouter key. The permission given was about agents only.
 

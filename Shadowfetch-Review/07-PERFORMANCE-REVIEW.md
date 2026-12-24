@@ -570,3 +570,46 @@ I used the test build that the complete check final8 left, copied to my own fold
 The score has the same five deductions of 1 point as at 95a7fdc8. SC-048 was already one of them, for 10,000 messages, so the correction does not take another.
 
 Not measured: launch of an ordinary release build, and a real agent.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. **For `7ad464d2` Performance gave 96,** by reading, with no new measurement. The coordinator reported it, and there is no record from the reviewer. `final29`'s room probe had no step over 50 ms.
+
+### 3c30d5f8: launch, long code blocks and the long room
+
+**Score 94/100, and 96 if GitHub's macOS 15 job is within the limits.** Before this it was 95 at dcbed274, 92 at 1690a8c8 and 93 at 5deeb98b. The points lost at 1690a8c8 were for slow code blocks on macOS 15 (2) and loose test limits (1, returned at 5deeb98b).
+
+#### Launch: accepted, 1 point back
+
+Final18's plain test build, 1,000 messages of 1,000 characters, a fresh copy of the library for each start, a temporary home. Milliseconds from just before the program is started.
+
+| Ten starts | Fastest | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| Window on screen, final18's build unchanged | 270 | 296 | 483 |
+| Window on screen, my copy | 257 | 287 | 300 |
+| Room laid out at its end, my copy | 412 | 456 | 493 |
+| A typed letter is in the message field, my copy | 418 | 460 | 496 |
+
+One start before these, the first after I signed the copy, took 859 ms. My limits were a median under 1 s and a worst under 2 s.
+
+- **On screen** comes from the window server's list of windows.
+- **Room and typing** come from a small library loaded into a copy of the app. The copy was signed again without the hardened runtime, because that refuses the library. The room counts as shown when its list has its full height and stands at its end in two looks in a row. A picture of the window's content, drawn by the app at that moment, showed the last messages. The typed letter was a key event given to the window, and it was still there 1.5 s later.
+- **Not measured:** the pixels on the screen, a real keyboard, a start from the Finder, the first start after the Mac restarts, and a start with the window in front. The window was not the active one in any start.
+
+#### Long code blocks
+
+Growing blocks are drawn in pieces, and long finished blocks are plain before macOS 27. Final18 gave 4 and 13 ms for one more word at 32 KB (27 and 9 ms in final16), and 138 to 167 ms when a block ends or opens. The two macOS 15 points wait for GitHub's figures. By reading: a long block with no line breaks is still one piece, so it gains nothing while it grows. No deduction.
+
+#### Room probe with 10,000 messages: no regression
+
+A first run gave 15 of 18 fills over 50 ms, more than the 9 of 18 at dcbed274. I built dcbed274 again and ran both by turns:
+
+| 24 fills each | dcbed274 | 3c30d5f8 |
+| --- | ---: | ---: |
+| Fills over 50 ms | 16 | 17 |
+| Slowest send | 69 ms | 67 ms |
+| Longest gap in the main thread | 84 ms | 83 ms |
+
+They are the same. With 1,000 messages, 0 of 6 fills were over 50 ms (42 to 48 ms). SC-048 stays open at P4.
+
+Remaining, 1 point each: SC-048, the rest of PERF-C6, SC-052, and PERF-C10 with PERF-C14.

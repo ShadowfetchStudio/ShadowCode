@@ -343,3 +343,108 @@ P4, no points:
 - A folder value that isn't text (malformed) gets "The agent names more than one folder", which is untrue, and an empty "In " line. The request is still safely denied-only.
 
 The held point is unchanged: I did not see a live window. Not checked: a picture of the new cards, or any test run of my own on 8a129e64.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met. In run 51470115919 on `56372a6c` only the plain app-test job ran twice. The shipped-style result of the second attempt was carried over from the first.
+
+#### Re-score at 1690a8c8
+
+**Score changed: 95/100 (was 99).** Same criteria and weights. All three deductions are for older faults, not for this version's corrections. I missed UX-C10 and the search fault in earlier rounds. Read only; I ran nothing.
+
+| Criterion | Was | Now | Reason |
+| --- | ---: | ---: | --- |
+| First impression and brand | 14 | 14 | Still held: no live window seen. |
+| Feedback and states | 15 | 14 | UX-C12: a search result can lead nowhere, without a word. |
+| Navigation and safe interaction | 15 | 12 | UX-C10 (2 points), UX-C11 (1 point). |
+| All others | 55 | 55 | No change. |
+
+**Corrections judged**
+
+- Following a growing reply on macOS 15: good. Slow scrolling up is tested in four step sizes, and following resumes at the end. The tests imitate a scroll; no real trackpad was tried.
+- Opening at the message asked for: good, with and without a waiting request.
+- Text in code: good. I calculated 4.96:1 on macOS 15's window colour (was 4.48; minimum 4.5).
+- SC-117, the crash: the two views no longer contain each other. Its test ran on macOS 15 in the 252 passing app tests.
+
+**Open defects**
+
+- **UX-C10, P2, older, new to this review. A new message or request takes the page away from someone reading back.** `RoomView.swift`, the two `onChange` lines for `model.messages.count` and `waiting.count`, scroll to the end whenever Find has no match and no message was asked for. They don't check whether the person has scrolled up. An agent's empty reply is stored as a new message when its turn starts (`Coordinator.swift`, about line 1799), so each agent that starts moves the page. This contradicts the comment above them, "A person who has scrolled away keeps their place". The tests only grow an existing reply; none adds a message. Found by tracing the code, not reproduced. If a test shows that the place is kept, I withdraw it and return the 2 points. Correction: scroll only when the person was at the end or has just sent a message.
+- **UX-C11, P3, older. The Inbox link opens the room at the last request.** Likely cause, by reading: the requests are on the page before the messages. The target is used up, then the messages arrive and the same `onChange` scrolls to the end. The person can answer in the Inbox itself, each card names its request, and the quick-click guard works.
+- **UX-C12, P3, older. A search result from another version opens the room at its end and says nothing.** Search reads every version; the room shows one. The person can't tell that the text is in another version. The later jump when the version is switched is new and P4 by itself.
+- The slow long code block on macOS 15 (P3) is a performance matter and is not deducted here.
+
+None is a P0 or P1. Not checked: a live window, macOS 26, a real Mac with macOS 15.
+
+#### Re-score at 5deeb98b
+
+**UX-C10, UX-C11 and UX-C12: VERIFIED. Score 99/100**, on condition that the complete check passes. Read only; the test evidence is the coordinator's logs. The four points are returned (Navigation 15, Feedback 15). One point stays held: no live window seen.
+
+- **UX-C10:** the page goes to the end only if the person is there, or for what they just sent. The test failed on the old code for a reply and for a request, on both scrolling routes, and passes now.
+- **UX-C11:** the target waits until the room's messages are read. The test failed on the old code on the macOS 27 route and passes now on both.
+- **UX-C12:** the alert appears and the target is dropped, so nothing jumps later.
+
+**Is a request noticeable while someone reads back? Yes.** The strip above the message box shows an orange raised hand with "Waiting for approval". The room's sidebar row shows a hand, the Inbox badge counts it, and VoiceOver announces it as urgent. The inspector links to the card, and the first press of Command-Y or Command-D only brings it into view. Weakest case: with more than three open tasks the strip scrolls, so its row can be out of view; the sidebar signs remain.
+
+**The alert's words:** the first sentence is clear. The second is good but incomplete (below).
+
+P4, no points:
+
+- The arrows are also on regenerated replies, not only on edited messages. Suggested: "Use the arrows on an edited or regenerated message to see its other versions."
+- If a request is answered or runs out just as its link is chosen, the same alert calls it "this message" in another version. Rare. Suggested for requests: "This request is no longer waiting."
+- The strip's "Waiting for approval" row could take the person to the card.
+
+A full app run at 14:58, before this commit, failed `aRoomOpenedAtAnOlderMessageStaysThere` once on the macOS 15 route (144 points off). Later logs show it passing in all 40 repeated runs. The complete check of this commit had not finished when I wrote this.
+
+Not checked: a live window, GitHub's macOS 15 on this commit, macOS 26, a real trackpad.
+
+#### Final check at 3c30d5f8
+
+Read only; test evidence is the coordinator's logs.
+
+1. **Nothing wrong at P0 to P3 in my field.**
+   - **Removed animation: right choice.** It lasted 0.15 s and could end about 144 points off. Landing on the right message matters more, and everyone now gets what Reduce Motion users had. P4, no points: Find highlights its match, but a pinned message, search result or request is not marked after the jump. A brief highlight would replace the lost cue, most of all near the end, where the message can't reach the top.
+   - **Long code without colours before macOS 27: right choice.** Colours help reading, but a window that waits for seconds is worse. The text stays complete and can be selected as one block when finished. The guide and changelog say so. P4, no points: macOS 26 gets the limit without having been measured, and the block itself doesn't say why it has no colours.
+   - **Drawing in pieces:** the text is the same. While a block is still arriving, a selection probably can't cross from one piece to the next. It can once the block is finished.
+2. **Earlier items: closed.** The note's words now cover regenerated replies and answered requests. UX-C10, UX-C11 and UX-C12 stay verified. Switching versions no longer moves someone reading back. The strip's row that could open the card stays an optional P4.
+3. **Score: 99/100 if all ten GitHub jobs pass.** The last point is held because I did not see a live window. If a scrolling or jump test fails on macOS 15: 95, because UX-C10 and UX-C11 would not be proven there. If only a code-time limit fails: 98. A flatpak failure does not change my score.
+4. **Approve, on condition that both app-test jobs pass.** If one fails, I object until the cause is known.
+
+Not checked: a live window, macOS 26, a real Mac with macOS 15, a real trackpad.
+
+#### Final confirmation at 56372a6c
+
+Read only: the diff, the local logs of final26 and both macOS 15 app-test logs. I ran nothing.
+
+1. **Does it change my area? Yes, scrolling in a room.** Only `RoomView.swift` changed. No text, colour or layout changed.
+2. **Approve. No P0 to P3 found.** UX-C10 holds: `whatArrivesDoesNotMoveSomeoneReadingBack` passed in both macOS 15 jobs, now with a second request too. UX-C11 also passed in both.
+   - The listed exceptions are P4: they need two things within 0.3 to 0.4 s and move the page about one line, or drift slowly.
+   - The request that once opened 311 points from the top on `e8b44c0a` stays open as an unexplained P4. The log doesn't show whether its card was fully in view. No points, because it was seen once and the card names its own request. If it is seen again, it becomes P3 and costs the UX-C11 point.
+   - P4 risk, no points: following now depends on several short time windows. The tests cover them, but later changes here need care and a macOS 15 run.
+3. **Score: 99/100 if the second macOS 15 run passes.** The held point is for no live window seen. If it fails: 95 if a reader loses their place or a room opens at the wrong message or request; 98 if it is a small offset of about a line, or a time limit. In either case I hold my approval until the cause is known.
+4. **SC-117: I support closing it.** Neither view contains the other any more, and `avatarsAndLogosDoNotContainEachOther` and the full app suites passed on macOS 15 in both control styles. Limit: a virtual Mac, not a real one.
+
+Not checked: a live window, macOS 26, a real Mac with macOS 15, a real trackpad.
+
+#### Reconfirmation at 7ad464d2
+
+Read only. The GitHub logs of 7ad464d2 were not in the folder, so its results are the coordinator's word. I read the logs of the failed run on cad1c172.
+
+**Score: 99/100. Pass, on condition that final29 is complete, with a summary from both app-test suites.** The held point is still for no live window seen.
+
+**My approval of 56372a6c was too early.** That version could stop following on macOS 15. In the failed run the page was left 390 and 541 points from the end. I rate that fault P3: someone waiting at the end would miss new text until they scrolled down. It is corrected here, by reading.
+
+**Is the correction proven enough?** The scrolling code of 56372a6c and cad1c172 is the same. Its test passed in four jobs and failed in two. On 7ad464d2 it ran five times in each of four jobs, and all passed. At the old failure rate that would be very unlikely by luck, although repeats in one job are not fully independent.
+
+**The three open P4s, for someone in a room (no points)**
+
+| P4 | What the person notices |
+| --- | --- |
+| Last line about 31 points short | Small. The page has 20 points of empty space at its end, so about 11 points of content are hidden: part of the last line, or the edge of a card below its buttons. The next line or a small scroll corrects it. Following goes on. Command-Y first brings a card fully into view. |
+| First slow step of up to 1.5 points taken back once | Practically nothing. The next step counts. |
+| Visible jumps back in a burst | The one most likely to be noticed: text flickers while someone reads at the end. It passes, and no place or text is lost. How often it happens on a real Mac is unknown. If it is seen in ordinary use, it becomes P3. |
+
+**New findings:** none in the interface. The early end of the test program with exit 0 is unexplained. It is outside my field and I take no points, but it should stay on record as open, not as a test fault, until the cause is known.
+
+**SC-117 can close.** The avatar test passed in all the macOS 15 logs I read, also in the runs that failed for scrolling.
+
+Not checked: a live window, macOS 26, a real Mac with macOS 15, a real trackpad.

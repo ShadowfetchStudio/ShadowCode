@@ -1,10 +1,16 @@
 # Defect register · ShadowCode for Mac
 
-This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, for `dada19b4`.
+This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 23 December 2026, for `fc80c2c8`, version 3.0.2.
 
-**One P1 is open: SC-117, a crash on macOS 15.** It is corrected in the code and awaits confirmation on macOS 15. No P0 or P2 is open. 13 P1s: 12 verified, 1 open (SC-117). Two P3s with a number are open: SC-099, which waits for the owner, and SRE-C10. The other open items here are P4. Every step of the complete local check passed on `dada19b4`. The checks on GitHub are not complete: see `16-REGRESSION-REPORT.md`.
+**No P0, P1 or P2 is open.** The Chief closed SC-117, a P1, in the source. Its test passed on macOS 15.8.3 in all four app-test jobs of `7ad464d2`. 3.0.0 and 3.0.1 have the fault, and 3.0.2, published on 23 December, corrects it. The release pages of 3.0.0 and 3.0.1 start with Support's macOS 15 warning and point to 3.0.2.
 
-**The Chief's decision on `dada19b4`:** CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only, with 95.5 points. The release gate is not met. `20-FINAL-RELEASE-DECISION.md` has the gate, the conditions and what would lift the limit. She had closed SEC-C24 and CPO-C12 to CPO-C15 on `52cb8547`, and lets both open P3s stay.
+**Twenty-one findings are new since `dada19b4`: SC-118 to SC-138.** Five are P2 and corrected. Sixteen are P3: fourteen are corrected, a smaller part of SC-130 is open, and SC-138, whose cause is unknown, is open. Two older P3s with a number are not corrected: SC-099, which waits for the owner, and SRE-C10. The other open items here are P4.
+
+**SC-139 is new since the Chief's ruling on `7ad464d2`:** a test that failed on GitHub at `9568e8fb`. The Chief: P4, a fault of the test, corrected in `fc80c2c8`. It reopens nothing. She read the log and the correction, so it is verified by trace. The exact cause is not proven.
+
+Every step of the complete local check passed on `7ad464d2`, and all ten GitHub jobs passed there twice. See `16-REGRESSION-REPORT.md`.
+
+**The Chief's decision on `7ad464d2`:** CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only, with 96.5 points. It is in `20-FINAL-RELEASE-DECISION.md`. She confirmed the proposed severities of SC-118 to SC-138 and gave SC-136 P3. **3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** She gives it 96.0 points. The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. It covers the source of 3.0.2 now, and the published package once its first start is checked.
 
 **Five P2s were found in what was meant to be the last round:** PSE-R4-1, PSE-R4-2, SEC-C21, SEC-C22 and SEC-C23. Four were in the product before this review. PSE-R4-2 was a regression from our own correction `fbc0b89f`, which also caused PERF-C15 (P3) and PERF-C16 (P4). The reviewers caught all three. All five P2s are corrected and verified.
 
@@ -12,18 +18,18 @@ This file merges reports 02 to 12, the test matrix (14), the cross-examination a
 
 | Severity | Verified | Verified by trace | Open | Withdrawn | Total |
 |---|---:|---:|---:|---:|---:|
-| P1 | 12 | 0 | 1 | 0 | 13 |
-| P2 | 52 | 0 | 0 | 0 | 52 |
-| P3 | 74 | 6 | 2 | 0 | 82 |
-| P4 | 3 | 3 | 10 | 0 | 16 |
+| P1 | 13 | 0 | 0 | 0 | 13 |
+| P2 | 52 | 5 | 0 | 0 | 57 |
+| P3 | 80 | 14 | 4 | 0 | 98 |
+| P4 | 3 | 4 | 10 | 0 | 17 |
 | None | 0 | 0 | 0 | 1 | 1 |
-| **All** | 141 | 9 | 13 | 1 | 164 |
+| **All** | 148 | 23 | 14 | 1 | 186 |
 
-Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080, SC-081 to SC-099 and SC-117. Smaller items without a number, ten of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
+Findings that repeat another one are counted once. The Chief settled the severity of SC-077, SC-080, SC-081 to SC-099 and SC-117 to SC-139. Smaller items without a number, ten of them P3, are only in `19-REMAINING-IMPROVEMENTS.md` and are not in this table.
 
 How to read it:
 
-- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected, or that nobody has checked the correction yet. SC-117 is open because its correction is not confirmed on the system where it crashed.
+- **Verified** means that a reviewer or an independent checker confirmed the correction and a record names it. **Verified by trace** means that the check was by reading only. **Open** means that something is not corrected, or that nobody has checked the correction yet.
 - **Executed** means someone ran the condition. **Measured** means a number was taken from a run, an image or a binary. **Traced** means the code or text was read. A trace is never shown as executed.
 - Severity shown is after cross-examination. The Chief's rulings are applied, also those in file 20. Changes are listed in the entry.
 - `PSE-X1`, `PSE-X2`, `PSE-X3`, `CTO-X1` and `CARO-X5` are labels made for this register. All but the last were raised without a number. The last is the Chief's cross-examination item CARO-C5, renamed because her Round 1 report uses the same number for something else.
@@ -121,10 +127,10 @@ How to read it:
 
 - SC-009: Models still lets a person download a model marked "Too large for this Mac".
 - SC-018: a person has no library copy until the next format change.
-- SC-027: Report a Problem opens a README section on `main`. That section must be pushed before a release.
+- SC-027: Report a Problem opens a README section on `main`. The section is there since 3.0.2.
 - SC-028: the owner has to turn on private reporting on GitHub.
-- SC-043: two credited projects, YaRN and ggllm.cpp, have no license text on this Mac. Whether the app may be given out is the owner's decision.
-- SC-062: the job has now run on GitHub. It crashed at `46a5b9c9` because of SC-117, and passed at `dada19b4` and `c27ac60d`. No reviewer has rated SC-062 again since.
+- SC-043: two credited projects, YaRN and ggllm.cpp, have no license text on this Mac. Whether the app may be given out was the owner's decision, and 3.0.2 is published. The licence question is not settled, as far as recorded.
+- SC-062: the job has now run on GitHub. It crashed at `46a5b9c9` because of SC-117, and has passed in every finished run since. No reviewer has rated SC-062 again since.
 - SC-075: two of its messages have no test.
 - SC-078, withdrawn: whether an Inbox card should say that its edit overlaps another one needs a decision.
 
@@ -172,7 +178,29 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 | SC-114 | P3 | An agent added with Locate couldn't be pointed at its moved program | CX-R2-2 | Older | `58e3b4c0` | Support (11), Accessibility (09) | Verified |
 | SC-115 | P3 | No support route when the app can't start | CX-R2-3 | Older | `ce69eb18` | Support (11), Accessibility (09) | Verified |
 | SC-116 | P3 | The diagnostics file did not name the build | CX-R2-4 | Older | `78f40e82` | Support (11) | Verified |
-| SC-117 | P1 | On macOS 15, ShadowCode can crash when it draws an agent's picture in a list or a stack | GitHub's run on `46a5b9c9` | Older than the review; also in 3.0.0 and 3.0.1 | `dada19b4` | Checked by the Principal Engineer (03), on macOS 27 | **Open** until both app-test jobs pass on macOS 15 |
+| SC-117 | P1 | On macOS 15, ShadowCode can crash when it draws an agent's picture in a list or a stack | GitHub's run on `46a5b9c9` | Older than the review; also in 3.0.0 and 3.0.1 | `dada19b4` | Checked by the Principal Engineer (03), on macOS 27. Its test passed on macOS 15.8.3 | Verified: closed in the source by the Chief (20) |
+| SC-118 | P2 | A new message or request took the page away from someone reading back | UX-C10 | Older | `5deeb98b` | UX (06), QA (05), Product (10), by reading | Verified by trace |
+| SC-119 | P2 | Every approval card named ⌘Y, ⌘D and ⌘R, but the keys answer the first request only | SEC-C25 | Older | `5deeb98b` | CISO (04), QA (05), Product (10), by reading | Verified by trace |
+| SC-120 | P2 | README offered 3.0.1 to people with macOS 15 without a warning about SC-117 | CX6-1, CPO-C16 | Older | `5deeb98b` | Support (11), Product (10), by reading | Verified by trace |
+| SC-121 | P2 | A scroll during a layout could make SwiftUI lay out a page forever | Principal Engineer, no number | Our correction: `1e65397a`. Never released | `5deeb98b` | Reliability (08), by reading; Principal Engineer (03), as reported by the coordinator | Verified by trace |
+| SC-122 | P3 | With several requests waiting, the Inbox link opened the room at the last one, not the chosen one | UX-C11, CPO-C18; also QA and CISO | Older | `5deeb98b` | UX (06), Product (10), QA (05), CISO (04), by reading | Verified by trace |
+| SC-123 | P3 | A search result from another version of a conversation opened the room and said nothing | UX-C12, CX6-3 | Older | `5deeb98b` | UX (06), Support (11), QA (05), Product (10), by reading | Verified by trace |
+| SC-124 | P3 | The test of one more word in a long reply had a limit so loose that the old fault could pass | QA-C10 | Our change of the test: `ac091a35` | `5deeb98b` | QA (05), by reading | Verified by trace |
+| SC-125 | P3 | On the way used before macOS 27, small steps up with the keyboard were taken back while a reply grew | A11Y-R5-1 | Our correction: the follower for macOS 15 | `5deeb98b` | Accessibility (09), by reading, no real key press | Verified by trace |
+| SC-126 | P3 | On a busy Mac a jump to a message could end about 144 points off | The coordinator's repeated runs | The animation is older | `5deeb98b` before macOS 27, `3c30d5f8` everywhere | UX (06), CTO (02), by reading | Verified by trace |
+| SC-127 | P3 | The arrows for another version of a conversation sent the page to its end | Principal Engineer, no number | Not recorded | `3c30d5f8` | UX (06), by reading | Verified by trace |
+| SC-128 | P3 | The guide did not name the known problems | CX6-2 | Our omission | `5deeb98b` | Support (11), Product (10), by reading | Verified by trace |
+| SC-129 | P3 | Long code blocks are slow on macOS 15: about 0.3 s for one more word in 32 KB while it grows, and about 4 s in a finished block | GitHub's runs; Performance (07) and QA (05) | Older | `3c30d5f8` | QA (05), from GitHub's times on macOS 15.8.3; Performance (07), on macOS 27 | Verified |
+| SC-130 | P3 | The pause that protects against quick clicks did not know when the page itself moved the cards | SEC-C26 | Older | `5deeb98b`, in part | CISO (04), by reading: the reported cases are corrected | Open: a smaller part is not corrected |
+| SC-131 | P3 | On macOS 15 a new request moved the page by 27 points for someone reading back | GitHub's run on `3c30d5f8`; QA-C12 | Not recorded; the test was new | `48d150db`, after two corrections that failed | QA (05), in a program of its own; Principal Engineer (03), as reported. The test passed on macOS 15.8.3 | Verified |
+| SC-132 | P2 | Before macOS 27, an automatic scroll in the same update as a new message could make SwiftUI lay out the page forever | Principal Engineer, no number | Our correction: `5deeb98b`. Never released | `986f11f4` | Reliability (08), by reading; Principal Engineer (03), as reported by the coordinator | Verified by trace |
+| SC-133 | P3 | The way back from SC-131 undid a jump, or the scroll to a message the person had just sent | QA-C13 | Our correction: `a9fb5169`. Never released | `986f11f4` | QA (05), in a program of its own | Verified |
+| SC-134 | P3 | While a reply grew, small steps down were taken back, and a row that left again moved the page by 27 points | QA-C14; Principal Engineer P3-1 and P3-2 | Our correction: `48d150db`, by QA's test. Never released | `80f1a50a` | QA (05), in a program of its own; Principal Engineer (03), as reported | Verified |
+| SC-135 | P3 | Before macOS 27, two scrolls to the end could cross, and the room then stopped following a reply | GitHub's runs on `48d150db` and `e180b3fe`; QA-C17 | Our follower for macOS 15. Never released | `e8b44c0a`, `e180b3fe`; the rest in `56372a6c` | QA (05), in a program of its own | Verified |
+| SC-136 | P3 | On macOS 15 a person's first small scroll up was taken back | GitHub's run on `e8b44c0a` | Our correction: `e8b44c0a`. Never released | `e180b3fe` | QA (05), in a program of its own. Its test passed on macOS 15.8.3 | Verified |
+| SC-137 | P3 | Before macOS 27, the page could land one point higher while a new line was coming, and the room then stopped following. In the failed runs it stayed 390 and 541 points from the end | GitHub's run on `cad1c172` | Our correction: `56372a6c`, by QA's reading. Never released | `7ad464d2` | QA (05), UX (06), CTO (02), Reliability (08), by reading; Principal Engineer, as reported. The test passed 20 times out of 20 on macOS 15.8.3 | Verified by trace |
+| SC-138 | P3 | The program that runs the app tests ended early, twice, without a failure and with exit status 0 | The local checks `final24` and `final28` | Unknown | None. The checks now refuse such a run | No correction to check | Open: the cause is unknown |
+| SC-139 | P4 | A test failed on GitHub's macOS 15: `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0. It read the page's place too early | GitHub's run 51491961467 on `9568e8fb`, shipped style | Our test, added in `7ad464d2` | `fc80c2c8`, only the test | Chief (20), by reading the log and the correction. The test passed on macOS 15.8.3 | Verified by trace |
 | UX-C9 | P3 | When ShadowCode declined a request itself, the room said nothing, and a task that ended because of it said that the person had denied it | UX | Older | `a0c2166a`, `cb4a3862` | UX (06), by reading. QA (05) ran the first part; the Chief ran it with an agent connection | Verified |
 | PSE-R3-1 | P2 | Files with unusual spaces in their names, such as screenshots, counted as outside the project | Principal Engineer | Our correction: SC-100 | `f1af426f` | Principal Engineer (03) | Verified |
 | PSE-R3-2 | P3 | An approval could be recorded although the agent was told no | Principal Engineer | Left over from SC-108 | `5330c0f1` | Principal Engineer (03), Reliability (08) | Verified |
@@ -227,7 +255,26 @@ SC-081 to SC-099 come from an audit of how a test, a script or a second copy cou
 **Notes**
 
 - **SC-117.** The crash was seen in the test program on macOS 15.8.3. The released 3.0.0 and 3.0.1 contain the same loop. That they crash in normal use is likely from the code, but nobody has run them on macOS 15. SC-117 becomes P0 if the released app is shown unable to open a library there.
-- **SC-117, more.** In the same run the tool that draws the app's pictures also crashed, while the Release app was being assembled. A passing run on main on 22 December had the loop too, but drew the pictures one at a time. SC-117 may be closed when both app-test jobs pass on macOS 15 with the product code of `dada19b4`, their logs show that `avatarsAndLogosDoNotContainEachOther` ran and passed there, and the Principal Engineer's verification is in the records. The last of the three is done: it is in file 03.
+- **SC-118.** A test failed on the old code for a reply and for a request, on both ways of scrolling. The records officer has this from UX, who cites the coordinator's logs. `3c30d5f8` changed this code again for SC-127, so the check at `5deeb98b` does not cover its last form.
+- **SC-119.** With two short cards on the page, a person at the second could press ⌘Y and approve the first. The CISO read this and did not run it. That the new test failed on the old code is the coordinator's statement. `3c30d5f8` does the same for "Resolve Conflict…" and ⇧⌘C.
+- **SC-120.** Nobody has run 3.0.1 on macOS 15. Since 23 December the two release pages and README on `main` have the warning. README now offers 3.0.2.
+- **SC-121.** It was reproduced on a small page on macOS 27 and never seen in the real room.
+- **SC-126.** By the coordinator's count 25 of 60 runs failed on the way used for macOS 15. The macOS 27 way had the same cause. `aRoomOpenedAtAnOlderMessageStaysThere` also failed once in an app run before the commit of `5deeb98b`. On a very busy Mac a jump can still end about 100 points off, with the message in view (P4).
+- **SC-129.** A growing block is now drawn in pieces of 100 lines. Before macOS 27, a finished block over 8 KB has no colours. The tests require less than 60 ms for one more word, and less than 600 ms when a block ends or its room opens. On macOS 15.8.3 the twelve app-test logs from `3c30d5f8` to `e8b44c0a` that were read show 6 to 11 ms, and 300 to 403 ms. At `7ad464d2` it was 8 to 11 ms, and 352 to 456 ms.
+- **SC-130, what is left.** Cards can still move without a new pause: in a conversation shorter than the window, when the task strip, a banner or the message field changes height, when a card itself changes height, and for a moment on macOS 15 and 26. One click aimed at a card can then reach its neighbour. A second quick click is still refused, and the keys are not affected. The CISO's reasons for P3 and his suggested correction are in file 19. The Chief: P3, correct this one first. It becomes P2 if anyone shows a click that reaches the wrong card.
+- **SC-131.** The first two corrections, `68715032` and `a9fb5169`, expected the window and the page to change by the same number. The output that `a9fb5169` added to the test showed 22 points for the window and then 27 for the page. The checks in the reviewers' programs used scrolls made by hand on macOS 27.
+- **SC-121 and SC-132, severity.** The Chief: P2, because both were never released and were shown only in test programs. In a released version, or seen in a real room, each would be a P1.
+- **SC-132.** Shown on macOS 27 only, with the way of scrolling used before it. Whether a real macOS 15 freezes is not known. By the coordinator's report the old code hung in the new test in both control styles, and the Principal Engineer could not make the corrected code hang. Reliability closed SC-121 at `3c30d5f8` before this was known.
+- **SC-135.** `e8b44c0a` and `e180b3fe` remembered only the last end. At `e180b3fe` GitHub's page fell back to the one before it. `56372a6c` remembers every end of the last half second.
+- **SC-136.** macOS 15 says only after the page has moved that a person moved it. The test now sends that notice late too.
+- **SC-137.** The app itself aims half a point lower at every other try, and macOS 15 landed a point higher. A move up now has to be more than 1.5 points, unless a scroll or a scroll key was just reported. `56372a6c` had this fault although its GitHub run was green. A first draft of the correction took back a person's steps of 1 point. The tests caught it, and it was never committed.
+- **SC-138.** In both cases the main thread ended the program. A normal end comes from another thread. No crash and no kill was found. It did not come back in 18 targeted repeats, two whole repeats, `final29`, `final30` and `final31`. The app's own code has no direct call of `exit` that fits. It was never seen in the app, and it is not excluded. Reliability says that it would be P2 or worse there. **The Chief: P3, open. It may stay for the owner's use, not simply for a release.** If the app itself is ever seen to end like this, it is a P1 and her approval is suspended. File 20 has what a release needs.
+- **SC-139.** 50 ms after new rows the page was still at 900, and the test expected 1050. Later it was 31 points from the end, and 181 after five more rows, so in that run the room had stopped following. The Chief's reading: the test read the page at 900, too early, and then moved it to one point above that place. If the app's own scroll had arrived in between, that was a move up of about 150 points, which the app must take for a person's. The coordinator's explanation, that the first scroll was lost, is not proven: it could also have been late. The test keeps no record of what the system reported, so the order of the events is her reading. **Another reviewer should still read the log.** The test now waits up to 0.5 s more, and she calls that correction right. SC-137 opens again if this test, or a room in use, stops following on macOS 15 without such a move.
+- **Known problems in the guide of 3.0.2.** Three are new there: a waiting request can move just before a click (SC-130); a request can leave out part of what an agent sent (the Chief's second and third P3); and on macOS 15 a busy room can jump for a moment and its last line can stay partly out of view (QA-C19 and UX's P4). They stay open.
+- **Not explained.** At `e8b44c0a` `aRoomOpensAtTheRequestAskedFor` failed once on macOS 15: the card was 311 points from the top, and the limit is 120. It passed in every later log that was read. At `e180b3fe` `whatArrivesDoesNotMoveSomeoneReadingBack` ended 31 points from the end once, with a limit of 24. Its cause is not proven either. Neither has a number. The Chief: P4 for both. The first becomes P3 if it is seen again. See file 19.
+- **Faults on macOS 15 without a number.** GitHub also showed that a room did not stay at its end while a reply grew, that it opened at its end and not at the message asked for, and that quoted text in code had a contrast of 4.48. The first came with this branch, by Product's reading. The second is older and also happened on macOS 27 when a request was waiting. All three are corrected and their tests passed on macOS 15.8.3 at `1690a8c8`. They have no number and no severity, and file 20 does not rule on them one by one.
+- **Wrong corrections by the coordinator.** `15-CORRECTION-LOG.md` lists them, up to `56372a6c`. None was released.
+- **SC-117, more.** In the same run the tool that draws the app's pictures also crashed, while the Release app was being assembled. A passing run on main on 22 December had the loop too, but drew the pictures one at a time. SC-117 may be closed when both app-test jobs pass on macOS 15 with the product code of `dada19b4`, their logs show that `avatarsAndLogosDoNotContainEachOther` ran and passed there, and the Principal Engineer's verification is in the records. The last of the three is done: it is in file 03. The first two were seen at `d940f244` and `1690a8c8`, but the product had changed since `dada19b4`. They were seen again at `7ad464d2`, and the Chief closed SC-117 on that evidence. It opens again if a crash of this kind is seen again on macOS 15. A failed scrolling test is not a reason to open it.
 - **SC-095** was verified by running. Two independent checkers counted stand-in agents: 27, 18, 9, 20 and 9 starts before, none after. The CTO read the change. Commit `9f934e2a` also stops one test file from using a personal OpenRouter key. The owner was asked only about agents and should be told.
 - **SC-099** was shown by running with a placeholder key. Two Rust tests in `data_care.rs` fail and print the key when `OPENAI_API_KEY` is set. Nothing is sent and the Mac app is not affected. The correction is one line and needs the owner's permission. Until then, do not run those tests with that variable set.
 - **SC-105** made search fast again. The slowness came from SC-059.

@@ -456,3 +456,87 @@ Only criterion 1 changes: 18.5 to 19. The other rows are as in the table above.
 **Verdict: approve, if the complete check of dcbed274 passes.** Neither P4 needs a correction now.
 
 **Not checked:** the result of the complete check, which was still running; the coordinator's test runs, which I didn't repeat; and real agents.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. The first part covers `3c30d5f8`. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met.
+
+### Update: ShadowCode 3c30d5f8
+
+By reading only: the whole diff from 5deeb98b, the final18 summary and test lines. I ran nothing. This follows my reports on 1690a8c8 (95) and 5deeb98b (94, or 95 after a GitHub run), which I sent to the coordinator and did not write here.
+
+1. **Anything wrong in the diff?** No P0 to P3. Drawing an arriving block in pieces, plain long blocks before macOS 27 and jumps without animation are sound, and they make the code simpler. One P4, no points: "sent just now" means within 10 seconds by the Mac's clock, so a clock change at that moment could keep a person's own message out of view while they read further up.
+2. **Earlier items.**
+   - Closed: the wrong note for an answered request.
+   - Closed when GitHub passes: README's sentence that the current source passes its tests on macOS 15.8.3.
+   - Open, P4: on macOS 15 and 26, following can stop after a jump to something already in view at the end while a reply grows. The person scrolls to the end to resume.
+   - Open, P4: the follower listens to every scroll view.
+   - Not repeated in this round: speed limits stay closed. final18 measured 7 and 16 ms for a long reply (limit 20), and 4 and 13 ms for growing code (limit 60). 16 of 20 leaves little room on a busy Mac.
+3. **Score: 95 if all ten GitHub jobs pass, 94 if not.** The one point is criterion 4. Everything else is unchanged:
+
+| Points | Criterion | Still missing | Who |
+|---:|---:|---|---|
+| 1 | 1 | `Coordinator.swift` has 2,926 lines | Code |
+| 0.5 | 2 | Upgrade tests from versions 1 to 6 | Code |
+| 1 | 3 | License texts for the YaRN and ggllm.cpp code | Owner |
+| 0.5 | 5 | macOS 26 is supported but was not tried | Evidence |
+| 0.5 | 5 | The scrolling fallback was tried only with simulated scrolling | Evidence |
+| 1 | 6 | A written routine for fixed agent versions | Code |
+| 0.5 | 7 | A remote copy of the release tool | Owner |
+
+4. **Approve, if all ten jobs pass.** If an app-test job fails on macOS 15, I object until the cause is known, because that is where this code failed before.
+
+**Seen:** final18, every step 0, 684 engine tests, 259 and 261 app tests, owner check clean. **Not seen:** any GitHub log for this commit. The two log files in the folder hold only "BlobNotFound".
+
+
+### Update: ShadowCode 56372a6c
+
+By reading only: the diff from 3c30d5f8, the final26 summary, the job list and both macOS 15 app-test logs of run 51470115919, and the logs of the failed runs before it. I ran nothing.
+
+1. **Does it change my area? Yes.** Before macOS 27 the app imitates the system's scrolling. That part of `RoomView.swift` (`PagePlace` and `GrowthFollower`) is now about 190 lines and depends on many time and distance limits, some fitted to what macOS 15.8 was seen to do. The structure improved: scrolls now go through `onChange`, away from the layout, which is the right answer to the freeze. The repeats are limited to three.
+2. **Approve, if the second macOS 15 run passes.** No P0 to P2 found. One finding, **P3, upkeep, not a fault a person sees now:** this fallback is fragile. Six of the seven earlier versions whose logs I read failed on macOS 15, and one request opened 311 points from the top without an explanation. Any later change here needs several macOS 15 runs, not one.
+3. **Score: 94.5 if the second run passes, 93.5 if it fails.**
+   - Criterion 4 gets its point back: all ten jobs passed on this commit. A failure in the second run takes it away again, because the pass would then depend on timing.
+   - Criterion 6 loses 0.5 (9 to 8.5) for the fragile fallback. This is new since 3c30d5f8. The 0.5 in criterion 5 is for something else: no real trackpad has been tried.
+   - The other deductions are unchanged.
+   - What returns the 0.5: move the fallback to its own file, with one short table of its limits, the reason for each and when it can be removed. No change of behaviour is needed, so it can wait for the next version.
+   - If the second run fails, I object until the cause is known.
+4. **SC-117: I support closing it** as corrected in the source. The loop is gone from the view types, and its test passed in both macOS 15 jobs. 3.0.0 and 3.0.1 still contain it, so the warning must stay until a corrected version is out.
+
+**Still open, P4:** following can stop after a jump to something already in view at the end while a reply grows (macOS 15 and 26), and the follower listens to every scroll view.
+
+**Not seen:** the second run, any log for 80f1a50a, and macOS 26.
+
+Correction to the section above: I read logs for six earlier versions, and all six had a failing macOS 15 job (not "six of the seven").
+
+
+### Update: ShadowCode cad1c172
+
+**Approve, if the GitHub run passes. 95 if it does, 94 if it fails.** By reading only.
+
+- **Nothing else changed.** 193 lines left `RoomView.swift`, none were added there, and all of them are in `PagePlace.swift` in the same order. New: two imports, the header, and one more exact CHANGELOG sentence.
+- **Criterion 6 is back at 9.** The header gives the limits, their reasons, which were fitted to macOS 15.8, what can go when macOS 27 is the oldest supported version, and the advice to run macOS 15 more than once. The list of what can go is right.
+- **Four small gaps in the comments, P4, no points, for the next change of this file:**
+  1. Line 123 says that AppKit tells of a person's scroll before the page has moved. The header and line 89 say the opposite for macOS 15. It should name the version.
+  2. "1 s" has a second use: following does not resume in the first second after a jump (line 102). That is also the cause of my open P4.
+  3. Two tolerances are missing: 0.5 point past the end for a bounce (line 94), and 0.1 point for "the page did not move" (line 122).
+  4. `isCurrentSystem` also controls the 50 ms wait before a jump in `RoomView.swift` and the plain long code blocks in `MarkdownView.swift`. Both can be reviewed at the same time.
+- If a macOS 15 job fails, I object until the cause is known.
+
+**Not seen:** final27 and the new GitHub run.
+
+
+### Update: ShadowCode 7ad464d2
+
+By reading only.
+
+**The cause of the macOS 15 failure is known, so I withdraw that objection.** Both failed logs of cad1c172 show it: the page went up by one point (1170 to 1169, and 1470 to 1469) while a line was pending, and the next entry says that the person was reading back. The half point that the app itself adds can cause that step. The correction fits: a move of 1.5 points or less no longer counts, unless a scroll or a scroll key was just reported. All four comment corrections are right.
+
+**Score: 94.5 when the two conditions below are met, 93.5 until then.**
+
+1. **Two real passes of both macOS 15 jobs.** I have no log for this commit. For 56372a6c, the "second" shipped-style log is the first one again: same start and end time, same test times. Only the plain job ran twice there. Check the start times for attempt 2 of run 51479829152.
+2. **A complete final29.**
+
+**New finding, P3: the app tests sometimes end early with exit 0 and the cause is unknown** (final24 and final28). It takes 0.5 from criterion 4. The point comes back when the cause is found and is not in the app. It does not block: the scripts now fail such a run.
+
+**SC-117 can close** as corrected in the source. The warning for 3.0.0 and 3.0.1 stays.

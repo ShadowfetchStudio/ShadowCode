@@ -441,3 +441,181 @@ Read at `fbc0b89f`. Reading only: no build, test or app run by me.
 | **Total** | **100** | **98** | **99** | |
 
 **Not checked:** test results for this commit, the cards on screen, and real agents.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met.
+
+### ShadowCode at 1690a8c8 · Customer Support (number 11)
+
+Reading only: no build, test or app run by me.
+
+**Score: 96.5/100 (99 at fbc0b89f, my last score). The macOS 15 corrections hold by reading and by GitHub's log. I object to one thing: the README sends people with macOS 15 to a version that can crash there, without a warning (CX6-1, P2). It is a text correction. With the texts below the score is 98.**
+
+SC-117 was already in the version that I scored 99. I missed it. That score was too high for macOS 15.
+
+#### What a person with 3.0.0 or 3.0.1 on macOS 15 needs to know
+
+1. The app can quit by itself, and why. It is not their Mac, their library or an agent.
+2. It may happen each time the app opens. The sidebar draws the agents' pictures of every room, and 3.0.1 has the fault there. This is my reading of the 3.0.1 source. Nobody ran it on macOS 15.
+3. Not to delete or move the ShadowCode folder. Removing the app and its data is what people try first, and here it costs them their rooms and does not correct the fault.
+4. What to do now, and that no setting is known to avoid it.
+
+The Chief's text covers point 1. It leaves out 2, 3 and 4.
+
+##### Exact words for the 3.0.0 and 3.0.1 release pages (owner's decision) and for the README
+
+*Records officer's note:* the owner decided on 23 December. Both public release pages now start with Support's warning. Text below that calls this open is older. **Later on 23 December:** 3.0.2 was published on the owner's decision, from `main`, with README's warning and "Get help" section. The pages of 3.0.0 and 3.0.1 now point to it. It is not notarized. Support has not scored again since.
+
+In the README, put it directly under "### Install on a Mac":
+
+> **Known problem on macOS 15:** ShadowCode 3.0.0 and 3.0.1 can quit by themselves when they show agents' pictures, for example for a room in the sidebar. This may happen each time you open the app. We know of no setting that avoids it. We have not seen it on macOS 27, and we have not tested macOS 26. If you have macOS 15, wait for the next version before you install. If it already happens to you, keep the folder `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting it does not solve the problem. The fault is corrected in the source, and the next version will contain the correction.
+
+After the release, replace the last sentence and "wait for the next version before you install" with the number of the corrected version.
+
+**README, Requirements.** Replace "Release testing ran on macOS 27.2 (Mac mini, 24 GB); older macOS versions were not tested." with:
+
+> Release testing of 3.0.1 ran on macOS 27.2 (Mac mini, 24 GB). Versions 3.0.0 and 3.0.1 have a [known problem on macOS 15](#install-on-a-mac). The current source also passes its automated tests on macOS 15.8.3, on GitHub's virtual Mac. macOS 26 was not tested.
+
+**CHANGELOG, line 8.** True. Add at its end:
+
+> Your rooms and settings are not the cause. Keep them when you update.
+
+#### Known faults: yes, put them in the Guide
+
+Three can puzzle a customer, and each has a way round. Add this to `docs/USER_GUIDE.md` before "## Remove a project on Mac":
+
+> ## Known problems on Mac
+>
+> - **Several requests are waiting in one room.** The room link in **Inbox** can open the room at the last request instead of the one you chose. Read the file or command on the card before you answer. You can also answer on the card in **Inbox** itself.
+> - **A search result opens the room but not the message.** The message belongs to another version of the conversation. Use the arrows beside **2 of 3** on an edited message to change the version. The page may then move to the message you searched for.
+> - **The window is slow while a very long code block arrives or opens.** Wait a few seconds. In our tests this was worst on a virtual Mac with macOS 15.
+
+Add to "Get help" in the README: "The guide lists [known problems](docs/USER_GUIDE.md#known-problems-on-mac)."
+
+The README already links `.ai-learning/KNOWN_ISSUES.md` as "the full list". That file is a working record for developers, and a customer can't use it.
+
+#### Defects
+
+| ID | Severity | Defect | Correction |
+| --- | --- | --- | --- |
+| **CX6-1** | **P2** | The README says "macOS 15 Sequoia or later", links to 3.0.1 and gives the install steps, but does not mention the crash. Only the CHANGELOG does, under "Unreleased". A person can follow every step and get an app that quits, with no explanation. P2, not P1, because the fault itself is counted as SC-117 | The two README texts above. The release pages are the owner's decision and don't hold points here |
+| **CX6-2** | P3 | The known faults are nowhere in the customer documents | The Guide section above |
+| **CX6-3** | P3 | A search result from another version opens the room and then says nothing. The page can move to that message later, when the person changes the version for another reason | Forget the target when the messages are loaded and it is not among them. Say "This message is in another version of the conversation." |
+| **CX6-4** | P4 | The CHANGELOG doesn't mention two corrections that people will notice | Add: "On Mac, a room opens at the message you chose, also while a request is waiting. On macOS 15, it also stays at the end while a reply grows, and text in code blocks is easier to read." |
+
+The Inbox fault (P3) and the slow code block (P3) are already known. I agree with both ratings. The Inbox fault stays P3 only because each card names its own request and the same card can be answered in Inbox.
+
+#### Score
+
+| Criterion | Weight | fbc0b89f | Now | Deduction, and who can remove it |
+| --- | ---: | ---: | ---: | --- |
+| First run and setup | 15 | 14.5 | 14 | 0.5: nobody walked setup in the running packaged app. 0.5: on macOS 15 the assembled app was started only with an empty library. The app tests drew rooms there, the packaged app didn't. A check, not a code change |
+| Labels and wording | 20 | 20 | 20 | |
+| Error messages | 15 | 15 | 14.5 | 0.5: CX6-3. Developer |
+| Undo, confirmation, recovery | 20 | 20 | 20 | |
+| Help and documents | 10 | 10 | 8.5 | 1: CX6-1. 0.5: CX6-2. Developer, text only |
+| Support path, diagnostics, uninstall | 10 | 9.5 | 9.5 | 0.5: "Get help" isn't on the public main branch. Owner, by publishing |
+| Control of own data | 10 | 10 | 10 | |
+| **Total** | **100** | **99** | **96.5** | |
+
+#### What I checked myself, by reading
+
+- The product changes from 52cb8547 to 1690a8c8, and the customer documents from fbc0b89f.
+- **SC-117:** the two views no longer contain each other. The loop is in the source of the v3.0.0 and v3.0.1 tags, and the 3.0.1 sidebar draws up to three pictures for each room.
+- **GitHub's three logs:** macOS 15.8.3, 252 app tests passed twice, 684 engine tests passed, and avatarsAndLogosDoNotContainEachOther ran and passed in both app jobs.
+- **Local check:** the app-test log in the shipped style, with 252 tests passed.
+- README, CHANGELOG and Guide for macOS 15, 3.0.x and known problems.
+
+#### Taken from the brief, not checked
+
+- That all 10 GitHub jobs passed, that every local step returned 0 and that the owner check was clean.
+- The Inbox fault, the search fault and the slow code block with its times. I read the code of the first two but did not reproduce them.
+- That the scroll faults are gone, and the new contrast value.
+
+**Nobody tried:** the released 3.0.0 or 3.0.1 on macOS 15, a real Mac with macOS 15, macOS 26 and a real trackpad.
+
+### ShadowCode at 5deeb98b · Customer Support (number 11)
+
+Reading only: no build, test or app run by me.
+
+**Score: 98.5/100 (96.5 at 1690a8c8). No P0 to P3 left from Support. My objection is withdrawn. Condition: the complete check and GitHub's macOS 15 jobs pass on this commit.** When I looked, the local check was still running (ten steps recorded, all 0, no result yet for the Swift tests), and I had no GitHub result for it.
+
+| ID | Verdict | Evidence |
+| --- | --- | --- |
+| CX6-1, README warning | **Closed** | The warning is before the first install step, and the download line and Requirements link to it. The shortening lost nothing important: macOS 26 is named under Requirements |
+| CX6-2, known problems | **Closed** | The section exists, the README links to it, and both entries are true. Leaving out the two corrected faults is right |
+| CX6-3, search result from another version | **Closed by reading** | The alert appears, the target is forgotten, and a test covers an open and a closed room. The statement is true for messages: the whole conversation is read, and nothing deletes single messages |
+| CX6-4, CHANGELOG | **Closed in the main** | The sentences about opening, scrolling back, versions and shortcut keys agree with the code. It doesn't mention that a room on macOS 15 now stays at its end while a reply grows. No points |
+
+#### The alert
+
+"This message isn't in the version of the conversation shown here. Use the arrows on an edited message to see its other versions." It is clear, and says what happened and what to do.
+
+#### New, all P4, no points, for file 19
+
+1. **CX7-1, the arrows are also on regenerated replies.** If only a reply was regenerated, there is no edited message to find. Replace the second sentence with: "Use the arrows on an edited message or a regenerated reply to see the other versions."
+2. **CX7-2, a request can get the words for a message.** The same function handles requests. If someone opens a request from Inbox and it is answered or ends before the room is read, the alert speaks of a message and of versions. The time is very short. For a request, say nothing, or: "This request is no longer waiting." Traced, not run.
+3. **CX7-3, the CHANGELOG says "so update if you use macOS 15".** Until the next release there is nothing to update to, and the README says to wait. Replace with: "Versions 3.0.0 and 3.0.1 contain this fault. If you use macOS 15, update as soon as a later version is available."
+
+#### To remember
+
+- **Requirements** says that the current source passes its automated tests on macOS 15.8.3. I saw that for 1690a8c8. This commit changes the scrolling code for macOS 15, so the sentence needs GitHub's result for it.
+- **At the release,** "wait for the next version before you install" and "Don't use 3.0.0 or 3.0.1" need the number of the corrected version, and the download links must change with them.
+- The release pages of 3.0.0 and 3.0.1 still need the warning. That is the owner's decision.
+
+#### Score
+
+| Criterion | Weight | 1690a8c8 | Now | Deduction |
+| --- | ---: | ---: | ---: | --- |
+| First run and setup | 15 | 14 | 14 | 0.5: nobody walked setup in the running packaged app. 0.5: on macOS 15 the packaged app was started only with an empty library. Both are checks |
+| Labels and wording | 20 | 20 | 20 | |
+| Error messages | 15 | 14.5 | 15 | |
+| Undo, confirmation, recovery | 20 | 20 | 20 | |
+| Help and documents | 10 | 8.5 | 10 | |
+| Support path, diagnostics, uninstall | 10 | 9.5 | 9.5 | 0.5: "Get help" isn't on the public main branch. Owner, by publishing |
+| Control of own data | 10 | 10 | 10 | |
+| **Total** | **100** | **96.5** | **98.5** | |
+
+**Not checked:** the alert and the scrolling on screen, the released 3.0.x on macOS 15, macOS 26, and a real Mac with macOS 15.
+
+
+### Confirmation for 3c30d5f8
+
+Reading only. I also read the local check's summary.
+
+1. **Wrong in the diff, in my field:** nothing at P0 to P3. One P4, no points: the Guide's "very long block can still make the window wait" gives no next step, but none is needed.
+2. **Earlier items:** CX7-1, CX7-2 and CX7-3 are closed by reading. The alert now names requests and regenerated replies and is true in both cases. The CHANGELOG no longer tells people to update to a version that doesn't exist yet. The Guide and CHANGELOG agree with the code about long code blocks: over 8 KB, before macOS 27.
+3. **Score:** 98.5 if all ten GitHub jobs pass. **98** if a job fails for a reason outside the product, because the README then says something unproven: that the current source passes its tests on macOS 15.8.3. If a job fails because of the product, I must score again.
+4. **Approve**, on condition that all ten GitHub jobs pass on this commit.
+
+The other deductions are unchanged: setup not walked in the running packaged app (0.5), the packaged app started on macOS 15 only with an empty library (0.5), and "Get help" not on the public main branch (0.5).
+
+
+### Confirmation for 56372a6c
+
+Reading only.
+
+1. **My area:** the README, CHANGELOG and Guide have not changed since 3c30d5f8, and only `RoomView.swift` changed in the product. One sentence is now slightly too strong, CHANGELOG line 10: "no longer moves the page". Before macOS 27 the page can still move by about one line in the rare cases that the coordinator lists as P4. **P4, no points.** The proposed sentence is true and clearer. Use it: "If you scroll up, a new reply or request no longer takes you away from what you are reading." The rest still describes the behaviour truthfully. The rare small movements need no entry in the Guide.
+2. **Approve.** No P0 to P3 in my area. The correctness of the scrolling code is for the Principal Engineer and QA to judge.
+3. **Score:** 98.5 if the second macOS 15 run passes. If it fails because of the product, 98 and no approval until it is corrected, because someone reading back would then be moved, against the CHANGELOG. If it fails for a reason outside the product, 98.5 stands, because the first run passed on this commit.
+4. **SC-117:** I support closing it. The loop is gone, and its test ran and passed on macOS 15.8.3. The warning about 3.0.0 and 3.0.1 must stay, because closing it does not correct those versions.
+
+Deductions as before: setup not walked in the running packaged app (0.5), the packaged app started on macOS 15 only with an empty library (0.5), "Get help" not on the public main branch (0.5).
+
+
+### Confirmation for 7ad464d2
+
+Reading only. I saw no GitHub log for this commit, so its results are from the coordinator's page.
+
+**Score: 98.5, confirmed. Approve, if final29 is complete, with a summary for all three test suites.** My earlier condition was not met by 56372a6c: the same scrolling code failed later on GitHub. My 98.5 for it was therefore too early. The fault is corrected here, and by the page both app-test jobs then passed twice.
+
+| Text | Accurate? |
+| --- | --- |
+| README line 77, tests on macOS 15.8.3 | **Yes for this commit, by the page.** P4, no points: "the current source" becomes unproven with every new commit, as cad1c172 showed. Better: "The source of 23 December 2026 also passed its automated tests on macOS 15.8.3, on GitHub's virtual Mac." |
+| CHANGELOG, scrolling | **Yes.** The new sentence is in. The listed P4s (up to 31 points short of the end, a first step of 1.5 points taken back once) don't take anyone away from what they read. They need no customer text |
+| Warnings about 3.0.0 and 3.0.1 | **Yes,** in the README, CHANGELOG and Guide. They must stay after SC-117 closes |
+
+**No new finding at P0 to P3.** The early end of a test run (final24 and final28) is unexplained, and nobody has seen it in the app. I take no points and want no customer text for it. It must stay in the records as an open question, because an app that ends itself would look to a customer like SC-117. If it is ever traced to the product, I score again.
+
+**SC-117 can close.** The avatar code has not changed since I saw its test pass on macOS 15.8.3.

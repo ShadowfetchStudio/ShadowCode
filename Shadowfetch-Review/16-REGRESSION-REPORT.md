@@ -1,18 +1,20 @@
 # Regression report · ShadowCode for Mac
 
-Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `dada19b4`, and the later changes to the CI jobs and release notes.
+Updated on 23 December 2026. It covers the corrections from tag `board1-before-fixes` to `fc80c2c8`, version 3.0.2.
 
-**Every step of the complete check passed on the product version, `dada19b4`,** on this Mac with macOS 27.3 on 23 December 2026. It is called `final10`. It lists 1,176 tests: 1,140 ran and passed, 36 were skipped, and none failed. After it only the CI jobs, the release notes and the records changed.
+**Every step of the complete check passed on the product version, `7ad464d2`,** on this Mac with macOS 27.3 on 23 December 2026. It is called `final29`. It lists 1,214 tests: 1,178 ran and passed, 36 were skipped, and none failed. **`final30` on `9568e8fb` and `final31` on `fc80c2c8`, the source of the published 3.0.2, passed every step too,** with the same numbers. In the app only the version number changed after `7ad464d2`.
 
-**GitHub found a crash on macOS 15 that no check here could show: SC-117, a P1.** It is older than this review and not a regression. It is corrected in the code and awaits confirmation on macOS 15. The runs are in "Runs on GitHub" below.
+**A local pass on macOS 27 does not stand for macOS 15.** `final18` and `final19` passed every step on commits whose app tests failed on GitHub's macOS 15. So did `final25` and `final27`.
 
-**The Chief's ruling on this row of the gate:** met on this Mac; on GitHub not complete. If the product code changes, the full local check must also pass again. Her verdict, CONDITIONALLY APPROVED for the owner's own use on macOS 27 only, is in `20-FINAL-RELEASE-DECISION.md`.
+**GitHub found faults on macOS 15 that no check here had shown,** first of all SC-117, a P1. **At `7ad464d2` all 10 jobs passed twice, and every job really ran twice.** One green run was not enough before: `80f1a50a` and `56372a6c` passed, and the same scrolling code or the next version failed. The runs are in "Runs on GitHub" below.
+
+**The Chief's ruling for `7ad464d2`:** builds and tests on this Mac: met, with SC-138 open. GitHub: met. After any change to the scrolling code, both macOS 15 app-test jobs must pass twice, in runs that are really separate. For 3.0.2 she says that GitHub is met: all 10 jobs passed on `fc80c2c8`, and one macOS 15 pass is enough, because the scrolling code had not changed. If an app test fails in the run on `main`, she must see the log.
 
 **The last round was not the last.** The first of the new corrections, `fbc0b89f`, brought three regressions: one P2, one P3 and one P4. `2690ef3f`, which corrected them, brought two small ones. Reviewers caught all five. The same round also found four older P2s on approval cards. `13-DEFECT-REGISTER.md` lists them. A sixth P2, SEC-C24, came to light after `dcbed274`. It is older and not a regression.
 
-**Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. CX-R4-1 and CX-R4-2 were checked by reading only. Five P4s remain.** The table is below.
+**Our corrections caused regressions. All that were rated P2 or P3 are corrected and verified. CX-R4-1, CX-R4-2, SC-121, SC-124 and SC-125 were checked by reading only. So were SC-132 and SC-137. Three later ones for macOS 15 have no number and no severity, and file 20 does not rule on them one by one. Five P4s remain.** The table is below.
 
-The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline. In `final10`, 31 of the 684 engine tests were skipped, 2 of the 245 app tests, and 3 of the 247 in the shipped style. They are mainly tests with real agents, real downloads or the login Keychain, and long measurements. Two of the 31, the queue benchmark and the long export, ran as steps of their own and passed.
+The records officer ran nothing and read the totals from the run logs and records. "Engine" means ShadowCodeKitTests and "app" means ShadowCodeAppTests. Totals include opt-in tests that were skipped: 36 in the complete run at `314ca9bf`, and 33 in the baseline. In `final29`, 31 of the 684 engine tests were skipped, 2 of the 264 app tests, and 3 of the 266 in the shipped style. They are mainly tests with real agents, real downloads or the login Keychain, and long measurements. Two of the 31, the queue benchmark and the long export, ran as steps of their own and passed.
 
 ## Regressions that our corrections caused
 
@@ -40,6 +42,18 @@ Reviewers found these after the corrections were merged. Faults that engineers r
 | A move of a file to its own name gave a needless warning (PSE-X3) | P4 | `2690ef3f` | `8a129e64` | Verified |
 | A small request could load any amount of text for replaced files (part of PERF-C13, SRE-C9) | P3 | SEC-C18, `00c68ba3` | `fbc0b89f` | Verified. The same fault for deleted files is older |
 | The release notes promised too much for nanobot (CX-R4-1) | P3 | UX-C9, `a0c2166a` | `fbc0b89f` | Verified by trace |
+| On macOS 15 a growing reply was not followed. 3.0.1 followed it in another way, by Product's reading | Not rated | This branch, commit not recorded | `1690a8c8` | Its test passed on macOS 15.8.3 |
+| The page was taken back from someone who scrolled up slowly | Not rated | `1e65397a` | `6f60f247` | Found by the Principal Engineer. A test covers it |
+| Following stopped on macOS 15 | Not rated | `6f60f247` | `1690a8c8` | Found by GitHub, and passed there after the correction |
+| **A scroll during a layout could make SwiftUI lay out a page forever** (SC-121) | P2 | `1e65397a` | `5deeb98b`, which left a second way: SC-132 | Verified by trace |
+| **An automatic scroll together with a new message could do the same** (SC-132) | P2 | `5deeb98b` | `986f11f4` | Verified by trace |
+| The way back undid a jump or the scroll to one's own message (SC-133) | P3 | `a9fb5169` | `986f11f4` | Verified |
+| Small steps down were taken back while a reply grew (SC-134) | P3 | `48d150db` | `80f1a50a` | Verified |
+| Crossed scrolls to the end stopped the following (SC-135) | P3 | The follower for macOS 15 | `e8b44c0a`, `e180b3fe`, `56372a6c` | Verified |
+| The first small scroll up was taken back on macOS 15 (SC-136) | P3 | `e8b44c0a` | `e180b3fe` | Verified |
+| One point up while a line was coming stopped the following on macOS 15 (SC-137) | P3 | `56372a6c` | `7ad464d2` | Verified by trace |
+| Small steps up with the keyboard were taken back on the way used before macOS 27 (SC-125) | P3 | The follower for macOS 15 | `5deeb98b` | Verified by trace |
+| A test's limit was too loose (SC-124) | P3 | `ac091a35` | `5deeb98b` | Verified by trace |
 | An agent file that can't be run was reported as gone (CX-R4-2) | P3 | SC-039, `d8246619` | `fbc0b89f` | Verified by trace |
 | Approval cards and long rooms wait for a running search (PERF-C10) | P4 | SC-105 | None | **Open** |
 | An unfinished code block can lose its colour once (PERF-C11) | P4 | SC-107 | None | **Open** |
@@ -83,24 +97,66 @@ UX-C9 is older and not a regression. PSE-R3-2 and PSE-R3-3 were gaps that SC-108
 | **`dcbed274`** | 683 | 244, and 246 in the shipped style | Passed, every step: the scripts, the pictures, both packages, the start check, the queue benchmark, the long export and the room probe. The check of the owner's folders was clean | `final8-code` |
 | **`52cb8547`** | 684 | 244, and 246 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final9-code` |
 | The guide's tests on the texts of `c7cdc2a2` | 10 selected | not in this run | Passed | `c32` |
-| **Product version, `dada19b4`** | 684 | 245, and 247 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final10-code` |
+| **`dada19b4`** | 684 | 245, and 247 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final10-code` |
+| `d940f244` | 684 | 248, and 250 in the shipped style | **1 app test failed** in the ordinary style: `aQuickDoublePressAnswersOneRequest`, a test fault on a busy Mac. Every other step passed | `final13-code` |
+| **`6f60f247`** | 684 | 250, and 252 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final15-code` |
+| **`1690a8c8`** | 684 | 250, and 252 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final16-code` |
+| `3c30d5f8` | 684 | 259, and 261 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final18-code` |
+| `68715032` | 684 | 260, and 262 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final19-code` |
+| `e8b44c0a` | 684 | Plain: not finished. 266 in the shipped style | **Not a complete pass.** Every step reported success, but the plain app tests stopped after 55 tests, without a summary and without a failure (SC-138). The shipped-style app tests and every other step passed | `final24-code` |
+| `e180b3fe` | 684 | 264, and 266 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final25-code` |
+| `56372a6c` | 684 | 264, and 266 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final26-code` |
+| `cad1c172` | 684 | 264, and 266 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final27-code` |
+| `7ad464d2` | 684 | 264. Shipped style: not finished | **Not complete.** The shipped-style app tests stopped in `SnapshotTests`, without a summary and without a failure (SC-138). This time the check noticed it. Every other step passed | `final28-code` |
+| **Product version, `7ad464d2`** | 684 | 264, and 266 in the shipped style | Passed, every step, as for `dcbed274`. The check of the owner's folders was clean | `final29-code` |
+| `9568e8fb`, 3.0.2 build 1213 | 684 | 264, and 266 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final30-code` |
+| **Published version, `fc80c2c8`**, 3.0.2 build 1214 | 684 | 264, and 266 in the shipped style | Passed, every step. The check of the owner's folders was clean | `final31-code` |
 The checks `final3` to `final7`, on `fbc0b89f`, `0e2ca9aa`, `2690ef3f`, `94074667` and `8a129e64`, were stopped because the code changed. They are not results, although some of their steps had passed.
+
+`final11` on `1e65397a`, `final12` on `ac091a35`, `final14` on `33c7123d` and `final17` on `5deeb98b` did not run to the end and are not results either. In `final11` one app test, `quickClicksAnswerOneRequest`, had failed. `final17` was stopped because `3c30d5f8` replaced `5deeb98b`, which was never sent to GitHub. So `5deeb98b` has no complete check of its own.
+
+`final20` on `a9fb5169`, `final21` on `986f11f4`, `final22` on `48d150db` and `final23` on `80f1a50a` were stopped because the code changed. They are not results.
 
 `review/board-1` at `650db6ca` has the same content as `b66504af`. No complete run on `review/board-1` itself is recorded after the failed build.
 
 ## Runs on GitHub
 
-Pull request 2, on runners with macOS 15.8.3 for the Mac jobs.
+Pull request 2, merged on 23 December, on runners with macOS 15.8.3 for the Mac jobs.
 
 | Commit | Run | Result |
 |---|---|---|
 | `46a5b9c9` | 51323425649 | **Both Mac jobs crashed** (SC-117): the tests, and the tool that draws the app's pictures while the Release app was assembled. The other jobs passed |
 | `dada19b4` | 51331341711 | Assemble and start passed. The single Swift test job was cancelled at its 45-minute limit, so it gave no test result |
 | `c27ac60d` | 51338652519 | Engine tests, assemble and start, ui, flatpak and packaging passed. **Both app-test jobs gave no result:** the coordinator cancelled the run at 13:35 UTC on 23 December because the shipped-style job had stood still for 30 minutes. See below |
+| `162bf444` | 51349284446 | **6 app tests failed,** the same ones in both control styles. The other jobs passed. See below |
+| `1e65397a` | 51373186123 | **2 app tests failed** in both styles: `aGrowingReplyIsFollowedOnlyFromTheEnd` and `oneMoreWordInALongReplyIsCheap`. The other jobs passed |
+| `ac091a35` | 51387497555 | **1 app test failed** in both styles: `aRoomOpenedAtAnOlderMessageStaysThere`. The other jobs passed |
+| `d940f244` | 51393866211 | All 10 jobs passed |
+| `6f60f247` | 51407134774 | **1 app test failed** in both styles: `aGrowingReplyIsFollowedOnlyFromTheEnd`. The other jobs passed |
+| `1690a8c8` | 51414611497 | **All 10 jobs passed.** App tests in each style: 252 listed, 246 ran and passed, 6 skipped. Engine tests: 684 listed |
+| `3c30d5f8` | 51436066857 | **1 app test failed** in both styles: a new request moved the page by 27 points (SC-131). The other jobs passed |
+| `68715032` | 51442350224 | **The same failure, with the same number,** in both styles. The first correction did not work. The other jobs passed |
+| `a9fb5169` | 51451366330 | **2 app tests failed** in both styles: the same one, now 54 points off, and the new `anotherWindowHeightDoesNotPushWhatSomeoneReads`. The second correction did not work. The other jobs passed |
+| `986f11f4` | 51455648688 | **The same 2 tests failed** in both styles, with the same rule. The other jobs passed |
+| `48d150db` | 51456243462 | **1 app test failed** in the plain style: `messagesRightAfterEachOtherAreFollowed`, once, 540 points from the end (SC-135). The other 9 jobs passed. SC-131's tests passed in both styles |
+| `80f1a50a` | 51459272772 | **All 10 jobs passed,** as reported by the coordinator |
+| `e8b44c0a` | 51462514991 | **App tests failed** in both styles: `aSlowScrollUpIsNotTakenBack` (SC-136). In the shipped style also `aRoomOpensAtTheRequestAskedFor`, once, not explained. The other jobs passed |
+| `e180b3fe` | 51465785720 | **1 app test failed in each style.** Plain: `messagesRightAfterEachOtherAreFollowed`, 510 points from the end (SC-135). Shipped: `whatArrivesDoesNotMoveSomeoneReadingBack`, 31 points from the end, limit 24, cause not proven. The other 8 jobs passed |
+| `56372a6c` | 51470115919 | All 10 jobs passed. In a second attempt only the plain app-test job ran again, and it passed. The shipped-style result was carried over, so that style passed once |
+| `cad1c172` | 51475713016 | **1 app test failed** in both styles: `messagesRightAfterEachOtherAreFollowed`, 541 and 390 points from the end (SC-137). The scrolling code is that of `56372a6c`. The other 8 jobs passed |
+| **`7ad464d2`** | 51479829152 | **All 10 jobs passed in both attempts,** and all really ran twice. App tests: 266 listed in each of four jobs. Engine tests: 684 listed both times. `messagesRightAfterEachOtherAreFollowed` passed 20 times out of 20 |
+| `bb0e7d7a` | 51489256435 | All 10 jobs passed, as reported by the coordinator. Only the checks and one README sentence had changed |
+| `9568e8fb` | 51491961467 | **1 app test failed** in the shipped style: `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0 (SC-139). The other 9 jobs passed |
+| **`fc80c2c8`**, 3.0.2 | 51495175044 | All 10 jobs passed, once, as reported by the coordinator. Only that test had changed |
+| `fc80c2c8` on `main` | 51498691735 | Passed: the six jobs that run there passed, with both macOS 15 app-test jobs, and three packaging jobs were skipped |
+
+**A run without a summary.** From `a8df5cf1` the two app-test jobs fail if the test program ends without its summary. The engine tests, the queue benchmark and the long export do so only from `bb0e7d7a`. The engine logs of `7ad464d2` have their summaries.
 
 **The app tests at `c27ac60d`.** Before it stood still, the shipped-style job showed that `avatarsAndLogosDoNotContainEachOther` passed on macOS 15.8.3. Then all four cases of `quickClicksAnswerOneRequest` failed, because no simulated click answered a request. `aDoubleClickInTheReviewSheetDoesNotReachTheCardBehindIt` never ended. The log of the other app-test job had no test output.
 
-The likely cause is the tests' simulated click, not the app. A control can wait for the end of a click in an event loop of its own. The simulated click told such a control in the main window that the button came up outside it, and told one in a sheet nothing. SwiftUI's own buttons on macOS 27 do not wait that way, so nothing failed here. `ClickHarnessTests` has a button that always waits. On macOS 27 it failed in both kinds of window with the old click and passes with the corrected one. That macOS 15 uses such buttons here is an inference until the jobs pass there.
+The likely cause is the tests' simulated click, not the app. A control can wait for the end of a click in an event loop of its own. The simulated click told such a control in the main window that the button came up outside it, and told one in a sheet nothing. SwiftUI's own buttons on macOS 27 do not wait that way, so nothing failed here. `ClickHarnessTests` has a button that always waits. On macOS 27 it failed in both kinds of window with the old click and passes with the corrected one. With the corrected click, `quickClicksAnswerOneRequest` no longer failed on GitHub.
+
+**The six at `162bf444`.** `aGrowingReplyIsFollowedOnlyFromTheEnd` and `codeWordsReadOnTheirBlock` showed faults of the app on macOS 15. `findReadsTheMessagesOncePerChange`, `iconMenusSayWhatTheyAreFor`, `localAgentsWaitForAModelAndGrokAsksToSignIn` and `oneMoreWordInALongCodeBlockCostsLess` depended on the Mac, by the commit message of `1e65397a`. The slow code blocks behind the last one are SC-129.
 
 The baseline `92eb5ffc` had passed on a macOS 15 runner on 22 December, with the loop already present. The Chief's explanation is that this run drew the pictures one at a time and skipped the picture suite. A passing job proves only what its tests draw.
 
@@ -112,6 +168,13 @@ The baseline `92eb5ffc` had passed on a macOS 15 runner on 22 December, with the
 | A room with one request opens blank (SC-077) | Now and then at 760 by 560 | Corrected in `ac332c9f`. 36 combinations drew |
 | `oneMoreWordInALongReplyIsCheap` (SC-050) | Once, in UX's run in the shipped style on a busy Mac | It measures time. Alone it passed three times out of three |
 | `findReadsTheMessagesOncePerChange`, `attachedFilesStayWithTheDraftAndMissingOnesAreMarked`, `thePaletteSpeaksResultsAndMoves` | With the load above 100, also on the starting code | They use fixed waits, so they can fail again on a very busy Mac. They passed at ordinary load |
+| `quickClicksAnswerOneRequest`, `aQuickDoublePressAnswersOneRequest` | Once each on this Mac, at `1e65397a` and `d940f244` | On a busy Mac the presses came more than 0.75 s apart, so the app rightly took them as separate. The tests now have their own time (`ac091a35`, `33c7123d`). With the app's guard taken out they fail. QA read this and calls them test faults |
+| `aRoomOpenedAtAnOlderMessageStaysThere` | Once in an app run before `5deeb98b`, and in 25 of 60 repeated runs by the coordinator's count | A fault of the app (SC-126). Corrected. QA saw 40 repeated runs that passed |
+| `messagesRightAfterEachOtherAreFollowed` | On GitHub at `48d150db`, `e180b3fe` and `cad1c172` | Two faults of the app (SC-135, SC-137). Corrected. It passed 20 times out of 20 at `7ad464d2` |
+| `aRoomOpensAtTheRequestAskedFor`, on the way used before macOS 27 | Once on GitHub, at `e8b44c0a`: the card was 311 points from the top, and the limit is 120 | **Not explained.** It passed in the plain job of the same run, in 14 other logs by the coordinator's count, and in every later log that was read |
+| `whatArrivesDoesNotMoveSomeoneReadingBack` | Once on GitHub, at `e180b3fe`, 31 points from the end with a limit of 24 | **Not proven.** By QA's record a try that lands short is possible. It passed in every later log that was read |
+| The app-test program ended early, without a failure (SC-138) | Twice on this Mac: `final24`, plain, during `aChangedFileAsksAndReturnLeavesItWaiting`; `final28`, shipped style, during `mainInterfacesInLightAndDark` | **Not explained.** It did not come back in 20 repeats in the shipped style, nor in `final29`, `final30` and `final31`. The record of who ends the program exists for that style only |
+| `anOlderScrollToTheEndDoesNotStopFollowing`, the case 0 (SC-139) | Once on GitHub, at `9568e8fb`, shipped style | The Chief: a fault of the test, P4. The exact cause is not proven, and another reviewer should read the log. It passed at `fc80c2c8`, after the test was changed |
 
 The interface engineer also cites a failure of the first test on `review/sc-core`, in `fix-sc-core-37976`. That log ends four minutes before the SC-002 correction was committed, and five other tests of that correction fail in it. It looks like the planned run on the old code, so it should not be counted as a second intermittent failure.
 
@@ -128,6 +191,12 @@ The interface engineer also cites a failure of the first test on `review/sc-core
 | HistoryTests, CrucibleR2AppTests, SessionPermissionTests | One line each, to match a changed function | SC-069, SC-041, SC-079 |
 | CrucibleR21Tests | One check added | SC-080 |
 | OnboardingTests | The stand-in agent was extended | Setup and agent corrections |
+| InterfaceRoomTests | The limit for one more word in a long reply became a share of the time for the whole reply, and later got a fixed limit of 20 ms on macOS 27 again | It failed on GitHub's slower Mac. QA found the first change too loose (SC-124) |
+| InterfaceRoomTests | The place kept after scrolling up may start elsewhere. The limit of 2 points is the same | It depended on when SwiftUI does its work |
+| InterfaceRoomTests | `aSlowScrollUpIsNotTakenBack` also runs with the system's notice sent late | macOS 15 sends it that way (SC-136) |
+| InterfaceRoomTests | `anOlderScrollToTheEndDoesNotStopFollowing` waits up to 0.5 s more for the page to reach the end | It failed on GitHub (SC-139) |
+| SetupScreensTests | One check names 3.0.2 | The version changed |
+| ApprovalKeyTests, InterfaceDetailTests, InkTests, InterfaceHarness | Quick presses have their own time, a menu may be another kind of control, code has its own ink, and the simulated click waits | See "Runs on GitHub" |
 
 `approveAndStopAtTheSameMomentNeverWritesAfterStop` was new in SC-002. SC-079 changed its check from "any earlier Stop" to "a Stop in the same turn".
 
@@ -157,14 +226,20 @@ A reviewer should check that these do not surprise people.
 - Code is one colour while it is being written.
 - Agents have to be signed in again inside a test build.
 - Release builds always start clean and take several minutes longer.
+- A new message or request no longer moves the page for someone who is reading back.
+- Jumps to a message or a request are not animated.
+- Before macOS 27, a finished code block over 8 KB has no colours.
+- Only the first waiting request's buttons name the keys.
+- A room asked for something that isn't in the conversation shown there says so.
 
 ## Not tested
 
-- The app tests on macOS 15 for the corrected version: the jobs had not finished. macOS 26 was not tested at all.
+- GitHub's Mac is a virtual one. Nobody tried macOS 26, a real Mac with macOS 15, or a real trackpad or VoiceOver there.
 - The released 3.0.0 and 3.0.1 on macOS 15. They contain SC-117.
+- The published 3.0.2. Its signature, ZIP and download were checked, but it was never started. The test build of the same commit was.
 - VoiceOver's output for agents' pictures after `dada19b4`. By reading, it is unchanged.
 - Real agents, real VoiceOver, the released app, a real sleep, a truly full disk, a network drive and a real model download.
 - goose and Open Interpreter with their new web settings. Both reach their local model over plain http and depend on the exception for this Mac. The Chief wants one reply from each before the owner relies on it, and before a release.
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.
-- A notarized build. The packaged test app was built, checked and started at `dada19b4`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.
+- A notarized build. The packaged test app was built, checked and started at `7ad464d2`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.

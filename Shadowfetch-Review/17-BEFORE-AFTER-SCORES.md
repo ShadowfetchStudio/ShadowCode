@@ -1,12 +1,12 @@
 # Scores before and after · ShadowCode for Mac
 
-Updated on 23 December 2026, for `dada19b4`.
+Updated on 23 December 2026, for `7ad464d2`.
 
-**The weighted total for `52cb8547` was 96.675. It does not reach 97.** `dada19b4` has no weighted total yet, and 96.675 must not be shown as its score. It is 0.325 points short. Every weighted reviewer is at 95 or more, which was the other requirement for them. The lowest are the CTO, Performance and Product, at 95.
+**The weighted total for `7ad464d2` is 96.525. It does not reach 97.** All ten reviewers have scored it and approve. The CTO and Reliability are below 95, with 94.5 each. It was 96.675 for `52cb8547`, before anyone knew of SC-117, and 95.025 for `1690a8c8`.
 
-The total stands on scores for different versions, as the table below shows. The CISO checked `52cb8547` by running cards, QA read its code and tests, and Product read its texts. The others last looked at earlier versions. **QA's 98 holds:** its condition was that `final9`, the complete check of `52cb8547`, passes, and every step did.
+**The Chief's own score is 96.5, for `7ad464d2`. It does not reach 97 either.** It was 96.0 for `52cb8547` and 95.5 for `dada19b4`. Her verdict is **CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only.** The release gate was not met.
 
-**The Chief's own score is 95.5, for `dada19b4`. It does not reach 97 either.** It was 96.0 for `52cb8547`. Her verdict is **CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only.** The release gate is not met, also because SC-117, a P1, is open.
+**The Chief gives 3.0.2, as published, 96.0, and does not approve it for release.** The ten reviewers have not scored it. Their scores are for `7ad464d2`. The owner decided to publish it on 23 December with these scores known.
 
 | The Chief's score | Points |
 |---|---:|
@@ -14,10 +14,52 @@ The total stands on scores for different versions, as the table below shows. The
 | The Release app was assembled and started on GitHub's macOS 15 | +0.5 |
 | Open P1 on a supported system, correction not yet shown there | -1.0 |
 | **`dada19b4`** | **95.5** |
+| SC-117 is closed | +1.0 |
+| GitHub tested this version and it passed | +0.5 |
+| The time to a usable window was measured, in the packaged test app | +0.5 |
+| SC-130, and what is left of the macOS 15 scrolling faults | -0.5 |
+| SC-138 | -0.5 |
+| **`7ad464d2`** | **96.5** |
+| The published app was never started before customers could download it. This returns when its first start is checked | -0.5 |
+| **3.0.2, build 1214, as published** | **96.0** |
 
-## Who must score again
+Her history row for 3.0.2, as she gives it in file 20:
 
-After both app-test jobs finish, by the Chief's ruling:
+| Date | Commit | Score | Verdict |
+|---|---|---:|---|
+| 23 December 2026 | `fc80c2c8`, published as 3.0.2 (build 1214) | 96.0 | NOT APPROVED FOR RELEASE. Published by the owner's decision. The conditional approval for the owner's own use on macOS 27 continues |
+
+## Scores since GitHub's first run
+
+| Reviewer | Weight | `52cb8547` | `1690a8c8` | `5deeb98b`, provisional | `3c30d5f8`, where GitHub failed | **`7ad464d2`** | Weighted points |
+|---|---:|---:|---:|---:|---|---:|---:|
+| CTO | 10 | 95 | 95 | 94 | 94 | **94.5** | 9.45 |
+| Principal Engineer * | 15 | 96 | 92 | 95 | 95 | **95** | 14.25 |
+| CISO | 15 | 96.5 | 96 | 96.5 | 96.5 | **97** | 14.55 |
+| QA | 15 | 98 | 97.5 | 98.5 | 97.5 | **98** | 14.7 |
+| UX | 10 | 99 | 95 | 99 | 95 | **99** | 9.9 |
+| Performance ** | 10 | 95 | 92 | 93 | 94; 96 if the times are within the limits | **96** | 9.6 |
+| Reliability | 10 | 95.5 | 95.5 | not asked | 93.5 | **94.5** | 9.45 |
+| Accessibility *** | 5 | 99 | 99 | 99 | 99, with a condition | **99** | 4.95 |
+| Product | 5 | 95 | 93.5 | 95 | 94 | **95** | 4.75 |
+| Support | 5 | 99 | 96.5 | 98.5 | a new score was needed | **98.5** | 4.925 |
+| **Weighted total** | **100** | **96.675** | **95.025** | none | none | **96.525** | **96.525** |
+
+\* Reported by the coordinator since `52cb8547`. There is no separate record from the reviewer.
+\** The score for `7ad464d2` is reported by the coordinator. The earlier ones are in the reviewer's record.
+\*** Reported by the coordinator for `1690a8c8` and `5deeb98b`.
+
+- **The scores for `7ad464d2` had two conditions, and both are met:** two real passes on macOS 15.8.3, and a complete `final29`.
+- **What is missing at 94.5.** CTO: 0.5 for SC-138, 1 for the size of the Coordinator, 0.5 upgrade tests, 1 license texts, 0.5 macOS 26, 0.5 real scrolling, 1 upkeep of agent versions, 0.5 release tool. Reliability: 0.5 for SC-138, 0.5 SRE-C10, 0.5 two older failures on macOS 15 without a certain cause, 2 no checked copy between format changes, 2 owner.
+- **Several reviewers approved `56372a6c`, and that was too early.** UX, QA, Product, Support and Reliability say so in their records. In run 51470115919 on `56372a6c` only the plain app-test job ran twice. The shipped-style result of the second attempt was carried over from the first. The same scrolling code failed at `cad1c172`.
+- **The scores for `5deeb98b` had conditions that were not met for that version.** Its complete check, `final17`, was stopped, and it was never sent to GitHub. QA gave 98.5 only if both passed, and 98 with the complete check alone. UX, Product and Support named the complete check, and Product and Support also GitHub. The CISO gave 96.5, and 97 once GitHub has passed.
+- **Why scores fell at `1690a8c8`:** UX for SC-118, SC-122 and SC-123. The CISO for SC-119, less the half point that a GitHub run returned. QA for SC-122 and SC-124. Performance for slow code blocks on macOS 15 and loose test limits. Product for SC-120 and SC-122. Support for SC-120, SC-123 and SC-128, and because the packaged app was started on macOS 15 only with an empty library. The reasons of the CTO and the Principal Engineer are not recorded here.
+- **QA, Product and Support say that their earlier scores were too high or given without knowing of SC-117.**
+- **Performance at `3c30d5f8`:** 1 point back for the launch. Missing at 94: 2 for macOS 15, which GitHub's times can return, and 1 each for SC-048, the rest of PERF-C6, SC-052, and PERF-C10 with PERF-C14.
+
+## Who had to score again, by the Chief's ruling on `dada19b4`
+
+They did so at `1690a8c8`, and all ten did at `7ad464d2`.
 
 | Reviewer | Why |
 |---|---|
@@ -27,7 +69,7 @@ After both app-test jobs finish, by the Chief's ruling:
 | Accessibility | A confirmation only |
 | UX, Performance, Reliability | Scores may stand, with one line that confirms them for `dada19b4`, unless a job fails |
 
-## Totals
+## Totals up to `52cb8547`
 
 | Reviewer | Weight | Round 1 | Round 2 | `52cb8547` | Weighted points, `52cb8547` |
 |---|---:|---:|---:|---:|---:|
@@ -43,24 +85,25 @@ After both app-test jobs finish, by the Chief's ruling:
 | Support | 5 | 68 | 94 | **99** | 4.95 |
 | **Weighted total** | **100** | **74.95** | **93.275** | **96.675** | **96.675** |
 
-The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274` 96.0 for `52cb8547` and **95.5** for `dada19b4`. Two half points came back at `52cb8547`: for cards that showed too little, and for the documents.
+The Chief scores separately and carries no weight. Her Round 1 score was 71. She gave none in Round 2, a provisional 94.5 for `ef06da3b`, 95.0 for `dcbed274`, 96.0 for `52cb8547`, 95.5 for `dada19b4`, 96.5 for `7ad464d2` and **96.0** for 3.0.2 as published. Two half points came back at `52cb8547`: for cards that showed too little, and for the documents.
 
 **If the owner's open decisions were settled, the reviewers' own figures for `52cb8547` would give 97.975.** That is a projection from before SC-117, not a score. It assumes, among other things, a notarized build, a green run on GitHub and a supervised sleep test. `19-REMAINING-IMPROVEMENTS.md` lists them. A passing GitHub run alone would bring 97.075, if the CTO, Principal Engineer, CISO and QA then return the points they named. They must decide that themselves.
 
-**What would lift the limit.** For a release both scores must reach 97. That needs both app-test jobs to pass on macOS 15, SC-117 to be closed, and new scores. The Chief says that her own score would then be exactly 97.0. She has further conditions, in `20-FINAL-RELEASE-DECISION.md`, and must confirm the verdict again.
+**What would lift the limit.** For a release every reviewer must reach 95, and both the weighted score and the Chief's must reach 97. She has further conditions, in `20-FINAL-RELEASE-DECISION.md`, and must confirm the verdict again.
 
 | What would return the Chief's points | Points |
 |---|---:|
-| Both app-test jobs pass on macOS 15 and SC-117 closes | 1.5 |
+| SC-130 is corrected with a test, and the last line no longer stays short on macOS 15 | 0.5 |
+| SC-138 is explained, and the cause is not in the app | 0.5 |
 | Both real agents answer with the new web settings, and the "Change files" refusal has a test | 0.5 |
 | The empty message is corrected, with a test | 0.5 |
 | Upgrades from library formats 1 to 6 are tested | 0.5 |
-| The time to a usable window is measured in a release build | 0.5 |
 | A notarized build is checked | 0.5 |
+| SC-048 and the cost of long code blocks are settled | 0.5 |
 
-The last half point is for SC-048 and long code blocks.
+Any one of these would have brought her 96.5 for `7ad464d2` to 97.0. For 3.0.2 there is one more: 0.5 for the checked first start of the published app.
 
-## What each score rests on
+## What each score rests on, up to `52cb8547`
 
 | Reviewer | Version last checked | Points left |
 |---|---|---|
@@ -85,7 +128,7 @@ The last half point is for SC-048 and long code blocks.
 
 ## Measured improvements
 
-Each line was measured or run by a reviewer, except where it says so. Timings were taken on a busy Mac, so compare them as ratios. None was repeated for `dada19b4`.
+Each line was measured or run by a reviewer, except where it says so. Timings were taken on a busy Mac, so compare them as ratios. Only the lines that name `3c30d5f8` were measured on it.
 
 | What | Before | Now | Who |
 |---|---|---|---|
@@ -106,6 +149,14 @@ Each line was measured or run by a reviewer, except where it says so. Timings we
 | Explanations in light mode | 3.3 to 3.8:1 | At least 4.5:1 on the screens measured | Accessibility |
 | Badge "Not installed" on its card, light | 3.37:1 | 5.40:1 | Engineer's measurement |
 | Real agent programs started by five Rust test files | 83 stand-in starts | 0 | Two independent checkers |
+| From start to typing in the message field, `3c30d5f8`, ten starts with 1,000 messages | Not measured before | Median 460 ms, slowest 496 ms | Performance, on macOS 27.3 |
+| One word added to a growing 32 KB code block, in the complete checks | 27 and 9 ms at `1690a8c8` | 13 and 4 ms at `3c30d5f8` | Test logs, on macOS 27.3 |
+
+**The launch figures have limits.** They come from the packaged test app, copied and signed again so that a small measuring library could be loaded. Not measured: the pixels on the screen, a real keyboard, a start from the Finder and the first start after the Mac restarts. One earlier start, the first after signing, took 859 ms.
+
+**On macOS 15** one more word in a growing 32 KB block took about 0.3 s at `1690a8c8`, on GitHub's virtual Mac. From `3c30d5f8` to `e8b44c0a` it took 6 to 11 ms there.
+
+With 10,000 messages, `dcbed274` and `3c30d5f8` were measured by turns: 16 and 17 of 24 fills passed 50 ms, and the slowest took 69 and 67 ms. Performance found no regression.
 
 SC-048 was measured and did not improve. The worst wait is 65 ms. With 1,000 earlier messages 5 of 18 fills passed 50 ms, and with 10,000, 9 of 18. Performance withdrew its earlier statement that 1,000 passes.
 

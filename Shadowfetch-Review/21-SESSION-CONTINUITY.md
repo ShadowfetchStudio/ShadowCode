@@ -1,28 +1,32 @@
 # Session continuity · ShadowCode
 
 - Branch `review/board-1`, from 92eb5ffc. It is a git worktree on the internal disk. If that folder is gone, the branch still holds every commit: `git worktree prune`, then `git worktree add <path> review/board-1`.
-- The owner authorized review, corrections, tests and documentation. Not authorized: publishing, deployment, Apple submission or installation.
+- The owner authorized review, corrections, tests and documentation. On 23 December the owner also authorized the warnings, the merge to `main` and the publication of 3.0.2. Not authorized: Apple submission or installation. Every further release needs a new go-ahead.
 - Tests need an isolated HOME and data folders. Studio also needs `STUDIO_PYTHON` set to a Python environment that has the engine requirements. One build or test at a time, because media tests are timing-sensitive.
 - The workspace drive is nearly full. Put build products on the internal disk.
 - Eleven reviewers work independently and do not edit the product. Findings are merged into `13-DEFECT-REGISTER.md`, and no one verifies their own correction.
 
 ## Status on 23 December 2026
 
-- Phase 2 started on 22 December 2026. Round 1, the corrections, Round 2 and the later checks are done. The version under review is `dada19b4`. After it only the CI jobs (`c27ac60d`), the release notes (`6f918b0b`) and the records changed.
-- **SC-117, a P1, is open.** ShadowCode crashed on macOS 15.8.3 on GitHub's runner. `dada19b4` corrects it. 3.0.0 and 3.0.1 have it too. File 20 says when it may be closed.
-- `final10`, the complete local check of `dada19b4`, passed every step on macOS 27.3: 1,176 tests listed, 36 skipped, none failed.
-- Pull request 2 on GitHub runs the checks. At `c27ac60d` everything passed except the two app-test jobs, which gave no result: simulated clicks did not work on macOS 15, one test never ended, and the run was cancelled. The click is corrected in the tests. File 16 has every run and the evidence.
+- Phase 2 started on 22 December 2026. Round 1, the corrections, Round 2 and the later checks are done. The reviewed version is `7ad464d2`.
+- **3.0.2, build 1214, is published and is the current version.** The owner decided on 23 December to publish it. The board's conditions for a release were not all met. Not met when it was published: 1 (the scores), 3 (SC-138), 4 (one reply each from the real goose and Open Interpreter), 6 (Apple's approval, and the first start of the final package) and 8 (the Chief's confirmation). It comes from `fc80c2c8`, tag `v3.0.2`, and `main` is at that commit. In the app only the version number changed since `7ad464d2`. It is not notarized, was never started as published, and is not installed on the owner's Mac.
+- `final29`, the complete local check of `7ad464d2`, passed every step on macOS 27.3: 1,214 tests listed, 36 skipped, none failed. `final30` on `9568e8fb` and `final31` on `fc80c2c8` passed too. They do not stand for macOS 15. `final24` and `final28` were not complete (SC-138).
+- **GitHub's run 51479829152 on `7ad464d2`: all 10 jobs passed in both attempts.** At `bb0e7d7a` all 10 jobs passed (run 51489256435). At `9568e8fb` one job failed (SC-139), and at `fc80c2c8` all 10 passed, once. File 16 has every run.
+- **SC-117, a P1, is closed in the source by the Chief.** Its test passed on macOS 15.8.3, last at `7ad464d2`. 3.0.0 and 3.0.1 have the fault. Their release pages warn people with macOS 15 and point to 3.0.2, which corrects it.
+- SC-118 to SC-139 are new. SC-139, a failed test, is P4 and corrected. Five are P2 and corrected. A part of SC-130 is open, and so is SC-138. File 13 has the states.
+- `5deeb98b` was never sent to GitHub, and its complete check was stopped, because `3c30d5f8` replaced it. The scores for it were provisional.
 - `dcbed274` has SEC-C24 and should not be used. `52cb8547` and `46a5b9c9` must not be used on macOS 15.
 - The checks `final3` to `final7` were stopped because the code changed. They are not results. Product has closed CPO-C12 to CPO-C14, and CPO-C15 is corrected.
-- **The Chief's verdict on `dada19b4`: CONDITIONALLY APPROVED, for the owner's own use on the owner's own Mac with macOS 27 only.** The release gate is not met. SC-117 is open. Her score is 95.5. The weighted total of 96.675 is for `52cb8547` only. Both must reach 97. No P0 or P2 is open.
+- **The Chief's verdict:** **3.0.2 as published is NOT APPROVED FOR RELEASE. It was published by the owner's decision.** She gives it 96.0 points and does not ask for a withdrawal. The Chief's conditional approval for the owner's own use, on the owner's own Mac with macOS 27 only, continues. It covers the source of 3.0.2 now, and the published package once its first start is checked. Her decision on `7ad464d2`, with 96.5 points, is the basis. Do not write that the board approved 3.0.2.
+- The weighted total for `7ad464d2` is 96.525. All ten reviewers approve. The CTO and Reliability are at 94.5.
 - Her rulings and conditions are in `20-FINAL-RELEASE-DECISION.md`, and `00-MASTER-DASHBOARD.md` has them in short. If the product code changes, the complete check starts again.
 - **Next steps, in this order.**
-  1. Wait for the jobs on `a8df5cf1` or later. Read the "Test run with" lines of both app-test jobs: the Principal Engineer expects about 245 and 247 tests. Check that `avatarsAndLogosDoNotContainEachOther` ran and passed.
-  2. Record the real result in files 00, 13, 14, 16 and 20 and bring it to the Chief. Only she closes SC-117. If a job fails because of the product, she rules again.
-  3. The release note in `6f918b0b` says that ShadowCode no longer crashes on macOS 15. The Chief allows that only once both jobs pass.
-  4. The Principal Engineer, CTO, QA, CISO, Product and Support score again, and the others confirm. File 17 has the list.
-  5. The owner decides about a warning on the pages of 3.0.0 and 3.0.1 and in the README.
-- **Before a release, also:** goose and Open Interpreter each give one reply. README's table of live runs is renewed or says that it describes 3.0.1. The two P3s marked in file 19 are corrected or listed in the guide. The signed package is checked. The Chief decides again.
+  1. What she requires at once: the first start of the published ZIP, with the owner's agreement; the licence questions; and watching the reports. File 00 has the list, and the one for 3.0.3.
+  2. After any change to the scrolling code (`PagePlace.swift`), both macOS 15 app-test jobs must pass twice in really separate runs, and check in the start times that each job really ran again.
+  3. If a test program ends early again, read the record of who ended it (SC-138).
+  4. A reviewer other than the Chief reads the failed log of SC-139.
+  5. If ShadowCode itself ever closes by itself, stop using it and report it. The approval is then suspended.
+- **Still open after the publication:** one reply each from goose and Open Interpreter, Apple's approval, the first start of the published app, SC-138, the scores and the licence texts. The guide lists the three P3s marked in file 19.
 - Whenever an agent's fixed version changes, someone must check again whether it can use one of the six P3s from the CISO's check of SEC-C24.
 - App tests must also run in the control style customers get: `macos/scripts/shipped-style-tests.sh`. The ordinary runner hides contrast and VoiceOver faults.
 - Do not run the Rust tests in `data_care.rs` with `OPENAI_API_KEY` set. They would print it (SC-099).

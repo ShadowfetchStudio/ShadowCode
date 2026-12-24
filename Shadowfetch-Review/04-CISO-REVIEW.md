@@ -657,3 +657,86 @@ Added from the reviewer's own record on 23 December 2026. The score, 96.5, repla
 | Pi's read cards show only path and pattern, while the guide says that any other request shows everything | P4 | Read, not run |
 
 **Scores, same criteria:** Access control back to 20 of 20. ShadowCode **96.5** (**99.5** with the owner's decisions).
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met. The gap in `ci.yml` is closed in `bb0e7d7a`; there all 10 jobs passed (run 51489256435).
+
+### Score for ShadowCode 1690a8c8 (macOS 15 corrections), by reading only
+
+**96.0** (was 96.5). +0.5: GitHub ran this version. -1: SEC-C25. With SEC-C25 corrected 97.0; with the owner's other decisions too, 99.5.
+
+**SEC-C25, P2, older, missed by me before. Every approval card says that ⌘Y approves it; the key approves the first card.** Read, not run.
+- `InspectorView.swift` 193 and 201: `.help("Deny (⌘D)")` and `.help("Allow this one action (⌘Y)")` are on every card, whether `primary` or not. SwiftUI also gives that text to VoiceOver as a hint.
+- `ApprovalKeys` answers `approvals.first`. `isInView` only asks that the first card is visible. With two short cards on the page, a person at the second presses ⌘Y and approves the first. An approved command can't be taken back.
+- The Inbox fault makes it easier to meet: the link opens the room at another request than the chosen one.
+- Smallest correction: name the shortcuts (⌘Y, ⌘D, ⌘R) only when `primary` is true. Test: with two requests, only the first card's buttons name a key.
+
+**SEC-C26, P3: the guard doesn't know when the page itself moves cards.** `hold()` runs when the list of requests changes and when a sheet or alert button appears, not when `ConversationView` scrolls (new message, link, late load). Likely cause of the Inbox fault, by reading: `show` clears the target as soon as the request is known; the messages arrive later and `messages.count` scrolls to the end. Correction: keep the target until the room's messages are read, and call `hold()` before the app scrolls.
+
+**Right:** `ApprovalGate.now` is internal, defaults to the real clock, and is set only in tests, which put it back; the guard's behaviour is unchanged. Tests with the real clock remain. `crash-reports.py` prints program, exception, notes and frames, no environment or device identifiers. CI: no secrets used, read-only token, actions pinned.
+
+**P4:** `crash-reports.py` prints every report in the folder, with crash notes uncut. On GitHub that is only the runner's; on a person's own Mac it would include other programs.
+
+Read by me: the whole product, workflow and script diff, the approval code around it, three GitHub job logs (run totals; a search for key-like text, addresses and home folders found only the runner's own) and final16's summary. From the brief: all 10 jobs passed, SC-117's history, the cause on macOS 15, the P3/P4 list.
+
+### ShadowCode 5deeb98b, by reading only
+
+**96.5 now, 97.0 once GitHub has passed this version** (99.5 with the owner's other decisions). SEC-C25's point is back. The half point for a GitHub run belonged to 1690a8c8; this commit changes the scrolling code that differs on macOS 15, and I have seen no run of it.
+
+**SEC-C25: corrected, closed.** Deny, Review and Approve Once name a key only when `primary` (InspectorView 193-201). Both places that make cards pass `primary: index == 0`, from the same ordered list `ApprovalKeys` answers. The new test checks both kinds of card. Left, P4: "Resolve Conflict…" still names ⇧⌘C on every card; it only opens a sheet and approves nothing.
+
+**SEC-C26: the reported cases are corrected; a smaller part stays open, P3, no points.** `scroll(to:)` holds for a request, pinned message, search result and Find. The change of message count holds when a room's messages load and when the person's own message arrives. The target waits for `loadedRoomID`, which is set together with the messages and cleared on a change of room, so the late load no longer sends an Inbox link to the end. No new test checks the hold itself: removing `gate?.hold()` would fail none of them.
+
+**"No hold while the page stays at its end, because the cards don't move": right only when the conversation fills the window and only something above the cards grows.** By reading, cards still move without a hold when:
+1. The conversation is shorter than the window. It is aligned to the top, so another agent's new or growing reply pushes the cards down.
+2. The task strip, a banner or the composer changes height. The end stays at the bottom of a smaller or larger page, so all cards move.
+3. A card changes height after the pause: a conflict row or a slow diff. Its neighbours move.
+4. On macOS 15 and 26, `catchUp` scrolls in a later task, so the cards can be lower for a moment.
+
+Effect: a single click aimed at one card can reach its neighbour. Not P2: it needs two or more waiting cards and a move of about a card's height just before the click, and a second quick click is still refused. Keys are not affected: they answer the first card, and only when it is in view.
+Correction: refuse a click when a different card has come under the pointer within the pause. Don't hold on every move: a long reply in a short room would then block every answer.
+
+**Regressions: none that affects security.** Two P4: a request that expired before its link opens gets the text "This message isn't in the version of the conversation shown here"; if a room's messages can't be read, ⌘Y or ⌘D on a card out of view says "Request shown" but doesn't scroll (it answers nothing).
+**README:** "The current source also passes its automated tests on macOS 15.8.3" is not shown for this commit until GitHub has run it.
+
+Still open as you listed: crash-reports.py (P4); live start of goose/Open Interpreter with the new proxy settings. Read by me: the whole app, test and document diff, ApprovalKeys, the Inbox page. From the brief: that the new key test failed on the old code. Nothing built or run.
+
+### ShadowCode 3c30d5f8, final check, by reading only
+
+1. **Nothing wrong in my field at P0 to P2, and no security regression.** The code pieces are drawn as plain text, Copy still takes the whole code, and approval cards don't use this view. Jumps without animation still hold the click guard first. Another version of a conversation no longer holds it; that is part of the open P3 below.
+2. **Closed:** SEC-C25, with ⇧⌘C now also named on the first card only (P4); the note for a request that was already answered (P4). SEC-C26's reported cases stay closed. **Still open, no points:** cards that move without a hold (P3, four cases above), no test of the hold itself; "Request shown" without a scroll when a room's messages can't be read (P4); crash-reports.py (P4); the live start of goose/Open Interpreter with the new proxy settings.
+3. **97.0 if all ten GitHub jobs pass** (99.5 with the owner's other decisions). **96.5 if not.**
+4. **Approve, on condition that all ten jobs pass.** If an app-test job fails, I object until the cause is known: README line 77 says the current source passes on macOS 15.8.3.
+
+Read: the whole diff, and the results in evidence/final18-code. From the brief: the state of the GitHub run. Nothing built or run.
+
+### ShadowCode 56372a6c, final confirmation, by reading only
+
+**SEC-C26: yes, both add movement without a hold, before macOS 27 only. It stays P3, no points.** Requests, pinned messages, search results and Find still hold.
+- Going back: cards in view move up with the window's change and then back. The return is limited to 1.5 times that change, so for one task row (27 points) it can't bring another card's button under the pointer: cards are much taller. A large change of the composer could. It ends where the person was, so it reduces the lasting shift.
+- Retry (0, then 100, then 200 ms more): this is case 4 above, but now up to about 300 ms late instead of a moment. A click aimed at a card that is still too low can then reach a neighbour, if the missing part is about a card high.
+Later correction: as before, refuse a click when a different card has come under the pointer within the pause. A plain hold on each catch-up would block answers during a long reply.
+
+**PagePlace.trace:** no concern. Internal, nil in the app, set only by tests; it carries positions, no message text, and builds no text while nil.
+
+**Verdict: approve 56372a6c.** No P0 to P2 in my field. Score **97.0** if the second macOS 15 run passes (99.5 with the owner's other decisions), **96.5** if it fails; then I look at the cause before I confirm the approval again.
+**SC-117:** I support closing it. The recorded condition is that both app-test jobs pass on macOS 15, and your page says they did in run 51470115919. If the second run shows a crash there, open it again; a failed scroll test is not a reason to.
+Read: the product diff and the summary of evidence/final26-code; of the tests, only their names and use of the trace. From the brief: the GitHub results and timings. Nothing built or run.
+
+### ShadowCode 7ad464d2, short reconfirmation, by reading only
+
+**97.0, reconfirmed (99.5 with the owner's other decisions). Approve.** GitHub's failure on cad1c172 has a cause, a correction and a test that failed on the old code; both macOS 15 app-test jobs then passed twice. I use the same measure as before: a passing run of this version. If a job on this commit fails, or final29 is not complete, 96.5 until the cause is known.
+
+**Approval cards: no new case.** The change only decides when a small move up counts as the person leaving. The app now keeps following where it wrongly stopped, so the cards stay at the end more often. SEC-C26 stays P3 with the same cases and no points lost. The holds and the keys are not changed.
+
+**The early end of the test program: no data-integrity finding, cause still unknown.** No number and no points in my field, for these reasons:
+- An ordinary quit of the app goes through AppKit to `applicationShouldTerminate`, which settles work, asks, saves drafts and closes the library first. Automatic and sudden termination are off in Info.plist. In the app's own code the only direct `exit` calls are a refused start and the test probe.
+- If the app did exit without that, it would be like a crash: the library commits in transactions (WAL), and what was committed survives the end of a program. `restartRecoveryAfterAnUncleanQuit` covers the restart. What could be lost is text not saved yet, such as the last words of a draft or of a reply.
+- Whether the app can do it is not known, and I don't claim it can't. The tests' program has no app delegate, so a quit request there would end it at once with exit 0. That fits what was seen, but nobody has shown it.
+What did matter is the evidence: an unfinished run looked like a pass. The local script and GitHub's app-test jobs now refuse a run without a summary. Keep the unknown cause in the records. If it returns, record who asked for the quit.
+
+**SC-117 can close**, as before.
+Read: the two-file diff, the quit and exit code, the final28 summary. From the brief: the GitHub results and the trace of the exit. Nothing built or run.
+**New, P4 (checks, not the product):** GitHub's engine-test step (ci.yml line 42) has no check for the summary line; only the app-test jobs have it. An engine run that ended early with exit 0 would pass. Add the same check later.
+**Limit:** `restartRecoveryAfterAnUncleanQuit` opens the same library with a second coordinator; it does not kill a program.

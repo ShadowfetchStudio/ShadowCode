@@ -490,5 +490,161 @@ The score doesn't depend on CPO-C15. The deductions are the same as at `dcbed274
 
 - `c7cdc2a2` has the exact replacement for CPO-C15 in the release notes. The Chief read the texts after that and closed CPO-C12, CPO-C13 and CPO-C15. CPO-C14 is closed too.
 - The Chief's verdict on `52cb8547` was CONDITIONALLY APPROVED, for the owner's own use only, with 96.0 points. She gave full points for documents that match behaviour.
-- **Later, SC-117:** ShadowCode crashed on macOS 15, although the README says "macOS 15 or later". 3.0.0 and 3.0.1 are affected. The verdict now covers `dada19b4` on macOS 27 only. Product must score again and check the macOS 15 claim, the release note and the advice to people with 3.0.x.
-- Before a release she also wants README's table of live runs renewed, or a note that it describes 3.0.1. The two P3s that she marked first and second must be corrected or listed as known issues in the Mac part of the guide. See `20-FINAL-RELEASE-DECISION.md`.
+- **Later, SC-117:** ShadowCode crashed on macOS 15, although the README says "macOS 15 or later". 3.0.0 and 3.0.1 are affected. The Chief has since closed SC-117 in the source. Her verdict covers `7ad464d2` on macOS 27 only. The corrected version passed its tests on GitHub's macOS 15.8.3, last at `7ad464d2`.
+- **Product has scored again, by reading:** 93.5 for `1690a8c8`, and 95 for `7ad464d2`. CPO-C16 to CPO-C21 are closed. The records are in the section below.
+- README now names the date of the source that passed on macOS 15.8.3, and CHANGELOG has the sentence that Product and Support wanted.
+- Before a release she also wants README's table of live runs renewed, or a note that it describes 3.0.1. The note is there since `5deeb98b`. The three P3s that she marked first, second and third must be corrected or listed as known issues in the Mac part of the guide. See `20-FINAL-RELEASE-DECISION.md`.
+- **The release pages.** Since 23 December both public release pages, v3.0.0 and v3.0.1, start with Support's macOS 15 warning, on the owner's instruction, as reported by the coordinator. The Chief read both. Product had recommended it. Text below that calls this open is older.
+- **Later on 23 December:** 3.0.2 was published on the owner's decision, from `main`, with README's warning and "Get help" section. The pages of 3.0.0 and 3.0.1 now point to it. It is not notarized. Product has not scored again since. Text below that says there is no release, or that the source is not on `main`, is older.
+
+## Checks from `1690a8c8` to `7ad464d2`
+
+Added from the reviewer's own record on 23 December 2026. Each part was written at its own time, so a later part can replace an earlier one. Records officer's note: `final29` was complete, and all ten jobs passed in both attempts of run 51479829152, so the conditions for `7ad464d2` are met.
+
+### Product score for `1690a8c8`
+
+**By:** reviewer 10. **Method:** reading only. No build, test or app was run by me.
+
+**Score: 93.5/100, or 96.5 with the owner's two decisions settled. With the texts below applied: 94.5, or 97.5.**
+
+SC-117 costs no points now: the correction is in the code, and both app-test logs show the test passing on macOS 15.8.3. My 95 for `52cb8547` was given without knowing of this crash. The macOS 15 promise was untrue then, and I missed it.
+
+#### CPO-C16, P2: README sends people with macOS 15 to a version that can crash there
+
+- Line 7 offers 3.0.1 for "macOS 15 or later". Lines 75-76 say so again and add that older versions of macOS were not tested. Nothing warns of SC-117, which 3.0.1 contains.
+- That the released app crashes in normal use is likely from the code. Nobody has run it on macOS 15.
+- The public page for 3.0.1 makes the same promise. Changing it is the owner's decision; I recommend a warning now.
+
+**Line 7, replace** "(Apple silicon, macOS 15 or later)" **with:** "(Apple silicon, macOS 15 or later; [known problem on macOS 15](#requirements))"
+
+**Lines 75-76, replace the whole point with:**
+
+> - macOS 15 Sequoia or later. **Don't use 3.0.0 or 3.0.1 on macOS 15.** They contain a fault that can make the app quit when it shows agents' pictures. The next version corrects it: its automated tests pass on macOS 15.8.3, on a virtual Mac, and on macOS 27.3. macOS 26 wasn't tested.
+
+When the new version is released, line 7 loses the warning, and the point becomes:
+
+> - macOS 15 Sequoia or later. The automated tests pass on macOS 15.8.3, on a virtual Mac, and on macOS 27.3. macOS 26 wasn't tested. Versions 3.0.0 and 3.0.1 can quit unexpectedly on macOS 15; update if you use one of them there.
+
+#### CPO-C17, P4: the release note is accurate but incomplete
+
+- **The crash note is true.** It lacks the advice to update.
+- **Following a reply needs no note as a corrected fault.** 3.0.1 followed replies in another way; the fault came with this branch and was never released. The visible difference from 3.0.1 is that a growing reply no longer pulls the page down when you have scrolled up.
+- **Opening at a message should be named.** By reading, 3.0.1 has this fault when a request is waiting.
+
+**Replace the macOS 15 paragraph with:**
+
+> On macOS 15, ShadowCode no longer crashes when it shows agents' pictures side by side, as it does for a room in the sidebar. Versions 3.0.0 and 3.0.1 contain this fault, so update if you use macOS 15. We did not see it on macOS 27.
+>
+> On Mac, a search result opens its room at that message, also when a request is waiting there. If you scroll up while a reply grows, the page stays where you are.
+
+The new sentence doesn't cover a result from another version of a conversation (known P4).
+
+#### CPO-C18, P3: the Inbox link can lead to the wrong request
+
+This is the fault the brief lists; I confirm it by reading. The link's request is known before the room's messages, so the room scrolls to it and forgets it. When the messages arrive, the room goes to its end (`RoomView.swift:344-360`). With several requests waiting, that is the last one. Each card names its own request, so I agree with P3. Fix: keep the target until the messages are loaded.
+
+#### CPO-C19, P4: README's live runs
+
+"Run live again on 2026-12-16 for this release" describes 3.0.1. Before the next release, renew the runs or write "for 3.0.1".
+
+#### Guide
+
+No wrong sentence found about macOS versions, following or opening at a message: it makes no such claims, and it links to README. The Chief's two known P3s still have to be corrected or listed there before a release.
+
+#### Score
+
+| Criterion | Points | Change from 95 |
+| --- | ---: | --- |
+| Value | 19/20 | |
+| Truthful | 19/20 | -1, CPO-C16 |
+| Time | 17/20 | |
+| Completeness | 15/15 | |
+| Discoverability | 9.5/10 | -0.5, CPO-C18 |
+| Updates | 14/15 | |
+| **Total** | **93.5/100** | |
+
+The earlier deductions stay: the small model and Open Interpreter 1, Install from GitHub not run live 1, no notarized build 2, not on main 1.
+
+**Objection:** no release and no use of README as it stands until CPO-C16 is corrected.
+
+#### Checked, and taken from the brief
+
+- **Checked:** the texts, the product code since `52cb8547`, the scrolling code and picture code of 3.0.0 and 3.0.1, the three GitHub logs (macOS 15.8.3; 252, 252 and 684 tests passed) and the test counts of the local check.
+- **From the brief:** the ten green jobs as a whole, the clean owner check, the contrast values, the speed figures and what was not tried.
+
+
+### Product score for `5deeb98b`
+
+**By:** reviewer 10. **Method:** reading only. I built and ran nothing.
+
+**Score: 95/100, or 98 with the owner's two decisions settled. Provisional until two runs on this commit pass:** the complete local check, which was still running when I looked, and GitHub's macOS 15 jobs, for which I found no result. The scrolling code changed a lot, and README makes a claim that rests on the second run.
+
+| ID | Result, by reading |
+| --- | --- |
+| CPO-C16, P2 | **Corrected.** README line 7, Requirements and Install warn clearly and tell people with macOS 15 to wait. The advice to keep the data folder is useful. "Can quit" and "may happen" fit what is known. |
+| CPO-C17, P4 | **Corrected.** The two paragraphs are accurate for what the code does. |
+| CPO-C18, P3 | **Corrected.** The room keeps the chosen request until its messages are read (`loadedRoomID`). The new test shows that the room doesn't end at the last request; it doesn't check that the chosen one is at the top. That it failed before is the coordinator's statement. |
+| CPO-C19, P4 | **Corrected.** |
+| New message or request while reading back | Right. What the person sends themselves is still shown. Tests cover both ways of scrolling. |
+| Search result from another version | Right. The message is clear and the arrows it names exist. |
+| Key names only on the first request | Right, and the release note says so. |
+| Guide, "Known problems on Mac" | True and useful. The Chief's two marked P3s are not listed there; her release condition stays open unless they are corrected. |
+
+#### Condition on one README sentence
+
+"The current source also passes its automated tests on macOS 15.8.3, on GitHub's virtual Mac." This was shown for `1690a8c8`, not yet for `5deeb98b`. If the run passes, it stays. If it fails or isn't run before this text is published, replace it with:
+
+> An earlier state of the current source passed its automated tests on macOS 15.8.3, on GitHub's virtual Mac.
+
+#### CPO-C20, P4, new, no points: the new notice can be wrong for a request
+
+If a request is answered or expires just as its Inbox link opens the room, the notice says "This message isn't in the version of the conversation shown here." and advises using the arrows (`AppModel.swift`, `dropMissingTarget`). It is rare and nothing is lost. Replacement:
+
+- Message: "What you chose isn't in the conversation shown here."
+- Next step: "A request may already be answered. To see other versions of an edited message, use its arrows."
+
+#### Score
+
+Truthful returns to 20/20 and Discoverability to 10/10. Value 19, Time 17, Completeness 15 and Updates 14 are unchanged. The 5 points of earlier deductions stay: small model and Open Interpreter 1, Install from GitHub not run live 1, no notarized build 2, not on main 1.
+
+
+### Final check of `3c30d5f8`
+
+**By:** reviewer 10. Reading only.
+
+1. **Defects:** none new. The changed texts in CHANGELOG and the guide match the code: 100-line pieces while a block arrives, no colours over 8 KB before macOS 27, no animated jumps. Losing colours there is a fair exchange for a window that doesn't wait, and it is stated openly.
+2. **Earlier items:** CPO-C16 to CPO-C20 are closed. CPO-C20 has the replacement text, with "or regenerated" added correctly. The test for CPO-C18 now checks where the chosen request is on the page.
+3. **Score:** 95/100 if all ten GitHub jobs pass, 98 with the owner's two decisions settled. If an app-test job fails: 94 (97), because README's sentence "The current source also passes its automated tests on macOS 15.8.3" would be untrue. A failed flatpak job doesn't change the Product score.
+4. **Approve,** on condition that both app-test jobs pass on this commit. Otherwise I object until the fault is corrected or judged harmless, and README has the replacement sentence from my check of `5deeb98b`.
+
+The 5 points of earlier deductions are unchanged. The Chief's own release conditions, a notarized build among them, are not part of this approval.
+
+
+### Final confirmation of `56372a6c`
+
+**By:** reviewer 10. Reading only: the source diff since `3c30d5f8`, part of the test diff, the two GitHub app-test logs of the first run, and the local record.
+
+1. **My area:** the change is in `RoomView.swift` only; no customer text changed. It affects one sentence, CHANGELOG line 10, "no longer moves the page". That is now too strong, because known P4 cases can still move the page a little (P4, CPO-C21).
+2. **Approve.** No P0 to P3 from Product. Both macOS 15 app-test jobs passed on this commit (266 tests each), and the local check passed (684, 264, 266), so my condition for `3c30d5f8` is met.
+3. **Score:** 95/100, or 98 with the owner's two decisions settled, if the second run passes. If it fails: 94 (97), because README line 77 would then need a change, and my approval waits until the failure is explained or judged harmless.
+4. **SC-117:** I support closing it. The correction is in the code and its test passed on macOS 15.8.3. The warning about 3.0.0 and 3.0.1 must stay in the texts.
+
+#### Wordings
+
+- **README line 77 stays.** True after the first run. If the second run fails, replace "The current source also passes its automated tests on macOS 15.8.3, on GitHub's virtual Mac." with: "The current source passed its automated tests on macOS 15.8.3, on GitHub's virtual Mac, in one of two runs."
+- **CHANGELOG line 10: the new sentence is right.** "If you scroll up, a new reply or request no longer takes you away from what you are reading." It is true despite the small movements that remain. It closes CPO-C21 once committed.
+
+The unexplained opening 311 points from the top (once, on `e8b44c0a`) should stay in the records as an open P4. I take no points for it. The 5 points of earlier deductions are unchanged.
+
+
+### Reconfirmation for `7ad464d2`
+
+**By:** reviewer 10. Reading only. It replaces my approval of `56372a6c`. The scrolling code of that version failed on GitHub in its next run (`cad1c172`), so "passes" on line 77 had rested on too little.
+
+- **Score:** 95/100, or 98 with the owner's two decisions settled. Unchanged.
+- **Verdict:** pass, on condition that the complete local check (final29) ends with both app-test summaries. It was still running when I looked.
+- **README line 77: true as written.** I read GitHub's own logs. Both app-test jobs ran twice in full on this commit on macOS 15.8.3: four times "266 tests passed". The test that failed before passed in each, five times per job. The engine tests passed there too.
+- **CHANGELOG line 10: fair as written.** It is about someone who scrolled up. The remaining small movements don't take them away from their place. The last line that can stay about 31 points short concerns someone at the end, about whom the notes promise nothing. A first slow step of 1.5 points or less that is taken back once is not yet reading further up.
+- **New findings:** none from Product. CPO-C21 is closed.
+- **SC-117:** can close. The warnings about 3.0.0 and 3.0.1 stay.
+- **For the records:** the app-test program that twice ended early without a failure (final24, final28) has no known cause. Keep it open, and don't count such a run as passed. If the app itself is ever seen to quit like this, my score and approval must be given again.
