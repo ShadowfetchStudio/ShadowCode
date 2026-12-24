@@ -131,6 +131,13 @@ final class SQLiteConnection {
                 if part.unicodeScalars.contains(where: { $0.value > 0xFFFF && $0.properties.isAlphabetic }) {
                     return body.range(of: part, options: .caseInsensitive) != nil
                 }
+                // Some split Indic vowel signs compare differently in NSString.
+                // Keep the fast path for scripts unaffected by these combinations.
+                if part.unicodeScalars.contains(where: { (0x0C80...0x0CFF).contains($0.value) || (0x0D80...0x0DFF).contains($0.value) }) {
+                    let normalized = body.precomposedStringWithCanonicalMapping as NSString
+                    let needle = part.precomposedStringWithCanonicalMapping
+                    if normalized.range(of: needle, options: [.caseInsensitive, .literal]).location != NSNotFound { return true }
+                }
                 let whole = body as NSString
                 if whole.range(of: part, options: .caseInsensitive).location != NSNotFound { return true }
                 // The first comparison refuses a match that ends inside a joined sign, as words in Burmese do.

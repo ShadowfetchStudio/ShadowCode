@@ -36,6 +36,9 @@ public actor Coordinator {
     // Errors reading the snapshot itself always propagate to the caller.
     private(set) lazy var displayStore = (try? Store(reading: store)) ?? store
 
+    // Full text scans must not monopolize the display connection.
+    private(set) lazy var searchStore = (try? Store(reading: store)) ?? displayStore
+
     // Restoring a short draft should not queue behind a long transcript.
     // Small rooms use the writer for display, so only the draft reader opens.
     private var cachedDraftStore: Store?
@@ -1072,7 +1075,7 @@ public actor Coordinator {
             }
         }
         // Reads the text of every message, so it must not hold up a save.
-        results.messages = try await displayStore.searchMessages(query, limit: 30)
+        results.messages = try await searchStore.searchMessages(query, limit: 30)
         return results
     }
 

@@ -1464,11 +1464,26 @@ public actor Store {
     // MARK: Approvals
 
     /// Titles stored by older versions weren't redacted, so they are here.
-    private static func approval(_ row: SQLRow) -> ApprovalRequest? {
+    // Cache only titles verified to be unchanged by redaction. Never retain a raw
+    // secret or reuse a result for different bytes, even for canonically equal strings.
+    private var safeTitles = Set<Data>()
+    private func safeTitle(_ title: String) -> String {
+        guard title.utf8.count <= 512 else { return Redactor.redact(title) }
+        let bytes = Data(title.utf8)
+        if safeTitles.contains(bytes) { return title }
+        let safe = Redactor.redact(title)
+        if safe.utf8.elementsEqual(title.utf8) {
+            if safeTitles.count >= 2048 { safeTitles.removeAll(keepingCapacity: true) }
+            safeTitles.insert(bytes)
+        }
+        return safe
+    }
+
+    private func approval(_ row: SQLRow) -> ApprovalRequest? {
         guard let kind = ApprovalKind(rawValue: row.string("kind") ?? ""),
               let state = ApprovalState(rawValue: row.string("state") ?? "") else { return nil }
         return ApprovalRequest(id: row.string("id") ?? "", taskID: row.string("task_id") ?? "", agentID: row.string("agent_id") ?? "",
-                               roomID: row.string("room_id") ?? "", kind: kind, title: Redactor.redact(row.string("title") ?? ""),
+                               roomID: row.string("room_id") ?? "", kind: kind, title: safeTitle(row.string("title") ?? ""),
                                detail: row.string("detail") ?? "", diffs: decode([FileDiff].self, row.string("diffs"), default: []),
                                options: decode([ApprovalOption].self, row.string("options"), default: []), state: state,
                                createdAt: row.date("created_at") ?? .now, decidedAt: row.date("decided_at"),
@@ -1495,7 +1510,7 @@ public actor Store {
     @discardableResult
     public func decide(approvalID: String, optionID: String, approved: Bool) throws -> ApprovalRequest {
         try db.transaction {
-            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(Self.approval) else {
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(self.approval) else {
                 throw ShadowError.notFound("That approval request no longer exists.")
             }
             guard approval.state == .pending else {
@@ -1519,7 +1534,7 @@ public actor Store {
     /// Returns false if it was answered first.
     public func expireApproval(_ id: String) throws -> ApprovalRequest? {
         try db.transaction {
-            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(Self.approval),
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(self.approval),
                   approval.state == .pending else { return nil }
             approval.state = .expired
             approval.decidedAt = .now
@@ -1532,7 +1547,7 @@ public actor Store {
     /// An approval that never reached the agent is kept as expired. Returns nil if there was none.
     func expireUnsentApproval(_ id: String) throws -> ApprovalRequest? {
         try db.transaction {
-            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(Self.approval),
+            guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(self.approval),
                   approval.state == .approved else { return nil }
             approval.state = .expired
             approval.decision = nil
@@ -1547,17 +1562,17 @@ public actor Store {
     }
 
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) throws -> [ApprovalRequest] {
-        try openRows(.approvals, roomID: roomID, includeHistory: !pendingOnly).compactMap(Self.approval)
+        try openRows(.approvals, roomID: roomID, includeHistory: !pendingOnly).compactMap(self.approval)
     }
 
     func pendingApproval(_ id: String) throws -> ApprovalRequest? {
-        try db.query("SELECT * FROM approvals WHERE id = ? AND state = 'pending'", [id]).first.flatMap(Self.approval)
+        try db.query("SELECT * FROM approvals WHERE id = ? AND state = 'pending'", [id]).first.flatMap(self.approval)
     }
 
     public func approvals(taskID: String) throws -> [ApprovalRequest] {
         var rows = try db.query("SELECT rowid AS seq, * FROM approvals WHERE task_id = ?", [taskID])
         rows.sort(by: Self.earlier)
-        return rows.compactMap(Self.approval)
+        return rows.compactMap(self.approval)
     }
 
     /// Records that these approved requests took effect. Call it when their turn settles, with the
@@ -1729,7 +1744,7 @@ public actor Store {
             var closed: [(approval: ApprovalRequest, optionID: String?)] = []
             let now = Date.now
             for approvalID in Self.decode([String].self, row.string("approval_ids"), default: []) {
-                guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(Self.approval),
+                guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [approvalID]).first.flatMap(self.approval),
                       approval.state == .pending else { continue }
                 let deny = approval.options.first(where: { $0.kind == "reject_once" }) ?? approval.options.first(where: { !$0.allows })
                 approval.state = deny == nil ? .expired : .denied

@@ -43,6 +43,23 @@ import Testing
         #expect(try await reader.conversation(roomID: room.id).messages.isEmpty)
     }
 
+    @Test func composedAndSplitVowelSignsMatchBothWays() async throws {
+        let (store, workspace, initial, agent, _) = try makeStore()
+        var room = initial
+        try await seed(store, workspace, &room, agent)
+        for word in ["ಕೋಣ", "කෝප"] {
+            let forms = [word.precomposedStringWithCanonicalMapping, word.decomposedStringWithCanonicalMapping]
+            #expect(Array(forms[0].utf8) != Array(forms[1].utf8))
+            for form in forms {
+                try await store.insert(Message(workspaceID: workspace.id, roomID: room.id, sender: .user,
+                                               recipient: .room(room.id), correlationID: "text", body: form))
+            }
+            for form in forms {
+                #expect(try await store.searchMessages(form).count == 2)
+            }
+        }
+    }
+
     @Test func migratesOnceAndRefusesNewerSchemas() async throws {
         let (store, _, _, _, url) = try makeStore()
         #expect(try await store.schemaVersion() == Store.migrations.count)

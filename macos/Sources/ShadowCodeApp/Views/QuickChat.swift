@@ -156,7 +156,7 @@ private struct QuickChatMessage: View {
                 } else if message.contentType == .notice || message.contentType == .error {
                     Text(body).textSelection(.enabled)
                 } else {
-                    MarkdownView(text: body, growing: streamed != nil && !message.complete).textSelection(.enabled)
+                    MarkdownView(text: body, growing: !message.complete).textSelection(.enabled)
                 }
             }
         }

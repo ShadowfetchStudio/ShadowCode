@@ -63,7 +63,7 @@ enum InkColors {
     /// where the hint ink has nothing to spare, and on macOS 15 a little darker still.
     static let codeKeyword = ink(light: 0x8940AE, dark: 0xD694F7, strongLight: 0x5F2580, strongDark: 0xEBC9FC)
     static let codeString = ink(light: 0x7F5310, dark: 0xFFC579, strongLight: 0x5F3D08, strongDark: 0xFFDCAE)
-    static let codeNumber = link
+    static let codeNumber = ink(light: 0x145DC6, dark: 0x7DAFFF, strongLight: 0x0B3F8C, strongDark: 0xD6E7FF)
     static let codeComment = ink(light: 0x535F6E, dark: 0xABB2BF, strongLight: 0x3A4450, strongDark: 0xD5DAE2)
 
     private static func ink(light: Int, dark: Int, strongLight: Int, strongDark: Int) -> Color {
