@@ -68,6 +68,8 @@ import SwiftUI
         if cards[id]?.view !== view {
             cards[id] = Weak(view: view, frame: view.convert(view.bounds, to: nil))
             hold()
+        } else {
+            samplePositions()
         }
     }
 
@@ -94,11 +96,70 @@ struct ApprovalCardPlace: NSViewRepresentable {
     let gate: ApprovalGate?
 
     func makeNSView(context: Context) -> NSView { PlaceView() }
-    func updateNSView(_ view: NSView, context: Context) { gate?.place(view, for: id) }
+    func updateNSView(_ view: NSView, context: Context) {
+        if let place = view as? PlaceView { place.gate = gate }
+        gate?.place(view, for: id)
+    }
+    static func dismantleNSView(_ view: NSView, coordinator: ()) {
+        (view as? PlaceView)?.clearObservers()
+    }
 
     private final class PlaceView: NSView {
+        weak var gate: ApprovalGate?
+        private var observers: [NSObjectProtocol] = []
+
+        func clearObservers() {
+            for observer in observers { NotificationCenter.default.removeObserver(observer) }
+            observers.removeAll()
+        }
+
         // Never takes clicks from the card.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            rebindObservers()
+            gate?.samplePositions()
+        }
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            rebindObservers()
+            gate?.samplePositions()
+        }
+
+        override func layout() {
+            super.layout()
+            gate?.samplePositions()
+        }
+
+        override func viewWillDraw() {
+            super.viewWillDraw()
+            gate?.samplePositions()
+        }
+
+        private func rebindObservers() {
+            clearObservers()
+            guard window != nil else { return }
+            let center = NotificationCenter.default
+            var cursor: NSView? = self
+            var depth = 0
+            while let view = cursor, depth < 8 {
+                view.postsFrameChangedNotifications = true
+                observers.append(center.addObserver(forName: NSView.frameDidChangeNotification, object: view, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.gate?.samplePositions() }
+                })
+                if view is NSTableRowView || view is NSScrollView { break }
+                cursor = view.superview
+                depth += 1
+            }
+            if let clip = enclosingScrollView?.contentView {
+                clip.postsBoundsChangedNotifications = true
+                observers.append(center.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.gate?.samplePositions() }
+                })
+            }
+        }
     }
 }
 
