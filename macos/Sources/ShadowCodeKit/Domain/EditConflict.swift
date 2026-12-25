@@ -117,8 +117,22 @@ public struct EditConflict: Sendable, Equatable, Identifiable {
 
     static func splitLines(_ text: String) -> [String] {
         guard !text.isEmpty else { return [] }
-        var lines = text.components(separatedBy: "\n")
-        if text.hasSuffix("\n"), lines.last == "" { lines.removeLast() }
+        let utf8 = text.utf8
+        var lines: [String] = []
+        var start = utf8.startIndex
+        var index = start
+        while index < utf8.endIndex {
+            if utf8[index] == 0x0A {
+                lines.append(String(text[start..<index]))
+                utf8.formIndex(after: &index)
+                start = index
+            } else {
+                utf8.formIndex(after: &index)
+            }
+        }
+        if start < utf8.endIndex {
+            lines.append(String(text[start..<utf8.endIndex]))
+        }
         return lines
     }
 
@@ -307,22 +321,41 @@ public enum EditConflictDetector {
     }
 
     static func computeLineEdits(base: [String], target: [String]) -> [LineEdit] {
-        let diff = target.difference(from: base)
-        var removed = Set<Int>()
-        var insertedByOffset: [Int: String] = [:]
+        var prefix = 0
+        let minCount = min(base.count, target.count)
+        while prefix < minCount && base[prefix] == target[prefix] { prefix += 1 }
+        var suffix = 0
+        let remaining = minCount - prefix
+        while suffix < remaining && base[base.count - 1 - suffix] == target[target.count - 1 - suffix] { suffix += 1 }
+        let baseEnd = base.count - suffix
+        let targetEnd = target.count - suffix
+        if prefix == baseEnd && prefix == targetEnd { return [] }
+        if prefix == baseEnd {
+            return [LineEdit(baseRange: prefix..<prefix, replacement: Array(target[prefix..<targetEnd]))]
+        }
+        if prefix == targetEnd {
+            return [LineEdit(baseRange: prefix..<baseEnd, replacement: [])]
+        }
+        let baseMid = base[prefix..<baseEnd]
+        let targetMid = target[prefix..<targetEnd]
+        let diff = targetMid.difference(from: baseMid)
+        let baseMidCount = baseEnd - prefix
+        let targetMidCount = targetEnd - prefix
+        var removed = [Bool](repeating: false, count: baseMidCount)
+        var inserted = [String?](repeating: nil, count: targetMidCount)
         for change in diff {
             switch change {
-            case .remove(let offset, _, _): removed.insert(offset)
-            case .insert(let offset, let element, _): insertedByOffset[offset] = element
+            case .remove(let offset, _, _): removed[offset] = true
+            case .insert(let offset, let element, _): inserted[offset] = element
             }
         }
-        // Walk base (b) and target (t) in lockstep to coalesce contiguous changed spans into hunks.
+        // Walk baseMid (b) and targetMid (t) in lockstep to coalesce contiguous changed spans into hunks.
         var edits: [LineEdit] = []
         var b = 0
         var t = 0
-        while b < base.count || t < target.count {
-            let isRemoved = b < base.count && removed.contains(b)
-            let isInserted = t < target.count && insertedByOffset[t] != nil
+        while b < baseMidCount || t < targetMidCount {
+            let isRemoved = b < baseMidCount && removed[b]
+            let isInserted = t < targetMidCount && inserted[t] != nil
             if !isRemoved && !isInserted {
                 b += 1
                 t += 1
@@ -330,15 +363,15 @@ public enum EditConflictDetector {
             }
             let startB = b
             var replacement: [String] = []
-            while (b < base.count && removed.contains(b)) || (t < target.count && insertedByOffset[t] != nil) {
-                if b < base.count && removed.contains(b) {
+            while (b < baseMidCount && removed[b]) || (t < targetMidCount && inserted[t] != nil) {
+                if b < baseMidCount && removed[b] {
                     b += 1
-                } else if t < target.count, let line = insertedByOffset[t] {
+                } else if t < targetMidCount, let line = inserted[t] {
                     replacement.append(line)
                     t += 1
                 }
             }
-            edits.append(LineEdit(baseRange: startB..<b, replacement: replacement))
+            edits.append(LineEdit(baseRange: (prefix + startB)..<(prefix + b), replacement: replacement))
         }
         return edits
     }
