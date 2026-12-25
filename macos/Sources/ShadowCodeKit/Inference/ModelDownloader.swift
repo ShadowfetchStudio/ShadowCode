@@ -29,12 +29,21 @@ public final class ModelDownloader: @unchecked Sendable {
                            sizeBytes: model.sizeBytes, sha256: model.sha256, into: directory, progress: progress)
     }
 
+    static func isAllowedURL(_ url: URL) -> Bool {
+        let scheme = url.scheme?.lowercased()
+        return scheme == "https" || (scheme == "http" && ["127.0.0.1", "localhost", "::1"].contains(url.host?.lowercased() ?? ""))
+    }
+
     /// Downloads one pinned file: refuses anything but HTTPS (loopback HTTP is allowed for
     /// tests), then checks the exact size and SHA-256 before moving it into `directory`.
     public func download(id: String, name: String, from url: URL, fileName: String, sizeBytes: Int64, sha256: String,
                          into directory: URL, progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> URL {
-        guard url.scheme == "https" || (url.scheme == "http" && ["127.0.0.1", "localhost", "::1"].contains(url.host ?? "")) else {
+        guard Self.isAllowedURL(url) else {
             throw ShadowError.processFailed("ShadowCode only downloads over HTTPS. Nothing was downloaded.")
+        }
+        guard !fileName.isEmpty, fileName != ".", fileName != "..",
+              !fileName.contains("/"), !fileName.contains("\\"), !fileName.utf8.contains(0) else {
+            throw ShadowError.invalidInput("The download file name isn't valid.")
         }
         guard sizeBytes >= 0 else { throw ShadowError.invalidInput("A download needs a known file size.") }
         let manager = FileManager.default
@@ -259,6 +268,17 @@ private final class FileTransfer: NSObject, URLSessionDataDelegate, @unchecked S
             }
             if stopped { request.cancel() } else { request.resume() }
         }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let target = request.url, ModelDownloader.isAllowedURL(target) else {
+            failure = ShadowError.processFailed("ShadowCode only downloads over HTTPS. Nothing was downloaded.")
+            completionHandler(nil)
+            task.cancel()
+            return
+        }
+        completionHandler(request)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {

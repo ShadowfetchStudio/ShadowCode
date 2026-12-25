@@ -18,6 +18,9 @@ public enum LinkPolicy {
             return .open
         case "file":
             guard let dataRoot else { return .refuse("ShadowCode opens only files it saved itself.") }
+            if let host = url.host, !host.isEmpty, host.lowercased() != "localhost" {
+                return .refuse("ShadowCode opens only files it saved itself.")
+            }
             let target = url.standardizedFileURL.resolvingSymlinksInPath().path
             let root = dataRoot.standardizedFileURL.resolvingSymlinksInPath().path
             guard target.hasPrefix(root.hasSuffix("/") ? root : root + "/") else {
