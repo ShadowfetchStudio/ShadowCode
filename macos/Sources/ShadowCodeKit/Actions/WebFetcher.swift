@@ -52,8 +52,17 @@ public enum IPAddress: Sendable, Equatable, CustomStringConvertible {
             if b[0..<10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
                 return IPAddress.v4(Array(b[12..<16])).isPublic  // IPv4-mapped
             }
+            if b[0..<8].allSatisfy({ $0 == 0 }) && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0 {
+                return false  // ::ffff:0:0/96 IPv4-translated (RFC 2765)
+            }
             if b[0..<12].allSatisfy({ $0 == 0 }) { return false }  // ::, ::1, IPv4-compatible
-            if b[0] == 0x00, b[1] == 0x64, b[2] == 0xFF, b[3] == 0x9B { return IPAddress.v4(Array(b[12..<16])).isPublic }  // NAT64
+            if b[0] == 0x00, b[1] == 0x64, b[2] == 0xFF, b[3] == 0x9B {
+                if b[4] == 0x00, b[5] == 0x01 { return false }  // 64:ff9b:1::/48 local-use NAT64 (RFC 8215)
+                if b[4..<12].allSatisfy({ $0 == 0 }) { return IPAddress.v4(Array(b[12..<16])).isPublic }  // 64:ff9b::/96 NAT64
+                return false
+            }
+            if b[0] == 0x20, b[1] == 0x02 { return IPAddress.v4(Array(b[2..<6])).isPublic }  // 2002::/16 6to4
+            if b[0] == 0x20, b[1] == 0x01, b[2] == 0x00, b[3] == 0x00 { return false }  // 2001::/32 Teredo
             if b[0] & 0xFE == 0xFC { return false }  // fc00::/7 unique local
             if b[0] == 0xFE, b[1] & 0xC0 == 0x80 { return false }  // fe80::/10 link-local
             if b[0] == 0xFE, b[1] & 0xC0 == 0xC0 { return false }  // fec0::/10 site-local (deprecated)
@@ -131,7 +140,9 @@ public struct WebFetcher: Sendable {
         }
         guard let host = url.host(percentEncoded: false), !host.isEmpty else { return "The address has no host." }
         if url.user != nil || url.password != nil { return "Addresses with a user name or password aren't fetched." }
-        let lower = host.lowercased()
+        var lower = host.lowercased()
+        while lower.hasSuffix(".") { lower.removeLast() }
+        guard !lower.isEmpty else { return "The address has no host." }
         if lower == "localhost" || lower.hasSuffix(".localhost") || lower.hasSuffix(".local") || lower.hasSuffix(".internal") {
             return "Pages on this Mac or the local network aren't fetched."
         }
@@ -197,9 +208,11 @@ public struct WebFetcher: Sendable {
             (data, response, truncated) = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
         } catch {
             if let reason = guardrail.refusal { throw ShadowError.denied(reason) }
+            if Task.isCancelled { throw CancellationError() }
             if work.isCancelled { throw ShadowError.timeout("The page didn't load within \(timeout).") }
             throw ShadowError.unavailable(reason: "The page couldn't be loaded: \(error.localizedDescription)", nextStep: nil)
         }
+        try Task.checkCancellation()
         // Every address the connection (and any redirect hop) really used must pass too (fail closed if unknown).
         let usedHops = await guardrail.connectedAddresses(waiting: .seconds(2))
         guard !usedHops.isEmpty else {
@@ -285,13 +298,17 @@ private final class FetchDelegate: NSObject, URLSessionTaskDelegate, @unchecked 
             self?.wakeAll()
         }
         defer { timer.cancel() }
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let ready = lock.withLock { () -> Bool in
-                if metricsArrived { return true }
-                waiters.append(continuation)
-                return false
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let ready = lock.withLock { () -> Bool in
+                    if metricsArrived || Task.isCancelled { return true }
+                    waiters.append(continuation)
+                    return false
+                }
+                if ready { continuation.resume() }
             }
-            if ready { continuation.resume() }
+        } onCancel: {
+            self.wakeAll()
         }
         return lock.withLock { remotes }
     }

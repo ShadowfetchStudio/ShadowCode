@@ -108,13 +108,28 @@ final class HTTPConnection: @unchecked Sendable {
     }
 
     private func receive(max: Int) async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: max) { data, _, complete, error in
-                if let error { continuation.resume(throwing: error) }
-                else if let data, !data.isEmpty { continuation.resume(returning: data) }
-                else if complete { continuation.resume(throwing: GatewayError.badRequest("The connection closed early.")) }
-                else { continuation.resume(returning: Data()) }
+        try Task.checkCancellation()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                connection.receive(minimumIncompleteLength: 1, maximumLength: max) { data, _, complete, error in
+                    if let error { continuation.resume(throwing: error) }
+                    else if let data, !data.isEmpty { continuation.resume(returning: data) }
+                    else if complete { continuation.resume(throwing: GatewayError.badRequest("The connection closed early.")) }
+                    else { continuation.resume(returning: Data()) }
+                }
             }
+        } onCancel: {
+            self.connection.cancel()
+        }
+    }
+
+    private static func isValidHeaderName(_ name: Substring) -> Bool {
+        guard !name.isEmpty else { return false }
+        return name.utf8.allSatisfy { byte in
+            (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A) ||
+            byte == 0x21 || byte == 0x23 || byte == 0x24 || byte == 0x25 || byte == 0x26 || byte == 0x27 ||
+            byte == 0x2A || byte == 0x2B || byte == 0x2D || byte == 0x2E || byte == 0x5E || byte == 0x5F ||
+            byte == 0x60 || byte == 0x7C || byte == 0x7E
         }
     }
 
@@ -142,7 +157,9 @@ final class HTTPConnection: @unchecked Sendable {
         var contentLengthValue: String?
         for line in lines {
             guard let colon = line.firstIndex(of: ":") else { throw GatewayError.badRequest("Malformed header.") }
-            let name = line[..<colon].lowercased()
+            let rawName = line[..<colon]
+            guard Self.isValidHeaderName(rawName) else { throw GatewayError.badRequest("Malformed header.") }
+            let name = rawName.lowercased()
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             if name == "content-length" {
                 if let existing = contentLengthValue, existing != value {
@@ -185,7 +202,10 @@ final class HTTPConnection: @unchecked Sendable {
 
     func send(status: Int, contentType: String, body: Data, extraHeaders: [String: String] = [:]) async {
         var head = "HTTP/1.1 \(status) \(Self.reason(status))\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
-        for (name, value) in extraHeaders { head += "\(name): \(value)\r\n" }
+        for (name, value) in extraHeaders where Self.isValidHeaderName(name[...]) {
+            let safeValue = value.filter { $0 != "\r" && $0 != "\n" }
+            head += "\(name): \(safeValue)\r\n"
+        }
         head += "\r\n"
         try? await write(Data(head.utf8) + body)
     }

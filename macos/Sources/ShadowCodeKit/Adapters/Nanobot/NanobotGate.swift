@@ -144,6 +144,14 @@ def describe(name, args, workspace, allow_commands):
                 "diffs": [{"path": path, "old": old, "new": content}]}
     if name == "apply_patch":
         if args.get("dry_run") is True:
+            edits = args.get("edits")
+            if isinstance(edits, list):
+                for edit in edits:
+                    raw = edit.get("path") if isinstance(edit, dict) else None
+                    if not isinstance(raw, str) or not raw.strip() or not _inside(workspace, _real(workspace, raw)):
+                        return _deny("Reading outside the project folder isn't allowed in ShadowCode.")
+            elif edits is not None:
+                return _deny("Error applying patch: must provide edits")
             return {"action": "allow"}
         files, error = _patch_result(workspace, args.get("edits"))
         if error:
@@ -172,10 +180,10 @@ CLOSED_PROXY_PORT = 9
 
 def network_guard(event, args):
     """sys.addaudithook: only this Mac, and never the closed proxy port."""
-    if event == "socket.connect":
-        address = args[1]
-        if not isinstance(address, tuple):
-            return  # a Unix socket
+    if event in ("socket.connect", "socket.sendto", "socket.sendmsg"):
+        address = args[1] if len(args) > 1 else None
+        if not isinstance(address, tuple) or len(address) < 2:
+            return  # a Unix socket or connected sendmsg without destination
         host, port = str(address[0]), address[1]
         if host in LOOPBACK and port != CLOSED_PROXY_PORT:
             return
