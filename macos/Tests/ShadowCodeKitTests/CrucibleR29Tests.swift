@@ -10,8 +10,27 @@ import Testing
         let dir = temporaryDirectory("r29-pi")
         let script = dir.appendingPathComponent("burst_pi.py")
         let python = """
-        import json, select, sys, time
-        for line in sys.stdin:
+        import json, os, select, sys, time
+        buf = b""
+        def read_line(timeout=None):
+            global buf
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while b"\\n" not in buf:
+                wait = None if deadline is None else max(0.0, deadline - time.monotonic())
+                if deadline is not None and wait <= 0.0:
+                    return None
+                if not select.select([0], [], [], wait)[0]:
+                    return None
+                chunk = os.read(0, 4096)
+                if not chunk:
+                    return None
+                buf += chunk
+            line, buf = buf.split(b"\\n", 1)
+            return line.decode("utf-8")
+        while True:
+            line = read_line()
+            if line is None:
+                break
             msg = json.loads(line)
             t = msg.get("type")
             if t == "get_state":
@@ -26,9 +45,10 @@ import Testing
                         print(json.dumps({"type": "extension_ui_request", "id": f"d-{i}", "method": "select", "title": f"shadowcode-approval:{cid}"}), flush=True)
                     replies = []
                     for _ in range(6):
-                        if not select.select([sys.stdin], [], [], 2.0)[0]:
+                        raw = read_line(2.0)
+                        if raw is None:
                             break
-                        r = json.loads(sys.stdin.readline())
+                        r = json.loads(raw)
                         replies.append(r.get("value") or ("cancelled" if r.get("cancelled") else ""))
                     print(json.dumps({"type": "message_start", "message": {"role": "assistant"}}), flush=True)
                     print(json.dumps({"type": "message_update", "assistantMessageEvent": {"type": "text_delta", "delta": ",".join(replies)}}), flush=True)
@@ -70,8 +90,27 @@ import Testing
         let dir = temporaryDirectory("r29-oi")
         let script = dir.appendingPathComponent("burst_oi.py")
         let python = """
-        import json, select, sys, time
-        for line in sys.stdin:
+        import json, os, select, sys, time
+        buf = b""
+        def read_line(timeout=None):
+            global buf
+            deadline = None if timeout is None else time.monotonic() + timeout
+            while b"\\n" not in buf:
+                wait = None if deadline is None else max(0.0, deadline - time.monotonic())
+                if deadline is not None and wait <= 0.0:
+                    return None
+                if not select.select([0], [], [], wait)[0]:
+                    return None
+                chunk = os.read(0, 4096)
+                if not chunk:
+                    return None
+                buf += chunk
+            line, buf = buf.split(b"\\n", 1)
+            return line.decode("utf-8")
+        while True:
+            line = read_line()
+            if line is None:
+                break
             msg = json.loads(line)
             m = msg.get("method")
             if m == "initialize":
@@ -87,9 +126,10 @@ import Testing
                                           "params": {"itemId": f"cmd-{i}", "command": f"echo {i}"}}), flush=True)
                     replies = []
                     for _ in range(6):
-                        if not select.select([sys.stdin], [], [], 2.0)[0]:
+                        raw = read_line(2.0)
+                        if raw is None:
                             break
-                        r = json.loads(sys.stdin.readline())
+                        r = json.loads(raw)
                         replies.append(r.get("result", {}).get("decision", ""))
                     print(json.dumps({"method": "item/agentMessage/delta", "params": {"delta": ",".join(replies)}}), flush=True)
                     print(json.dumps({"method": "turn/completed", "params": {"turn": {"status": "completed"}}}), flush=True)
