@@ -720,7 +720,13 @@ public actor InferenceGateway {
                     try await http.endChunked()
                 } else {
                     var data = Data()
-                    for try await byte in bytes { data.append(byte) }
+                    defer { bytes.task.cancel() }
+                    for try await byte in bytes {
+                        guard data.count < Limits.gatewayBodyBytes else {
+                            throw GatewayError.unavailable("The local model sent an oversized response.")
+                        }
+                        data.append(byte)
+                    }
                     markDelivered(connection)
                     responseStarted = true
                     await http.send(status: status, contentType: type, body: data)
@@ -768,7 +774,8 @@ public actor InferenceGateway {
                     try? await http.sendChunk(Data("data: ".utf8) + event + Data("\n\n".utf8))
                     try? await http.endChunked()
                 } else {
-                    await http.sendJSON(status: 502, Self.error(GatewayError.unavailable(error.localizedDescription)))
+                    let failure = error as? GatewayError ?? .unavailable(error.localizedDescription)
+                    await http.sendJSON(status: 502, Self.error(failure))
                 }
             }
             break forwarding

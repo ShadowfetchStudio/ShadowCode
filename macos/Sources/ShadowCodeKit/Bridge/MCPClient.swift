@@ -243,13 +243,21 @@ public final class MCPClient: Sendable {
     public func listTools() async throws -> [MCPTool] {
         var tools: [MCPTool] = []
         var cursor: String?
+        var seenCursors: Set<String> = []
+        var pages = 0
         repeat {
+            pages += 1
             let result = try await call("tools/list", cursor.map { ["cursor": .string($0)] } ?? [:])
             tools += (result["tools"].array ?? []).compactMap { tool in
                 tool["name"].string.map { MCPTool(name: $0, readOnlyHint: tool["annotations"]["readOnlyHint"].bool ?? false) }
             }
-            cursor = result["nextCursor"].string
-        } while cursor != nil && tools.count < 2_000
+            let next = result["nextCursor"].string
+            if let next, !next.isEmpty, seenCursors.insert(next).inserted {
+                cursor = next
+            } else {
+                cursor = nil
+            }
+        } while cursor != nil && tools.count < 2_000 && pages < 200
         return tools
     }
 

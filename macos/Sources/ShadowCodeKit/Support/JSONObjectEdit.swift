@@ -15,9 +15,20 @@ public enum JSONObjectEdit {
     public static func setting(_ values: [(key: String, value: JSONValue)], in data: Data) -> Data? {
         let bytes = [UInt8](data)
         guard let members = topLevelMembers(bytes) else { return nil }
+        // Coalesce duplicate keys so the last value wins (preserving first-seen order).
+        var ordered: [(key: String, value: JSONValue)] = []
+        var indexByKey: [String: Int] = [:]
+        for (key, value) in values {
+            if let index = indexByKey[key] {
+                ordered[index].value = value
+            } else {
+                indexByKey[key] = ordered.count
+                ordered.append((key, value))
+            }
+        }
         var replacements: [(range: Range<Int>, text: [UInt8])] = []
         var appended: [UInt8] = []
-        for (key, value) in values {
+        for (key, value) in ordered {
             guard let encoded = try? value.encoded() else { return nil }
             let matches = members.members.filter { $0.key == key }
             if matches.isEmpty {
