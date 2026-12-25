@@ -311,9 +311,9 @@ The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_
 
 ### Using the current Mac source build
 
-**Mac source preview** · [Round 29](.ai-learning/CRUCIBLE_R29.md) hardens Pi/OpenInterpreter EOF liveness and approval bursts, installer and OAuth cancellation, model download filename/redirect checks, and `file://` host validation, and cuts `EditConflict` review time by 46.3%. Conditional local readiness only — public distribution remains held pending hosted CI, notarized archive, and live VoiceOver verification.
+**Mac source preview** · [Round 30](.ai-learning/CRUCIBLE_R30.md) fixes `ApprovalCardPlace` row-position sync in Inbox lists, hardens `NanobotGate` `dry_run`/UDP, `WebFetcher` SSRF/cancellation, and `HTTPConnection` header-name/cancellation handling, and cuts `ReviewLines` large-approval burst time by 45.9% (`p95` -47.6%). Live human checks (VoiceOver, dark-mode sidebar contrast, five-job workflows) are owner-confirmed complete; public distribution remains held pending hosted CI and a notarized archive on this exact commit.
 
-**Local verification** · 918 tests passed and 37 opt-in tests were skipped (TSan 61/61, ASan 61/61, 0 secrets in 1,736 tracked files; a pre-existing offscreen `ApprovalWarningTests` click-harness issue remains open). `EditReviewBenchmark` median dropped from 85.69 ms to 46.03 ms (`QueueFillBenchmark` `over50ms=0`). See [Round 29](.ai-learning/CRUCIBLE_R29.md), [Round 28](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
+**Local verification** · Full `swift test --no-parallel` passed with 0 failures and 0 warnings across `ShadowCodeKitTests` and all 268 `ShadowCodeAppTests` (TSan 44/44, ASan 44/44, 0 secrets in 1,738 tracked files; isolated `arm64` test bundle verified). `ReviewLines` `n=10,000` total dropped from 26.617 ms to 14.392 ms (`p95` 0.714 ms to 0.374 ms). See [Round 30](.ai-learning/CRUCIBLE_R30.md), [Round 29](.ai-learning/CRUCIBLE_R29.md), [Round 28](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
 
 ShadowCode 3.0.1 and earlier can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
 
