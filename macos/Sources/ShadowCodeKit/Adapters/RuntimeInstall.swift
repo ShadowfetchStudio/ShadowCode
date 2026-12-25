@@ -378,6 +378,7 @@ public enum RuntimeInstall {
     }
 
     static func run(_ command: (String, [String]), environment: [String: String], what: String, timeout: Duration) async throws {
+        try Task.checkCancellation()
         let child = try ManagedProcess(spec: LaunchSpec(executable: URL(fileURLWithPath: command.0), arguments: command.1,
                                                         environment: environment, grace: 2))
         child.closeInput()
@@ -386,9 +387,14 @@ public enum RuntimeInstall {
             try await Task.sleep(for: timeout)
             await child.stop()
         }
-        let code = await child.waitForExit()
+        let code = await withTaskCancellationHandler {
+            await child.waitForExit()
+        } onCancel: {
+            Task { await child.stop() }
+        }
         timer.cancel()
         await drain.value
+        try Task.checkCancellation()
         guard code == 0 else {
             throw ShadowError.processFailed("\(what) failed (exit \(code)). \(child.recentErrors.suffix(600))")
         }

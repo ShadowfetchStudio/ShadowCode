@@ -32,8 +32,9 @@ public actor PiRPCSession: AgentSession {
     private var outputTokens = 0
     private var lastError: String?
     private var userCancelled = false
+    private var readerEnded = false
 
-    public var isAlive: Bool { process.isRunning }
+    public var isAlive: Bool { !readerEnded && process.isRunning }
     public var rootProcessID: Int32? { process.isRunning ? process.pid : nil }
 
     /// Starts Pi and waits until it answers `get_state`.
@@ -192,6 +193,10 @@ public actor PiRPCSession: AgentSession {
             try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
             return
         }
+        guard !openDialogs.contains(id), openDialogs.count < 4 else {
+            try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
+            return
+        }
         guard let ask = ask(id: id, tool: call.name, args: call.args) else {
             try? send(["type": "extension_ui_response", "id": .string(id), "value": .string(Self.rejectValue)])
             turn.yield(.declined(id: "\(toolCallID)-declined", .unclearChange(title: Self.title(call.name, call.args))))
@@ -256,6 +261,7 @@ public actor PiRPCSession: AgentSession {
     }
 
     private func processEnded() {
+        readerEnded = true
         let error = ShadowError.processFailed("Pi stopped unexpectedly. \(process.recentErrors.split(separator: "\n").suffix(2).joined(separator: " "))")
         for continuation in pending.values { continuation.resume(throwing: error) }
         pending.removeAll()
@@ -274,6 +280,10 @@ public actor PiRPCSession: AgentSession {
 
     public func prompt(_ text: String) -> AsyncThrowingStream<AgentEvent, Error> {
         let (stream, continuation) = AsyncStream<AgentEvent>.makeThrowingStream()
+        guard !readerEnded else {
+            continuation.finish(throwing: ShadowError.processFailed("The agent connection has closed."))
+            return stream
+        }
         guard turn == nil else {
             continuation.finish(throwing: ShadowError.conflict("The agent is already working on something."))
             return stream

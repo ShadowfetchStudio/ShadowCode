@@ -319,7 +319,20 @@ public final class LoopbackReceiver: @unchecked Sendable {
     }
 
     public func stop() {
-        let listener = lock.withLock { () -> NWListener? in defer { self.listener = nil }; return self.listener }
+        let (listener, waiter) = lock.withLock { () -> (NWListener?, CheckedContinuation<String, Error>?) in
+            let listener = self.listener
+            self.listener = nil
+            let waiter: CheckedContinuation<String, Error>?
+            if delivered == nil {
+                delivered = .failure(CancellationError())
+                waiter = self.waiter
+                self.waiter = nil
+            } else {
+                waiter = nil
+            }
+            return (listener, waiter)
+        }
         listener?.cancel()
+        waiter?.resume(throwing: CancellationError())
     }
 }

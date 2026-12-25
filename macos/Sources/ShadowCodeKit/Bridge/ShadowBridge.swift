@@ -178,6 +178,7 @@ public actor ShadowBridge {
 
     deinit {
         for stream in subscribers.values { stream.finish() }
+        session.invalidateAndCancel()
     }
 
     private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
