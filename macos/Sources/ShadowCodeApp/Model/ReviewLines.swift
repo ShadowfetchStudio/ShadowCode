@@ -134,15 +134,55 @@ struct ReviewLines: Sendable {
     }
 
     private static func equal(_ lhs: Substring, _ rhs: Substring) -> Bool {
-        lhs.utf8.elementsEqual(rhs.utf8)
+        let a = lhs.utf8, b = rhs.utf8
+        guard a.count == b.count else { return false }
+        if let fast = a.withContiguousStorageIfAvailable({ abuf -> Bool? in
+            b.withContiguousStorageIfAvailable { bbuf -> Bool in
+                guard abuf.count == bbuf.count else { return false }
+                guard abuf.count > 0, let ap = abuf.baseAddress, let bp = bbuf.baseAddress else { return true }
+                return memcmp(ap, bp, abuf.count) == 0
+            }
+        }), let fast {
+            return fast
+        }
+        return a.elementsEqual(b)
     }
 
     /// Retain the line ending, including CRLF. A final newline changes
     /// the preceding line and does not introduce a phantom empty row.
     private static func split(_ text: String) throws -> [Substring] {
         let bytes = text.utf8
-        var start = text.startIndex
         var lines: [Substring] = []
+        lines.reserveCapacity(max(16, bytes.count / 40))
+        if let fast = try bytes.withContiguousStorageIfAvailable({ buffer -> [Substring] in
+            guard let base = buffer.baseAddress else { return [] }
+            let total = buffer.count
+            var pos = 0
+            var startIdx = bytes.startIndex
+            var scanned = 0
+            while pos < total {
+                if scanned >= 65_536 {
+                    try Task.checkCancellation()
+                    scanned = 0
+                }
+                if let found = memchr(base.advanced(by: pos), 10, total - pos) {
+                    let endOffset = (UnsafeRawPointer(found) - UnsafeRawPointer(base)) + 1
+                    let len = endOffset - pos
+                    let endIdx = bytes.index(startIdx, offsetBy: len)
+                    lines.append(text[startIdx..<endIdx])
+                    scanned += len
+                    pos = endOffset
+                    startIdx = endIdx
+                } else {
+                    lines.append(text[startIdx...])
+                    break
+                }
+            }
+            return lines
+        }) {
+            return fast
+        }
+        var start = text.startIndex
         for (offset, i) in bytes.indices.enumerated() {
             if offset.isMultiple(of: 65_536) { try Task.checkCancellation() }
             guard bytes[i] == 10 else { continue }
