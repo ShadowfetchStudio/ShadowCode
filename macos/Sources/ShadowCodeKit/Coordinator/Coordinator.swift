@@ -37,7 +37,13 @@ public actor Coordinator {
     private(set) lazy var displayStore = (try? Store(reading: store)) ?? store
 
     // Full text scans must not monopolize the display connection.
-    private(set) lazy var searchStore = (try? Store(reading: store)) ?? displayStore
+    private var cachedSearchStore: Store?
+    var searchStore: Store {
+        if let cachedSearchStore { return cachedSearchStore }
+        let reader = (try? Store(reading: store)) ?? displayStore
+        cachedSearchStore = reader
+        return reader
+    }
 
     // Restoring a short draft should not queue behind a long transcript.
     // Small rooms use the writer for display, so only the draft reader opens.
