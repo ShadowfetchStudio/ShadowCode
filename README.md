@@ -311,9 +311,9 @@ The full list, with causes: [`.ai-learning/KNOWN_ISSUES.md`](.ai-learning/KNOWN_
 
 ### Using the current Mac source build
 
-**Mac source preview** · [Round 28](.ai-learning/CRUCIBLE_R28.md) keeps late tool updates with the turn that requested them. Long rooms now look up each message’s recipients in an index rebuilt when the task list changes.
+**Mac source preview** · [Round 29](.ai-learning/CRUCIBLE_R29.md) hardens Pi/OpenInterpreter EOF liveness and approval bursts, installer and OAuth cancellation, model download filename/redirect checks, and `file://` host validation, and cuts `EditConflict` review time by 46.3%. Conditional local readiness only — public distribution remains held pending hosted CI, notarized archive, and live VoiceOver verification.
 
-**Local verification** · 538 tests passed and 34 were skipped. In paired runs with 10,000 earlier messages, 9 of 4,000 sends exceeded 50 ms, compared with 15 on R27. Pauses while returning to the window did not improve, with eight in each version. See [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
+**Local verification** · 918 tests passed and 37 opt-in tests were skipped (TSan 61/61, ASan 61/61, 0 secrets in 1,736 tracked files; a pre-existing offscreen `ApprovalWarningTests` click-harness issue remains open). `EditReviewBenchmark` median dropped from 85.69 ms to 46.03 ms (`QueueFillBenchmark` `over50ms=0`). See [R29 evidence](.ai-learning/CRUCIBLE_R29.md), [R28 evidence](.ai-learning/CRUCIBLE_R28.md), [test instructions](macos/TESTING.md) and [R27 endurance](.ai-learning/R27_ENDURANCE.md).
 
 ShadowCode 3.0.1 and earlier can omit the earliest messages when a room has more than 100,000 messages. Keep the original library if you need to export a long conversation again.
 

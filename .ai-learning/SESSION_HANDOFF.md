@@ -1,5 +1,7 @@
 # ShadowCode engineering handoff
 
+[Round 29 · 24 December 2026](CRUCIBLE_R29.md) · **83/100 release quality · 7,740/10,000 extreme · Conditional readiness** (`crucible/r29` from `f4e4d4d1`). Fixed `SC29-01` (Pi/OpenInterpreter stdout-EOF liveness & 4-card approval burst cap), `SC29-02` (`RuntimeInstall.run` cooperative cancellation), `SC29-03` (`ModelDownloader` filename validation & HTTPS/loopback redirect enforcement), `SC29-04` (`LoopbackReceiver.stop` waiter wake & `ShadowBridge` URLSession invalidation), and `SC29-05` (`LinkPolicy` remote `file://` host refusal). `EditConflict` UTF-8 line splitting and common-affix diffing cut `EditReviewBenchmark` median `85.69 → 46.03 ms` (`-46.3%`); `QueueFillBenchmark` `over50ms=0`. Verified: Pass 5 focused re-run `36/36` (`0` warnings), full suite `918` passed / `37` skipped (parallel-load flakes green in isolation; pre-existing offscreen `ApprovalWarningTests` click-harness issue remains), TSan `61/61`, ASan `61/61`, `0` secrets in `1,736` files, isolated `arm64` `--test` bundle `codesign --verify --deep --strict` OK. Remaining gates: hosted CI on this SHA, signed/notarized release archive, live VoiceOver, and `ApprovalWarningTests` harness fix.
+
 [Round 28 · 21 December 2026](CRUCIBLE_R28.md) · Keep the held-fetch regression and compare UI return delays with the routing benchmark. Live assistive checks remain open.
 
 [21 December 2026 · Endurance follow-up](R27_ENDURANCE.md) · Both room sessions and the four-hour gateway passed. The original review below records the earlier evidence.
