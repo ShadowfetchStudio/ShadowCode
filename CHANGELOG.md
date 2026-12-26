@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.0.2 build 1274 — Unreleased review branch
+## 3.0.2 build 1275 — Unreleased review branch
 
 - On Mac, Undo follows elapsed time even when the system clock changes. Startup stops if a damaged log header could conceal a restored room before cleanup.
 - Backup checks reject incompatible settings constraints. Model setup checks that the selected file still matches the verified file and protects documents that appear during a download. Removal and updates also check for edits made between launches, even if the size and modification date stayed the same.

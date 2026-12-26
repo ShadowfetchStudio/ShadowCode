@@ -377,6 +377,6 @@ Check the current tree and incomplete receipts before any retry. Check the recov
 
 See the [dashboard](../Shadowfetch-Review/00-MASTER-DASHBOARD.md), [regression evidence](../Shadowfetch-Review/16-REGRESSION-REPORT.md) and [pending product comparison](BOARD_2026-12-26.md). The separate campaign package holds `RUN.md`, `STATUS.md` and `registers/FINDINGS.md`.
 
-### Mac build 1274 follow-up
+### Mac build 1275 follow-up
 
 Model checks, room recovery and Rust corrections are committed through `eba765a0`. Use the current campaign ledger for clean reruns. Earlier interrupted attempts are retained. Git history determines the Mac build number. No deployment is authorized.

@@ -255,7 +255,7 @@ import Testing
         return (main, wal, shm, second)
     }
 
-    @Test(arguments: ["erased", "salt-one", "salt-two"])
+    @Test(arguments: ["erased", "salt-one", "salt-two", "salt-cleared", "restart"])
     func anAmbiguousUndoCannotBecomeAPermanentStartupPurge(_ damage: String) throws {
         let source = root.appendingPathComponent("undo")
         let seed = try fixture()
@@ -267,6 +267,23 @@ import Testing
         try seed.copy(to: source.path)
         let db = try SQLiteConnection(path: source.path)
         try db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        if damage == "restart" {
+            // A genuine reset after a longer generation leaves valid old frames.
+            try db.execute("UPDATE rooms SET title='Before' WHERE id='r'")
+            try db.execute("UPDATE rooms SET title='After' WHERE id='r'")
+            try db.execute("PRAGMA wal_checkpoint(RESTART)")
+            try db.execute("UPDATE rooms SET deleted_at=1 WHERE id='r'")
+            let log = try Data(contentsOf: file("-wal", at: source))
+            let page = try #require(try db.query("PRAGMA page_size").first?.int("page_size"))
+            let second = 32 + 24 + page
+            try #require(log.count >= second + 24 + page)
+            try #require(log[16..<24] != log[(second + 8)..<(second + 16)])
+            try Data(contentsOf: source).write(to: live)
+            try log.write(to: file("-wal"))
+            try Data(contentsOf: file("-shm", at: source)).write(to: file("-shm"))
+            try Store.checkBeforeOpening(live)
+            return
+        }
         try db.execute("UPDATE rooms SET deleted_at=1 WHERE id='r'")
         let offset = try Data(contentsOf: file("-wal", at: source)).count
         try db.execute("UPDATE rooms SET deleted_at=NULL WHERE id='r'")
@@ -276,6 +293,7 @@ import Testing
         switch damage {
         case "salt-one": wal[offset + 8] ^= 1
         case "salt-two": wal[offset + 12] ^= 1
+        case "salt-cleared": wal.replaceSubrange((offset + 8)..<(offset + 16), with: Data(count: 8))
         default: wal.replaceSubrange(offset..<(offset + 16), with: Data(count: 16))
         }
         try Data(contentsOf: source).write(to: live)

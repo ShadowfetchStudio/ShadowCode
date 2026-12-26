@@ -47,8 +47,9 @@ struct RecoveryLog {
                 // Preserve the original set in either case.
                 // A normal restart increments the first salt and randomizes
                 // the second. One unchanged word can indicate a torn commit.
+                let frameSalt = log[(offset + 8)..<(offset + 16)]
                 if field(offset) == 0 || field(offset + 8) == field(16) || field(offset + 12) == field(20)
-                    || log[(offset + 4)..<(offset + 16)].allSatisfy({ $0 == 0 }) {
+                    || frameSalt.allSatisfy({ $0 == 0 }) {
                     suspect = true
                 }
                 uncertain = true
