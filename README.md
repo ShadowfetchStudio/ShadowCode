@@ -6,6 +6,8 @@ ShadowCode is a free, open-source app where AI agents work together on your proj
 
 **Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
+**Mac review build 3.0.2 (1272)** is unreleased. The download above is the earlier public version. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
+
 ### An open-source project by Shadowfetch
 
 ShadowCode is a free, open-source harness for AI agents. ShadowCode 3.0 for Mac lets

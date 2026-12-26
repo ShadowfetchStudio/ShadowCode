@@ -404,3 +404,22 @@ The owner's library was put back afterwards, and the installed 3.0.1 was not tou
 - Two packaged copies of the app side by side. The lock was tested with two processes that use the real engine.
 - The complete Rust test suite. Five of its files were run in isolation for SC-095.
 - A notarized build. The packaged test app was built, checked and started at `7ad464d2`, and the room probe passed. A release needs the real signature, Apple's approval and a checked first start.
+
+## 26 December 2026 UTC · Selected local results through 03:38 UTC
+
+The source window runs from `ccebf5fe` through `194ddf2e`. Each tag identifies `evidence/sc/runs/<tag>/` in the separate campaign package. Read `plan.json` for the starting commit and local changes, `result.json` for completion and `stdout.log` for failures. Selections overlap. A run with edits belongs to those inputs, even when a later commit contains the correction.
+
+| Scope | Receipts and limits |
+| --- | --- |
+| Intake | `b0-discover` listed 710 Kit and 275 App methods. `b0-core` recorded 679 passes and 31 skips. `b0-history-events` exercised the long export. `ui-types1`, `ui-build1` and `ui-test1` completed, including 870 web tests. The two full App styles are pending. |
+| SC-138 | `rcpt2-test_supervisor` passed 21 controls including early zero exit, nonzero exit, signal, timeout and truncation. `guard1-shipped` covered three methods. `b0-exit-parallel1` had 46 passes and two skips. No complete serial and parallel reproduction exists. |
+| Bridge | `bridge-recheck-red1` failed 5 of 20. `bridge-recheck-green1` passed 51 with the revised grant and pagination checks. Synthetic connections only. |
+| Recovery | `recover2-red1` failed 8 of 9. `recover2-broad1` passed 45. Further cases failed in `ownership-red1`, `journal-red2` and `journal-red3`. On edits based on `43f856fe`, `journals-green1` passed 58. `journals-green2` passed 75 including the two-commit restart and 30-second Undo boundary, with one long-export skip. `194ddf2e` excludes the unresolved model replacement fixture. |
+| Interaction and privacy | `journeys-red1` failed 9 of 11. `journeys-green1` still failed a clipped approval case. `journeys-green2` passed 19 and `setup3-green1` passed 25 including Back, deselection and clipped quoted values. Keyboard events were synthetic. |
+| Rust | `rust3-fmt`, `rust3-clippy` and `rust4-build` succeeded on earlier inputs. `rust4-investigate` at `b8ea00d7` reported five failures across four targets plus a separate nested-output parsing issue. Two focused timing checks in `prepare-trace1` cannot clear those failures. |
+
+SC-048 uses ten fills of 230 sends with 10,000 earlier messages and a pending approval. The timer starts immediately before enqueue and stops on main-actor return. The historical misses were 56.834708, 54.219458, 51.771375, 52.355084 and 53.733917 ms. The original individual fast samples are unavailable. See `registers/history/INCIDENTS.md` and `evidence/sc/room/board25/original.json` in the campaign package. No new qualifying trial is recorded.
+
+### Mac build 1272 · precommit evidence
+
+On 26 December UTC, `publication7-red2` and `recovery8-red` exposed model replacement, countdown and recovery failures. After corrections, `publication8-green` passed all 53 selected Swift functions with no skips on the working sources committed through `eba765a0`. This was a focused run. The earlier Rust attachment and diagnostic controls passed, but the interrupted integration run supplied no final result. The campaign ledger records checks on the committed tree separately.

@@ -953,3 +953,9 @@ gets the person's real library, settings and saved keys.
   else from the environment (tried with an app name that does not exist).
 
 [R27](CRUCIBLE_R27.md) · Trim Grok Bot text before accepting completion. An attachment alone can complete the task.
+
+## 26 December 2026 UTC · Recovery, connections and user intent
+
+At `fa5d9d87` recovery validates a private copy and tracks SQLite companions with the primary file. Later failures in [record 16](../Shadowfetch-Review/16-REGRESSION-REPORT.md) show why a healthy primary file alone cannot identify the latest committed content. At `194ddf2e`, compare the observed log boundaries with the SQLite checkpoint on a private copy. Preserve ambiguous input for recovery.
+
+At `1d8d4351` a new bridge grant requires fresh project selection. Repeating a server address cannot identify the previous account. Publish a complete listing before advancing the cursor. At `43f856fe` Back and deselection retire outstanding setup checks. Treat a quoted value cut at an escape as private through the end of that line.

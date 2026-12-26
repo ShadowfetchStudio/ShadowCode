@@ -632,3 +632,13 @@ The owner may use this version, with care, on macOS 27. I do not approve it for 
 | 24 December 2026, after the release page was changed | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-143, P4, is closed in part: the page of 3.0.2 now warns about 3.0.1's button. The rest of SC-143, SC-142 and the new SC-144, all P4, are open |
 | 24 December 2026, after the links and the order on the release page were corrected | the published 3.0.2 (build 1214) | 96.25 | Unchanged. SC-143 and SC-144, both P4, are closed. SC-142, P4, is open |
 | 24 December 2026, after recovery testing | the published 3.0.2 (build 1214) | 96.25 | SC-142 closed by owner direction. Documentation and test evidence only. No rescore or change to the verdict. |
+
+## 26 December 2026 UTC · Local continuation through `194ddf2e`
+
+**VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+Release remains blocked by SC-048, SC-138, outstanding data protection checks and Rust failures. The full Mac suites in both control styles, platform and skip reconciliation, independent retests, keyboard and assistive workflows, clean upgrade and distribution evidence remain incomplete.
+
+Hosted run `51773108715` passed at `2b883589`, before the December 25 corrections. Three conditional jobs were skipped. The revised source has no matching hosted verification. The older 3.0.2-1249 archive cannot certify this work. The separate campaign package records the matrix in `registers/CI.md`.
+
+The required three consecutive clean runs, eight continuous hours and eleven independent reports on one frozen source and artifact remain outstanding. No release or production action is authorized.

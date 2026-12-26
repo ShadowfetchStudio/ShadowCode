@@ -171,3 +171,17 @@ Any one of the seven half points in file 17 would have brought her 96.5 for `7ad
 If the product code changes, the full local check must also pass again. Publishing, merging and installing each need the owner's own go-ahead.
 
 Details: `13-DEFECT-REGISTER.md`, `16-REGRESSION-REPORT.md`, `17-BEFORE-AFTER-SCORES.md` and `19-REMAINING-IMPROVEMENTS.md`. Nothing here is a result until it cites evidence.
+
+## 26 December 2026 UTC · Engineering checkpoint through `194ddf2e`
+
+**VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+`review/board97-sc` continues `ccebf5fe` (reviewed source `88d1f88a`). The 22 numbered records preserve both December 25 passes. The next Board v1.0 pass is 3. Crucible R31 was recorded at `2b883589` on December 25 at 05:49:03 EST, so its next round is R32. Neither review has been completed here.
+
+The historical 17/17 corrections and 948 passes with 37 skips belong to the prior scope. Independent rechecks on a frozen candidate stand at 0/17. No candidate is frozen. All eleven roles are pending, with 0/3 consecutive clean runs and 0/8 hours of qualifying endurance.
+
+See [defects](13-DEFECT-REGISTER.md), [test evidence](16-REGRESSION-REPORT.md) and the [release decision](20-FINAL-RELEASE-DECISION.md). The separate campaign package indexes the historical records in `registers/history/` under `HISTORY.md`, `CORRECTIONS.md` and `SKIPS.md`.
+
+### Unreleased Mac build 3.0.2 (1272)
+
+The review branch includes the recovery, model and desktop follow-ups through `eba765a0`. Production remains paused. No reviewer scores are assigned.

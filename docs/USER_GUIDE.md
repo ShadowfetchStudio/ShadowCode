@@ -2,6 +2,12 @@
 
 **On a Mac**, read down to [Earlier desktop workflow](#earlier-desktop-workflow). Almost everything after that heading describes ShadowCode 2.x for Linux and Windows.
 
+### Changes under review in Mac build 3.0.2 (1272)
+
+If ShadowCode reports that a damaged log may hide an Undo, keep the whole data folder together, including the database, its `-wal` file and its `-shm` file. Make a separate copy before restoring a verified backup. If ShadowCode rejects a backup, keep it and try another copy.
+
+If a model file changes during setup, check the file you chose and select it again. Keep any existing document with the same name safe before retrying a download.
+
 ## Start on Mac
 
 In ShadowCode 3.0 for Mac, **Choose Agents** opens setup again after you skip it. Select **Get Started** to look for installed agents. Pick the connection you intend to use.

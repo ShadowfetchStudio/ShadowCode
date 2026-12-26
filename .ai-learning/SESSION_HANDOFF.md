@@ -368,3 +368,15 @@ it, which changed the owner's own keychain list. Never run the `security` comman
 test or a UI run; use an in-memory store ([the rule is in LEARNINGS](LEARNINGS.md)).
 
 [R27](CRUCIBLE_R27.md) · Conditional local readiness on the isolated R26 snapshot. Review remaining gates before distribution.
+
+## 26 December 2026 UTC · Local board continuation
+
+**VERIFICATION INCOMPLETE • PRODUCTION PAUSED**. `review/board97-sc` continues `ccebf5fe96537079dbf81371f131e61585023bec` through `194ddf2e3e9bf9d0e0d214ac12871c4ca4b02c3c` at this checkpoint. Board pass 3 and Crucible R32 remain pending.
+
+Check the current tree and incomplete receipts before any retry. Check the recovery and Undo changes at `194ddf2e` against the precommit `journals-green2` receipt. The model replacement fixture remained separate. Recheck model replacement and the full Undo interval. The original room and both App suites need an uncontested display. Keep test profiles isolated.
+
+See the [dashboard](../Shadowfetch-Review/00-MASTER-DASHBOARD.md), [regression evidence](../Shadowfetch-Review/16-REGRESSION-REPORT.md) and [pending product comparison](BOARD_2026-12-26.md). The separate campaign package holds `RUN.md`, `STATUS.md` and `registers/FINDINGS.md`.
+
+### Mac build 1272 follow-up
+
+Model checks, room recovery and Rust corrections are committed through `eba765a0`. Use the current campaign ledger for clean reruns. Earlier interrupted attempts are retained. Git history determines the Mac build number. No deployment is authorized.

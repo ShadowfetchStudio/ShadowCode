@@ -530,3 +530,7 @@
     menu-bar Quit uses sheet-safe `model.quit()`; dark-mode offscreen snapshots fixed.
 
 [R27](CRUCIBLE_R27.md) · Three of 1,000 long-room sends exceeded 50 ms after compilation. Trace UI return latency and test turn replacement during actions.
+
+## 26 December 2026 UTC · Continuation through `194ddf2e`
+
+SC-048 and SC-138 remain open. The new synthetic cases showed that valid SQLite integrity results can accompany missed commits, that cleanup can remove late companion files and that a replacement model can be targeted after confirmation. Another room’s purge could shorten Undo by half a second. See [record 13](../Shadowfetch-Review/13-DEFECT-REGISTER.md) for the open IDs and [record 16](../Shadowfetch-Review/16-REGRESSION-REPORT.md) for the latest checks. Preserve the owner’s SC-142 closure.

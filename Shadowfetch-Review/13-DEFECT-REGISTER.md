@@ -2600,3 +2600,24 @@ None of these was counted as a defect in Round 1. The list is kept as it was. La
 - The baseline test failure as a product fault. It is a test fault, SC-060.
 - SC-078, the Inbox conflict button. The interface engineer had misread the code and withdrew it.
 - The Chief's Round 1 proposal to match approvals to tool calls. She withdrew it, because they share no ID.
+
+## 26 December 2026 UTC · Open findings through `194ddf2e`
+
+**SC-048 remains open.** Five of 2,300 immediate returns exceeded 50 ms. The longest was 56.834708 ms. The return to the main actor accounted for most of each delay. Attribution is unresolved. All three required 2,300-send trials on one final build remain outstanding.
+
+**SC-138 remains open.** The plain `final24-code` and shipped `final28-code` suites stopped with status zero before their final summaries. `f4703e50` checks discovery, terminal results and command status. The original caller and process histories remain unknown. **SC-142 remains closed by owner direction.** The new recovery failures have separate IDs.
+
+| Findings | Local changes and remaining exposure |
+| --- | --- |
+| SC26-02–09, 22–24 | `043b41ce` and `1d8d4351` bind listings, details and cursors to the grant and project. Recheck changing pages and late events. A server can omit totals. |
+| SC26-10–14, 17–21, 33, 41 | `2b8698dd` and `fa5d9d87` protect recovery sets and check the schema. Later tests exposed unwanted cleanup of late files, unwritable schemas and lost commits with damaged or mixed journals. `194ddf2e` adds private SQLite checks. Reopen and compare each retained generation independently. |
+| SC26-25–31, 34, 36, 42 | `02be3255`, `b8ea00d7` and `43f856fe` address import, diagnostic privacy, setup, Undo and approval targeting. Model replacement after confirmation and premature purge in another room still require independent proof. |
+| SC26-01, 15–16, 32, 35, 37–40 | Local tool and package checks changed. Worktree attachment ownership remains under investigation. Five Rust failures still need resolution. |
+
+The campaign package records severity, reproductions and remaining checks in `registers/FINDINGS.md`. QA26-02, 10–16, 18–20 and 23–24 cover test isolation, verification and completeness. Local fixes carry no independent closure.
+
+### Follow-up on 26 December UTC
+
+- SC26-43 (P1). A model path could change between hashing and registration. Commit `bf7e2eeb` checks the opened file and the selection again inside the writer transaction.
+- SC26-44 (P1). A download could replace an unrelated document. The same commit checks ownership and destination identity during publication.
+- SC26-20, SC26-36 and SC26-41. Commit `eba765a0` covers settings constraints, elapsed Undo time and the risk of deleting a room after damage to its Undo log frame. Independent qualification remains open.
