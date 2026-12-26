@@ -734,6 +734,19 @@ import Testing
 
     // MARK: SC-036
 
+    @Test func anExpiredCountdownCannotSpeakPositiveTime() async throws {
+        let start = ContinuousClock.now
+        let undo = SpokenTimer("Undo", until: start + .seconds(30))
+        #expect(undo.seconds(now: Date.now.addingTimeInterval(60), instant: start + .seconds(5)) == 25)
+        let app = try await InterfaceFixture(agents: [])
+        let timer = HostedView(SpokenTimer("Expired", until: Date.now.addingTimeInterval(-35)),
+                               model: app.model, size: CGSize(width: 300, height: 80))
+        defer { timer.close() }
+        let value = await timer.elements().first { $0.label == "Expired" }?.value
+        #expect(value == SpokenTimer.spoken(0))
+        await app.close()
+    }
+
     @Test func timersSpeakTheTimeLeft() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("One")

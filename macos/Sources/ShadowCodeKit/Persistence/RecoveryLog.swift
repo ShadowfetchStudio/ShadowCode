@@ -5,6 +5,7 @@ import Foundation
 struct RecoveryLog {
     let lastCommit: Int
     let uncertainTail: Bool
+    let erasedHeader: Bool
 
     private static let unreadable = ShadowError.databaseDamaged(
         "ShadowCode couldn’t verify the latest library changes. Keep the entire data folder, including the database logs, before restoring a backup.")
@@ -32,7 +33,7 @@ struct RecoveryLog {
         guard (512...65_536).contains(page), page.nonzeroBitCount == 1 else { throw unreadable }
         let salt = log[16..<24]
         var last = 0, current = 0, offset = 32
-        var uncertain = false, stale = false
+        var uncertain = false, stale = false, erased = false
         while offset < log.count {
             let available = log.count - offset
             guard available >= 16 else {
@@ -44,6 +45,9 @@ struct RecoveryLog {
                 // A shorter generation can leave old frames behind. A torn
                 // header can also erase both the salt and the commit marker.
                 // Preserve the original set in either case.
+                if field(offset) == 0 || log[(offset + 4)..<(offset + 16)].allSatisfy({ $0 == 0 }) {
+                    erased = true
+                }
                 uncertain = true
                 stale = true
             } else {
@@ -56,7 +60,7 @@ struct RecoveryLog {
             }
             offset += 24 + page
         }
-        return Self(lastCommit: last, uncertainTail: uncertain || current > last)
+        return Self(lastCommit: last, uncertainTail: uncertain || current > last, erasedHeader: erased)
     }
 
     func verify(_ database: SQLiteConnection) throws {

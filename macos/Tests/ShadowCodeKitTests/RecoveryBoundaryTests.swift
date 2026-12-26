@@ -255,6 +255,34 @@ import Testing
         return (main, wal, shm, second)
     }
 
+    @Test func anAmbiguousUndoCannotBecomeAPermanentStartupPurge() throws {
+        let source = root.appendingPathComponent("undo")
+        let seed = try fixture()
+        try seed.execute("""
+            INSERT INTO workspaces(id,name,root_path,created_at) VALUES('w','Fixture','/fixture',1);
+            INSERT INTO rooms(id,workspace_id,title,created_at) VALUES('r','w','Room',1);
+            INSERT INTO drafts(room_id,body,updated_at) VALUES('r','preserve',1);
+            """)
+        try seed.copy(to: source.path)
+        let db = try SQLiteConnection(path: source.path)
+        try db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        try db.execute("UPDATE rooms SET deleted_at=1 WHERE id='r'")
+        let offset = try Data(contentsOf: file("-wal", at: source)).count
+        try db.execute("UPDATE rooms SET deleted_at=NULL WHERE id='r'")
+        try #require(try db.query("SELECT id FROM rooms WHERE deleted_at IS NULL").count == 1)
+        var wal = try Data(contentsOf: file("-wal", at: source))
+        try #require(offset > 32 && wal.count > offset + 16)
+        wal.replaceSubrange(offset..<(offset + 16), with: Data(count: 16))
+        try Data(contentsOf: source).write(to: live)
+        try wal.write(to: file("-wal"))
+        try Data(contentsOf: file("-shm", at: source)).write(to: file("-shm"))
+        let before = try contents()
+        for _ in 0..<2 {
+            #expect(throws: ShadowError.self) { _ = try Store(url: live) }
+            #expect(try contents() == before)
+        }
+    }
+
     @Test(arguments: ["intact", "salt", "lost-header"])
     func twoCommittedUpdatesKeepTheLaterEvidenceWhenItsSaltChanges(damage: String) async throws {
         var image = try twoCommitImage()
@@ -358,11 +386,14 @@ import Testing
         #expect(try contents() == before)
     }
 
-    @Test(arguments: ["missing-unique", "missing-foreign-key", "required-column", "null-default", "expression-default", "generated", "partial-upgrade"])
+    @Test(arguments: ["missing-unique", "missing-foreign-key", "required-column", "null-default", "expression-default", "generated", "key-limit", "generated-limit", "partial-upgrade"])
     func theCopyMustSupportRealWritesAndMigrations(_ fault: String) throws {
         let version = fault == "partial-upgrade" ? 7 : 8
         let db = try SQLiteConnection(path: ":memory:")
         for var sql in Store.migrations.prefix(version) {
+            if fault == "key-limit" {
+                sql = sql.replacingOccurrences(of: "settings (key TEXT PRIMARY KEY,", with: "settings (key TEXT PRIMARY KEY CHECK(length(key)<=32),")
+            }
             if fault == "missing-unique" { sql = sql.replacingOccurrences(of: ", UNIQUE(task_id, call_id)", with: "") }
             if fault == "missing-foreign-key" {
                 sql = sql.replacingOccurrences(of: "room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE, body",
@@ -372,6 +403,14 @@ import Testing
         }
         try db.execute("PRAGMA user_version = \(version)")
         if fault == "required-column" { try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT NOT NULL") }
+        if fault == "generated-limit" {
+            try db.execute("ALTER TABLE settings ADD COLUMN chars INT AS (length(key)) CHECK(chars<=32)")
+        }
+        if fault.hasSuffix("-limit") {
+            #expect(throws: ShadowError.self) {
+                try db.run("INSERT INTO settings(key,value) VALUES(?,?)", ["local_model_file.v1.qwen3-4b-instruct-2507", "fixture"])
+            }
+        }
         if fault == "generated" {
             try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT GENERATED ALWAYS AS (NULL) VIRTUAL NOT NULL")
             #expect(throws: ShadowError.self) {

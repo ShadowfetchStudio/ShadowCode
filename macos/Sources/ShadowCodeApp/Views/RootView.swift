@@ -257,7 +257,7 @@ struct UndoDeleteBanner: View {
         if let deletion = model.deletionInBanner {
             HStack(spacing: 12) {
                 Label("Deleted “\(deletion.room.title)”", systemImage: "trash")
-                SpokenTimer("Time left to undo", until: deletion.deadline).foregroundStyle(.secondary)
+                SpokenTimer("Time left to undo", until: deletion.end).foregroundStyle(.secondary)
                 // No ⌘Z: it would take text undo away from the composer for 30 seconds.
                 Button("Undo") { model.undoDelete(deletion) }
                 Button { model.closeDeletionBanner(deletion) } label: { Image(systemName: "xmark") }
