@@ -255,21 +255,24 @@ import Testing
         return (main, wal, shm, second)
     }
 
-    @Test(arguments: [false, true])
-    func twoCommittedUpdatesKeepTheLaterEvidenceWhenItsSaltChanges(damage: Bool) async throws {
+    @Test(arguments: ["intact", "salt", "lost-header"])
+    func twoCommittedUpdatesKeepTheLaterEvidenceWhenItsSaltChanges(damage: String) async throws {
         var image = try twoCommitImage()
-        if damage { image.wal[image.second + 12] ^= 1 }
+        if damage == "salt" { image.wal[image.second + 12] ^= 1 }
+        if damage == "lost-header" {
+            image.wal.replaceSubrange(image.second..<(image.second + 16), with: Data(count: 16))
+        }
         try image.main.write(to: live)
         try image.wal.write(to: file("-wal"))
         try image.shm.write(to: file("-shm"))
         let before = try contents()
-        let expected = damage ? "first-ok" : "next-one"
+        let expected = damage != "intact" ? "first-ok" : "next-one"
         for _ in 0..<2 {
             let store = try Store(url: live)
             #expect(try await store.setting("proof") == expected)
         }
         let folders = try manager.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("Recovery files ") }
-        if damage {
+        if damage != "intact" {
             try #require(folders.count == 1)
             let kept = root.appendingPathComponent(folders[0])
             for suffix in ["", "-wal", "-shm"] {
@@ -355,7 +358,7 @@ import Testing
         #expect(try contents() == before)
     }
 
-    @Test(arguments: ["missing-unique", "missing-foreign-key", "required-column", "null-default", "expression-default", "partial-upgrade"])
+    @Test(arguments: ["missing-unique", "missing-foreign-key", "required-column", "null-default", "expression-default", "generated", "partial-upgrade"])
     func theCopyMustSupportRealWritesAndMigrations(_ fault: String) throws {
         let version = fault == "partial-upgrade" ? 7 : 8
         let db = try SQLiteConnection(path: ":memory:")
@@ -369,6 +372,12 @@ import Testing
         }
         try db.execute("PRAGMA user_version = \(version)")
         if fault == "required-column" { try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT NOT NULL") }
+        if fault == "generated" {
+            try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT GENERATED ALWAYS AS (NULL) VIRTUAL NOT NULL")
+            #expect(throws: ShadowError.self) {
+                try db.run("INSERT INTO settings(key, value) VALUES(?, ?)", ["proof", "write"])
+            }
+        }
         if fault == "null-default" || fault == "expression-default" {
             let expression = fault == "null-default" ? "null" : "(abs(NULL))"
             try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT NOT NULL DEFAULT \(expression)")

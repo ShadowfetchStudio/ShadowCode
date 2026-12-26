@@ -41,9 +41,10 @@ struct RecoveryLog {
                 break
             }
             if log[(offset + 8)..<(offset + 16)] != salt {
-                // A checkpoint can leave fully written pages from the previous
-                // generation behind a new, shorter log. They are not commits.
-                if current == 0 || field(offset + 4) != 0 { uncertain = true }
+                // A shorter generation can leave old frames behind. A torn
+                // header can also erase both the salt and the commit marker.
+                // Preserve the original set in either case.
+                uncertain = true
                 stale = true
             } else {
                 guard !stale, field(offset) != 0 else { throw unreadable }

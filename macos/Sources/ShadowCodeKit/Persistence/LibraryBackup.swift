@@ -320,8 +320,8 @@ extension Store {
         let present = Set(try db.query(tables).compactMap { $0.string("name") })
         func columns(_ connection: SQLiteConnection, _ table: String) throws -> [String: [SQLValue]] {
             var result: [String: [SQLValue]] = [:]
-            for row in try connection.query("PRAGMA table_info(\(table))") {
-                if let name = row.string("name") { result[name] = [row["type"], row["notnull"], row["pk"], row["dflt_value"]] }
+            for row in try connection.query("PRAGMA table_xinfo(\(table))") {
+                if let name = row.string("name") { result[name] = [row["type"], row["notnull"], row["pk"], row["dflt_value"], row["hidden"]] }
             }
             return result
         }
