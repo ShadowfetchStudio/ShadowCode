@@ -117,7 +117,7 @@ struct InspectorView: View {
                             Text(verbatim: resolved.outcome)
                                 .font(.caption).foregroundStyle(.hintInk)
                             Text(verbatim: resolved.contributors)
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.hintInk)
                             Button("Undo") { model.undoLastConflictResolution() }
                                 .controlSize(.small)
                                 .accessibilityLabel("Undo conflict resolution in \(resolved.fileName)")

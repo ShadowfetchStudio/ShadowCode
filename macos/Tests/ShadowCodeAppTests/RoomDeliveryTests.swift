@@ -7,6 +7,46 @@ import Testing
 /// Nothing reloads the model for us while the original, stop and retry race.
 @MainActor @Suite(.serialized) struct RoomDeliveryTests {
     @Test(arguments: [false, true])
+    func aResumedPlanWinsInDispatchOrderAfterOverflow(clear: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let room = try await app.room("Resumed")
+            let model = app.model
+            model.selection = nil
+            let store = app.coordinator.store
+            let agent = app.agents[0].id
+            let original = TaskRecord(workspaceID: app.workspace.id, roomID: room.id, ownerAgentID: agent,
+                                      correlationID: "earlier", objective: "First", createdAt: .now.addingTimeInterval(-20))
+            let later = TaskRecord(workspaceID: app.workspace.id, roomID: room.id, ownerAgentID: agent,
+                                   correlationID: "later", objective: "Second", createdAt: .now.addingTimeInterval(-15))
+            try await store.createTask(original, message: nil)
+            try await store.transition(original.id, to: .paused, reason: "Wait")
+            try await store.createTask(later, message: nil)
+            try await store.transition(later.id, to: .running, reason: "Sent", dispatch: true)
+            try await store.savePlan(taskID: later.id, steps: [PlanStep(id: 1, text: "Second", status: "completed")])
+            try await store.transition(later.id, to: .succeeded, reason: "Complete")
+            try await store.transition(original.id, to: .queued, reason: "Resumed")
+            try await store.transition(original.id, to: .running, reason: "Sent", dispatch: true)
+            let final = clear ? [] : [PlanStep(id: 1, text: "First", status: "completed")]
+            try await store.savePlan(taskID: original.id, steps: final)
+            try await store.transition(original.id, to: .succeeded, reason: "Complete")
+            let tasks = try await app.coordinator.tasks()
+            try #require(tasks.map(\.id) == [later.id, original.id])
+            let firstSent = try #require(tasks[0].dispatchedAt)
+            let lastSent = try #require(tasks[1].dispatchedAt)
+            try #require(lastSent > firstSent)
+            let key = "\(room.id):\(agent)"
+            await model.handle(.plan(roomID: room.id, agentID: agent, steps: final))
+            await model.reconcileProgress { model.allTasks = tasks }
+            #expect(model.plans[key] == (clear ? nil : final))
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
     func openingAnOlderRoomAfterOverflowRebuildsItsLastPlan(clear: Bool) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         do {
@@ -44,9 +84,15 @@ import Testing
             await model.loadRoom(hidden.id)
             try #require(model.roomTasks.first?.id == old.id && model.roomTasks.first?.plan == final)
             #expect(model.plans[key] == (clear ? nil : final))
-            // An actual later event must survive another load of this room.
+            // A live event must supersede a deferred repair even before
+            // opening that room for the first time after another overflow.
+            model.selection = nil
+            await model.reconcileProgress {
+                await model.updateTasks { try await app.coordinator.tasks() }
+            }
             let next = [PlanStep(id: 2, text: "Next", status: "in_progress")]
             await model.handle(.plan(roomID: hidden.id, agentID: agent, steps: next))
+            model.selection = .room(hidden.id)
             await model.loadRoom(hidden.id)
             #expect(model.plans[key] == next)
         } catch {

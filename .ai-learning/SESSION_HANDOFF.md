@@ -424,3 +424,11 @@ The compact inspector respects later selection and focus changes. The test harne
 Next investigate the cost of reopening a cleanly closed library, keeping the single-file handoff, read-only retirement, pinned-reader guarantees and all recovery checks. Continue the immediate-send benchmark and isolated desktop rehearsal. No distribution or hosted action.
 
 Exercise a paused task dispatched after a newer prompt, a live update before a deferred first room load and small-text contrast in the inspector.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+Overflow recovery now prefers live work and then the task that was actually dispatched most recently. This matters when an older prompt resumes after a later one finishes. The correction includes explicit plan clears. The conflict inspector uses the existing caption ink for both the decision and the contributor names.
+
+The startup trace localized most of the measured delay to saving the running marker. A separate native experiment did not establish a faster first write. Keep the recovery signal, durability and retirement behavior. Next measure immediate sends against the original timer, including the cost of creating visible rows. Retest the desktop UI and Rust core in isolation before the full campaign. All experiments and commits remain local.
+
+Reproduce the combined 200-task dispatch boundary and measure the section heading ink reported in the independent reviews.

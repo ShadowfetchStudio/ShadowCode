@@ -221,3 +221,7 @@ Local engineering checkpoint. Compact approval controls, draft focus, sidebar co
 ### 26 December 2026 · ShadowCode 3.0.2 build 1286
 
 Local review only. Completed focused checks cover full queues, delayed plan and approval reads, changes to the active window and the outcome of conflicting edits. Records 13 and 16 separate the failures, controls and results. The launch, tail latency, unexplained exit, full regression, endurance and review gates remain open.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+Two focused corrections address plan recovery after a pause and readability after resolving an edit. The relaunch investigation retained the current storage policy. See records 13 and 16 for measurements. This is a local development checkpoint. Complete runs, sustained operation, hosted verification and independent reports remain outstanding.

@@ -570,3 +570,9 @@ SC-138 remains open. Native button activation reproduced two status-zero main-th
 ### 26 December 2026 · ShadowCode 3.0.2 build 1286
 
 SC-048, SC-138 and SC26-73 remain open. The programmatic assistive checks inspect exposed labels, synthetic focus and the announcement queue. They do not test a physical screen reader, two SwiftUI controls using one hosting responder, or every combination of keyboard navigation and appearance. A busy announcement batch retains the most recent direct result. Older items can still be summarized. A recovery read has the normal history limit for each room. An expired task outside both histories does not establish current progress.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+SC26-73 remains open. In two instrumented returning workflows, the running marker took 414.4 of 419.5 ms and 179.4 of 184.6 ms. Neither the measured statement nor the much shorter journal-mode request isolates a kernel cause. Synthetic trials used small databases and cannot represent every library or crash. The temporary app timing markers were removed.
+
+Measurement on a physical accessibility setup, task delivery beyond the current synthetic cases, SC-048 worst-case send latency and historical SC-138 exit attribution still need evidence. See the regression report for scope.

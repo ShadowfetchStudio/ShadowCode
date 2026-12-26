@@ -82,3 +82,19 @@ Single scripted readings in the shipped control style, in milliseconds. Build 12
 | Interrupt and retry while another task finishes | 175.17 | 147.59 | 162.68 | 190.65 |
 
 Relaunch still needs a controlled diagnosis. The variation in individual times cannot establish an improvement. The seven category scores before and after remain pending. Missing evidence includes observed first-use routes, effort and switches, comparable alternatives, physical assistive use and sustained performance.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+With both tasks in view, the recovered plan now matches the last dispatch without reopening a room or manually discarding a stale plan. The contributor names on the result have a measured light standard contrast ratio of 5.94 to 1 in the ordinary style, compared with 3.41 before. The corresponding measurement in the shipped style is 5.03 to 1. The number of steps for resolving and undoing a conflict is unchanged.
+
+The table compares the last development measurement in build 1286 with this one, in milliseconds. Each is one scripted traversal in the shipped control style, with synthetic agents and asynchronous waits. The workers selected different tests and system load varied. No speed change is established.
+
+| Job | New before | New after | Returning before | Returning after |
+| --- | ---: | ---: | ---: | ---: |
+| Open a workspace or relaunch | 20.69 | 22.97 | 115.38 | 604.75 |
+| Connect or confirm agents | 163.00 | 782.96 | 116.68 | 104.56 |
+| Give two agents different tasks | 71.05 | 64.25 | 76.09 | 64.55 |
+| Resolve overlapping edits and undo | 68.02 | 174.37 | 57.62 | 56.39 |
+| Interrupt and retry while another task finishes | 147.59 | 110.44 | 190.65 | 183.31 |
+
+All seven scores before and after remain pending. Independent user sessions, step and switch counts, accessibility hardware, comparison workflows and sustained performance still need evidence.

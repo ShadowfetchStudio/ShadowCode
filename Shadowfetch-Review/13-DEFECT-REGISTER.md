@@ -2684,3 +2684,11 @@ P1 test blocker. A session permission test awaited shutdown while holding the on
 * SC26-78, P2, UX-C7. The banner used a prospective, generic command after a decision. An agent named Both could produce the same button title as the combined choice. Identify the actual result and the author. Disambiguate the two choices by position and preserve the last direct result in a crowded announcement.
 * SC26-79, P2 follow-up. Submission and dispatch order can disagree after a pause. Test a late plan and a clear before assigning causality.
 * SC26-80, P2 follow-up. Contributor text in the conflict inspector looked faint in both appearances. Measure the rendered text against its own surface.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+* SC26-79, P2. Confirmed after pausing a prompt, completing a newer one, then dispatching and completing the original. Rebuilding from submission order showed the wrong plan after both an update and a clear. Prefer the latest actual dispatch among equally active candidates. Equal times retain the store order.
+* SC26-80, P2. Only the standard light contributor sample fell below the 4.5 threshold. The original ratio was 3.41 to 1. Reuse the inspector's stronger caption ink and retain the dark and increased-contrast cases as controls.
+* SC26-73, still open. The running marker accounted for most of two traced reopen times. A controlled alternate journal handoff did not reduce the median first write. No application storage change.
+* SC26-81, P2 follow-up. A resumed task may fall outside the 200-task history while a newer submission with an earlier dispatch remains in it. Reproduce this across rooms and within the room itself before relying on a matching agent alone.
+* SC26-82, P2 follow-up. Independent image inspection flagged the nearby Resolved overlap section heading in compact and light views. Measure the section headings separately from the outcome and contributor text.

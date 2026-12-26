@@ -856,7 +856,15 @@ public final class AppModel {
         func consider(_ task: TaskRecord) {
             guard task.state.isActive || task.dispatchedAt != nil || !task.plan.isEmpty else { return }
             let key = "\(task.roomID):\(task.ownerAgentID)"
-            if let existing = latest[key], existing.state.isActive || !task.state.isActive { return }
+            if let existing = latest[key] {
+                // A paused prompt can be sent after a more recent submission.
+                // Keep the store's stable order for equal dispatch times.
+                if existing.state.isActive != task.state.isActive {
+                    guard task.state.isActive else { return }
+                } else {
+                    guard (task.dispatchedAt ?? task.createdAt) > (existing.dispatchedAt ?? existing.createdAt) else { return }
+                }
+            }
             latest[key] = task
         }
         for task in tasks where task.roomID == roomID { consider(task) }

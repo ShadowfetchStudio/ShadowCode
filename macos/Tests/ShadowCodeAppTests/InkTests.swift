@@ -259,6 +259,39 @@ import Testing
         return counts.keys.map { contrast($0, fill) }.max()
     }
 
+    // MARK: Conflict resolution
+
+    @Test(arguments: [false, true], [false, true])
+    func conflictOutcomeAndAuthorsReadInTheInspector(dark: Bool, increased: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Edits")
+            app.model.selection = .room(room.id)
+            await app.model.loadRoom(room.id)
+            let result = ResolvedEditConflict(conflictID: "edit", roomID: room.id, path: "/x/notes.md",
+                                              firstAgentName: "Ada", secondAgentName: "Bo", choice: .keepFirst,
+                                              beforeResolutionText: "Old", afterResolutionText: "New")
+            app.model.lastConflictResolution = result
+            let view = HostedView(InspectorView().background(Color(nsColor: .windowBackgroundColor)),
+                                  model: app.model, size: CGSize(width: 292, height: 560),
+                                  dark: dark, increasedContrast: increased)
+            defer { view.close() }
+            await view.settle()
+            let elements = await view.elements()
+            let pixels = Pixels(try #require(view.bitmap.cgImage))
+            for name in [result.outcome, result.contributors] {
+                let element = try #require(elements.last { ($0.label + $0.value).contains(name) })
+                let ratio = try #require(Self.ratio(at: element, in: view, pixels) { _ in true })
+                print("Conflict contrast \(name), dark \(dark), increased \(increased): \(ratio)")
+                #expect(ratio >= 4.5, "\(name) in inspector, dark \(dark), increased \(increased): \(ratio)")
+            }
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     // MARK: Links
 
     /// The strongest pixel that `isInk` accepts, against the commonest colour in the strip the

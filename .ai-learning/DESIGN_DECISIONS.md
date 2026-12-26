@@ -1007,3 +1007,11 @@ Pending global state is bounded by ten distinct kinds, separate from 256 ordinar
 Track actual plan and reply deliveries during each overflow read. Comparing the values misses a change from one plan to another and back, including a clear. An older task may also finish outside the most recent 200 completed tasks. On overflow forget obsolete progress for unseen agent and room pairs. When the room opens, consult its own task page once. A live event supersedes that delayed lookup.
 
 A visible single edit keeps its author, and duplicate or ambiguous names include their position. Use the stored decision for the banner and spoken text. The three leading time-sensitive announcements keep priority. If a direct result would have been reduced to a count, preserve the most recent one in the same announcement.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1287
+
+A newer submission can finish earlier. When rebuilding each agent's plan after a missed event, prefer an active task. For two candidates in the same activity state use dispatch time, falling back to creation for records without that field. Preserve store order for ties. An empty plan on the winning task removes the previous plan. Live plan events during a delayed read keep their existing priority.
+
+The contributor names are necessary to understand whose proposal won. Use the same native caption ink for them as for the result. The existing size, order, command and focus target are unchanged.
+
+Opening a database after a clean exit still saves the running marker before continuing. Keeping its journal format between launches changed the cost of entering WAL by less than a millisecond at the median in a simplified trial. It did not improve the first write. No additional writes, altered synchronization or deferred protection were adopted.
