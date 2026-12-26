@@ -254,7 +254,14 @@ public final class AppModel {
     public func setUpGrokBot() { grokBotSetup = GrokBotSetupModel(app: self) }
 
     public var showOnboarding = false {
-        didSet { if showOnboarding && onboarding == nil { onboarding = OnboardingModel(app: self) } else if !showOnboarding { onboarding = nil } }
+        didSet {
+            if showOnboarding && onboarding == nil {
+                onboarding = OnboardingModel(app: self)
+            } else if !showOnboarding {
+                onboarding?.retire()
+                onboarding = nil
+            }
+        }
     }
     public private(set) var onboarding: OnboardingModel?
     public var roomEditor: RoomEditorRequest?
@@ -1280,7 +1287,7 @@ public final class AppModel {
     var deletionInBanner: PendingDeletion? { pendingDeletions.last { !$0.bannerClosed } }
 
     func closeDeletionBanner(_ deletion: PendingDeletion) {
-        for index in pendingDeletions.indices where pendingDeletions[index].room.id == deletion.room.id {
+        if let index = pendingDeletions.firstIndex(where: { $0.room.id == deletion.room.id && $0.deadline == deletion.deadline }) {
             pendingDeletions[index].bannerClosed = true
         }
     }

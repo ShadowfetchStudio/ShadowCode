@@ -178,6 +178,12 @@ public final class OnboardingModel {
     // MARK: Step 4: connect (a real reply for every agent)
 
     private var connecting: Task<Void, Never>?
+    private var retired = false
+
+    func retire() {
+        retired = true
+        connecting?.cancel()
+    }
     /// Which `connecting` task is still working through its agents; nil when none is.
     private var connectingRun: Int?
     private var runs = 0
@@ -251,18 +257,20 @@ public final class OnboardingModel {
     /// How a check ended: shown in the agent's row and spoken once. A check that ended because
     /// setup closed is not news.
     private func finish(_ entry: DirectoryEntry, _ state: SetupState) {
+        guard !retired else { return }
         states[entry.id] = state
         if !Task.isCancelled { app.announcer.announceResult("\(entry.name): \(note(for: state))") }
     }
 
     public func connect(_ entry: DirectoryEntry) async {
-        guard let kind = entry.support.kind else { return }
+        guard !retired, !Task.isCancelled, let kind = entry.support.kind else { return }
         if let existing = connectedAgent(entry) {
             finish(entry, .connected(agentID: existing.id, detail: "Already connected as \(existing.name)."))
             return
         }
         states[entry.id] = .checking("Looking for \(entry.name)…")
         let detection = await app.coordinator.detect(kind)
+        guard !retired, !Task.isCancelled else { return }
         // Grok Bot connects through a routine the person creates in Grok Bot (its own sheet).
         if kind == .grokBot, detection.state == .ready {
             finish(entry, .needsSetup)
@@ -277,7 +285,8 @@ public final class OnboardingModel {
         }
         var modelID: String?
         if needsLocalModel(entry) {
-            guard let model = app.selectedModelID ?? app.installedModels.first?.id else {
+            let selected = app.installedModels.first { $0.id == app.selectedModelID }
+            guard let model = selected?.id ?? app.installedModels.first?.id else {
                 finish(entry, .needsModel)
                 return
             }
@@ -286,6 +295,7 @@ public final class OnboardingModel {
         states[entry.id] = .checking("Asking \(entry.name) for a reply…")
         let agentID = newID()
         let check = await app.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+        guard !retired, !Task.isCancelled else { return }
         guard check.outcome == .passed else {
             if kind == .grok, Self.looksSignedOut(check.summary) {
                 finish(entry, .needsSignIn(check.summary))
@@ -295,6 +305,16 @@ public final class OnboardingModel {
             return
         }
         do {
+            if let modelID {
+                // A reply can arrive after a removal. Recheck the store before
+                // registering a connection to a model that may no longer exist.
+                let models = try await app.coordinator.installedModels()
+                guard !retired, !Task.isCancelled else { return }
+                guard models.contains(where: { $0.id == modelID }) else {
+                    finish(entry, .needsModel)
+                    return
+                }
+            }
             let record = try await app.coordinator.connect(kind: kind, name: entry.name, executable: executable, modelID: modelID,
                                                            agentID: agentID, check: check)
             try await app.reloadAgents()
@@ -363,8 +383,8 @@ public final class OnboardingModel {
 
     /// Marks onboarding done (also on Skip). Settings › Agents reopens it.
     public func finish() async {
-        connecting?.cancel()
+        retire()
         try? await app.coordinator.setSetting(Self.completedKey, "1")
-        app.showOnboarding = false
+        if app.onboarding === self { app.showOnboarding = false }
     }
 }

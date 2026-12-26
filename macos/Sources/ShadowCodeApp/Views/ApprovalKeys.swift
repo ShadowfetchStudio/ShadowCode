@@ -74,14 +74,19 @@ import SwiftUI
     }
 
     /// All of the card can be seen, or as much as fits.
-    func isInView(_ id: String) -> Bool {
-        guard let card = cards[id]?.view, card.window != nil else { return false }
-        guard let scroll = card.enclosingScrollView else { return true }
+    func isInView(_ id: String, in window: NSWindow) -> Bool {
+        guard let card = cards[id]?.view, card.window === window, !card.isHiddenOrHasHiddenAncestor,
+              !card.bounds.isEmpty else { return false }
+        // AppKit can return the clipping ancestor's entire rect in card coordinates.
+        // A full-width rect with a negative origin may expose only a sliver of this card.
+        let visible = card.visibleRect.intersection(card.bounds)
+        guard !visible.isEmpty, visible.width >= card.bounds.width - 2 else { return false }
+        guard let scroll = card.enclosingScrollView else { return visible.height >= card.bounds.height - 2 }
         var area = scroll.contentView.frame
         // The part under the toolbar is not readable.
         area.origin.y += scroll.isFlipped ? scroll.contentInsets.top : scroll.contentInsets.bottom
         area.size.height -= scroll.contentInsets.top + scroll.contentInsets.bottom
-        let seen = card.convert(area, from: scroll).intersection(card.bounds).height
+        let seen = card.convert(area, from: scroll).intersection(visible).height
         return seen >= min(card.bounds.height, area.height) - 2
     }
 }
@@ -223,11 +228,12 @@ struct ApprovalKeyReader: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func performKeyEquivalent(with event: NSEvent) -> Bool {
-            guard let first, let gate, event.type == .keyDown,
+            guard let first, let gate, let window, window.attachedSheet == nil,
+                  event.windowNumber <= 0 || event.windowNumber == window.windowNumber, event.type == .keyDown,
                   event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
                   let key = event.characters?.lowercased(), key == "y" || key == "d" else { return super.performKeyEquivalent(with: event) }
             guard !event.isARepeat else { return true }
-            guard gate.isInView(first) else {
+            guard gate.isInView(first, in: window) else {
                 gate.holdKeys()
                 reveal?(first)
                 return true
