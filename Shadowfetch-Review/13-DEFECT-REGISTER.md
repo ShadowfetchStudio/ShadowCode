@@ -2621,3 +2621,5 @@ The campaign package records severity, reproductions and remaining checks in `re
 - SC26-43 (P1). A model path could change between hashing and registration. Commit `bf7e2eeb` checks the opened file and the selection again inside the writer transaction.
 - SC26-44 (P1). A download could replace an unrelated document. The same commit checks ownership and destination identity during publication.
 - SC26-20, SC26-36 and SC26-41. Commit `eba765a0` covers settings constraints, elapsed Undo time and the risk of deleting a room after damage to its Undo log frame. Independent qualification remains open.
+
+Build 1274 extends SC26-41 to damage in either salt word of the log header and SC26-44 to changes made before a fresh deletion or update. Only downloaded files bind their ownership receipt to the filesystem change time. Imported links may be renamed during publication. See the regression report for the original failures.

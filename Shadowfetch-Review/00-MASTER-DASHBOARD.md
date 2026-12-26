@@ -182,6 +182,6 @@ The historical 17/17 corrections and 948 passes with 37 skips belong to the prio
 
 See [defects](13-DEFECT-REGISTER.md), [test evidence](16-REGRESSION-REPORT.md) and the [release decision](20-FINAL-RELEASE-DECISION.md). The separate campaign package indexes the historical records in `registers/history/` under `HISTORY.md`, `CORRECTIONS.md` and `SKIPS.md`.
 
-### Unreleased Mac build 3.0.2 (1273)
+### Unreleased Mac build 3.0.2 (1274)
 
 The review branch includes the recovery, model and desktop follow-ups through `eba765a0`. Production remains paused. No reviewer scores are assigned.

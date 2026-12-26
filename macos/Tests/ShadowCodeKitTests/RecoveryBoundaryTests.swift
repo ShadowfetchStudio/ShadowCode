@@ -255,7 +255,8 @@ import Testing
         return (main, wal, shm, second)
     }
 
-    @Test func anAmbiguousUndoCannotBecomeAPermanentStartupPurge() throws {
+    @Test(arguments: ["erased", "salt-one", "salt-two"])
+    func anAmbiguousUndoCannotBecomeAPermanentStartupPurge(_ damage: String) throws {
         let source = root.appendingPathComponent("undo")
         let seed = try fixture()
         try seed.execute("""
@@ -272,7 +273,11 @@ import Testing
         try #require(try db.query("SELECT id FROM rooms WHERE deleted_at IS NULL").count == 1)
         var wal = try Data(contentsOf: file("-wal", at: source))
         try #require(offset > 32 && wal.count > offset + 16)
-        wal.replaceSubrange(offset..<(offset + 16), with: Data(count: 16))
+        switch damage {
+        case "salt-one": wal[offset + 8] ^= 1
+        case "salt-two": wal[offset + 12] ^= 1
+        default: wal.replaceSubrange(offset..<(offset + 16), with: Data(count: 16))
+        }
         try Data(contentsOf: source).write(to: live)
         try wal.write(to: file("-wal"))
         try Data(contentsOf: file("-shm", at: source)).write(to: file("-shm"))

@@ -158,7 +158,7 @@ extension Store {
             try log?.verify(database)
             // A lost Undo can expose a stale deletion. Opening the real writer
             // would checkpoint that state and let startup purge the room.
-            if log?.erasedHeader == true,
+            if log?.suspectHeader == true,
                try !database.query("SELECT 1 FROM pragma_table_info('rooms') WHERE name='deleted_at'").isEmpty,
                try !database.query("SELECT 1 FROM rooms WHERE deleted_at IS NOT NULL LIMIT 1").isEmpty {
                 throw ShadowError.databaseDamaged("A damaged library log may hide an Undo. Keep the entire data folder, including the logs, before restoring a verified backup.")

@@ -52,7 +52,12 @@ struct ModelEntry: Equatable, Sendable {
     let link: String?
     private let revision: String
 
-    func receipt(imported: Bool) -> String { (imported ? "import " : "download ") + identity }
+    func receipt(imported: Bool) -> String {
+        // Imported links can move during publication. Downloads have already
+        // reached their final name, so bind ownership to the change time too.
+        // A same-length rewrite can restore mtime, even across launches.
+        imported ? "import " + identity : "download " + identity + ":" + revision
+    }
 
     private static func identifier(_ info: stat) -> String {
         let birth = info.st_birthtimespec

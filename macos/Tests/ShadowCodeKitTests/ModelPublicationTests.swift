@@ -186,6 +186,45 @@ import Testing
         await c.shutdown()
     }
 
+    @Test(arguments: ["delete", "update"])
+    func aSameSizeEditWithRestoredTimestampSurvivesRelaunch(_ operation: String) async throws {
+        let root = temporaryDirectory()
+        let c = try coordinator(in: root)
+        let sample = root.appendingPathComponent("sample")
+        let bytes = Data("GGUF".utf8)
+        try bytes.write(to: sample)
+        let server = try StaticFiles(root: root)
+        defer { withExtendedLifetime(server) {} }
+        let model = catalog(bytes, from: server.base.appending(path: "sample"))
+        let target = c.paths.models.appendingPathComponent(model.fileName)
+        try await c.download(model, consented: true)
+        await c.shutdown()
+
+        let before = try #require(try ModelEntry.read(AT_FDCWD, target.path))
+        let document = Array("mine".utf8)
+        do {
+            let fd = open(target.path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW)
+            try #require(fd >= 0)
+            defer { close(fd) }
+            var info = stat()
+            try #require(fstat(fd, &info) == 0)
+            try #require(pwrite(fd, document, document.count, 0) == document.count)
+            try #require(futimens(fd, [info.st_atimespec, info.st_mtimespec]) == 0)
+        }
+        let after = try #require(try ModelEntry.read(AT_FDCWD, target.path))
+        try #require(before.identity == after.identity)
+        try #require(before != after)
+        let reopened = try coordinator(in: root)
+        if operation == "delete" {
+            await #expect(throws: ShadowError.self) { try await reopened.deleteModel(model.id) }
+        } else {
+            await #expect(throws: ShadowError.self) { try await reopened.download(model, consented: true) }
+        }
+        #expect(try await reopened.selectedModelID() == model.id)
+        #expect(try Data(contentsOf: target) == Data(document))
+        await reopened.shutdown()
+    }
+
     @Test func aVerifiedDownloadCanStillBeUpdated() async throws {
         let root = temporaryDirectory()
         let c = try coordinator(in: root)

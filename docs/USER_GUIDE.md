@@ -2,7 +2,7 @@
 
 **On a Mac**, read down to [Earlier desktop workflow](#earlier-desktop-workflow). Almost everything after that heading describes ShadowCode 2.x for Linux and Windows.
 
-### Changes under review in Mac build 3.0.2 (1273)
+### Changes under review in Mac build 3.0.2 (1274)
 
 If ShadowCode reports that a damaged log may hide an Undo, keep the whole data folder together, including the database, its `-wal` file and its `-shm` file. Make a separate copy before restoring a verified backup. If ShadowCode rejects a backup, keep it and try another copy.
 

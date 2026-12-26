@@ -5,7 +5,7 @@ import Foundation
 struct RecoveryLog {
     let lastCommit: Int
     let uncertainTail: Bool
-    let erasedHeader: Bool
+    let suspectHeader: Bool
 
     private static let unreadable = ShadowError.databaseDamaged(
         "ShadowCode couldn’t verify the latest library changes. Keep the entire data folder, including the database logs, before restoring a backup.")
@@ -33,7 +33,7 @@ struct RecoveryLog {
         guard (512...65_536).contains(page), page.nonzeroBitCount == 1 else { throw unreadable }
         let salt = log[16..<24]
         var last = 0, current = 0, offset = 32
-        var uncertain = false, stale = false, erased = false
+        var uncertain = false, stale = false, suspect = false
         while offset < log.count {
             let available = log.count - offset
             guard available >= 16 else {
@@ -45,8 +45,11 @@ struct RecoveryLog {
                 // A shorter generation can leave old frames behind. A torn
                 // header can also erase both the salt and the commit marker.
                 // Preserve the original set in either case.
-                if field(offset) == 0 || log[(offset + 4)..<(offset + 16)].allSatisfy({ $0 == 0 }) {
-                    erased = true
+                // A normal restart increments the first salt and randomizes
+                // the second. One unchanged word can indicate a torn commit.
+                if field(offset) == 0 || field(offset + 8) == field(16) || field(offset + 12) == field(20)
+                    || log[(offset + 4)..<(offset + 16)].allSatisfy({ $0 == 0 }) {
+                    suspect = true
                 }
                 uncertain = true
                 stale = true
@@ -60,7 +63,7 @@ struct RecoveryLog {
             }
             offset += 24 + page
         }
-        return Self(lastCommit: last, uncertainTail: uncertain || current > last, erasedHeader: erased)
+        return Self(lastCommit: last, uncertainTail: uncertain || current > last, suspectHeader: suspect)
     }
 
     func verify(_ database: SQLiteConnection) throws {
