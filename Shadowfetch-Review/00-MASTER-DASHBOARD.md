@@ -189,3 +189,7 @@ The review branch includes the recovery, model and desktop follow-ups through `e
 ### Local Mac build 3.0.2 (1278) · 26 December
 
 Build 1275 remains the GitHub review checkpoint. Local shutdown changes and Swift test verification are described in the [regression report](16-REGRESSION-REPORT.md). Shared-disk checkpoint behavior and pending launches still need investigation. No board vote or certification. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+### Local Mac build 3.0.2 (1279) · 26 December
+
+Quit now waits for pending sessions and connection checks. A late session close cannot release a replacement gateway. The [focused run](16-REGRESSION-REPORT.md) passed all 57 tests. The complete regression, independent acceptance and hosted checks are outstanding. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**

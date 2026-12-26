@@ -965,3 +965,9 @@ At `1d8d4351` a new bridge grant requires fresh project selection. Repeating a s
 Quit has one owner. Wait for in-flight session closures before cleaning profiles. Settle partial text, tasks and approvals in one transaction. An interactive retry happens after agents stop, with pending reply bodies retained. Leave the interrupted-run marker in place if the user declines. Drain the idle checkpointer and retire the original writer while holding the library lock. A read-only replacement preserves inspection of a closed store.
 
 On the test Mac, an ordinary SQLite close can leave a 32 KiB shared-memory index and an empty write-ahead log. Removing the log alone made a later read fail with SQLite status 14. At final close, let SQLite switch to a standalone main database when possible. A blocked switch preserves the log for active readers. The next writer enables WAL as usual. Never remove these files by hand. Keep the lock with the writer on a failed read-only reopen.
+
+### 26 December 2026 · Ownership during agent startup
+
+Register a launch before awaiting teardown of its predecessor. Stop joins the existing cleanup and cancels the pending launch, including its logger. An old close identifies the specific endpoint it acquired. A profile path alone can identify a different process by then. Quit cancels active connection checks and joins both openings and closings before relinquishing library ownership.
+
+Count time spent waiting for an idle checkpoint toward the bounded retry interval. Preserve the half-second idle floor and four-second cap. The automatic five-second drain assertion is unchanged. Exercise interruption by exiting a locked synthetic child. Keeping two writers alive does not represent a process exit.

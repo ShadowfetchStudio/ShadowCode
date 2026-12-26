@@ -437,3 +437,11 @@ On build 1275 the Kit run recorded 751 passes, 31 skips and one reopening confli
 The last focused run passed 27 of 28 functions, including all eleven two-copy cases. It failed the idle checkpoint drain assertion with 1,146 pages outstanding. A separate isolated execution passed in 8.504 seconds overall. No deadline changed. Record both outcomes. The last product patch digest was b66805f559ac835cc5ec96913c8034e87b4cfcaa2b7522d3141201164b080ea1 before documentation. No full-pass or score credit.
 
 For SC-138, 32 verifier tests passed. Both verifiers correctly rejected 12 malformed controls and accepted three valid samples. If both records omit the same argument consistently, the Swift discovery record alone cannot identify the omission.
+
+### 26 December · Local build 1279 · precommit evidence
+
+On 1fc81f6e, sc4local-parallel passed 46 with two skips. sc4local-core ran 791 methods with 755 passed, 31 skipped and five failed. The independent completion verifier rejected it. The restart tests and the conflict journal hit integrity refusals, the approval deadline expired early and the writer test made only 16 attempts. No loss was reported.
+
+Before the lifecycle correction, k5start-red passed nine and failed four of 13 methods. Both stop modes left a starting helper alive. A stale release, an uncached session and both wizard operations failed their checks. The child-exit tests passed, including no automatic replay and exactly one successful explicit retry.
+
+After correction, k5start-fix passed 57 of 57 across 11 suites, with zero skips. The log drained from 1,146 pages to zero in 0.600 seconds after snapshot release. There were 102 attempts during the initial 1.5 seconds, 103 overall, ten saves and 20 reported files retained. The selected run used an incremental build on external storage. No new clean streak, customer workflow score, endurance or hosted credit. Production remains paused.

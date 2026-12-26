@@ -431,20 +431,22 @@ import Testing
     }
 
     @Test func restartRecoveryAfterAnUncleanQuit() async throws {
-        let setup = try await make()
-        let task = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
-        #expect(try await eventually { try await state(setup, task.id) == .running })
-        // A new coordinator on the same data is what the next launch sees after a crash.
-        let relaunched = try Coordinator(paths: setup.coordinator.paths, secrets: MemorySecretStore(), home: setup.folder,
-                                         llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeACPAdapter()])
+        let (root, _, taskID) = try await SessionRecoveryTests.interruptedLibrary()
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let relaunched = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")),
+                                         secrets: MemorySecretStore(), home: root, llamaServer: nil,
+                                         adapters: [.hermes: adapter], locksLibrary: true)
         let report = try await relaunched.bootstrap()
-        #expect(report.interrupted == [task.id])
-        #expect(try await relaunched.tasks().first { $0.id == task.id }?.state == .failed)
-        let retried = try await relaunched.retry(taskID: task.id)
-        #expect(retried.dependencies == [task.id])
+        #expect(report.uncleanExit)
+        #expect(report.interrupted == [taskID])
+        #expect(try await relaunched.tasks().first { $0.id == taskID }?.state == .failed)
+        #expect(await adapter.agent.prompts.isEmpty)
+        let retried = try await relaunched.retry(taskID: taskID)
+        #expect(retried.dependencies == [taskID])
+        #expect(try await relaunched.ended(retried.id)?.state == .succeeded)
+        #expect(await adapter.agent.prompts.count == 1)
         await relaunched.stopAll()
         await relaunched.shutdown()
-        await setup.coordinator.shutdown()
     }
 }
 

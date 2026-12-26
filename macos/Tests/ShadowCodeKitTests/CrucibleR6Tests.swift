@@ -571,9 +571,12 @@ import Testing
     /// stay closed after a relaunch.
     @Test func conflictJournalStopsGrowingAndKeepsUndoForTheNewest() async throws {
         let fixture = try await persistenceFixture()
-        let reader = try SQLiteConnection(path: fixture.coordinator.paths.database.path)
+        // A measurement must not leave a second writer open across relaunch.
+        func readRows(_ sql: String) throws -> [SQLRow] {
+            try SQLiteConnection(path: fixture.coordinator.paths.database.path, readOnly: true).query(sql)
+        }
         func textBytes() throws -> Int {
-            try reader.query("SELECT COALESCE(SUM(length(before_text) + length(after_text)), 0) AS n FROM conflict_resolutions")
+            try readRows("SELECT COALESCE(SUM(length(before_text) + length(after_text)), 0) AS n FROM conflict_resolutions")
                 .first?.int("n") ?? -1
         }
         var records: [ResolvedEditConflict] = []
@@ -587,6 +590,7 @@ import Testing
         let newest = Array(records.suffix(Coordinator.conflictUndoLimit).reversed()).map(\.id)
         #expect(try await fixture.coordinator.undoableConflictResolutions().map(\.id) == newest)
 
+        await fixture.coordinator.shutdown()
         let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
                                          llamaServer: nil, adapters: [:])
         _ = try await relaunched.bootstrap()
@@ -596,14 +600,13 @@ import Testing
         let oldestKept = records[45 - Coordinator.conflictUndoLimit]
         #expect(try await relaunched.undoEditConflictResolution(oldestKept.id) == fixture.base)
         #expect(try await relaunched.undoEditConflictResolution(records[44].id) == fixture.base)
-        let states = try reader.query("SELECT state, COUNT(*) AS n FROM conflict_resolutions GROUP BY state")
+        let states = try readRows("SELECT state, COUNT(*) AS n FROM conflict_resolutions GROUP BY state")
             .reduce(into: [String: Int]()) { $0[$1.string("state") ?? ""] = $1.int("n") }
         #expect(states == ["applied": 18, "undone": 2, "settled": 25], "states: \(states)")
         // Deleting the room removes its decisions with it.
         try await relaunched.store.deleteRoom(fixture.roomID)
-        #expect(try reader.query("SELECT COUNT(*) AS n FROM conflict_resolutions").first?.int("n") == 0)
+        #expect(try readRows("SELECT COUNT(*) AS n FROM conflict_resolutions").first?.int("n") == 0)
         await relaunched.shutdown()
-        await fixture.coordinator.shutdown()
     }
 
     /// Round 12: a journal written by an earlier build (more than 20 rows with full text) is
@@ -620,18 +623,21 @@ import Testing
             try await store.beginConflictResolution(record, approvalIDs: [])
             try await store.markConflictResolutionApplied(record.id)
         }
-        let reader = try SQLiteConnection(path: fixture.coordinator.paths.database.path)
+        // A measurement must not leave a second writer open across relaunch.
+        func readRows(_ sql: String) throws -> [SQLRow] {
+            try SQLiteConnection(path: fixture.coordinator.paths.database.path, readOnly: true).query(sql)
+        }
         let withText = "SELECT COUNT(*) AS n FROM conflict_resolutions WHERE length(before_text) + length(after_text) > 0"
-        #expect(try reader.query(withText).first?.int("n") == 30)
+        #expect(try readRows(withText).first?.int("n") == 30)
+        await fixture.coordinator.shutdown()
         let relaunched = try Coordinator(paths: fixture.coordinator.paths, secrets: MemorySecretStore(), home: fixture.dir,
                                          llamaServer: nil, adapters: [:])
         _ = try await relaunched.bootstrap()
-        #expect(try reader.query(withText).first?.int("n") == Coordinator.conflictUndoLimit)
+        #expect(try readRows(withText).first?.int("n") == Coordinator.conflictUndoLimit)
         let active = try await relaunched.store.activeConflictIDs(roomID: fixture.roomID)
         #expect((0..<30).allSatisfy { active.contains("legacy-\($0)") })
         #expect(try await relaunched.undoableConflictResolutions().count == Coordinator.conflictUndoLimit)
         await relaunched.shutdown()
-        await fixture.coordinator.shutdown()
     }
 
     /// Round 10: the database refuses to close the approvals after the file was replaced.

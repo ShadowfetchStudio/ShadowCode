@@ -93,8 +93,10 @@ public actor Coordinator {
     // Subsequent items stay durably queued until that turn has fully unwound.
     private var turnsBySession: [String: TurnQueue] = [:]
     private var shuttingDown = false
-    private var closingSessions = 0
+    private var sessionChanges = 0
+    private var connectionChecks: [UUID: Task<HealthCheck, Never>] = [:]
     private var sessionDrains: [CheckedContinuation<Void, Never>] = []
+    var isDrainingSessions: Bool { !sessionDrains.isEmpty }
     private var shutdownFinished = false
     private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
     // Streaming is displayed more often than it is written. Keep only the
@@ -212,6 +214,7 @@ public actor Coordinator {
             return
         }
         shuttingDown = true
+        for check in connectionChecks.values { check.cancel() }
         defer {
             shutdownFinished = true
             for waiter in shutdownWaiters { waiter.resume() }
@@ -241,12 +244,17 @@ public actor Coordinator {
         downloader.invalidate()
         for entry in sessions.values { await entry.session.close() }
         sessions.removeAll()
-        if closingSessions > 0 {
+        // A gateway can still be launching for a session that is not cached.
+        // Stop those launches before waiting for openSession to return.
+        await OpenClawRuntime.shared.stopAll()
+        if sessionChanges > 0 {
             await withCheckedContinuation { sessionDrains.append($0) }
         }
         for agent in (try? await store.agents()) ?? [] {
             await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
         }
+        // An adapter can finish opening after the first sweep. An unsaved
+        // wizard profile is absent from the list of connected agents above.
         await OpenClawRuntime.shared.stopAll()
         await gateway.stop()
         await checkRetiredFiles(closing: true)
@@ -646,8 +654,37 @@ public actor Coordinator {
         try? await store.setSetting(GrokBotAdapter.webhookSetting(agentID), nil)
     }
 
+    private static var cancelledCheck: HealthCheck {
+        HealthCheck(outcome: .failed, summary: "Connection check cancelled.", steps: [], reply: nil, duration: .zero)
+    }
+
+    // Wizard checks can own a helper before there is a saved agent or room.
+    // Register them before suspension and propagate both window and app cancellation.
+    private func trackedCheck(_ operation: @escaping @Sendable () async -> HealthCheck) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+        let id = UUID()
+        let check = Task { await operation() }
+        connectionChecks[id] = check
+        sessionChanges += 1
+        defer {
+            connectionChecks[id] = nil
+            finishSessionChange()
+        }
+        let result = await withTaskCancellationHandler {
+            await check.value
+        } onCancel: {
+            check.cancel()
+        }
+        return shuttingDown || Task.isCancelled ? Self.cancelledCheck : result
+    }
+
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
     public func probeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
+        await trackedCheck { await self.performProbeConnection(kind: kind, executable: executable, agentID: agentID) }
+    }
+
+    private func performProbeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run. Choose another file, or install \(kind.displayName) again.", steps: [], reply: nil, duration: .zero)
         }
@@ -656,7 +693,9 @@ public actor Coordinator {
             let selected = try await store.setting("local_model_id")
             let configuration = try await config(agentID: agentID, kind: kind, executable: executable,
                                                  modelID: models.first { $0.id == selected }?.id ?? models.first?.id)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
             let result = await ConnectionCheck.probe(adapter: adapter(kind), config: configuration)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
             await activity("agent", "\(kind.displayName) handshake \(result.outcome == .passed ? "passed" : "failed: \(result.summary)")", agentID: agentID)
             return result
         } catch {
@@ -669,6 +708,11 @@ public actor Coordinator {
     /// Wizard step 5: a real test reply. A real round trip; the agent is saved only by `connect`
     /// with a check that passed.
     public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
+        await trackedCheck { await self.performCheckConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID) }
+    }
+
+    private func performCheckConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
         // Grok Bot is an app reached through its webhook, not a program ShadowCode runs.
         guard adapter(kind).profile.transport == .rest || FileManager.default.isExecutableFile(atPath: executable.path) else {
             return HealthCheck(outcome: .failed, summary: "\(executable.path) isn't a program ShadowCode can run. Choose another file, or install \(kind.displayName) again.", steps: [], reply: nil, duration: .zero)
@@ -681,7 +725,9 @@ public actor Coordinator {
         do {
             let configuration = try await config(agentID: agentID, kind: kind, executable: executable, modelID: modelID)
             await activity("agent", "Checking the \(kind.displayName) connection", agentID: agentID)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
             let result = await adapter(kind).check(configuration)
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
             await activity("agent", "\(kind.displayName) check \(result.outcome == .passed ? "passed" : "failed"): \(result.summary)", agentID: agentID)
             return result
         } catch {
@@ -1625,6 +1671,8 @@ public actor Coordinator {
             await closeSession(key: key)
         }
         try checkDispatch(task.id)
+        sessionChanges += 1
+        defer { finishSessionChange() }
         var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
         configuration.roomTitle = room.title
         // ShadowCode's tools: a token for this room session only, revoked when it closes.
@@ -1681,17 +1729,19 @@ public actor Coordinator {
         guard !shuttingDown, !Task.isCancelled, endRequests[id] == nil else { throw CancellationError() }
     }
 
+    private func finishSessionChange() {
+        sessionChanges -= 1
+        if sessionChanges == 0 {
+            for waiter in sessionDrains { waiter.resume() }
+            sessionDrains.removeAll()
+        }
+    }
+
     private func closeSession(key: String) async {
         sessionIdle.removeValue(forKey: key)?.cancel()
         guard !shuttingDown, let session = sessions.removeValue(forKey: key)?.session else { return }
-        closingSessions += 1
-        defer {
-            closingSessions -= 1
-            if closingSessions == 0 {
-                for waiter in sessionDrains { waiter.resume() }
-                sessionDrains.removeAll()
-            }
-        }
+        sessionChanges += 1
+        defer { finishSessionChange() }
         await session.close()
         emit(.sessionsChanged)
         // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything

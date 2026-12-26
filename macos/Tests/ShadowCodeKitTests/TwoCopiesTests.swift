@@ -179,6 +179,66 @@ import Testing
         await next.shutdown()
     }
 
+    private func assertHeldUntilOpenReturns(_ room: ScriptedRoom, _ adapter: ScriptedAdapter,
+                                             _ quit: Task<Void, Never>) async {
+        let reached = try? await eventually {
+            if await room.coordinator.isDrainingSessions { return true }
+            return await adapter.agent.cleanedWhileOpening
+        }
+        #expect(reached == true)
+        #expect(await room.coordinator.isDrainingSessions)
+        #expect(throws: ShadowError.self) { _ = try openLibrary(room.coordinator.paths) }
+        await adapter.agent.resumeOpening()
+        await quit.value
+        #expect(await adapter.agent.cleanups == 1)
+        #expect(await !adapter.agent.cleanedWhileOpening)
+    }
+
+    @Test(arguments: [false, true])
+    func quitDrainsAnUnsavedConnectionCheck(probe: Bool) async throws {
+        let adapter = ScriptedAdapter { session, _ in
+            Issue.record("Sent a check prompt after quit")
+            await session.finish()
+        }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let coordinator = room.coordinator
+        @Sendable func check() async -> HealthCheck {
+            if probe {
+                return await coordinator.probeConnection(kind: .hermes, executable: Fixtures.fakeAgent, agentID: "unsaved")
+            }
+            return await coordinator.checkConnection(kind: .hermes, executable: Fixtures.fakeAgent, modelID: nil, agentID: "unsaved")
+        }
+        await adapter.agent.pauseNextOpen()
+        let pending = Task { await check() }
+        try #require(try await eventually { await !adapter.agent.sessions.isEmpty })
+        let session = try #require(await adapter.agent.sessions.first)
+        let quit = Task { await coordinator.shutdown() }
+        await assertHeldUntilOpenReturns(room, adapter, quit)
+        #expect(await pending.value.outcome == .failed)
+        #expect(await session.closed)
+        #expect(await check().outcome == .failed)
+        #expect(await adapter.agent.sessions.count == 1)
+        #expect(await adapter.agent.prompts.isEmpty)
+        await (try openLibrary(coordinator.paths)).shutdown()
+    }
+
+    @Test func quitDrainsAnOpeningAgentBeforeCleaningItsProfile() async throws {
+        let adapter = ScriptedAdapter { _, _ in Issue.record("A prompt escaped after quit") }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        await adapter.agent.pauseNextOpen()
+        let task = try await room.send("Wait")
+        try #require(try await eventually { await !adapter.agent.sessions.isEmpty })
+        let session = try #require(await adapter.agent.sessions.first)
+        let quit = Task { await room.coordinator.shutdown() }
+        await assertHeldUntilOpenReturns(room, adapter, quit)
+        #expect(await session.closed)
+        #expect(await !adapter.agent.cleanedWhileOpening)
+        #expect(await adapter.agent.prompts.isEmpty)
+        let next = try openLibrary(room.coordinator.paths)
+        #expect(try await next.store.task(task.id)?.state == .failed)
+        await next.shutdown()
+    }
+
     @Test func repeatedQuitCannotCleanUpTheNextSession() async throws {
         let adapter = ScriptedAdapter { _, _ in }
         let room = try await ScriptedRoom([adapter], locksLibrary: true)

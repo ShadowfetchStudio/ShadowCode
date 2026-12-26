@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import ShadowCodeKit
@@ -192,19 +193,57 @@ import Testing
         await reopened.shutdown()
     }
 
+    static func interruptedLibrary() async throws -> (URL, String, String) {
+        // A live "crashed" coordinator can still be writing its first reply.
+        // Let the OS release the real library lock and database descriptors.
+        let result = try await #require(processExitsWith: .exitCode(73), observing: [\.standardOutputContent]) {
+            do {
+                let root = temporaryDirectory("sessionCrash")
+                let room = try await ScriptedRoom([ScriptedAdapter { session, _ in
+                    await session.say("Before the crash")
+                    await session.untilCancelled()
+                }], root: root, locksLibrary: true)
+                let task = try await room.send("Work")
+                guard try await eventually(.seconds(10), {
+                    try await room.coordinator.store.allMessages(roomID: room.room.id).contains {
+                        $0.taskID == task.id && $0.body == "Before the crash" && !$0.complete
+                    }
+                }) else { Darwin._exit(74) }
+                let receipt = "SESSION-CRASH \(root.lastPathComponent) \(room.room.id) \(task.id)\n"
+                try FileHandle.standardOutput.write(contentsOf: Data(receipt.utf8))
+                withExtendedLifetime(room) { Darwin._exit(73) }
+            } catch {
+                Darwin._exit(75)
+            }
+        }
+        let lines = String(decoding: result.standardOutputContent, as: UTF8.self)
+            .split(separator: "\n").filter { $0.hasPrefix("SESSION-CRASH ") }
+        try #require(lines.count == 1)
+        let fields = lines[0].split(separator: " ").map(String.init)
+        try #require(fields.count == 4)
+        try #require(fields[1].range(of: #"^sc-tests-sessionCrash-[A-F0-9]{8}$"#, options: .regularExpression) != nil)
+        let root = kitTestScratch.resolvingSymlinksInPath().appendingPathComponent(fields[1], isDirectory: true)
+        try #require(root.resolvingSymlinksInPath().path == root.path)
+        registerTestFolder(root)
+        let roomID = fields[2], taskID = fields[3]
+        return (root, roomID, taskID)
+    }
+
     @Test func anUnexpectedExitIsReportedAndInterruptedWorkIsNotResent() async throws {
-        let setup = try await base.make()
-        let hang = try #require(try await setup.coordinator.send("HANG", roomID: setup.room.id).first)
-        #expect(try await eventually { try await base.state(setup, hang.id) == .running })
-        // No shutdown: the process "crashed". A second coordinator on the same data recovers.
-        let reopened = try Coordinator(paths: setup.coordinator.paths, secrets: MemorySecretStore(), home: setup.coordinator.home,
-                                       llamaServer: Fixtures.fakeLlama, adapters: [.hermes: FakeACPAdapter()])
+        let (root, roomID, taskID) = try await Self.interruptedLibrary()
+        let adapter = ScriptedAdapter { _, _ in Issue.record("Interrupted work was submitted again") }
+        let reopened = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")),
+                                       secrets: MemorySecretStore(), home: root, llamaServer: nil,
+                                       adapters: [.hermes: adapter], locksLibrary: true)
         let report = try await reopened.bootstrap()
         #expect(report.uncleanExit)
-        #expect(report.interrupted == [hang.id])
-        #expect(try await reopened.tasks(roomID: setup.room.id).first { $0.id == hang.id }?.state == .failed)
+        #expect(report.interrupted == [taskID])
+        #expect(try await reopened.tasks(roomID: roomID).first { $0.id == taskID }?.state == .failed)
+        let replies = try await reopened.messages(roomID: roomID).filter { $0.taskID == taskID && $0.body == "Before the crash" }
+        #expect(replies.count == 1)
+        #expect(replies.first?.complete == true)
+        #expect(await adapter.agent.prompts.isEmpty)
         await reopened.shutdown()
-        await setup.coordinator.shutdown()
     }
 }
 

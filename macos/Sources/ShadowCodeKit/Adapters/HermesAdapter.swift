@@ -234,6 +234,8 @@ public enum ConnectionCheck {
         var assembler = ReplyAssembler()
         var failure: String?
         do {
+            // An adapter may return a live session after quit cancelled the check.
+            try Task.checkCancellation()
             let events = await session.prompt("Reply with exactly this sentence and nothing else, without using any tools: \(phrase)")
             for try await event in events {
                 switch event {

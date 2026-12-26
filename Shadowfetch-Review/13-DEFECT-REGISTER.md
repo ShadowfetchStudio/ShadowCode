@@ -2630,3 +2630,9 @@ Build 1275 extends SC26-41 to damage in either salt word of the log header and S
 * SC26-46, P1 investigation. A local gateway still starting at quit may outlive profile cleanup. Exercise a delayed open and check termination of the child.
 * SC26-47, P2 investigation. A pinned reader test missed its five-second drain deadline during shared disk activity. An isolated pass does not clear it.
 * SC-138 remains open. Replayed Swift case completions are now rejected. The original early exit still lacks a demonstrated caller. SC-048 still requires controlled measurements.
+
+### 26 December · Build 1279 diagnostic follow-up
+
+* SC26-46, SC26-52 and SC26-53, P1. Synthetic starts survived Stop, an opening session saw premature cleanup, a cancelled check could send a prompt and a late release invalidated a replacement. Register openings and checks, cancel and join helpers, and release by endpoint. The adverse cases passed locally. Additional adapter and overlapping-room cases remain open.
+* SC26-47, P2. An idle retry missed the five-second drain bound under load. Count worker time and allow an early bounded retry. The original test and an explicit pinned snapshot passed. Recheck under sustained load.
+* SC26-48 through SC26-51, P2. Two simulated crashes kept writes alive, a deadline could precede its intended approval state, an undo measurement straddled a writable reopen and the writer race did too little work. The new controls use actual child termination, a card readiness barrier, short read-only measurements and bounded extra contention. Retain the independent production-clock tests and log the original race window.

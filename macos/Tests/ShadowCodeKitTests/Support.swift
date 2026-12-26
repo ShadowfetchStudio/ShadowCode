@@ -18,6 +18,12 @@ private let removeFoldersAtExit: Void = {
     atexit { for folder in madeFolders.withLock({ $0 }) { try? FileManager.default.removeItem(at: folder) } }
 }()
 
+// A killed exit-test child cannot run its own atexit handlers.
+func registerTestFolder(_ url: URL) {
+    _ = removeFoldersAtExit
+    madeFolders.withLock { $0.append(url) }
+}
+
 // Foundation ignores TMPDIR here; honour it so test data can stay on a chosen volume.
 let kitTestScratch = ProcessInfo.processInfo.environment["TMPDIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     ?? FileManager.default.temporaryDirectory
@@ -26,8 +32,7 @@ func temporaryDirectory(_ name: String = #function) -> URL {
     let safe = name.filter { $0.isLetter || $0.isNumber }
     let url = kitTestScratch.appendingPathComponent("sc-tests-\(safe)-\(UUID().uuidString.prefix(8))")
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-    _ = removeFoldersAtExit
-    madeFolders.withLock { $0.append(url) }
+    registerTestFolder(url)
     guard let real = realpath(url.path, nil) else { return url }
     defer { free(real) }
     return URL(fileURLWithPath: String(cString: real), isDirectory: true)

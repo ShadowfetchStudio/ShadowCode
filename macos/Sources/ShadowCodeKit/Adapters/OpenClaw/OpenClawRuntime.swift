@@ -18,7 +18,7 @@ public actor OpenClawRuntime {
         public var token: String
     }
 
-    private struct Running {
+    private struct Running: Sendable {
         var process: ManagedProcess
         var endpoint: Endpoint
         var signature: String
@@ -27,8 +27,19 @@ public actor OpenClawRuntime {
         var logging: Task<Void, Never>
     }
 
+    private let reservePort: @Sendable () throws -> UInt16
+    private let isReady: @Sendable (UInt16) -> Bool
+
+    init(reservePort: @escaping @Sendable () throws -> UInt16 = { try LlamaServerProvider.freeLoopbackPort() },
+         isReady: @escaping @Sendable (UInt16) -> Bool = { OpenClawRuntime.accepts(port: $0) }) {
+        self.reservePort = reservePort
+        self.isReady = isReady
+    }
+
     private var running: [String: Running] = [:]
     private var starting: [String: Task<Endpoint, Error>] = [:]
+    private var stopping: [String: Task<Void, Never>] = [:]
+    private var drainingAll = 0
     private let log = Log("openclaw")
     /// How long an unused Gateway stays up (a session often follows the connection check).
     var idleGrace: Duration = .seconds(20)
@@ -42,33 +53,54 @@ public actor OpenClawRuntime {
                         configuration: @escaping @Sendable (UInt16) -> JSONValue,
                         environment: @escaping @Sendable (String) -> [String: String]) async throws -> Endpoint {
         let key = layout.root.standardizedFileURL.path
-        if var current = running[key] {
-            if current.process.isRunning && (current.signature == signature || current.users > 0) {
-                current.users += 1
-                current.idleStop?.cancel()
-                current.idleStop = nil
-                running[key] = current
-                return current.endpoint
-            }
-            await stop(layout.root)
+        try Task.checkCancellation()
+        guard drainingAll == 0, stopping[key] == nil else { throw CancellationError() }
+        if var current = running[key], current.process.isRunning,
+           current.signature == signature || current.users > 0 {
+            current.users += 1
+            current.idleStop?.cancel()
+            current.idleStop = nil
+            running[key] = current
+            return current.endpoint
         }
         if let pending = starting[key] {
             let endpoint = try await pending.value
-            if var current = running[key] { current.users += 1; current.idleStop?.cancel(); current.idleStop = nil; running[key] = current }
+            // Stop can win as a successful launch resumes its waiters.
+            try Task.checkCancellation()
+            guard var current = running[key], current.endpoint == endpoint else { throw CancellationError() }
+            current.users += 1
+            current.idleStop?.cancel()
+            current.idleStop = nil
+            running[key] = current
             return endpoint
         }
-        let task = Task { try await self.launch(layout: layout, installation: installation, signature: signature,
-                                                configuration: configuration, environment: environment) }
+
+        // Track replacement from the very first suspension, including the
+        // previous process's teardown. A stop can then cancel the entire start.
+        let previous = running.removeValue(forKey: key)
+        previous?.idleStop?.cancel()
+        let task = Task {
+            if let previous { await Self.finish(previous) }
+            try Task.checkCancellation()
+            return try await self.launch(layout: layout, installation: installation, signature: signature,
+                                         configuration: configuration, environment: environment)
+        }
         starting[key] = task
-        defer { starting[key] = nil }
-        return try await task.value
+        defer { if starting[key] == task { starting[key] = nil } }
+        let endpoint = try await task.value
+        guard running[key]?.endpoint == endpoint else { throw CancellationError() }
+        if Task.isCancelled {
+            release(layout.root, endpoint: endpoint)
+            throw CancellationError()
+        }
+        return endpoint
     }
 
     private func launch(layout: OpenClawProfile.Layout, installation: OpenClawInstallation, signature: String,
                         configuration: @Sendable (UInt16) -> JSONValue,
                         environment: @Sendable (String) -> [String: String]) async throws -> Endpoint {
         let key = layout.root.standardizedFileURL.path
-        let port = try LlamaServerProvider.freeLoopbackPort()
+        let port = try reservePort()
         let token = Self.randomToken()
         try OpenClawProfile.write(layout: layout, configuration: configuration(port))
         let spec = LaunchSpec(executable: installation.node, arguments: [installation.launcher.path, "gateway", "run"],
@@ -84,62 +116,94 @@ public actor OpenClawRuntime {
             }
             try? handle?.close()
         }
-        let started = ContinuousClock.now
-        while ContinuousClock.now - started < .seconds(120) {
-            if !process.isRunning {
-                let code = await process.waitForExit()
-                logging.cancel()
-                let reason = code == 78
-                    ? "OpenClaw refused ShadowCode's configuration (exit 78)."
-                    : "OpenClaw's Gateway stopped while starting (exit \(code))."
-                throw ShadowError.unavailable(reason: "\(reason) \(process.recentErrors.split(separator: "\n").suffix(2).joined(separator: " "))",
-                                              nextStep: "See \(layout.gatewayErrors.path) for details.")
+        do {
+            let started = ContinuousClock.now
+            while ContinuousClock.now - started < .seconds(120) {
+                try Task.checkCancellation()
+                if !process.isRunning {
+                    let code = await process.waitForExit()
+                    let reason = code == 78
+                        ? "OpenClaw refused ShadowCode's configuration (exit 78)."
+                        : "OpenClaw's Gateway stopped while starting (exit \(code))."
+                    throw ShadowError.unavailable(reason: "\(reason) \(process.recentErrors.split(separator: "\n").suffix(2).joined(separator: " "))",
+                                                  nextStep: "See \(layout.gatewayErrors.path) for details.")
+                }
+                if isReady(port) {
+                    log.info("openclaw_gateway_ready", "port \(port) after \(ContinuousClock.now - started)")
+                    running[key] = Running(process: process, endpoint: Endpoint(port: port, token: token), signature: signature,
+                                           users: 1, idleStop: nil, logging: logging)
+                    return Endpoint(port: port, token: token)
+                }
+                try await Task.sleep(for: .milliseconds(250))
             }
-            if Self.accepts(port: port) {
-                log.info("openclaw_gateway_ready", "port \(port) after \(ContinuousClock.now - started)")
-                running[key] = Running(process: process, endpoint: Endpoint(port: port, token: token), signature: signature,
-                                       users: 1, idleStop: nil, logging: logging)
-                return Endpoint(port: port, token: token)
-            }
-            try? await Task.sleep(for: .milliseconds(250))
+            throw ShadowError.timeout("OpenClaw's Gateway didn't start within 2 minutes.")
+        } catch {
+            if process.isRunning { await Self.terminate(process) }
+            logging.cancel()
+            await logging.value
+            throw error
         }
-        await Self.terminate(process)
-        logging.cancel()
-        throw ShadowError.timeout("OpenClaw's Gateway didn't start within 2 minutes.")
     }
 
     /// One user is done; the Gateway stops after `idleGrace` if nobody else uses it.
-    public func release(_ root: URL) {
+    /// A late close from an earlier launch cannot release its replacement.
+    public func release(_ root: URL, endpoint: Endpoint) {
         let key = root.standardizedFileURL.path
-        guard var current = running[key] else { return }
-        current.users = max(0, current.users - 1)
+        guard var current = running[key], current.endpoint == endpoint, current.users > 0 else { return }
+        current.users -= 1
         if current.users == 0 {
             let grace = idleGrace
             current.idleStop = Task { [weak self] in
                 try? await Task.sleep(for: grace)
                 guard !Task.isCancelled else { return }
-                await self?.stopIfUnused(root)
+                await self?.stopIfUnused(root, endpoint: endpoint)
             }
         }
         running[key] = current
     }
 
-    private func stopIfUnused(_ root: URL) async {
-        guard let current = running[root.standardizedFileURL.path], current.users == 0 else { return }
+    private func stopIfUnused(_ root: URL, endpoint: Endpoint) async {
+        guard !Task.isCancelled, let current = running[root.standardizedFileURL.path],
+              current.endpoint == endpoint, current.users == 0 else { return }
         await stop(root)
+    }
+
+    private static func finish(_ current: Running) async {
+        await terminate(current.process)
+        current.logging.cancel()
+        await current.logging.value
+    }
+
+    /// Fence a profile before suspending. Concurrent stops share the same
+    /// cleanup, and no new process can start until its predecessor has exited.
+    private func beginStop(_ key: String) -> Task<Void, Never>? {
+        if let cleanup = stopping[key] { return cleanup }
+        let launch = starting.removeValue(forKey: key)
+        let current = running.removeValue(forKey: key)
+        guard launch != nil || current != nil else { return nil }
+        launch?.cancel()
+        current?.idleStop?.cancel()
+        let cleanup = Task {
+            if let launch { _ = await launch.result }
+            if let current { await Self.finish(current) }
+            stopping[key] = nil
+            log.info("openclaw_gateway_stopped", URL(fileURLWithPath: key).lastPathComponent)
+        }
+        stopping[key] = cleanup
+        return cleanup
     }
 
     /// Stops the agent's Gateway now, with everything it started.
     public func stop(_ root: URL) async {
-        guard let current = running.removeValue(forKey: root.standardizedFileURL.path) else { return }
-        current.idleStop?.cancel()
-        await Self.terminate(current.process)
-        current.logging.cancel()
-        log.info("openclaw_gateway_stopped", root.lastPathComponent)
+        if let cleanup = beginStop(root.standardizedFileURL.path) { await cleanup.value }
     }
 
     public func stopAll() async {
-        for key in Array(running.keys) { await stop(URL(fileURLWithPath: key)) }
+        drainingAll += 1
+        defer { drainingAll -= 1 }
+        let keys = Set(running.keys).union(starting.keys).union(stopping.keys)
+        let cleanups = keys.compactMap { beginStop($0) }
+        for cleanup in cleanups { await cleanup.value }
     }
 
     public func isRunning(_ root: URL) -> Bool { running[root.standardizedFileURL.path]?.process.isRunning ?? false }

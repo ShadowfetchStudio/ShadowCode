@@ -384,3 +384,7 @@ Model checks, room recovery and Rust corrections are committed through `eba765a0
 ### Mac build 1278 · 26 December 2026
 
 Build 1275 is the last pushed review checkpoint. Local work through 1278 addresses the SQLite handoff, quit retries and parameter completion checks. Review the regression report and private campaign checkpoint before resuming. Complete the pending local gateway startup and idle checkpoint investigations before freezing. No new certification scores or production authorization.
+
+### Mac build 1279 · 26 December 2026
+
+Local only. The 1278 serial check finished with five failures. See record 16 for the revised controls and the 57-test focused pass. Follow up on overlapping room opens, cancellation in Grok Bot and dismissed connection checks. Keep production paused and use isolated synthetic profiles.

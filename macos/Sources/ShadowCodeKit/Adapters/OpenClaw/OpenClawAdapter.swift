@@ -123,11 +123,12 @@ public struct OpenClawAdapter: AgentAdapter {
                                                    knownSecrets: [modelKey, endpoint.token])
             guard let acpID = await inner.acpSessionID else { throw ShadowError.processFailed("OpenClaw didn't start a session.") }
             let session = OpenClawSession(inner: inner, agentID: config.agentID, sessionKey: OpenClawSession.gatewayKey(acpID),
-                                          workspace: PathGuard(root: workingDirectory, agentRewritesSpaces: true), runtime: runtime, root: layout.root, broker: broker)
+                                          workspace: PathGuard(root: workingDirectory, agentRewritesSpaces: true), runtime: runtime, root: layout.root,
+                                          broker: broker, acquiredEndpoint: endpoint)
             await broker.register(session, key: OpenClawSession.gatewayKey(acpID), agentID: config.agentID)
             return session
         } catch {
-            await runtime.release(layout.root)
+            await runtime.release(layout.root, endpoint: endpoint)
             throw error
         }
     }
@@ -179,6 +180,7 @@ public actor OpenClawSession: AgentSession {
     let workspace: PathGuard
     let runtime: OpenClawRuntime
     let root: URL
+    private let acquiredEndpoint: OpenClawRuntime.Endpoint?
     let broker: OpenClawGuardBroker
     let answerLimit: Duration
     private var turn: AsyncThrowingStream<AgentEvent, Error>.Continuation?
@@ -195,9 +197,11 @@ public actor OpenClawSession: AgentSession {
     static func gatewayKey(_ acpSessionID: String) -> String { "agent:main:acp-bridge:\(acpSessionID)" }
 
     init(inner: ACPSession, agentID: String, sessionKey: String, workspace: PathGuard, runtime: OpenClawRuntime, root: URL,
-         broker: OpenClawGuardBroker, answerLimit: Duration = OpenClawSession.answerLimit) {
+         broker: OpenClawGuardBroker, acquiredEndpoint: OpenClawRuntime.Endpoint? = nil,
+         answerLimit: Duration = OpenClawSession.answerLimit) {
         self.inner = inner; self.agentID = agentID; self.sessionKey = sessionKey; self.workspace = workspace
         self.runtime = runtime; self.root = root; self.broker = broker; self.answerLimit = answerLimit
+        self.acquiredEndpoint = acquiredEndpoint
         process = inner.managedProcess
     }
 
@@ -302,6 +306,6 @@ public actor OpenClawSession: AgentSession {
         denyAll("The session closed.")
         await broker.unregister(key: sessionKey)
         await inner.close()
-        await runtime.release(root)
+        if let acquiredEndpoint { await runtime.release(root, endpoint: acquiredEndpoint) }
     }
 }

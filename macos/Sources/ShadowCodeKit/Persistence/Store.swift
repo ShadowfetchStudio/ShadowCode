@@ -2117,9 +2117,14 @@ final class IdleCheckpointer: @unchecked Sendable {
         if shouldStart { startLoop() }
     }
 
+    static func retryDelay(_ backoff: Duration, spent: Duration) -> Duration {
+        max(Store.checkpointDelay, backoff - spent)
+    }
+
     private func startLoop() {
         Task.detached(priority: .utility) { [self] in
             var delay = Store.checkpointDelay
+            var backoff = Store.checkpointDelay
             while true {
                 try? await Task.sleep(for: delay)
                 let store = lock.withLock { () -> Store? in
@@ -2130,6 +2135,7 @@ final class IdleCheckpointer: @unchecked Sendable {
                     lock.withLock { running = false }
                     return
                 }
+                let attempt = ContinuousClock.now
                 switch await store.checkpointIfIdle() {
                 case .done:
                     let keepGoing = lock.withLock { () -> Bool in
@@ -2138,11 +2144,17 @@ final class IdleCheckpointer: @unchecked Sendable {
                         return false
                     }
                     if !keepGoing { return }
-                    delay = Store.checkpointDelay
+                    backoff = Store.checkpointDelay
+                    delay = backoff
                 case .busyWriting:
-                    delay = Store.checkpointDelay
+                    backoff = Store.checkpointDelay
+                    delay = backoff
                 case .blocked:
-                    delay = min(delay * 2, .seconds(4))
+                    // Give a newly released reader one early retry. Charge
+                    // queued and copying time against backoff, while keeping
+                    // a real idle interval between attempts on a slow disk.
+                    delay = Self.retryDelay(backoff, spent: attempt.duration(to: .now))
+                    backoff = min(backoff * 2, .seconds(4))
                 }
             }
         }

@@ -538,3 +538,7 @@ SC-048 and SC-138 remain open. The new synthetic cases showed that valid SQLite 
 ### 26 December 2026 · Local build 1278
 
 The repeated shutdown and stale writer cases now pass in focused checks. A pending agent startup still needs a shutdown control. On the shared Scratch disk, an idle checkpoint missed the five-second drain assertion with 1,146 pages outstanding. The isolated diagnostic passed without a source change. Keep the loaded result open for investigation. SC-048 and SC-138 remain open. The retry prompt needs an interactive check. Production remains paused.
+
+### Local build 1279 · 26 December 2026
+
+The new shutdown controls pass on synthetic agents. They do not establish provider behavior. Review the independent findings about cross-room cleanup, cancellation while posting a remote check, and dismissed setup tasks. A pinned snapshot across a new writer opening still needs a dedicated check. The historical large-room threshold and unexplained exit remain open. Workflow, performance, accessibility and formal scores remain pending.

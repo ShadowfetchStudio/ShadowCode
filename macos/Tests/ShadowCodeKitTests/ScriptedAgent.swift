@@ -131,8 +131,25 @@ extension Store {
 actor ScriptedAgent {
     private(set) var sessions: [ScriptedSession] = []
     private(set) var cleanups = 0
-    func cleaned() { cleanups += 1 }
-    func add(_ session: ScriptedSession) { sessions.append(session) }
+    private var holdNext = false
+    private var opening: CheckedContinuation<Void, Never>?
+    private(set) var cleanedWhileOpening = false
+    func pauseNextOpen() { holdNext = true }
+    func resumeOpening() {
+        opening?.resume()
+        opening = nil
+    }
+    func cleaned() {
+        cleanups += 1
+        if opening != nil { cleanedWhileOpening = true }
+    }
+    func add(_ session: ScriptedSession) async {
+        sessions.append(session)
+        if holdNext {
+            holdNext = false
+            await withCheckedContinuation { opening = $0 }
+        }
+    }
     var prompts: [String] { get async { var all: [String] = []; for s in sessions { all += await s.prompts }; return all } }
 }
 
