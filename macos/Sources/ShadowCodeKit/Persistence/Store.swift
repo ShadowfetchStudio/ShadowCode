@@ -24,7 +24,7 @@ public actor Store {
     private var history: (room: String, generation: Int, offset: Int, last: Int, rows: [Message])?
     private(set) var decodedHistoryRows = 0
     private var undoDeadlines: [String: ContinuousClock.Instant] = [:]
-    let db: SQLiteConnection
+    private(set) var db: SQLiteConnection
     public nonisolated let url: URL
 
     /// Additive migrations. Never edit a shipped step; append a new one.
@@ -323,7 +323,9 @@ public actor Store {
 
     /// A cancelled turn can retain this store after the next launch takes
     /// the library lock. Keep reads available, but end its authority to write.
-    func retireWriter() throws {
+    func retireWriter(openReader: @Sendable (String) throws -> SQLiteConnection = {
+        try SQLiteConnection(path: $0, readOnly: true)
+    }) throws {
         guard !writerRetired else { return }
         try db.execute("PRAGMA query_only = ON")
         writerRetired = true
@@ -333,7 +335,12 @@ public actor Store {
             // A worker already copying pages must leave before the handoff.
             // It uses a separate connection and never waits for this actor.
             db.checkpointLock.withLock {}
+            db.idleCheckpoint = nil
         }
+        // Closing the last writer can checkpoint or delete its log. Acquire
+        // the replacement only after draining work and disabling late writes.
+        db.finishLogOnClose()
+        db = try openReader(url.path)
     }
 
     enum CheckpointResult: Sendable {
@@ -355,7 +362,7 @@ public actor Store {
         guard !db.hasOpenTransaction, observed.duration(to: .now) >= Self.checkpointDelay else { return .busyWriting }
         let request = SQLiteConnection.IdleCheckpoint()
         db.idleCheckpoint = request
-        defer { db.idleCheckpoint = nil }
+        defer { if !writerRetired { db.idleCheckpoint = nil } }
         let result = await SQLiteConnection.checkpointIdleLog(
             path: url.path, gate: db.checkpointLock, request: request)
         guard !writerRetired else { return .done }
@@ -1146,7 +1153,9 @@ public actor Store {
 
     public func updateMessage(id: String, body: String, complete: Bool) throws {
         defer { changes.mark(id) }
-        try db.run("UPDATE messages SET body = ?, complete = ? WHERE id = ?", [body, complete, id])
+        // A delayed checkpoint of streamed text must not undo quit settlement.
+        try db.run("UPDATE messages SET body = ?, complete = ? WHERE id = ? AND (complete = 0 OR ?)",
+                   [body, complete, id, complete])
     }
 
     // MARK: Tasks
@@ -1499,7 +1508,7 @@ public actor Store {
 
     /// Settle all turns, approval cards and partial replies in the same transaction.
     /// A failed commit must leave the running marker set so launch can repair it.
-    func settleInterruptedWork(quitting: Bool) throws -> RecoveryReport {
+    func settleInterruptedWork(quitting: Bool, replies: [String: String] = [:]) throws -> RecoveryReport {
         defer { changes.mark() }
         let hold = quitting
             ? "ShadowCode quit before this was sent. Resume it when you're ready."
@@ -1529,6 +1538,9 @@ public actor Store {
                 if let id = row.string("id") { report.expiredApprovals.append(id) }
             }
             try db.run("UPDATE approvals SET state = 'expired', decided_at = ? WHERE state = 'pending'", [now])
+            for (id, body) in replies {
+                try db.run("UPDATE messages SET body = ? WHERE id = ? AND complete = 0", [body, id])
+            }
             try db.run("UPDATE messages SET complete = 1 WHERE complete = 0")
             return report
         }

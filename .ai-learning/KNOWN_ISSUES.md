@@ -534,3 +534,7 @@
 ## 26 December 2026 UTC · Continuation through `194ddf2e`
 
 SC-048 and SC-138 remain open. The new synthetic cases showed that valid SQLite integrity results can accompany missed commits, that cleanup can remove late companion files and that a replacement model can be targeted after confirmation. Another room’s purge could shorten Undo by half a second. See [record 13](../Shadowfetch-Review/13-DEFECT-REGISTER.md) for the open IDs and [record 16](../Shadowfetch-Review/16-REGRESSION-REPORT.md) for the latest checks. Preserve the owner’s SC-142 closure.
+
+### 26 December 2026 · Local build 1278
+
+The repeated shutdown and stale writer cases now pass in focused checks. A pending agent startup still needs a shutdown control. On the shared Scratch disk, an idle checkpoint missed the five-second drain assertion with 1,146 pages outstanding. The isolated diagnostic passed without a source change. Keep the loaded result open for investigation. SC-048 and SC-138 remain open. The retry prompt needs an interactive check. Production remains paused.

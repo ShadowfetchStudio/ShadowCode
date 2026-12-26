@@ -561,7 +561,7 @@ public final class AppModel {
         }
     }
 
-    public func shutdown() async {
+    public func shutdown(retrySaving: @Sendable () async -> Bool = { false }) async {
         for task in modelTransfers.values { task.cancel() }
         for (kind, task) in runtimeTransfers where runtimeInstalls[kind]?.canCancel == true { task.cancel() }
         listener?.cancel()
@@ -574,7 +574,7 @@ public final class AppModel {
         reviewLoad &+= 1
         toolLoad &+= 1
         changedRooms.removeAll()
-        await coordinator.shutdown()
+        await coordinator.shutdown(retrySaving: retrySaving)
     }
 
     func revealRecovery(_ id: Int64) {

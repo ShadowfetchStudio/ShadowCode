@@ -429,3 +429,11 @@ Build 1273 passed 17 named and 53 focused Swift functions in separate groups. Ru
 Independent follow-up exposed two gaps in the earlier checks. In `ownership9-red`, an edited download with its old modification date could be deleted or replaced after relaunch. A damaged salt word in a database log could hide Undo. The ordinary download update control passed. Build 1275 includes tests for both failure paths and the corresponding changes. Final results are recorded separately from this commit.
 
 Build 1274 passed the four newly reproduced variants and the existing controls. A further test on those sources, `reset10-red`, found that clearing both salt words together could still expose a stale deletion. The separate SQLite RESTART control completed without an issue. Build 1275 checks the entire salt independently of the commit marker.
+
+### 26 December · Local build 1278 · precommit evidence
+
+On build 1275 the Kit run recorded 751 passes, 31 skips and one reopening conflict. Both late-write and approval-reopen controls failed before the first correction. The first patch passed 56 focused tests. Further review reproduced a retained log and repeated profile cleanup. A subsequent test macro failed compilation. The next two focused runs passed 24/27 and 25/27. Closing a WAL-format file without its log broke read-only access. Switching format through SQLite restored those reads while allowing pinned snapshots to finish.
+
+The last focused run passed 27 of 28 functions, including all eleven two-copy cases. It failed the idle checkpoint drain assertion with 1,146 pages outstanding. A separate isolated execution passed in 8.504 seconds overall. No deadline changed. Record both outcomes. The last product patch digest was b66805f559ac835cc5ec96913c8034e87b4cfcaa2b7522d3141201164b080ea1 before documentation. No full-pass or score credit.
+
+For SC-138, 32 verifier tests passed. Both verifiers correctly rejected 12 malformed controls and accepted three valid samples. If both records omit the same argument consistently, the Swift discovery record alone cannot identify the omission.

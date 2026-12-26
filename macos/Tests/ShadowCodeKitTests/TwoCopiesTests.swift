@@ -141,6 +141,103 @@ import Testing
         await next.shutdown()
     }
 
+    @Test func shutdownClosesTheLastWriterBeforeUnlocking() async throws {
+        let paths = AppPaths(root: temporaryDirectory().appendingPathComponent("library"))
+        let first = try openLibrary(paths)
+        let url = first.store.url
+        try await first.store.setSetting("handoff", "recorded")
+        await first.shutdown()
+        // No other reader is present. The last writer should have checkpointed
+        // before shutdown returned, even while a cancelled turn retains it.
+        try withExtendedLifetime(first) {
+            let files = try LibraryRepair.files(url)
+            #expect(Set(files.keys) == Set([""]))
+        }
+        let next = try openLibrary(paths)
+        #expect(try await next.store.setting("handoff") == "recorded")
+        await next.shutdown()
+    }
+
+    @Test func shutdownKeepsAPinnedReadersSnapshotAndAllLaterWrites() async throws {
+        let paths = AppPaths(root: temporaryDirectory().appendingPathComponent("library"))
+        let first = try openLibrary(paths)
+        try await first.store.setSetting("handoff", "old")
+        let url = first.store.url
+        var reader: SQLiteConnection? = try SQLiteConnection(path: url.path, readOnly: true)
+        let query = "SELECT value FROM settings WHERE key = 'handoff'"
+        try reader?.execute("BEGIN")
+        let before = try reader?.query(query).first?.string("value")
+        #expect(before == "old")
+        try await first.store.setSetting("handoff", "committed")
+        await first.shutdown()
+        let after = try reader?.query(query).first?.string("value")
+        #expect(after == "old")
+        try reader?.execute("COMMIT")
+        reader = nil
+        let next = try openLibrary(paths)
+        #expect(try await next.store.setting("handoff") == "committed")
+        await next.shutdown()
+    }
+
+    @Test func repeatedQuitCannotCleanUpTheNextSession() async throws {
+        let adapter = ScriptedAdapter { _, _ in }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let baseline = await adapter.agent.cleanups
+        async let other: Void = room.coordinator.shutdown()
+        await room.coordinator.shutdown()
+        await other
+        let next = try openLibrary(room.coordinator.paths)
+        await room.coordinator.shutdown()
+        #expect(await adapter.agent.cleanups == baseline + 1)
+        await next.shutdown()
+    }
+
+    @Test func quitPreservesTheLastStreamedWordsWhileApprovalWaits() async throws {
+        let room = try await ScriptedRoom([ScriptedAdapter { session, _ in
+            await session.say("First")
+            await session.say(" and last")
+            try await session.edit("a.txt", to: "never")
+        }], locksLibrary: true)
+        let task = try await room.send("Work")
+        _ = try #require(try await room.coordinator.card(for: task.id))
+        await room.coordinator.shutdown()
+        let next = try openLibrary(room.coordinator.paths)
+        let replies = try await next.store.allMessages(roomID: room.room.id).filter {
+            $0.taskID == task.id && $0.sender == .agent(room.agents[0].id)
+        }
+        #expect(replies.map(\.body) == ["First and last"])
+        #expect(replies.first?.complete == true)
+        #expect(try await next.store.task(task.id)?.state == .failed)
+        #expect(room.text("a.txt") == nil)
+        await next.shutdown()
+    }
+
+    @Test func failedReaderOpenStillDisablesAndLocksTheOldWriter() async throws {
+        let paths = AppPaths(root: temporaryDirectory().appendingPathComponent("library"))
+        func retire() async throws -> Store {
+            let first = try openLibrary(paths)
+            let retained = first.store
+            try await retained.setSetting("handoff", "before")
+            await #expect(throws: ShadowError.self) {
+                try await retained.retireWriter { _ in throw ShadowError.storage("Cannot open a reader.") }
+            }
+            return retained
+        }
+        func check() async throws {
+            let retained = try await retire()
+            await #expect(throws: ShadowError.self) {
+                try await retained.setSetting("handoff", "late")
+            }
+            withExtendedLifetime(retained) {
+                _ = #expect(throws: ShadowError.self) { _ = try openLibrary(paths) }
+            }
+        }
+        try await check()
+        let next = try openLibrary(paths)
+        #expect(try await next.store.setting("handoff") == "before")
+        await next.shutdown()
+    }
+
     private func openLibrary(_ paths: AppPaths) throws -> Coordinator {
         try Coordinator(paths: paths, secrets: MemorySecretStore(), home: paths.root, llamaServer: nil, adapters: [:], locksLibrary: true)
     }

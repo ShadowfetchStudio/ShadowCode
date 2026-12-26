@@ -75,6 +75,9 @@ public struct SQLRow: Sendable {
 /// A thin, synchronous SQLite connection. Not thread-safe by design: exactly one actor
 /// (`Store`) owns it, which serializes every statement and transaction.
 final class SQLiteConnection {
+    // The last writer can outlive its coordinator if acquiring the read-only
+    // replacement fails. Keep the lock until sqlite3_close_v2 has run.
+    var libraryLock: LibraryLock?
     private var handle: OpaquePointer?
     private var cache: [String: OpaquePointer] = [:]
     private struct Columns {
@@ -167,6 +170,20 @@ final class SQLiteConnection {
         let check = try query("PRAGMA quick_check(1)").first?.string("quick_check") ?? "unknown"
         guard check == "ok" else {
             throw ShadowError.databaseDamaged("The ShadowCode database is damaged (\(check)).")
+        }
+    }
+
+    /// macOS can retain a shared-memory index and an empty WAL even on
+    /// a clean close. A WAL-format main file alone cannot be opened by a
+    /// read-only client. Let SQLite make it standalone before relinquishing
+    /// the lock. A pinned reader must keep its snapshot and the entire WAL.
+    func finishLogOnClose() {
+        var persist: Int32 = 0
+        guard sqlite3_file_control(handle, "main", SQLITE_FCNTL_PERSIST_WAL, &persist) == SQLITE_OK else { return }
+        sqlite3_busy_timeout(handle, 0)
+        if sqlite3_exec(handle, "PRAGMA journal_mode = DELETE", nil, nil, nil) != SQLITE_OK {
+            persist = 1
+            sqlite3_file_control(handle, "main", SQLITE_FCNTL_PERSIST_WAL, &persist)
         }
     }
 

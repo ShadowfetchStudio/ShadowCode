@@ -42,3 +42,7 @@ Feature count earns 0 points. Give each score a reason and a reproducible refere
 - Alternative, comparable task, source and date — pending
 - Security or data-loss blockers and distribution checks — pending
 - Biggest remaining friction, discarded approach and next experiment — pending
+
+### 26 December · Library handoff
+
+Before, a retained writer could replace data saved after reopen. After, a late write is rejected, retry preserves the committed text and declined recovery leaves the interrupted marker. The scripted interruption checks cover only part of job five. No new user timings, accessibility demonstration or comparable five-job sample. Before and after scores remain pending in every category. Prior judgments are unchanged.

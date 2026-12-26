@@ -380,3 +380,7 @@ See the [dashboard](../Shadowfetch-Review/00-MASTER-DASHBOARD.md), [regression e
 ### Mac build 1275 follow-up
 
 Model checks, room recovery and Rust corrections are committed through `eba765a0`. Use the current campaign ledger for clean reruns. Earlier interrupted attempts are retained. Git history determines the Mac build number. No deployment is authorized.
+
+### Mac build 1278 · 26 December 2026
+
+Build 1275 is the last pushed review checkpoint. Local work through 1278 addresses the SQLite handoff, quit retries and parameter completion checks. Review the regression report and private campaign checkpoint before resuming. Complete the pending local gateway startup and idle checkpoint investigations before freezing. No new certification scores or production authorization.

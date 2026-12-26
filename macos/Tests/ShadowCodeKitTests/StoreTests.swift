@@ -20,6 +20,26 @@ import Testing
         try await store.save(room)
     }
 
+    @Test func quittingSavesLiveTextAndRejectsALatePartialWrite() async throws {
+        let (writer, workspace, initial, agent, _) = try makeStore()
+        var room = initial
+        try await seed(writer, workspace, &room, agent)
+        let partial = Message(workspaceID: workspace.id, roomID: room.id, sender: .agent(agent.id),
+                              recipient: .user, correlationID: "streaming", body: "First", complete: false)
+        let completed = Message(workspaceID: workspace.id, roomID: room.id, sender: .agent(agent.id),
+                                recipient: .user, correlationID: "done", body: "Finished")
+        try await writer.insert(partial)
+        try await writer.insert(completed)
+        let reader = try Store(reading: writer)
+        _ = try await reader.conversation(roomID: room.id)
+        let replies = [partial.id: "First and last", completed.id: "Old"]
+        _ = try await writer.settleInterruptedWork(quitting: true, replies: replies)
+        try await writer.updateMessage(id: partial.id, body: "First", complete: false)
+        let rows = try await reader.conversation(roomID: room.id).messages
+        #expect(rows.map(\.body) == ["First and last", "Finished"])
+        #expect(rows.map(\.complete) == [true, true])
+    }
+
     @Test func conversationRefreshReadsOnlyChangedMessages() async throws {
         let (writer, workspace, initial, agent, _) = try makeStore()
         var room = initial

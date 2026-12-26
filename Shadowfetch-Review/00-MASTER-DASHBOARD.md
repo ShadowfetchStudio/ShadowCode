@@ -185,3 +185,7 @@ See [defects](13-DEFECT-REGISTER.md), [test evidence](16-REGRESSION-REPORT.md) a
 ### Unreleased Mac build 3.0.2 (1275)
 
 The review branch includes the recovery, model and desktop follow-ups through `eba765a0`. Production remains paused. No reviewer scores are assigned.
+
+### Local Mac build 3.0.2 (1278) · 26 December
+
+Build 1275 remains the GitHub review checkpoint. Local shutdown changes and Swift test verification are described in the [regression report](16-REGRESSION-REPORT.md). Shared-disk checkpoint behavior and pending launches still need investigation. No board vote or certification. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**

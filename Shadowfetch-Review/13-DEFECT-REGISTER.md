@@ -2623,3 +2623,10 @@ The campaign package records severity, reproductions and remaining checks in `re
 - SC26-20, SC26-36 and SC26-41. Commit `eba765a0` covers settings constraints, elapsed Undo time and the risk of deleting a room after damage to its Undo log frame. Independent qualification remains open.
 
 Build 1275 extends SC26-41 to damage in either salt word of the log header and SC26-44 to changes made before a fresh deletion or update. Only downloaded files bind their ownership receipt to the filesystem change time. Imported links may be renamed during publication. See the regression report for the original failures.
+
+### 26 December · Local review after build 1275
+
+* SC26-45, P1. A cancelled turn retained write access across a library handoff. The local correction serializes quit, drains pending closes, saves displayed replies and retires the writer. Late writes, repeated shutdown, a pinned reader, refused writes and reader startup failure now have controls. Complete a broader regression and a manual retry check.
+* SC26-46, P1 investigation. A local gateway still starting at quit may outlive profile cleanup. Exercise a delayed open and check termination of the child.
+* SC26-47, P2 investigation. A pinned reader test missed its five-second drain deadline during shared disk activity. An isolated pass does not clear it.
+* SC-138 remains open. Replayed Swift case completions are now rejected. The original early exit still lacks a demonstrated caller. SC-048 still requires controlled measurements.

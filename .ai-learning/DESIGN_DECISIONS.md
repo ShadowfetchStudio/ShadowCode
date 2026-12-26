@@ -959,3 +959,9 @@ gets the person's real library, settings and saved keys.
 At `fa5d9d87` recovery validates a private copy and tracks SQLite companions with the primary file. Later failures in [record 16](../Shadowfetch-Review/16-REGRESSION-REPORT.md) show why a healthy primary file alone cannot identify the latest committed content. At `194ddf2e`, compare the observed log boundaries with the SQLite checkpoint on a private copy. Preserve ambiguous input for recovery.
 
 At `1d8d4351` a new bridge grant requires fresh project selection. Repeating a server address cannot identify the previous account. Publish a complete listing before advancing the cursor. At `43f856fe` Back and deselection retire outstanding setup checks. Treat a quoted value cut at an escape as private through the end of that line.
+
+### 26 December 2026 · Handing off a library
+
+Quit has one owner. Wait for in-flight session closures before cleaning profiles. Settle partial text, tasks and approvals in one transaction. An interactive retry happens after agents stop, with pending reply bodies retained. Leave the interrupted-run marker in place if the user declines. Drain the idle checkpointer and retire the original writer while holding the library lock. A read-only replacement preserves inspection of a closed store.
+
+On the test Mac, an ordinary SQLite close can leave a 32 KiB shared-memory index and an empty write-ahead log. Removing the log alone made a later read fail with SQLite status 14. At final close, let SQLite switch to a standalone main database when possible. A blocked switch preserves the log for active readers. The next writer enables WAL as usual. Never remove these files by hand. Keep the lock with the writer on a failed read-only reopen.

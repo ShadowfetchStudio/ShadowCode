@@ -130,6 +130,8 @@ extension Store {
 /// Opens `ScriptedSession`s and keeps them, so a test can look at what each was told.
 actor ScriptedAgent {
     private(set) var sessions: [ScriptedSession] = []
+    private(set) var cleanups = 0
+    func cleaned() { cleanups += 1 }
     func add(_ session: ScriptedSession) { sessions.append(session) }
     var prompts: [String] { get async { var all: [String] = []; for s in sessions { all += await s.prompts }; return all } }
 }
@@ -148,6 +150,7 @@ struct ScriptedAdapter: AgentAdapter {
         AdapterExplanation(whatItIs: "fixture", whatShadowCodeDoes: [], whatItCanDo: [], whatItCannotDo: [], costNote: "")
     }
     func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
+    func cleanUp(profileDirectory: URL) async { await agent.cleaned() }
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
         let session = ScriptedSession(folder: workingDirectory, obeysCancel: obeysCancel, behaviour: behaviour)
         await agent.add(session)

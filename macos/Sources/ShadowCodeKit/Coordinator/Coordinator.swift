@@ -93,6 +93,13 @@ public actor Coordinator {
     // Subsequent items stay durably queued until that turn has fully unwound.
     private var turnsBySession: [String: TurnQueue] = [:]
     private var shuttingDown = false
+    private var closingSessions = 0
+    private var sessionDrains: [CheckedContinuation<Void, Never>] = []
+    private var shutdownFinished = false
+    private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
+    // Streaming is displayed more often than it is written. Keep only the
+    // latest body for each live turn until its final save or the quit transaction.
+    private var liveReplies: [String: String] = [:]
     private var revisingRooms: Set<String> = []
     private var runs: [String: Task<Void, Never>] = [:]
     private var approvalWaiters: [String: CheckedContinuation<String?, Never>] = [:]
@@ -134,7 +141,8 @@ public actor Coordinator {
         self.paths = paths
         self.home = home
         self.secrets = secrets
-        store = try Store(url: paths.database)
+        let lock = libraryLock
+        store = try Store(url: paths.database) { $0.libraryLock = lock }
         provider = LlamaServerProvider(binary: llamaServer, logDirectory: paths.logs)
         gateway = InferenceGateway(provider: provider, store: store, secrets: secrets, modelsDirectory: paths.models)
         bridge = ShadowBridge(store: store, secrets: secrets)
@@ -198,8 +206,17 @@ public actor Coordinator {
     /// Work in progress is recorded first: sent work as stopped (the agent may have acted, so
     /// it is never re-sent), unsent work as paused, so the next launch shows exactly what
     /// happened.
-    public func shutdown() async {
+    public func shutdown(retrySaving: @Sendable () async -> Bool = { false }) async {
+        if shuttingDown {
+            if !shutdownFinished { await withCheckedContinuation { shutdownWaiters.append($0) } }
+            return
+        }
         shuttingDown = true
+        defer {
+            shutdownFinished = true
+            for waiter in shutdownWaiters { waiter.resume() }
+            shutdownWaiters.removeAll()
+        }
         for gate in answerGates.values { gate.close() }
         for observer in observers { observer.cancel() }
         observers.removeAll()
@@ -212,7 +229,7 @@ public actor Coordinator {
         if !resolvingConflicts.isEmpty || !undoingConflicts.isEmpty {
             await withCheckedContinuation { editDrains.append($0) }
         }
-        let settled = try? await store.settleInterruptedWork(quitting: true)
+        var settled = await saveInterruptedWork()
         for waiter in approvalWaiters.values { waiter.resume(returning: nil) }
         approvalWaiters.removeAll()
         for task in runs.values { task.cancel() }
@@ -224,13 +241,27 @@ public actor Coordinator {
         downloader.invalidate()
         for entry in sessions.values { await entry.session.close() }
         sessions.removeAll()
+        if closingSessions > 0 {
+            await withCheckedContinuation { sessionDrains.append($0) }
+        }
         for agent in (try? await store.agents()) ?? [] {
             await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agent.id))
         }
         await OpenClawRuntime.shared.stopAll()
         await gateway.stop()
         await checkRetiredFiles(closing: true)
-        if settled != nil { try? await store.setSetting(Self.runningKey, "0") }
+        // A person may leave the alert open indefinitely. Stop the agents
+        // and helpers before asking, while retaining the latest reply bodies.
+        while !settled {
+            guard await retrySaving() else { break }
+            settled = await saveInterruptedWork()
+        }
+        liveReplies.removeAll()
+        if settled { try? await store.setSetting(Self.runningKey, "0") }
+        // Release our own snapshots before asking SQLite for a clean close.
+        cachedDraftStore = nil
+        cachedSearchStore = nil
+        displayStore = store
         // Cancelling a turn does not guarantee that its final save has finished.
         // Retire the old writer before another copy inspects the database logs.
         do {
@@ -240,6 +271,16 @@ public actor Coordinator {
             return
         }
         libraryLock = nil
+    }
+
+    private func saveInterruptedWork() async -> Bool {
+        do {
+            _ = try await store.settleInterruptedWork(quitting: true, replies: liveReplies)
+            return true
+        } catch {
+            log.error("Could not save interrupted tasks", error.localizedDescription)
+            return false
+        }
     }
 
     public func events() -> AsyncStream<CoordinatorEvent> {
@@ -1642,14 +1683,22 @@ public actor Coordinator {
 
     private func closeSession(key: String) async {
         sessionIdle.removeValue(forKey: key)?.cancel()
-        guard let session = sessions.removeValue(forKey: key)?.session else { return }
+        guard !shuttingDown, let session = sessions.removeValue(forKey: key)?.session else { return }
+        closingSessions += 1
+        defer {
+            closingSessions -= 1
+            if closingSessions == 0 {
+                for waiter in sessionDrains { waiter.resume() }
+                sessionDrains.removeAll()
+            }
+        }
         await session.close()
         emit(.sessionsChanged)
         // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything
         // it left running in the background.
         guard let agentID = key.split(separator: ":").last.map(String.init),
-              !sessions.keys.contains(where: { $0.hasSuffix(":\(agentID)") }),
-              let agent = (try? await store.agent(agentID)) else { return }
+              let agent = (try? await store.agent(agentID)), !shuttingDown,
+              !sessions.keys.contains(where: { $0.hasSuffix(":\(agentID)") }) else { return }
         await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agentID))
     }
 
@@ -1781,6 +1830,9 @@ public actor Coordinator {
               Self.key(initial.roomID, initial.ownerAgentID) == key else { return }
         let roomID = initial.roomID
         var record = TurnRecord()
+        defer {
+            if !shuttingDown, let id = record.replyID { liveReplies[id] = nil }
+        }
         var settled = false
         var assembler = ReplyAssembler()
         var lastSaved = ContinuousClock.now
@@ -1862,6 +1914,7 @@ public actor Coordinator {
             var saidDeclined = false
             for try await received in events {
                 try Task.checkCancellation()
+                guard !shuttingDown else { throw CancellationError() }
                 var event = received
                 if case .declined(let id, let request) = received {
                     // The room is told once a turn, because an agent may try again; Activity lists every one.
@@ -1875,6 +1928,7 @@ public actor Coordinator {
                 case .text(let text, let messageID):
                     assembler.append(text, messageID: messageID)
                     record.reply = assembler.text
+                    liveReplies[message.id] = record.reply
                     let now = ContinuousClock.now
                     if now - lastStreamEmit >= .milliseconds(33) {
                         emit(.streaming(roomID: roomID, messageID: message.id, body: record.reply))

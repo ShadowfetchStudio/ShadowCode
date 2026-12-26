@@ -46,7 +46,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                                               nextStep: error.localizedDescription)
                 return
             }
-            await model.shutdown()
+            await model.shutdown {
+                await MainActor.run {
+                    let alert = NSAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = "ShadowCode couldn’t save work in progress."
+                    alert.informativeText = "Check that the library drive is connected and has free space, then try again. If you quit now, the latest reply text may be lost."
+                    alert.addButton(withTitle: "Try Again")
+                    alert.addButton(withTitle: "Quit Without Saving").hasDestructiveAction = true
+                    return alert.runModal() == .alertFirstButtonReturn
+                }
+            }
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
