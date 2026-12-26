@@ -469,7 +469,11 @@ public actor Coordinator {
 
     /// Removes rooms whose undo window has passed. `everything` (at launch) purges all of them.
     public func purgeDeletedRooms(everything: Bool = false) async {
-        let cutoff = everything ? Date.distantFuture : Date.now.addingTimeInterval(-Double(Self.deleteUndoWindow.components.seconds) + 0.5)
+        await purgeDeletedRooms(everything: everything, now: .now)
+    }
+
+    func purgeDeletedRooms(everything: Bool, now: Date) async {
+        let cutoff = everything ? Date.distantFuture : now.addingTimeInterval(-Double(Self.deleteUndoWindow.components.seconds))
         _ = try? await store.purgeDeletedRooms(before: cutoff)
     }
 

@@ -441,12 +441,10 @@ final class SQLiteConnection {
             if !completed, let owned = try? LibraryFile.opened(file),
                (try? LibraryFile.at(URL(fileURLWithPath: path))) == owned { unlink(path) }
         }
+        let url = URL(fileURLWithPath: path)
+        guard try LibraryRepair.files(url) == ["": LibraryFile.opened(file)] else { throw LibraryRepair.changed }
         var target: OpaquePointer?
-        defer {
-            sqlite3_close(target)
-            // Apple's SQLite leaves the shared-memory file behind after the change below.
-            for suffix in ["-wal", "-shm"] { unlink(path + suffix) }
-        }
+        defer { sqlite3_close(target) }
         var result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil)
         if result == SQLITE_OK {
             guard let backup = sqlite3_backup_init(target, "main", handle, "main") else {
@@ -461,11 +459,16 @@ final class SQLiteConnection {
         sqlite3_close(target)
         target = nil
         if result == SQLITE_OK { result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) }
-        if result == SQLITE_OK { result = sqlite3_exec(target, "PRAGMA journal_mode = DELETE", nil, nil, nil) }
+        // Enter exclusive mode before opening the WAL. This private copy needs
+        // no shared-memory file. Never unlink a side file by name after closing.
+        if result == SQLITE_OK {
+            result = sqlite3_exec(target, "PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = DELETE", nil, nil, nil)
+        }
         guard result == SQLITE_OK else { throw Self.failure(result, "Could not copy the library.") }
         sqlite3_close(target)
         target = nil
         // An interrupted, still-changing file must never receive a seal.
+        guard try LibraryRepair.files(url) == ["": LibraryFile.opened(file)] else { throw LibraryRepair.changed }
         onCreate(file)
         completed = true
     }

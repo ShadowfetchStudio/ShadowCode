@@ -137,7 +137,9 @@ extension Store {
             for suffix in LibraryRepair.suffixes { unlink(check.path + suffix) }
             rmdir(directory.path)
         }
-        for (suffix, file) in files {
+        // The WAL index is transient. Have SQLite reconstruct it from the
+        // staged log instead of trusting shared memory from a previous writer.
+        for (suffix, file) in files where suffix != "-shm" {
             let source = URL(fileURLWithPath: url.path + suffix)
             try stage(source, recorded: file, at: URL(fileURLWithPath: check.path + suffix), clone: true)
         }
@@ -150,7 +152,23 @@ extension Store {
     static func checkBeforeOpening(_ url: URL) throws {
         let files = try LibraryRepair.check(url)
         guard files.count > 1 else { return }
-        try inspect(url, files: files) { _ = try SQLiteConnection(path: $0.path) }
+        let uncertain = try inspect(url, files: files) { copy in
+            let log = try RecoveryLog.inspect(copy, files: files)
+            let database = try SQLiteConnection(path: copy.path)
+            try log?.verify(database)
+            return log?.uncertainTail == true
+        }
+        if uncertain {
+            // An interrupted transaction can be safe to discard, but damage to
+            // a commit marker can look identical. Preserve the exact input set.
+            let kept = url.deletingLastPathComponent().appendingPathComponent("Recovery files \(UUID())")
+            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            for (suffix, file) in files {
+                let source = URL(fileURLWithPath: url.path + suffix)
+                try stage(source, recorded: file, at: kept.appendingPathComponent(source.lastPathComponent), clone: true)
+            }
+        }
         guard try LibraryRepair.check(url) == files else { throw LibraryRepair.changed }
     }
 
@@ -325,8 +343,10 @@ extension Store {
         }
         for table in try expected.query(tables).compactMap({ $0.string("name") }) {
             let found = try columns(db, table), required = try columns(expected, table)
+            // Unknown mandatory columns can turn an ordinary insert into a
+            // constraint violation. A default expression may itself produce NULL.
             let mandatoryAddition = found.contains { name, fields in
-                required[name] == nil && fields[1] == .int(1) && (fields[3] == .null || fields[3] == .text("NULL"))
+                required[name] == nil && fields[1] == .int(1)
             }
             guard present.contains(table), required.allSatisfy({ found[$0.key] == $0.value }), !mandatoryAddition,
                   try references(db, table) == references(expected, table),

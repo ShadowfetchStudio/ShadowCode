@@ -168,6 +168,172 @@ import Testing
         #expect(try contents() == before)
     }
 
+    // SC26-41. Damage the *only* committed frame, never a stale tail after a
+    // previous WAL reset. Do not apply damaged bytes or silently erase them.
+    @Test(arguments: [0, 48])
+    func startupKeepsEvidenceWhenTheOnlyCommittedLogIsDamaged(_ offset: Int) throws {
+        var image = try donor()
+        try #require(image.wal.range(of: Data("late-row".utf8)) != nil)
+        try #require(image.main.range(of: Data("late-row".utf8)) == nil)
+        try #require(image.wal[36..<40] != Data([0, 0, 0, 0]))
+        image.wal[offset] ^= 1
+        try image.main.write(to: live)
+        try image.wal.write(to: file("-wal"))
+        try image.shm.write(to: file("-shm"))
+        let before = try contents()
+        #expect(throws: ShadowError.self) { _ = try Store(url: live) }
+        #expect(try contents() == before)
+    }
+
+    // The second frame has a different generation salt. Its stale bytes are
+    // harmless after the valid current commit and must not block recovery.
+    @Test func aStaleTailDoesNotInvalidateTheCurrentWalCommit() async throws {
+        let image = try donor()
+        try #require(image.wal[16..<24] == image.wal[40..<48])
+        var stale = Data(image.wal.dropFirst(32))
+        stale[8] ^= 1
+        try image.main.write(to: live)
+        try (image.wal + stale).write(to: file("-wal"))
+        try image.shm.write(to: file("-shm"))
+        for _ in 0..<2 {
+            let store = try Store(url: live)
+            #expect(try await store.setting("proof") == "late-row")
+        }
+    }
+
+    @Test(arguments: ["torn", "checksum", "salt", "marker"])
+    func laterDamageDoesNotDiscardTheOnlyCopyOfUncertainEvidence(_ fault: String) async throws {
+        var image = try donor()
+        var tail = Data(image.wal.dropFirst(32))
+        if fault == "torn" { tail.removeLast(4) }
+        if fault == "checksum" { tail[16] ^= 1 }
+        if fault == "salt" { tail[12] ^= 1 }
+        if fault == "marker" { tail.replaceSubrange(4..<8, with: [0, 0, 0, 0]) }
+        image.wal.append(tail)
+        try image.main.write(to: live)
+        try image.wal.write(to: file("-wal"))
+        try image.shm.write(to: file("-shm"))
+        let before = try contents()
+        if fault == "torn" || fault == "checksum" {
+            #expect(throws: ShadowError.self) { _ = try Store(url: live) }
+            #expect(try contents() == before)
+        } else {
+            let store = try Store(url: live)
+            #expect(try await store.setting("proof") == "late-row")
+            let folders = try manager.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("Recovery files ") }
+            try #require(folders.count == 1)
+            let kept = root.appendingPathComponent(folders[0])
+            for suffix in ["", "-wal", "-shm"] {
+                let name = live.lastPathComponent + suffix
+                #expect(try FileHash.sha256(kept.appendingPathComponent(name)) == before[name])
+            }
+        }
+    }
+
+    // SC26-41. Both values were committed in this generation. One damaged
+    // salt word can make the second look like a leftover from an older WAL.
+    private func twoCommitImage() throws -> (main: Data, wal: Data, shm: Data, second: Int) {
+        let source = root.appendingPathComponent("two-commits")
+        try fixture("original").copy(to: source.path)
+        let db = try SQLiteConnection(path: source.path)
+        let size = try #require(try db.query("PRAGMA page_size").first?.int("page_size"))
+        try db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        try db.execute("UPDATE settings SET value='first-ok' WHERE key='proof'")
+        let first = try Data(contentsOf: file("-wal", at: source))
+        try db.execute("UPDATE settings SET value='next-one' WHERE key='proof'")
+        let wal = try Data(contentsOf: file("-wal", at: source))
+        let shm = try Data(contentsOf: file("-shm", at: source))
+        let main = try Data(contentsOf: source)
+        try #require(try db.query("SELECT value FROM settings WHERE key='proof'").first?.string("value") == "next-one")
+        let second = first.count
+        try #require(second == 32 + 24 + size)
+        try #require(wal.count == second + 24 + size)
+        try #require(Data(wal.prefix(second)) == first)
+        try #require(wal[36..<40] != Data(repeating: 0, count: 4))
+        try #require(wal[(second + 4)..<(second + 8)] != Data(repeating: 0, count: 4))
+        try #require(wal[16..<24] == wal[(second + 8)..<(second + 16)])
+        return (main, wal, shm, second)
+    }
+
+    @Test(arguments: [false, true])
+    func twoCommittedUpdatesKeepTheLaterEvidenceWhenItsSaltChanges(damage: Bool) async throws {
+        var image = try twoCommitImage()
+        if damage { image.wal[image.second + 12] ^= 1 }
+        try image.main.write(to: live)
+        try image.wal.write(to: file("-wal"))
+        try image.shm.write(to: file("-shm"))
+        let before = try contents()
+        let expected = damage ? "first-ok" : "next-one"
+        for _ in 0..<2 {
+            let store = try Store(url: live)
+            #expect(try await store.setting("proof") == expected)
+        }
+        let folders = try manager.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix("Recovery files ") }
+        if damage {
+            try #require(folders.count == 1)
+            let kept = root.appendingPathComponent(folders[0])
+            for suffix in ["", "-wal", "-shm"] {
+                let name = live.lastPathComponent + suffix
+                #expect(try FileHash.sha256(kept.appendingPathComponent(name)) == before[name])
+            }
+        } else {
+            #expect(folders.isEmpty)
+        }
+    }
+
+    private func hotJournal() throws -> (Data, Data) {
+        let origin = root.appendingPathComponent("rollback-source")
+        try fixture("retained").copy(to: origin.path)
+        let db = try SQLiteConnection(path: origin.path)
+        try db.execute("PRAGMA journal_mode = DELETE")
+        try db.execute("PRAGMA synchronous = FULL")
+        try db.execute("PRAGMA cache_size = 1")
+        try db.execute("PRAGMA cache_spill = 1")
+        try db.execute("BEGIN IMMEDIATE")
+        defer { try? db.execute("ROLLBACK") }
+        try db.execute("UPDATE settings SET value='unfinish' WHERE key='proof'")
+        // Apple's page cache can keep a whole small transaction in memory.
+        // Stop as soon as the dirty row has reached the main file and its
+        // rollback record is live. At most 8 MiB of synthetic spill data.
+        let magic = Data([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7])
+        let side = file("-journal", at: origin)
+        for n in 0..<128 {
+            try db.run("INSERT INTO settings(key,value) VALUES(?,zeroblob(65536))", ["spill-\(n)"])
+            if try Data(contentsOf: side).starts(with: magic),
+               try Data(contentsOf: origin).range(of: Data("unfinish".utf8)) != nil { break }
+        }
+        let main = try Data(contentsOf: origin)
+        let journal = try Data(contentsOf: side)
+        let prefix = Data(journal.prefix(8))
+        try #require(prefix == magic, "Rollback fixture did not spill. Journal bytes \(journal.count), main bytes \(main.count)")
+        try #require(main.range(of: Data("unfinish".utf8)) != nil)
+        try #require(journal.range(of: Data("retained".utf8)) != nil)
+        return (main, journal)
+    }
+
+    // A mixed manual restoration can place a valid WAL beside a hot rollback
+    // journal from another recovery set. Both logs are genuine SQLite output.
+    @Test(arguments: [false, true])
+    func startupDistinguishesAHotJournalFromConflictingLogs(mixed: Bool) async throws {
+        let (main, journal) = try hotJournal()
+        try main.write(to: live)
+        try journal.write(to: file("-journal"))
+        if mixed {
+            let image = try donor()
+            try image.wal.write(to: file("-wal"))
+            try image.shm.write(to: file("-shm"))
+            let before = try contents()
+            #expect(throws: ShadowError.self) { _ = try Store(url: live) }
+            #expect(try contents() == before)
+        } else {
+            for _ in 0..<2 {
+                let store = try Store(url: live)
+                #expect(try await store.setting("proof") == "retained")
+                #expect(try await store.setting("spill-0") == nil)
+            }
+        }
+    }
+
     @Test func healthyStartupStillReadsAWalOnlyCommitAcrossTwoOpens() async throws {
         let image = try donor()
         try image.main.write(to: live)
@@ -189,7 +355,7 @@ import Testing
         #expect(try contents() == before)
     }
 
-    @Test(arguments: ["missing-unique", "missing-foreign-key", "required-column", "partial-upgrade"])
+    @Test(arguments: ["missing-unique", "missing-foreign-key", "required-column", "null-default", "expression-default", "partial-upgrade"])
     func theCopyMustSupportRealWritesAndMigrations(_ fault: String) throws {
         let version = fault == "partial-upgrade" ? 7 : 8
         let db = try SQLiteConnection(path: ":memory:")
@@ -203,6 +369,15 @@ import Testing
         }
         try db.execute("PRAGMA user_version = \(version)")
         if fault == "required-column" { try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT NOT NULL") }
+        if fault == "null-default" || fault == "expression-default" {
+            let expression = fault == "null-default" ? "null" : "(abs(NULL))"
+            try db.execute("ALTER TABLE settings ADD COLUMN required_extra TEXT NOT NULL DEFAULT \(expression)")
+            // Confirm the ordinary write would fail on this intact but incompatible image.
+            #expect(throws: ShadowError.self) {
+                try db.run("INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                           ["proof", "write"])
+            }
+        }
         if fault == "missing-foreign-key" { try db.execute("INSERT INTO drafts(room_id,body,updated_at) VALUES('missing','lost',1)") }
         if fault == "partial-upgrade" { try db.execute("CREATE TABLE conflict_resolutions(x)") }
         try #require(try db.query("PRAGMA integrity_check").first?.string("integrity_check") == "ok")
