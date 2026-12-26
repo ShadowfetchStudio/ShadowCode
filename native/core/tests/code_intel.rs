@@ -150,6 +150,70 @@ async fn edits_attach_only_the_errors_they_introduce() {
 }
 
 #[tokio::test]
+async fn warm_document_waits_for_its_baseline_only_until_the_edit_budget() {
+    use std::future::{poll_fn, Future};
+    use std::task::Poll;
+
+    let root = tempfile::tempdir().unwrap();
+    let pool = private_pool();
+    let config = config_with(&["--defer-open"], json!({"diagnostics_wait_ms": 2000}));
+    let env = env_for(root.path(), &config, pool);
+    let (lang, language) = lsp::servers::for_path(Path::new("app.py")).unwrap();
+    let launch = lsp::servers::resolve(lang, &env.config, None).unwrap();
+    let client = pool.client(&env.root, &launch, &env.config).await.unwrap();
+    assert!(client.ready());
+    let before = "x = 1  # ERROR:old\n";
+    let after = "x = 2  # ERROR:boom\nx = 1  # ERROR:old\n";
+    for (path, release) in [("app.py", true), ("unanswered.py", false)] {
+        // Complete the exact didOpen sent by warm(), with its publish held.
+        let file = root.path().join(path);
+        let uri = lsp::client::uri_for(&file);
+        fs::write(&file, before).unwrap();
+        let opened = client.sync(&uri, language, before, false).await.unwrap();
+        assert_eq!(opened, (1, true));
+        assert!(client.published(&uri).is_none());
+        fs::write(&file, after).unwrap();
+        let files = [(path.to_owned(), Some(before.to_owned()))];
+        let started = std::time::Instant::now();
+        let mut check = Box::pin(lsp::check_edits(&env, &files));
+        if release {
+            // First poll starts the pool lookup. On its wake, drive the edit
+            // up to the missing publish before allowing the server to reply.
+            let mut lookup_started = false;
+            poll_fn(|cx| {
+                assert!(check.as_mut().poll(cx).is_pending());
+                if lookup_started {
+                    Poll::Ready(())
+                } else {
+                    lookup_started = true;
+                    Poll::Pending
+                }
+            })
+            .await;
+            client
+                .notify("test/publish", json!({"uri": uri}))
+                .await
+                .unwrap();
+        }
+        let report = check.await.unwrap();
+        assert!(started.elapsed() < Duration::from_secs(2), "{report}");
+        assert_eq!(report["checked"], json!([path]), "{report}");
+        if release {
+            assert_eq!(messages(&report["new_errors"]), ["bad boom"], "{report}");
+            assert!(report.get("unverified").is_none(), "{report}");
+        } else {
+            assert!(messages(&report["new_errors"]).is_empty(), "{report}");
+            assert_eq!(
+                report["unverified"],
+                json!([{"path": path, "errors": 2}]),
+                "{report}"
+            );
+        }
+    }
+    assert_eq!(pool.stop_all(None).await, 1);
+}
+
+#[tokio::test]
 async fn a_slow_server_leaves_the_edit_pending_instead_of_blocking() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("a.py"), "x = 1\n").unwrap();

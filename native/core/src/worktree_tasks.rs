@@ -26,7 +26,6 @@ use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    fs,
     path::{Path, PathBuf},
 };
 use tokio::sync::OwnedMutexGuard;
@@ -321,52 +320,100 @@ fn copy_attachments(source: &Path, worktree: &Path, task: &str, images: &[String
         wanted.push(tail[..end].to_owned());
         rest = &tail[end..];
     }
-    // The attachments folder must be a real directory inside the project; a
-    // symlinked `.shadow/attachments` (or a symlink inside it) pointing at, say,
-    // ~/.ssh must never be read, and must never be copied onto through the same
-    // symlink in the worktree (which would truncate the target).
-    let base = source.join(PREFIX);
-    let (Ok(canon_base), Ok(canon_source)) = (base.canonical(), source.canonical()) else {
-        return Ok(());
-    };
-    if !canon_base.starts_with(&canon_source) || !canon_base.is_dir() {
+    if wanted.is_empty() {
         return Ok(());
     }
+    let source = Workspace::open(source)?;
+    let root = cap_std::fs::Dir::open_ambient_dir(worktree, cap_std::ambient_authority())?;
     for relative in wanted {
         let path = Path::new(&relative);
         if !relative.starts_with(PREFIX)
+            || path.components().count() <= 2
             || path
                 .components()
-                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+                .any(|part| !matches!(part, std::path::Component::Normal(name) if name != ".git"))
         {
             continue;
         }
-        let from = source.join(path);
-        // Resolve every component: a symlink anywhere in the path that leaves
-        // the attachments folder is refused.
-        let Ok(canon_from) = from.canonical() else {
+        // Ignore missing and linked source entries. Hold each directory
+        // while opening its child, including for nested attachment names.
+        let Ok((parent, name)) = source.confined_parent(&relative) else {
             continue;
         };
-        if !canon_from.starts_with(&canon_base) {
+        if !matches!(parent.symlink_metadata(&name), Ok(meta) if meta.is_file()) {
             continue;
         }
-        match fs::symlink_metadata(&canon_from) {
-            Ok(meta) if meta.is_file() => {}
-            _ => continue,
-        }
-        let to = worktree.join(path);
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent)?;
-            // The destination folder must resolve inside the worktree, so the
-            // copy cannot follow a symlink out of it.
-            match (parent.canonical(), worktree.canonical()) {
-                (Ok(canon_parent), Ok(canon_worktree))
-                    if canon_parent.starts_with(&canon_worktree) => {}
-                _ => continue,
-            }
-        }
-        fs::copy(&canon_from, &to)
+        let bytes = attachment_bytes(&parent, &name)?;
+        put_attachment(&root, path, &name, &bytes)
             .with_context(|| format!("Could not copy the attachment {relative}"))?;
+    }
+    Ok(())
+}
+
+fn attachment_bytes(parent: &cap_std::fs::Dir, name: &str) -> Result<Vec<u8>> {
+    use crate::workspace::MAX_FILE_BYTES;
+    use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+    use std::io::Read;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = parent.open_with(name, &options)?;
+    let meta = file.metadata()?;
+    ensure!(meta.is_file(), "An attachment must be a regular file");
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() <= MAX_FILE_BYTES && bytes.len() as u64 == meta.len(),
+        "The attachment changed or exceeds the composer size limit"
+    );
+    Ok(bytes)
+}
+
+fn put_attachment(root: &cap_std::fs::Dir, path: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
+    use std::io::{ErrorKind, Write};
+    let mut parent = root.try_clone()?;
+    for component in path.parent().context("Missing attachment parent")? {
+        // Never create even an empty directory beneath an unchecked link.
+        parent = match parent.open_dir_nofollow(component) {
+            Ok(child) => child,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                match parent.create_dir(component) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(error.into()),
+                }
+                parent.open_dir_nofollow(component)?
+            }
+            Err(error) => return Err(error.into()),
+        };
+    }
+    let mut options = cap_std::fs::OpenOptions::new();
+    options
+        .write(true)
+        .create_new(true)
+        .follow(FollowSymlinks::No);
+    #[cfg(unix)]
+    {
+        use cap_std::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match parent.open_with(name, &options) {
+        Ok(mut file) => file.write_all(bytes)?,
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+            // Tracked attachments and repeated references may already be
+            // present. Do not replace checkout content or write through links.
+            ensure!(
+                attachment_bytes(&parent, name)? == bytes,
+                "The checkout already contains a different attachment"
+            );
+        }
+        Err(error) => return Err(error.into()),
     }
     Ok(())
 }
@@ -1013,6 +1060,7 @@ mod tests {
     }
 
     use super::*;
+    use std::fs;
     use std::time::Duration;
 
     #[test]
@@ -1070,6 +1118,87 @@ mod tests {
         copy_attachments(&source, &worktree2, "use .shadow/attachments/key", &[]).unwrap();
         assert!(!worktree2.join(".shadow/attachments/key").exists());
         assert_eq!(fs::read_to_string(&secret).unwrap(), "PRIVATE KEY CONTENT");
+    }
+
+    // All files, including the independent document and its links, are owned
+    // by a single disposable fixture. No Git repository or engine is needed.
+    fn attachment_fixture() -> (Canonical, PathBuf, PathBuf) {
+        let root = Canonical::new(tempfile::tempdir().unwrap());
+        let source = root.path().join("source");
+        let tree = root.path().join("tree");
+        fs::create_dir_all(source.join(".shadow/attachments")).unwrap();
+        fs::create_dir_all(tree.join(".shadow/attachments")).unwrap();
+        fs::write(source.join(NOTE), b"composer copy").unwrap();
+        (root, source, tree)
+    }
+
+    const NOTE: &str = ".shadow/attachments/note.txt";
+
+    #[test]
+    fn attachments_preserve_a_different_revision_in_the_checkout() {
+        let (_root, source, tree) = attachment_fixture();
+        fs::write(tree.join(NOTE), b"selected branch").unwrap();
+        let outcome = copy_attachments(&source, &tree, NOTE, &[]);
+        assert_eq!(fs::read(tree.join(NOTE)).unwrap(), b"selected branch");
+        assert_eq!(fs::read(source.join(NOTE)).unwrap(), b"composer copy");
+        assert!(outcome.is_err(), "A conflicting attachment must stop setup");
+    }
+
+    #[test]
+    fn attachments_reuse_identical_content_and_copy_nested_files() {
+        let (root, source, tree) = attachment_fixture();
+        let mirror = root.path().join("same-content");
+        fs::write(tree.join(NOTE), b"composer copy").unwrap();
+        fs::hard_link(tree.join(NOTE), &mirror).unwrap();
+        let path = ".shadow/attachments/subfolder/picture.bin";
+        fs::create_dir_all(source.join(".shadow/attachments/subfolder")).unwrap();
+        fs::write(source.join(path), [0, 255, 1]).unwrap();
+        copy_attachments(&source, &tree, NOTE, &[NOTE.into(), path.into()]).unwrap();
+        assert_eq!(fs::read(tree.join(path)).unwrap(), [0, 255, 1]);
+        assert_eq!(fs::read(tree.join(NOTE)).unwrap(), b"composer copy");
+        // A second name still refers to the very same checkout file.
+        fs::write(&mirror, b"changed after copying").unwrap();
+        assert_eq!(fs::read(tree.join(NOTE)).unwrap(), b"changed after copying");
+    }
+
+    #[test]
+    fn attachments_preserve_a_hard_linked_document() {
+        let (root, source, tree) = attachment_fixture();
+        let document = root.path().join("independent.txt");
+        fs::write(&document, b"unchanged").unwrap();
+        fs::hard_link(&document, tree.join(NOTE)).unwrap();
+        let outcome = copy_attachments(&source, &tree, "", &[NOTE.into()]);
+        assert_eq!(fs::read(&document).unwrap(), b"unchanged");
+        assert_eq!(fs::read(tree.join(NOTE)).unwrap(), b"unchanged");
+        assert!(outcome.is_err(), "A conflicting attachment must stop setup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn attachments_preserve_a_destination_link_and_its_target() {
+        let (root, source, tree) = attachment_fixture();
+        let document = root.path().join("independent.txt");
+        fs::write(&document, b"unchanged").unwrap();
+        std::os::unix::fs::symlink(&document, tree.join(NOTE)).unwrap();
+        let outcome = copy_attachments(&source, &tree, NOTE, &[]);
+        assert_eq!(fs::read(&document).unwrap(), b"unchanged");
+        assert_eq!(fs::read_link(tree.join(NOTE)).unwrap(), document);
+        assert!(outcome.is_err(), "A linked destination must stop setup");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn attachments_do_not_create_directories_through_a_linked_parent() {
+        let (root, source, tree) = attachment_fixture();
+        let separate = root.path().join("separate");
+        fs::create_dir(&separate).unwrap();
+        std::os::unix::fs::symlink(&separate, tree.join(".shadow/attachments/group")).unwrap();
+        let path = ".shadow/attachments/group/child/note.txt";
+        fs::create_dir_all(source.join(".shadow/attachments/group/child")).unwrap();
+        fs::write(source.join(path), b"composer copy").unwrap();
+        let outcome = copy_attachments(&source, &tree, path, &[]);
+        assert_eq!(fs::read_dir(&separate).unwrap().count(), 0);
+        assert!(outcome.is_err(), "A linked parent must stop setup");
     }
 
     #[test]

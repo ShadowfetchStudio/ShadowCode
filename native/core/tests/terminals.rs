@@ -167,20 +167,41 @@ async fn routes_open_type_read_and_close_terminals_per_view() {
     let root = tempfile::tempdir().unwrap();
     // Run the service in a fresh process so no parallel test inherits our shell settings.
     if std::env::var_os("SC_TERMINAL_ROUTE_CHILD").is_none() {
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "routes_open_type_read_and_close_terminals_per_view",
-            ])
+        let name = "routes_open_type_read_and_close_terminals_per_view";
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--color", "never", "--format", "pretty"])
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("SHELL", "/bin/sh")
             .env("HOME", root.path())
             .env("TMPDIR", root.path())
             .env("SC_TERMINAL_ROUTE_CHILD", "1")
-            .status()
+            .output()
             .unwrap();
-        assert!(status.success());
+        // Keep libtest's nested group out of the parent stream. A stale
+        // --exact filter would also exit successfully after running zero tests.
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let mut lines = stdout.lines().filter(|line| !line.is_empty());
+        let passed = format!("test {name} ... ok");
+        let summary = concat!(
+            "test result: ok. 1 passed; 0 failed; 0 ignored; ",
+            "0 measured; 2 filtered out; finished in ",
+        );
+        assert!(
+            output.status.success()
+                && lines.next() == Some("running 1 test")
+                && lines.next() == Some(passed.as_str())
+                && lines
+                    .next()
+                    .and_then(|line| line.strip_prefix(summary))
+                    .and_then(|time| time.strip_suffix('s'))
+                    .and_then(|time| time.parse::<f64>().ok())
+                    .is_some_and(|time| time.is_finite() && time >= 0.0)
+                && lines.next().is_none(),
+            "terminal child {} stdout={stdout:?} stderr={stderr:?}",
+            output.status
+        );
         return;
     }
     assert_eq!(std::env::var("SHELL").unwrap(), "/bin/sh");
