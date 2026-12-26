@@ -698,12 +698,25 @@ pub fn prepare_shell(
     command: &str,
     policy: &ShellPolicy,
 ) -> Result<PreparedShell> {
+    prepare_shell_with_path(workspace, cwd, command, policy, None)
+}
+
+/// Resolve the selected toolchain using the task's own lookup order when supplied.
+pub(crate) fn prepare_shell_with_path(
+    workspace: &Path,
+    cwd: &Path,
+    command: &str,
+    policy: &ShellPolicy,
+    task_path: Option<&str>,
+) -> Result<PreparedShell> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = task_path;
     let layout = HomeLayout::current(&policy.home_binds, workspace);
     #[cfg(target_os = "macos")]
     let result = {
         // The process runs in `cwd` already; the profile is per project.
         let _ = cwd;
-        prepare_seatbelt(workspace, command, policy, &layout)
+        prepare_seatbelt(workspace, command, policy, &layout, task_path)
     };
     #[cfg(windows)]
     let result = prepare_windows(workspace, cwd, command, policy, &layout);
@@ -979,6 +992,7 @@ fn prepare_seatbelt(
     command: &str,
     policy: &ShellPolicy,
     layout: &HomeLayout,
+    task_path: Option<&str>,
 ) -> Result<PreparedShell> {
     if let Err(error) = seatbelt::probe() {
         if policy.require {
@@ -1058,6 +1072,12 @@ fn prepare_seatbelt(
     ];
     if let Some(dir) = &developer {
         args.push(format!("DEVELOPER_DIR={}", s(dir)));
+        let path = task_path
+            .map(str::to_owned)
+            .or_else(|| std::env::var("PATH").ok());
+        if let Some(path) = path.and_then(|path| seatbelt::developer_path(dir, &path)) {
+            args.push(format!("PATH={path}"));
+        }
     }
     if let Some(port) = proxy_port {
         let url = format!("http://127.0.0.1:{port}");
@@ -1743,12 +1763,15 @@ mod tests {
 
     /// Run a prepared command to completion: (exit code, stdout + stderr).
     #[cfg(target_os = "macos")]
+    const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+    #[cfg(target_os = "macos")]
     fn run_prepared(prepared: &PreparedShell, cwd: &Path) -> (i32, String) {
         let output = Command::new(&prepared.program)
             .args(&prepared.args)
             .current_dir(cwd)
             .env_clear()
-            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            .env("PATH", SYSTEM_PATH)
             .stdin(Stdio::null())
             .output()
             .unwrap();
@@ -1774,7 +1797,8 @@ mod tests {
         );
         let policy = seatbelt_policy(ShellNetwork::Off, &[]);
         let run = |command: &str| {
-            let prepared = prepare_seatbelt(&ws, command, &policy, &layout).unwrap();
+            let prepared =
+                prepare_seatbelt(&ws, command, &policy, &layout, Some(SYSTEM_PATH)).unwrap();
             assert_eq!(prepared.note["mode"], "seatbelt");
             let result = run_prepared(&prepared, &ws);
             if let Some(scratch) = &prepared.scratch {
@@ -1829,7 +1853,8 @@ mod tests {
             "mv .ssh moved",
             "echo x > .ssh/new",
         ] {
-            let prepared = prepare_seatbelt(&home, command, &policy, &layout).unwrap();
+            let prepared =
+                prepare_seatbelt(&home, command, &policy, &layout, Some(SYSTEM_PATH)).unwrap();
             let (code, text) = run_prepared(&prepared, &home);
             assert_ne!(code, 0, "{command}: {text}");
         }
@@ -1848,7 +1873,8 @@ mod tests {
         let probe = format!("/usr/bin/nc -z -w 2 127.0.0.1 {port}");
         let run = |network: ShellNetwork, command: &str| {
             let policy = seatbelt_policy(network, &["allowed.invalid"]);
-            let prepared = prepare_seatbelt(&ws, command, &policy, &layout).unwrap();
+            let prepared =
+                prepare_seatbelt(&ws, command, &policy, &layout, Some(SYSTEM_PATH)).unwrap();
             (prepared, ws.clone())
         };
         // Off: not even this computer's own services.
@@ -1884,6 +1910,39 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn developer_tools_preserve_the_users_order_and_scope() {
+        let Some(dir) = seatbelt::developer_dir() else {
+            return;
+        };
+        let path = "/chosen/bin:/usr/bin:/bin";
+        assert!(seatbelt::developer_path(Path::new("/work/Tools"), path).is_none());
+        assert!(seatbelt::developer_path(&dir, "/custom/bin").is_none());
+        if let Some(preferred) = seatbelt::developer_path(&dir, path) {
+            assert!(preferred.starts_with("/chosen/bin:"));
+            assert!(preferred.ends_with(":/usr/bin:/bin"));
+            assert_eq!(
+                seatbelt::developer_path(&dir, &preferred).unwrap(),
+                preferred
+            );
+            let ws = tempfile::tempdir().unwrap();
+            let policy = seatbelt_policy(ShellNetwork::Off, &[]);
+            let spec =
+                prepare_shell_with_path(ws.path(), ws.path(), "true", &policy, Some(path)).unwrap();
+            assert!(spec.args.contains(&format!("PATH={preferred}")));
+            let custom = prepare_shell_with_path(
+                ws.path(),
+                ws.path(),
+                "true",
+                &policy,
+                Some("/only-this/bin"),
+            )
+            .unwrap();
+            assert!(!custom.args.iter().any(|arg| arg.starts_with("PATH=")));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn apple_developer_tools_run_cleanly_in_the_seatbelt() {
         let ws = tempfile::tempdir().unwrap();
         let ws = ws.path().canonical().unwrap();
@@ -1896,7 +1955,7 @@ mod tests {
         );
         let policy = seatbelt_policy(ShellNetwork::Off, &[]);
         let command = "git init -q . && git status --short && cc --version && make --version && python3 -c 'print(6*7)'";
-        let prepared = prepare_seatbelt(&ws, command, &policy, &layout).unwrap();
+        let prepared = prepare_seatbelt(&ws, command, &policy, &layout, Some(SYSTEM_PATH)).unwrap();
         let (code, text) = run_prepared(&prepared, &ws);
         assert_eq!(code, 0, "{text}");
         assert!(text.contains("42"), "{text}");
