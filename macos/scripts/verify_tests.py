@@ -109,6 +109,43 @@ def exit_trace(lines, last, required):
             "worker header has no exit and test runner stack")
 
 
+def check_parameters(case_events, transcript):
+    # Swift 6.4 has no individual ID on case ends. Within each iteration, require
+    # that *some* pairing is possible even when parallel reports arrive out of order.
+    times = {}
+    starts = Counter()
+    for name, body in case_events:
+        stamp = body.get("instant", {}).get("absolute")
+        iteration = body.get("iteration", 1)  # Older streams can omit the iteration.
+        if (type(stamp) not in (int, float) or not 0 <= stamp < float("inf") or
+                type(iteration) is not int or iteration < 1):
+            raise ValueError(f"missing or invalid parameter event time or iteration in {name}")
+        first, last = times.setdefault((name, iteration), (set(), set()))
+        opening = body["kind"] == "testCaseStarted"
+        points = first if opening else last
+        if stamp in points:
+            raise ValueError(f"replayed parameter event in {name}")
+        points.add(stamp)
+        if opening:
+            texts = [m.get("text", "") for m in body.get("messages", [])
+                     if m.get("symbol") == "default" and m.get("text", "").startswith("Test case ")]
+            method = name.rsplit("/", 1)[-1]
+            if len(texts) != 1 or not texts[0].endswith(" to " + method + " started."):
+                raise ValueError(f"missing or inconsistent parameter start message in {name}")
+            starts[texts[0].replace("\r\n", "\n").replace("\r", "\n")] += 1
+    for (name, _), (first, last) in times.items():
+        if len(first) != len(last) or any(a > b for a, b in zip(sorted(first), sorted(last))):
+            raise ValueError(f"unmatched parameter event time or iteration in {name}")
+    if transcript is not None:
+        text = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", transcript)
+        # Swift prints literal argument newlines. Compare entire start messages
+        # at line boundaries, allowing reordered cases and repeated values.
+        text = "\n" + text.replace("\r\n", "\n").replace("\r", "\n") + "\n"
+        if (text.count("\n◇ Test case ") != sum(starts.values()) or
+                any(text.count("\n◇ " + message + "\n") != count for message, count in starts.items())):
+            raise ValueError("printed parameter starts differ from event records")
+
+
 def printed(transcript, expected, skipped, case_count, suites, summaries, require_exit):
     """Confirm both independent records, including printed terminals and the actual caller."""
     lines = re.sub(r"\x1b\[[\d;]*m", "", transcript).splitlines()
@@ -180,6 +217,7 @@ def verify(expected, stream, transcript, *, require_exit=False, require_executio
     finished, skipped, active = set(), set(), set()
     opened, closed, disabled = set(), set(), set()
     cases, totals = Counter(), Counter()
+    case_events = []
     summaries, suite_results = [], []
     running = False
     in_run = set()
@@ -265,9 +303,11 @@ def verify(expected, stream, transcript, *, require_exit=False, require_executio
         elif name not in active:
             raise ValueError(f"missing start for {name}")
         elif kind == "testCaseStarted":
+            case_events.append((name, body))
             cases[name] += 1
         elif kind == "testCaseEnded":
             require(cases[name] > 0, f"unmatched parameter case in {name}")
+            case_events.append((name, body))
             cases[name] -= 1
             totals[name] += 1
         elif kind == "testEnded":
@@ -282,6 +322,7 @@ def verify(expected, stream, transcript, *, require_exit=False, require_executio
     require(not running and summaries and not opened and set(titles) == closed | disabled, "incomplete suite or run")
     require(finished and finished | skipped == expected,
             f"unfinished inventory, missing {sorted(expected - finished - skipped)[:6]}")
+    check_parameters(case_events, transcript)
     printed(transcript, expected, skipped, totals, suite_results, summaries, require_exit)
     return len(finished), len(skipped)
 

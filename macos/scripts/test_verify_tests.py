@@ -164,10 +164,28 @@ class CompletionTests(unittest.TestCase):
         log = LOG.replace("opens() passed", "opens() with 2 test cases passed")
         with self.assertRaises(ValueError):
             self.result(log)
-        self.flow[5:5] = [event("testCaseStarted", RAW), event("testCaseEnded", RAW)] * 2
+        lines = []
+        for index, value in enumerate(("false", "true\r\nthird line")):
+            message = f"Test case passing 1 argument flag → {value} to opens() started."
+            lines.append("◇ " + message)
+            start = event("testCaseStarted", RAW)
+            finish = event("testCaseEnded", RAW)
+            start["payload"].update(instant={"absolute": index * 2}, iteration=1,
+                                    messages=[dict(symbol="default", text=message)])
+            finish["payload"].update(instant={"absolute": index * 2 + 1}, iteration=1)
+            self.flow[5+index*2:5+index*2] = [start, finish]
+        log = log.replace("✔ Test opens()", "\n".join(lines) + "\n✔ Test opens()")
         self.assertEqual(self.result(log), (1, 0))
-        with self.assertRaises(ValueError):
-            self.result(log.replace("2 test cases", "1 test case"))
+        for changed in (log.replace("2 test cases", "1 test case"),
+                        log.replace(lines[1], ""), log.replace(lines[1], lines[0])):
+            with self.assertRaises(ValueError):
+                self.result(changed)
+        self.flow[8]["payload"]["instant"]["absolute"] = 1.5
+        with self.assertRaisesRegex(ValueError, "unmatched parameter"):
+            self.result(log)
+        self.flow[8] = self.flow[6]
+        with self.assertRaisesRegex(ValueError, "replayed parameter"):
+            self.result(log)
 
     def test_new_target_not_lost(self):
         discovery = NAME + "\nNewTests.Group/opens()\nNewTests.closes()\n"
