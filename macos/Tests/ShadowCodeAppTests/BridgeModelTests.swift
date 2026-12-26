@@ -82,6 +82,16 @@ private final class FakeT3Server: @unchecked Sendable {
         bridge.select(waiting.id)
         #expect(try await waitFor { bridge.detail != nil })
         #expect(bridge.detail?.thread.id == waiting.id)
+        var narrowed = bridge.snapshot
+        narrowed.connection?.projectScope = []
+        narrowed.threads = []
+        bridge.detailLoading = true
+        bridge.detailError = "Previous scope"
+        bridge.apply(narrowed)
+        #expect(bridge.selectedThreadID == nil)
+        #expect(bridge.detail == nil)
+        #expect(!bridge.detailLoading)
+        #expect(bridge.detailError == nil)
         bridge.disconnect()
         #expect(try await waitFor { !bridge.isConnected })
         await model.shutdown()

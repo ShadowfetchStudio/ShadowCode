@@ -19,15 +19,17 @@ extension Store {
     }
 
     public func saveBridgeProjects(_ projects: [T3Project]) throws {
+        try db.transaction { try upsertBridgeProjects(projects) }
+    }
+
+    private func upsertBridgeProjects(_ projects: [T3Project]) throws {
         let now = Date.now
-        try db.transaction {
-            for project in projects {
-                try db.run("""
-                    INSERT INTO bridge_projects(id, title, workspace_root, archived, last_seen_at) VALUES(?,?,?,?,?)
-                    ON CONFLICT(id) DO UPDATE SET title = excluded.title, workspace_root = excluded.workspace_root,
-                        archived = excluded.archived, last_seen_at = excluded.last_seen_at
-                    """, [project.id, project.title, project.workspaceRoot, project.archived, now])
-            }
+        for project in projects {
+            try db.run("""
+                INSERT INTO bridge_projects(id, title, workspace_root, archived, last_seen_at) VALUES(?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET title = excluded.title, workspace_root = excluded.workspace_root,
+                    archived = excluded.archived, last_seen_at = excluded.last_seen_at
+                """, [project.id, project.title, project.workspaceRoot, project.archived, now])
         }
     }
 
@@ -41,20 +43,22 @@ extension Store {
     /// Inserts or updates threads by T3 thread ID. Returns the IDs seen for the first time.
     @discardableResult
     public func saveBridgeThreads(_ threads: [T3Thread]) throws -> [String] {
+        try db.transaction { try upsertBridgeThreads(threads) }
+    }
+
+    private func upsertBridgeThreads(_ threads: [T3Thread]) throws -> [String] {
         let now = Date.now
         let encoder = Self.bridgeEncoder()
         var added: [String] = []
-        try db.transaction {
-            for thread in threads {
-                let data = String(decoding: try encoder.encode(thread), as: UTF8.self)
-                let existed = try !db.query("SELECT 1 FROM bridge_threads WHERE id = ?", [thread.id]).isEmpty
-                if !existed { added.append(thread.id) }
-                try db.run("""
-                    INSERT INTO bridge_threads(id, project_id, data, phase, first_seen_at, last_seen_at, updated_at) VALUES(?,?,?,?,?,?,?)
-                    ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, data = excluded.data, phase = excluded.phase,
-                        last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at
-                    """, [thread.id, thread.projectID, data, thread.phase.rawValue, now, now, thread.updatedAt])
-            }
+        for thread in threads {
+            let data = String(decoding: try encoder.encode(thread), as: UTF8.self)
+            let existed = try !db.query("SELECT 1 FROM bridge_threads WHERE id = ?", [thread.id]).isEmpty
+            if !existed { added.append(thread.id) }
+            try db.run("""
+                INSERT INTO bridge_threads(id, project_id, data, phase, first_seen_at, last_seen_at, updated_at) VALUES(?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, data = excluded.data, phase = excluded.phase,
+                    last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at
+                """, [thread.id, thread.projectID, data, thread.phase.rawValue, now, now, thread.updatedAt])
         }
         return added
     }
@@ -74,18 +78,20 @@ extension Store {
     /// Returns false if it was already recorded.
     @discardableResult
     public func recordBridgeEvent(_ event: T3Milestone, receivedAt: Date = .now) throws -> Bool {
+        try db.transaction { try insertBridgeEvent(event, receivedAt: receivedAt) }
+    }
+
+    private func insertBridgeEvent(_ event: T3Milestone, receivedAt: Date) throws -> Bool {
         let data = String(decoding: try Self.bridgeEncoder().encode(event), as: UTF8.self)
-        return try db.transaction {
-            let changed = try db.run("""
-                INSERT OR IGNORE INTO bridge_events(milestone_id, event_id, type, project_id, thread_id, occurred_at, received_at, data)
-                VALUES(?,?,?,?,?,?,?,?)
-                """, [event.id, event.eventID, event.type, event.projectID, event.threadID, event.occurredAt, receivedAt, data])
-            if changed > 0 {
-                // Kept bounded: the newest 2,000 milestones.
-                try db.run("DELETE FROM bridge_events WHERE milestone_id NOT IN (SELECT milestone_id FROM bridge_events ORDER BY occurred_at DESC LIMIT 2000)")
-            }
-            return changed > 0
+        let changed = try db.run("""
+            INSERT OR IGNORE INTO bridge_events(milestone_id, event_id, type, project_id, thread_id, occurred_at, received_at, data)
+            VALUES(?,?,?,?,?,?,?,?)
+            """, [event.id, event.eventID, event.type, event.projectID, event.threadID, event.occurredAt, receivedAt, data])
+        if changed > 0 {
+            // Kept bounded: the newest 2,000 milestones.
+            try db.run("DELETE FROM bridge_events WHERE milestone_id NOT IN (SELECT milestone_id FROM bridge_events ORDER BY occurred_at DESC LIMIT 2000)")
         }
+        return changed > 0
     }
 
     public func bridgeEvents(threadID: String? = nil, limit: Int = 200) throws -> [T3Milestone] {
@@ -96,6 +102,79 @@ extension Store {
             try db.query("SELECT data FROM bridge_events ORDER BY occurred_at DESC LIMIT ?", [limit])
         }
         return rows.compactMap { row in row.string("data").flatMap { try? decoder.decode(T3Milestone.self, from: Data($0.utf8)) } }
+    }
+
+    /// The cursor, the saved scope and its cached private rows must change together.
+    /// A full connection exchange also resets data belonging to the previous identity.
+    func commitBridgeConnection(_ connection: BridgeConnection, projects: [T3Project]? = nil,
+                                session: BridgeSession) throws {
+        let data = try JSONEncoder().encode(connection)
+        try session.check()
+        try db.transaction {
+            if let projects {
+                try db.execute("DELETE FROM bridge_projects; DELETE FROM bridge_threads; DELETE FROM bridge_events;")
+                try upsertBridgeProjects(projects)
+            } else {
+                let allowed = Set(connection.projectScope)
+                for row in try db.query("SELECT project_id FROM bridge_threads UNION SELECT project_id FROM bridge_events") {
+                    guard let id = row.string("project_id"), !allowed.contains(id) else { continue }
+                    try db.run("DELETE FROM bridge_threads WHERE project_id = ?", [id])
+                    try db.run("DELETE FROM bridge_events WHERE project_id = ?", [id])
+                }
+                try db.run("DELETE FROM bridge_events WHERE project_id IS NULL")
+            }
+            try db.run("DELETE FROM settings WHERE key LIKE 'bridge.cursor.%'")
+            try setSetting(ShadowBridge.connectionKey, String(decoding: data, as: UTF8.self))
+            try session.check()
+        }
+    }
+
+    /// Do not publish a new project list if a later page of threads fails.
+    /// Keep first_seen_at for retained rows, and remove threads missing on a complete refresh.
+    func commitBridgeListing(_ projects: [T3Project], threads: [T3Thread], session: BridgeSession) throws {
+        let keep = Set(threads.map(\.id))
+        try session.check()
+        try db.transaction {
+            try db.run("DELETE FROM bridge_projects")
+            try upsertBridgeProjects(projects)
+            for row in try db.query("SELECT id FROM bridge_threads") {
+                if let id = row.string("id"), !keep.contains(id) {
+                    try db.run("DELETE FROM bridge_threads WHERE id = ?", [id])
+                }
+            }
+            _ = try upsertBridgeThreads(threads)
+            try session.check()
+        }
+    }
+
+    func resumeDuplicateBridgeEvent(_ event: T3Milestone, cursor: (String, String)?,
+                                    session: BridgeSession) throws -> Bool {
+        try session.check()
+        guard let row = try db.query("SELECT project_id, thread_id, type FROM bridge_events WHERE milestone_id = ?",
+                                     [event.id]).first else { return false }
+        guard row.string("project_id") == event.projectID, row.string("thread_id") == event.threadID,
+              row.string("type") == event.type else { throw MCPError.malformed("inconsistent milestone identity") }
+        if let (key, value) = cursor { try commitBridgeCursor(key, value, session: session) }
+        return true
+    }
+
+    /// Apply the milestone only when the correlated detail has been read successfully.
+    /// A duplicate delivery may not regress the data already on display.
+    func commitBridgeEvent(_ event: T3Milestone, thread: T3Thread?, receivedAt: Date,
+                           cursor: (String, String)?, session: BridgeSession) throws -> Bool {
+        try session.check()
+        return try db.transaction {
+            let inserted = try insertBridgeEvent(event, receivedAt: receivedAt)
+            if inserted, let thread { _ = try upsertBridgeThreads([thread]) }
+            if let (key, value) = cursor { try setSetting(key, value) }
+            try session.check()
+            return inserted
+        }
+    }
+
+    func commitBridgeCursor(_ key: String, _ cursor: String, session: BridgeSession) throws {
+        try session.check()
+        try setSetting(key, cursor)
     }
 
     /// Disconnecting removes ShadowCode's whole copy of T3 Code's data.

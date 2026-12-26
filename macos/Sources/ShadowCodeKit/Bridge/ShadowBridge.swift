@@ -1,4 +1,16 @@
 import Foundation
+import Synchronization
+
+/// Scope changes cross two actors. Check the session on the writer as well as the
+/// bridge so a late or queued reply cannot write after the old scope is retired.
+final class BridgeSession: Sendable {
+    private let retired = Mutex(false)
+    func retire() { retired.withLock { $0 = true } }
+    func check() throws {
+        try Task.checkCancellation()
+        if retired.withLock({ $0 }) { throw CancellationError() }
+    }
+}
 
 /// What ShadowBridge may do in T3 Code. Stage 1 ships Read only; stage 2 adds Supervised
 /// (launch, message, stop up to T3's Supervised permission mode), never Full access by default.
@@ -11,7 +23,7 @@ public enum BridgeAccess: String, Sendable, Codable, Equatable {
 }
 
 /// A saved connection to one T3 Code environment. The access token is not here: it lives
-/// only in the Keychain (account `t3bridge.token`).
+/// only in the Keychain. Older profiles retain their original account name.
 public struct BridgeConnection: Sendable, Codable, Equatable {
     public var mcpURL: URL
     public var server: T3OAuth.AuthorizationServer
@@ -26,6 +38,14 @@ public struct BridgeConnection: Sendable, Codable, Equatable {
     /// T3 project IDs the user chose to share with ShadowCode. Nothing else is read.
     public var projectScope: [String]
     public var scopeChosen: Bool
+
+    /// Restoring an older database must never send a newer token to its saved address.
+    /// A random, non-secret identifier selects this grant in the Keychain.
+    var grantID: UUID?
+    var credentialAccount: String {
+        guard let grantID else { return ShadowBridge.tokenAccount }
+        return ShadowBridge.tokenAccount + "." + grantID.uuidString
+    }
 
     public var host: String {
         guard let host = mcpURL.host else { return mcpURL.absoluteString }
@@ -56,6 +76,19 @@ public enum BridgeLink: Sendable, Equatable {
         case .polling: "Checking every few seconds"
         case .reconnecting(let attempt, _, let reason): "Reconnecting (attempt \(attempt)): \(reason)"
         case .expired: "Sign-in ended. Reconnect to continue."
+        }
+    }
+
+    /// Public metrics must never contain a server-supplied reconnect reason.
+    var metricName: String {
+        switch self {
+        case .notConnected: "notConnected"
+        case .choosingProjects: "choosingProjects"
+        case .connecting: "connecting"
+        case .live: "live"
+        case .polling: "polling"
+        case .reconnecting: "reconnecting"
+        case .expired: "expired"
         }
     }
 
@@ -135,6 +168,10 @@ public actor ShadowBridge {
     private var client: MCPClient?
     private var monitor: Task<Void, Never>?
     private var pending: (signIn: T3OAuth.PendingSignIn, receiver: LoopbackReceiver, mcpURL: URL)?
+    private var currentSession = BridgeSession()
+    private var transitioning = false
+    private var latestListing: UUID?
+    private var signInID = UUID()
     private var focused = false
     private var wake: CheckedContinuation<Void, Never>?
     /// Backoff before reconnect attempt n (1-based): 1, 2, 4, 8, 16, 32, then 60 s, ±20%.
@@ -192,7 +229,7 @@ public actor ShadowBridge {
     private func setLink(_ link: BridgeLink) {
         guard snapshot.link != link else { return }
         snapshot.link = link
-        log.metric("bridge_link", "\(link)")
+        log.metric("bridge_link", link.metricName)
         publish()
     }
 
@@ -200,13 +237,20 @@ public actor ShadowBridge {
 
     /// Loads a saved connection and, if its token is still in the Keychain, starts monitoring.
     public func start() async {
+        guard !transitioning, snapshot.connection == nil else { return }
+        let session = currentSession
         guard let text = try? await store.setting(Self.connectionKey), let data = text.data(using: .utf8),
               let connection = try? JSONDecoder().decode(BridgeConnection.self, from: data) else { return }
+        let available = (try? await store.bridgeProjects()) ?? []
+        let threads = (try? await store.bridgeThreads()) ?? []
+        let events = (try? await store.bridgeEvents(limit: 50)) ?? []
+        guard session === currentSession, !Task.isCancelled, snapshot.connection == nil else { return }
+        let allowed = Set(connection.projectScope)
         snapshot.connection = connection
-        snapshot.availableProjects = (try? await store.bridgeProjects()) ?? []
-        snapshot.threads = ((try? await store.bridgeThreads()) ?? []).filter { connection.projectScope.contains($0.projectID) }
-        snapshot.recentEvents = (try? await store.bridgeEvents(limit: 50)) ?? []
-        guard let token = try? secrets.read(Self.tokenAccount), connection.expiresAt > .now else {
+        snapshot.availableProjects = available
+        snapshot.threads = Self.ordered(threads.filter { allowed.contains($0.projectID) })
+        snapshot.recentEvents = events.filter { $0.projectID.map(allowed.contains) ?? false }
+        guard let token = try? secrets.read(connection.credentialAccount), connection.expiresAt > .now else {
             snapshot.link = .expired
             publish()
             return
@@ -220,8 +264,12 @@ public actor ShadowBridge {
     public func stop() {
         monitor?.cancel()
         monitor = nil
-        pending?.receiver.stop()
-        pending = nil
+        currentSession.retire()
+        currentSession = BridgeSession()
+        latestListing = nil
+        transitioning = false
+        wakePoller()
+        cancelSignIn()
     }
 
     /// Mission Control is on screen: check more often, and right away.
@@ -241,14 +289,17 @@ public actor ShadowBridge {
     /// Step 1: checks the address, discovers T3 Code's sign-in server, registers ShadowCode
     /// and opens a loopback listener. Returns the page to open in the browser.
     public func beginSignIn(address: String) async throws -> URL {
-        pending?.receiver.stop()
-        pending = nil
+        guard !transitioning else { throw CancellationError() }
+        cancelSignIn()
+        let request = signInID
         let mcpURL = try T3OAuth.normalize(address)
         let server = try await T3OAuth.discover(mcpURL: mcpURL, session: session)
+        guard request == signInID, !Task.isCancelled else { throw CancellationError() }
         let receiver = LoopbackReceiver()
         try await receiver.start()
         do {
             let clientID = try await T3OAuth.register(server, redirectURI: receiver.redirectURI, session: session)
+            guard request == signInID, !Task.isCancelled else { throw CancellationError() }
             let (verifier, challenge) = T3OAuth.pkce()
             let state = Tokens.random()
             let url = T3OAuth.authorizeURL(server, clientID: clientID, redirectURI: receiver.redirectURI, challenge: challenge, state: state)
@@ -266,6 +317,7 @@ public actor ShadowBridge {
     public func pendingRedirectURI() -> String? { pending?.signIn.redirectURI }
 
     public func cancelSignIn() {
+        signInID = UUID()
         pending?.receiver.stop()
         pending = nil
     }
@@ -275,9 +327,15 @@ public actor ShadowBridge {
     public func finishSignIn(timeout: Duration = .seconds(600)) async throws -> BridgeCheck {
         guard let pending else { throw ShadowError.invalidInput("No sign-in is in progress.") }
         defer { if self.pending?.signIn.state == pending.signIn.state { self.pending = nil } }
+        let request = signInID
         let query = try await pending.receiver.waitForCallback(timeout: timeout)
+        guard request == signInID, !Task.isCancelled else { throw CancellationError() }
         let code = try T3OAuth.code(fromCallbackQuery: query, state: pending.signIn.state, issuer: pending.signIn.server.issuer)
         let token = try await T3OAuth.exchange(pending.signIn, code: code, session: session)
+        guard request == signInID, !Task.isCancelled else {
+            await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
+            throw CancellationError()
+        }
         // Least privilege: ShadowBridge asked for Read only. A broader grant is handed back.
         let granted = Set(token.scope.split(separator: " ").map(String.init))
         guard granted == BridgeAccess.readOnly.expectedScope else {
@@ -288,29 +346,49 @@ public actor ShadowBridge {
         }
         let client = MCPClient(url: pending.mcpURL, token: token.accessToken)
         let check = await Self.test(client)
+        guard request == signInID, !Task.isCancelled else {
+            await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
+            throw CancellationError()
+        }
         guard check.result.passed, let info = check.serverInfo else {
             await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
             return check.result
         }
-        stop()
-        try secrets.write(token.accessToken, for: Self.tokenAccount)
         let previous = snapshot.connection
-        let keepScope = previous?.mcpURL == pending.mcpURL ? previous?.projectScope.filter { id in check.result.projects.contains { $0.id == id } } : nil
+        // Matching URLs do not establish account identity. Confirm sharing for a new grant.
         let connection = BridgeConnection(mcpURL: pending.mcpURL, server: pending.signIn.server, clientID: pending.signIn.clientID,
                                           access: .readOnly, grantedScope: token.scope, expiresAt: token.expiresAt, connectedAt: .now,
                                           serverName: info.name, serverVersion: info.version, supportsEvents: info.supportsEvents,
-                                          projectScope: keepScope ?? [], scopeChosen: keepScope.map { !$0.isEmpty } ?? false)
-        if previous?.mcpURL != pending.mcpURL { try await store.clearBridgeData() }
-        try await save(connection)
-        try await store.saveBridgeProjects(check.result.projects)
+                                          projectScope: [], scopeChosen: false, grantID: UUID())
+        stop()
+        let generation = currentSession
+        transitioning = true
+        do {
+            try secrets.write(token.accessToken, for: connection.credentialAccount)
+            try await store.commitBridgeConnection(connection, projects: check.result.projects, session: generation)
+            guard generation === currentSession else { throw CancellationError() }
+        } catch {
+            // A stopped or superseded operation owns only its own grant.
+            try? secrets.delete(connection.credentialAccount)
+            if generation === currentSession {
+                transitioning = false
+                if previous?.scopeChosen == true, snapshot.link != .expired { startMonitoring() }
+            }
+            await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
+            throw error
+        }
+        if let previous {
+            do { try secrets.delete(previous.credentialAccount) }
+            catch { log.error("bridge_previous_credential_cleanup_failed") }
+        }
+        transitioning = false
         self.client = client
+        snapshot = BridgeSnapshot()
         snapshot.connection = connection
         snapshot.availableProjects = check.result.projects
-        snapshot.lastError = nil
-        snapshot.link = connection.scopeChosen ? .connecting : .choosingProjects
+        snapshot.link = .choosingProjects
         publish()
-        if connection.scopeChosen { startMonitoring() }
-        log.metric("bridge_connected", "\(info.name) \(info.version) events=\(info.supportsEvents)")
+        log.metric("bridge_connected", "events=\(info.supportsEvents)")
         return check.result
     }
 
@@ -364,122 +442,195 @@ public actor ShadowBridge {
         return TestOutcome(result: BridgeCheck(steps: steps, projects: projects), serverInfo: info)
     }
 
-    static func listProjects(_ client: MCPClient) async throws -> [T3Project] {
-        var projects: [T3Project] = []
-        var cursor: Int?
-        var seenCursors: Set<Int> = []
-        // Empty or undecodable pages do not advance the project count. Limit requests separately.
-        for _ in 0..<200 {
-            try Task.checkCancellation()
-            var args: [String: JSONValue] = ["limit": 100]
-            if let cursor { args["cursor"] = .number(Double(cursor)) }
-            let page = try await client.callTool("t3_project_list", args)
-            try Task.checkCancellation()
-            projects += (page["projects"].array ?? []).compactMap(T3Project.init)
-            if page["nextCursor"].isNull { return projects.filter { !$0.archived } }
-            guard let next = page["nextCursor"].int, next >= 0, seenCursors.insert(next).inserted else {
-                throw MCPError.malformed("invalid or repeated project cursor")
-            }
-            if projects.count >= 1_000 { return projects.filter { !$0.archived } }
-            cursor = next
-        }
-        throw MCPError.malformed("project list exceeded 200 pages")
+    static func listProjects(_ client: MCPClient, session: BridgeSession? = nil) async throws -> [T3Project] {
+        let projects: [T3Project] = try await pages(client, project: nil, session: session) { T3Project($0) }
+        return projects.filter { !$0.archived }
     }
 
-    private func save(_ connection: BridgeConnection) async throws {
-        let data = try JSONEncoder().encode(connection)
-        try await store.setSetting(Self.connectionKey, String(decoding: data, as: UTF8.self))
+    /// T3 pages can shift. Keep the order of the first encounter and the last version
+    /// of each identity, including a later archival. Never commit a partial page set.
+    private static func pages<Item: Identifiable & Sendable>(_ client: MCPClient, project: String?,
+                                                            session: BridgeSession?, decode: (JSONValue) -> Item?) async throws -> [Item]
+    where Item.ID == String {
+        var results: [Item] = []
+        var positions: [String: Int] = [:]
+        var cursor: Int?
+        var seen: Set<Int> = []
+        let name = project == nil ? "projects" : "threads"
+        let method = project == nil ? "t3_project_list" : "t3_thread_list"
+        for _ in 0..<200 {
+            try Task.checkCancellation()
+            try session?.check()
+            var args: [String: JSONValue] = ["limit": project == nil ? 100 : 50]
+            if let cursor { args["cursor"] = .number(Double(cursor)) }
+            if let project { args["projectId"] = .string(project) }
+            let page = try await client.callTool(method, args)
+            try Task.checkCancellation()
+            try session?.check()
+            guard let values = page[name].array, values.count <= 100,
+                  project == nil || page["projectId"].isNull || page["projectId"].string == project else {
+                throw MCPError.malformed("invalid \(name) page")
+            }
+            for value in values {
+                guard let item = decode(value), !item.id.isEmpty else { throw MCPError.malformed("invalid \(name) entry") }
+                if let index = positions[item.id] {
+                    results[index] = item
+                } else {
+                    positions[item.id] = results.count
+                    results.append(item)
+                }
+            }
+            if page["nextCursor"].isNull { return results }
+            guard let next = page["nextCursor"].int, next >= 0, seen.insert(next).inserted else {
+                throw MCPError.malformed("invalid or repeated \(name) cursor")
+            }
+            cursor = next
+        }
+        throw MCPError.malformed("\(name) exceeded 200 pages")
     }
 
     // MARK: Scope
 
     /// The projects ShadowCode may read. Only these are listed, streamed and stored.
     public func setScope(_ projectIDs: [String]) async throws {
-        guard var connection = snapshot.connection else { throw ShadowError.invalidInput("T3 Code isn't connected.") }
-        let known = Set(snapshot.availableProjects.map(\.id))
-        connection.projectScope = projectIDs.filter(known.contains)
-        connection.scopeChosen = true
-        try await save(connection)
-        snapshot.connection = connection
-        snapshot.threads = snapshot.threads.filter { connection.projectScope.contains($0.projectID) }
-        for event in T3ToolPolicy.events { try await store.setSetting(Self.cursorKey(event), nil) }
-        publish()
-        if snapshot.link != .expired {
-            stop()
-            startMonitoring()
+        guard !transitioning, var connection = snapshot.connection else {
+            throw ShadowError.invalidInput("T3 Code isn't connected.")
         }
+        let known = Set(snapshot.availableProjects.map(\.id))
+        var chosen: Set<String> = []
+        connection.projectScope = projectIDs.filter { known.contains($0) && chosen.insert($0).inserted }
+        connection.scopeChosen = true
+        stop()
+        let session = currentSession
+        transitioning = true
+        defer {
+            if currentSession === session {
+                transitioning = false
+                if snapshot.link != .expired && snapshot.connection?.scopeChosen == true { startMonitoring() }
+            }
+        }
+        try await store.commitBridgeConnection(connection, session: session)
+        guard currentSession === session else { throw CancellationError() }
+        snapshot.connection = connection
+        snapshot.threads.removeAll { !chosen.contains($0.projectID) }
+        snapshot.recentEvents.removeAll { !($0.projectID.map(chosen.contains) ?? false) }
+        snapshot.latencies.removeAll()
+        snapshot.lastError = nil
+        snapshot.lastRefresh = nil
+        if snapshot.link != .expired { snapshot.link = .connecting }
+        publish()
     }
 
-    /// Ends the sign-in in T3 Code (revocation), deletes the token from the Keychain and
-    /// removes ShadowCode's copy of T3 Code's data.
+    /// Retire local readers before waiting on revocation. A late network reply cannot
+    /// repopulate a disconnected view or cache.
     public func disconnect() async {
         stop()
-        if let connection = snapshot.connection, let token = try? secrets.read(Self.tokenAccount) {
-            await T3OAuth.revoke(connection.server, token: token, session: session)
-        }
-        try? secrets.delete(Self.tokenAccount)
-        try? await store.clearBridgeData()
+        let session = currentSession
+        transitioning = true
+        var connection = snapshot.connection
         client = nil
         snapshot = BridgeSnapshot()
         publish()
+        if connection == nil, let saved = try? await store.setting(Self.connectionKey) {
+            connection = try? JSONDecoder().decode(BridgeConnection.self, from: Data(saved.utf8))
+        }
+        guard currentSession === session else { return }
+        var cleanupFailed = false
+        let account = connection?.credentialAccount ?? Self.tokenAccount
+        let token = try? secrets.read(account)
+        do { try secrets.delete(account) } catch { cleanupFailed = true }
+        do { try await store.clearBridgeData() } catch {
+            cleanupFailed = true
+            try? await store.setSetting(Self.connectionKey, nil)
+        }
+        if currentSession === session {
+            transitioning = false
+            if cleanupFailed {
+                snapshot.lastError = "Couldn't remove all saved T3 Code data. Check local storage and try disconnecting again."
+                publish()
+            }
+        }
+        if let connection, let token { await T3OAuth.revoke(connection.server, token: token, session: self.session) }
         log.metric("bridge_disconnected", "1")
     }
 
     // MARK: Reading
 
-    /// A thread's recent runs and latest items. Only threads in shared projects.
     public func threadDetail(_ id: String, view: String = "messages") async throws -> T3ThreadDetail {
-        guard let client, let connection = snapshot.connection else { throw ShadowError.invalidInput("T3 Code isn't connected.") }
-        // Asked only for threads already known to be in a shared project.
+        guard !transitioning, let client, let connection = snapshot.connection else {
+            throw ShadowError.invalidInput("T3 Code isn't connected.")
+        }
         guard let known = snapshot.threads.first(where: { $0.id == id }), connection.projectScope.contains(known.projectID) else {
             throw ShadowError.denied("That thread belongs to a project you haven't shared with ShadowCode.")
         }
+        let session = currentSession
         let result = try await client.callTool("t3_thread_read", ["threadId": .string(id), "view": .string(view), "limit": 40,
                                                                   "maxCharsPerItem": 4_000, "runLimit": 5])
-        guard let detail = T3ThreadDetail(result) else { throw MCPError.malformed("thread") }
-        guard connection.projectScope.contains(detail.thread.projectID) else {
-            throw ShadowError.denied("That thread belongs to a project you haven't shared with ShadowCode.")
+        try session.check()
+        guard let detail = T3ThreadDetail(result), detail.thread.id == id, detail.thread.projectID == known.projectID,
+              snapshot.threads.contains(where: { $0.id == id && $0.projectID == known.projectID }) else {
+            throw MCPError.malformed("thread does not match request")
         }
         return detail
     }
 
     public func refreshNow() async {
-        do { try await refreshAll() } catch { await handle(error) }
+        let session = currentSession
+        do { try await refreshAll() } catch {
+            guard currentSession === session, !Task.isCancelled, !(error is CancellationError) else { return }
+            handle(error)
+        }
     }
 
     func refreshAll() async throws {
-        guard let client, let connection = snapshot.connection else { return }
-        let projects = try await Self.listProjects(client)
-        try await store.saveBridgeProjects(projects)
+        guard !transitioning, let client, let connection = snapshot.connection else { return }
+        let session = currentSession
+        let request = UUID()
+        latestListing = request
+        let projects = try await Self.listProjects(client, session: session)
+        let known = Set(projects.map(\.id))
         var threads: [T3Thread] = []
-        for projectID in connection.projectScope where projects.contains(where: { $0.id == projectID }) {
-            let page = try await client.callTool("t3_thread_list", ["projectId": .string(projectID), "limit": 50])
-            threads += (page["threads"].array ?? []).compactMap(T3Thread.init).filter { $0.projectID == projectID }
+        var seen: Set<String> = []
+        for id in connection.projectScope where known.contains(id) {
+            let rows: [T3Thread] = try await Self.pages(client, project: id, session: session) { value in
+                guard let row = T3Thread(value), row.projectID == id else { return nil }
+                return row
+            }
+            guard rows.allSatisfy({ seen.insert($0.id).inserted }) else { throw MCPError.malformed("thread in two projects") }
+            threads += rows
         }
-        try await store.saveBridgeThreads(threads)
+        try session.check()
+        guard latestListing == request else { return }
+        try await store.commitBridgeListing(projects, threads: threads, session: session)
+        try session.check()
+        guard latestListing == request else { return }
         snapshot.availableProjects = projects
-        snapshot.threads = threads.sorted { ($0.phase.rank, -($0.updatedAt?.timeIntervalSince1970 ?? 0)) < ($1.phase.rank, -($1.updatedAt?.timeIntervalSince1970 ?? 0)) }
+        snapshot.threads = Self.ordered(threads)
         snapshot.lastRefresh = .now
         snapshot.lastError = nil
         publish()
     }
 
-    /// Re-reads one thread after an event about it.
-    private func refreshThread(_ id: String) async throws {
-        guard let client, let connection = snapshot.connection else { return }
+    private static func ordered(_ threads: [T3Thread]) -> [T3Thread] {
+        threads.sorted { ($0.phase.rank, -($0.updatedAt?.timeIntervalSince1970 ?? 0), $0.id)
+                       < ($1.phase.rank, -($1.updatedAt?.timeIntervalSince1970 ?? 0), $1.id) }
+    }
+
+    private func eventThread(_ id: String, in project: String, session: BridgeSession) async throws -> T3Thread {
+        guard let client else { throw CancellationError() }
         let result = try await client.callTool("t3_thread_read", ["threadId": .string(id), "limit": 1, "runLimit": 1])
-        guard let thread = T3ThreadDetail(result)?.thread, connection.projectScope.contains(thread.projectID) else { return }
-        try await store.saveBridgeThreads([thread])
-        var threads = snapshot.threads.filter { $0.id != id }
-        // `t3_thread_read` has no PR summary; keep what the list said.
-        var merged = thread
-        if let old = snapshot.threads.first(where: { $0.id == id }) {
-            if merged.pullRequests.isEmpty { merged.pullRequests = old.pullRequests }
-            merged.openPullRequestCount = max(merged.openPullRequestCount, old.openPullRequestCount)
+        try session.check()
+        guard var thread = T3ThreadDetail(result)?.thread, thread.id == id, thread.projectID == project else {
+            throw MCPError.malformed("thread does not match event")
         }
-        threads.append(merged)
-        snapshot.threads = threads.sorted { ($0.phase.rank, -($0.updatedAt?.timeIntervalSince1970 ?? 0)) < ($1.phase.rank, -($1.updatedAt?.timeIntervalSince1970 ?? 0)) }
-        publish()
+        // t3_thread_read does not include the PR summary. Keep what the list said.
+        if let old = snapshot.threads.first(where: { $0.id == id }) {
+            guard old.projectID == project else { throw MCPError.malformed("thread changed projects") }
+            if let seen = old.updatedAt, let incoming = thread.updatedAt, incoming < seen { return old }
+            if thread.pullRequests.isEmpty { thread.pullRequests = old.pullRequests }
+            thread.openPullRequestCount = max(thread.openPullRequestCount, old.openPullRequestCount)
+        }
+        return thread
     }
 
     // MARK: Monitoring
@@ -495,10 +646,11 @@ public actor ShadowBridge {
             do {
                 try await refreshAll()
                 attempt = 0
+                try Task.checkCancellation()
                 guard let connection = snapshot.connection else { return }
                 setLink(connection.supportsEvents ? .live : .polling)
                 try await withThrowingTaskGroup(of: Void.self) { group in
-                    if connection.supportsEvents {
+                    if connection.supportsEvents && !connection.projectScope.isEmpty {
                         for event in T3ToolPolicy.events {
                             group.addTask { try await self.follow(event) }
                         }
@@ -510,6 +662,7 @@ public actor ShadowBridge {
             } catch is CancellationError {
                 return
             } catch MCPError.unauthorized {
+                if Task.isCancelled { return }
                 setLink(.expired)
                 snapshot.lastError = MCPError.unauthorized.localizedDescription
                 publish()
@@ -527,7 +680,7 @@ public actor ShadowBridge {
         }
     }
 
-    private func handle(_ error: Error) async {
+    private func handle(_ error: Error) {
         if case MCPError.unauthorized = error { setLink(.expired) }
         snapshot.lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         publish()
@@ -562,29 +715,49 @@ public actor ShadowBridge {
 
     /// Follows one milestone type from the saved cursor until the stream ends or fails.
     private func follow(_ event: String) async throws {
-        guard let client, let connection = snapshot.connection else { return }
-        let cursor = try await store.setting(Self.cursorKey(event))
+        guard let client, let connection = snapshot.connection, !connection.projectScope.isEmpty else { return }
+        let session = currentSession
+        let key = Self.cursorKey(event)
+        let cursor = try await store.setting(key)
+        try session.check()
         let arguments: [String: JSONValue] = ["projectIds": .array(connection.projectScope.map(JSONValue.string))]
         for try await item in client.stream(event: event, arguments: arguments, cursor: cursor) {
+            try session.check()
             switch item {
             case .active(let cursor, let truncated, _):
-                if let cursor { try await store.setSetting(Self.cursorKey(event), cursor) }
-                // Events were lost while away (the buffer keeps 1,000): read everything again.
                 if truncated { try await refreshAll() }
+                if let cursor { try await store.commitBridgeCursor(key, cursor, session: session) }
             case .event(let milestone, let cursor):
-                try await receive(milestone, receivedAt: .now)
-                if let cursor { try await store.setSetting(Self.cursorKey(event), cursor) }
+                guard milestone.type == event else { throw MCPError.malformed("unexpected milestone type") }
+                try await receive(milestone, receivedAt: .now, cursor: cursor.map { (key, $0) })
             case .heartbeat:
                 break
             }
         }
     }
 
-    func receive(_ milestone: T3Milestone, receivedAt: Date) async throws {
-        guard let scope = snapshot.connection?.projectScope, milestone.projectID.map(scope.contains) ?? false else { return }
-        guard try await store.recordBridgeEvent(milestone, receivedAt: receivedAt) else { return }
+    func receive(_ milestone: T3Milestone, receivedAt: Date, cursor: (String, String)? = nil) async throws {
+        guard !transitioning, let scope = snapshot.connection?.projectScope,
+              let project = milestone.projectID, scope.contains(project) else { return }
+        let session = currentSession
+        // Do not read an already delivered thread again. It may have since been removed.
+        if try await store.resumeDuplicateBridgeEvent(milestone, cursor: cursor, session: session) { return }
+        try session.check()
+        var changed: T3Thread?
+        if let thread = milestone.threadID {
+            changed = try await eventThread(thread, in: project, session: session)
+        }
+        try session.check()
+        latestListing = nil
+        let inserted = try await store.commitBridgeEvent(milestone, thread: changed, receivedAt: receivedAt,
+                                                        cursor: cursor, session: session)
+        try session.check()
+        guard inserted else { return }
+        latestListing = nil
+        if let changed {
+            snapshot.threads = Self.ordered(snapshot.threads.filter { $0.id != changed.id } + [changed])
+        }
         snapshot.recentEvents = Array(([milestone] + snapshot.recentEvents).prefix(50))
-        if let thread = milestone.threadID { try await refreshThread(thread) }
         let applied = Date.now
         let latency = BridgeLatency(event: milestone.type,
                                     receivedMs: receivedAt.timeIntervalSince(milestone.occurredAt) * 1000,

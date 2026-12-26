@@ -142,6 +142,9 @@ class H(BaseHTTPRequestHandler):
         with lock:
             if path == "/_test/config":
                 state["config"].update(body)
+            elif path == "/_test/release":
+                state["stats"]["holding"] = False
+                lock.notify_all()
             elif path == "/_test/emit":
                 state["seq"] += 1
                 tid = body.get("threadId"); t = state["threads"].get(tid)
@@ -223,6 +226,10 @@ class H(BaseHTTPRequestHandler):
             return ok({"content": [{"type": "text", "text": json.dumps(err)}], "isError": True})
         with lock:
             projects = list(state["projects"]); threads = [dict(t) for t in state["threads"].values()]
+            if state["config"].get("hold_once") == name:
+                state["config"].pop("hold_once")
+                state["stats"]["holding"] = True
+                lock.wait_for(lambda: not state["stats"].get("holding"), timeout=10)
         if name == "t3_project_list":
             with lock:
                 pages = state["config"].get("project_pages")
@@ -234,11 +241,20 @@ class H(BaseHTTPRequestHandler):
                     return result(pages.pop(0))
             return result({"projects": projects, "nextCursor": None})
         if name == "t3_thread_list":
+            with lock:
+                pages = state["config"].get("thread_pages")
+                if pages is not None:
+                    state["stats"].setdefault("thread_cursors", []).append(args.get("cursor"))
+                    if not pages:
+                        return self.rpc_error(mid, -32000, "Unexpected extra thread page")
+                    return result(pages.pop(0))
             pid = args.get("projectId")
             sel = [t for t in threads if args.get("allProjects") or t["projectId"] == pid]
             return result({"projectId": pid, "currentThreadId": None, "threads": sel, "nextCursor": None, "total": len(sel)})
         if name == "t3_thread_read":
-            t = next((t for t in threads if t["threadId"] == args.get("threadId")), None)
+            with lock:
+                requested = state["config"].get("read_other") or args.get("threadId")
+            t = next((t for t in threads if t["threadId"] == requested), None)
             if t is None:
                 return ok({"content": [{"type": "text", "text": json.dumps({"code": "not_found", "message": "No thread with that id."})}], "isError": True})
             detail = dict(t); detail["pendingRequestCount"] = 1 if t.get("waitingForInput") else 0

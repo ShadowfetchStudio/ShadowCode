@@ -164,7 +164,8 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         #expect(check.passed)
         #expect(check.steps.map(\.name) == ["Reach T3 Code", "Read tools", "List projects", "Live events"])
         #expect(check.projects.count == 3)
-        let token = try #require(try secrets.read(ShadowBridge.tokenAccount))
+        let account = try #require(await bridge.current().connection?.credentialAccount)
+        let token = try #require(try secrets.read(account))
         #expect(token.hasPrefix("fixture-access-"))
         let snapshot = await bridge.current()
         #expect(snapshot.link == .choosingProjects)
@@ -215,7 +216,8 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         let fake = try FakeT3()
         let (bridge, _, secrets) = try await connectedBridge(scope: [alphaProject], fake: fake)
         await bridge.stop()
-        let token = try #require(try secrets.read(ShadowBridge.tokenAccount))
+        let account = try #require(await bridge.current().connection?.credentialAccount)
+        let token = try #require(try secrets.read(account))
         let client = MCPClient(url: URL(string: fake.mcpAddress)!, token: token)
         for tool in ["t3_thread_launch", "t3_thread_send", "t3_thread_interrupt", "t3_project_delete", "t3_thread_force_stop"] {
             await #expect(throws: MCPError.refused(tool)) { _ = try await client.callTool(tool, [:]) }
@@ -237,7 +239,8 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         try await approveInBrowser(try await bridge.beginSignIn(address: fake.base.absoluteString))
         let check = try await bridge.finishSignIn(timeout: .seconds(10))
         try #require(check.passed)
-        let token = try #require(try secrets.read(ShadowBridge.tokenAccount))
+        let account = try #require(await bridge.current().connection?.credentialAccount)
+        let token = try #require(try secrets.read(account))
         return MCPClient(url: URL(string: fake.mcpAddress)!, token: token)
     }
 
@@ -399,8 +402,10 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         let fake = try FakeT3()
         let (bridge, store, secrets) = try await connectedBridge(scope: [gammaProject], fake: fake)
         #expect(try await eventually { await bridge.current().link == .live })
-        let token = try #require(try secrets.read(ShadowBridge.tokenAccount))
+        let account = try #require(await bridge.current().connection?.credentialAccount)
+        let token = try #require(try secrets.read(account))
         await bridge.disconnect()
+        #expect(try secrets.read(account) == nil)
         #expect(try secrets.read(ShadowBridge.tokenAccount) == nil)
         #expect(try await fake.stats()["revoked"].array?.compactMap(\.string) == [token])
         #expect(try await store.bridgeThreads().isEmpty)

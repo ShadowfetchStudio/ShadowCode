@@ -1,0 +1,317 @@
+import Foundation
+import Testing
+@testable import ShadowCodeKit
+
+/// All traffic stays inside FakeT3. Wait for a held reply, not for a guessed network delay.
+@Suite(.serialized) struct BridgeScopeTests {
+    private func held(_ fake: FakeT3, name: String) async throws {
+        try await fake.control("config", ["hold_once": .string(name)])
+    }
+
+    private func waitForRequest(_ fake: FakeT3) async throws {
+        try #require(try await eventually { try await fake.stats()["stats"]["holding"].bool == true })
+    }
+
+    @Test func aReplyAfterDisconnectCannotRepopulateTheCacheOrUI() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [gammaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        try await held(fake, name: "t3_thread_list")
+        let pending = Task { await bridge.refreshNow() }
+        try await waitForRequest(fake)
+        await bridge.disconnect()
+        try await fake.control("release")
+        await pending.value
+        #expect(await bridge.current() == BridgeSnapshot())
+        #expect(try await store.bridgeThreads().isEmpty)
+        #expect(try await store.bridgeProjects().isEmpty)
+        #expect(try await store.setting(ShadowBridge.connectionKey) == nil)
+    }
+
+    @Test func changingScopeDiscardsHeldDetailsAndUnsharedHistory() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, secrets) = try await connectedBridge(scope: [gammaProject, alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let old = T3Milestone(id: "earlier", eventID: "before", type: "thread.run_settled", occurredAt: .now,
+                              projectID: gammaProject, threadID: waitingThread)
+        try await bridge.receive(old, receivedAt: .now)
+        try #require(try await store.bridgeEvents().count == 1)
+        try await held(fake, name: "t3_thread_read")
+        let pending = Task { try await bridge.threadDetail(waitingThread) }
+        try await waitForRequest(fake)
+        try await bridge.setScope([alphaProject, alphaProject])
+        try await fake.control("release")
+        await #expect(throws: (any Error).self) { _ = try await pending.value }
+        let snapshot = await bridge.current()
+        #expect(snapshot.connection?.projectScope == [alphaProject])
+        #expect(snapshot.threads.allSatisfy { $0.projectID == alphaProject })
+        #expect(snapshot.recentEvents.isEmpty)
+        #expect(try await store.bridgeEvents().isEmpty)
+        #expect(try await store.bridgeThreads().allSatisfy { $0.projectID == alphaProject })
+        await bridge.stop()
+        let next = ShadowBridge(store: store, secrets: secrets)
+        await next.start()
+        #expect(await next.current().recentEvents.isEmpty)
+        await next.stop()
+    }
+
+    @Test func changedPagesCoalesceProjectsAndHonorLaterArchival() async throws {
+        let fake = try FakeT3()
+        let (bridge, _, secrets) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let account = try #require(await bridge.current().connection?.credentialAccount)
+        let token = try #require(try secrets.read(account))
+        let client = MCPClient(url: try #require(URL(string: fake.mcpAddress)), token: token)
+        try await fake.control("config", ["project_pages": [
+            ["projects": [["id": "a", "title": "before"], ["id": "b"], ["id": "c"]], "nextCursor": 3],
+            ["projects": [["id": "c", "archivedAt": "2026-12-24"], ["id": "a", "title": "after"]], "nextCursor": .null]
+        ]])
+        let found = try await ShadowBridge.listProjects(client)
+        #expect(found.map(\.id) == ["a", "b"])
+        #expect(found.map(\.title) == ["after", "b"])
+    }
+
+    @Test func cancelledManualRefreshDoesNotOverwriteTheLastCompleteResult() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let before = await bridge.current()
+        let saved = try await store.bridgeProjects()
+        try await fake.control("config", ["hold_once": "t3_thread_list", "project_pages": [
+            ["projects": [["id": .string(alphaProject), "title": "interrupted"]], "nextCursor": .null]
+        ]])
+        let pending = Task { await bridge.refreshNow() }
+        try await waitForRequest(fake)
+        pending.cancel()
+        try await fake.control("release")
+        await pending.value
+        #expect(await bridge.current() == before)
+        #expect(try await store.bridgeProjects() == saved)
+    }
+
+    @Test func duplicateThreadPagesUseTheLastVersionAndSurviveRestart() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let pid = JSONValue.string(alphaProject)
+        try await fake.control("config", ["thread_pages": [
+            ["projectId": pid, "threads": [["threadId": "one", "projectId": pid, "title": "original"]], "nextCursor": 21],
+            ["projectId": pid, "threads": [["threadId": "one", "projectId": pid, "title": "updated"],
+                                            ["threadId": "two", "projectId": pid, "title": "second"]], "nextCursor": .null]
+        ]])
+        try await bridge.refreshAll()
+        let threads = await bridge.current().threads
+        #expect(threads.map(\.id).sorted() == ["one", "two"])
+        #expect(threads.first { $0.id == "one" }?.title == "updated")
+        #expect(try await fake.stats()["stats"]["thread_cursors"] == [.null, 21])
+        #expect(try await store.bridgeThreads().map(\.id).sorted() == ["one", "two"])
+    }
+
+    @Test func repeatedThreadCursorLeavesBothListsUntouched() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let before = await bridge.current()
+        let saved = try await store.bridgeProjects()
+        let pid = JSONValue.string(alphaProject)
+        let page: JSONValue = ["projectId": pid, "threads": [], "nextCursor": 7]
+        try await fake.control("config", ["thread_pages": [page, page],
+                                          "project_pages": [["projects": [["id": pid, "title": "partial"]], "nextCursor": .null]]])
+        await #expect(throws: MCPError.self) { try await bridge.refreshAll() }
+        #expect(await bridge.current() == before)
+        #expect(try await store.bridgeProjects() == saved)
+    }
+
+    @Test func mismatchedThreadCannotSupplyPrivateDetailsOrEventState() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [gammaProject, alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let before = await bridge.current()
+        try await fake.control("config", ["read_other": .string(alphaCompleted)])
+        await #expect(throws: (any Error).self) { _ = try await bridge.threadDetail(waitingThread) }
+        let event = T3Milestone(id: "wrong-detail", eventID: "fixture-event", type: "thread.run_settled", occurredAt: .now,
+                                projectID: gammaProject, threadID: waitingThread)
+        await #expect(throws: (any Error).self) { try await bridge.receive(event, receivedAt: .now) }
+        #expect(await bridge.current() == before)
+        #expect(try await store.bridgeEvents().isEmpty)
+        try await fake.control("config", ["read_other": .null])
+        try await bridge.receive(event, receivedAt: .now)
+        try await bridge.receive(event, receivedAt: .now)
+        #expect(try await store.bridgeEvents().map(\.id) == ["wrong-detail"])
+        #expect(await bridge.current().latencies.count == 1)
+    }
+
+    @Test func cancelledSignInCannotPublishAHeldConnectionTest() async throws {
+        let fake = try FakeT3()
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("bridge.sqlite"))
+        let secrets = MemorySecretStore()
+        let bridge = ShadowBridge(store: store, secrets: secrets)
+        let url = try await bridge.beginSignIn(address: fake.base.absoluteString)
+        try await approveInBrowser(url)
+        try await held(fake, name: "t3_project_list")
+        let pending = Task { try await bridge.finishSignIn(timeout: .seconds(10)) }
+        try await waitForRequest(fake)
+        await bridge.cancelSignIn()
+        try await fake.control("release")
+        await #expect(throws: CancellationError.self) { _ = try await pending.value }
+        #expect(await bridge.current() == BridgeSnapshot())
+        #expect(try secrets.read(ShadowBridge.tokenAccount) == nil)
+        #expect(try await store.setting(ShadowBridge.connectionKey) == nil)
+        #expect(try await store.bridgeProjects().isEmpty)
+        await bridge.stop()
+    }
+
+    @Test func anEarlierListingCannotUndoAPublishedEvent() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [gammaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        try await held(fake, name: "t3_thread_list")
+        let pending = Task { try await bridge.refreshAll() }
+        try await waitForRequest(fake)
+        try await fake.control("emit", ["type": "thread.run_settled", "threadId": .string(waitingThread), "status": "completed"])
+        let event = T3Milestone(id: "newer", eventID: "newer-fixture", type: "thread.run_settled", occurredAt: .now,
+                                projectID: gammaProject, threadID: waitingThread)
+        let key = ShadowBridge.cursorKey(event.type)
+        try await bridge.receive(event, receivedAt: .now, cursor: (key, "c.1"))
+        try await fake.control("release")
+        try await pending.value
+        #expect(await bridge.current().threads.first { $0.id == waitingThread }?.phase == .done)
+        #expect(try await store.bridgeThreads().first { $0.id == waitingThread }?.phase == .done)
+        // A replay must be able to advance the stream even after the thread becomes unavailable.
+        try await fake.control("config", ["read_other": .string(alphaCompleted)])
+        try await bridge.receive(event, receivedAt: .now, cursor: (key, "c.2"))
+        #expect(try await store.setting(key) == "c.2")
+        #expect(await bridge.current().latencies.count == 1)
+        #expect(try await store.bridgeEvents().map(\.id) == ["newer"])
+    }
+
+    @Test func choosingNoProjectsNeverSubscribesToAnUnfilteredStream() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        try await bridge.refreshAll()
+        let stats = try await fake.stats()["stats"]
+        #expect(stats["streams_opened"].int == 0)
+        #expect(stats["calls"]["t3_thread_list"].isNull)
+        #expect(try await store.bridgeThreads().isEmpty)
+        #expect(await bridge.current().threads.isEmpty)
+        await bridge.stop()
+    }
+
+    @Test func failingToCommitScopeKeepsThePreviousConnectionAndCache() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [gammaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let saved = try await store.setting(ShadowBridge.connectionKey)
+        let threads = try await store.bridgeThreads().map(\.id).sorted()
+        try #require(!threads.isEmpty)
+        try await store.rejectBridgeConnectionForTest()
+        await #expect(throws: (any Error).self) { try await bridge.setScope([alphaProject]) }
+        #expect(try await store.setting(ShadowBridge.connectionKey) == saved)
+        #expect(try await store.bridgeThreads().map(\.id).sorted() == threads)
+        #expect(await bridge.current().connection?.projectScope == [gammaProject])
+        await bridge.stop()
+    }
+
+    @Test func restoringAnOlderProfileCannotSendANewerGrantToTheOldServer() async throws {
+        let first = try FakeT3()
+        let (bridge, store, secrets) = try await connectedBridge(scope: [alphaProject], fake: first)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let previous = try #require(try await store.setting(ShadowBridge.connectionKey))
+        let second = try FakeT3()
+        try await approveInBrowser(try await bridge.beginSignIn(address: second.base.absoluteString))
+        try #require(try await bridge.finishSignIn(timeout: .seconds(10)).passed)
+        await bridge.stop()
+        try await store.setSetting(ShadowBridge.connectionKey, previous)
+        let restored = ShadowBridge(store: store, secrets: secrets)
+        await restored.start()
+        #expect(await restored.current().link == .expired)
+        await restored.stop()
+    }
+
+    @Test func aFreshGrantRequiresAProjectChoiceEvenAtTheSameAddress() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        try await approveInBrowser(try await bridge.beginSignIn(address: fake.base.absoluteString))
+        try #require(try await bridge.finishSignIn(timeout: .seconds(10)).passed)
+        #expect(await bridge.current().connection?.scopeChosen == false)
+        #expect(await bridge.current().connection?.projectScope == [])
+        #expect(await bridge.current().link == .choosingProjects)
+        #expect(try await store.bridgeThreads().isEmpty)
+        await bridge.stop()
+    }
+    @Test func olderAccountsRemainReadableAndAreDeletedOnDisconnect() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, secrets) = try await connectedBridge(scope: [gammaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        var legacy = try #require(await bridge.current().connection)
+        let current = legacy.credentialAccount
+        try #require(current != ShadowBridge.tokenAccount)
+        let token = try #require(try secrets.read(current))
+        try secrets.write(token, for: ShadowBridge.tokenAccount)
+        try secrets.delete(current)
+        legacy.grantID = nil
+        let data = try JSONEncoder().encode(legacy)
+        #expect(!String(decoding: data, as: UTF8.self).contains("grantID"))
+        try await store.setSetting(ShadowBridge.connectionKey, String(decoding: data, as: UTF8.self))
+        let restored = ShadowBridge(store: store, secrets: secrets)
+        await restored.start()
+        try #require(try await eventually { await restored.current().link == .live })
+        await restored.disconnect()
+        #expect(try secrets.read(ShadowBridge.tokenAccount) == nil)
+        #expect(try await store.setting(ShadowBridge.connectionKey) == nil)
+    }
+
+    @Test func aFailedGrantSwapLeavesThePreviousCredentialUsable() async throws {
+        let first = try FakeT3()
+        let (bridge, store, secrets) = try await connectedBridge(scope: [gammaProject], fake: first)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let previous = try #require(await bridge.current().connection)
+        let token = try #require(try secrets.read(previous.credentialAccount))
+        try await store.rejectBridgeConnectionForTest()
+        let second = try FakeT3()
+        try await approveInBrowser(try await bridge.beginSignIn(address: second.base.absoluteString))
+        await #expect(throws: (any Error).self) { _ = try await bridge.finishSignIn(timeout: .seconds(10)) }
+        #expect(try secrets.read(previous.credentialAccount) == token)
+        #expect(try await second.stats()["revoked"].array?.count == 1)
+        #expect(await bridge.current().connection == previous)
+        await bridge.stop()
+        let restored = ShadowBridge(store: store, secrets: secrets)
+        await restored.start()
+        try #require(try await eventually { await restored.current().link == .live })
+        #expect(await restored.current().connection?.mcpURL == previous.mcpURL)
+        await restored.disconnect()
+        #expect(try secrets.read(previous.credentialAccount) == nil)
+    }
+
+    @Test func publicLinkMetricsOmitPrivateReconnectReasons() {
+        let link = BridgeLink.reconnecting(attempt: 3, retryAt: .now, reason: "fixture-private-path")
+        #expect(link.metricName == "reconnecting")
+        #expect(!link.metricName.contains("fixture-private-path"))
+    }
+
+}
+
+private extension Store {
+    func rejectBridgeConnectionForTest() throws {
+        try db.execute("""
+            CREATE TEMP TRIGGER reject_scope BEFORE INSERT ON settings
+            WHEN NEW.key = 'bridge.connection'
+            BEGIN SELECT RAISE(ABORT, 'synthetic storage failure'); END;
+            """)
+    }
+}

@@ -28,7 +28,7 @@ import Testing
         let connection = try #require(await bridge.current().connection)
         #expect(connection.grantedScope == "orchestration:read")
         #expect(connection.supportsEvents)
-        #expect(try secrets.read("t3bridge.token") != nil)
+        #expect(try secrets.read(connection.credentialAccount) != nil)
 
         // 2. Share one project only.
         let projects = await bridge.current().availableProjects
@@ -41,7 +41,7 @@ import Testing
         print("LIVE-T3 threads in scope=\(before.count)")
 
         // 3. Writes are refused by T3 Code too (not only by ShadowCode's allow-list).
-        let client = MCPClient(url: connection.mcpURL, token: try #require(try secrets.read("t3bridge.token")), allowedTools: ["t3_thread_launch"])
+        let client = MCPClient(url: connection.mcpURL, token: try #require(try secrets.read(connection.credentialAccount)), allowedTools: ["t3_thread_launch"])
         await #expect(throws: MCPError.self) {
             _ = try await client.callTool("t3_thread_launch", ["projectId": .string(project.id), "message": "x", "title": "x"])
         }
@@ -61,9 +61,9 @@ import Testing
         }
 
         // 5. Disconnect revokes in T3 Code: the old token no longer works there.
-        let token = try #require(try secrets.read("t3bridge.token"))
+        let token = try #require(try secrets.read(connection.credentialAccount))
         await bridge.disconnect()
-        #expect(try secrets.read("t3bridge.token") == nil)
+        #expect(try secrets.read(connection.credentialAccount) == nil)
         let revoked = MCPClient(url: connection.mcpURL, token: token)
         await #expect(throws: MCPError.self) { _ = try await revoked.callTool("t3_project_list") }
         await bridge.stop()

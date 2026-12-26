@@ -52,15 +52,16 @@ public final class BridgeModel {
     private let store: Store
     private var listener: Task<Void, Never>?
     private var signIn: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
     /// Called once the connect sheet finishes (the app selects Mission Control).
     public var onConnected: (() -> Void)?
     /// Tells VoiceOver how a step ended (the app's announcer).
     @ObservationIgnored var announce: (String) -> Void = { _ in }
     /// Opens T3 Code's sign-in page. Tests replace it so no real browser opens.
     public var openURL: (URL) -> Void = { url in
-        // Screenshot runs set this so no browser opens; the page address is shown instead.
+        // The sign-in URL contains private authorization parameters.
         guard ProcessInfo.processInfo.environment["SHADOWCODE_NO_BROWSER"] == nil else {
-            FileHandle.standardError.write(Data("ShadowBridge: browser disabled; sign-in page \(url.absoluteString)\n".utf8))
+            FileHandle.standardError.write(Data("ShadowBridge: browser disabled\n".utf8))
             return
         }
         NSWorkspace.shared.open(url)
@@ -80,10 +81,16 @@ public final class BridgeModel {
     }
 
     func apply(_ new: BridgeSnapshot) {
-        let changedThread = new.threads.first { $0.id == selectedThreadID } != snapshot.threads.first { $0.id == selectedThreadID }
+        let previous = selectedThread
+        let sessionChanged = snapshot.connection?.connectedAt != new.connection?.connectedAt
         snapshot = new
-        if let id = selectedThreadID, changedThread, new.threads.contains(where: { $0.id == id }) { loadDetail(id) }
-        if new.connection == nil { selectedThreadID = nil; detail = nil }
+        guard let id = selectedThreadID else { return }
+        guard !sessionChanged, let current = selectedThread,
+              new.connection?.projectScope.contains(current.projectID) == true else {
+            select(nil)
+            return
+        }
+        if current != previous { loadDetail(id) }
     }
 
     public var isConnected: Bool { snapshot.isConnected }
@@ -137,15 +144,18 @@ public final class BridgeModel {
         signIn = Task {
             do {
                 let url = try await bridge.beginSignIn(address: address)
+                try Task.checkCancellation()
                 step = .waitingForApproval(url)
                 openInBrowser(url)
                 let check = try await bridge.finishSignIn()
+                try Task.checkCancellation()
                 step = .result(check)
                 announce(BridgeText.result(check))
-                chosenProjects = Set(snapshot.connection?.projectScope ?? [])
+                chosenProjects.removeAll()
             } catch is CancellationError {
-                step = .address
+                if !Task.isCancelled { step = .address }
             } catch {
+                guard !Task.isCancelled else { return }
                 let failure = UserFacingError(error)
                 self.error = failure
                 step = .address
@@ -199,6 +209,9 @@ public final class BridgeModel {
     // MARK: Detail
 
     public func select(_ id: String?) {
+        detailTask?.cancel()
+        detailTask = nil
+        detailLoading = false
         selectedThreadID = id
         detail = nil
         detailError = nil
@@ -207,17 +220,18 @@ public final class BridgeModel {
     }
 
     func loadDetail(_ id: String) {
+        detailTask?.cancel()
         detailLoading = true
-        Task {
+        detailTask = Task {
             do {
                 let loaded = try await bridge.threadDetail(id)
                 let events = (try? await store.bridgeEvents(threadID: id, limit: 30)) ?? []
-                guard selectedThreadID == id else { return }
+                guard selectedThreadID == id, !Task.isCancelled else { return }
                 detail = loaded
                 threadEvents = events
                 detailError = nil
             } catch {
-                guard selectedThreadID == id else { return }
+                guard selectedThreadID == id, !Task.isCancelled else { return }
                 detailError = error.localizedDescription
             }
             detailLoading = false
