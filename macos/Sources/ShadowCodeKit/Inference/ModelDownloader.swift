@@ -25,8 +25,21 @@ public final class ModelDownloader: @unchecked Sendable {
 
     public func download(_ model: CatalogModel, into directory: URL,
                          progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> URL {
-        try await download(id: model.id, name: model.name, from: model.downloadURL, fileName: model.fileName,
-                           sizeBytes: model.sizeBytes, sha256: model.sha256, into: directory, progress: progress)
+        try await download(model, into: directory, receipt: nil, progress: progress).file.url
+    }
+
+    /// An unowned file at a catalog name may be reused only if its checksum
+    /// matches. Keep it user-owned even after a failed registration and retry.
+    func download(_ model: CatalogModel, into directory: URL, receipt: String?,
+                  progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> (file: VerifiedModelFile, reused: Bool) {
+        try await receive(id: model.id, name: model.name, from: model.downloadURL, fileName: model.fileName,
+                          sizeBytes: model.sizeBytes, sha256: model.sha256, into: directory,
+                          policy: .catalog(receipt), progress: progress)
+    }
+
+    private enum Policy: Sendable {
+        case catalog(String?)
+        case update
     }
 
     static func isAllowedURL(_ url: URL) -> Bool {
@@ -38,6 +51,13 @@ public final class ModelDownloader: @unchecked Sendable {
     /// tests), then checks the exact size and SHA-256 before moving it into `directory`.
     public func download(id: String, name: String, from url: URL, fileName: String, sizeBytes: Int64, sha256: String,
                          into directory: URL, progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> URL {
+        try await receive(id: id, name: name, from: url, fileName: fileName, sizeBytes: sizeBytes, sha256: sha256,
+                          into: directory, policy: .update, progress: progress).file.url
+    }
+
+    private func receive(id: String, name: String, from url: URL, fileName: String, sizeBytes: Int64, sha256: String,
+                         into directory: URL, policy: Policy,
+                         progress: @escaping @Sendable (DownloadProgress) -> Void) async throws -> (file: VerifiedModelFile, reused: Bool) {
         guard Self.isAllowedURL(url) else {
             throw ShadowError.processFailed("ShadowCode only downloads over HTTPS. Nothing was downloaded.")
         }
@@ -62,37 +82,70 @@ public final class ModelDownloader: @unchecked Sendable {
         defer { lock.withLock { active[id] = nil } }
         return try await withTaskCancellationHandler {
             try transfer.checkCancellation()
-            let staging = try DownloadStaging(destination: destination)
-            defer { staging.finish() }
-            let temporary = staging.file
-            // A previous attempt can occupy most of the remaining capacity.
-            let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            if let free = values?.volumeAvailableCapacityForImportantUsage, free - (2 << 30) < sizeBytes {
-                throw ShadowError.unavailable(reason: "There isn't enough free space for \(name) (\(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)) plus room to spare).",
-                                              nextStep: "Free up some space, then try again.")
+            let folder = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard folder >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            defer { close(folder) }
+            var info = stat()
+            if fstatat(folder, fileName, &info, AT_SYMLINK_NOFOLLOW) == 0, info.st_mode & S_IFMT == S_IFDIR {
+                throw POSIXError(.EISDIR)
             }
-            try await transfer.receive(url, into: temporary)
-            try transfer.checkCancellation()
-            let attributes = try manager.attributesOfItem(atPath: temporary.path)
+            let previous = try ModelEntry.read(folder, fileName)
+            let occupied = ShadowError.conflict("An item named \(fileName) already exists. Keep it or move it aside before downloading.")
+            guard previous?.link == nil else { throw occupied }
+            let reuse: Bool
+            if case .catalog(let receipt) = policy, let previous {
+                reuse = receipt != previous.receipt(imported: false)
+            } else {
+                reuse = false
+            }
+            let staging = reuse ? nil : try DownloadStaging(destination: destination)
+            defer { staging?.finish() }
+            if let staging {
+                // A previous attempt can occupy most of the remaining capacity.
+                let values = try? directory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+                if let free = values?.volumeAvailableCapacityForImportantUsage, free - (2 << 30) < sizeBytes {
+                    throw ShadowError.unavailable(reason: "There isn't enough free space for \(name) (\(ByteCountFormatter.string(fromByteCount: sizeBytes, countStyle: .file)) plus room to spare).",
+                                                  nextStep: "Free up some space, then try again.")
+                }
+                try await transfer.receive(url, into: staging.file)
+                try transfer.checkCancellation()
+            }
+            let candidate = staging?.file ?? destination
+            let attributes = try manager.attributesOfItem(atPath: candidate.path)
             guard (attributes[.size] as? NSNumber)?.int64Value == sizeBytes else {
+                if reuse { throw occupied }
                 throw ShadowError.processFailed("The saved file has an unexpected size. Nothing was installed.")
             }
             progress(DownloadProgress(modelID: id, phase: .verifying, received: sizeBytes, total: sizeBytes))
-            let hash = try await Task.detached(priority: .userInitiated) {
+            let verified = try await Task.detached(priority: .userInitiated) {
                 try transfer.checkCancellation()
-                return try FileHash.sha256(temporary) { _ in try transfer.checkCancellation() }
+                return try VerifiedModelFile(candidate) { _ in try transfer.checkCancellation() }
             }.value
-            guard hash == sha256 else {
+            guard verified.size == sizeBytes, verified.digest == sha256 else {
+                if reuse { throw occupied }
                 throw ShadowError.processFailed("The downloaded file didn't match its published checksum. Nothing was installed.")
             }
             try transfer.checkCancellation()
-            // Both files are on the same volume. A failed rename leaves the old copy intact.
-            guard staging.ownsFiles else { throw ShadowError.conflict("The unfinished download has changed.") }
-            guard rename(temporary.path, destination.path) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            let published: VerifiedModelFile
+            if let staging {
+                guard staging.ownsFiles else { throw ShadowError.conflict("The unfinished download has changed.") }
+                try verified.check()
+                let held = try HeldModel(directory: folder, name: candidate.lastPathComponent, action: .remove(verified.entry))
+                defer { held.finish() }
+                do { published = try held.publishDownload(verified, to: destination, replacing: previous) }
+                catch {
+                    // Discard only our own verified proposal, never a displaced save.
+                    try? held.discard()
+                    throw error
+                }
+            } else {
+                guard verified.entry == previous else { throw ModelDeletion.changed }
+                try verified.check()
+                published = verified
             }
             progress(DownloadProgress(modelID: id, phase: .installed, received: sizeBytes, total: sizeBytes))
-            return destination
+            try published.check()
+            return (published, reuse)
         } onCancel: {
             transfer.cancel()
         }

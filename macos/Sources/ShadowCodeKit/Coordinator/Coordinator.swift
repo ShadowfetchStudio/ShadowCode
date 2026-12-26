@@ -2759,10 +2759,12 @@ public actor Coordinator {
         }
         await activity("model", "Download agreed: \(model.name), \(ByteCountFormatter.string(fromByteCount: model.sizeBytes, countStyle: .file)), \(model.license), from \(model.pageURL.host() ?? "")")
         do {
-            _ = try await downloader.download(model, into: paths.models) { [weak self] update in
+            let receipt = try await store.setting(InstalledModel.fileReceiptKey(for: model.id))
+            let download = try await downloader.download(model, into: paths.models, receipt: receipt) { [weak self] update in
                 if let progress { progress(update) }
                 else { Task { await self?.emit(.download(update)) } }
             }
+            try await register(model, verified: download.file, imported: download.reused)
         } catch {
             if progress == nil {
                 let phase: DownloadProgress.Phase = (error as? ShadowError) == .cancelled ? .cancelled : .failed(error.localizedDescription)
@@ -2770,7 +2772,6 @@ public actor Coordinator {
             }
             throw error
         }
-        try await register(model)
     }
 
     public func cancelDownload(_ modelID: String) { downloader.cancel(modelID) }
@@ -2779,8 +2780,10 @@ public actor Coordinator {
     /// it matches the catalog entry byte for byte. An imported file is linked in place.
     public func importModel(_ model: CatalogModel, from file: URL) async throws {
         // Hash off the actor so other work isn't held up for the seconds a multi-GB file takes.
-        let hash = try await Task.detached(priority: .utility) { try FileHash.sha256(file) }.value
-        guard hash == model.sha256 else {
+        let verified = try await Task.detached(priority: .utility) {
+            try VerifiedModelFile(file, resolvingLinks: true)
+        }.value
+        guard verified.digest == model.sha256 else {
             let recovery = model.downloadable ? "Choose another copy, or download it in Models." : "Choose another copy of \(model.fileName) on this Mac."
             throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one). \(recovery)")
         }
@@ -2788,9 +2791,8 @@ public actor Coordinator {
         // local models are many gigabytes. Deleting the model later removes only the link.
         try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
         let destination = paths.models.appendingPathComponent(model.fileName)
-        let source = file.resolvingSymlinksInPath().standardizedFileURL
-        let needsLink = source != destination.resolvingSymlinksInPath().standardizedFileURL
-        try await register(model, imported: true, linkSource: needsLink ? source : nil)
+        let needsLink = verified.url != destination.resolvingSymlinksInPath().standardizedFileURL
+        try await register(model, verified: verified, imported: true, linkSource: needsLink ? verified.url : nil)
         await activity("model", "Imported \(model.name) from a file on this Mac")
     }
 
@@ -2806,7 +2808,8 @@ public actor Coordinator {
         return directory
     }
 
-    private func register(_ model: CatalogModel, imported: Bool = false, linkSource: URL? = nil) async throws {
+    private func register(_ model: CatalogModel, verified: VerifiedModelFile, imported: Bool, linkSource: URL? = nil) async throws {
+        let destination = paths.models.appendingPathComponent(model.fileName)
         let directory = try modelDirectory(for: model.fileName)
         defer { close(directory) }
         // Prepare the exact link privately. Even a failed receipt write must
@@ -2814,16 +2817,22 @@ public actor Coordinator {
         let pending = try linkSource.map { try HeldModel(directory: directory, name: model.fileName, action: .link($0)) }
         defer { pending?.finish() }
         let observed = try pending?.original ?? ModelEntry.read(directory, model.fileName)
-        guard let observed, imported || observed.link == nil else { throw ModelDeletion.changed }
+        guard let observed, observed.link == nil ? observed == verified.entry : imported else {
+            throw ModelDeletion.changed
+        }
         let record = InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
                                     sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
                                     contextLength: model.contextLength)
         do {
             try await store.registerModel(record, receipt: observed.receipt(imported: imported)) {
+                // The writer may have waited behind another transaction. Validate
+                // both the file chosen by the person and the path agents will use.
+                try verified.check()
                 try pending?.publish()
                 guard try ModelEntry.read(directory, model.fileName)?.identity == observed.identity else {
                     throw ModelDeletion.changed
                 }
+                try verified.check(installedAt: destination)
             }
         } catch {
             // A link already published before a COMMIT failure is retryable.

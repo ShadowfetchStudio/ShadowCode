@@ -139,6 +139,11 @@ public enum FileHash {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         let total = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        return try sha256(handle, total: total, progress: progress)
+    }
+
+    /// The caller owns the descriptor and can check its identity on both sides of the read.
+    static func sha256(_ handle: FileHandle, total: Int64, progress: (@Sendable (Double) throws -> Void)?) throws -> String {
         var hasher = SHA256()
         var done: Int64 = 0
         // Without a pool for each piece, every piece stays in memory until the whole file is read.
