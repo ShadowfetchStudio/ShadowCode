@@ -230,6 +230,78 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
     }
 }
 
+@Suite("ShadowBridge: MCP replies and pagination", .serialized) struct BridgeReplyTests {
+    private func signedInClient(_ fake: FakeT3) async throws -> MCPClient {
+        let secrets = MemorySecretStore()
+        let bridge = ShadowBridge(store: try Store(url: temporaryDirectory().appendingPathComponent("db.sqlite")), secrets: secrets)
+        try await approveInBrowser(try await bridge.beginSignIn(address: fake.base.absoluteString))
+        let check = try await bridge.finishSignIn(timeout: .seconds(10))
+        try #require(check.passed)
+        let token = try #require(try secrets.read(ShadowBridge.tokenAccount))
+        return MCPClient(url: URL(string: fake.mcpAddress)!, token: token)
+    }
+
+    @Test(arguments: [false, true])
+    func aRejectedReplyCannotReplaceTheSession(sse: Bool) async throws {
+        let fake = try FakeT3()
+        try await fake.control("config", ["legacy": true])
+        let client = try await signedInClient(fake)
+        #expect(try await client.discover().protocolVersion == MCPClient.legacyProtocolVersion)
+
+        let unrelated: [JSONValue] = [
+            ["id": 900, "result": ["tools": []]],
+            ["result": ["tools": []]],
+            ["id": 900, "error": ["code": -32001, "message": "access revoked"]],
+        ]
+        for reply in unrelated {
+            try await fake.control("config", ["tools_reply": reply, "tools_sse": .bool(sse)])
+            do {
+                _ = try await client.listTools()
+                Issue.record("Accepted an unrelated response")
+            } catch MCPError.malformed { }
+            #expect(try await fake.stats()["stats"]["tools_session"].string == "fixture-session")
+        }
+        try await fake.control("config", ["tools_reply": .null])
+        #expect(try await client.listTools().map(\.name) == ["matched"])
+        #expect(try await fake.stats()["stats"]["tools_session"].string == "fixture-session")
+    }
+
+    @Test(arguments: [[10, 10], [10, 20, 10], Array(1...200)])
+    func stalledPagesLeaveKnownProjectsIntact(cursors: [Int]) async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let before = await bridge.current()
+        let saved = try await store.bridgeProjects()
+        let pages: [JSONValue] = cursors.map { ["projects": [], "nextCursor": .number(Double($0))] }
+        try await fake.control("config", ["project_pages": .array(pages)])
+        do {
+            try await bridge.refreshAll()
+            Issue.record("Accepted an incomplete project list")
+        } catch MCPError.malformed { }
+        #expect(try await fake.stats()["stats"]["project_cursors"].array?.count == cursors.count)
+        #expect(await bridge.current() == before)
+        #expect(try await store.bridgeProjects() == saved)
+    }
+
+    @Test func projectPagesFollowTheCursorAndExcludeArchivedProjects() async throws {
+        let fake = try FakeT3()
+        let client = try await signedInClient(fake)
+        try await fake.control("config", ["project_pages": [
+            ["projects": [["id": "first"], ["id": "old", "archivedAt": "2026-01-01"]], "nextCursor": 42],
+            ["projects": [["id": "second"]], "nextCursor": .null],
+        ]])
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await ShadowBridge.listProjects(client)
+        }
+        await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
+        #expect(try await ShadowBridge.listProjects(client).map(\.id) == ["first", "second"])
+        #expect(try await fake.stats()["stats"]["project_cursors"] == [.null, 42])
+    }
+}
+
 @Suite("ShadowBridge: monitoring", .serialized) struct BridgeMonitoringTests {
     @Test func onlySharedProjectsAreRead() async throws {
         let fake = try FakeT3()
@@ -337,22 +409,30 @@ func connectedBridge(scope: [String], store: Store? = nil, secrets: MemorySecret
         #expect(await bridge.current() == BridgeSnapshot())
     }
 
-    @Test func aServerWithoutEventsIsPolled() async throws {
+    @Test(arguments: [true, false])
+    func aServerWithoutAllRequiredEventsIsPolled(legacy: Bool) async throws {
         let fake = try FakeT3()
-        try await fake.control("config", ["legacy": true])
+        try await fake.control("config", ["legacy": .bool(legacy), "omit_event": "thread.needs_input"])
         let store = try Store(url: temporaryDirectory().appendingPathComponent("db.sqlite"))
-        let bridge = ShadowBridge(store: store, secrets: MemorySecretStore())
+        let secrets = MemorySecretStore()
+        let bridge = ShadowBridge(store: store, secrets: secrets)
         await bridge.configureForTests(poll: .milliseconds(200), backoff: .milliseconds(100))
         try await approveInBrowser(try await bridge.beginSignIn(address: fake.base.absoluteString))
         let check = try await bridge.finishSignIn(timeout: .seconds(10))
         #expect(check.passed)
         #expect(check.steps.last?.detail.contains("timer") == true)
+        #expect(await bridge.current().connection?.supportsEvents == false)
         try await bridge.setScope([gammaProject])
         defer { Task { await bridge.stop() } }
         #expect(try await eventually { await bridge.current().link == .polling })
         try await fake.control("thread", .object(try fixtureJSON("thread_list_all")["threads"].array!.first { $0["threadId"].string == waitingThread }!
             .object!.merging(["status": "completed", "waitingForInput": false]) { $1 }))
         #expect(try await eventually { await bridge.current().threads.first { $0.id == waitingThread }?.phase == .done })
+        await bridge.stop()
+        let reopened = ShadowBridge(store: store, secrets: secrets)
+        await reopened.start()
+        defer { Task { await reopened.stop() } }
+        #expect(try await eventually { await reopened.current().link == .polling })
         #expect(try await fake.stats()["stats"]["streams_opened"].int == 0)
     }
 }

@@ -184,10 +184,22 @@ class H(BaseHTTPRequestHandler):
         if method == "initialize":
             return self.reply(200, {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}},
                                                                          "serverInfo": {"name": "T3 Code", "version": "0.1.16"}}}, headers={"Mcp-Session-Id": "fixture-session"})
-        if method == "tools/list": return ok({"tools": TOOLS})
+        if method == "tools/list":
+            with lock:
+                state["stats"]["tools_session"] = self.headers.get("Mcp-Session-Id")
+            if "tools_reply" in cfg:
+                reply = cfg["tools_reply"] or {"id": mid, "result": {"tools": [{"name": "matched"}]}}
+                message = dict(reply, jsonrpc="2.0")
+                headers = {"Mcp-Session-Id": "replacement-session"}
+                if cfg.get("tools_sse"):
+                    # The short stream can also contain messages intended for another call.
+                    data = 'data: {"jsonrpc":"2.0","id":-1,"result":{}}\n\ndata: ' + json.dumps(message) + "\n\n"
+                    return self.reply(200, data, headers=headers, ctype="text/event-stream")
+                return self.reply(200, message, headers=headers)
+            return ok({"tools": TOOLS})
         if method == "events/list":
             if not cfg["events"] or cfg["legacy"]: return self.rpc_error(mid, -32601, "Method not found: events/list")
-            return ok({"events": EVENTS})
+            return ok({"events": [e for e in EVENTS if e["name"] != cfg.get("omit_event")]})
         if method == "tools/call":
             return self.tool(mid, access, params.get("name"), params.get("arguments") or {}, ok)
         if method == "events/poll":
@@ -211,7 +223,16 @@ class H(BaseHTTPRequestHandler):
             return ok({"content": [{"type": "text", "text": json.dumps(err)}], "isError": True})
         with lock:
             projects = list(state["projects"]); threads = [dict(t) for t in state["threads"].values()]
-        if name == "t3_project_list": return result({"projects": projects, "nextCursor": None})
+        if name == "t3_project_list":
+            with lock:
+                pages = state["config"].get("project_pages")
+                if pages is not None:
+                    state["stats"].setdefault("project_cursors", []).append(args.get("cursor"))
+                    # Finite scripts keep a pagination regression from hanging the test runner.
+                    if not pages:
+                        return self.rpc_error(mid, -32000, "Unexpected extra page")
+                    return result(pages.pop(0))
+            return result({"projects": projects, "nextCursor": None})
         if name == "t3_thread_list":
             pid = args.get("projectId")
             sel = [t for t in threads if args.get("allProjects") or t["projectId"] == pid]

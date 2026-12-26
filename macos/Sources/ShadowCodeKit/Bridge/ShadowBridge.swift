@@ -320,7 +320,7 @@ public actor ShadowBridge {
     /// (when it has the Events extension) lists the milestone types Mission Control follows.
     static func test(_ client: MCPClient) async -> TestOutcome {
         var steps: [BridgeCheck.Step] = []
-        let info: MCPServerInfo
+        var info: MCPServerInfo
         do {
             info = try await client.discover()
             steps.append(.init(name: "Reach T3 Code", detail: "\(info.name) \(info.version), MCP \(info.protocolVersion)", passed: true))
@@ -351,6 +351,8 @@ public actor ShadowBridge {
             do {
                 let names = Set(try await client.listEvents())
                 let missing = Set(T3ToolPolicy.events).subtracting(names)
+                // Save the mode we can actually use, including when the connection is restored.
+                info.supportsEvents = missing.isEmpty
                 steps.append(.init(name: "Live events", detail: missing.isEmpty ? "Thread finished, needs input and answered" : "Not offered: \(missing.sorted().joined(separator: ", ")); ShadowBridge will check on a timer",
                                    passed: true))
             } catch {
@@ -365,14 +367,23 @@ public actor ShadowBridge {
     static func listProjects(_ client: MCPClient) async throws -> [T3Project] {
         var projects: [T3Project] = []
         var cursor: Int?
-        repeat {
+        var seenCursors: Set<Int> = []
+        // Empty or undecodable pages do not advance the project count. Limit requests separately.
+        for _ in 0..<200 {
+            try Task.checkCancellation()
             var args: [String: JSONValue] = ["limit": 100]
             if let cursor { args["cursor"] = .number(Double(cursor)) }
             let page = try await client.callTool("t3_project_list", args)
+            try Task.checkCancellation()
             projects += (page["projects"].array ?? []).compactMap(T3Project.init)
-            cursor = page["nextCursor"].int
-        } while cursor != nil && projects.count < 1_000
-        return projects.filter { !$0.archived }
+            if page["nextCursor"].isNull { return projects.filter { !$0.archived } }
+            guard let next = page["nextCursor"].int, next >= 0, seenCursors.insert(next).inserted else {
+                throw MCPError.malformed("invalid or repeated project cursor")
+            }
+            if projects.count >= 1_000 { return projects.filter { !$0.archived } }
+            cursor = next
+        }
+        throw MCPError.malformed("project list exceeded 200 pages")
     }
 
     private func save(_ connection: BridgeConnection) async throws {
