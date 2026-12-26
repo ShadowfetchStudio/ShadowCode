@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Changes the UI should reflect. The UI re-reads what it shows through the coordinator.
@@ -2767,7 +2768,7 @@ public actor Coordinator {
     public func cancelDownload(_ modelID: String) { downloader.cancel(modelID) }
 
     /// Uses a model file already on this Mac (for example from an earlier download), if
-    /// it matches the catalog entry byte for byte. The file is copied (cloned on APFS).
+    /// it matches the catalog entry byte for byte. An imported file is linked in place.
     public func importModel(_ model: CatalogModel, from file: URL) async throws {
         // Hash off the actor so other work isn't held up for the seconds a multi-GB file takes.
         let hash = try await Task.detached(priority: .utility) { try FileHash.sha256(file) }.value
@@ -2777,22 +2778,43 @@ public actor Coordinator {
         }
         // Imported files are used where they are (a link in the models folder), never copied:
         // local models are many gigabytes. Deleting the model later removes only the link.
+        try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
+        let directory = try modelDirectory(for: model.fileName)
+        defer { close(directory) }
         let destination = paths.models.appendingPathComponent(model.fileName)
         let source = file.resolvingSymlinksInPath().standardizedFileURL
-        if source != destination.resolvingSymlinksInPath().standardizedFileURL {
-            try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: destination)
-            try FileManager.default.createSymbolicLink(at: destination, withDestinationURL: source)
+        let needsLink = source != destination.resolvingSymlinksInPath().standardizedFileURL
+        try await register(model) {
+            guard needsLink else { return }
+            // Import can claim an unused name, never erase an item that appeared there.
+            guard symlinkat(source.path, directory, model.fileName) == 0 else {
+                if errno == EEXIST {
+                    throw ShadowError.conflict("An item named \(model.fileName) already exists in Models. Keep it or move it aside before importing another copy.")
+                }
+                throw ShadowError.unavailable(reason: "Couldn’t link \(model.name) in Models.",
+                                              nextStep: "Check access to the models folder and try again.")
+            }
         }
-        try await register(model)
         await activity("model", "Imported \(model.name) from a file on this Mac")
     }
 
-    private func register(_ model: CatalogModel) async throws {
-        try await store.save(InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
-                                            sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
-                                            contextLength: model.contextLength))
-        if try await store.setting("local_model_id") == nil { try await store.setSetting("local_model_id", model.id) }
+    private func modelDirectory(for name: String) throws -> Int32 {
+        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.utf8.contains(0) else {
+            throw ShadowError.invalidInput("The saved model file name is invalid.")
+        }
+        let directory = open(paths.models.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard directory >= 0 else {
+            throw ShadowError.unavailable(reason: "Couldn’t open ShadowCode’s models folder.",
+                                          nextStep: "Check that the folder is available and try again.")
+        }
+        return directory
+    }
+
+    private func register(_ model: CatalogModel, publish: @Sendable () throws -> Void = {}) async throws {
+        let record = InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
+                                    sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
+                                    contextLength: model.contextLength)
+        try await store.registerModel(record, publish: publish)
         emit(.modelsChanged)
     }
 
@@ -2809,14 +2831,13 @@ public actor Coordinator {
             throw ShadowError.unavailable(reason: "An agent is using the model right now.", nextStep: "Wait for it to finish or stop its work, then delete the model.")
         }
         await provider.stop()
-        do {
-            // For an imported model this is a link; the person's own file stays.
-            try FileManager.default.removeItem(at: paths.models.appendingPathComponent(model.fileName))
-        } catch let error as CocoaError where error.code == .fileNoSuchFile {
-            // Already gone: only the record is left to remove.
-        } catch {
-            throw ShadowError.unavailable(reason: "\(model.name) couldn't be deleted: \(error.localizedDescription)",
-                                          nextStep: "Check the permissions of ShadowCode's models folder, then try again.")
+        // This removes only one file or the import link. A directory substituted
+        // for a model must never be removed recursively. A missing file is harmless.
+        let directory = try modelDirectory(for: model.fileName)
+        defer { close(directory) }
+        if unlinkat(directory, model.fileName, 0) != 0 && errno != ENOENT {
+            throw ShadowError.unavailable(reason: "\(model.name) couldn't be deleted.",
+                                          nextStep: "Check the item in ShadowCode's models folder and its permissions, then try again.")
         }
         try await store.deleteModel(id)
         if try await store.setting("local_model_id") == id { try await store.setSetting("local_model_id", nil) }
