@@ -1,3 +1,42 @@
+# ShadowCode · 25 December 2026 · CISO · Evelyn Morgan
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Evelyn Morgan · Round 2 · ShadowCode
+
+**84/100, up from 65. VERIFICATION INCOMPLETE.** Same five criteria, each scored for implementation and disclosure (15) plus execution (5).
+
+| Criterion | Before | Now | Evidence |
+|---|---:|---:|---|
+| Credential lifecycle | 10 | 14 + 2 | Corrected policy, unchanged credential code and simulated sign-in in sc-bridge |
+| Approval and network boundaries | 14 | 14 + 3 | ApprovalConsentTests and GatewayOriginSecurityTests passed in sc-core1 |
+| Storage and retention | 14 | 15 + 3 | LibraryBackup.swift lines 30–82 narrows rotation and cleanup. sc-sre-final passed 13 startup and 28 storage/recovery tests including unowned sibling preservation |
+| Diagnostic privacy | 14 | 14 + 3 | sc-core1 recorded passing JSON, command and stored-title redaction cases. sc-secrets found no matches in 1,741 tracked files and passed 8 scanner tests at baseline only |
+| Release configuration | 13 | 13 + 3 | sc-package passed release-mode test build, bundle and startup. Independently ran codesign --verify --deep --strict and inspected the actual test bundle. Ad hoc, hardened runtime, empty entitlements |
+
+**SC25-08, independently verified as a documentation correction.** Compared macos/Sources/ShadowCodeKit/Security/Keychain.swift to 2b883589 after stripping comment lines. All remaining lines match exactly, preserving identity, service, account, lookup, updates and deletion. Lines 12–14 and SECURITY.md line 478 correctly withdraw the unsupported first-unlock guarantee. Move the paragraph to the Mac section near line 65 for discoverability. [Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) and [attribute requirements](https://developer.apple.com/documentation/security/ksecattraccessible) support maintaining file-based compatibility. Changing backends without migration could strand credentials. The retained attribute confers no demonstrated protection class.
+
+**Limits.** Logs are in scratch/board25/logs. Only named cases count from the running suite. No live Keychain access, signed upgrade, denied permission exercise, deletion under failed pruning, production signature or notarization verified. No basis for claiming device-bound storage or a completed backend migration.
+
+## Independent intake
+
+# Evelyn Morgan · 03 · ShadowCode · 2b883589
+
+1. **Executive summary.** The Mac app discloses agent privileges and local storage limits. It separates test secrets, protects database files and gives customers diagnostic previews. The Keychain implementation overstates one platform guarantee.
+2. **Initial score 65/100.** Five equal 20-point criteria, up to 15 for consistent implementation and disclosure and 5 for direct execution per criterion. Credential lifecycle 10/20, approval and network boundaries 14/20, storage and retention 14/20, diagnostic privacy 14/20 and release configuration 13/20 including one point for the entitlement syntax check. No other runtime credit.
+3. **Areas inspected.** Native Mac app, local gateway, secrets, persistence, approval test fixtures, diagnostics, removal guide and release scripts. Swift package uses system SQLite (macos/Package.swift lines 18–25). Paths below refer to macos/Sources/ShadowCodeKit unless noted.
+4. **Evidence.** SECURITY.md lines 20–76 distinguishes programs running under the account, approval limits, remote services and unencrypted backups. Inference/Gateway.swift lines 167, 338 sets loopback and checks per-agent credentials. Persistence/Store.swift lines 189–203 and SQLite.swift line 426 set private modes. LibraryBackup.swift lines 13, 50–53, 84–89 handles three-copy retention and restore verification. Support/Log.swift lines 15–27 redacts details and distinguishes public metrics. ShadowCodeApp/Views/SettingsView.swift lines 404–448 previews diagnostics. README.md lines 140–146 covers removal. ShadowCodeApp/ShadowCodeScene.swift lines 227–228 selects memory for isolated tests. macos/scripts/build-app.sh lines 81–87 requests hardened runtime. Ran plutil -lint on macos/Resources/ShadowCode.entitlements, successful, empty dictionary.
+5. **Confirmed deficiency SC-CISO-01 · P2 · Keychain configuration.** Read Security/Keychain.swift lines 12–23, 44–55. The stated first-unlock device-only policy and supplied accessibility class require a compatible backend. The query explicitly chooses the file-based login Keychain, where this class does not apply. The code conflates two Keychain access models. The practical consequence is that maintainers cannot rely on the stated class when assessing backups and access. No disclosure or failed save was observed. See [Apple’s attribute requirements](https://developer.apple.com/documentation/security/ksecattraccessible) and [TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
+6. **Potential concerns.** Backup cleanup is best effort at LibraryBackup.swift line 53. Validate actual retention when pruning fails. Confirm metric inputs remain nonpersonal.
+7. **Correction.** Keep the documented login Keychain identity, remove unsupported class assumptions and describe actual access control. Preserve service, account, lookup and deletion semantics. If a device-only class is required, separately prove a signed, lossless migration before changing backend. Open pending independent verification.
+8. **Required tests.** Check query construction, unchanged identity and handling of denial, updates, cancellation and deletion using injected operations. Run FoundationTests, StoreTests, ApprovalConsentTests and BridgeTests. Verify isolated signed upgrade, backup exclusion and preview with synthetic records. Never use the owner’s Keychain.
+9. **Unverified.** One plist checked. No live Keychain, permission prompts, actual signed release, dependency maintenance audit, full test execution or legacy Rust/Tauri verification in this pass.
+10. **Recommendation.** VERIFICATION INCOMPLETE. Resolve the configuration finding and exercise release controls before approval.
+
+---
+
+## Earlier board record
+
 # ShadowCode for Mac: Chief Information Security Officer review
 
 Reviewer 03, Evelyn Morgan. Round 1. Scope: the native Mac app and the documentation customers rely on.

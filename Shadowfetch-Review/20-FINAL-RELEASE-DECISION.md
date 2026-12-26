@@ -1,3 +1,260 @@
+# ShadowCode · 25 December 2026 · final release decision
+
+## 1 · Verdict
+
+**VERIFICATION INCOMPLETE**. The chair vetoes release. These results apply to the local source at `88d1f88a`, with review documentation recorded separately.
+
+## 2 · Executive summary
+
+A failed library upgrade could delete an unrelated sibling and retire a recovery point. New cleanup checks ownership and file type and rotates backups only after success. The bridge now rejects stalled pagination and mismatched replies. Regression tests caught two issues introduced during this review, in recovery text and disabled badge contrast. The final changes preserve the original test thresholds.
+
+The last documented Crucible run is [R31](../.ai-learning/CRUCIBLE_R31.md), 90/100 conditional under the separate release rubric. Main and the published build 1249 agree. [GitHub Actions](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/51773108715) completed with six passes and three skips. UI, packaging scripts and the four Mac jobs succeeded. The earlier SC-142 experiment and paused remaining-14 commit f4e4d4d1 predate this main. The old draft notes remain untouched.
+
+The published archive `ShadowCode-3.0.2-1249.zip` matched both the posted SHA-256 and GitHub asset digest `8578f02f9c2b029f146c5db410f02eb8d46c273dc7b4cdf00ef99c98a4ed2461`. Deep strict code-signature verification passed for team MJ53Q33F9P. These checks identify the downloaded original only. The candidate is local. No update, installation over a user copy, external submission or publication took place.
+
+## 3–5 · Original, current and individual assessments
+
+| Check | Baseline | Candidate |
+|---|---|---|
+| Source | `2b883589` | `88d1f88a` |
+| Weighted | 74.25 | 88.15 |
+| Chair | 54 | 81 |
+| Primary Mac tests | 973 listed, 936 passed, 37 skipped, 0 failed | 985 listed, 948 passed, 37 skipped, 0 failed |
+| Shipped control style | See prior hosted run | 275 listed, 269 passed, 6 skipped, 0 failed |
+
+| Domain | Reviewer | Weight | Initial | Recheck | Change |
+|---|---|---:|---:|---:|---:|
+| [CTO](02-CTO-REVIEW.md) | Victoria Sterling | 10% | 82 | 91 | +9 |
+| [Engineering](03-PRINCIPAL-ENGINEER-REVIEW.md) | Alexander Hayes | 15% | 78 | 92 | +14 |
+| [CISO](04-CISO-REVIEW.md) | Evelyn Morgan | 15% | 65 | 84 | +19 |
+| [QA](05-QA-REVIEW.md) | Rebecca Lawson | 15% | 73 | 84 | +11 |
+| [UX](06-UX-UI-REVIEW.md) | Isabella Laurent | 10% | 84 | 93 | +9 |
+| [Performance](07-PERFORMANCE-REVIEW.md) | Marcus Chen | 10% | 68 | 79 | +11 |
+| [Reliability](08-RELIABILITY-REVIEW.md) | Nathan Brooks | 10% | 60 | 91 | +31 |
+| [Accessibility](09-ACCESSIBILITY-REVIEW.md) | Amelia Foster | 5% | 81 | 90 | +9 |
+| [Product](10-PRODUCT-REVIEW.md) | Charlotte Bennett | 5% | 88 | 93 | +5 |
+| [Support](11-CUSTOMER-SUPPORT-REVIEW.md) | Sophia Mitchell | 5% | 80 | 92 | +12 |
+| [Chair](12-CHIEF-ADVERSARIAL-REVIEW.md) | Catherine Blackwood | Separate | 54 | 81 | +27 |
+| **Weighted score** | Ten domains | 100% | **74.25** | **88.15** | **+13.90** |
+
+
+All ten domain scores must reach 95, the weighted score and chair must each reach 97, and every mandatory safety and test gate must pass. The current domain minimum is 79. All ten scores are below 95. The weighted score misses by 8.85. The chair has independent veto power. No averaging or historical release can waive outstanding checks. Eleven AI reviewers assessed each project. The first ten use the published weights. The chair scores independently. Each linked report preserves the criteria, evidence and reasons for the change. The prior Crucible score and [Product Excellence](../.ai-learning/BOARD_2026-12-25.md) are independent judgments.
+
+## 6–9 · Confirmed, corrected, verified and outstanding
+
+**17 newly confirmed** (P0 1, P1 2, P2 11, P3 3). Corrections implemented for 17. Independent verification supports 17 completed corrections within the scope in [record 13](13-DEFECT-REGISTER.md). All are local results. New open P0 0, P1 0, P2 0, P3 0. No P4 proposal counted as a defect.
+
+The intake register lists zero open P0–P2, fourteen P3 (four numbered and ten unnumbered) and ten numbered P4 plus other proposals. See [the reconciliation](19-REMAINING-IMPROVEMENTS.md) before interpreting the older count of 14. Keep those dispositions until their original acceptance steps are met. SC-142 stays closed by owner direction. SC-138 and SC-048 still lack closure evidence.
+
+Each finding has steps, owning code, impact and scope of the correction in [13](13-DEFECT-REGISTER.md). See [15](15-CORRECTION-LOG.md) for commits and independent verifiers. Enhancements stay outside the defect count.
+
+## 10 · Complete test results
+
+[Record 16](16-REGRESSION-REPORT.md) lists each suite, failure, rerun, explicit skip and measurement. The [test matrix](14-TEST-MATRIX.md) separates test design from completed work. Repeats and additional control styles are excluded from the primary count. The hosted status above applies to the original GitHub revision.
+
+A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial.
+
+## 11 · Performance comparison
+
+### Performance and recovery
+
+Each debug measurement used the actual baseline or corrected test products and the same synthetic 10,000-message history. Two 230-send and two 500-send fills per revision, with other tests active. The unweighted mean of per-fill p99 values is not a pooled tail. These results do not establish a speedup.
+
+| Build | Round | Sends | Fill ms | p99 ms | Slowest ms | Over 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| basebench | 1 | 230 | 40.5 | 0.532458 | 2.164791 | 0 |
+| basebench | 1 | 500 | 91.4 | 0.435125 | 3.177791 | 0 |
+| basebench | 2 | 230 | 39.4 | 0.453166 | 2.259916 | 0 |
+| basebench | 2 | 500 | 85.5 | 0.418292 | 2.605042 | 0 |
+| afterbench | 1 | 230 | 80.6 | 1.966792 | 7.559792 | 0 |
+| afterbench | 1 | 500 | 95.5 | 2.081667 | 2.444 | 0 |
+| afterbench | 2 | 230 | 37.5 | 0.379083 | 2.148375 | 0 |
+| afterbench | 2 | 500 | 110.8 | 2.378292 | 5.401417 | 0 |
+
+The release-style window probe exercises main actor scheduling as well. Each mode enqueued 230 messages and tested cancellation/quit or forced interruption before reopening. A verified recovery requires 230 paused tasks, one interrupted task, no active approvals and no writes. In the first long-room run, coordinator work was below 0.3 ms for both slow sends. The UI returns took 56.59 and 53.92 ms.
+
+| Instrumented run | History | Fills | Sends over 50 ms | Worst ms | Verified reopens |
+|---|---:|---:|---:|---:|---:|
+| room1000 | 1000 | 2 | 0 | 48.989 | 2 |
+| room10000 | 10000 | 2 | 2 | 56.835 | 2 |
+| instrumented-1 | 10000 | 2 | 1 | 51.771 | 2 |
+| settled-build-1 | 10000 | 2 | 0 | 20.681 | 2 |
+| settled-build-2 | 10000 | 2 | 0 | 11.540 | 2 |
+| instrumented-2 | 10000 | 2 | 0 | 37.630 | 2 |
+
+The extra comparison orders immediate, settled, settled and immediate. Only the scratch variant waited two seconds before beginning the fill. This does not change acceptance timing or the app. A separate 500-send diagnostic repeated twice at 10,000 messages (sc-diagnostic) showed five sends over 50 ms in 1,000, all during return. Worst 83.59 ms. Both recovered with 500 paused, one interrupted, no approvals or writes. The original stack capture was empty. A later, shorter capture succeeded as described below. Timing alone cannot identify the blocking function. SC-048 remains open.
+
+#### Subsequent diagnostics
+
+A shorter sample of the same disposable binary captured 598 main-thread samples in `child-room.sample`. The first 500-send fill had three slow UI returns and a separate 61.94 ms coordinator stall. The second fill had one slow return. The highest send time was 84.42 ms. Both reopens passed. Sampling changes execution and the aggregated stacks cannot locate a specific delayed send. These diagnostics are separate from the 230-send acceptance checks.
+
+The mixed workload completed all assertions. Six overlapping reviews saw a maximum send of 6.04 ms. During a separate local 64 MiB download one of 230 sends reached 105.96 ms. Three more transfers on each of the original and revised Kit binaries saw no send above 50 ms in 690 per revision. Maxima were 1.69 ms before and 3.98 ms after (`sc-download-basebench-1..3`, `sc-download-verify-1..3`). The isolated result is a risk to investigate. This sample cannot establish a regression or prove a fix.
+
+#### SQLite and slow sends
+
+Two rounds each exercised quit and forced termination in a scratch copy of the reviewed source. The only instrumentation recorded system uptime around the existing hard-limit checkpoint and slow sends. No write limit, task ordering or timing target changed. These measurements include instrumentation overhead. The log is `sc-wal-room`, the diagnostic checkout is `scratch/board25/sc/trace-src`.
+
+| Trial | Send | Send ms | WAL pages | Checkpoint ms inside send |
+|---|---:|---:|---:|---:|
+| 1 | 46 | 55.45 | — | 0.00 |
+| 2 | 45 | 55.05 | — | 0.00 |
+| 3 | 35 | 58.54 | — | 0.00 |
+
+Of 3 wall-clock intervals over 50 ms, 0 overlapped an 8,000-page hard-limit checkpoint. The timing comparison can narrow investigation but cannot demonstrate that changing the limit or weakening durability would improve the user experience. Keep the durability bound. All 4 reopen checks retained the 500 paused tasks, the one interrupted task, zero approvals and zero writes.
+
+#### Final rerun with other board jobs finished
+
+The ordinary timing probe (`sc-idle-room`) ran four additional 230-send fills against 10,000 previous messages, with no diagnostic sleep, sampler, extra logging, builds or other board test runners. Two of 920 sends took over 50 ms. Both were send 35 in their respective fills, at 52.36 and 53.73 ms. Each spent under 0.3 ms in the coordinator and more than 52 ms returning to the UI. All four reopens preserved the queue and produced zero writes. Combining only the 230-send immediate fills at 10,000 messages on the same binary gives **5 of 2,300** over the limit. The 920 delayed sends and all 500-send diagnostics are excluded. SC-048 remains open. Measure the first transcript layout and UI updates around send 35 on this same fixture.
+
+
+## 12 · User experience
+
+Import-only models remain visible, with appropriate file guidance and progress. Compact Projects actions can stack. An unsuccessful undo keeps the draft and allows a retry. The shortcut recorder stops intercepting keys when its view or window loses ownership. The unavailable onboarding tiles explain their state.
+
+## 13 · Accessibility
+
+Approval links identify the requesting agent. Disabled tiles expose their state and retain readable badge colors. The first change dimmed badges below threshold. After changing the button style, selection and both contrast checks passed under normal and shipped controls.
+
+## 14 · Defensive controls and privacy
+
+A response needs the correct request ID. Export warnings now cover private text and revisions. Help describes external tools even with a local model. Keychain documentation limits claims to the mechanisms in use. No credentials were migrated or exercised. No guarantee about locked-device behavior follows.
+
+## 15 · Engineering
+
+The storage layer owns temporary files and retirement timing. A page ceiling and repeated-token guard terminate unbounded project discovery. The bridge saves the effective event mode. Invalid build arguments stop before signing identity selection.
+
+## 16 · Modified files
+
+Tracked changes relative to `2b883589`, including the documentation update. Evidence, compiled products and synthetic inputs are outside Git.
+
+- `.ai-learning/BOARD_2026-12-25.md`
+- `.ai-learning/DESIGN_DECISIONS.md`
+- `.ai-learning/KNOWN_ISSUES.md`
+- `.ai-learning/SESSION_HANDOFF.md`
+- `README.md`
+- `SECURITY.md`
+- `Shadowfetch-Review/00-MASTER-DASHBOARD.md`
+- `Shadowfetch-Review/01-PROJECT-OVERVIEW.md`
+- `Shadowfetch-Review/02-CTO-REVIEW.md`
+- `Shadowfetch-Review/03-PRINCIPAL-ENGINEER-REVIEW.md`
+- `Shadowfetch-Review/04-CISO-REVIEW.md`
+- `Shadowfetch-Review/05-QA-REVIEW.md`
+- `Shadowfetch-Review/06-UX-UI-REVIEW.md`
+- `Shadowfetch-Review/07-PERFORMANCE-REVIEW.md`
+- `Shadowfetch-Review/08-RELIABILITY-REVIEW.md`
+- `Shadowfetch-Review/09-ACCESSIBILITY-REVIEW.md`
+- `Shadowfetch-Review/10-PRODUCT-REVIEW.md`
+- `Shadowfetch-Review/11-CUSTOMER-SUPPORT-REVIEW.md`
+- `Shadowfetch-Review/12-CHIEF-ADVERSARIAL-REVIEW.md`
+- `Shadowfetch-Review/13-DEFECT-REGISTER.md`
+- `Shadowfetch-Review/14-TEST-MATRIX.md`
+- `Shadowfetch-Review/15-CORRECTION-LOG.md`
+- `Shadowfetch-Review/16-REGRESSION-REPORT.md`
+- `Shadowfetch-Review/17-BEFORE-AFTER-SCORES.md`
+- `Shadowfetch-Review/18-CROSS-EXAMINATION.md`
+- `Shadowfetch-Review/19-REMAINING-IMPROVEMENTS.md`
+- `Shadowfetch-Review/20-FINAL-RELEASE-DECISION.md`
+- `Shadowfetch-Review/21-SESSION-CONTINUITY.md`
+- `macos/Resources/Help.html`
+- `macos/Sources/ShadowCodeApp/Model/AppModel.swift`
+- `macos/Sources/ShadowCodeApp/ShadowCodeScene.swift`
+- `macos/Sources/ShadowCodeApp/Views/InspectorView.swift`
+- `macos/Sources/ShadowCodeApp/Views/ModelsView.swift`
+- `macos/Sources/ShadowCodeApp/Views/OnboardingView.swift`
+- `macos/Sources/ShadowCodeApp/Views/RootView.swift`
+- `macos/Sources/ShadowCodeApp/Views/SettingsView.swift`
+- `macos/Sources/ShadowCodeApp/Views/WorkspaceViews.swift`
+- `macos/Sources/ShadowCodeKit/Bridge/MCPClient.swift`
+- `macos/Sources/ShadowCodeKit/Bridge/ShadowBridge.swift`
+- `macos/Sources/ShadowCodeKit/Coordinator/Coordinator.swift`
+- `macos/Sources/ShadowCodeKit/Persistence/LibraryBackup.swift`
+- `macos/Sources/ShadowCodeKit/Persistence/SQLite.swift`
+- `macos/Sources/ShadowCodeKit/Persistence/Store.swift`
+- `macos/Sources/ShadowCodeKit/Security/Keychain.swift`
+- `macos/Tests/Fixtures/fake_t3_mcp.py`
+- `macos/Tests/ShadowCodeAppTests/BoardWorkflowTests.swift`
+- `macos/Tests/ShadowCodeKitTests/BridgeTests.swift`
+- `macos/Tests/ShadowCodeKitTests/LibraryStorageTests.swift`
+- `macos/scripts/build-app.sh`
+- `macos/scripts/test_build.sh`
+
+## 17 · Limitations
+
+A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial. No evidence here certifies every accessible file, hardware combination or interaction. No test in an isolated home proves preservation of all live accounts. Prior decisions in this document are historical.
+
+## 18 · Recommended work
+
+1. Trace main-thread layout and SQLite checkpoint times per send while opening a 10,000-message room and sending immediately. Use per-send data to isolate initial layout in the first 50 sends. The four hard-limit logging trials did not correlate any long send with a checkpoint. Retain the 50 ms limit and all queue and write invariants. The two-second diagnostic wait must stay outside production.
+2. For SC-138 require three successive complete, nonempty summaries in each style on one release commit and the recorded acceptance. Capture process termination and exit stacks on the first missing summary. This review does not establish a root cause.
+3. Check the migration alert and every original database and sidecar under abrupt death or a directory permission change. Review unmarked old temporary files manually. Never delete by prefix.
+4. Run current-source CI, minimum OS and cross-platform compatibility, signed upgrade and rollback, permitted live providers including goose and Open Interpreter, and actual credential access on lock and restart. Check a complete first session and returning session with keyboard, VoiceOver, reduced motion, high contrast and long localized labels.
+5. Resolve the prior register individually. Recheck cross-room search latency, syntax styling after reopen, and approval redaction timing. Repeat the full Crucible cycle and seek a new board decision on that exact candidate.
+
+## 19 · Chief Adversarial Review Officer’s statement
+
+## Catherine Blackwood · Independent final assessment of ShadowCode
+
+**81/100 · VERIFICATION INCOMPLETE. Release veto.** I examined the changes from 2b883589 to 88d1f88a, both rounds of the ten independent reports, the challenges, register, carry-forward record and raw local results. I made no implementation changes and did not run the tests. I checked commands, outcomes and assertions against the source. The weighted score moved from 74.25 to 88.15. All ten scores remain below 95. Both the weighted result and this separate assessment miss 97.
+
+| Fixed chair criterion | Initial | Revised | Basis for change |
+|---|---:|---:|---|
+| Implementation correctness | 19/30 | 26/30 | Three bridge failures addressed with positive and negative cases. Scope transitions and large lists remain open. |
+| Recovery and data protection | 17/25 | 22/25 | Real SQLite retention, ownership, restore failure and room retry checks. Combined failure and live permissions remain open. |
+| Regression protection | 12/20 | 18/20 | Both final control styles passed after catching two UI regressions with the existing checks. Repeated release-commit verification remains open. |
+| Release reproducibility | 6/15 | 10/15 | Invalid flags rejected, test bundle checked and started. No release-identity archive or current hosted certification. |
+| Demonstrated end-user workflows | 0/10 | 5/10 | Packaged quit, forced termination, reopening and hosted control activation. Live agent and assistive journeys remain open. |
+
+### Chair challenges and rulings
+
+1. **Sterling.** Argument rejection before selecting a signing identity stands. A receipt from a dirty test build cannot attest to the final distribution package. Interrupt promotion between app and receipt and verify a stale pair is rejected.
+2. **Hayes.** Accept SC25-03, 05 and 06 for the failures reported. In macos/Sources/ShadowCodeKit/Bridge, ShadowBridge.swift:350–386 and MCPClient.swift:189–208 now correlate replies before updating session state, persist the actual fallback and reject stalled cursors. The original unbounded sign-in path merits P1 despite the fixture stopping early. A nonterminal page at 1,000 projects still returns a subset. Test that boundary and cancellation during a reply. Do not infer complete coverage from pre-cancellation.
+3. **Morgan.** SC25-08 narrows a claim. The Keychain implementation is unchanged. Require isolated lock, denied access, update, deletion and upgrade evidence before relying on credential lifecycle behavior. The baseline scan cannot certify new files.
+4. **Lawson.** Shortcut capture checks are component tests using simulated windows. Physically change tabs and windows, close Settings, then verify ordinary typing and restoration of the prior global shortcut. The two first app runs each have ten issues across two tests. Corrected focused runs cannot replace complete reruns.
+5. **Laurent.** Accept the compact Projects and local-file guidance corrections. A partial row and simulated verification cannot establish that a user sees progress after Finder import. Verify a successful large import and all Settings tabs in an active window.
+6. **Chen.** Coordinator latency omits return to the UI. The later packaged measurements below supersede any inference that zero coordinator outliers clears SC-048. No trace identifies a specific blocking function.
+7. **Brooks.** Accept the P0 sibling preservation, P1 failed migration retention and reported rollback case. LibraryBackup.swift:123–139 and ShadowCodeScene.swift:140–148 still use existence or readability as proxies. Exercise inaccessible WAL/SHM, lost backup access during rollback, forced death and relaunch. Confirm file contents and the actual alert before claiming unconditional recovery.
+8. **Foster.** Distinct request names and targets stand. The hosted test omits the compact overlay callback in RootView.swift:169–179. Check keyboard focus on the intended card, subsequent inspector preference, VoiceOver order, enlarged text, contrast and Reduce Motion.
+9. **Bennett.** Unavailable controls are correctly disabled. First success and trust still need actual directed replies, selective cancellation, two simultaneous edits and reopening in fresh and returning profiles. No retention or comparative speed finding follows from button states.
+10. **Mitchell.** README.md:52–54 now says “by default”, resolving the interim P3. Preserve the export warning and verify its native panel at compact width. Test restore at the 30-second expiry boundary and check whether users understand optional command access.
+
+### Evidence and outstanding gates
+
+- The named files below are under scratch/board25/logs. sc-bridge:81–92,107–110 and BridgeTests.swift:233–303 cover stale JSON/SSE, preserved sessions, repeated and 200 distinct cursors, known projects and polling after reopening. sc-sre-final reports 13 startup and 28 storage cases. sc-core1 lists 710 tests, with 679 pass lines and 31 skips. sc-package2 verifies and launches the isolated test app. These are separate scopes.
+- sc-app1 and sc-shipped1 failed the retry phrase and badge contrast. sc-model2, sc-modelstyle2, sc-tile2 and sc-tilestyle2 passed the corrected focused cases without relaxing InkTests. At chair inspection sc-app2 and sc-shipped2 had no terminal summaries or exit records. Use the final test matrix for their later disposition. Do not count filtered reruns twice.
+- SC-048 remains open. In sc-room10000 and sc-instrumented-1/2, six immediate 230-send fills with 10,000 prior messages recorded **3 of 1,380 above 50 ms**, up to 56.83 ms. The four sc-settled-build-1/2 fills recorded **0 of 920** after a diagnostic two-second delay verified in the scratch RoomProbe.swift diff. The delayed variant changes the workload. Separately, sc-diagnostic recorded **5 of 1,000**, up to 83.59 ms with 83.05 ms on return. The sample has an empty call graph. Repeat immediate fills on an idle candidate and correlate slow returns with main-thread work. Keep the original threshold.
+- Keep SC-138 open pending explanation of early exits or the prior three consecutive complete checks on a single release commit with both exit traces and written acceptance. Six selected legacy tests reused prior binaries. They give no platform-wide result. Keep the prior numbered and unnumbered backlog distinct.
+- Complete the fresh and returning five-job matrix, real provider checks including goose and Open Interpreter under authorized test conditions, disconnect and scope-change races, durable deletion under storage failure, and supported-OS checks. Require exact-commit hosted builds, a signed and notarized candidate, first launch, rollback and a final review of package contents and disclosures. No prior conditional decision transfers to this candidate.
+
+The later sc-images2 log records 84 renders, one completed snapshot test and a separate skip. I inspected sc/latest/projects-compact-dark.png and setup-choose-compact-light.png. All three project actions are legible and unsupported entries retain status badges. The dark sidebar symbols remain faint in this capture. Check them in a live foreground window.
+
+### Final reconciliation · 88d1f88a
+
+**81/100 · VERIFICATION INCOMPLETE. Release veto stands.** This update supersedes the pending runs above. Regression protection rises one point from the provisional assessment. Both sc-app2 and sc-shipped2 exited zero with 269 passes and six skips each, including both corrected InkTests. Each worker exit followed its completed summary. The ordinary Kit and app total is 948 passed, 37 skipped. The shipped rerun and opt-ins are separate. sc-images2 rendered 84 images and sc-captures-final passed all three supplemental cases. sc-secrets2 reported no matches in 1,743 tracked files.
+
+sc-stress-final passed three short workloads including 3,006 turns and 251 undos. The clock, delayed-send and stale-quit rechecks exited zero, including resumption of 12 tasks. All 17 new corrections have local evidence within the register's stated limits.
+
+**SC-048 remains open.** In sc-idle-room, 2 of 920 sends exceeded 50 ms. In sc-trace-room, 5 of 1,000 did, including one coordinator delay. The new sample captured stacks but cannot assign them to individual sends. In sc-wal-room, none of the 3 slow sends among 2,000 overlapped the measured hard-limit checkpoint. Both idle and WAL runs passed all four reopen checks apiece. Keep the durability bound and trace individual UI returns. SC-138 still lacks repeated full checks and acceptance on one release commit. Prior backlog, live workflows, accessibility, compatibility, hosted and distribution gates remain as recorded above.
+
+### Coordinator’s execution record
+
+| Check | Baseline | Candidate |
+|---|---|---|
+| Source | `2b883589` | `88d1f88a` |
+| Weighted | 74.25 | 88.15 |
+| Chair | 54 | 81 |
+| Primary Mac tests | 973 listed, 936 passed, 37 skipped, 0 failed | 985 listed, 948 passed, 37 skipped, 0 failed |
+| Shipped control style | See prior hosted run | 275 listed, 269 passed, 6 skipped, 0 failed |
+
+Checkpoints in the chair’s report are retained as written. The [execution report](16-REGRESSION-REPORT.md) records later evidence. No successful subset clears the missing gates.
+
+## 20 · Review location
+
+The board record is in `projects/shadowcode-board25/Shadowfetch-Review/` under the AI-Workspace root, documents 00–21. Start at [the dashboard](00-MASTER-DASHBOARD.md) and [continuity notes](21-SESSION-CONTINUITY.md). Local raw evidence is in `scratch/board25/logs/sc-*`. The review tree stays outside application resources.
+
+---
+
+## Earlier board record
+
 # Final release decision · ShadowCode for Mac
 
 Catherine Blackwood, Chief Adversarial Review Officer. 23 December 2026, last changed on 24 December. This file now covers ShadowCode 3.0.2, build 1214, from `fc80c2c8`, as it was published. The decision on `7ad464d2`, on which it rests, is kept below. The history is at the end.

@@ -1,3 +1,45 @@
+# ShadowCode · 25 December 2026 · master dashboard
+
+**VERIFICATION INCOMPLETE** · Phase 8, final tribunal. Two rounds by eleven AI reviewers, targeted follow-up checks and local corrections. External release remains on hold.
+
+| Check | Baseline | Candidate |
+|---|---|---|
+| Source | `2b883589` | `88d1f88a` |
+| Weighted | 74.25 | 88.15 |
+| Chair | 54 | 81 |
+| Primary Mac tests | 973 listed, 936 passed, 37 skipped, 0 failed | 985 listed, 948 passed, 37 skipped, 0 failed |
+| Shipped control style | See prior hosted run | 275 listed, 269 passed, 6 skipped, 0 failed |
+
+**17 newly confirmed** (P0 1, P1 2, P2 11, P3 3). Corrections implemented for 17. Independent verification supports 17 completed corrections within the scope in [record 13](13-DEFECT-REGISTER.md). All are local results. New open P0 0, P1 0, P2 0, P3 0. No P4 proposal counted as a defect.
+
+The intake register lists zero open P0–P2, fourteen P3 (four numbered and ten unnumbered) and ten numbered P4 plus other proposals. See [the reconciliation](19-REMAINING-IMPROVEMENTS.md) before interpreting the older count of 14. Keep those dispositions until their original acceptance steps are met. SC-142 stays closed by owner direction. SC-138 and SC-048 still lack closure evidence.
+
+**Blocked or unverified** — A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial.
+
+| Domain | Reviewer | Weight | Initial | Recheck | Change |
+|---|---|---:|---:|---:|---:|
+| [CTO](02-CTO-REVIEW.md) | Victoria Sterling | 10% | 82 | 91 | +9 |
+| [Engineering](03-PRINCIPAL-ENGINEER-REVIEW.md) | Alexander Hayes | 15% | 78 | 92 | +14 |
+| [CISO](04-CISO-REVIEW.md) | Evelyn Morgan | 15% | 65 | 84 | +19 |
+| [QA](05-QA-REVIEW.md) | Rebecca Lawson | 15% | 73 | 84 | +11 |
+| [UX](06-UX-UI-REVIEW.md) | Isabella Laurent | 10% | 84 | 93 | +9 |
+| [Performance](07-PERFORMANCE-REVIEW.md) | Marcus Chen | 10% | 68 | 79 | +11 |
+| [Reliability](08-RELIABILITY-REVIEW.md) | Nathan Brooks | 10% | 60 | 91 | +31 |
+| [Accessibility](09-ACCESSIBILITY-REVIEW.md) | Amelia Foster | 5% | 81 | 90 | +9 |
+| [Product](10-PRODUCT-REVIEW.md) | Charlotte Bennett | 5% | 88 | 93 | +5 |
+| [Support](11-CUSTOMER-SUPPORT-REVIEW.md) | Sophia Mitchell | 5% | 80 | 92 | +12 |
+| [Chair](12-CHIEF-ADVERSARIAL-REVIEW.md) | Catherine Blackwood | Separate | 54 | 81 | +27 |
+| **Weighted score** | Ten domains | 100% | **74.25** | **88.15** | **+13.90** |
+
+
+All ten domain scores must reach 95, the weighted score and chair must each reach 97, and every mandatory safety and test gate must pass. The current domain minimum is 79. All ten scores are below 95. The weighted score misses by 8.85. The chair has independent veto power. No averaging or historical release can waive outstanding checks.
+
+See [test coverage](14-TEST-MATRIX.md), [executions and omissions](16-REGRESSION-REPORT.md), [remaining checks](19-REMAINING-IMPROVEMENTS.md), [final decision](20-FINAL-RELEASE-DECISION.md) and [continuity](21-SESSION-CONTINUITY.md).
+
+---
+
+## Earlier board record
+
 # ShadowCode · Review Board dashboard
 
 | | |

@@ -1,3 +1,70 @@
+# ShadowCode · 25 December 2026 · Support · Sophia Mitchell
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+# Sophia Mitchell · ShadowCode · Round 2
+
+**92/100, up from 80. VERIFICATION INCOMPLETE.** Same five 20-point criteria. First success 17→18 (inactive tiles), accurate settings and consent 13→18 (network and timeout qualifications), recovery and cancellation 15→18 (failed restore retry), export and removal 16→19 (both formats and notice), help and escalation 19→19 (public/private distinction retained).
+
+Independent check of the board worktree against 2b883589. I reran three BoardWorkflowTests from scratch/board25/sc/bridge/debug with an isolated home. All three passed and exited zero despite the runner's worker-exit trace. Logs sc-ui-check and sc-ui-shipped also record 7/7 each, both status zero. Paths below relative to macos.
+
+* SC-CX1 and SC-CX2 verified for bundled source. Resources/Help.html:31,44 distinguishes local computation from tool traffic and names the default, override and earlier termination. Tests/ShadowCodeAppTests/BoardWorkflowTests.swift:172 onward checks these topics and a five-minute override. **Residual P3** in README.md:52 of the repository. The 15-minute claim lacks “by default” despite the override. Align the README and check both documents.
+* SC-CX3 verified. Sources/ShadowCodeApp/Model/AppModel.swift:1185–1192 wires the warning to the panel. The same test confirms old and revised text and instructions in Markdown and JSON. Native save-panel legibility remains unchecked.
+* SC-CX4 verified for the reported failure. AppModel.swift:1292–1308 retains the pending deletion on throw and rejects duplicate operations. BoardWorkflowTests.swift:9–37 forces a failed update, retries and checks transcript, draft and the other pending room. Expiry at the 30-second boundary remains untested here.
+
+**Challenge to Charlotte Bennett.** SC-PROD-01 was valid. OnboardingView.swift:172 disables the tile and BoardWorkflowTests.swift:155–170 verifies hosted activation for four entries. This does not establish live VoiceOver discovery or speed to first reply. The original 19/20 trust judgment underweights local network and export expectations. Welcome still generalizes file approvals (OnboardingView.swift:97) while README.md:54–56 describes the optional command exception. Test comprehension before granting full credit. No live provider, speech or upgrade session.
+
+## Independent intake
+
+# Sophia Mitchell · Customer experience and support · ShadowCode
+
+## Executive summary and initial score
+
+**80/100 · VERIFICATION INCOMPLETE.** The Mac user can reopen setup, export a room and preview diagnostics. Help overstates local privacy and the save panel understates what a transcript contains. A failed room restore also loses the visible retry before the operation succeeds. Hold release.
+
+Fixed criteria for each review round, 20 points each, require independently usable paths and clear expectations. First success **17** (setup available again, new and existing projects behave differently). Accurate settings and consent **13** (contradictory help). Recovery and cancellation **15** (safe active-room guard, retry defect). Export and removal **16** (clear project confirmation, ambiguous save scope). Help and escalation **19** (offline help, public/private distinction and preview). Scores judge source evidence. Unknown tests earn no pass.
+
+## Areas inspected and evidence
+
+Static customer simulations at main 2b883589. Mac 3.x paths below are relative to macos/Sources unless stated. No app, external service, credential, installed profile or actual deletion used. No live tests claimed.
+
+* First run after skipping setup → File → Set Up Agents → Open Project Folder. ShadowCodeApp/ShadowCodeScene.swift:279–286 exposes both. ShadowCodeApp/Model/AppModel.swift:1230–1244 reopens an active room or creates one with all agents. docs/USER_GUIDE.md:7–15 distinguishes provider sign-in and local inference. README.md:3 advertises a free app. No first-party payment or cancellation journey identified. Provider costs and account closure remain external.
+* Participant leaves → rejected send → copy before closing. docs/USER_GUIDE.md:43–45 explains clipboard lifetime. Grok Bot cancellation leaves the remote run under provider control (lines 27–33). Verify actual sheets and clipboard on an isolated build.
+* Remove a project → inspect confirmation → cancel. ShadowCodeApp/Views/WorkspaceViews.swift:227–243 suppresses removal during active work. docs/USER_GUIDE.md:114–123 distinguishes irreversible history removal, files, preferences, Keychain and separately saved results.
+* Report a problem → preview diagnostics → save manually. ShadowCodeApp/Views/SettingsView.swift:389–400 warns about public reports. ShadowCodeApp/ShadowCodeScene.swift:243–261,353–362 routes help and reporting separately.
+
+## Confirmed deficiencies, corrections and required tests
+
+All open. Independent retest pending.
+
+* **SC-CX1 · P2 · Privacy expectations.** Compare bundled macos/Resources/Help.html:44 with ShadowCodeApp/Views/SettingsView.swift:349–352 and docs/USER_GUIDE.md:10. Local inference is described as keeping writing on the Mac even though tools and connected services can use the network. Scope that promise to inference and name the exceptions in Help. Check packaged Help against Settings for both local and provider-backed cases. This is conflicting advice, with no observed disclosure.
+* **SC-CX2 · P3 · Timeout guidance.** Set five minutes under Permissions and consult macos/Resources/Help.html:31. It states 15 minutes as a rule. ShadowCodeApp/Views/SettingsView.swift:304–315 offers five intervals and ShadowCodeKit/Coordinator/Coordinator.swift:2028–2031 reads the choice. Describe the default and earlier agent deadlines. Check nondefault values and early withdrawal.
+* **SC-CX3 · P2 · Export scope.** Choose Room → Export after revising text. ShadowCodeApp/Model/AppModel.swift:1185–1193 says “conversation only” and “no keys”. ShadowCodeKit/Persistence/Store.swift:851–869 selects every revision. ShadowCodeKit/Domain/RoomExporter.swift:60–83 emits project name, objective, instructions and message bodies verbatim. App-managed keys are separate, yet private text pasted into chat can remain. Warn about revisions, room details and checking the file before sharing. Test both formats with synthetic old/new text and instructions, with no real secrets.
+* **SC-CX4 · P2 · Retry after error.** Delete an idle room, then model a transient write error on Undo. ShadowCodeApp/Model/AppModel.swift:1264–1299 removes the pending item before the throwing call. Its catch at 578–581 sets only an error. ShadowCodeApp/ShadowCodeScene.swift:288–292 disables Undo for an empty list. ShadowCodeKit/Persistence/Store.swift:728–740 and ShadowCodeKit/Coordinator/Coordinator.swift:436–465 distinguish restore from scheduled purge. Keep the retry until restore succeeds or expires, preventing duplicate attempts. Inject one failing update in a disposable library, retry within 30 seconds and verify messages, draft, expiry and a second pending deletion. Control flow confirmed, no runtime loss demonstrated.
+
+## Ten hypothetical one-star reviews and prevention
+
+These are plausible reactions to the paths above, not customer reports or ten additional defects.
+
+1. “I skipped setup and couldn’t get back.” Surface File → Set Up Agents in the empty state.
+2. “My old folder didn’t start a fresh chat.” Explain reopening and New Conversation together.
+3. “I thought local meant offline.” Align Help with network exceptions.
+4. “I came back in ten minutes and approval was gone.” Name the effective deadline.
+5. “I stopped waiting and the bot kept running.” Repeat the remote status guidance at Stop.
+6. “I dismissed the alert and needed my text.” Emphasize Copy Unsent Text before dismissal.
+7. “The export included my earlier wording.” Warn about prior revisions before saving.
+8. “Undo failed and I couldn’t retry.” Retain the action until the deadline.
+9. “I removed the project expecting a reversible hide.” Offer Archive Room guidance beside removal.
+10. “I nearly posted diagnostics publicly.” Retain preview and the private reporting route.
+
+## Potential concerns and unverified areas
+
+Check live first-run discoverability, keyboard response to rejection, denied saves, packaged Help, transient restore errors and provider cancellation comprehension. Screen reader, account sign-in, other platforms and real support destinations remain unverified. No inference of refunds or user frequency.
+
+---
+
+## Earlier board record
+
 # ShadowCode: customer experience and support review
 
 Reviewer 10, Sophia Mitchell, Director of Customer Experience and Support. Round 1. Mac app only.

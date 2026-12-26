@@ -1,3 +1,76 @@
+# ShadowCode · 25 December 2026 · remaining work
+
+**17 newly confirmed** (P0 1, P1 2, P2 11, P3 3). Corrections implemented for 17. Independent verification supports 17 completed corrections within the scope in [record 13](13-DEFECT-REGISTER.md). All are local results. New open P0 0, P1 0, P2 0, P3 0. No P4 proposal counted as a defect.
+
+The intake register lists zero open P0–P2, fourteen P3 (four numbered and ten unnumbered) and ten numbered P4 plus other proposals. See [the reconciliation](19-REMAINING-IMPROVEMENTS.md) before interpreting the older count of 14. Keep those dispositions until their original acceptance steps are met. SC-142 stays closed by owner direction. SC-138 and SC-048 still lack closure evidence.
+
+1. Trace main-thread layout and SQLite checkpoint times per send while opening a 10,000-message room and sending immediately. Use per-send data to isolate initial layout in the first 50 sends. The four hard-limit logging trials did not correlate any long send with a checkpoint. Retain the 50 ms limit and all queue and write invariants. The two-second diagnostic wait must stay outside production.
+2. For SC-138 require three successive complete, nonempty summaries in each style on one release commit and the recorded acceptance. Capture process termination and exit stacks on the first missing summary. This review does not establish a root cause.
+3. Check the migration alert and every original database and sidecar under abrupt death or a directory permission change. Review unmarked old temporary files manually. Never delete by prefix.
+4. Run current-source CI, minimum OS and cross-platform compatibility, signed upgrade and rollback, permitted live providers including goose and Open Interpreter, and actual credential access on lock and restart. Check a complete first session and returning session with keyboard, VoiceOver, reduced motion, high contrast and long localized labels.
+5. Resolve the prior register individually. Recheck cross-room search latency, syntax styling after reopen, and approval redaction timing. Repeat the full Crucible cycle and seek a new board decision on that exact candidate.
+
+### Carry-forward evidence for ShadowCode
+
+Independent source inspection at `88d1f88a` and 25 December run logs. The prior dashboard (00, lines 14–15), register (13) and remaining work (19) distinguish **14 numbered findings, four P3 and ten P4**, from ten additional unnumbered P3s and other unnumbered work. The table covers only the 14 IDs in `review-map.tsv`. SC-142 was already closed by owner direction. No change to prior dispositions is implied.
+
+Log references use line numbers under `scratch/board25/logs`. B = `sc-baseline`, K = `sc-core1`, A1/S1 and A2/S2 = `sc-app1`/`sc-shipped1` and `sc-app2`/`sc-shipped2`. A pass here applies to the named test only. These runs span revisions. The separate Rust reruns are documented below.
+
+| Prior ID | Current implementation | Observed evidence and limits |
+|---|---|---|
+| SC-099 P3 | `native/core/tests/data_care.rs` 352, 382, 1001 call the file-only reader in `config.rs` 817–819. | Both restore cases passed with a synthetic process value distinct from the file fixtures. No process marker appeared in captured output. |
+| SC-130 P3 | `ApprovalKeys.swift` 24–54, 148 and `InspectorView.swift` 234 recheck and track card positions, restarting the click delay. | `movingAnAncestorOrResizingACardRestartsClickDelay` passed B2083, A1 123, S1 109, A2 108, S2 109. No cross-OS click trial inferred. |
+| SC-138 P3 | `AppTests.swift` 12–18 records the exit thread and stack. `shipped-style-tests.sh` 60–70 requires a passing summary. | **Cause unresolved.** B2765–76, `sc-model2` 53–54 and `sc-modelstyle2` 43–44 show summaries and exit records. The latter two are filtered. No evidence of three consecutive full checks of one release commit in both styles and written acceptance, as required by old 00 line 120. |
+| SRE-C10 P3 | `ACPSession.swift` 210–215 cancels overflow before preview processing. | `burstBoundsOutstandingPermissions` passed B699, K636. The 60-request fixture asserts four cards and a cancellation. Peak memory was not measured. |
+| SC-098 P4 | `terminals.rs` 169–183 clears the child environment and sets a private home and /bin/sh. `native_tools.rs` 400, `subagents.rs` 719 and `data_care.rs` 801 use text fixtures or suppress login PATH discovery per `login_path.rs` 18. | All four targeted legacy tests passed in isolated homes after two sandbox-denied attempts. No independent process trace was taken. |
+| SC-048 P4 | `RoomView.swift` 277, 376–401 and `AppModel.swift` 132–135 skip unchanged rows and index tasks. | **Window latency unresolved.** `fillBehindAnApproval` in `sc-basebench` and `sc-afterbench` 6–10 logged zero sends above 50 ms across two 230- and two 500-send fills each, history 10,000. This Kit benchmark does not exercise the release window or measure its return delay. |
+| SC-052 P4 | `Store.swift` 9–24, 925–959 caches one history, seeks appended rows, refreshes dirty IDs and reads the branch in the transaction. Full reads remain a fallback. | `conversationRefreshReadsOnlyChangedMessages` passed B1837, K1778. Covers appends, unchanged reads, edit/pin and deletion on a small fixture. |
+| PERF-C10 P4 | `Coordinator.swift` 40–46, 1084 uses a separate search reader with display fallback. | `textSearchDoesNotShareTheDisplayQueue` passed B717, K654. Checks distinct readers. The old 10,000-message wait was not remeasured. |
+| PERF-C11 P4 | `QuickChat.swift` 159 and `RoomView.swift` 405, 436 use saved completion and, in rooms, interruption state. | `codeIsColouredWhenItsBlockIsFinished` B2530 and `oneMoreWordInALongCodeBlockCostsLess` B2543 passed. Neither leaves and reopens the room mid-block. Direct reproduction pending. |
+| PERF-C12 P4 | `SQLite.swift` 136–139 normalizes Kannada and Sinhala text and search terms to NFC. | `composedAndSplitVowelSignsMatchBothWays` passed B1839, K1780, testing both forms of one word per script. |
+| PERF-C14 P4 | `Store.swift` 1470–1484 caches up to 2,048 byte-identical titles of at most 512 bytes after redaction leaves them unchanged. | `repeatedApprovalReadsKeepRedactingChangedTitles` passed B1851, K1792. Redaction checked. Original 1,000-approval timing remains unverified. |
+| A11Y-R4-2 P4 | `Inks.swift` 66 lightens high-contrast dark code numbers. `InkTests.swift` 180–206 includes “42” and a 4.5 minimum. | `codeWordsReadOnTheirBlock` passed all four light/dark × contrast cases B2303, A1 359, S1 345. Separate failures below. |
+| CX-R4-4 P4 | `AgentAdapter.swift` 262–263 explains that the edit did not happen and suggests the next request. | `theRoomSaysOnceThatShadowCodeDeclinedAndNobodyIsBlamed` B986, K923 and `aRequestForBlanketWriteAccessIsDeclinedAndLogged` B1402, K1343 passed. |
+| CX-R4-5 P4 | `PiRPCSession.swift` 191 and `AppServerSession.swift` 272–276 emit refusals for unknown calls and empty or disabled commands. | `otherDialogsAreCancelledAndUnannouncedCallsRefused` B1478, K1419 and `commandsAreDeclinedUnlessAllowedAndThenShowTheExactCommand` B1406, K1347 passed with fixtures. No live provider trial inferred. |
+
+Both A1 and S1 reported separate InkTests failures (461 and 447). The affected cases passed individually in `sc-model2` 23, `sc-modelstyle2` 13, `sc-tile2` 38 and `sc-tilestyle2` 13. At 19:35 EST A2/S2 had passed ApprovalKeyTests (148 and 149) and were still running. Read their terminal summaries and statuses separately before judging the entire candidate.
+
+#### Targeted legacy reruns on 25 December
+
+Six distinct cases passed. Raw logs and statuses are in `scratch/board25/r0kaszog6/<run>/`. The two SC-099 cases used a synthetic OPENAI_API_KEY marker. Each invocation used `env -i`, a new private working directory, HOME, CFFIXED_USER_HOME, TMPDIR, SHADOWCODE_HOME, /bin/sh and PATH=/usr/bin:/bin. The subagent fixture serves only 127.0.0.1 on an ephemeral port. The desktop command used a temporary profile with vendor agents disabled.
+
+| ID | Run | Rust target and exact test |
+|---|---|---|
+| SC-099 | 0 | `data_care` · `a_scheduled_restore_finishes_at_the_next_start_after_backing_up_the_current_data` |
+| SC-099 | 1 | `data_care` · `remote_pairing_comes_back_only_when_asked_for_and_switched_off` |
+| SC-098 | 2b | `data_care` · `the_command_line_backs_up_restores_resets_and_repairs` |
+| SC-098 | 3 | `native_tools` · `invalid_args_do_not_panic_and_truncation_is_visible` |
+| SC-098 | 4 | `terminals` · `routes_open_type_read_and_close_terminals_per_view` (child and parent counted once) |
+| SC-098 | 5b | `subagents` · `subagents_can_be_turned_off_and_nested_guidance_reaches_tool_results` |
+
+Runs 2 and 5 first returned OS error 1 on the backup command and loopback bind. The same filters passed in fresh isolated directories on the approved retries outside the tool sandbox. All attempts are retained.
+
+The 24 December debug binaries came from `scratch/shadowcode-sc142/rust-target`. Local Cargo dependency files, fingerprints, timestamps, `rust2.log`, `desktop.log` and `full-rust.log` tie the builds to the checkpoint. Checkpoint `f4e4d4d1` and candidate `88d1f88a` had clean and identical `native` tree `1b2e092356846b7faa47830cb253bebad0ba9260`, `src-tauri`, Cargo.toml and Cargo.lock. `r0kaszog6/provenance.json` records Git IDs, binary paths and SHA-256 digests. This evidence covers the six reused-binary cases only. No new Cargo build, full Rust suite or release certification was performed.
+
+
+### Final update
+
+| Check | Baseline | Candidate |
+|---|---|---|
+| Source | `2b883589` | `88d1f88a` |
+| Weighted | 74.25 | 88.15 |
+| Chair | 54 | 81 |
+| Primary Mac tests | 973 listed, 936 passed, 37 skipped, 0 failed | 985 listed, 948 passed, 37 skipped, 0 failed |
+| Shipped control style | See prior hosted run | 275 listed, 269 passed, 6 skipped, 0 failed |
+
+A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial.
+
+See [the final execution record](16-REGRESSION-REPORT.md) for later measurements and terminal summaries.
+
+---
+
+## Earlier board record
+
 # Remaining improvements · ShadowCode for Mac
 
 Updated on 24 December 2026, for `fc80c2c8`, version 3.0.2. No P0, P1 or P2 is open. The Chief closed SC-117 in the source. Nothing in this file has been done, except where it says so. All open items are also in the published 3.0.2.

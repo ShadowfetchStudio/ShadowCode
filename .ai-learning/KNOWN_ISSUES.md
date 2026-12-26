@@ -1,5 +1,7 @@
 # Known issues
 
+[25 December 2026 · Adversarial board](BOARD_2026-12-25.md) · A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial. Preserve SC-142 closure. See [record 19](../Shadowfetch-Review/19-REMAINING-IMPROVEMENTS.md).
+
 [R28](CRUCIBLE_R28.md) · Nine of 4,000 long-room sends exceeded 50 ms. Eight of those waited on the return to the UI, the same count as R27, so that stall is still open. A late tool event no longer crosses into another turn. Previously started actions may still finish.
 
 [Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Four of 920 packaged sends exceeded 50 ms after compilation. The slowest spent 64.79 ms returning to the UI. Verify the low-contrast dark sidebar in a live window.

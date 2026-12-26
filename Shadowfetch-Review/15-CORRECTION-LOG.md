@@ -1,3 +1,42 @@
+# ShadowCode · 25 December 2026 · corrections
+
+**17 newly confirmed** (P0 1, P1 2, P2 11, P3 3). Corrections implemented for 17. Independent verification supports 17 completed corrections within the scope in [record 13](13-DEFECT-REGISTER.md). All are local results. New open P0 0, P1 0, P2 0, P3 0. No P4 proposal counted as a defect.
+
+A failed library upgrade could delete an unrelated sibling and retire a recovery point. New cleanup checks ownership and file type and rotates backups only after success. The bridge now rejects stalled pagination and mismatched replies. Regression tests caught two issues introduced during this review, in recovery text and disabled badge contrast. The final changes preserve the original test thresholds.
+
+| ID | Source commit | Independent verifier | Verification method and result |
+|---|---|---|---|
+| SC25-01 | `3f848d15` | Nathan Brooks | sc-sre-final · db.partial-notes, unmarked UUID, file and directory sentinels survive, marked orphan removed. Locally verified. |
+| SC25-02 | `3f848d15` | Nathan Brooks | sc-sre-final · three real copies, four failed migrations and version 7 retained. Locally verified. |
+| SC25-03 | `35f17495` | Alexander Hayes | sc-bridge · cycles, 200 distinct cursors, valid pages and cancellation. Locally verified. |
+| SC25-04 | `3f848d15` | Nathan Brooks | sc-sre-final · injected sidecar failure retained both files and identified the damaged copy. sc-recovery initially lost reassurance on a rejected backup, corrected and rechecked. Locally verified. |
+| SC25-05 | `35f17495` | Alexander Hayes | sc-bridge · stale and absent JSON/SSE IDs, session binding and normal replies. Locally verified. |
+| SC25-06 | `35f17495` | Alexander Hayes | sc-bridge · synthetic capability list and persisted fallback after restart. Locally verified. |
+| SC25-07 | `96f9366f` | Victoria Sterling | sc-script1 · argument checks before building. sc-package2 · isolated test identity. Locally verified. |
+| SC25-08 | `96f9366f` | Evelyn Morgan | Source comparison and Apple TN3137. Documentation corrected. No credential migration or protection-class guarantee. Locally verified. |
+| SC25-09 | `88d1f88a` | Rebecca Lawson | sc-ui-check, sc-ui-shipped · synthetic key ownership, loss of key status, cancellation and cleanup. Locally verified. |
+| SC25-10 | `88d1f88a` | Isabella Laurent, Amelia Foster | Model list before and after. sc-model2 and sc-modelstyle2 · retry instructions in both appearances after fixing wording. Locally verified. |
+| SC25-11 | `88d1f88a` | Isabella Laurent | Compact Projects PNGs at 820×560, BoardWorkflowTests and full-size comparison. Locally verified. |
+| SC25-12 | `88d1f88a` | Amelia Foster | sc-ui-shipped · approval Links, two agents and matching filenames. Work renders show requester. Locally verified. |
+| SC25-13 | `88d1f88a` | Charlotte Bennett, Amelia Foster | sc-tile2 and sc-tilestyle2 · original disabled state dimmed the badge. Custom button style restored contrast without enabling unsupported agents. Locally verified. |
+| SC25-14 | `88d1f88a` | Sophia Mitchell | sc-ui-check · help compared with external-tool behavior. No real network traffic needed. Locally verified. |
+| SC25-15 | `88d1f88a` | Sophia Mitchell, Rebecca Lawson | sc-ui-check · README and Help match 15-minute default, user setting and agent cutoff. Locally verified. |
+| SC25-16 | `88d1f88a` | Sophia Mitchell | sc-ui-check · revised plaintext and instructions in Markdown and JSON exports, warning verified in source. Locally verified. |
+| SC25-17 | `88d1f88a` | Sophia Mitchell | sc-ui-shipped · failed write, retry, draft and deadline identity. Locally verified. |
+
+## Focused changes
+
+- 3f848d15 Protect unrelated files and recovery points across failed library migrations
+- 35f17495 Bound bridge pagination, correlate replies and persist event fallback
+- 96f9366f Reject unknown build arguments and document login Keychain behavior
+- 88d1f88a Preserve room undo, scope shortcut capture and clarify setup, approvals and exports
+
+Details, symptoms and reproduction steps appear in [the register](13-DEFECT-REGISTER.md).
+
+---
+
+## Earlier board record
+
 # Correction log · ShadowCode for Mac
 
 Written from the engineers' records and the commits from tag `board1-before-fixes`. Updated on 24 December 2026, up to `d83944eb`. The app itself has not changed since `fc80c2c8`, version 3.0.2.

@@ -1,3 +1,72 @@
+# ShadowCode · 25 December 2026 · Chair · Catherine Blackwood
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Catherine Blackwood · Independent final assessment of ShadowCode
+
+**81/100 · VERIFICATION INCOMPLETE. Release veto.** I examined the changes from 2b883589 to 88d1f88a, both rounds of the ten independent reports, the challenges, register, carry-forward record and raw local results. I made no implementation changes and did not run the tests. I checked commands, outcomes and assertions against the source. The weighted score moved from 74.25 to 88.15. All ten scores remain below 95. Both the weighted result and this separate assessment miss 97.
+
+| Fixed chair criterion | Initial | Revised | Basis for change |
+|---|---:|---:|---|
+| Implementation correctness | 19/30 | 26/30 | Three bridge failures addressed with positive and negative cases. Scope transitions and large lists remain open. |
+| Recovery and data protection | 17/25 | 22/25 | Real SQLite retention, ownership, restore failure and room retry checks. Combined failure and live permissions remain open. |
+| Regression protection | 12/20 | 18/20 | Both final control styles passed after catching two UI regressions with the existing checks. Repeated release-commit verification remains open. |
+| Release reproducibility | 6/15 | 10/15 | Invalid flags rejected, test bundle checked and started. No release-identity archive or current hosted certification. |
+| Demonstrated end-user workflows | 0/10 | 5/10 | Packaged quit, forced termination, reopening and hosted control activation. Live agent and assistive journeys remain open. |
+
+### Chair challenges and rulings
+
+1. **Sterling.** Argument rejection before selecting a signing identity stands. A receipt from a dirty test build cannot attest to the final distribution package. Interrupt promotion between app and receipt and verify a stale pair is rejected.
+2. **Hayes.** Accept SC25-03, 05 and 06 for the failures reported. In macos/Sources/ShadowCodeKit/Bridge, ShadowBridge.swift:350–386 and MCPClient.swift:189–208 now correlate replies before updating session state, persist the actual fallback and reject stalled cursors. The original unbounded sign-in path merits P1 despite the fixture stopping early. A nonterminal page at 1,000 projects still returns a subset. Test that boundary and cancellation during a reply. Do not infer complete coverage from pre-cancellation.
+3. **Morgan.** SC25-08 narrows a claim. The Keychain implementation is unchanged. Require isolated lock, denied access, update, deletion and upgrade evidence before relying on credential lifecycle behavior. The baseline scan cannot certify new files.
+4. **Lawson.** Shortcut capture checks are component tests using simulated windows. Physically change tabs and windows, close Settings, then verify ordinary typing and restoration of the prior global shortcut. The two first app runs each have ten issues across two tests. Corrected focused runs cannot replace complete reruns.
+5. **Laurent.** Accept the compact Projects and local-file guidance corrections. A partial row and simulated verification cannot establish that a user sees progress after Finder import. Verify a successful large import and all Settings tabs in an active window.
+6. **Chen.** Coordinator latency omits return to the UI. The later packaged measurements below supersede any inference that zero coordinator outliers clears SC-048. No trace identifies a specific blocking function.
+7. **Brooks.** Accept the P0 sibling preservation, P1 failed migration retention and reported rollback case. LibraryBackup.swift:123–139 and ShadowCodeScene.swift:140–148 still use existence or readability as proxies. Exercise inaccessible WAL/SHM, lost backup access during rollback, forced death and relaunch. Confirm file contents and the actual alert before claiming unconditional recovery.
+8. **Foster.** Distinct request names and targets stand. The hosted test omits the compact overlay callback in RootView.swift:169–179. Check keyboard focus on the intended card, subsequent inspector preference, VoiceOver order, enlarged text, contrast and Reduce Motion.
+9. **Bennett.** Unavailable controls are correctly disabled. First success and trust still need actual directed replies, selective cancellation, two simultaneous edits and reopening in fresh and returning profiles. No retention or comparative speed finding follows from button states.
+10. **Mitchell.** README.md:52–54 now says “by default”, resolving the interim P3. Preserve the export warning and verify its native panel at compact width. Test restore at the 30-second expiry boundary and check whether users understand optional command access.
+
+### Evidence and outstanding gates
+
+- The named files below are under scratch/board25/logs. sc-bridge:81–92,107–110 and BridgeTests.swift:233–303 cover stale JSON/SSE, preserved sessions, repeated and 200 distinct cursors, known projects and polling after reopening. sc-sre-final reports 13 startup and 28 storage cases. sc-core1 lists 710 tests, with 679 pass lines and 31 skips. sc-package2 verifies and launches the isolated test app. These are separate scopes.
+- sc-app1 and sc-shipped1 failed the retry phrase and badge contrast. sc-model2, sc-modelstyle2, sc-tile2 and sc-tilestyle2 passed the corrected focused cases without relaxing InkTests. At chair inspection sc-app2 and sc-shipped2 had no terminal summaries or exit records. Use the final test matrix for their later disposition. Do not count filtered reruns twice.
+- SC-048 remains open. In sc-room10000 and sc-instrumented-1/2, six immediate 230-send fills with 10,000 prior messages recorded **3 of 1,380 above 50 ms**, up to 56.83 ms. The four sc-settled-build-1/2 fills recorded **0 of 920** after a diagnostic two-second delay verified in the scratch RoomProbe.swift diff. The delayed variant changes the workload. Separately, sc-diagnostic recorded **5 of 1,000**, up to 83.59 ms with 83.05 ms on return. The sample has an empty call graph. Repeat immediate fills on an idle candidate and correlate slow returns with main-thread work. Keep the original threshold.
+- Keep SC-138 open pending explanation of early exits or the prior three consecutive complete checks on a single release commit with both exit traces and written acceptance. Six selected legacy tests reused prior binaries. They give no platform-wide result. Keep the prior numbered and unnumbered backlog distinct.
+- Complete the fresh and returning five-job matrix, real provider checks including goose and Open Interpreter under authorized test conditions, disconnect and scope-change races, durable deletion under storage failure, and supported-OS checks. Require exact-commit hosted builds, a signed and notarized candidate, first launch, rollback and a final review of package contents and disclosures. No prior conditional decision transfers to this candidate.
+
+The later sc-images2 log records 84 renders, one completed snapshot test and a separate skip. I inspected sc/latest/projects-compact-dark.png and setup-choose-compact-light.png. All three project actions are legible and unsupported entries retain status badges. The dark sidebar symbols remain faint in this capture. Check them in a live foreground window.
+
+### Final reconciliation · 88d1f88a
+
+**81/100 · VERIFICATION INCOMPLETE. Release veto stands.** This update supersedes the pending runs above. Regression protection rises one point from the provisional assessment. Both sc-app2 and sc-shipped2 exited zero with 269 passes and six skips each, including both corrected InkTests. Each worker exit followed its completed summary. The ordinary Kit and app total is 948 passed, 37 skipped. The shipped rerun and opt-ins are separate. sc-images2 rendered 84 images and sc-captures-final passed all three supplemental cases. sc-secrets2 reported no matches in 1,743 tracked files.
+
+sc-stress-final passed three short workloads including 3,006 turns and 251 undos. The clock, delayed-send and stale-quit rechecks exited zero, including resumption of 12 tasks. All 17 new corrections have local evidence within the register's stated limits.
+
+**SC-048 remains open.** In sc-idle-room, 2 of 920 sends exceeded 50 ms. In sc-trace-room, 5 of 1,000 did, including one coordinator delay. The new sample captured stacks but cannot assign them to individual sends. In sc-wal-room, none of the 3 slow sends among 2,000 overlapped the measured hard-limit checkpoint. Both idle and WAL runs passed all four reopen checks apiece. Keep the durability bound and trace individual UI returns. SC-138 still lacks repeated full checks and acceptance on one release commit. Prior backlog, live workflows, accessibility, compatibility, hosted and distribution gates remain as recorded above.
+
+## Independent intake
+
+# Catherine Blackwood · Chief Adversarial Review Officer · ShadowCode
+
+1. **Executive summary.** At 2b883589, a narrow pagination fix leaves project discovery unbounded. Capability fallback and reply validation can disagree with the server. The board needs candidate-specific evidence.
+2. **Initial score, 54/100.** Fixed chair rubric for both rounds, separate from the weighted score. Implementation correctness 19/30 (strict layering and bounded gateway, three bridge gaps), recovery and data protection 17/25 (read-only controls and persistence, incomplete fallback), regression protection 12/20 (targeted loopback test, missing sibling cases), release reproducibility 6/15 (two distinct test modes specified), demonstrated end-user workflows 0/10 (pending). Full credit requires correct boundary behavior, safe failure and restart, independent regression execution, reproducible candidate builds and actual user-path evidence respectively. All mandatory gates also apply.
+3. **Areas inspected.** Swift package, gateway, JSON edits, bridge RPC, sign-in, monitoring, persistence and adjacent tests. Focused static inspection before seeing peer assessments. Paths below relative to macos/.
+4. **Evidence.** Package.swift:4–29 separates UI and Kit under strict Swift 6. Sources/ShadowCodeKit/Inference/Gateway.swift:605–611,686–689,705–732 validates input before byte-preserving edits and bounds nonstreaming output. Under Sources/ShadowCodeKit/Bridge/, MCPClient.swift:243–262 limits tool discovery. Tests/ShadowCodeKitTests/CrucibleR31Tests.swift:103–154 checks a repeated tool cursor only. ShadowBridge.swift:281–288 rejects broader scopes.
+5. **Confirmed deficiencies, source evidence.**
+   - SC-CB1 P1 reliability. ShadowBridge.swift:343–349,365–375,439–442 loops while a project cursor exists and fewer than 1,000 valid rows were collected. Empty pages with a repeated or ever-changing cursor make no progress and never terminate sign-in or refresh. Each request can succeed individually.
+   - SC-CB2 P2 fallback. ShadowBridge.swift:350–362 promises polling for missing event names but returns unchanged discovery info. Lines 299–302,487–496 save the true event flag, report Live and subscribe to all events. A partial server can cause unnecessary reconnects.
+   - SC-CB3 P2 correctness. MCPClient.swift:184–205 correlates SSE replies by request ID but accepts any JSON result or error regardless of ID. A stale JSON reply can be mistaken for the current call.
+6. **Concerns.** ShadowBridge.swift:404–414 suppresses deletion failures. Verify durable disconnect after storage failure and restart. Check refresh completion racing with scope removal at 386–399,439–454. No observed loss or disclosure claimed.
+7. **Corrections.** Reject cyclic or exhausted project pagination with a recoverable error before replacing valid state. Preserve normal pagination. Persist effective event support after checking names. Validate JSON reply ID before acting on a result or error.
+8. **Required tests.** Use a disposable MCP peer. Verify cyclic and 200+ distinct empty pages terminate with bounded calls, successful multi-page results survive, cancellation exits. Omit one event, assert polling with no subscription before and after restart. Check matching, missing and mismatched IDs in JSON and SSE. Repeat normal and shipped-style suites, isolated signed test build, five jobs for new and returning users, long-room delays, privacy, keyboard and VoiceOver, compact light/dark states.
+9. **Unverified coverage.** No tests executed by chair in this pass. Current build, runtime failure effects, legacy targets, candidate CI, packaged UI, real assistive behavior and complete cross-review evidence pending. Historical counts excluded.
+10. **Initial release recommendation.** VERIFICATION INCOMPLETE. Veto release while P1/P2 findings or mandatory checks remain open.
+
+---
+
+## Earlier board record
+
 # Chief Adversarial Review: ShadowCode for Mac
 
 Reviewer 11, Catherine Blackwood. First independent review of base 92eb5ffc. No other reviewer's findings were read.

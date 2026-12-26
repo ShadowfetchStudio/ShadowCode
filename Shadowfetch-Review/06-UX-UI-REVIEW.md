@@ -1,3 +1,42 @@
+# ShadowCode · 25 December 2026 · UX · Isabella Laurent
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+# 05 · Isabella Laurent · ShadowCode UX/UI · Round 2
+
+**84 → 93/100. VERIFICATION INCOMPLETE.** Same five 20-point criteria. Hierarchy and typography 18 → 18, navigation 18 → 18, responsive layout 16 → 19 for full project labels, onboarding and recovery 17 → 19 for agent availability and local-file recovery, feedback 15 → 19 for verification status and attributed requests. Compact Models still puts every acquisition action below the first viewport. No inference about completion times.
+
+**Independent checks.** I compared PNGs under scratch/board25/sc/first and sc/after, inspected the changed Mac sources and tests in projects/shadowcode-board25, and checked existing logs. I did not run the application or tests. scratch/board25/logs/sc-ui-shipped:10–21 reports the following focused tests passing, with exit status 0.
+
+- **SC25-10 / SC-UX-1 verified for the reported defect.** The previously absent Muse Glimmer row appears below Qwen in models-default-dark.png. ModelsView.swift:38–40,124–130,146–157 now enumerates the catalog, identifies local files and gates Download. Coordinator.swift:2774–2776 asks for another local copy. BoardWorkflowTests.fileOnlyModelHasProgressAndLocalRecovery checks the filename, alternative action, injected verifying state and a rejected wrong file. Only the top of that second row is in the PNG. The tests cover text and state, not successful import of a 12.8 GB file or automatic scrolling to progress on Finder open.
+- **SC25-11 / SC-UX-2 visually verified.** projects-compact-dark and projects-compact-light at 820×560 now show both complete action titles and Show in Finder below the path. The regular light view retains all three. WorkspaceViews.swift:213–231,249–266 adapts the row. projectActionsKeepTheirFullWidthInACompactList compares hosted control widths.
+- **SC25-12 verified for request identity.** work-default-light and work-compact-dark show “Hermes · Edit notes.md”. approvalLinksIdentifyTheirTargetsWithoutShowingDetails exercises two agents, repeated filenames and distinct targets. At compact size, the inspector covers Review and Approve while open. RootView.swift:169–179 closes it on reveal. Test that transition in a live window before claiming the full flow.
+
+**Challenge to Product.** SC25-13 is a valid semantic defect. The original setup-choose-compact-light already omitted the selection circle and showed unavailable reasons. The screenshot alone cannot prove an enabled no-op. The old Button and toggle guard establish it. OnboardingView.swift:171–178 now disables those tiles. Both new compact appearances dim AutoGPT and OpenHands, and unavailableTilesAreDisabledAndPreviewRemainsSelectable checks hosted press behavior against Grok Bot and Hermes controls. The lighter unavailable badges warrant a legibility check. No evidence supports a claim about abandonment or reordering the catalog.
+
+**Release advice.** Hold. Settings tabs are still blank in settings-compact-dark and mostly blank in settings-default-light. Verify all seven tabs and faint sidebar icons in an active composited window before classifying the bitmap effects. Keyboard focus, VoiceOver, motion, compact reveal and successful local-file setup remain unverified by this pass.
+
+## Independent intake
+
+# 05 · Isabella Laurent · ShadowCode · Initial UX/UI review
+
+1. **Executive summary.** Room setup and approval are legible and purposeful. The model picker understates accepted files, and compact project controls lose part of their labels.
+2. **Initial score.** 84/100. Hierarchy and typography 18/20 (strong diff grouping, faint section labels), navigation 18/20 (clear destinations, compact Models pushes every action below the fold), responsive layout 16/20 (agent grid adapts, project controls compress), onboarding and recovery 17/20 (good recovery choices, misleading import path), action feedback 15/20 (clear approval scope, missing import progress for one model). Domain judgment. Coverage follows separately.
+3. **Areas inspected.** Mac main 2b883589. Welcome, Room, Agents, Models, Projects, Settings, Activity, Inbox, Memory, recovery and approval. Source paths below start at macos/Sources.
+4. **Evidence.** Viewed synthetic PNGs in scratch/board25/sc/first including welcome in all four combinations, room-compact-dark, agents-default-light, models-compact-light, models-default-dark, projects-compact-{light,dark}, projects-default-light, settings-compact-{light,dark}, settings-default-light, recovery-compact-dark and work-default-light. The latter separates Deny and Approve Once and marks added and removed lines. Older scratch/crucible-r28/shadowcode/compare/B4/room-x8odakio agent and queue images served as historical context only.
+5. **Confirmed deficiencies.**
+   - SC-UX-1 · P2 · Model discovery and feedback. Open Models before importing. The visible sentence says only listed models work. Only Qwen appears. ShadowCodeApp/Views/ModelsView.swift:33–41 filters out uninstalled import-only entries, including Muse Glimmer in ShadowCodeKit/Inference/ModelCatalog.swift:53–74. Dropping a matching file enters verification via ShadowCodeApp/Model/AppModel.swift:1392–1407. Its progress lives in a row that is still hidden (ModelsView.swift:132,169–183). ShadowCodeKit/Coordinator/Coordinator.swift:2771–2776 sends checksum failures to a download that does not exist. The hidden progress and failure path are source findings. No large file was imported.
+   - SC-UX-2 · P3 · Compact layout. Open Projects with the sidebar at 820×560. Both appearances truncate “New Conversat…” and “Remove Projec…” despite unused space below. The 1180×760 control shows full labels. ShadowCodeApp/Views/WorkspaceViews.swift:213–230 puts three actions beside project details in a single row. Users must infer which object they are removing.
+6. **Potential concerns.** The captured Settings tabs largely disappear (SettingsView.swift:8–18). In the compact welcome PNG, ICC-converted sRGB relative luminance gives strongest Search icon pixel/background 1.18:1 dark and 1.93:1 light at x15–39 y50–74 (SidebarView.swift:21–41). Text labels remain. Recheck in a key, composited window before attributing either effect to the app.
+7. **Recommended corrections.** Show import-only file guidance and progress without offering Download, preserve checksum validation and tailor recovery. Move project actions below details when intrinsic widths cannot fit.
+8. **Required tests.** Extend SetupScreensTests.swift:167 with the full catalog, a simulated verifying and failed import, and absence of Download for import-only files. Compare both project sizes and themes using long names, confirm all button titles and keyboard order. Recheck all seven Settings tabs in a real window.
+9. **Unverified areas.** Motion, actual onboarding completion, active-window contrast, native tabs, assistive navigation, timing and real imports. Static PNG inspection cannot establish these.
+10. **Initial release recommendation.** VERIFICATION INCOMPLETE. Hold for SC-UX-1 and live checks. Findings open for independent retest.
+
+---
+
+## Earlier board record
+
 # UX and UI review: ShadowCode
 
 Reviewer 05, Isabella Laurent, Senior UX/UI Design Director. Round 1.

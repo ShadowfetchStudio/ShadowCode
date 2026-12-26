@@ -1,3 +1,35 @@
+# ShadowCode · 25 December 2026 · QA · Rebecca Lawson
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Rebecca Lawson · QA verification · working diff on 2b883589
+
+**84/100, up from 73. VERIFICATION INCOMPLETE.** Regression design 29/30 (+2 for cancellation and failed-write probes), workflow coverage 23/25 (+2 for two control styles), failure handling 19/20 (+2 for captured input and recovery), delivery validation 10/15 (+2 for the ad hoc launch and engine run, reduced by UI failures), current customer journeys 3/10 (+3 for isolated Mac workflows). Scores reflect the evidence at this checkpoint.
+
+- **SC25-09 verified at component level.** Under macos/, Sources/ShadowCodeApp/Views/SettingsView.swift:515–521,553–565,591–634 cancels on disappearance, owner window resignation, close and deactivation. Only the owning key window can consume input. Finish removes the monitor and observers once. Tests/ShadowCodeAppTests/BoardWorkflowTests.swift:40–81 passed in sc-ui-check:13–14 and sc-ui-shipped:8–9, seven workflows in each run. The test calls handle directly, injects notifications and disables OS registration. InterfaceHarness.swift:77 simulates key status. Physical tab switching, actual global hotkey restoration and VoiceOver remain open.
+- **SC25-15 verified.** README.md:52–54 and macos/Resources/Help.html:31 agree with SettingsView.swift:304–310 and Coordinator.swift:2028–2031,2103–2104. The default is 15 minutes. OpenClawAdapter.swift:173,253 caps the wait at 580 seconds and a shorter user setting wins. A five-minute setting yielded 300 seconds (sc-ui-check:23–24, sc-ui-shipped:18–19). README verified by inspection.
+- **Release hold.** sc-core1 finished successfully with opt-ins skipped and sc-package checked and launched a .test bundle. The changed Models recovery text failed in both app runs. Restoring the tested phrase passed sc-model2 and sc-modelstyle2 (15 tests each). The initial disabled tile implementation dimmed the status text. InkTests.swift:621 measured AutoGPT and OpenHands badge contrast at 2.04 light and 3.08 dark in sc-app1:418–454 and 1.97 and 2.85 in sc-shipped1:404–440. The new AgentTileStyle in OnboardingView.swift:134–140,178–180 retains disabled semantics. sc-tile2:40 passed both badge and selection tests. sc-tilestyle2 also passed both in shipped controls. Repeat both entire app suites on final source.
+- **Challenge to reliability.** sc-sre-final:32,111–120 supports the scoped recovery claims. LibraryBackup.swift:129–135 skips absent or inaccessible sidecars using fileExists. The injected move failure cannot establish recovery after directory access changes or forced termination. Inspect retained main, WAL and SHM files and the actual alert after such a fault before claiming complete recovery. Historical CI, real device upgrades, signed distribution and live integrations remain open.
+
+## Independent intake
+
+# 04 · Rebecca Lawson · Quality assurance · ShadowCode
+
+1. **Summary.** The native Mac harness checks delivery order, file approval and crash recovery. Leaving shortcut setup mid-recording exposes a gap between control tests and whole-window behavior.
+2. **Initial score 73/100.** Fixed rubric for both rounds. Regression design 27/30 for explicit stale-edit and replay assertions, workflow coverage 21/25 for both control styles but incomplete window transitions, failure handling 17/20 for persistence checks and missing recorder teardown, delivery validation 8/15 for bundle guardrails and a completed debug build, current customer journey evidence 0/10 pending. A QA judgment, separate from test counts.
+3. **Areas inspected.** Main `2b883589`, macOS scene commands, Settings, Quick Chat, CI, installation, approval tests and quit probe. See matrix for boundaries.
+4. **Evidence.** `macos/scripts/room-quit.py:32–94` checks the database before startup repairs. `macos/Tests/ShadowCodeAppTests/ApprovalWarningTests.swift:66–155` exercises both approval surfaces. `.github/workflows/ci.yml:43–64,78–99` checks completion and invokes the alternate runner. Coordinator log `sc-base` ended at sandbox setup. Retry `sc-baseline:90` reached build completion in 80.57 s. Test execution still pending at this snapshot.
+5. **Confirmed deficiency, P2, static.** In `macos/Sources/ShadowCodeApp/Views/SettingsView.swift:141,506–575`, starting shortcut capture unregisters Quick Chat and installs a local app-wide key monitor. Only explicit cancel or completion removes it. Neither leaving General nor losing the key window cancels capture. An unrelated bare key returns nil and is consumed, Delete saves off and a modified key can replace the binding. See `Model/HotKey.swift:28–36` and `Views/Companion.swift:210–230` under the same app source root. Existing `CompanionTests.swift:112–136` checks registration and copy, leaving lifetime unproven.
+6. **Concern to verify.** Arm capture, mouse-click another tab, room or close button, then type an ordinary letter, Delete or a chord. Expect uninterrupted typing and the original preference. The missing cleanup is visible in source. Frequency and window-specific effects have no runtime result here.
+7. **Correction.** Cancel once on disappearance, window loss and app deactivation. Pass unrelated events through. Restore registration only when system integration is allowed.
+8. **Required tests.** Use two isolated windows with synthetic events and system integration disabled. Cover repeated start, Escape, Delete, valid binding, tab/window change, activation loss, close and reopen. Check event delivery, stored preference and monitor cleanup, then rerun Swift and shipped style.
+9. **Unverified.** Full run, all opt-ins, signed installation and rollback, real agents, system shortcut conflicts, VoiceOver, OS and display matrix, legacy desktop clients. No live accounts or customer files used.
+10. **Recommendation.** Reject pending correction and independent verification. VERIFICATION INCOMPLETE.
+
+---
+
+## Earlier board record
+
 # ShadowCode: quality assurance review
 
 Reviewer 04: Rebecca Lawson, Director of QA. Round 1.

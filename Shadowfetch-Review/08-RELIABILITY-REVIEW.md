@@ -1,3 +1,49 @@
+# ShadowCode · 25 December 2026 · Reliability · Nathan Brooks
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Nathan Brooks · Independent reliability verification · 25 December
+
+**91/100, up from 60. Verification incomplete.** The original rubric gives durability and ownership 28/30 (+18, guarded cleanup), migration and restoration 23/25 (+10, retention and rollback reproduced), bounded work and cancellation 17/20 (+1, project request ceiling), lifecycle and diagnostics 14/15 (unchanged, recovery advice improved but combined faults remain), operational verification 9/10 (+2, real SQLite and startup tests). Scope is the local working diff on 2b883589. Paths start at macos/.
+
+- **SC25-01 verified.** Sources/ShadowCodeKit/Persistence/LibraryBackup.swift:24–81 and SQLite.swift:425–454 require a regular, marked UUID staging file for sweeping, use exclusive creation, and avoid recursive removal. In scratch/board25/logs/sc-sre-final:111–114 the marked abandoned copy was removed and unowned files and directories survived. Unmarked legacy partials remain by design.
+- **SC25-02 verified.** Store.swift:199–211 defers pruning until migration succeeds. Tests/ShadowCodeKitTests/LibraryStorageTests.swift:475–489 seeds three backups, forces four failed migrations and verifies all three and schema 7 remain. The test passed at sc-sre-final:117–118 alongside successful restore and fourth-copy rotation.
+- **SC25-04 verified for the reported fault.** LibraryBackup.swift:123–139 reports the retained filename when rollback fails. ShadowCodeScene.swift:140–148 restricts unchanged wording to rejected copies. The earlier sc-recovery:160 failed the damaged-copy wording assertion. The corrected runner passed that assertion at sc-sre-final:16 and the injected publication plus WAL failure at lines 115–116. A second check of backup readability is still a proxy for failure stage. Simultaneous loss of access to the backup during rollback needs a separate drill.
+- **Performance challenge.** SC25-03 is substantiated. Bridge/ShadowBridge.swift:367–386 limits cursor cycles and requests. Logs/sc-bridge:86–92,138,154 record three stalled cases, archived filtering and 32 kit plus 5 app passes. A page count does not bound single-response memory or total elapsed time. MCPClient.swift:184–199 still buffers responses. At 1,000 projects a nonterminal page returns a partial result. Test that boundary and cache behavior separately before claiming complete refresh. Coordinator timings do not establish UI resumption.
+
+**Independent runs.** The shared SwiftPM lock blocked sc-sre-second. I stopped only that redundant waiter and used the rebuilt Swift testing bundles directly. Two sandboxed attempts failed scratch checksum file creation at LibraryStorageTests.swift:295. The identical full filter outside the sandbox passed 13 startup and 28 storage/recovery tests, exit 0, sc-sre-final:31–32,99–120. Checksum growth was 8 MB for 512 MB. These are targeted results. Abrupt process death mid-restore, rollback to an older signed app, live network pressure and the complete shipped suite remain outside this pass.
+
+## Independent intake
+
+# Nathan Brooks · Site Reliability Engineering · ShadowCode 2b883589
+
+## Executive summary
+Migration writes are transactional, but the backup lifecycle can remove unrelated files and old recovery points. One restore failure path also hides partial rollback. Paths below start in macos/.
+
+## Initial score and acceptance criteria
+**60/100.** Durability and ownership 10/30 (transactional writes, unsafe cleanup). Migration and restoration 13/25 (checked copy, premature pruning and incomplete rollback). Bounded work and cancellation 16/20 (gateway cap, MCP pages bounded, response buffering open). Lifecycle and diagnostics 14/15 (startup guidance, misleading failure path). Operational verification 7/10 (disposable failure probes, no full restart drill). Full credit requires preserving unrelated data and all prior recovery points through failure, bounded operations, accurate diagnostics and successful fault drills. Keep these weights across rounds.
+
+## Areas inspected and evidence
+Store migrations and WAL control, preflight, retention, startup repair, recovery copies, inference and bridge limits. Sources/ShadowCodeKit/Persistence/Store.swift:346–357 and SQLite.swift:318–328 show per-step transactions. LibraryBackup.swift:42–52,79–90 checks space, integrity and locks. RecoveryCopy.swift:53–58 pairs metadata with activity. Sources/ShadowCodeKit/Inference/Gateway.swift:706–740 cancels and caps non-streaming replies. Bridge/MCPClient.swift:243–261 bounds pagination.
+
+## Confirmed deficiencies and recommended corrections
+1. **P0 · Unrelated directory removed.** During an upgrade, LibraryBackup.swift:38–39 recursively removes all names beginning with the database name plus `.partial-` before checking space. A disposable sibling `library.db.partial-notes/keep.txt` vanished. Generated partials use eight hex characters at line 46. Limit cleanup to known regular staging files, never arbitrary directories or nonmatching names. Apply type checks to rotation at lines 24–32,53 too. Impact requires a naming collision inside the library folder. No real customer data was touched.
+2. **P1 · Lost recovery point on migration failure.** Seed three backups, then fail a schema upgrade before its first commit. LibraryBackup.swift:53 evicts the oldest on creation. Store.swift:206–209 then removes the new copy. Three become two despite unchanged schema. Delay rotation until successful migration. Preserve the pre-upgrade copy on partial progress. Tests/ShadowCodeKitTests/LibraryStorageTests.swift:432–440 seeds only one copy.
+3. **P2 · Incomplete rollback can be reported as unchanged.** LibraryBackup.swift:90–98 ignores failures moving damaged sidecars and database back after publication fails. Sources/ShadowCodeApp/ShadowCodeScene.swift:140–146 claims unchanged if the main path exists even if WAL restoration failed. Track failed moves and report the quarantine filename with recovery instructions, as Store.swift:391–398 does for quarantine. Avoid declaring an unchanged library on uncertain rollback. Source-confirmed path, double failure not injected.
+
+## Potential concerns requiring verification
+MCPClient.swift:184–198 collects a complete response before Support/JSONValue.swift:63 applies its limit. Measure long-lived and oversized JSON and SSE replies with a local fixture before deciding the appropriate streaming cap.
+
+## Required tests, verification coverage and unverified areas
+The isolated Swift probe in workspace scratch/board25/sre07/check-retention.py extracted the real backup and migration control flow with a stub database, stub integrity verification and injected migration failure. Real scratch filesystem result was three backups before, two after, oldest and unrelated marker both absent. No app launched. Repeat with SQLite, three distinct generations, a forced v7 conflict, a successful fourth backup, unrelated files, symlinks and directories. Inject publication plus individual WAL/SHM rollback failures and inspect alerts. Run library tests, interrupted restart, full-disk and older build rollback drills. End-to-end recovery, shipped interface and remote services remain unverified here.
+
+## Initial release recommendation
+**Reject. Verification incomplete.** Preservation and recovery tests are mandatory before reconsideration.
+
+---
+
+## Earlier board record
+
 # ShadowCode: Reliability Review
 
 Reviewer 07, Nathan Brooks, Site Reliability Engineering Director. Round 1. Scope: the Mac app in `macos/`.

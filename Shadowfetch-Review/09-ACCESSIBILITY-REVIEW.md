@@ -1,3 +1,43 @@
+# ShadowCode · 25 December 2026 · Accessibility · Amelia Foster
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Round 2 · Amelia Foster · Independent accessibility check
+
+**90/100, up from 81.** The unchanged rubric gives 23/25 for names and semantics (+4, distinct approval actions), 17/20 for keyboard and focus (+2, shortcut isolation and activation), 17/20 for legibility and sizing (+2, compact project labels), 14/15 for motion and non-color cues (unchanged) and 19/20 for feedback and recovery (+1, actionable local-file guidance).
+
+**Original P2 verified in the reported scenario.** In scratch/board25/sc/after/conflict-compact-dark.png and conflict-default-light.png the two links now identify OpenCode and Hermes. Under macos/, Sources/ShadowCodeApp/Views/InspectorView.swift:41–50,81–97 preserves IDs, names each request and numbers repeats. Sources/ShadowCodeKit/Persistence/Store.swift:1500–1507 redacts the stored title. Tests/ShadowCodeAppTests/BoardWorkflowTests.swift:132–152 presses both hosted controls via ScreenText.swift:26–35 and asserts their distinct targets, retained pending requests and no private detail. A third simultaneous request tests name uniqueness at the helper level. Reviewed scratch/board25/logs/sc-ui-check:12–26 and sc-ui-shipped:7–21,34. Each run passed the same seven cases with exit zero despite a worker-exit diagnostic. sc-images1:9–13 records 84 renders.
+
+**Challenge to UX.** Both new projects-compact renders show whole action names. Tests at BoardWorkflowTests.swift:84–130 establish model text, simulated progress, checksum failure and button widths. The compact Models capture still ends above the actions, so it cannot establish discoverability by keyboard or spoken feedback. Settings tabs and sidebar symbols remain faint or absent in synthetic dark renders. Check a frontmost window before redesigning native controls or certifying contrast.
+
+**VERIFICATION INCOMPLETE.** The compact callback at RootView.swift:169–185 closes the overlay. The hosted test omits that callback. Its setter also writes the inspector preference (Model/AppModel.swift:215–216,236–238). Test activation and focus on the intended card, resize and relaunch behavior, VoiceOver reading order, long labels, enlarged text and Reduce Motion in a key window. No live session or additional app was launched in this review.
+
+### Independent recheck · 88d1f88a
+
+- **SC25-13 verified for the tested states.** The first candidate dimmed unavailable cards below 4.5:1 (sc-app1:417–458 and sc-shipped1:403 onward). OnboardingView.swift:134–140,165–186 keeps native disabled semantics and changes opacity only during a press. BoardWorkflowTests.swift:155–169 checks accessible names, help and press availability for AutoGPT, OpenHands, Grok Bot and Hermes. sc-tile2:32–40 and sc-tilestyle2:7–15 pass both tests in each style. InkTests.swift:586–625 still requires every badge in both appearances and both selection configurations to reach 4.5:1 and stay below 12:1. Earlier screenshots predate this fix.
+- **SC25-10 verified for guidance and failure handling.** The first candidate lost the tested retry phrase (sc-app1:378–385). ModelsView.swift:38,94–97,124–155 restores it while retaining local-file recovery, progress and conditional downloads. sc-model2:17–53 and sc-modelstyle2:7–43 each pass 15 tests, including light and dark instruction contrast, simulated verification and a real wrong-file rejection. InkTests.swift:410–435 still requires the phrase and at least 4.5:1 contrast. Git confirms unchanged InkTests, ScreenText and StartupFailureTests versus 2b883589. No weakened expectations found.
+
+These targeted results leave the score and live VoiceOver checks unchanged. Successful large-model import remains unverified.
+
+## Independent intake
+
+# 08 · Amelia Foster · Accessibility · ShadowCode 2b883589
+
+1. **Summary.** Conflict review identifies both agents and marks changes with signs as well as color. The inspector loses that distinction exactly where the user chooses a request.
+2. **Initial judgment 81/100, weight 5%.** Fixed criteria for this and subsequent rounds are unambiguous control names and semantics 19/25, keyboard and focus continuity 15/20, legibility and scalable layout 15/20, motion and non-color cues 14/15, accessible task feedback and recovery 18/20. The duplicate labels cost points. Focus, constrained layouts and state feedback lack end-to-end proof. Coverage is a separate gate.
+3. **Inspected.** Mac room, pending approvals, compact inspector, conflict sheet, diff, shortcuts, rendering and contrast tests.
+4. **Evidence.** Reviewed synthetic renders in scratch/board25/sc/first, specifically work-compact-light.png, conflict-compact-dark.png, conflict-default-light.png and conflict-review-compact-dark.png. Reviewed scratch/board25/logs/sc-images showing 2 shipped-style render tests passed. No personal VoiceOver session. Under macos/, Sources/ShadowCodeApp/Views/InspectorView.swift:404–405,594–615 gives diff text and agent choices. RootView.swift:169–179 respects Reduce Motion and provides Escape. Tests/ShadowCodeAppTests/InkTests.swift:119–133 defines a 4.5 contrast threshold. No full-suite conclusion from the in-progress baseline.
+5. **Confirmed P2 · ambiguous pending approval links.** Reproduce with Tests/ShadowCodeAppTests/SnapshotTests.swift:219–243, two agents editing notes.md. In both conflict renders, Waiting for you contains two identical “Edit notes.md” links. InspectorView.swift:38–45 uses the same title for both, with only a different target ID. Users must navigate to each card to discover its requester. The links should identify their intended request before activation. This does not prove a wrong approval or a VoiceOver failure.
+6. **Check further.** At 820×560 the overlay covers Review and Approve Once. RoomView.swift:315–335 scrolls without explicitly dismissing the panel. Test whether focus follows and Escape works from the selected control. The overlay itself is intentional.
+7. **Correct.** Include agent and stored redacted title in visible and accessible link names, with a stable distinguishing detail if these still collide. Preserve target IDs and avoid exposing raw request text.
+8. **Tests required.** Repeat same-file conflicts including long names, keyboard-only and VoiceOver link navigation, verify each destination, dismissal and focus return, no implicit approval. Repeat shipped-style light, dark, stronger contrast, enlarged text and reduced motion checks.
+9. **Unverified.** Live assistive audio, rotor order, keyboard completion and recovery after a denied request, motor targeting, full contrast sweep, enlarged text and macOS version parity. No timed media in these screens.
+10. **VERIFICATION INCOMPLETE.** Hold release pending correction, independent retest and manual checks.
+
+---
+
+## Earlier board record
+
 # 09 · Accessibility review · ShadowCode for Mac
 
 Reviewer 08, Amelia Foster, Accessibility Engineering Director. Round 1, baseline commit 92eb5ffc. Paths are under `macos/Sources/ShadowCodeApp/`.

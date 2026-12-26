@@ -1,3 +1,138 @@
+## ShadowCode · 25 December 2026 · test evidence
+
+These are actual local executions unless a hosted run is identified. Each row is independent. A rerun, secondary control style or targeted subset is never added to the primary pass count. Names locate local command and result files in `scratch/board25/logs`. Swift Testing summaries include skips. Counts below separate individual pass lines and explicit skips.
+
+| Exercise | Log | Actual result | Scope |
+|---|---|---|---|
+| Source baseline | `sc-baseline` | Swift Testing 973 listed, 936 passed, 37 skipped, 0 failed. exit 0 | Kit and App, normal controls, 705 and 268 listed |
+| Corrected engine | `sc-core1` | Swift Testing 710 listed, 679 passed, 31 skipped, 0 failed. exit 0 | Final Kit sources, including migrations and bridge |
+| First application pass | `sc-app1` | Swift Testing 275 listed, 267 passed, 6 skipped, 2 failed. exit 1 | Models instruction and disabled badge contrast. Ten assertions across two tests |
+| First shipped style | `sc-shipped1` | Swift Testing 275 listed, 267 passed, 6 skipped, 2 failed. exit 1 | Same two regressions |
+| Application recheck | `sc-app2` | Swift Testing 275 listed, 269 passed, 6 skipped, 0 failed. exit 0 | Final UI binary. No parallel tests inside this runner |
+| Shipped recheck | `sc-shipped2` | Swift Testing 275 listed, 269 passed, 6 skipped, 0 failed. exit 0 | Runner stamped with macOS 15 controls |
+| Storage and recovery | `sc-sre-final` | Swift Testing 41 listed, 41 passed, 0 skipped, 0 failed. exit 0 | 28 storage and 13 recovery tests. The earlier wrong rejection wording was corrected |
+| Bridge | `sc-bridge` | Swift Testing 37 listed, 36 passed, 1 skipped, 0 failed. exit 0 | Includes stale ID, pagination and event persistence. Live T3 excluded |
+| Workflow regressions | `sc-ui-check` | Swift Testing 7 listed, 7 passed, 0 skipped, 0 failed. exit 0 | Room undo, shortcut ownership, setup, model, approval and export |
+| Workflow shipped style | `sc-ui-shipped` | Swift Testing 7 listed, 7 passed, 0 skipped, 0 failed. exit 0 | As above in stamped helper |
+| Models and recovery | `sc-model2` | Swift Testing 15 listed, 15 passed, 0 skipped, 0 failed. exit 0 | Original light and dark guidance restored |
+| Models shipped | `sc-modelstyle2` | Swift Testing 15 listed, 15 passed, 0 skipped, 0 failed. exit 0 | Checks retained |
+| Agent status | `sc-tile2` | Swift Testing 2 listed, 2 passed, 0 skipped, 0 failed. exit 0 | Unsupported agents stay disabled without losing badge contrast |
+| Agent status shipped | `sc-tilestyle2` | Swift Testing 2 listed, 2 passed, 0 skipped, 0 failed. exit 0 | Original contrast threshold retained |
+| Baseline renders | `sc-images` | Swift Testing 2 listed, 1 passed, 1 skipped, 0 failed. exit 0 | 84 synthetic captures |
+| Recheck renders | `sc-images1` | Swift Testing 2 listed, 1 passed, 1 skipped, 0 failed. exit 0 | 84 synthetic captures before last two copy and contrast adjustments. Subsequent targeted checks above |
+| Large export | `sc-export1` | Swift Testing 1 listed, 1 passed, 0 skipped, 0 failed. exit 0 | Over 100,000 messages in order |
+| Scripts | `sc-script1` | 14 tests. Clean install, refused backup and two replacements passed | Cache, checkout, licenses, signing, promotion, 1,000 swaps and isolated install tests |
+| Python and startup | `sc-checks1` | 23 tests. OK | 23 Python tests plus check-start fixture |
+| Test application | `sc-package2` | Exit 0 | Release configuration, ad hoc .test identity, signature, 17 notices, new library opened and stayed running |
+| Recovery, 1,000 history | `sc-room1000` | Exit 0 | Cancel/quit, forced stop and verified reopen |
+| Recovery, 10,000 history | `sc-room10000` | Exit 0 | Same checks. Timing gate missed |
+| Scanner | `sc-secrets` | Exit 0 | Baseline tracked files and eight scanner test cases |
+| Final scanner | `sc-secrets2` | Exit 0 | Updated tracked files and tests |
+
+### Execution limits
+
+The first SwiftPM sandbox attempts failed before compilation. Their isolated reruns used the host toolchain. Project homes, model data, synthetic media, caches and logs were confined to the review scratch area. Some runners overlapped. Wall times are observations under mixed load. Raw logs remain local because they can contain machine paths. Skipped opt-ins, live accounts, actual customer data, physical devices, assistive navigation and clean installations are excluded from successful coverage.
+
+The older 2.x UI and packaging jobs passed on the intake SHA on GitHub. Neither a fresh cross-platform build nor a full Rust regression is certified here. Six narrow compatibility checks used existing test binaries, as detailed in record 19. Scripted agent responses do not establish live provider access. A worker exit trace after a successful suite summary is not a reproduction of SC-138.
+### Additional execution checks
+
+| Exercise | Log | Actual result | Scope |
+|---|---|---|---|
+| Final renders | `sc-images2` | Swift Testing 2 listed, 1 passed, 1 skipped, 0 failed. exit 0 | 84 PNGs from final test product. The separate setup suite was disabled in this invocation. |
+| Concurrent workloads | `sc-mixed-final` | Swift Testing 5 listed, 5 passed, 0 skipped, 0 failed. exit 0 | Overlapping edits, local transfer and history reads. Approval and routing benchmarks |
+| Supplemental shipped captures | `sc-captures-final` | Swift Testing 3 listed, 3 passed, 0 skipped, 0 failed. exit 0 | Setup, approval warnings and room interfaces enabled explicitly |
+| Coordinator and gateway stress | `sc-stress-final` | Swift Testing 3 listed, 3 passed, 0 skipped, 0 failed. exit 0 | One minute per timed scenario plus the mixed-traffic storm. No live services |
+| Process sample | `sc-trace-room` | Exit 0 | Diagnostic 500-send fills with a one-second sample of the first launch |
+
+The immediate ABBA arms had one send over 50 ms in 920. The two settled arms had zero in 920. Every reopen in the comparison retained the same task and write invariants.
+
+The normal app suite reported its summary at line 806, then the worker exit at 807. The shipped runner recorded the same sequence at 807 and 808. Both had exit status zero. The second snapshot run exercised the optional setup group separately with its dedicated environment variable. The build script logged a vtool warning when changing the fixture executable before signing. The final isolated package check passed. No Swift warning lines in the primary baseline or corrected suite logs.
+
+Deep, strict signature checks passed on the isolated test application. The built bundle contained no Shadowfetch-Review or .ai-learning directories or review Markdown. The published original was checked separately.
+
+In `sc-stress-final` one coordinator handled 1,002 synthetic rooms, 3,006 turns and 251 undos in 60 seconds. Three gateway endurance rounds served 273 requests with no wrong replies or open connections at the round checks. Footprint rose from 16.9 to 18.1 MiB over 67 seconds. The separate mixed run served 130 with 58 cancellations and finished with no open connections, active requests or queued work. These short runs do not establish hours of stability.
+
+The supplemental capture exercises wrote 60 PNGs in total. Additional opt-in checks ran independently after the primary summaries. The skip totals describe those original invocations.
+
+### Failed or interrupted attempts outside the primary results
+
+SwiftPM sandbox setup stopped sc-base and sc-ui. sc-bridge-red failed to compile a draft NSEvent callback. sc-bridge-red2 stopped at the linker. Neither executed a red test. The rebuilt bridge and full suites ran afterward. sc-recovery caught a missing reassurance after rejecting a bad copy, fixed before sc-sre-final. A redundant lock waiter sc-sre-second was stopped. The sc-sre-bundles and sc-sre-rerun processes could not create the large checksum fixture in the sandbox. The host rerun passed the same checks. The two product UI failures in app1 and shipped1 are recorded above.
+
+### Additional packaged checks
+
+| Exercise | Log | Actual result | Scope |
+|---|---|---|---|
+| Draft | `sc-recheck-correct-clock` | Exit 0 | Text before autosave and a synthetic clock change |
+| Delayed send | `sc-recheck-slow-send` | Exit 0 | Draft preservation, accessibility and interrupted submission |
+| Recovery | `sc-recheck-stale-quit` | Exit 0 | Stale busy state, approval-free ordered resume |
+
+The clock test reopened the draft. The delayed-send suite exercised seven interruption paths including two pending sends and recipient removal. Recovery retained 12 paused tasks and one interrupted task with no active approvals or writes. The stale-state trial explicitly resumed the 12 in order. These used the packaged test copy. No private library was opened.
+
+### Explicit skips in the primary suites
+
+**sc-core1**
+
+`sendDuringOverlappingFileReviews()`, `gatewayStormRoundAfterRound()`, `writesReadsUpdatesAndDeletesInTheLoginKeychain()`, `sweep()`, `gooseRepliesEditsOnlyWithApprovalAndStops()`, `grokBuildHandshakeAndOneReply()`, `grokResearchesEditsWithApprovalAndStops()`, `hermesMakesADocumentAndReadsAPageThroughCards()`, `hermesAnswersInARoomAndAnApprovedEditLands()`, `nanobotRepliesAsksBeforeEditsAndCommandsAndStops()`, `theOfficialWheelInstallsWithItsLockedPackages()`, `openClawRepliesAndEditsOnlyWithApproval()`, `hermesAndOpenClawShareOneLoadedModel()`, `openCodeRepliesEditsOnlyWithApprovalAndStops()`, `openInterpreterRepliesEditsOnlyWithApprovalAndStops()`, `piRepliesEditsOnlyWithApprovalAndStops()`, `stoppingTheAgentThatStartedALoadKeepsItForTheNextAgent()`, `threeAgentsShareTheSlotAndEachGetsItsOwnAnswer()`, `connectsReadOnlyFollowsEventsAndMeasuresLatency()`, `eventLimitAppliesToOneEventAndReleasesQueueAfterOverflow()`, `timeNextAgentAfterMarker()`, `fillBehindAnApproval()`, `exportBeyondOneHundredThousandKeepsEveryMessageInOrder()`, `installsTheRealGooseRelease()`, `installsTheRealOpenInterpreterRelease()`, `installsTheRealPiRelease()`, `installsTheRealOpenCodeRelease()`, `sendDuringLocalDownload()`, `keepOneCoordinatorAliveAcrossRooms()`, `manyAgentsMixedTrafficLeavesNothingBehind()`, `sendWhileReadingToolsInAnotherRoom()`
+
+**sc-app2**
+
+`warningPictures(inbox:dark:)`, `roomInboxMemoryAndProjects()`, `comparisonsForABurstOfLargeApprovals()`, `compareRoutingCosts()`, `changedScreens()`, `mainInterfacesInLightAndDark()`
+
+
+### Performance and recovery
+
+Each debug measurement used the actual baseline or corrected test products and the same synthetic 10,000-message history. Two 230-send and two 500-send fills per revision, with other tests active. The unweighted mean of per-fill p99 values is not a pooled tail. These results do not establish a speedup.
+
+| Build | Round | Sends | Fill ms | p99 ms | Slowest ms | Over 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| basebench | 1 | 230 | 40.5 | 0.532458 | 2.164791 | 0 |
+| basebench | 1 | 500 | 91.4 | 0.435125 | 3.177791 | 0 |
+| basebench | 2 | 230 | 39.4 | 0.453166 | 2.259916 | 0 |
+| basebench | 2 | 500 | 85.5 | 0.418292 | 2.605042 | 0 |
+| afterbench | 1 | 230 | 80.6 | 1.966792 | 7.559792 | 0 |
+| afterbench | 1 | 500 | 95.5 | 2.081667 | 2.444 | 0 |
+| afterbench | 2 | 230 | 37.5 | 0.379083 | 2.148375 | 0 |
+| afterbench | 2 | 500 | 110.8 | 2.378292 | 5.401417 | 0 |
+
+The release-style window probe exercises main actor scheduling as well. Each mode enqueued 230 messages and tested cancellation/quit or forced interruption before reopening. A verified recovery requires 230 paused tasks, one interrupted task, no active approvals and no writes. In the first long-room run, coordinator work was below 0.3 ms for both slow sends. The UI returns took 56.59 and 53.92 ms.
+
+| Instrumented run | History | Fills | Sends over 50 ms | Worst ms | Verified reopens |
+|---|---:|---:|---:|---:|---:|
+| room1000 | 1000 | 2 | 0 | 48.989 | 2 |
+| room10000 | 10000 | 2 | 2 | 56.835 | 2 |
+| instrumented-1 | 10000 | 2 | 1 | 51.771 | 2 |
+| settled-build-1 | 10000 | 2 | 0 | 20.681 | 2 |
+| settled-build-2 | 10000 | 2 | 0 | 11.540 | 2 |
+| instrumented-2 | 10000 | 2 | 0 | 37.630 | 2 |
+
+The extra comparison orders immediate, settled, settled and immediate. Only the scratch variant waited two seconds before beginning the fill. This does not change acceptance timing or the app. A separate 500-send diagnostic repeated twice at 10,000 messages (sc-diagnostic) showed five sends over 50 ms in 1,000, all during return. Worst 83.59 ms. Both recovered with 500 paused, one interrupted, no approvals or writes. The original stack capture was empty. A later, shorter capture succeeded as described below. Timing alone cannot identify the blocking function. SC-048 remains open.
+
+#### Subsequent diagnostics
+
+A shorter sample of the same disposable binary captured 598 main-thread samples in `child-room.sample`. The first 500-send fill had three slow UI returns and a separate 61.94 ms coordinator stall. The second fill had one slow return. The highest send time was 84.42 ms. Both reopens passed. Sampling changes execution and the aggregated stacks cannot locate a specific delayed send. These diagnostics are separate from the 230-send acceptance checks.
+
+The mixed workload completed all assertions. Six overlapping reviews saw a maximum send of 6.04 ms. During a separate local 64 MiB download one of 230 sends reached 105.96 ms. Three more transfers on each of the original and revised Kit binaries saw no send above 50 ms in 690 per revision. Maxima were 1.69 ms before and 3.98 ms after (`sc-download-basebench-1..3`, `sc-download-verify-1..3`). The isolated result is a risk to investigate. This sample cannot establish a regression or prove a fix.
+
+#### SQLite and slow sends
+
+Two rounds each exercised quit and forced termination in a scratch copy of the reviewed source. The only instrumentation recorded system uptime around the existing hard-limit checkpoint and slow sends. No write limit, task ordering or timing target changed. These measurements include instrumentation overhead. The log is `sc-wal-room`, the diagnostic checkout is `scratch/board25/sc/trace-src`.
+
+| Trial | Send | Send ms | WAL pages | Checkpoint ms inside send |
+|---|---:|---:|---:|---:|
+| 1 | 46 | 55.45 | — | 0.00 |
+| 2 | 45 | 55.05 | — | 0.00 |
+| 3 | 35 | 58.54 | — | 0.00 |
+
+Of 3 wall-clock intervals over 50 ms, 0 overlapped an 8,000-page hard-limit checkpoint. The timing comparison can narrow investigation but cannot demonstrate that changing the limit or weakening durability would improve the user experience. Keep the durability bound. All 4 reopen checks retained the 500 paused tasks, the one interrupted task, zero approvals and zero writes.
+
+#### Final rerun with other board jobs finished
+
+The ordinary timing probe (`sc-idle-room`) ran four additional 230-send fills against 10,000 previous messages, with no diagnostic sleep, sampler, extra logging, builds or other board test runners. Two of 920 sends took over 50 ms. Both were send 35 in their respective fills, at 52.36 and 53.73 ms. Each spent under 0.3 ms in the coordinator and more than 52 ms returning to the UI. All four reopens preserved the queue and produced zero writes. Combining only the 230-send immediate fills at 10,000 messages on the same binary gives **5 of 2,300** over the limit. The 920 delayed sends and all 500-send diagnostics are excluded. SC-048 remains open. Measure the first transcript layout and UI updates around send 35 on this same fixture.
+
+---
+
+## Earlier board record
+
 # Regression report · ShadowCode for Mac
 
 Updated on 24 December 2026. It covers the corrections from tag `board1-before-fixes` to `fc80c2c8`, version 3.0.2.

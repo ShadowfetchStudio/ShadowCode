@@ -1,3 +1,39 @@
+# ShadowCode · 25 December 2026 · Engineering · Alexander Hayes
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Alexander Hayes · Independent verification · ShadowCode
+
+**Final engineering score 92/100, up from 78.** Correct outputs and typed inputs 28/30 (+6 for request correlation), state and concurrency 18/20 (+2 for preserving the live session and stored projects), bounded failure and cleanup 19/20 (+4 for cursor and page limits), separation and clarity 14/15 (unchanged), regression protection 13/15 (+2 for positive, negative and persisted-state tests). The scope-change race and live integration still need evidence.
+
+- **SC-AH-1 / SC25-03 verified.** ShadowBridge.swift:367–386 checks cancellation, cursor validity and an independent 200-page ceiling. My original counting stub stopped on call two with a malformed cursor, previously stopped by the stub on call eight. The board's sc-bridge log records separate passing cases for a repeat, a longer cycle and 200 distinct cursors. They assert unchanged memory and storage. Two-page traversal, archived exclusion and cancellation passed.
+- **SC-AH-2 / SC25-05 verified.** MCPClient.swift:189–208 matches numeric IDs before processing errors or accepting replacement session headers. My compiled loopback retest accepted the matching reply and rejected ID 900 and a missing ID. The board additionally tested JSON and SSE session retention on unrelated errors and successes.
+- **SC25-06 verified in the fixture.** ShadowBridge.swift:350–357 preserves the usable capability mode. The legacy and missing-event tests in sc-bridge passed, including reopening and zero streams. LiveT3BridgeTests was explicitly skipped.
+- **CTO challenge, SC25-07 verified for argument handling.** A Swift stub could establish identity selection only. build-app.sh:13–16 now aborts before selecting an identity. I repeated empty, misspelled and duplicate flags and obtained usage and exit 2 each time. sc-script1 also passed the trailing-argument case. This does not establish production signing or receipt durability.
+
+Evidence is in scratch/board25/hayes/second/{mcp,pages}.log and scratch/board25/logs/{sc-bridge,sc-script1}. The board's filtered command exited 0. The app runner printed an exit trace after passing results. A delayed manual refresh concurrent with scope change or disconnect remains untested. **Verification incomplete. Hold release.**
+
+## Independent intake
+
+# 02 · Alexander Hayes · Principal software engineer · ShadowCode 2b883589
+
+1. **Executive summary.** Require changes. The client bounds discovery of tools but can loop indefinitely fetching projects and trusts unrelated JSON replies.
+2. **Initial score 78/100.** Acceptance criteria fixed for both rounds. Correct outputs and typed inputs 22/30 (JSON size and depth checked, inconsistent reply identity), state and concurrency 16/20 (locked session fields, state committed before validation), bounded failure and cleanup 15/20 (gateway body limit, project paging gap), separation and clarity 14/15 (clear UI and kit boundaries, inconsistent adjacent paging implementations), reproducible regression protection 11/15 (existing loopback test, no coverage of these failures).
+3. **Areas inspected.** macOS package graph, strict Swift settings, recent gateway, ordered JSON rewriting, bridge requests, event streams, scope changes, session cleanup, fixtures and tests.
+4. **Evidence collected.** In scratch/board25/hayes, compiled the four unmodified Swift sources for MCPClient, T3Types, JSONValue and ShadowError under Swift 6 with warnings as errors. Ran probe.swift against mcp.py on loopback. Also compiled the unchanged listProjects function extracted into pages.swift against a counting stub. Both test executables used isolated homes.
+5. **Confirmed deficiencies.** Paths relative to macos/Sources/ShadowCodeKit.
+   - **SC-AH-1 · P2 · Project discovery.** Bridge/ShadowBridge.swift:343–345,365–375,439–442. Return empty projects and nextCursor 100 repeatedly. The stub stopped request eight after seven identical pages. The only limit counts successfully parsed projects, so connection checks and refresh can wait forever. Expect bounded termination with a useful error. Compare Bridge/MCPClient.swift:243–261 and macos/Tests/ShadowCodeKitTests/CrucibleR31Tests.swift:103–154.
+   - **SC-AH-2 · P2 · Request correlation.** Bridge/MCPClient.swift:184–205. Request one got its own tool list. Request two accepted ID 900 and request three accepted no ID. Both surfaced the unrelated lists as successful. Only SSE checks identity. A session ID is stored before either body is validated. Expect a malformed reply error and unchanged session on mismatch.
+6. **Potential concerns.** Verify whether an in-flight manual refresh can repopulate old threads after disconnect or scope change at Bridge/ShadowBridge.swift:386–415,439–451. This interleaving was not exercised.
+7. **Recommended corrections.** Reject repeated project cursors and enforce an independent page budget. Check matching response ID for both reply types before mutating session state. Preserve the existing tool policy and gateway limits.
+8. **Required tests.** Valid two-page result including archived projects, repeated and alternating cursors, endless distinct empty pages, cancellation, matching and mismatched JSON and SSE replies, rejected response with a session header, delayed refresh across disconnect. Rebuild and run package and shipped-style suites.
+9. **Unverified areas.** Two targeted reproductions only. No full app build, user session, live T3 environment, concurrency sanitizer, shipped UI or legacy Linux and Windows run in this pass.
+10. **Initial release recommendation.** Reject pending both corrections and independent retests. Verification incomplete.
+
+---
+
+## Earlier board record
+
 # Principal engineer review: ShadowCode
 
 Reviewer 02, Alexander Hayes. Round 1. Baseline commit 92eb5ffc. Mac app only (`macos/`).

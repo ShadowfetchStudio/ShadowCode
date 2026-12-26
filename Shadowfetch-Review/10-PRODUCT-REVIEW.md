@@ -1,3 +1,36 @@
+# ShadowCode · 25 December 2026 · Product · Charlotte Bennett
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+# Charlotte Bennett • ShadowCode • Product round 2
+
+**93/100, up from 88. VERIFICATION INCOMPLETE.** Same five equally weighted criteria. Value and positioning 19 unchanged. First success 17 (+1) for clearer file-only setup. Repeat use 19 (+1) for preserving both undo and draft after a failed restore. Discoverability 19 (+3) for unavailable choices, the full catalog and legible project actions. Trust and upgrades 19 unchanged. No new product defect confirmed.
+
+**SC-PROD-01 verified at the control level.** OnboardingView.swift:171–178 disables unsupported tiles while preserving help and labels. The candidate setup-choose-compact-light and dark renders distinguish both unavailable options while retaining Grok Bot Preview and installed choices. BoardWorkflowTests.swift:155–169 and ScreenText.swift:26–35 check the accessibility labels and whether a press is available for all four cases. Reviewed passing logs sc-ui-check:15–22 and sc-ui-shipped:6–21. This checks assisted activation in a hosted view. Dimmed reasons still merit a live readability and VoiceOver check.
+
+**Challenge to UX 05.** The compact Models screenshot cannot establish whether an import row or its progress exists below the fold. ModelsView.swift:20–50,124–155 and BoardWorkflowTests.swift:84–113 establish catalog inclusion, simulated progress, rejection of a wrong file and local retry. Accept this correction. The first viewport still ends at the introduction in sc/after/models-compact-dark.png. A dropped file offers no automatic scroll to progress in that handler. Verify actual user discovery before changing the layout. The project controls are readable in projects-compact-light and the width test passed. A very long project title and keyboard traversal remain unverified.
+
+**Remaining evidence.** Logs and synthetic renders support specific corrections. Time a fresh setup through first reply and repeat directed work, selective cancellation, overlapping edits and reopening on the candidate. Verify provider boundaries and upgrade preservation. No measured retention or competitor advantage claimed.
+
+## Independent intake
+
+# Charlotte Bennett • Chief Product Officer • ShadowCode 2b883589
+
+1. **Executive summary.** A room that keeps the history, diffs and decisions of several agents could spare developers the repeated context transfers of separate terminals. A novice still has to distinguish availability, installation and connection before the first reply.
+2. **Initial product score 88/100.** Fixed criteria for both rounds, each worth 20. Value and positioning 19 (shared model and attributed review), first success 16 (skip and resume work in the design, configuration burden remains), repeat use 18 (directed replies and conflict recovery), discoverability 16 (inactive choices look actionable), trust and upgrade clarity 19 (free app, account boundaries and library preservation documented). This is a board judgment. No customer timings inferred.
+3. **Areas inspected.** Native Mac first run, account and local alternatives, returning room, permissions, interrupted work, export and upgrades. No app purchase or restoration flow identified. External subscriptions belong to providers.
+4. **Evidence.** README.md:3–19,45–67,74–93,207–223 and docs/USER_GUIDE.md:35–63 explain model costs in resources, provider exposure, mention scope and review. macos/Sources/ShadowCodeApp/Views/OnboardingView.swift:56–84,114–117 offers skip, model deferral and conditional room creation. Inspected synthetic images in scratch/board25/sc/first including setup-choose-compact-light, setup-connect-compact-dark, welcome-default-light and room-compact-dark. These show eligibility badges, model size, reply status and recovery actions. The simulated reply time is not performance evidence.
+5. **Confirmed deficiency SC-PROD-01 • P3 • onboarding.** In Choose Agents, press AutoGPT or OpenHands. Their badges communicate unavailability but each tile is an enabled Button with a button trait. Pressing it silently returns. Expected an unavailable control or informational tile with its reason. The deliberate choice to keep logos vivid leaves false actions for keyboard and assistive users. See OnboardingView.swift:139–178,182–205, macos/Sources/ShadowCodeApp/Model/OnboardingModel.swift:114–117 and macos/Sources/ShadowCodeKit/Domain/AgentDirectory.swift:103–108,114–118. Confirmed by source and visible status, no live AX claim.
+6. **Concerns.** Verify novice expectations of the general approval promise against optional Hermes command behavior (OnboardingView.swift:96–98, README.md:54–56). Popularity may distract from readiness. No measured abandonment.
+7. **Correction.** Expose unavailable choices as disabled or static while keeping reasons readable. Retain the model guard and selectable Preview. Separately consider prioritizing ready agents only if user trials support it.
+8. **Required tests.** Check keyboard, pointer and VoiceOver semantics on unavailable, preview and supported tiles. Use isolated stand-ins to time setup to first reply, direct a second task, cancel one participant, reconcile an overlap and reopen/export the room. Repeat as a returning user and count switches and retyped context.
+9. **Coverage and unknowns.** Source, guides and four renders reviewed. No live accounts, purchases, migration, retention, competitive timing or full journey exercised by this reviewer. Legacy 2.x excluded from this Mac judgment.
+10. **Initial recommendation.** VERIFICATION INCOMPLETE. Below 95. Verify first and repeat outcomes before approval.
+
+---
+
+## Earlier board record
+
 # Product review · ShadowCode for Mac
 
 Reviewer 09, Charlotte Bennett, Chief Product Officer. Round 1, independent review of baseline 92eb5ffc.

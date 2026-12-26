@@ -1,5 +1,7 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+[25 December 2026 · Adversarial board](BOARD_2026-12-25.md) · The storage layer owns temporary files and retirement timing. A page ceiling and repeated-token guard terminate unbounded project discovery. The bridge saves the effective event mode. Invalid build arguments stop before signing identity selection. Older unmarked partial files are left alone. This trades possible disk use for protection of unrelated data.
+
 [R28](CRUCIBLE_R28.md) · Capture the owning turn before suspension. Recheck its identity before requesting permission and dispatch. Index original tasks by correlation while preserving order and excluding revisions.
 
 [Crucible R23](CRUCIBLE_2026-12-20_R23.md) · Reserve the longest matching name before excluding slash and backslash paths. This keeps a shorter participant name from matching part of a multiword path. Explicit selections still apply.

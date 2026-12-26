@@ -1,3 +1,93 @@
+# ShadowCode · 25 December 2026 · cross-examination
+
+Ten independent domain reviews and the independent chair intake preceded the exchange. The table summarizes challenges. The reviewer reports provide individual replies and evidence.
+
+| Challenge | Objection |
+|---|---|
+| Sterling → Hayes | A loop fix in tool discovery does not prove the project list terminates. Exercise cycle and exhaustion separately. |
+| Hayes → Sterling | A typo reaches the wrong identity, but a stub never signed anything. Fail before selection and leave both supported invocations intact. |
+| Lawson → Brooks | The partial deletion used a real directory and stubbed SQL. Require real SQLite plus a full retention set on migration failure. |
+| Brooks → Chen | Zero long delays in one benchmark does not supersede older loaded-run outliers. Separate queue measurements from packaged interactive latency. |
+| Chen → Hayes | Cycle detection alone leaves infinitely many different cursors. Enforce a page ceiling too. |
+| Laurent → Bennett | Is the local model promise discoverable if import-only choices are hidden? Inspect the model list and recovery copy. |
+| Bennett → Laurent | A screenshot cannot establish keyboard or live-window behavior. Do not infer missing tabs from captures alone. |
+| Foster → Laurent | Repeated notes links need identity in the accessible name. Check the labels at compact width. |
+| Mitchell → Bennett | Explain what an export actually includes and whether a failed undo can be retried. |
+| Morgan → platform decisions | The macOS login Keychain and a protection class are distinct. No evidence shows exposed credentials. |
+
+### Resolution by evidence
+
+A failed library upgrade could delete an unrelated sibling and retire a recovery point. New cleanup checks ownership and file type and rotates backups only after success. The bridge now rejects stalled pagination and mismatched replies. Regression tests caught two issues introduced during this review, in recovery text and disabled badge contrast. The final changes preserve the original test thresholds. A response needs the correct request ID. Export warnings now cover private text and revisions. Help describes external tools even with a local model. Keychain documentation limits claims to the mechanisms in use. No credentials were migrated or exercised. No guarantee about locked-device behavior follows.
+
+| ID | Source commit | Independent verifier | Verification method and result |
+|---|---|---|---|
+| SC25-01 | `3f848d15` | Nathan Brooks | sc-sre-final · db.partial-notes, unmarked UUID, file and directory sentinels survive, marked orphan removed. Locally verified. |
+| SC25-02 | `3f848d15` | Nathan Brooks | sc-sre-final · three real copies, four failed migrations and version 7 retained. Locally verified. |
+| SC25-03 | `35f17495` | Alexander Hayes | sc-bridge · cycles, 200 distinct cursors, valid pages and cancellation. Locally verified. |
+| SC25-04 | `3f848d15` | Nathan Brooks | sc-sre-final · injected sidecar failure retained both files and identified the damaged copy. sc-recovery initially lost reassurance on a rejected backup, corrected and rechecked. Locally verified. |
+| SC25-05 | `35f17495` | Alexander Hayes | sc-bridge · stale and absent JSON/SSE IDs, session binding and normal replies. Locally verified. |
+| SC25-06 | `35f17495` | Alexander Hayes | sc-bridge · synthetic capability list and persisted fallback after restart. Locally verified. |
+| SC25-07 | `96f9366f` | Victoria Sterling | sc-script1 · argument checks before building. sc-package2 · isolated test identity. Locally verified. |
+| SC25-08 | `96f9366f` | Evelyn Morgan | Source comparison and Apple TN3137. Documentation corrected. No credential migration or protection-class guarantee. Locally verified. |
+| SC25-09 | `88d1f88a` | Rebecca Lawson | sc-ui-check, sc-ui-shipped · synthetic key ownership, loss of key status, cancellation and cleanup. Locally verified. |
+| SC25-10 | `88d1f88a` | Isabella Laurent, Amelia Foster | Model list before and after. sc-model2 and sc-modelstyle2 · retry instructions in both appearances after fixing wording. Locally verified. |
+| SC25-11 | `88d1f88a` | Isabella Laurent | Compact Projects PNGs at 820×560, BoardWorkflowTests and full-size comparison. Locally verified. |
+| SC25-12 | `88d1f88a` | Amelia Foster | sc-ui-shipped · approval Links, two agents and matching filenames. Work renders show requester. Locally verified. |
+| SC25-13 | `88d1f88a` | Charlotte Bennett, Amelia Foster | sc-tile2 and sc-tilestyle2 · original disabled state dimmed the badge. Custom button style restored contrast without enabling unsupported agents. Locally verified. |
+| SC25-14 | `88d1f88a` | Sophia Mitchell | sc-ui-check · help compared with external-tool behavior. No real network traffic needed. Locally verified. |
+| SC25-15 | `88d1f88a` | Sophia Mitchell, Rebecca Lawson | sc-ui-check · README and Help match 15-minute default, user setting and agent cutoff. Locally verified. |
+| SC25-16 | `88d1f88a` | Sophia Mitchell | sc-ui-check · revised plaintext and instructions in Markdown and JSON exports, warning verified in source. Locally verified. |
+| SC25-17 | `88d1f88a` | Sophia Mitchell | sc-ui-shipped · failed write, retry, draft and deadline identity. Locally verified. |
+
+### Independent ruling
+
+## Catherine Blackwood · Independent final assessment of ShadowCode
+
+**81/100 · VERIFICATION INCOMPLETE. Release veto.** I examined the changes from 2b883589 to 88d1f88a, both rounds of the ten independent reports, the challenges, register, carry-forward record and raw local results. I made no implementation changes and did not run the tests. I checked commands, outcomes and assertions against the source. The weighted score moved from 74.25 to 88.15. All ten scores remain below 95. Both the weighted result and this separate assessment miss 97.
+
+| Fixed chair criterion | Initial | Revised | Basis for change |
+|---|---:|---:|---|
+| Implementation correctness | 19/30 | 26/30 | Three bridge failures addressed with positive and negative cases. Scope transitions and large lists remain open. |
+| Recovery and data protection | 17/25 | 22/25 | Real SQLite retention, ownership, restore failure and room retry checks. Combined failure and live permissions remain open. |
+| Regression protection | 12/20 | 18/20 | Both final control styles passed after catching two UI regressions with the existing checks. Repeated release-commit verification remains open. |
+| Release reproducibility | 6/15 | 10/15 | Invalid flags rejected, test bundle checked and started. No release-identity archive or current hosted certification. |
+| Demonstrated end-user workflows | 0/10 | 5/10 | Packaged quit, forced termination, reopening and hosted control activation. Live agent and assistive journeys remain open. |
+
+### Chair challenges and rulings
+
+1. **Sterling.** Argument rejection before selecting a signing identity stands. A receipt from a dirty test build cannot attest to the final distribution package. Interrupt promotion between app and receipt and verify a stale pair is rejected.
+2. **Hayes.** Accept SC25-03, 05 and 06 for the failures reported. In macos/Sources/ShadowCodeKit/Bridge, ShadowBridge.swift:350–386 and MCPClient.swift:189–208 now correlate replies before updating session state, persist the actual fallback and reject stalled cursors. The original unbounded sign-in path merits P1 despite the fixture stopping early. A nonterminal page at 1,000 projects still returns a subset. Test that boundary and cancellation during a reply. Do not infer complete coverage from pre-cancellation.
+3. **Morgan.** SC25-08 narrows a claim. The Keychain implementation is unchanged. Require isolated lock, denied access, update, deletion and upgrade evidence before relying on credential lifecycle behavior. The baseline scan cannot certify new files.
+4. **Lawson.** Shortcut capture checks are component tests using simulated windows. Physically change tabs and windows, close Settings, then verify ordinary typing and restoration of the prior global shortcut. The two first app runs each have ten issues across two tests. Corrected focused runs cannot replace complete reruns.
+5. **Laurent.** Accept the compact Projects and local-file guidance corrections. A partial row and simulated verification cannot establish that a user sees progress after Finder import. Verify a successful large import and all Settings tabs in an active window.
+6. **Chen.** Coordinator latency omits return to the UI. The later packaged measurements below supersede any inference that zero coordinator outliers clears SC-048. No trace identifies a specific blocking function.
+7. **Brooks.** Accept the P0 sibling preservation, P1 failed migration retention and reported rollback case. LibraryBackup.swift:123–139 and ShadowCodeScene.swift:140–148 still use existence or readability as proxies. Exercise inaccessible WAL/SHM, lost backup access during rollback, forced death and relaunch. Confirm file contents and the actual alert before claiming unconditional recovery.
+8. **Foster.** Distinct request names and targets stand. The hosted test omits the compact overlay callback in RootView.swift:169–179. Check keyboard focus on the intended card, subsequent inspector preference, VoiceOver order, enlarged text, contrast and Reduce Motion.
+9. **Bennett.** Unavailable controls are correctly disabled. First success and trust still need actual directed replies, selective cancellation, two simultaneous edits and reopening in fresh and returning profiles. No retention or comparative speed finding follows from button states.
+10. **Mitchell.** README.md:52–54 now says “by default”, resolving the interim P3. Preserve the export warning and verify its native panel at compact width. Test restore at the 30-second expiry boundary and check whether users understand optional command access.
+
+### Evidence and outstanding gates
+
+- The named files below are under scratch/board25/logs. sc-bridge:81–92,107–110 and BridgeTests.swift:233–303 cover stale JSON/SSE, preserved sessions, repeated and 200 distinct cursors, known projects and polling after reopening. sc-sre-final reports 13 startup and 28 storage cases. sc-core1 lists 710 tests, with 679 pass lines and 31 skips. sc-package2 verifies and launches the isolated test app. These are separate scopes.
+- sc-app1 and sc-shipped1 failed the retry phrase and badge contrast. sc-model2, sc-modelstyle2, sc-tile2 and sc-tilestyle2 passed the corrected focused cases without relaxing InkTests. At chair inspection sc-app2 and sc-shipped2 had no terminal summaries or exit records. Use the final test matrix for their later disposition. Do not count filtered reruns twice.
+- SC-048 remains open. In sc-room10000 and sc-instrumented-1/2, six immediate 230-send fills with 10,000 prior messages recorded **3 of 1,380 above 50 ms**, up to 56.83 ms. The four sc-settled-build-1/2 fills recorded **0 of 920** after a diagnostic two-second delay verified in the scratch RoomProbe.swift diff. The delayed variant changes the workload. Separately, sc-diagnostic recorded **5 of 1,000**, up to 83.59 ms with 83.05 ms on return. The sample has an empty call graph. Repeat immediate fills on an idle candidate and correlate slow returns with main-thread work. Keep the original threshold.
+- Keep SC-138 open pending explanation of early exits or the prior three consecutive complete checks on a single release commit with both exit traces and written acceptance. Six selected legacy tests reused prior binaries. They give no platform-wide result. Keep the prior numbered and unnumbered backlog distinct.
+- Complete the fresh and returning five-job matrix, real provider checks including goose and Open Interpreter under authorized test conditions, disconnect and scope-change races, durable deletion under storage failure, and supported-OS checks. Require exact-commit hosted builds, a signed and notarized candidate, first launch, rollback and a final review of package contents and disclosures. No prior conditional decision transfers to this candidate.
+
+The later sc-images2 log records 84 renders, one completed snapshot test and a separate skip. I inspected sc/latest/projects-compact-dark.png and setup-choose-compact-light.png. All three project actions are legible and unsupported entries retain status badges. The dark sidebar symbols remain faint in this capture. Check them in a live foreground window.
+
+### Final reconciliation · 88d1f88a
+
+**81/100 · VERIFICATION INCOMPLETE. Release veto stands.** This update supersedes the pending runs above. Regression protection rises one point from the provisional assessment. Both sc-app2 and sc-shipped2 exited zero with 269 passes and six skips each, including both corrected InkTests. Each worker exit followed its completed summary. The ordinary Kit and app total is 948 passed, 37 skipped. The shipped rerun and opt-ins are separate. sc-images2 rendered 84 images and sc-captures-final passed all three supplemental cases. sc-secrets2 reported no matches in 1,743 tracked files.
+
+sc-stress-final passed three short workloads including 3,006 turns and 251 undos. The clock, delayed-send and stale-quit rechecks exited zero, including resumption of 12 tasks. All 17 new corrections have local evidence within the register's stated limits.
+
+**SC-048 remains open.** In sc-idle-room, 2 of 920 sends exceeded 50 ms. In sc-trace-room, 5 of 1,000 did, including one coordinator delay. The new sample captured stacks but cannot assign them to individual sends. In sc-wal-room, none of the 3 slow sends among 2,000 overlapped the measured hard-limit checkpoint. Both idle and WAL runs passed all four reopen checks apiece. Keep the durability bound and trace individual UI returns. SC-138 still lacks repeated full checks and acceptance on one release commit. Prior backlog, live workflows, accessibility, compatibility, hosted and distribution gates remain as recorded above.
+
+---
+
+## Earlier board record
+
 # Cross-examination record · ShadowCode for Mac
 
 Round 1. This file records each material disagreement between reviewers. Defect numbers refer to `13-DEFECT-REGISTER.md`. Points about Shadow Studio are left out.

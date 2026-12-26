@@ -1,3 +1,49 @@
+# ShadowCode · 25 December 2026 · test coverage
+
+| Check | Baseline | Candidate |
+|---|---|---|
+| Source | `2b883589` | `88d1f88a` |
+| Weighted | 74.25 | 88.15 |
+| Chair | 54 | 81 |
+| Primary Mac tests | 973 listed, 936 passed, 37 skipped, 0 failed | 985 listed, 948 passed, 37 skipped, 0 failed |
+| Shipped control style | See prior hosted run | 275 listed, 269 passed, 6 skipped, 0 failed |
+
+A long room still misses the 50 ms return target. The historical early test exit remains unexplained. No candidate GitHub jobs, full legacy cross-platform suite, real provider matrix, physical Assistive Technology pass, clean upgrade or production distribution trial.
+
+The matrix below is the intake test design. Use [the results by execution and explicit skips](16-REGRESSION-REPORT.md) for actual coverage. No unlisted device or OS combinations are credited.
+
+# ShadowCode · QA matrix
+
+Scope at intake is the native Apple silicon Mac application. Treat all rows as pending end-to-end confirmation unless an execution record names the case, revision and result. The named fixtures identify available coverage, not a pass. The coordinator's initial Swift retry reached debug build completion. Record skipped or unavailable variants separately.
+
+For every row, run fresh and returning profiles against synthetic projects in isolated .test copies. Enumerate every visible button, menu and context item, shortcut, picker value, toggle and form field on the named surface. Compare enabled states and results across pointer, keyboard and VoiceOver. Include empty, loading, failure, retry, boundary, double submit, cancel, close and reopen. Record actions, elapsed time, focus, final UI and persisted state. Check minimum macOS 15, 26 and current on Apple silicon, low and normal memory, compact and expanded windows, light/dark/system, increased contrast, reduced motion, long Unicode and right-to-left text, alternate region and keyboard layout.
+
+| Case | Exercise | Expected evidence | Coverage route |
+|---|---|---|---|
+| C01 | New install, replace, interrupted upgrade, revert, remove and reinstall | Verified .test identifier, old copy restorable, existing library unchanged | test_install.sh, test_build.sh, check-start.sh, isolated device |
+| C02 | First open, onboarding, skip, setup again, invalid or unavailable project folders | No dead end, errors name recovery, no spurious profiles | OnboardingTests, WorkspaceSetupActionTests |
+| C03 | Locked library, second launch, schema upgrade, interrupted migration, malformed store, backup restore | Refusal or correct prior state, no silent reset | TwoCopiesTests, LibraryStorageTests, RecoveryCopyTests |
+| C04 | Projects, new conversation, rename, edit, pin, duplicate, archive, restore, delete and undo | Correct membership, folder, history and selection on reopen | RoomLifecycleTests, InterfaceRoomTests |
+| C05 | Agent setup, runtime install/cancel, reconnect and removal across adapters | Distinct profiles, no cross-room dispatch, explicit offline status | RuntimeInstallTests, adapter fixtures, isolated live checks pending |
+| C06 | Models, local import/download, disk full, pause/cancel, retry, memory cap, unload, gateway contention | Complete file only, clear queue owner, no silent cloud routing | ProfileAndModelTests, ProcessAndGatewayTests |
+| C07 | Compose, paste, mention one/all, change participants, submit twice, navigate during delayed send | Ordered single task per accepted send, next draft survives | InterfaceRoomTests, ParticipantTests, room-quit.py --slow-send |
+| C08 | Inbox and room edit/command requests, changed file, repeated Return, deny, timeout and stop | No stale write, decision reflected once on both surfaces | ApprovalWarningTests, ApprovalConsentTests |
+| C09 | Pause, resume, stop, retry, handoff, Activity, Mission Control and long queues | No replay, visible limits and accurate terminal summaries | CoordinatorHandoffTests, QueueAndInboxTests, QueueFillBenchmark |
+| C10 | Quit, forced exit, sleep, clock change, restart during save and approval | Draft, order and interruption labels retained before and after reopening | room-quit.py --draft --correct-clock, --resume, CoordinatorSleepTests |
+| C11 | Memory approval, rejection, changes and removal | Provenance shown, only active approved records surface | ActivityAndMemoryTests |
+| C12 | Find, global search, sidebar, inspector, presentation, Help, window and Room menus | Exact result focus, dismissal and navigation match shortcuts | ShadowCodeScene.swift:276–360, InterfaceDetailTests |
+| C13 | General appearance, notifications denied, menu bar and Quick Chat record, change focus, disable/reset | Notifications route correctly, other windows keep typing, old binding preserved on cancellation | CompanionTests, SystemPresenceTests, recorder gap in QA review |
+| C14 | Local Models limits, Agents budgets and key reissue, Permissions expiry and command toggle | Saved values match active behavior, failed writes revert visibly | SettingsStoreTests, SessionPermissionTests |
+| C15 | ShadowBridge and T3 connection, invalid address, cancel, disconnect, restart | Prior settings restored after failure, no stalled waits | BridgeModelTests, BridgeRollbackTests, synthetic endpoint |
+| C16 | Privacy & Storage, recalculate, export diagnostics, Finder, Advanced runtime and gateway | Redacted export, cancel leaves target intact, metrics reflect runtime | SettingsView.swift:380–490, FileExportTests |
+| C17 | Markdown and JSON room exports, Unicode, 100k+ history, conflicting target, permission denial | Decode and compare full ordered transcript, prior destination retained on failure | FileExportTests, exportBeyondOneHundredThousand |
+| C18 | Rebuild, both SDK styles, scripted room under load, launch and helper shutdown | Nonzero finished suites, skips itemized, latency and residual processes recorded | swift test, shipped-style-tests.sh, endurance.sh, room-quit.py |
+| C19 | Legacy 2.x Linux and Windows | Separate evidence required for those clients, excluded from Mac results | Native, Tauri and UI suites pending under separate platform scope |
+
+---
+
+## Earlier board record
+
 # ShadowCode: comprehensive test matrix
 
 Prepared by Reviewer 04, Rebecca Lawson. Companion to `05-QA-REVIEW.md`.

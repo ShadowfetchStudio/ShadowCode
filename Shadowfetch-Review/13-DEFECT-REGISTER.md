@@ -1,3 +1,190 @@
+## ShadowCode · 25 December 2026 · consolidated register
+
+These IDs cover this review. Earlier IDs and dispositions remain below. Reporter and verifier numbers refer to files 02–12 via the reviewer key. Baseline line numbers are relative to the source at intake. The numbered reports retain supporting traces. Test names refer to the evidence index in 16. A documentation fix certifies only its stated scope.
+
+01 Victoria Sterling · 02 Alexander Hayes · 03 Evelyn Morgan · 04 Rebecca Lawson · 05 Isabella Laurent · 06 Marcus Chen · 07 Nathan Brooks · 08 Amelia Foster · 09 Charlotte Bennett · 10 Sophia Mitchell · 11 Catherine Blackwood
+
+### SC25-01 · P0 · Persistence
+
+- Nathan Brooks reviewed `LibraryBackup.swift:38`.
+- **Observed behavior, cause and impact** — Prefix sweep recursively removes unrelated partial siblings.
+- **Reproduction** — Add db.partial-notes with a sentinel and request a backup on a full disk.
+- **Expected** — Keep unrelated data intact.
+- **Correction** — Remove only owned temporary files. Implemented in `3f848d15`.
+- **Independent verification** — Nathan Brooks. sc-sre-final · db.partial-notes, unmarked UUID, file and directory sentinels survive, marked orphan removed.
+- **Disposition** — Locally verified.
+
+### SC25-02 · P1 · Recovery
+
+- Nathan Brooks reviewed `LibraryBackup.swift:53, Store.swift:206`.
+- **Observed behavior, cause and impact** — Rotation before migration discards the oldest recovery point after failure.
+- **Reproduction** — Fail first migration with three existing backups.
+- **Expected** — Keep all three prior copies.
+- **Correction** — Defer rotation until success. Implemented in `3f848d15`.
+- **Independent verification** — Nathan Brooks. sc-sre-final · three real copies, four failed migrations and version 7 retained.
+- **Disposition** — Locally verified.
+
+### SC25-03 · P1 · Reliability
+
+- Catherine Blackwood, Alexander Hayes, Marcus Chen reviewed `ShadowBridge.swift:365`.
+- **Observed behavior, cause and impact** — Empty cyclic or changing project pages can hang refresh.
+- **Reproduction** — Serve empty repeated and unique cursor pages.
+- **Expected** — Reject a stalled page stream.
+- **Correction** — Bound pages and reject cycles. Implemented in `35f17495`.
+- **Independent verification** — Alexander Hayes. sc-bridge · cycles, 200 distinct cursors, valid pages and cancellation.
+- **Disposition** — Locally verified.
+
+### SC25-04 · P2 · Recovery
+
+- Nathan Brooks reviewed `LibraryBackup.swift:94, ShadowCodeScene.swift:140`.
+- **Observed behavior, cause and impact** — Silent rollback errors can leave sidecars separated while UI claims no change.
+- **Reproduction** — Fail publication and a rollback move.
+- **Expected** — Explain partial recovery.
+- **Correction** — Check every return move and show recovery guidance. Implemented in `3f848d15`.
+- **Independent verification** — Nathan Brooks. sc-sre-final · injected sidecar failure retained both files and identified the damaged copy. sc-recovery initially lost reassurance on a rejected backup, corrected and rechecked.
+- **Disposition** — Locally verified.
+
+### SC25-05 · P2 · Correctness
+
+- Alexander Hayes, Catherine Blackwood reviewed `MCPClient.swift:184`.
+- **Observed behavior, cause and impact** — Unchecked JSON IDs let stale results bind to current requests.
+- **Reproduction** — Send stale or missing id through test peer.
+- **Expected** — Return only matched results.
+- **Correction** — Check envelope before session or result. Implemented in `35f17495`.
+- **Independent verification** — Alexander Hayes. sc-bridge · stale and absent JSON/SSE IDs, session binding and normal replies.
+- **Disposition** — Locally verified.
+
+### SC25-06 · P2 · Reliability
+
+- Catherine Blackwood reviewed `ShadowBridge.swift:350`.
+- **Observed behavior, cause and impact** — Partial capability list is saved as live after promising polling.
+- **Reproduction** — Return only some event names.
+- **Expected** — Use advertised fallback.
+- **Correction** — Persist effective event support. Implemented in `35f17495`.
+- **Independent verification** — Alexander Hayes. sc-bridge · synthetic capability list and persisted fallback after restart.
+- **Disposition** — Locally verified.
+
+### SC25-07 · P2 · Build
+
+- Victoria Sterling reviewed `macos/scripts/build-app.sh:16`.
+- **Observed behavior, cause and impact** — Unknown flags select production defaults.
+- **Reproduction** — Pass --tset or extra arguments to stub build.
+- **Expected** — Fail before signing selection.
+- **Correction** — Reject unexpected arguments. Implemented in `96f9366f`.
+- **Independent verification** — Victoria Sterling. sc-script1 · argument checks before building. sc-package2 · isolated test identity.
+- **Disposition** — Locally verified.
+
+### SC25-08 · P2 · Privacy
+
+- Evelyn Morgan reviewed `Security/Keychain.swift:13,48`.
+- **Observed behavior, cause and impact** — File-based login Keychain cannot substantiate first-unlock protection class.
+- **Reproduction** — Inspect item dictionaries and Apple TN3137.
+- **Expected** — Describe supported controls only.
+- **Correction** — Preserve identity and correct assumptions. Implemented in `96f9366f`.
+- **Independent verification** — Evelyn Morgan. Source comparison and Apple TN3137. Documentation corrected. No credential migration or protection-class guarantee.
+- **Disposition** — Locally verified.
+
+### SC25-09 · P2 · Input
+
+- Rebecca Lawson reviewed `SettingsView.swift:506`.
+- **Observed behavior, cause and impact** — Unscoped shortcut monitor may swallow keys outside recording.
+- **Reproduction** — Arm then change tabs or windows.
+- **Expected** — Release monitor and restore binding.
+- **Correction** — Scope capture to window and cancel on disappearance. Implemented in `88d1f88a`.
+- **Independent verification** — Rebecca Lawson. sc-ui-check, sc-ui-shipped · synthetic key ownership, loss of key status, cancellation and cleanup.
+- **Disposition** — Locally verified.
+
+### SC25-10 · P2 · Models
+
+- Isabella Laurent reviewed `ModelsView.swift:36, Coordinator.swift:2775`.
+- **Observed behavior, cause and impact** — Filtered import-only models hide progress and suggest impossible download.
+- **Reproduction** — Inspect fresh list and failed import.
+- **Expected** — Expose supported local files.
+- **Correction** — Separate file-only and downloadable models. Implemented in `88d1f88a`.
+- **Independent verification** — Isabella Laurent, Amelia Foster. Model list before and after. sc-model2 and sc-modelstyle2 · retry instructions in both appearances after fixing wording.
+- **Disposition** — Locally verified.
+
+### SC25-11 · P3 · Layout
+
+- Isabella Laurent reviewed `WorkspaceViews.swift:213`.
+- **Observed behavior, cause and impact** — Horizontal row clips both project actions.
+- **Reproduction** — Open Projects at 820x560.
+- **Expected** — Read both in compact layout.
+- **Correction** — Allow vertical fallback. Implemented in `88d1f88a`.
+- **Independent verification** — Isabella Laurent. Compact Projects PNGs at 820×560, BoardWorkflowTests and full-size comparison.
+- **Disposition** — Locally verified.
+
+### SC25-12 · P2 · Accessibility
+
+- Amelia Foster reviewed `InspectorView.swift:40`.
+- **Observed behavior, cause and impact** — Duplicate edit links hide requesting agent.
+- **Reproduction** — Open conflict fixture for two agents.
+- **Expected** — Identify requester before activation.
+- **Correction** — Name requester without exposing extra content. Implemented in `88d1f88a`.
+- **Independent verification** — Amelia Foster. sc-ui-shipped · approval Links, two agents and matching filenames. Work renders show requester.
+- **Disposition** — Locally verified.
+
+### SC25-13 · P3 · Onboarding
+
+- Charlotte Bennett reviewed `OnboardingView.swift:143`.
+- **Observed behavior, cause and impact** — Unavailable agent looks selectable but toggle is ignored.
+- **Reproduction** — Press unsupported agent.
+- **Expected** — Convey disabled state.
+- **Correction** — Disable unavailable entries and preserve help. Implemented in `88d1f88a`.
+- **Independent verification** — Charlotte Bennett, Amelia Foster. sc-tile2 and sc-tilestyle2 · original disabled state dimmed the badge. Custom button style restored contrast without enabling unsupported agents.
+- **Disposition** — Locally verified.
+
+### SC25-14 · P2 · Privacy
+
+- Sophia Mitchell reviewed `Help.html:44`.
+- **Observed behavior, cause and impact** — Local inference wording obscures external tools.
+- **Reproduction** — Compare local-model help and settings.
+- **Expected** — State network limits.
+- **Correction** — Explain external transfers. Implemented in `88d1f88a`.
+- **Independent verification** — Sophia Mitchell. sc-ui-check · help compared with external-tool behavior. No real network traffic needed.
+- **Disposition** — Locally verified.
+
+### SC25-15 · P3 · Help
+
+- Sophia Mitchell reviewed `Help.html:31`.
+- **Observed behavior, cause and impact** — Fixed timeout wording ignores setting.
+- **Reproduction** — Choose five minutes and read help.
+- **Expected** — Describe actual configurable interval.
+- **Correction** — Describe default and override. Implemented in `88d1f88a`.
+- **Independent verification** — Sophia Mitchell, Rebecca Lawson. sc-ui-check · README and Help match 15-minute default, user setting and agent cutoff.
+- **Disposition** — Locally verified.
+
+### SC25-16 · P2 · Export
+
+- Sophia Mitchell reviewed `AppModel.swift:1185`.
+- **Observed behavior, cause and impact** — No-keys promise ignores secrets in revised message text.
+- **Reproduction** — Export edited text with dummy marker.
+- **Expected** — Warn about revisions and content.
+- **Correction** — State scope on save. Implemented in `88d1f88a`.
+- **Independent verification** — Sophia Mitchell. sc-ui-check · revised plaintext and instructions in Markdown and JSON exports, warning verified in source.
+- **Disposition** — Locally verified.
+
+### SC25-17 · P2 · Undo
+
+- Sophia Mitchell reviewed `AppModel.swift:1289`.
+- **Observed behavior, cause and impact** — Undo removes retry before restoration succeeds.
+- **Reproduction** — Inject a transient database failure.
+- **Expected** — Keep failed restore retryable.
+- **Correction** — Forget only successful restores. Implemented in `88d1f88a`.
+- **Independent verification** — Sophia Mitchell. sc-ui-shipped · failed write, retry, draft and deadline identity.
+- **Disposition** — Locally verified.
+
+
+### Triage boundary
+
+A protection class on the macOS login Keychain is a policy-description issue in this review. No disclosure was observed. Optional enhancements, subjective preferences, and unverified live behaviors are tracked outside the count. Commit membership alone does not establish a repair.
+
+The intake register lists zero open P0–P2, fourteen P3 (four numbered and ten unnumbered) and ten numbered P4 plus other proposals. See [the reconciliation](19-REMAINING-IMPROVEMENTS.md) before interpreting the older count of 14. Keep those dispositions until their original acceptance steps are met. SC-142 stays closed by owner direction. SC-138 and SC-048 still lack closure evidence.
+
+---
+
+## Earlier board record
+
 # Defect register · ShadowCode for Mac
 
 This file merges reports 02 to 12, the test matrix (14), the cross-examination and every later check. It adds no new judgment. Baseline 92eb5ffc. Updated on 24 December 2026, for `fc80c2c8`, version 3.0.2.

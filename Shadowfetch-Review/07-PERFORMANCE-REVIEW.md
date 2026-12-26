@@ -1,3 +1,49 @@
+# ShadowCode · 25 December 2026 · Performance · Marcus Chen
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+## Marcus Chen · Performance verification · ShadowCode
+
+**79/100, up from 68.** Interactive responsiveness 15/25 unchanged (no packaged room timings), repeated workload 17/20 (+1 for verified queue and export correctness with mixed timings), resource limits and cleanup 18/20 (+6 for bounded project retrieval), distribution size 14/15 unchanged, reproducible validation 15/20 (+4 for paired runs and targeted fixtures). **VERIFICATION INCOMPLETE.**
+
+- **SC25-03 verified for the reported loop.** In macos/Sources/ShadowCodeKit/Bridge/ShadowBridge.swift:367–386 cancellation checks, a seen-cursor set and a 200-request ceiling close the empty-page loop. Board logs/sc-bridge:81–93 show repeat, cycle, 200 distinct cursors, preserved state, valid pagination and archived filtering passing. The independent counting stub in hayes/second/pages.log stopped at two calls.
+- **Challenge to Hayes.** His termination result stands. The separate 1,000-project cutoff still returns success with a cursor outstanding. Tests/ShadowCodeKitTests/BridgeTests.swift:271–303 exercises stalled empty pages and pre-cancellation. Those results leave completeness beyond the cutoff, in-flight cancellation and the elapsed time of 200 slow replies open. Live T3 was skipped at sc-bridge:132–133.
+- **Paired timings.** Board logs/sc-basebench and sc-afterbench:6–9, debug coordinator, 10,000 prior messages, two rounds each. Zero of 1,460 sends per build exceeded 50 ms. At 230 sends the totals went from 40.5/39.4 to 80.6/37.5 ms. At 500 they went from 91.4/85.5 to 95.5/110.8 ms and p99 from 0.435/0.418 to 2.082/2.378 ms. The latter slowdown merits repetition. Studio's probe began at 19:26:21, overlapping the candidate run. Two sequential rounds cannot establish causation. sc-export1:6 records 0.863 s for the entire 100,001-row test including setup and order validation. No matched export baseline.
+- **Hold.** Repeat in alternating order on an idle machine, including the eight packaged test-room fills and UI tick, RSS, CPU and startup measures. Coordinator timing excludes the UI return path. Energy, older hardware and sustained use remain open.
+
+### SC-048 addendum · 88d1f88a · open
+
+Packaged test evidence now available. Two 230-send fills per history, short synthetic text. At 1,000 prior messages no send exceeded 50 ms (sc-room1000:8,26). At 10,000, sends 47 and 41 took 56.83 and 54.22 ms. The return to the main actor accounted for 56.59 and 53.92 ms respectively, with under 0.3 ms apiece in the coordinator (sc-room10000:8–9,27–28). All four reopen checks preserved the queue. Score unchanged.
+
+RoomProbe.swift:142–173 starts timing after the coordinator reports a pending approval, without waiting for the first transcript layout. Compare this opening burst with a separately timed settled-window control. Correlate main-thread samples with AppModel.swift:609–625,725–764 snapshot publication and RoomView.swift:272–313,704–723 transcript anchoring and task-strip resizing. No view is implicated conclusively. Preserve the original gate, complete history and prompt approval updates. Defer implementation changes until a repeated trace identifies the work.
+
+### Independent ABBA follow-up · SC-048 remains open
+
+Both source trees point to 88d1f88a. The only macOS difference in settled-src is a two-second diagnostic sleep in RoomProbe.swift:149–150 before timing starts. Command timestamps confirm A1, B1, B2, A2 in logs/sc-instrumented-{1,2} (A) and sc-settled-build-{1,2} (B). Each condition covered four 230-send fills with 10,000 prior messages. All eight recovery checks passed.
+
+Per-fill p99 ranged from 2.20 to 29.06 ms immediately and 0.18 to 0.37 ms after waiting. One of 920 immediate sends exceeded 50 ms (51.53 ms returning to the main actor), versus zero of 920 delayed sends. The delayed probe still recorded a 65.30 ms UI tick gap during the send-and-settle window. Prioritize tracing work overlapping room opening. Four fills per condition cannot identify a responsible view or establish that stalls are eliminated. Keep the original timing gate and score. The diagnostic delay moved work outside measurement and should stay out of production.
+
+**One-second diagnostic sample.** sc-trace-room:11–15 records three 67–83 ms main-actor returns and one 61.94 ms coordinator interval. In child-room.sample:9352–9376, 46 of 47 samples under that worker’s Coordinator.send stack entered the 8,000-page SQLite checkpoint path (SQLite.swift:92–93,330–345), 45 in sync calls. Separate fixture seeding also checkpointed. Aggregated stacks cannot assign samples to send 281 or identify a specific view behind the UI stalls. The 105.96 ms send during a local download in sc-mixed-final did not recur across sc-download-basebench-{1,2,3} or sc-download-verify-{1,2,3} (0/1,380 over 50 ms). Time each checkpoint with page counts and send IDs alongside UI publication and layout. Retain the WAL safety bound and original probe pending correlation.
+
+## Independent intake
+
+# 06 · Marcus Chen · ShadowCode performance · main 2b883589
+
+1. **Executive summary.** The app limits large diff work and gateway responses. A project refresh can still make unlimited requests. Packaged UI latency remains an open measurement.
+2. **Initial score 68/100.** Fixed rubric for both rounds, with partial credit for implemented controls and historical measurements. Interactive responsiveness 15/25 (instrumented, past stalls), repeated workload 16/20 (diff bounds and prior throughput), resource limits and cleanup 12/20 (gateway protected, projects unbounded), distribution size 14/15 (compact, identifiable payload), reproducible validation 11/20 (useful probes, missing current packaged and endurance results). Domain judgment separate from test coverage.
+3. **Areas inspected.** Mac app, room send and refresh, SQLite queue history, diff previews, gateway, bridge, packaged files. Paths below start at macos/ unless stated.
+4. **Evidence.** Measured scratch/board25/assets/sc/ShadowCode-3.0.2-1249.zip at 13,930,509 bytes and unpacked app at 44,536,398 logical bytes across 38 regular files excluding symlinks, including llama-server at 23,263,456. Artifact identity comes from Info.plist, source equivalence unverified. Board logs/sc-baseline:885–892 record passing oversized upstream and repeated tool cursor tests. Sources/ShadowCodeKit/Inference/Gateway.swift:709–730 limits the response. Sources/ShadowCodeApp/Model/ReviewLines.swift:55–102 limits complex comparisons and preview rows. Historical only, repository .ai-learning/KNOWN_ISSUES.md:3 reports 9/4,000 packaged sends over 50 ms. .ai-learning/SESSION_HANDOFF.md:3 reports zero over 50 ms for R31's coordinator benchmark. Tests/ShadowCodeKitTests/QueueFillBenchmark.swift:43–76 times coordinator calls, while Sources/ShadowCode/RoomProbe.swift:153–201 includes UI resumption. The latter remains necessary.
+5. **Confirmed deficiency · P2 · project pagination.** Sources/ShadowCodeKit/Bridge/ShadowBridge.swift:342–345,365–375,439–442. Static trace, no runtime reproduction claimed. Have a local fake return an empty projects array and nextCursor 1 repeatedly. Each successful reply leaves count zero and cursor nonnil. The connection check or refresh continues making requests until interrupted instead of terminating with a useful error. MCPClient.swift:243–261 guards tool discovery only.
+6. **Potential concerns.** Large room rerendering and actor scheduling may contribute to slow sends. No current trace isolates the cause.
+7. **Recommended corrections.** Reject repeated project cursors and bound page count even on unique empty pages. Return an explicit error before replacing cached state with a partial result. Profile UI delays before changing scheduling.
+8. **Required tests.** Bound fake requests and exercise repeated, cyclic, unique empty, valid multipage, cancelled and archived results, including cache preservation. Repeat eight 500-send packaged test-room fills on the same idle Mac with fixed seeded history before and after. Require correct order and visibility, record bootstrap, p99, maximum, count over 50 ms, UI tick gaps and process memory. Investigate every threshold miss. Run the release coordinator benchmark separately.
+9. **Unverified areas.** No app launched in this pass. Fresh launch, animation, battery, CPU, memory, network throughput, extended sessions, older supported hardware, other platforms and before/after effects remain pending.
+10. **Initial recommendation · VERIFICATION INCOMPLETE.** Hold release for pagination correction, independent tests and packaged latency evidence.
+
+---
+
+## Earlier board record
+
 # Performance review · ShadowCode for Mac
 
 Reviewer 06, Marcus Chen, Performance Engineering Lead. Round 1, 22 December 2026, commit 92eb5ffc.

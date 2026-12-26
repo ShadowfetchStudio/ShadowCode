@@ -1,3 +1,34 @@
+# ShadowCode · 25 December 2026 · CTO · Victoria Sterling
+
+The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.
+
+# Victoria Sterling • CTO • second review • ShadowCode
+
+**SC-CTO-01 independently verified.** In the board worktree, `macos/scripts/build-app.sh:13–16` now rejects invalid options before choosing an identity. In a fresh scratch Git fixture I reran the original typo and trailing argument plus duplicate, empty, case and whitespace variants. All six exited 2 before identity selection or Swift. Both valid forms reached the Swift stub with their intended IDs (`scratch/board25/second/cto-probes.log`). The added regressions at `macos/scripts/test_build.sh:10–17` cover the original two cases. Logs `sc-script1` and `sc-package` exited 0 including replacement tests, bundle checks and launch with a new library. I read the packaged plist and independently matched all three program SHA-256 values to the receipt for test build 1249. It reports uncommitted changes.
+
+**Challenge to Hayes.** Seven repeated pages establish failure to advance, not an observed infinite wait. The original loop had no independent bound. The actual bridge tests now cover repeated, alternating and 200 distinct empty pages, pre-cancellation, two valid pages and archived records. The JSON and SSE fixtures verify rejected IDs and subsequent session preservation (`macos/Tests/ShadowCodeKitTests/BridgeTests.swift:233–304`, `sc-core1:289–301`). Accept both narrow corrections. Page limits do not settle disconnect while refreshing. `ShadowBridge.swift:450–464` holds a connection across awaits. Keep a delayed disconnect or scope-change test pending, separate from the reproduced defects.
+
+**Revised 91/100, up from 82.** Module ownership 22/25 and dependencies 19/20 unchanged. Migration and scale 18/20 (+1 from 28 recovery tests in `sc-sre-final`), build integrity 19/20 (+5 for identity and receipt verification), operational evidence 13/15 (+3 for actual bundle launch and replacement tests). **VERIFICATION INCOMPLETE.** Current full suites, interrupted receipt promotion, oldest-OS behavior, hosted checks and a clean signed distribution archive were not all verified in this pass.
+
+## Independent intake
+
+# Victoria Sterling • CTO • ShadowCode • initial review
+
+1. **Summary.** Continue investing in the native Mac architecture. Its test and production builds need an unambiguous identity contract.
+2. **Initial score 82/100.** Module ownership 22/25 for the one-way UI dependency and separate watchdog, with substantial routing concentrated in one actor. Migration and scale 17/20 for transactional steps and separate read paths, pending concurrent recovery. Platform and dependencies 19/20 for Swift 6, arm64 and pinned model source. Build integrity 14/20 for signature checks and receipts with the argument failure below. Operational evidence 10/15 for distinct CI jobs without observed results for this revision. Same five criteria apply on retest.
+3. **Inspected.** Clean main `2b883589`, Mac 3.x package, persistence, coordinator, model helper, build, install and CI.
+4. **Evidence.** `macos/Package.swift:4-43` sets Swift strictness, macOS 15 and target direction. Under `macos/Sources/ShadowCodeKit`, `Coordinator/Coordinator.swift:27-59` separates display, search and draft reads. `Persistence/Store.swift:198-217,346-357` attempts a backup, rejects newer schemas and commits each upgrade step. `macos/scripts/build-llama.sh:17-41` pins Metal inputs. `.github/workflows/ci.yml:68-123` separates app, shipped-style and assembled-app tests.
+5. **Confirmed SC-CTO-01 · P2 · build isolation.** In a disposable Git repo, copy `macos/scripts/build-app.sh`, put a Swift stub exiting 39 first on PATH, and trace with bash -x. Both `--tset` and `--test unexpected` reached the stub. The typo selected `com.shadowfetch.shadowcode`. Lines 16-20 inspect only argument one and line 29 discards the rest. Lines 73-87 would apply the selected identifier and signing path. A tester could produce a real-identity app by mistake. Neither signing nor launch occurred. Expected an immediate usage failure.
+6. **Concerns to verify.** Promotion and the separate receipt move at `macos/scripts/build-app.sh:92-104` leave an interruption window. Verify how consumers detect a stale receipt. No mismatch reproduced.
+7. **Correction.** Accept zero arguments or exactly one literal `--test`. Reject every other combination before Git, compilation or signing. Keep both valid defaults.
+8. **Required tests.** Extend `macos/scripts/test_build.sh` with misspelled, empty, duplicate and trailing arguments. Require exit 2 and zero subprocess builds. Both valid invocation forms reached the stub with their intended IDs. Repeat Swift, shipped-style, isolated test bundle and rollback tests. Exercise older and newer schemas with synthetic libraries.
+9. **Coverage.** Source review and four isolated argument probes only. No production launch, current hosted results, oldest-OS run, signed archive, legacy 2.x validation or five-year scale claim.
+10. **Initial recommendation.** VERIFICATION INCOMPLETE. Hold release while the P2 and required deployment checks remain open.
+
+---
+
+## Earlier board record
+
 # Reviewer 01 · Chief Technology Officer · ShadowCode for Mac
 
 Reviewer: Victoria Sterling. Round 1, independent, read-only. Baseline 92eb5ffc.
