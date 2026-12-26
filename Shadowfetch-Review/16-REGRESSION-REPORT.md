@@ -420,6 +420,6 @@ The source window runs from `ccebf5fe` through `194ddf2e`. Each tag identifies `
 
 SC-048 uses ten fills of 230 sends with 10,000 earlier messages and a pending approval. The timer starts immediately before enqueue and stops on main-actor return. The historical misses were 56.834708, 54.219458, 51.771375, 52.355084 and 53.733917 ms. The original individual fast samples are unavailable. See `registers/history/INCIDENTS.md` and `evidence/sc/room/board25/original.json` in the campaign package. No new qualifying trial is recorded.
 
-### Mac build 1272 · precommit evidence
+### Mac build 1273 · precommit evidence
 
 On 26 December UTC, `publication7-red2` and `recovery8-red` exposed model replacement, countdown and recovery failures. After corrections, `publication8-green` passed all 53 selected Swift functions with no skips on the working sources committed through `eba765a0`. This was a focused run. The earlier Rust attachment and diagnostic controls passed, but the interrupted integration run supplied no final result. The campaign ledger records checks on the committed tree separately.
