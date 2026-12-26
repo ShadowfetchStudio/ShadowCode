@@ -34,6 +34,41 @@ import Testing
         #expect((try? Data(contentsOf: side)) == sentinel)
     }
 
+    // SC26-34. The confirmation promised to unlink an import. An unrelated
+    // same-size regular file now occupies the link's name.
+    @Test func aConfirmedUnlinkCannotRemoveAReplacementFile() async throws {
+        let root = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: root), secrets: MemorySecretStore(),
+                                home: root, llamaServer: nil, adapters: [:])
+        let source = root.appendingPathComponent("my-source.gguf")
+        let original = Data("AAAA".utf8), replacement = Data("BBBB".utf8)
+        try original.write(to: source)
+        var model = ModelCatalog.qwen3_4b
+        model.sizeBytes = Int64(original.count)
+        model.sha256 = try FileHash.sha256(source)
+        try await c.importModel(model, from: source)
+        let link = c.paths.models.appendingPathComponent(model.fileName)
+        let confirmed = try #require(c.importedModelSource(model.fileName))
+        try #require(confirmed.resolvingSymlinksInPath() == source.resolvingSymlinksInPath())
+        try FileManager.default.moveItem(at: link, to: root.appendingPathComponent("kept-link"))
+        try replacement.write(to: link, options: .withoutOverwriting)
+        do { try await c.deleteModel(model.id) } catch is ShadowError { }
+        #expect((try? Data(contentsOf: link)) == replacement)
+        #expect((try? Data(contentsOf: source)) == original)
+        await c.shutdown()
+    }
+
+    @Test func wallClockAdvanceCannotPurgeAnotherActiveUndo() async throws {
+        let (c, workspace, _, _) = try await RoomLifecycleTests().make()
+        let recent = try await c.createRoom(workspaceID: workspace.id, title: "New", agentIDs: [])
+        _ = try await c.saveDraft(Draft(roomID: recent.id, body: "preserve"))
+        try await c.deleteRoom(recent.id)
+        await c.purgeDeletedRooms(everything: false, now: Date.now.addingTimeInterval(60))
+        #expect(try await c.undoDeleteRoom(recent.id))
+        #expect(try await c.draft(roomID: recent.id)?.body == "preserve")
+        await c.shutdown()
+    }
+
     // SC26-36. Use a fixed clock so scheduling delays cannot change which deadline has passed.
     @Test func oneRoomsExpiryMustNotShortenAnotherRoomsUndo() async throws {
         let (c, workspace, _, _) = try await RoomLifecycleTests().make()

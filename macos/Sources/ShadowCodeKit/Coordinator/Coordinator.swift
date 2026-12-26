@@ -441,6 +441,10 @@ public actor Coordinator {
     /// The room disappears at once and is purged after `deleteUndoWindow` (or at the next
     /// launch); `undoDeleteRoom` brings it back until then.
     public func deleteRoom(_ id: String) async throws {
+        _ = try await deleteRoomForUndo(id)
+    }
+
+    public func deleteRoomForUndo(_ id: String) async throws -> (date: Date, end: ContinuousClock.Instant) {
         let contents = try await store.roomContents(id)
         guard contents.activeTasks == 0 else {
             throw ShadowError.conflict("An agent is still working in this room. Stop its work first, then delete the room.")
@@ -450,14 +454,14 @@ public actor Coordinator {
         }
         await closeSessions(roomID: id)
         let title = try await store.room(id)?.title ?? "a room"
-        try await store.markDeleted(id)
+        let deadline = try await store.markForUndo(id, window: Self.deleteUndoWindow)
         await activity("room", "Deleted room \(title)", roomID: id)
         emit(.roomsChanged)
-        let window = Self.deleteUndoWindow
         Task { [weak self] in
-            try? await Task.sleep(for: window)
+            try? await Task.sleep(until: deadline.end, clock: .continuous)
             await self?.purgeDeletedRooms()
         }
+        return deadline
     }
 
     @discardableResult
@@ -2783,22 +2787,10 @@ public actor Coordinator {
         // Imported files are used where they are (a link in the models folder), never copied:
         // local models are many gigabytes. Deleting the model later removes only the link.
         try FileManager.default.createDirectory(at: paths.models, withIntermediateDirectories: true)
-        let directory = try modelDirectory(for: model.fileName)
-        defer { close(directory) }
         let destination = paths.models.appendingPathComponent(model.fileName)
         let source = file.resolvingSymlinksInPath().standardizedFileURL
         let needsLink = source != destination.resolvingSymlinksInPath().standardizedFileURL
-        try await register(model) {
-            guard needsLink else { return }
-            // Import can claim an unused name, never erase an item that appeared there.
-            guard symlinkat(source.path, directory, model.fileName) == 0 else {
-                if errno == EEXIST {
-                    throw ShadowError.conflict("An item named \(model.fileName) already exists in Models. Keep it or move it aside before importing another copy.")
-                }
-                throw ShadowError.unavailable(reason: "Couldn’t link \(model.name) in Models.",
-                                              nextStep: "Check access to the models folder and try again.")
-            }
-        }
+        try await register(model, imported: true, linkSource: needsLink ? source : nil)
         await activity("model", "Imported \(model.name) from a file on this Mac")
     }
 
@@ -2814,11 +2806,31 @@ public actor Coordinator {
         return directory
     }
 
-    private func register(_ model: CatalogModel, publish: @Sendable () throws -> Void = {}) async throws {
+    private func register(_ model: CatalogModel, imported: Bool = false, linkSource: URL? = nil) async throws {
+        let directory = try modelDirectory(for: model.fileName)
+        defer { close(directory) }
+        // Prepare the exact link privately. Even a failed receipt write must
+        // leave the public name free for the next import.
+        let pending = try linkSource.map { try HeldModel(directory: directory, name: model.fileName, action: .link($0)) }
+        defer { pending?.finish() }
+        let observed = try pending?.original ?? ModelEntry.read(directory, model.fileName)
+        guard let observed, imported || observed.link == nil else { throw ModelDeletion.changed }
         let record = InstalledModel(id: model.id, name: model.name, fileName: model.fileName, sizeBytes: model.sizeBytes,
                                     sha256: model.sha256, license: model.license, sourceURL: model.downloadURL.absoluteString,
                                     contextLength: model.contextLength)
-        try await store.registerModel(record, publish: publish)
+        do {
+            try await store.registerModel(record, receipt: observed.receipt(imported: imported)) {
+                try pending?.publish()
+                guard try ModelEntry.read(directory, model.fileName)?.identity == observed.identity else {
+                    throw ModelDeletion.changed
+                }
+            }
+        } catch {
+            // A link already published before a COMMIT failure is retryable.
+            // Never clean up the public name after publication.
+            try? pending?.discard()
+            throw error
+        }
         emit(.modelsChanged)
     }
 
@@ -2829,22 +2841,40 @@ public actor Coordinator {
         return URL(fileURLWithPath: target)
     }
 
+    public func prepareModelDeletion(_ model: InstalledModel) async throws -> ModelDeletion {
+        let receipt = try await store.setting(model.fileReceiptKey)
+        let directory = try modelDirectory(for: model.fileName)
+        defer { close(directory) }
+        let deletion = try ModelDeletion(model: model, directory: directory, models: paths.models, receipt: receipt)
+        // Earlier versions recorded a checksum but no ownership receipt. Check
+        // regular files off the actor, without ever opening an import target.
+        if receipt == nil, !deletion.missing, deletion.source == nil, !model.sha256.isEmpty {
+            let digest = try await Task.detached(priority: .utility) {
+                let fd = openat(directory, model.fileName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                guard fd >= 0 else { throw ModelDeletion.changed }
+                defer { close(fd) }
+                return try LibraryFile.opened(fd).digest(fd)
+            }.value
+            guard digest == model.sha256 else { throw ModelDeletion.changed }
+            try deletion.check(directory)
+        }
+        return deletion
+    }
+
     public func deleteModel(_ id: String) async throws {
         guard let model = try await store.installedModels().first(where: { $0.id == id }) else { return }
+        let deletion = try await prepareModelDeletion(model)
+        try await deleteModel(deletion)
+    }
+
+    public func deleteModel(_ deletion: ModelDeletion) async throws {
         guard await gateway.stats.active == 0 else {
             throw ShadowError.unavailable(reason: "An agent is using the model right now.", nextStep: "Wait for it to finish or stop its work, then delete the model.")
         }
         await provider.stop()
-        // This removes only one file or the import link. A directory substituted
-        // for a model must never be removed recursively. A missing file is harmless.
-        let directory = try modelDirectory(for: model.fileName)
+        let directory = try modelDirectory(for: deletion.model.fileName)
         defer { close(directory) }
-        if unlinkat(directory, model.fileName, 0) != 0 && errno != ENOENT {
-            throw ShadowError.unavailable(reason: "\(model.name) couldn't be deleted.",
-                                          nextStep: "Check the item in ShadowCode's models folder and its permissions, then try again.")
-        }
-        try await store.deleteModel(id)
-        if try await store.setting("local_model_id") == id { try await store.setSetting("local_model_id", nil) }
+        try await store.removeModel(deletion, in: directory)
         emit(.modelsChanged)
     }
 

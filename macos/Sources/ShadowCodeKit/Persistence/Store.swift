@@ -23,6 +23,7 @@ public actor Store {
     private nonisolated let changes: Changes
     private var history: (room: String, generation: Int, offset: Int, last: Int, rows: [Message])?
     private(set) var decodedHistoryRows = 0
+    private var undoDeadlines: [String: ContinuousClock.Instant] = [:]
     let db: SQLiteConnection
     public nonisolated let url: URL
 
@@ -757,9 +758,22 @@ public actor Store {
         _ = try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [Date.now, id])
     }
 
+    /// Wall time is for display and recovery. Live Undo must survive a clock adjustment.
+    func markForUndo(_ id: String, window: Duration) throws -> (date: Date, end: ContinuousClock.Instant) {
+        let deleted = Date.now
+        guard try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [deleted, id]) == 1 else {
+            throw ShadowError.conflict("The room is no longer available.")
+        }
+        let end = ContinuousClock.now + window
+        undoDeadlines[id] = end
+        return (deleted.addingTimeInterval(Double(window.components.seconds)), end)
+    }
+
     /// Brings back a deleted room that hasn't been purged yet. Returns false if it's gone.
     public func undoDelete(_ id: String) throws -> Bool {
-        try db.run("UPDATE rooms SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", [id]) > 0
+        let changed = try db.run("UPDATE rooms SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", [id])
+        undoDeadlines[id] = nil
+        return changed > 0
     }
 
     /// Permanently removes rooms deleted before `cutoff`, with their messages, tasks,
@@ -767,11 +781,19 @@ public actor Store {
     @discardableResult
     public func purgeDeletedRooms(before cutoff: Date) throws -> [String] {
         defer { changes.mark() }
-        return try db.transaction {
-            let ids = try db.query("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", [cutoff]).compactMap { $0.string("id") }
+        let now = ContinuousClock.now
+        let removed = try db.transaction {
+            let rows = try db.query("SELECT id, deleted_at <= ? AS due FROM rooms WHERE deleted_at IS NOT NULL", [cutoff])
+            let ids = rows.compactMap { row -> String? in
+                guard let id = row.string("id") else { return nil }
+                if cutoff != .distantFuture, let end = undoDeadlines[id] { return end <= now ? id : nil }
+                return row.int("due") == 1 ? id : nil
+            }
             for id in ids { try removeRoom(id) }
             return ids
         }
+        for id in removed { undoDeadlines[id] = nil }
+        return removed
     }
 
     public func deleteRoom(_ id: String) throws {

@@ -32,6 +32,7 @@ public enum RoomEditorRequest: Identifiable, Equatable {
 public struct PendingDeletion: Equatable {
     public var room: Room
     public var deadline: Date
+    let end: ContinuousClock.Instant
     /// The banner was closed. Undo in the Edit menu still works until the deadline.
     var bannerClosed = false
 }
@@ -272,7 +273,7 @@ public final class AppModel {
     private(set) var pendingDeletions: [PendingDeletion] = []
     private var restoringRooms: Set<String> = []
     /// What Undo restores next: the newest deletion.
-    public var pendingDeletion: PendingDeletion? { pendingDeletions.last }
+    public var pendingDeletion: PendingDeletion? { pendingDeletions.last { $0.end > .now } }
     public var composerFocusToken = 0
     /// ⌘F in a room: the find bar and the message it is on.
     public var showFind = false
@@ -1274,17 +1275,17 @@ public final class AppModel {
     public func deleteRoom(_ room: Room) {
         perform {
             try await self.flushDraft(room.id)
-            try await self.coordinator.deleteRoom(room.id)
+            let (deadline, end) = try await self.coordinator.deleteRoomForUndo(room.id)
             if self.currentRoom?.id == room.id { self.selection = nil }
-            let deadline = Date.now.addingTimeInterval(Double(Coordinator.deleteUndoWindow.components.seconds))
-            self.pendingDeletions.append(PendingDeletion(room: room, deadline: deadline))
-            try? await Task.sleep(for: Coordinator.deleteUndoWindow)
+            guard end > .now else { return }
+            self.pendingDeletions.append(PendingDeletion(room: room, deadline: deadline, end: end))
+            try? await Task.sleep(until: end, clock: .continuous)
             self.pendingDeletions.removeAll { $0.room.id == room.id && $0.deadline == deadline }
         }
     }
 
     /// The newest deletion whose banner is still open.
-    var deletionInBanner: PendingDeletion? { pendingDeletions.last { !$0.bannerClosed } }
+    var deletionInBanner: PendingDeletion? { pendingDeletions.last { !$0.bannerClosed && $0.end > .now } }
 
     func closeDeletionBanner(_ deletion: PendingDeletion) {
         if let index = pendingDeletions.firstIndex(where: { $0.room.id == deletion.room.id && $0.deadline == deletion.deadline }) {
@@ -1300,7 +1301,7 @@ public final class AppModel {
         let id = deletion.room.id
         // A failed write must leave this Undo available until the original deadline.
         // A stale banner must never undo a later deletion of the same room.
-        guard pendingDeletions.contains(where: { $0.room.id == id && $0.deadline == deletion.deadline }),
+        guard deletion.end > .now, pendingDeletions.contains(where: { $0.room.id == id && $0.deadline == deletion.deadline }),
               restoringRooms.insert(id).inserted else { return }
         perform {
             defer { self.restoringRooms.remove(id) }
@@ -1426,7 +1427,7 @@ public final class AppModel {
         }
     }
 
-    public func deleteModel(_ model: InstalledModel) { perform { try await self.coordinator.deleteModel(model.id) } }
+    public func deleteModel(_ deletion: ModelDeletion) { perform { try await self.coordinator.deleteModel(deletion) } }
     public func selectModel(_ id: String) { perform { try await self.coordinator.selectModel(id) } }
     public func unloadModel() { perform { try await self.coordinator.unloadModel() } }
 

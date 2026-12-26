@@ -108,7 +108,7 @@ struct CatalogRow: View {
     let entry: CatalogModel
     let installed: InstalledModel?
     let requestDownload: () -> Void
-    @State private var confirmDelete = false
+    @State private var deleting: ModelDeletion?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -142,7 +142,9 @@ struct CatalogRow: View {
                         Button("Use for Agents") { model.selectModel(installed.id) }
                     }
                     Spacer()
-                    Button("Delete…", role: .destructive) { confirmDelete = true }
+                    Button("Delete…", role: .destructive) {
+                        model.perform { deleting = try await model.coordinator.prepareModelDeletion(installed) }
+                    }
                 } else if model.canCancelDownload(entry) {
                     Spacer()
                     Button("Cancel Download") { model.cancelDownload(entry) }
@@ -159,13 +161,17 @@ struct CatalogRow: View {
         }
         .padding(14)
         .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .confirmationDialog("Delete \(entry.name)?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) { if let installed { model.deleteModel(installed) } }
-        } message: {
-            if let source = model.coordinator.importedModelSource(entry.fileName) {
+        .confirmationDialog("Delete \(deleting?.model.name ?? entry.name)?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { deletion in
+            Button("Delete", role: .destructive) { model.deleteModel(deletion) }
+        } message: { deletion in
+            if let source = deletion.source {
                 Text("ShadowCode stops using the file at \(source.path). The file itself stays where it is. Agents that use this model stop working until a model is installed again.")
+            } else if deletion.missing {
+                Text("The file is already missing. ShadowCode removes this model from the installed list.")
             } else {
-                Text("The \(ByteCountFormatter.string(fromByteCount: entry.sizeBytes, countStyle: .file)) file is removed from this Mac. Agents that use it stop working until a model is installed again.")
+                Text("The \(ByteCountFormatter.string(fromByteCount: deletion.model.sizeBytes, countStyle: .file)) file is removed from this Mac. Agents that use it stop working until a model is installed again.")
             }
         }
     }
