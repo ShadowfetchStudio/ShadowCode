@@ -168,7 +168,10 @@ async fn routes_open_type_read_and_close_terminals_per_view() {
     // Run the service in a fresh process so no parallel test inherits our shell settings.
     if std::env::var_os("SC_TERMINAL_ROUTE_CHILD").is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "routes_open_type_read_and_close_terminals_per_view"])
+            .args([
+                "--exact",
+                "routes_open_type_read_and_close_terminals_per_view",
+            ])
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
             .env("SHELL", "/bin/sh")
