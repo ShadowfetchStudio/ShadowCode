@@ -193,3 +193,7 @@ Build 1275 remains the GitHub review checkpoint. Local shutdown changes and Swif
 ### Local Mac build 3.0.2 (1279) · 26 December
 
 Quit now waits for pending sessions and connection checks. A late session close cannot release a replacement gateway. The [focused run](16-REGRESSION-REPORT.md) passed all 57 tests. The complete regression, independent acceptance and hosted checks are outstanding. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+### Local Mac build 3.0.2 (1280) · 26 December
+
+The [follow-up tests](16-REGRESSION-REPORT.md) cover active profile deletion, late wizard replies and termination during cleanup. No independent score was assigned. Build 1275 remains the last review push. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**

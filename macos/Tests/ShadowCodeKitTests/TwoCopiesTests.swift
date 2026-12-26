@@ -239,6 +239,143 @@ import Testing
         await next.shutdown()
     }
 
+    @Test func closingOneRoomDoesNotCleanTheProfileOpeningInAnother() async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let c = room.coordinator
+        let agent = room.agents[0].id
+        let firstTask = try await room.send("First")
+        try #require(try await c.ended(firstTask.id)?.state == .succeeded)
+        let first = try #require(await adapter.agent.sessions.first)
+        let next = try await c.createRoom(workspaceID: room.workspace.id, title: "Second", agentIDs: [agent])
+        await adapter.agent.pauseNextOpen()
+        let second = try #require(try await c.send("Second", roomID: next.id).first)
+        try #require(try await eventually { await adapter.agent.sessions.count == 2 })
+        do {
+            try await c.setParticipant(false, agentID: agent, roomID: room.room.id)
+        } catch {
+            await adapter.agent.resumeOpening()
+            await c.shutdown()
+            throw error
+        }
+        #expect(await first.closed)
+        #expect(await !adapter.agent.cleanedWhileOpening)
+        #expect(await adapter.agent.cleanups == 0)
+        await adapter.agent.resumeOpening()
+        #expect(try await c.ended(second.id)?.state == .succeeded)
+        try await c.setParticipant(false, agentID: agent, roomID: next.id)
+        #expect(await adapter.agent.cleanups == 1)
+        await c.shutdown()
+    }
+
+    @Test func reopeningWithAPinnedReaderPreservesBothGenerations() async throws {
+        let paths = AppPaths(root: temporaryDirectory().appendingPathComponent("library"))
+        let first = try openLibrary(paths)
+        try await first.store.setSetting("handoff", "initial")
+        let reader = try SQLiteConnection(path: first.store.url.path, readOnly: true)
+        let query = "SELECT value FROM settings WHERE key = 'handoff'"
+        try reader.execute("BEGIN")
+        try #require(try reader.query(query).first?.string("value") == "initial")
+        try await first.store.setSetting("handoff", "saved")
+        await first.shutdown()
+        let second = try openLibrary(paths)
+        #expect(try await second.store.setting("handoff") == "saved")
+        try await second.store.setSetting("handoff", "new")
+        #expect(try reader.query(query).first?.string("value") == "initial")
+        try reader.execute("COMMIT")
+        #expect(try reader.query(query).first?.string("value") == "new")
+        await second.shutdown()
+        let third = try openLibrary(paths)
+        #expect(try await third.store.setting("handoff") == "new")
+        await third.shutdown()
+    }
+
+    @Test func cleanupDeferredByACheckRunsWhenTheCheckEnds() async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let c = room.coordinator
+        let agent = room.agents[0].id
+        let task = try await room.send("First")
+        try #require(try await c.ended(task.id)?.state == .succeeded)
+        await adapter.agent.pauseNextOpen()
+        let checking = Task { try await c.checkAgent(agent) }
+        try #require(try await eventually { await adapter.agent.sessions.count == 2 })
+        try await c.setParticipant(false, agentID: agent, roomID: room.room.id)
+        #expect(await adapter.agent.cleanups == 0)
+        await adapter.agent.resumeOpening()
+        #expect(try await checking.value.outcome == .failed)
+        #expect(try await eventually(.seconds(2)) { await adapter.agent.cleanups == 1 })
+        #expect(await !adapter.agent.cleanedWhileOpening)
+        await c.shutdown()
+    }
+
+    @Test func deletionWaitsForAnActiveProfileCheck() async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        let agent = room.agents[0].id
+        let marker = c.paths.agentProfile(agent).appendingPathComponent("private.txt")
+        try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("original".utf8).write(to: marker)
+        await adapter.agent.pauseNextOpen()
+        let checking = Task { try await c.checkAgent(agent) }
+        try #require(try await eventually { await !adapter.agent.sessions.isEmpty })
+        await #expect(throws: ShadowError.self) { try await c.removeAgent(agent, deletingFolder: true) }
+        #expect((try? Data(contentsOf: marker)) == Data("original".utf8))
+        await adapter.agent.resumeOpening()
+        _ = try await checking.value
+        try #require(try await c.agents().contains { $0.id == agent })
+        try await c.removeAgent(agent, deletingFolder: true)
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        await c.shutdown()
+    }
+
+    @Test func cancellingCheckAgainPreservesLastKnownConnection() async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter])
+        let c = room.coordinator
+        let before = try #require(try await c.agents().first)
+        await adapter.agent.pauseNextOpen()
+        let checking = Task { try await c.checkAgent(before.id) }
+        try #require(try await eventually { await !adapter.agent.sessions.isEmpty })
+        checking.cancel()
+        await adapter.agent.resumeOpening()
+        #expect(try await checking.value.outcome == .failed)
+        let after = try #require(try await c.agents().first)
+        #expect(after.state == .connected)
+        #expect(after.lastCheckAt == before.lastCheckAt)
+        #expect(after.lastCheckSummary == before.lastCheckSummary)
+        await c.shutdown()
+    }
+
+    @Test func quittingDuringRemovalKeepsAnUnsettledProfileForCleanup() async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let c = room.coordinator
+        let agent = room.agents[0].id
+        let task = try await room.send("Use this profile")
+        try #require(try await c.ended(task.id)?.state == .succeeded)
+        let marker = c.paths.agentProfile(agent).appendingPathComponent("private.txt")
+        try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("preserve".utf8).write(to: marker)
+        let session = try #require(await adapter.agent.sessions.first)
+        await session.pauseClose()
+        let deletion = Task { try await c.removeAgent(agent, deletingFolder: true) }
+        let closing = try await eventually { await session.closePaused }
+        let quit = Task { await c.shutdown() }
+        let draining = try await eventually { await c.isDrainingSessions }
+        await session.resumeClose()
+        let result = await deletion.result
+        await quit.value
+        #expect(closing && draining)
+        if case .success = result { Issue.record("Quit overtook profile cleanup but deletion proceeded") }
+        #expect(await adapter.agent.cleanups == 1)
+        #expect((try? Data(contentsOf: marker)) == Data("preserve".utf8))
+        let next = try openLibrary(c.paths)
+        #expect(try await next.agents().contains { $0.id == agent })
+        await next.shutdown()
+    }
+
     @Test func repeatedQuitCannotCleanUpTheNextSession() async throws {
         let adapter = ScriptedAdapter { _, _ in }
         let room = try await ScriptedRoom([adapter], locksLibrary: true)

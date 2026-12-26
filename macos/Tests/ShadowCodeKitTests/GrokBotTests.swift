@@ -71,6 +71,105 @@ private func stopReason(_ events: [AgentEvent]) -> String? {
 
 @Suite("Grok Bot adapter", .serialized)
 struct GrokBotTests {
+    private func isolatedConfig(home: URL) throws -> ConnectionConfig {
+        let endpoint = try #require(URL(string: "https://example.invalid/test"))
+        return ConnectionConfig(agentID: "isolated", executable: home.appendingPathComponent("fixture"), modelID: nil,
+                                profileDirectory: home.appendingPathComponent("profile"), gatewayBaseURL: nil, gatewayToken: nil,
+                                contextLength: 0, allowCommands: false, home: home, credential: FakeGrokBot.testKey, endpoint: endpoint)
+    }
+
+    @Test func cancelledChecksAndPromptsNeverReachTheTransport() async throws {
+        let home = temporaryDirectory("cancelBeforeSend")
+        let configuration = try isolatedConfig(home: home)
+        let adapter = GrokBotAdapter(limiter: GrokBotRateLimiter(), transport: { _ in
+            Issue.record("A cancelled request reached the synthetic transport")
+            throw CancellationError()
+        })
+        let check = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await adapter.check(configuration)
+        }.value
+        #expect(check.outcome == .failed)
+        #expect(!FileManager.default.fileExists(atPath: GrokBotAdapter.dropRoot(home: home).path))
+
+        let session = try adapter.makeSession(configuration, timeout: .seconds(1))
+        let stream = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await session.prompt("Cancelled")
+        }.value
+        let (events, error) = await collect(stream)
+        #expect(events.isEmpty)
+        #expect(error is CancellationError)
+        await session.close()
+        #expect(!FileManager.default.fileExists(atPath: GrokBotAdapter.dropRoot(home: home).path))
+    }
+
+    @Test func cancellationDoesNotConsumeAdmissionOrStartARequest() async throws {
+        let endpoint = try #require(URL(string: "https://example.invalid/test"))
+        let limiter = GrokBotRateLimiter(perRoutine: 1, total: 1)
+        let refused = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                try await limiter.admit(endpoint)
+                return false
+            } catch { return error is CancellationError }
+        }.value
+        #expect(refused)
+        try await limiter.admit(endpoint)
+        let stopped = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do {
+                try await GrokBotWebhook.start(endpoint, key: FakeGrokBot.testKey, body: .object([:])) { _ in
+                    Issue.record("A cancelled POST reached the synthetic transport")
+                    throw CancellationError()
+                }
+                return false
+            } catch { return error is CancellationError }
+        }.value
+        #expect(stopped)
+    }
+
+    private actor TransportGate {
+        private var barrier: CheckedContinuation<Void, Never>?
+        private(set) var returnedEarly = false
+        private(set) var complete = false
+        var waiting: Bool { barrier != nil }
+        func pause() async {
+            await withCheckedContinuation { barrier = $0 }
+            complete = true
+        }
+        func resume() {
+            barrier?.resume()
+            barrier = nil
+        }
+        func didClose() { returnedEarly = !complete }
+    }
+
+    @Test func closingWaitsForAnAlreadyStartedTransport() async throws {
+        let gate = TransportGate()
+        let adapter = GrokBotAdapter(limiter: GrokBotRateLimiter(), transport: { _ in
+            await gate.pause()
+            throw CancellationError()
+        })
+        let session = try adapter.makeSession(isolatedConfig(home: temporaryDirectory()), timeout: .seconds(1))
+        let stream = await session.prompt("Already started")
+        try #require(try await eventually { await gate.waiting })
+        let closing = Task {
+            await session.close()
+            await gate.didClose()
+        }
+        let closed = try await eventually { await !session.isAlive }
+        // While the transport still owns the request, close must not return.
+        let escaped = try await eventually(.milliseconds(250)) { await gate.returnedEarly }
+        await gate.resume()
+        await closing.value
+        _ = await collect(stream)
+        #expect(closed)
+        #expect(!escaped)
+        #expect(await !gate.returnedEarly)
+        #expect(await gate.complete)
+    }
+
     @Test func webhookAddressesAreValidated() throws {
         #expect(try GrokBotWebhook.validate(" https://example.invalid/hooks/abc ").absoluteString == "https://example.invalid/hooks/abc")
         #expect(throws: ShadowError.self) { try GrokBotWebhook.validate("http://example.invalid/hook") }

@@ -94,6 +94,10 @@ public actor Coordinator {
     private var turnsBySession: [String: TurnQueue] = [:]
     private var shuttingDown = false
     private var sessionChanges = 0
+    private var profileUsers: [String: Int] = [:]
+    private var profileCleanup: [String: Task<Void, Never>] = [:]
+    private var deferredCleanup: [String: AgentKind] = [:]
+    private var deletingProfiles: Set<String> = []
     private var connectionChecks: [UUID: Task<HealthCheck, Never>] = [:]
     private var sessionDrains: [CheckedContinuation<Void, Never>] = []
     var isDrainingSessions: Bool { !sessionDrains.isEmpty }
@@ -660,16 +664,16 @@ public actor Coordinator {
 
     // Wizard checks can own a helper before there is a saved agent or room.
     // Register them before suspension and propagate both window and app cancellation.
-    private func trackedCheck(_ operation: @escaping @Sendable () async -> HealthCheck) async -> HealthCheck {
+    private func trackedCheck(agentID: String, _ operation: @escaping @Sendable () async -> HealthCheck) async -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled, !deletingProfiles.contains(agentID) else { return Self.cancelledCheck }
+        beginProfileUse(agentID)
+        defer { endProfileUse(agentID) }
+        if let cleanup = profileCleanup[agentID] { await cleanup.value }
         guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
         let id = UUID()
         let check = Task { await operation() }
         connectionChecks[id] = check
-        sessionChanges += 1
-        defer {
-            connectionChecks[id] = nil
-            finishSessionChange()
-        }
+        defer { connectionChecks[id] = nil }
         let result = await withTaskCancellationHandler {
             await check.value
         } onCancel: {
@@ -680,7 +684,7 @@ public actor Coordinator {
 
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
     public func probeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
-        await trackedCheck { await self.performProbeConnection(kind: kind, executable: executable, agentID: agentID) }
+        await trackedCheck(agentID: agentID) { await self.performProbeConnection(kind: kind, executable: executable, agentID: agentID) }
     }
 
     private func performProbeConnection(kind: AgentKind, executable: URL, agentID: String) async -> HealthCheck {
@@ -708,7 +712,7 @@ public actor Coordinator {
     /// Wizard step 5: a real test reply. A real round trip; the agent is saved only by `connect`
     /// with a check that passed.
     public func checkConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
-        await trackedCheck { await self.performCheckConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID) }
+        await trackedCheck(agentID: agentID) { await self.performCheckConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID) }
     }
 
     private func performCheckConnection(kind: AgentKind, executable: URL, modelID: String?, agentID: String) async -> HealthCheck {
@@ -756,12 +760,28 @@ public actor Coordinator {
     /// Removes an agent. Its private folder (`paths.agentProfile`) stays unless `deletingFolder`;
     /// deleting it is refused while the agent is working, because its program still uses it.
     public func removeAgent(_ id: String, deletingFolder: Bool = false) async throws {
-        if deletingFolder, try await isWorking(id) {
-            throw ShadowError.unavailable(reason: "This agent is still working.",
-                                          nextStep: "Stop its work first (⌘.), then remove it and delete its folder.")
+        guard !shuttingDown, !deletingProfiles.contains(id) else { throw ShadowError.cancelled }
+        if deletingFolder {
+            // Check ownership after the await. Reserve the profile until the
+            // last filesystem operation so a new check cannot enter midway.
+            guard try await !isWorking(id), !shuttingDown, profileUsers[id] == nil,
+                  profileCleanup[id] == nil, deletingProfiles.insert(id).inserted else {
+                throw ShadowError.unavailable(reason: "This agent is still working.",
+                                              nextStep: "Wait for its check to finish or stop its work, then remove it and delete its folder.")
+            }
+            sessionChanges += 1
+        }
+        defer {
+            if deletingFolder {
+                deletingProfiles.remove(id)
+                finishSessionChange()
+            }
         }
         for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
         let wasGrokBot = try await store.agent(id)?.kind == .grokBot
+        // Quit may have taken over cleanup while the session was closing.
+        // Leave its owner and profile intact for the shutdown sweep.
+        guard !shuttingDown else { throw ShadowError.cancelled }
         try await store.removeAgent(id)
         if wasGrokBot {
             try? secrets.delete(GrokBotAdapter.keyAccount(id))
@@ -798,6 +818,9 @@ public actor Coordinator {
     /// `program` is a file the person chose instead; it is kept only when it passes.
     @discardableResult
     public func checkAgent(_ id: String, program: URL? = nil) async throws -> HealthCheck {
+        guard !shuttingDown, !Task.isCancelled, !deletingProfiles.contains(id) else { return Self.cancelledCheck }
+        beginProfileUse(id)
+        defer { endProfileUse(id) }
         guard let agent = try await store.agent(id) else { throw ShadowError.notFound("That agent was removed.") }
         guard try await !isWorking(id) else {
             throw ShadowError.unavailable(reason: "\(agent.name) is working right now.",
@@ -809,6 +832,7 @@ public actor Coordinator {
             executable = found
         }
         let result = await checkConnection(kind: agent.kind, executable: executable, modelID: agent.modelID, agentID: id)
+        guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
         try await setConnection(id, passed: result.outcome == .passed, summary: result.summary, executable: executable, checkedAt: .now)
         return result
     }
@@ -1660,19 +1684,25 @@ public actor Coordinator {
     }
 
     private func session(for task: TaskRecord, agent: AgentRecord, room: Room, workspace: Workspace) async throws -> (any AgentSession, isNew: Bool) {
+        guard !deletingProfiles.contains(agent.id) else { throw CancellationError() }
         let key = Self.key(room.id, agent.id)
         sessionIdle[key]?.cancel()
         if let existing = sessions[key] {
             if existing.branchID == task.branchID, existing.agent.hasSameSetup(as: agent),
                try await commandsAllowed(for: agent) == existing.allowCommands,
-               await existing.session.isAlive, sessions[key]?.session === existing.session {
+               await existing.session.isAlive, !deletingProfiles.contains(agent.id), sessions[key]?.session === existing.session {
                 return (existing.session, false)
             }
             await closeSession(key: key)
         }
         try checkDispatch(task.id)
-        sessionChanges += 1
-        defer { finishSessionChange() }
+        guard !deletingProfiles.contains(agent.id) else { throw CancellationError() }
+        beginProfileUse(agent.id)
+        defer { endProfileUse(agent.id) }
+        if let cleanup = profileCleanup[agent.id] {
+            await cleanup.value
+            try checkDispatch(task.id)
+        }
         var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
         configuration.roomTitle = room.title
         // ShadowCode's tools: a token for this room session only, revoked when it closes.
@@ -1729,6 +1759,34 @@ public actor Coordinator {
         guard !shuttingDown, !Task.isCancelled, endRequests[id] == nil else { throw CancellationError() }
     }
 
+    // A session is absent from the cache while opening or closing. Keep
+    // the profile occupied across those suspensions, including wizard use.
+    private func beginProfileUse(_ id: String) {
+        sessionChanges += 1
+        profileUsers[id, default: 0] += 1
+    }
+
+    // A closing room can be followed by a failed open or an unsaved
+    // connection check. The last user inherits any outstanding cleanup.
+    @discardableResult
+    private func endProfileUse(_ id: String) -> Task<Void, Never>? {
+        defer { finishSessionChange() }
+        guard let count = profileUsers[id] else { return nil }
+        profileUsers[id] = count == 1 ? nil : count - 1
+        guard count == 1, let kind = deferredCleanup.removeValue(forKey: id),
+              !shuttingDown, !sessions.values.contains(where: { $0.agent.id == id }) else { return nil }
+        let owner = adapter(kind)
+        let profile = paths.agentProfile(id)
+        sessionChanges += 1
+        let cleanup = Task {
+            await owner.cleanUp(profileDirectory: profile)
+            profileCleanup[id] = nil
+            finishSessionChange()
+        }
+        profileCleanup[id] = cleanup
+        return cleanup
+    }
+
     private func finishSessionChange() {
         sessionChanges -= 1
         if sessionChanges == 0 {
@@ -1739,17 +1797,13 @@ public actor Coordinator {
 
     private func closeSession(key: String) async {
         sessionIdle.removeValue(forKey: key)?.cancel()
-        guard !shuttingDown, let session = sessions.removeValue(forKey: key)?.session else { return }
-        sessionChanges += 1
-        defer { finishSessionChange() }
-        await session.close()
+        guard !shuttingDown, let cached = sessions.removeValue(forKey: key) else { return }
+        let agentID = cached.agent.id
+        beginProfileUse(agentID)
+        await cached.session.close()
         emit(.sessionsChanged)
-        // Session keys are "<room>:<agent>". When an agent's last session closes, stop anything
-        // it left running in the background.
-        guard let agentID = key.split(separator: ":").last.map(String.init),
-              let agent = (try? await store.agent(agentID)), !shuttingDown,
-              !sessions.keys.contains(where: { $0.hasSuffix(":\(agentID)") }) else { return }
-        await adapter(agent.kind).cleanUp(profileDirectory: paths.agentProfile(agentID))
+        deferredCleanup[agentID] = cached.agent.kind
+        if let cleanup = endProfileUse(agentID) { await cleanup.value }
     }
 
     private func closeSessions(roomID: String) async {

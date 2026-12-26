@@ -388,3 +388,7 @@ Build 1275 is the last pushed review checkpoint. Local work through 1278 address
 ### Mac build 1279 · 26 December 2026
 
 Local only. The 1278 serial check finished with five failures. See record 16 for the revised controls and the 57-test focused pass. Follow up on overlapping room opens, cancellation in Grok Bot and dismissed connection checks. Keep production paused and use isolated synthetic profiles.
+
+### Mac build 1280 · 26 December 2026
+
+Profile ownership now covers checks, opens, closings and deletion. Cancelled wizard operations can no longer announce an obsolete result. Recheck the full core run and the optional 100,001-row export from this clean revision. Long-room timing, the original premature exit, operator journeys, endurance and hosted checks remain open. No production action.

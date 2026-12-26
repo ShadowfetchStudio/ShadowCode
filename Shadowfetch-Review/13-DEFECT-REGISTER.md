@@ -2636,3 +2636,10 @@ Build 1275 extends SC26-41 to damage in either salt word of the log header and S
 * SC26-46, SC26-52 and SC26-53, P1. Synthetic starts survived Stop, an opening session saw premature cleanup, a cancelled check could send a prompt and a late release invalidated a replacement. Register openings and checks, cancel and join helpers, and release by endpoint. The adverse cases passed locally. Additional adapter and overlapping-room cases remain open.
 * SC26-47, P2. An idle retry missed the five-second drain bound under load. Count worker time and allow an early bounded retry. The original test and an explicit pinned snapshot passed. Recheck under sustained load.
 * SC26-48 through SC26-51, P2. Two simulated crashes kept writes alive, a deadline could precede its intended approval state, an undo measurement straddled a writable reopen and the writer race did too little work. The new controls use actual child termination, a card readiness barrier, short read-only measurements and bounded extra contention. Retain the independent production-clock tests and log the original race window.
+
+### 26 December · Local build 1280
+
+* SC26-54 and SC26-57, P1. A room close could clean another room's opening profile or leave cleanup pending after the last check. Track profile use per agent and hand cleanup to the last user. Test a second room and a failed check.
+* SC26-55, P1. Cancelled checks could reach the routine transport. Reject pre-cancelled work and keep the worker owned until close. Verify against a paused synthetic transport.
+* SC26-56 and SC26-59, P2. A stale reply could announce success after dismissal, while a cancelled recheck could mark a healthy agent disconnected. Cancel the active task, suppress obsolete results and preserve saved status.
+* SC26-58, P1. Profile deletion removed an in-use synthetic file. Quit could also overtake removal and lose the record required for cleanup. Refuse deletion while in use and preserve the registered agent if quit takes over. The tests also check that explicit deletion succeeds after the check ends.

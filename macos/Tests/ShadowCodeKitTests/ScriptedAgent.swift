@@ -89,7 +89,18 @@ actor ScriptedSession: AgentSession {
         release()
     }
 
+    private var holdClose = false
+    private var closing: CheckedContinuation<Void, Never>?
+    func pauseClose() { holdClose = true }
+    var closePaused: Bool { closing != nil }
+    func resumeClose() {
+        holdClose = false
+        closing?.resume()
+        closing = nil
+    }
+
     func close() async {
+        if holdClose { await withCheckedContinuation { closing = $0 } }
         closed = true
         turn?.finish(throwing: ShadowError.processFailed("The agent stopped unexpectedly."))
         release()

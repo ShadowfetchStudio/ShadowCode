@@ -642,3 +642,9 @@ Release remains blocked by SC-048, SC-138, outstanding data protection checks an
 Hosted run `51773108715` passed at `2b883589`, before the December 25 corrections. Three conditional jobs were skipped. The revised source has no matching hosted verification. The older 3.0.2-1249 archive cannot certify this work. The separate campaign package records the matrix in `registers/CI.md`.
 
 The required three consecutive clean runs, eight continuous hours and eleven independent reports on one frozen source and artifact remain outstanding. No release or production action is authorized.
+
+### Local Mac build 1280 · 26 December 2026
+
+**VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+The [diagnostic results](16-REGRESSION-REPORT.md) support further local testing. SC-048, SC-138, skip reconciliation, operator evidence, three complete clean passes, eight continuous hours, independent reviews and exact hosted verification remain outstanding. This decision grants no distribution authority.

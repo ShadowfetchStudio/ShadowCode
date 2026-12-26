@@ -507,6 +507,39 @@ import Testing
 
     // MARK: Hand-offs
 
+    @Test func cancellingAddAgentIgnoresLateSuccessAndAllowsANewCheck() async {
+        let gate = Gate()
+        let passed = HealthCheck(outcome: .passed, summary: "Old", steps: [], reply: nil, duration: .zero)
+        let fresh = HealthCheck(outcome: .passed, summary: "New", steps: [], reply: nil, duration: .zero)
+        var entered = false
+        var published: [HealthCheck] = []
+        let first = AddAgentWizard.startCheck {
+            entered = true
+            await gate.wait() // Deliberately ignore cancellation and return a success.
+            return passed
+        } publish: { published.append($0) }
+        let started = await eventually { entered }
+        first.cancel()
+        let next = AddAgentWizard.startCheck { fresh } publish: { published.append($0) }
+        await next.value
+        await gate.release()
+        await first.value
+        #expect(started)
+        #expect(published == [fresh])
+    }
+
+    @Test func cancellingAddAgentBeforeDispatchDoesNotStartAReply() async {
+        var started = false
+        let check = AddAgentWizard.startCheck {
+            started = true
+            return HealthCheck(outcome: .passed, summary: "Unexpected", steps: [], reply: nil, duration: .zero)
+        } publish: { _ in Issue.record("Published a cancelled reply") }
+        // No suspension between scheduling the main-actor task and dismissing.
+        check.cancel()
+        await check.value
+        #expect(!started)
+    }
+
     /// SC-010: the result of a check is spoken; focus stays where it was.
     @Test func addAgentSpeaksTheResultOfItsCheck() async throws {
         let model = try await makeModel([.pi: Scripted(kind: .pi)])

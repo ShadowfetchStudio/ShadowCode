@@ -89,6 +89,7 @@ public struct GrokBotAdapter: AgentAdapter {
         var failure: String?
         var sent = false
         do {
+            try Task.checkCancellation()
             let objective = "This is ShadowCode's connection test. Write exactly this sentence into result.md: \(ConnectionCheck.phrase)"
             for try await event in await session.send(objective: objective) {
                 switch event {
@@ -101,6 +102,7 @@ public struct GrokBotAdapter: AgentAdapter {
             failure = error.localizedDescription
         }
         await session.close()
+        if Task.isCancelled { failure = "Connection check cancelled." }
         steps.append(.init(name: "Start the routine", passed: sent, detail: sent ? "Grok Bot accepted the run." : (failure ?? "Not sent.")))
         if sent {
             steps.append(.init(name: "Receive the result file", passed: failure == nil,
@@ -172,7 +174,9 @@ public enum GrokBotWebhook {
         request.setValue("ShadowCode/3.0", forHTTPHeaderField: "User-Agent")
         request.httpBody = try body.encoded()
         let response: HTTPURLResponse
+        try Task.checkCancellation()
         do { (_, response) = try await transport(request) } catch {
+            try Task.checkCancellation()
             throw ShadowError.unavailable(reason: "Grok Bot's webhook couldn't be reached: \(Redactor.redact(error.localizedDescription, knownSecrets: [key]))",
                                           nextStep: "Check your internet connection and the webhook address.")
         }
@@ -199,6 +203,7 @@ public actor GrokBotRateLimiter {
     public init(perRoutine: Int = 200, total: Int = 300) { self.perRoutine = perRoutine; self.total = total }
 
     public func admit(_ routine: URL, now: Date = .now) throws {
+        try Task.checkCancellation()
         runs.removeAll { now.timeIntervalSince($0.at) >= 3_600 }
         let key = routine.absoluteString
         guard runs.count < total, runs.filter({ $0.routine == key }).count < perRoutine else {

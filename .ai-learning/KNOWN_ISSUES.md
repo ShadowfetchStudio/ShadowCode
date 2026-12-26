@@ -542,3 +542,7 @@ The repeated shutdown and stale writer cases now pass in focused checks. A pendi
 ### Local build 1279 · 26 December 2026
 
 The new shutdown controls pass on synthetic agents. They do not establish provider behavior. Review the independent findings about cross-room cleanup, cancellation while posting a remote check, and dismissed setup tasks. A pinned snapshot across a new writer opening still needs a dedicated check. The historical large-room threshold and unexplained exit remain open. Workflow, performance, accessibility and formal scores remain pending.
+
+### Local build 1280 · 26 December 2026
+
+Cancellation tests use injected transports and scripted agents. They establish no ability to recall an accepted request. A cancellation after local admission can still use one rate-limit slot. Visible wizard dismissal and spoken feedback need an operator session. Reopening while an old reader remains pinned passed the synthetic test. Workflow, performance, visual and accessibility scores remain pending. No certification evidence transfers across the source change.

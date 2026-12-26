@@ -445,3 +445,9 @@ On 1fc81f6e, sc4local-parallel passed 46 with two skips. sc4local-core ran 791 m
 Before the lifecycle correction, k5start-red passed nine and failed four of 13 methods. Both stop modes left a starting helper alive. A stale release, an uncached session and both wizard operations failed their checks. The child-exit tests passed, including no automatic replay and exactly one successful explicit retry.
 
 After correction, k5start-fix passed 57 of 57 across 11 suites, with zero skips. The log drained from 1,146 pages to zero in 0.600 seconds after snapshot release. There were 102 attempts during the initial 1.5 seconds, 103 overall, ten saves and 20 reported files retained. The selected run used an incremental build on external storage. No new clean streak, customer workflow score, endurance or hosted credit. Production remains paused.
+
+### 26 December · Local build 1280 · precommit evidence
+
+On the 1279 continuation, k6profile-red passed only the pinned-reader reopen. Six checks failed across shared profiles, bot transport and wizard cancellation. The first attempted correction failed compilation because it looked up the owner on an unwrapped session. With the cached record preserved, k6profile-red2 passed the original seven controls and exposed three additional failures in deferred cleanup, deletion and saved connection state.
+
+After correction, k6profile-fix2 passed 176 with no failures and one opt-in export skip. k6overlap-red then reproduced quit overtaking deletion during a suspended close. With the final guard in place, k6overlap-fix passed 50 of 50, including two nonvisual wizard checks. All fixtures used test profiles, local helpers or synthetic transports. The selected runs overlap and use a shared incremental compiler cache. They earn no full-run or endurance credit.

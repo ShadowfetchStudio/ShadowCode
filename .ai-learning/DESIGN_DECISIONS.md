@@ -971,3 +971,9 @@ On the test Mac, an ordinary SQLite close can leave a 32 KiB shared-memory index
 Register a launch before awaiting teardown of its predecessor. Stop joins the existing cleanup and cancels the pending launch, including its logger. An old close identifies the specific endpoint it acquired. A profile path alone can identify a different process by then. Quit cancels active connection checks and joins both openings and closings before relinquishing library ownership.
 
 Count time spent waiting for an idle checkpoint toward the bounded retry interval. Preserve the half-second idle floor and four-second cap. The automatic five-second drain assertion is unchanged. Exercise interruption by exiting a locked synthetic child. Keeping two writers alive does not represent a process exit.
+
+### 26 December 2026 · Protecting a busy agent profile
+
+A profile can be busy even when no session is cached. Keep a count across opens, closes and checks. The last user handles deferred cleanup if no room still owns a session. A new opener waits for a cleanup already in progress. Refuse folder deletion while busy, reserve the profile during deletion and leave its agent registered if quit takes over before removal.
+
+Each routine stream cancels only its own worker. Reject cancellation at dispatch, admission and transport boundaries and join the worker on close. A remote service may still finish an accepted request. Cancel wizard tasks when the sheet closes and ignore obsolete results before publishing or announcing them.

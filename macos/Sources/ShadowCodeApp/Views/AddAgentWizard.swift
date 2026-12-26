@@ -84,6 +84,7 @@ struct AddAgentWizard: View {
     private var probe: HealthCheck? { discovery.probe }
     private var reply: HealthCheck? { discovery.reply }
     @State private var working = false
+    @State private var checkTask: Task<Void, Never>?
     @State private var modelID: String?
     @State private var name = ""
     @State private var role = ""
@@ -125,7 +126,11 @@ struct AddAgentWizard: View {
             }
             Divider()
             HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") {
+                    cancelCheck()
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
                 Spacer()
                 if step != .choose {
                     Button("Back") { step = Step(rawValue: step.rawValue - 1) ?? .choose }
@@ -147,6 +152,7 @@ struct AddAgentWizard: View {
         }
         .frame(width: 620, height: model.sheetHeight(600))
         .task { await model.loadModelLimits() }
+        .onDisappear { cancelCheck() }
         .onAppear {
             if let requested = model.requestedAgent, kind == nil { select(requested) }
         }
@@ -246,10 +252,12 @@ struct AddAgentWizard: View {
                         Text("ShadowCode starts \(kind.displayName), checks that it responds and stops it. This check uses no model and sends no prompt.")
                             .font(.callout)
                         Button {
-                            guard let executable else { return }
+                            guard !working, let executable else { return }
                             working = true
-                            Task {
-                                let check = await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                            checkTask = Self.startCheck {
+                                await model.coordinator.probeConnection(kind: kind, executable: executable, agentID: agentID)
+                            } publish: { check in
+                                checkTask = nil
                                 discovery.probe = check
                                 model.announcer.announceResult(check.announcement)
                                 working = false
@@ -396,11 +404,32 @@ struct AddAgentWizard: View {
         .onAppear { roomIDs = roomIDs.isEmpty ? Set(model.currentRoom.map { [$0.id] } ?? []) : roomIDs }
     }
 
+    private func cancelCheck() {
+        guard let checkTask else { return }
+        checkTask.cancel()
+        self.checkTask = nil
+        working = false
+    }
+
+    static func startCheck(_ operation: @escaping @MainActor () async -> HealthCheck,
+                           publish: @escaping @MainActor (HealthCheck) -> Void) -> Task<Void, Never> {
+        Task { @MainActor in
+            guard !Task.isCancelled else { return }
+            let result = await operation()
+            // A cancelled adapter can still return a result. Do not change
+            // the next check's state or announce anything after dismissal.
+            guard !Task.isCancelled else { return }
+            publish(result)
+        }
+    }
+
     func runReplyCheck() {
-        guard let kind, let executable else { return }
+        guard !working, let kind, let executable else { return }
         working = true
-        Task {
-            let check = await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+        checkTask = Self.startCheck {
+            await model.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
+        } publish: { check in
+            checkTask = nil
             discovery.reply = check
             model.announcer.announceResult(check.announcement)
             working = false
