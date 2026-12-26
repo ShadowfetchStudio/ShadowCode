@@ -252,7 +252,7 @@ import Testing
         #expect(try await store.bridgeThreads().isEmpty)
         await bridge.stop()
     }
-    @Test func olderAccountsRemainReadableAndAreDeletedOnDisconnect() async throws {
+    @Test func anUnboundLegacyGrantCannotBeForwardedOnLaunchOrDisconnect() async throws {
         let fake = try FakeT3()
         let (bridge, store, secrets) = try await connectedBridge(scope: [gammaProject], fake: fake)
         try #require(try await eventually { await bridge.current().link == .live })
@@ -260,19 +260,102 @@ import Testing
         var legacy = try #require(await bridge.current().connection)
         let current = legacy.credentialAccount
         try #require(current != ShadowBridge.tokenAccount)
-        let token = try #require(try secrets.read(current))
-        try secrets.write(token, for: ShadowBridge.tokenAccount)
         try secrets.delete(current)
+        try secrets.write("fixture-for-another-server", for: ShadowBridge.tokenAccount)
         legacy.grantID = nil
         let data = try JSONEncoder().encode(legacy)
         #expect(!String(decoding: data, as: UTF8.self).contains("grantID"))
         try await store.setSetting(ShadowBridge.connectionKey, String(decoding: data, as: UTF8.self))
         let restored = ShadowBridge(store: store, secrets: secrets)
         await restored.start()
-        try #require(try await eventually { await restored.current().link == .live })
+        #expect(await restored.current().link == .expired)
+        #expect(await restored.current().connection?.projectScope == [gammaProject])
+        let revocations = try await fake.stats()["revoked"]
         await restored.disconnect()
+        #expect(try await fake.stats()["revoked"] == revocations)
         #expect(try secrets.read(ShadowBridge.tokenAccount) == nil)
         #expect(try await store.setting(ShadowBridge.connectionKey) == nil)
+    }
+
+    @Test func changedDestinationOrIssuerCannotSelectAnExistingCredential() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, secrets) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let connection = try #require(await bridge.current().connection)
+        let other = try FakeT3()
+        for field in ["resource", "issuer", "revoke"] {
+            var edited = connection
+            switch field {
+            case "resource": edited.mcpURL = try #require(URL(string: other.mcpAddress))
+            case "issuer": edited.server.issuer = other.base.absoluteString
+            default: edited.server.revocationEndpoint = other.base.appending(path: "revoke")
+            }
+            #expect(edited.credentialAccount != connection.credentialAccount)
+            try await store.setSetting(ShadowBridge.connectionKey, String(decoding: try JSONEncoder().encode(edited), as: UTF8.self))
+            let restored = ShadowBridge(store: store, secrets: secrets)
+            await restored.start()
+            #expect(await restored.current().link == .expired)
+            await restored.stop()
+        }
+        await bridge.disconnect()
+    }
+
+    @Test func aTruncatedStreamOnlyAdvancesAfterACurrentRefresh() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [gammaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let type = "thread.run_settled"
+        try await fake.control("config", ["truncate_once": .string(type)])
+        await bridge.startMonitoring()
+        try await waitForRequest(fake)
+        var row = try #require(try fixtureJSON("thread_list_all")["threads"].array?.first { $0["threadId"].string == waitingThread }?.object)
+        row["threadId"] = "new-while-held"
+        try await fake.control("thread", .object(row))
+        let event = T3Milestone(id: "other", eventID: "other", type: "thread.needs_input", occurredAt: .now,
+                                projectID: gammaProject, threadID: waitingThread)
+        try await bridge.receive(event, receivedAt: .now)
+        try await fake.control("release")
+        let key = ShadowBridge.cursorKey(type)
+        try #require(try await eventually { try await store.setting(key) == "c.770" })
+        #expect(try await store.bridgeThreads().contains { $0.id == "new-while-held" })
+        #expect(await bridge.current().threads.contains { $0.id == "new-while-held" })
+        await bridge.stop()
+    }
+
+    @Test func anOffsetShiftCannotLeaveAHoleEvenWhenTheTotalMatches() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        let pid = JSONValue.string(alphaProject)
+        func page(_ ids: [String], next: JSONValue, total: JSONValue) -> JSONValue {
+            let rows: [JSONValue] = ids.map { ["projectId": pid, "threadId": .string($0)] }
+            return ["projectId": pid, "total": total, "threads": .array(rows), "nextCursor": next]
+        }
+        // The first item vanished between pages. The new total matches the wrong combination a, b, d.
+        let now = [page(["b", "c"], next: 2, total: 3), page(["d"], next: .null, total: 3)]
+        let first = [page(["a", "b"], next: 2, total: 4), page(["d"], next: .null, total: 3)]
+        try await fake.control("config", ["thread_pages": .array(first + now + now)])
+        try await bridge.refreshAll()
+        #expect(await bridge.current().threads.map(\.id).sorted() == ["b", "c", "d"])
+        #expect(try await store.bridgeThreads().map(\.id).sorted() == ["b", "c", "d"])
+    }
+
+    @Test func eventsOutsideTheRetentionWindowCannotBeReplayedAsNew() async throws {
+        let fake = try FakeT3()
+        let (bridge, store, _) = try await connectedBridge(scope: [alphaProject], fake: fake)
+        try #require(try await eventually { await bridge.current().link == .live })
+        await bridge.stop()
+        try await store.fillBridgeHistoryForTest(project: alphaProject)
+        let event = T3Milestone(id: "too-old", eventID: "discarded", type: "thread.run_settled",
+                                occurredAt: Date(timeIntervalSince1970: 100), projectID: alphaProject, threadID: nil)
+        let key = ShadowBridge.cursorKey(event.type)
+        for cursor in ["c.5", "c.6"] { try await bridge.receive(event, receivedAt: .now, cursor: (key, cursor)) }
+        #expect(try await store.setting(key) == "c.6")
+        #expect(await bridge.current().latencies.isEmpty)
+        #expect(await bridge.current().recentEvents.isEmpty)
     }
 
     @Test func aFailedGrantSwapLeavesThePreviousCredentialUsable() async throws {
@@ -298,6 +381,17 @@ import Testing
         #expect(try secrets.read(previous.credentialAccount) == nil)
     }
 
+    @Test func reusedThreadIDsDoNotShareDetailHistoryBetweenProjects() async throws {
+        let store = try Store(url: temporaryDirectory().appendingPathComponent("bridge.sqlite"))
+        for project in [alphaProject, gammaProject] {
+            let item = T3Milestone(id: project, eventID: "event-" + project, type: "thread.run_settled",
+                                   occurredAt: .now, projectID: project, threadID: "reused-id")
+            try #require(try await store.recordBridgeEvent(item))
+        }
+        let history = try await store.bridgeEvents(threadID: "reused-id", projectID: gammaProject)
+        #expect(history.map(\.projectID) == [gammaProject])
+    }
+
     @Test func publicLinkMetricsOmitPrivateReconnectReasons() {
         let link = BridgeLink.reconnecting(attempt: 3, retryAt: .now, reason: "fixture-private-path")
         #expect(link.metricName == "reconnecting")
@@ -307,6 +401,15 @@ import Testing
 }
 
 private extension Store {
+    func fillBridgeHistoryForTest(project: String) throws {
+        try db.run("""
+            WITH RECURSIVE history(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM history WHERE x<2000)
+            INSERT INTO bridge_events(milestone_id,event_id,type,project_id,occurred_at,received_at,data)
+            SELECT 'e'||x,'f'||x,'thread.run_settled',?,1000+x,1000+x,'{}' FROM history
+            """, [project])
+    }
+
+
     func rejectBridgeConnectionForTest() throws {
         try db.execute("""
             CREATE TEMP TRIGGER reject_scope BEFORE INSERT ON settings

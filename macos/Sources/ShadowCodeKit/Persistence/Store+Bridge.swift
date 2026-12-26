@@ -94,9 +94,12 @@ extension Store {
         return changed > 0
     }
 
-    public func bridgeEvents(threadID: String? = nil, limit: Int = 200) throws -> [T3Milestone] {
+    public func bridgeEvents(threadID: String? = nil, projectID: String? = nil, limit: Int = 200) throws -> [T3Milestone] {
         let decoder = Self.bridgeDecoder()
-        let rows = if let threadID {
+        let rows = if let threadID, let projectID {
+            try db.query("SELECT data FROM bridge_events WHERE thread_id = ? AND project_id = ? ORDER BY occurred_at DESC LIMIT ?",
+                         [threadID, projectID, limit])
+        } else if let threadID {
             try db.query("SELECT data FROM bridge_events WHERE thread_id = ? ORDER BY occurred_at DESC LIMIT ?", [threadID, limit])
         } else {
             try db.query("SELECT data FROM bridge_events ORDER BY occurred_at DESC LIMIT ?", [limit])
@@ -150,10 +153,17 @@ extension Store {
     func resumeDuplicateBridgeEvent(_ event: T3Milestone, cursor: (String, String)?,
                                     session: BridgeSession) throws -> Bool {
         try session.check()
-        guard let row = try db.query("SELECT project_id, thread_id, type FROM bridge_events WHERE milestone_id = ?",
-                                     [event.id]).first else { return false }
-        guard row.string("project_id") == event.projectID, row.string("thread_id") == event.threadID,
-              row.string("type") == event.type else { throw MCPError.malformed("inconsistent milestone identity") }
+        if let row = try db.query("SELECT project_id, thread_id, type FROM bridge_events WHERE milestone_id = ?",
+                                  [event.id]).first {
+            guard row.string("project_id") == event.projectID, row.string("thread_id") == event.threadID,
+                  row.string("type") == event.type else { throw MCPError.malformed("inconsistent milestone identity") }
+        } else {
+            // A late item outside the retained window would be inserted, immediately
+            // evicted and applied anew on every replay. Consume it without publishing.
+            guard let cutoff = try db.query("""
+                SELECT MIN(occurred_at) AS oldest FROM bridge_events HAVING count(*) >= 2000
+                """).first?.date("oldest"), event.occurredAt < cutoff else { return false }
+        }
         if let (key, value) = cursor { try commitBridgeCursor(key, value, session: session) }
         return true
     }

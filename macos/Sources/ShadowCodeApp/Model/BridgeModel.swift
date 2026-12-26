@@ -225,8 +225,8 @@ public final class BridgeModel {
         detailTask = Task {
             do {
                 let loaded = try await bridge.threadDetail(id)
-                let events = (try? await store.bridgeEvents(threadID: id, limit: 30)) ?? []
-                guard selectedThreadID == id, !Task.isCancelled else { return }
+                let events = (try? await store.bridgeEvents(threadID: id, projectID: loaded.thread.projectID, limit: 30)) ?? []
+                guard selectedThreadID == id, selectedThread?.projectID == loaded.thread.projectID, !Task.isCancelled else { return }
                 detail = loaded
                 threadEvents = events
                 detailError = nil

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Synchronization
 
@@ -23,7 +24,7 @@ public enum BridgeAccess: String, Sendable, Codable, Equatable {
 }
 
 /// A saved connection to one T3 Code environment. The access token is not here: it lives
-/// only in the Keychain. Older profiles retain their original account name.
+/// only in the Keychain. Earlier, unbound profiles must sign in again before contacting a server.
 public struct BridgeConnection: Sendable, Codable, Equatable {
     public var mcpURL: URL
     public var server: T3OAuth.AuthorizationServer
@@ -44,7 +45,16 @@ public struct BridgeConnection: Sendable, Codable, Equatable {
     var grantID: UUID?
     var credentialAccount: String {
         guard let grantID else { return ShadowBridge.tokenAccount }
-        return ShadowBridge.tokenAccount + "." + grantID.uuidString
+        // Include every destination that can receive the credential. A changed or
+        // restored database must not redirect either the sign-in or its revocation.
+        let fields = [grantID.uuidString, mcpURL.absoluteString, server.issuer, server.resource,
+                      server.revocationEndpoint?.absoluteString ?? "", clientID]
+        var digest = SHA256()
+        for text in fields {
+            digest.update(data: Data("\(text.utf8.count):".utf8))
+            digest.update(data: Data(text.utf8))
+        }
+        return ShadowBridge.tokenAccount + "." + digest.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     public var host: String {
@@ -170,7 +180,9 @@ public actor ShadowBridge {
     private var pending: (signIn: T3OAuth.PendingSignIn, receiver: LoopbackReceiver, mcpURL: URL)?
     private var currentSession = BridgeSession()
     private var transitioning = false
-    private var latestListing: UUID?
+    private var latestListing: BridgeSession? {
+        willSet { latestListing?.retire() }
+    }
     private var signInID = UUID()
     private var focused = false
     private var wake: CheckedContinuation<Void, Never>?
@@ -250,6 +262,12 @@ public actor ShadowBridge {
         snapshot.availableProjects = available
         snapshot.threads = Self.ordered(threads.filter { allowed.contains($0.projectID) })
         snapshot.recentEvents = events.filter { $0.projectID.map(allowed.contains) ?? false }
+        guard connection.grantID != nil else {
+            snapshot.link = .expired
+            snapshot.lastError = "Sign in again to confirm the T3 Code server and projects for this library."
+            publish()
+            return
+        }
         guard let token = try? secrets.read(connection.credentialAccount), connection.expiresAt > .now else {
             snapshot.link = .expired
             publish()
@@ -452,6 +470,29 @@ public actor ShadowBridge {
     private static func pages<Item: Identifiable & Sendable>(_ client: MCPClient, project: String?,
                                                             session: BridgeSession?, decode: (JSONValue) -> Item?) async throws -> [Item]
     where Item.ID == String {
+        // A numbered page can slide past an item when a deletion occurs earlier in
+        // the list. When the server reports totals, confirm a multi-page identity set
+        // before pruning. The latest complete pass supplies the displayed content.
+        var previous: Set<String>?
+        for _ in 0..<3 {
+            let (rows, total, paged, changed) = try await pageSet(client, project: project, session: session, decode: decode)
+            if changed || total.map({ $0 != rows.count }) == true {
+                previous = nil
+                continue
+            }
+            guard total != nil && paged else { return rows }
+            let current = Set(rows.map(\.id))
+            if current == previous { return rows }
+            previous = current
+        }
+        throw MCPError.malformed("project or thread listing kept changing")
+    }
+
+    private static func pageSet<Item: Identifiable & Sendable>(_ client: MCPClient, project: String?,
+                                                               session: BridgeSession?, decode: (JSONValue) -> Item?) async throws
+        -> ([Item], Int?, Bool, Bool) where Item.ID == String {
+        var total: Int?
+        var changed = false
         var results: [Item] = []
         var positions: [String: Int] = [:]
         var cursor: Int?
@@ -471,6 +512,11 @@ public actor ShadowBridge {
                   project == nil || page["projectId"].isNull || page["projectId"].string == project else {
                 throw MCPError.malformed("invalid \(name) page")
             }
+            if !page["total"].isNull {
+                guard let count = page["total"].int, count >= 0 else { throw MCPError.malformed("invalid listing total") }
+                if let total, total != count { changed = true }
+                total = count
+            }
             for value in values {
                 guard let item = decode(value), !item.id.isEmpty else { throw MCPError.malformed("invalid \(name) entry") }
                 if let index = positions[item.id] {
@@ -480,7 +526,7 @@ public actor ShadowBridge {
                     results.append(item)
                 }
             }
-            if page["nextCursor"].isNull { return results }
+            if page["nextCursor"].isNull { return (results, total, !seen.isEmpty, changed) }
             guard let next = page["nextCursor"].int, next >= 0, seen.insert(next).inserted else {
                 throw MCPError.malformed("invalid or repeated \(name) cursor")
             }
@@ -537,7 +583,8 @@ public actor ShadowBridge {
         guard currentSession === session else { return }
         var cleanupFailed = false
         let account = connection?.credentialAccount ?? Self.tokenAccount
-        let token = try? secrets.read(account)
+        // An older profile cannot prove which server issued its shared credential.
+        let token = connection?.grantID == nil ? nil : try? secrets.read(account)
         do { try secrets.delete(account) } catch { cleanupFailed = true }
         do { try await store.clearBridgeData() } catch {
             cleanupFailed = true
@@ -583,9 +630,15 @@ public actor ShadowBridge {
     }
 
     func refreshAll() async throws {
-        guard !transitioning, let client, let connection = snapshot.connection else { return }
+        _ = try await refreshListing()
+    }
+
+    /// False means some other operation took precedence. A truncated stream
+    /// cannot acknowledge its replacement cursor until we publish a full view.
+    private func refreshListing() async throws -> Bool {
+        guard !transitioning, let client, let connection = snapshot.connection else { return false }
         let session = currentSession
-        let request = UUID()
+        let request = BridgeSession()
         latestListing = request
         let projects = try await Self.listProjects(client, session: session)
         let known = Set(projects.map(\.id))
@@ -600,15 +653,21 @@ public actor ShadowBridge {
             threads += rows
         }
         try session.check()
-        guard latestListing == request else { return }
-        try await store.commitBridgeListing(projects, threads: threads, session: session)
+        guard latestListing === request else { return false }
+        do {
+            try await store.commitBridgeListing(projects, threads: threads, session: request)
+        } catch is CancellationError {
+            try session.check()
+            return false
+        }
         try session.check()
-        guard latestListing == request else { return }
+        guard latestListing === request else { return false }
         snapshot.availableProjects = projects
         snapshot.threads = Self.ordered(threads)
         snapshot.lastRefresh = .now
         snapshot.lastError = nil
         publish()
+        return true
     }
 
     private static func ordered(_ threads: [T3Thread]) -> [T3Thread] {
@@ -674,7 +733,7 @@ public actor ShadowBridge {
                 let reason = (error as? MCPError)?.errorDescription ?? error.localizedDescription
                 snapshot.lastError = reason
                 setLink(.reconnecting(attempt: attempt, retryAt: Date.now.addingTimeInterval(delay.seconds), reason: reason))
-                log.info("bridge_reconnect", "attempt \(attempt): \(reason)")
+                log.metric("bridge_reconnect", "attempt=\(attempt)")
                 try? await Task.sleep(for: delay)
             }
         }
@@ -725,7 +784,17 @@ public actor ShadowBridge {
             try session.check()
             switch item {
             case .active(let cursor, let truncated, _):
-                if truncated { try await refreshAll() }
+                if truncated {
+                    var refreshed = false
+                    for _ in 0..<3 {
+                        try session.check()
+                        if try await refreshListing() {
+                            refreshed = true
+                            break
+                        }
+                    }
+                    guard refreshed else { throw MCPError.malformed("event recovery was interrupted") }
+                }
                 if let cursor { try await store.commitBridgeCursor(key, cursor, session: session) }
             case .event(let milestone, let cursor):
                 guard milestone.type == event else { throw MCPError.malformed("unexpected milestone type") }

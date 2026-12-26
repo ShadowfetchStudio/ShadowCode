@@ -274,6 +274,11 @@ class H(BaseHTTPRequestHandler):
             gen = state["drop_gen"]; hb = state["config"]["heartbeat"]
             after = int((params.get("cursor") or "c.%d" % state["seq"]).split(".")[-1])
             truncated = after < state["seq"] - 1000
+            if state["config"].get("truncate_once") == name:
+                state["config"].pop("truncate_once")
+                state["config"]["hold_once"] = "t3_thread_list"
+                truncated = True
+                after = 770
         self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-cache"); self.end_headers()
         def send(obj):
             self.wfile.write(("data: " + json.dumps(obj) + "\n\n").encode()); self.wfile.flush()
