@@ -27,30 +27,58 @@ extension Store {
         return names.compactMap { name -> LibraryBackup? in
             guard name.hasPrefix(prefix) else { return nil }
             let parts = name.dropFirst(prefix.count).split(separator: "-", maxSplits: 1)
-            guard parts.count == 2, let schema = Int(parts[0]), let date = formatter.date(from: String(parts[1])) else { return nil }
+            guard parts.count == 2, let schema = Int(parts[0]), let date = formatter.date(from: String(parts[1])),
+                  name == prefix + String(schema) + "-" + formatter.string(from: date),
+                  isRegularFile(url.deletingLastPathComponent().appendingPathComponent(name)) else { return nil }
             return LibraryBackup(url: url.deletingLastPathComponent().appendingPathComponent(name), madeAt: date, schema: schema)
         }.sorted { $0.madeAt > $1.madeAt }
     }
 
-    /// Copies the open library beside itself. An older copy is only removed once the new one reads back whole.
-    static func backUp(_ db: SQLiteConnection, at url: URL, freeSpace: (URL) -> Int64 = freeSpace) throws -> URL {
+    private static func isRegularFile(_ url: URL) -> Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
+    }
+
+    // A prefix alone does not prove ownership. Leave unmarked interrupted copies for recovery.
+    private static let partialMarker = "com.shadowfetch.shadowcode.pending-backup"
+
+    static func markPartial(_ descriptor: Int32) {
+        var marker: UInt8 = 1
+        _ = fsetxattr(descriptor, partialMarker, &marker, 1, 0, 0)
+    }
+
+    static func pruneBackups(at url: URL, keeping copy: URL) {
+        for old in backups(of: url).dropFirst(backupsKept) where old.url != copy {
+            unlink(old.url.path)
+        }
+    }
+
+    /// Migration callers delay rotation until the format change commits.
+    static func backUp(_ db: SQLiteConnection, at url: URL, freeSpace: (URL) -> Int64 = freeSpace,
+                       prune: Bool = true) throws -> URL {
         let folder = url.deletingLastPathComponent(), manager = FileManager.default
-        for name in try manager.contentsOfDirectory(atPath: folder.path) where name.hasPrefix(url.lastPathComponent + ".partial-") {
-            try? manager.removeItem(at: folder.appendingPathComponent(name)) // Left by a launch that was stopped.
+        let prefix = url.lastPathComponent + ".partial-"
+        for name in try manager.contentsOfDirectory(atPath: folder.path) where name.hasPrefix(prefix) {
+            let item = folder.appendingPathComponent(name)
+            var marker: UInt8 = 0
+            guard UUID(uuidString: String(name.dropFirst(prefix.count))) != nil, isRegularFile(item),
+                  getxattr(item.path, partialMarker, &marker, 1, 0, XATTR_NOFOLLOW) == 1, marker == 1 else { continue }
+            unlink(item.path)
         }
         // The format change that follows needs room too.
         guard freeSpace(folder) / 2 > (try db.byteCount()) else {
             throw ShadowError.unavailable(reason: "There isn't enough free space for a copy of the library.", nextStep: "Free space on this disk.")
         }
         let schema = try db.userVersion()
-        let partial = folder.appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString.prefix(8))")
-        defer { try? manager.removeItem(at: partial) }
-        try db.copy(to: partial.path)
+        let partial = folder.appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString)")
+        try db.copy(to: partial.path, onCreate: markPartial)
+        defer { unlink(partial.path) }
         try verify(partial, schema: schema)
         let copy = folder.appendingPathComponent("\(url.lastPathComponent).backup-v\(schema)-\(stamp.string(from: .now))")
         // moveItem never replaces a file.
         try manager.moveItem(at: partial, to: copy)
-        for old in backups(of: url).dropFirst(backupsKept) where old.url != copy { try? manager.removeItem(at: old.url) }
+        removexattr(copy.path, partialMarker, XATTR_NOFOLLOW)
+        if prune { pruneBackups(at: url, keeping: copy) }
         return copy
     }
 
@@ -83,20 +111,31 @@ extension Store {
         defer { withExtendedLifetime(lock) {} }
         try verify(backup.url, schema: backup.schema)
         try checkStillDamaged(url)
-        let partial = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString.prefix(8))")
-        defer { try? manager.removeItem(at: partial) }
+        let partial = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString)")
         try manager.copyItem(at: backup.url, to: partial)
+        defer { unlink(partial.path) }
         try verify(partial, schema: backup.schema)
         let damaged = try quarantineDatabase(at: url, move: manager.moveItem(at:to:))
+        try publishRestoredCopy(partial, at: url, damaged: damaged, move: manager.moveItem(at:to:))
+        return damaged
+    }
+
+    static func publishRestoredCopy(_ copy: URL, at url: URL, damaged: URL,
+                                    move: (URL, URL) throws -> Void) throws {
         do {
-            try manager.moveItem(at: partial, to: url)
+            try move(copy, url)
         } catch {
+            var restored = true
             for suffix in ["-shm", "-wal", ""] {
-                try? manager.moveItem(atPath: damaged.path + suffix, toPath: url.path + suffix)
+                let from = URL(fileURLWithPath: damaged.path + suffix)
+                if !suffix.isEmpty && !FileManager.default.fileExists(atPath: from.path) { continue }
+                do { try move(from, URL(fileURLWithPath: url.path + suffix)) } catch { restored = false }
+            }
+            guard restored else {
+                throw ShadowError.storage("Some library files could not be restored. Keep the files beginning with \(damaged.lastPathComponent) together with the library. Check them before reopening ShadowCode.")
             }
             throw error
         }
-        return damaged
     }
 
     private static func verify(_ copy: URL, schema: Int) throws {

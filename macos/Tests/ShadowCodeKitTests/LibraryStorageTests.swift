@@ -423,20 +423,68 @@ import Testing
         }
         #expect(Store.backups(of: url).map(\.url.lastPathComponent) == made.dropFirst().reversed().map(\.lastPathComponent))
         let before = Store.backups(of: url)
-        try Data("stopped".utf8).write(to: URL(fileURLWithPath: url.path + ".partial-1"))
+        let abandoned = url.path + ".partial-" + UUID().uuidString
+        try db.copy(to: abandoned, onCreate: Store.markPartial)
+        #expect(FileManager.default.fileExists(atPath: abandoned))
         #expect(throws: ShadowError.self) { try Store.backUp(db, at: url, freeSpace: { _ in 0 }) }
         #expect(Store.backups(of: url) == before)
         #expect(try leftovers() == [])
+    }
+
+    @Test func backupNeverSweepsUnownedSiblings() async throws {
+        _ = try await olderLibrary()
+        let db = try SQLiteConnection(path: url.path)
+        let manager = FileManager.default
+        let sentinel = Data("keep".utf8)
+        for suffix in [".partial-notes", ".partial-" + UUID().uuidString, ".backup-v7-20000101-000000-000"] {
+            let directory = URL(fileURLWithPath: url.path + suffix)
+            try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+            let child = directory.appendingPathComponent("notes")
+            try sentinel.write(to: child)
+            _ = try Store.backUp(db, at: url)
+            #expect(try Data(contentsOf: child) == sentinel)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        for suffix in [".partial-1", ".partial-" + UUID().uuidString] {
+            let unmarked = URL(fileURLWithPath: url.path + suffix)
+            try sentinel.write(to: unmarked)
+            #expect(throws: ShadowError.self) { try Store.backUp(db, at: url, freeSpace: { _ in 0 }) }
+            #expect(try Data(contentsOf: unmarked) == sentinel)
+        }
+    }
+
+    @Test func partialRollbackIdentifiesTheRemainingFiles() throws {
+        let damaged = folder.appendingPathComponent("damaged-K1")
+        let copy = folder.appendingPathComponent("candidate")
+        let wal = URL(fileURLWithPath: damaged.path + "-wal")
+        try Data("db".utf8).write(to: damaged)
+        try Data("wal".utf8).write(to: wal)
+        do {
+            try Store.publishRestoredCopy(copy, at: url, damaged: damaged) { source, destination in
+                if source == copy || source == wal { throw CocoaError(.fileWriteUnknown) }
+                try FileManager.default.moveItem(at: source, to: destination)
+            }
+            Issue.record("Expected an incomplete rollback")
+        } catch ShadowError.storage(let message) {
+            #expect(message.contains(damaged.lastPathComponent))
+        }
+        #expect(try Data(contentsOf: url) == Data("db".utf8))
+        #expect(try Data(contentsOf: wal) == Data("wal".utf8))
     }
 
     /// Launches that keep failing must not push out the copies that matter.
     @Test func aFormatChangeThatFailsLeavesNoCopy() async throws {
         _ = try await olderLibrary()
         let db = try SQLiteConnection(path: url.path)
-        let earlier = try Store.backUp(db, at: url)
+        for _ in 0..<Store.backupsKept {
+            _ = try Store.backUp(db, at: url)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let earlier = Store.backups(of: url)
+        #expect(earlier.count == Store.backupsKept)
         try db.execute("CREATE TABLE conflict_resolutions(x)") // The step from 7 to 8 now fails.
         for _ in 0..<4 { #expect(throws: ShadowError.self) { try Store(url: url) } }
-        #expect(Store.backups(of: url).map(\.url.lastPathComponent) == [earlier.lastPathComponent])
+        #expect(Store.backups(of: url) == earlier)
         #expect(try db.userVersion() == 7)
     }
 }

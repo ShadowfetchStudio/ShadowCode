@@ -140,8 +140,10 @@ final class LibraryRecovery {
         } catch {
             if FileManager.default.fileExists(atPath: database.path) {
                 // Another reason, such as a library that is open, says nothing about the copy.
-                if !Store.isUsable(backup) { backups.removeAll { $0 == backup } }
-                note = "The copy from \(Self.date(backup)) couldn’t be restored. The library was not changed. \(error.localizedDescription)"
+                let rejected = !Store.isUsable(backup)
+                if rejected { backups.removeAll { $0 == backup } }
+                let status = rejected ? "The library was not changed. " : ""
+                note = "The copy from \(Self.date(backup)) couldn’t be restored. \(status)\(error.localizedDescription)"
             } else {
                 result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")
             }

@@ -422,10 +422,13 @@ final class SQLiteConnection {
     }
 
     /// Copies the whole library, including changes still in the write-ahead log, to a new private file.
-    func copy(to path: String) throws {
+    func copy(to path: String, onCreate: (Int32) -> Void = { _ in }) throws {
         let file = open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw ShadowError.storage("Could not create a copy of the library.") }
+        onCreate(file)
         close(file)
+        var completed = false
+        defer { if !completed { unlink(path) } }
         var target: OpaquePointer?
         defer {
             sqlite3_close(target)
@@ -448,6 +451,7 @@ final class SQLiteConnection {
         if result == SQLITE_OK { result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) }
         if result == SQLITE_OK { result = sqlite3_exec(target, "PRAGMA journal_mode = DELETE", nil, nil, nil) }
         guard result == SQLITE_OK else { throw Self.failure(result, "Could not copy the library.") }
+        completed = true
     }
 
     func userVersion() throws -> Int { try query("PRAGMA user_version").first?.int("user_version") ?? 0 }

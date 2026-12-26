@@ -199,15 +199,16 @@ public actor Store {
         var backup: URL?
         if version > 0, version < Self.migrations.count {
             // Each step below undoes itself if it fails, so a missing copy never keeps the library closed.
-            do { backup = try Self.backUp(db, at: url, freeSpace: freeSpace) } catch {
+            do { backup = try Self.backUp(db, at: url, freeSpace: freeSpace, prune: false) } catch {
                 Log("store").error("library_backup_failed", error.localizedDescription)
             }
         }
         do { try Self.migrate(db) } catch {
             // Nothing changed, so this copy adds nothing. Repeated failures would push out older copies.
-            if let backup, (try? db.userVersion()) == version { try? FileManager.default.removeItem(at: backup) }
+            if let backup, (try? db.userVersion()) == version { unlink(backup.path) }
             throw error
         }
+        if let backup { Self.pruneBackups(at: url, keeping: backup) }
         // Additions that version 8 builds ignore. They stay outside the numbered
         // migrations, because a higher version would lock those builds out.
         try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])
