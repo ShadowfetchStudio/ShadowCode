@@ -546,3 +546,7 @@ The new shutdown controls pass on synthetic agents. They do not establish provid
 ### Local build 1280 · 26 December 2026
 
 Cancellation tests use injected transports and scripted agents. They establish no ability to recall an accepted request. A cancellation after local admission can still use one rate-limit slot. Visible wizard dismissal and spoken feedback need an operator session. Reopening while an old reader remains pinned passed the synthetic test. Workflow, performance, visual and accessibility scores remain pending. No certification evidence transfers across the source change.
+
+### Local build 1281 · Parallel suite
+
+The obsolete permission test barrier caused a circular wait. This is a separate incident from the unknown SC-138 exit caller. The focused test passed in 0.703 seconds after correction. The test adapter deliberately ignores cancellation while paused. A third-party adapter that never returns can still stall a drain and needs bounded shutdown testing.

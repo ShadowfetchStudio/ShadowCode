@@ -451,3 +451,7 @@ After correction, k5start-fix passed 57 of 57 across 11 suites, with zero skips.
 On the 1279 continuation, k6profile-red passed only the pinned-reader reopen. Six checks failed across shared profiles, bot transport and wizard cancellation. The first attempted correction failed compilation because it looked up the owner on an unwrapped session. With the cached record preserved, k6profile-red2 passed the original seven controls and exposed three additional failures in deferred cleanup, deletion and saved connection state.
 
 After correction, k6profile-fix2 passed 176 with no failures and one opt-in export skip. k6overlap-red then reproduced quit overtaking deletion during a suspended close. With the final guard in place, k6overlap-fix passed 50 of 50, including two nonvisual wizard checks. All fixtures used test profiles, local helpers or synthetic transports. The selected runs overlap and use a shared incremental compiler cache. They earn no full-run or endurance credit.
+
+### 26 December · Local build 1281 · precommit evidence
+
+Build 1280 passed 15 record tests, 43 script tests and a 1,768-file scan. The separate export check preserved all 100,001 rows. The parallel attempt was deliberately stopped at 175.49 seconds after tracing the blocked launch to SessionPermissionTests. No completed run summary was captured and the supervisor rejected the attempt. The corrected k7permission group passed 17 with the long-lived coordinator endurance opt-in skipped. The delayed opening test passed in 0.703 seconds. No complete pass credit.

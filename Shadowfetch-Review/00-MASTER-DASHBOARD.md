@@ -197,3 +197,7 @@ Quit now waits for pending sessions and connection checks. A late session close 
 ### Local Mac build 3.0.2 (1280) · 26 December
 
 The [follow-up tests](16-REGRESSION-REPORT.md) cover active profile deletion, late wizard replies and termination during cleanup. No independent score was assigned. Build 1275 remains the last review push. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+### Local Mac build 3.0.2 (1281) · 26 December
+
+The latest change corrects the late-start test for the new shutdown ordering. Build 1280 exported all 100,001 rows in order. Repeat verification on the current revision. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**

@@ -288,10 +288,16 @@ private struct PolicyAdapter: AgentAdapter {
         let opened = try await eventually { await adapter.trace.sessions.count == 1 }
         try #require(opened)
         let session = try #require(await adapter.trace.sessions.first)
-        await c.shutdown()
+        // Quit now drains a launch before returning the library. Hold the
+        // opener until it reaches that wait, then allow the late reply.
+        let quit = Task { await c.shutdown() }
+        let draining = try? await eventually { await c.isDrainingSessions }
+        let stillOpening = await session.isAlive
         await adapter.trace.resume()
-        let closed = try await eventually(.seconds(2)) { await !session.isAlive }
-        #expect(closed)
+        await quit.value
+        #expect(draining == true)
+        #expect(stillOpening)
+        #expect(await !session.isAlive)
         #expect(await session.prompts == 0)
         await session.close()
     }

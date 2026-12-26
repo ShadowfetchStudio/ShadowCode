@@ -2643,3 +2643,7 @@ Build 1275 extends SC26-41 to damage in either salt word of the log header and S
 * SC26-55, P1. Cancelled checks could reach the routine transport. Reject pre-cancelled work and keep the worker owned until close. Verify against a paused synthetic transport.
 * SC26-56 and SC26-59, P2. A stale reply could announce success after dismissal, while a cancelled recheck could mark a healthy agent disconnected. Cancel the active task, suppress obsolete results and preserve saved status.
 * SC26-58, P1. Profile deletion removed an in-use synthetic file. Quit could also overtake removal and lose the record required for cleanup. Refuse deletion while in use and preserve the registered agent if quit takes over. The tests also check that explicit deletion succeeds after the check ends.
+
+### SC26-60 · Local build 1281
+
+P1 test blocker. A session permission test awaited shutdown while holding the only continuation that could complete an agent opening. The parallel attempt was interrupted. Verify that shutdown is waiting, then release the synthetic adapter and require a closed session at return with no prompt. No production timeout or test exclusion was introduced.

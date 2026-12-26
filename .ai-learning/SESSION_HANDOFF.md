@@ -392,3 +392,7 @@ Local only. The 1278 serial check finished with five failures. See record 16 for
 ### Mac build 1280 · 26 December 2026
 
 Profile ownership now covers checks, opens, closings and deletion. Cancelled wizard operations can no longer announce an obsolete result. Recheck the full core run and the optional 100,001-row export from this clean revision. Long-room timing, the original premature exit, operator journeys, endurance and hosted checks remain open. No production action.
+
+### Mac build 1281 · 26 December 2026
+
+Production paused. Build 1280 completed the full-history export but its parallel selection stalled. One permission test held the pending launch until after quit. The corrected test waits for the drain, releases the launch and verifies closure before quit returns. Repeat the parallel and core groups. Keep the endurance opt-in separate.
