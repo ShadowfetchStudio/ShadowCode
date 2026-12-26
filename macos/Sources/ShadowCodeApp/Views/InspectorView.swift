@@ -4,6 +4,7 @@ import SwiftUI
 /// Right pane: plan, approval requests, tasks, artifacts and what agents may do.
 struct InspectorView: View {
     @Environment(AppModel.self) private var model
+    var onRevealApproval: (() -> Void)? = nil
 
     var body: some View {
         if let room = model.currentRoom {
@@ -37,11 +38,16 @@ struct InspectorView: View {
                     }
                     if !waiting.isEmpty {
                         InspectorSection("Waiting for you", systemImage: "hand.raised") {
-                            ForEach(waiting) { approval in
-                                Button { model.scrollTarget = approval.id } label: {
-                                    Label(approval.title, systemImage: "arrow.down.to.line").lineLimit(2).foregroundStyle(.linkInk)
+                            ForEach(ApprovalLink.requests(waiting, model: model)) { request in
+                                Button {
+                                    model.scrollTarget = request.id
+                                    onRevealApproval?()
+                                } label: {
+                                    Label(request.label, systemImage: "arrow.down.to.line")
+                                        .fixedSize(horizontal: false, vertical: true).foregroundStyle(.linkInk)
                                 }
                                 .buttonStyle(.link)
+                                .accessibilityLabel(request.label)
                             }
                             Text("Approval cards are at the end of the conversation.").font(.caption).foregroundStyle(.hintInk)
                         }
@@ -68,6 +74,25 @@ struct InspectorView: View {
         } else {
             ContentUnavailableView("No room selected", systemImage: "sidebar.trailing",
                                    description: Text("Plans, approvals and changes for a room appear here.").foregroundStyle(.hintInk))
+        }
+    }
+}
+
+/// Use only the stored, redacted title. Number otherwise identical requests in
+/// their card order so even repeated proposals from the same agent are distinct.
+struct ApprovalLink: Identifiable {
+    let id: String
+    let label: String
+
+    @MainActor static func requests(_ waiting: [ApprovalRequest], model: AppModel) -> [Self] {
+        let names = waiting.map { model.agent($0.agentID)?.name ?? "An agent" }
+        let labels = zip(names, waiting).map { "\($0) · \($1.title)" }
+        let counts = labels.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
+        var seen = [String: Int]()
+        return zip(waiting, labels).map { approval, label in
+            seen[label, default: 0] += 1
+            let suffix = counts[label] == 1 ? "" : " (request \(seen[label, default: 0]))"
+            return Self(id: approval.id, label: label + suffix)
         }
     }
 }

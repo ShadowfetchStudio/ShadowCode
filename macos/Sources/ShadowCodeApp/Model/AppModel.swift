@@ -263,6 +263,7 @@ public final class AppModel {
     public var showArchived = false
     /// Deleted rooms that can still come back, oldest first.
     private(set) var pendingDeletions: [PendingDeletion] = []
+    private var restoringRooms: Set<String> = []
     /// What Undo restores next: the newest deletion.
     public var pendingDeletion: PendingDeletion? { pendingDeletions.last }
     public var composerFocusToken = 0
@@ -1181,12 +1182,14 @@ public final class AppModel {
         perform { _ = try await self.coordinator.saveTemplate(name: name, from: room.id) }
     }
 
+    static let exportNotice = "Includes the project name, room details, instructions and saved messages, including earlier edits. Check for secrets and private text before sharing."
+
     /// Asks where to save, then writes the room's conversation.
     public func export(_ room: Room, format: RoomExportFormat) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(room.title).\(format == .markdown ? "md" : "json")"
         panel.allowedContentTypes = [format == .markdown ? .init(filenameExtension: "md") ?? .plainText : .json]
-        panel.message = "The conversation only: no keys, settings or agent files."
+        panel.message = Self.exportNotice
         guard panel.runModal() == .OK, let url = panel.url else { return }
         exports.save(to: url) { [coordinator] in
             try await coordinator.exportRoom(room.id, format: format)
@@ -1287,9 +1290,16 @@ public final class AppModel {
     }
 
     func undoDelete(_ deletion: PendingDeletion) {
-        pendingDeletions.removeAll { $0.room.id == deletion.room.id }
+        let id = deletion.room.id
+        // A failed write must leave this Undo available until the original deadline.
+        // A stale banner must never undo a later deletion of the same room.
+        guard pendingDeletions.contains(where: { $0.room.id == id && $0.deadline == deletion.deadline }),
+              restoringRooms.insert(id).inserted else { return }
         perform {
-            if try await self.coordinator.undoDeleteRoom(deletion.room.id) {
+            defer { self.restoringRooms.remove(id) }
+            let restored = try await self.coordinator.undoDeleteRoom(id)
+            self.pendingDeletions.removeAll { $0.room.id == id && $0.deadline == deletion.deadline }
+            if restored {
                 self.rooms = try await self.coordinator.rooms()
                 self.selection = .room(deletion.room.id)
             } else {

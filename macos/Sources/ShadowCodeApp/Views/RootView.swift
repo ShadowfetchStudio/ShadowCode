@@ -169,7 +169,7 @@ public struct RootView: View {
                 .overlay(alignment: .trailing) {
                     // Narrow window: the inspector floats over the content and closes with Escape.
                     if model.inspectorVisible && compact == true {
-                        InspectorView()
+                        InspectorView(onRevealApproval: { model.inspectorVisible = false })
                             .frame(width: Layout.inspector.ideal)
                             .frame(maxHeight: .infinity)
                             .background(.regularMaterial)

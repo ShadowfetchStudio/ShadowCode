@@ -506,14 +506,19 @@ public enum MenuBarSetting {
 struct ShortcutRecorder: View {
     @Environment(AppModel.self) private var model
     @State private var shortcut = QuickChatSettings.shortcut
-    @State private var recording = false
-    @State private var monitor: Any?
+    @State private var capture = ShortcutCapture()
+    private var recording: Bool { capture.recording }
     @State private var outcome: HotKeyCenter.Outcome?
 
     var body: some View {
         LabeledContent("Quick Chat shortcut") {
             HStack {
-                Button(recording ? "Press keys…" : (shortcut?.displayString ?? "Off")) { recording ? stop() : start() }
+                Button(recording ? "Press keys…" : (shortcut?.displayString ?? "Off")) {
+                    if recording { capture.cancel() }
+                    else { start() }
+                }
+                    .background(ShortcutAnchor(capture: capture))
+                    .onDisappear { capture.cancel() }
                     .accessibilityLabel("Quick Chat shortcut")
                     .accessibilityValue(recording ? "Recording" : (shortcut?.displayString ?? "Off"))
                     .accessibilityHint("Press to record a new shortcut")
@@ -525,7 +530,7 @@ struct ShortcutRecorder: View {
                 }
             }
         }
-        if case .unavailable = outcome {
+        if !recording, case .unavailable = outcome {
             Text(Self.problemText(shortcut))
                 .font(.caption).foregroundStyle(.dangerInk)
         } else {
@@ -546,30 +551,85 @@ struct ShortcutRecorder: View {
     }
 
     func start() {
-        recording = true
-        HotKeyCenter.shared.unregister()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            switch Int(event.keyCode) {
-            case 53: stop() // Escape
-            case 51, 117: save(nil) // Delete
-            default:
-                guard let recorded = GlobalShortcut(event: event) else { return nil }
-                save(recorded)
+        capture.start { result in
+            switch result {
+            case .cancel: outcome = QuickChatSettings.apply(model: model)
+            case .save(let value): save(value)
             }
-            return nil
         }
-    }
-
-    func stop() {
-        recording = false
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        outcome = QuickChatSettings.apply(model: model)
     }
 
     func save(_ value: GlobalShortcut?) {
         QuickChatSettings.shortcut = value
         shortcut = value
-        stop()
+        outcome = QuickChatSettings.apply(model: model)
+    }
+}
+
+/// Read the window containing the actual control, even when activated via accessibility.
+private struct ShortcutAnchor: NSViewRepresentable {
+    let capture: ShortcutCapture
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        capture.anchor = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// The local monitor receives events from every window. Only the owning key window
+/// can record a shortcut, and cancellation restores the saved binding exactly once.
+@MainActor @Observable final class ShortcutCapture: NSObject {
+    enum Result: Equatable { case cancel, save(GlobalShortcut?) }
+
+    @ObservationIgnored weak var anchor: NSView?
+    @ObservationIgnored private weak var owner: NSWindow?
+    @ObservationIgnored private var completion: ((Result) -> Void)?
+    private var monitor: Any?
+    var recording: Bool { monitor != nil }
+
+    func start(allowed: Bool = SystemPresence.isAllowed, completion: @escaping (Result) -> Void) {
+        guard !recording, let window = anchor?.window, window.isKeyWindow else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handle(event) == true ? nil : event
+        }
+        guard recording else { return }
+        self.completion = completion
+        owner = window
+        if allowed { HotKeyCenter.shared.unregister() }
+        let center = NotificationCenter.default
+        for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
+            center.addObserver(self, selector: #selector(interrupted), name: name, object: window)
+        }
+        center.addObserver(self, selector: #selector(interrupted), name: NSApplication.willResignActiveNotification, object: nil)
+    }
+
+    @objc private func interrupted(_ notification: Notification) { cancel() }
+    func cancel() { finish(.cancel) }
+
+    func handle(_ event: NSEvent) -> Bool {
+        guard recording else { return false }
+        guard let owner, owner.isKeyWindow, anchor?.window === owner, event.window === owner else {
+            cancel()
+            return false
+        }
+        switch event.keyCode {
+        case 53: cancel() // Escape
+        case 51, 117: finish(.save(nil)) // Delete
+        default:
+            if let shortcut = GlobalShortcut(event: event) { finish(.save(shortcut)) }
+        }
+        return true
+    }
+
+    private func finish(_ result: Result) {
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+        NotificationCenter.default.removeObserver(self)
+        owner = nil
+        let callback = completion
+        completion = nil
+        callback?(result)
     }
 }

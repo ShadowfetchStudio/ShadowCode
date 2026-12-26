@@ -213,19 +213,19 @@ struct ProjectsView: View {
     var body: some View {
         List(model.workspaces) { workspace in
             let rooms = model.rooms.filter { $0.workspaceID == workspace.id && !$0.isArchived }
-            HStack(spacing: 12) {
-                Image(systemName: "folder.fill").font(.title2).foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(workspace.name).font(.headline)
-                    Text(workspace.rootPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        .textSelection(.enabled)
-                    Text("\(rooms.count) \(rooms.count == 1 ? "room" : "rooms")").font(.caption).foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    details(workspace, rooms: rooms.count)
+                    Spacer()
+                    actions(workspace)
                 }
-                Spacer()
-                Button("New Conversation…") { model.roomEditor = .create(workspaceID: workspace.id) }
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: workspace.rootPath)]) }
-                Button("Remove Project…") { askToRemove(workspace) }
-                    .accessibilityLabel("Remove project \(workspace.name)")
+                VStack(alignment: .leading, spacing: 8) {
+                    details(workspace, rooms: rooms.count)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { actions(workspace) }
+                        VStack(alignment: .leading, spacing: 6) { actions(workspace) }
+                    }
+                }
             }
             .padding(.vertical, 4)
             .accessibilityElement(children: .contain)
@@ -244,6 +244,25 @@ struct ProjectsView: View {
         .toolbar {
             ToolbarItem { Button { model.chooseProjectFolder() } label: { Label("Open Project Folder", systemImage: "folder.badge.plus") } }
         }
+    }
+
+    private func details(_ workspace: Workspace, rooms: Int) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "folder.fill").font(.title2).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(workspace.name).font(.headline)
+                Text(workspace.rootPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .textSelection(.enabled)
+                Text("\(rooms) \(rooms == 1 ? "room" : "rooms")").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private func actions(_ workspace: Workspace) -> some View {
+        Button("New Conversation…") { model.roomEditor = .create(workspaceID: workspace.id) }
+        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: workspace.rootPath)]) }
+        Button("Remove Project…") { askToRemove(workspace) }
+            .accessibilityLabel("Remove project \(workspace.name)")
     }
 
     func askToRemove(_ project: Workspace) {

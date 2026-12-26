@@ -49,8 +49,9 @@ at a time with @mentions. ShadowCode:
 - **asks before it changes a file.** A file change an agent asks to make waits as an
   approval card with the diff. If ShadowCode can't tell exactly what would change, it
   declines the request without a card. A change outside the project folder can only be
-  denied. A request nobody answers is denied after 15 minutes, or sooner if the agent
-  stops waiting (OpenClaw's file changes after just under 10). Hermes, OpenCode, Pi, nanobot and
+  denied. Unanswered requests expire after 15 minutes by default. You can change this
+  in Settings › Permissions. An agent can stop waiting sooner (OpenClaw's file changes
+  expire after just under 10 minutes). Hermes, OpenCode, Pi, nanobot and
   OpenClaw can't run commands unless you allow them (Settings › Permissions). Most agents
   ask before each command. Hermes asks only before commands it considers dangerous; its
   others run without a card and can change files or use the network. Open Interpreter runs

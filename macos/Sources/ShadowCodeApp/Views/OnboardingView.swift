@@ -131,6 +131,14 @@ private struct ChooseAgentsStep: View {
     }
 }
 
+// PlainButtonStyle dims the entire disabled card, including the explanation.
+// Let the button carry its disabled state while leaving the status readable.
+private struct AgentTileStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
 struct AgentTile: View {
     let entry: DirectoryEntry
     let onboarding: OnboardingModel
@@ -168,8 +176,8 @@ struct AgentTile: View {
                 .strokeBorder(selected ? Color.accentColor : Color(nsColor: .separatorColor), lineWidth: selected ? 2 : 1))
             .contentShape(Rectangle())
         }
-        // Not disabled: logos stay at full strength; choosing a coming-soon agent does nothing.
-        .buttonStyle(.plain)
+        .buttonStyle(AgentTileStyle())
+        .disabled(!selectable)
         .help(help)
         // No `.accessibilityElement(children: .ignore)` here: on a Button it drops the press
         // action, so VoiceOver couldn't choose an agent (found by the AX driver).

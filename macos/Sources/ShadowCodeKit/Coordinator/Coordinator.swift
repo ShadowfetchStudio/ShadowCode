@@ -2772,7 +2772,8 @@ public actor Coordinator {
         // Hash off the actor so other work isn't held up for the seconds a multi-GB file takes.
         let hash = try await Task.detached(priority: .utility) { try FileHash.sha256(file) }.value
         guard hash == model.sha256 else {
-            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one). Choose another copy, or download it in Models.")
+            let recovery = model.downloadable ? "Choose another copy, or download it in Models." : "Choose another copy of \(model.fileName) on this Mac."
+            throw ShadowError.invalidInput("That file isn't \(model.name) (its checksum doesn't match the published one). \(recovery)")
         }
         // Imported files are used where they are (a link in the models folder), never copied:
         // local models are many gigabytes. Deleting the model later removes only the link.
