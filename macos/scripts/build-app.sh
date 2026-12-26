@@ -10,6 +10,10 @@
 # repository). The default build root is a per-user cache folder.
 # Without --test the model server is always built from a clean start.
 set -euo pipefail
+if [[ $# -gt 1 || ( $# -eq 1 && "$1" != "--test" ) ]]; then
+    echo "Usage: build-app.sh [--test]" >&2
+    exit 2
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PACKAGE="$(cd "$HERE/.." && pwd)"
 BUILD_ROOT="${SHADOWCODE_BUILD_ROOT:-$HOME/Library/Caches/ShadowCode-Build}"

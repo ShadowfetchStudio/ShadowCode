@@ -9,8 +9,9 @@ public protocol SecretStore: Sendable {
     func delete(_ account: String) throws
 }
 
-/// Generic-password items in the login Keychain, scoped to one service name and readable
-/// only after the Mac is first unlocked, on this device (never synced to iCloud).
+/// Generic passwords in the file-based login Keychain. Existing service and account
+/// names must stay readable. The login Keychain's lock and access controls apply.
+/// The accessibility attribute does not enforce a data protection class on this backend.
 public struct Keychain: SecretStore {
     public let service: String
 

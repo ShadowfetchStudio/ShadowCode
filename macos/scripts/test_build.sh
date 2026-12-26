@@ -7,6 +7,15 @@ root="$(cd "$(mktemp -d "${TMPDIR:?}/shadowcode-build-test.XXXXXXXX")" && pwd -P
 trap 'rm -rf "$root"' EXIT
 failed() { echo "test_build: $*" >&2; exit 1; }
 
+# A misspelled test option must stop before selecting a production identity or building.
+for option in --tset --test; do
+    flags=("$option")
+    if [[ $option == --test ]]; then flags+=(extra); fi
+    status=0
+    bash "$here/build-app.sh" "${flags[@]}" > "$root/arguments" 2>&1 || status=$?
+    [[ $status == 2 ]] && grep -q '^Usage:' "$root/arguments" || failed "accepted invalid build flags"
+done
+
 # No script may default to a folder that exists on only one person's Mac.
 if grep -nE '(/Volumes|/Users)/' "$here"/*.sh "$here"/*.py "$here"/*.swift | grep -v '^[^:]*/test_build\.sh:'; then
     failed "a build script names a private folder"

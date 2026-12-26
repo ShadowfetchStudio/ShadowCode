@@ -472,3 +472,7 @@ of the GTK bindings) and `unic-char-property`, `unic-char-range`,
 `unic-common`, `unic-ucd-ident` and `unic-ucd-version` (RUSTSEC-2025-0075,
 -0080, -0081, -0098, -0100, via Tauri's `urlpattern`). They have no fix to
 apply here and go away when those libraries move off them.
+
+## Mac credential storage
+
+This version uses the file-based login Keychain, with its lock state and access controls. It does not request iCloud synchronization. An accessibility attribute in an item dictionary does not establish a device-only or first-unlock guarantee on this backend. See [Apple TN3137](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) and [kSecAttrAccessible](https://developer.apple.com/documentation/security/ksecattraccessible). Changing backends requires a tested migration for saved accounts.
