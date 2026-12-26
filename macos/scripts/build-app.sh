@@ -81,6 +81,7 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # Fix the design version before signing (see stamp.sh).
 "$HERE/stamp.sh" "$APP/Contents/MacOS/ShadowCode" "$APP/Contents/Helpers/shadowcode-watchdog"
+python3 -B "$HERE/runtime_paths.py" --remove "$APP/Contents/MacOS/ShadowCode" "$APP/Contents/Helpers/shadowcode-watchdog"
 
 echo "==> Sign (inside-out, hardened runtime)"
 IDENTITY="$("$HERE/signing-identity.sh" $IDENTITY_OPTION)"

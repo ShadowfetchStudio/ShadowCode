@@ -25,6 +25,9 @@ jobs:
           python3 -B macos/scripts/test_queue_load.py
           python3 -B macos/scripts/test_session_timing.py
           python3 -B macos/scripts/test_room_quit.py
+          python3 -B macos/scripts/test_verify_tests.py
+          python3 -B macos/scripts/test_test_log.py
+          python3 -B macos/scripts/test_runtime_paths.py
       - name: Check atomic app replacement and backup rotation
         run: |
           swift macos/scripts/promote.swift --test
@@ -41,8 +44,9 @@ jobs:
           SHADOWCODE_TEST_LOGIN_KEYCHAIN: "1"
         run: |
           set -o pipefail
-          swift test --no-parallel --skip '^ShadowCodeAppTests\.' 2>&1 | tee "$RUNNER_TEMP/engine-tests.log"
-          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/engine-tests.log" || { echo "The tests stopped before their summary" >&2; exit 1; }
+          swift test list > "$RUNNER_TEMP/inventory"
+          bash scripts/test-log.sh "$RUNNER_TEMP/engine-tests.log" swift test --event-stream-output-path "$RUNNER_TEMP/engine-tests.jsonl" --skip-build --no-parallel --skip '^ShadowCodeAppTests\.'
+          python3 -B scripts/verify_tests.py core "$RUNNER_TEMP/inventory" "$RUNNER_TEMP/engine-tests.jsonl" "$RUNNER_TEMP/engine-tests.log"
       - name: Verify queue order and display reads with long history
         working-directory: macos
         env:
@@ -52,16 +56,16 @@ jobs:
           SHADOWCODE_BENCH_ROUNDS: "1"
         run: |
           set -o pipefail
-          swift test --skip-build --no-parallel --filter QueueFillBenchmark 2>&1 | tee "$RUNNER_TEMP/queue-benchmark.log"
-          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/queue-benchmark.log" || { echo "The tests stopped before their summary" >&2; exit 1; }
+          bash scripts/test-log.sh "$RUNNER_TEMP/queue-benchmark.log" swift test --event-stream-output-path "$RUNNER_TEMP/queue-benchmark.jsonl" --skip-build --no-parallel --filter QueueFillBenchmark
+          python3 -B scripts/verify_tests.py core "$RUNNER_TEMP/inventory" "$RUNNER_TEMP/queue-benchmark.jsonl" "$RUNNER_TEMP/queue-benchmark.log" --filter QueueFillBenchmark --require-execution
       - name: Verify complete export beyond 100,000 messages
         working-directory: macos
         env:
           SHADOWCODE_BENCH: "1"
         run: |
           set -o pipefail
-          swift test --skip-build --no-parallel --filter exportBeyondOneHundredThousand 2>&1 | tee "$RUNNER_TEMP/long-export.log"
-          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/long-export.log" || { echo "The tests stopped before their summary" >&2; exit 1; }
+          bash scripts/test-log.sh "$RUNNER_TEMP/long-export.log" swift test --event-stream-output-path "$RUNNER_TEMP/long-export.jsonl" --skip-build --no-parallel --filter exportBeyondOneHundredThousand
+          python3 -B scripts/verify_tests.py core "$RUNNER_TEMP/inventory" "$RUNNER_TEMP/long-export.jsonl" "$RUNNER_TEMP/long-export.log" --filter exportBeyondOneHundredThousand --require-execution
       - name: Show where a program crashed
         if: failure()
         run: python3 -B macos/scripts/crash-reports.py
@@ -78,8 +82,9 @@ jobs:
         # A filter that matches nothing also ends with success, so the log must show that tests ran.
         run: |
           set -o pipefail
-          swift test --no-parallel --filter '^ShadowCodeAppTests\.' 2>&1 | tee "$RUNNER_TEMP/app-tests.log"
-          grep -Eq 'Test run with [1-9][0-9]* tests? .*passed' "$RUNNER_TEMP/app-tests.log" || { echo "No app test ran" >&2; exit 1; }
+          swift test list > "$RUNNER_TEMP/inventory"
+          bash scripts/test-log.sh "$RUNNER_TEMP/app-tests.log" swift test --event-stream-output-path "$RUNNER_TEMP/app-tests.jsonl" --skip-build --no-parallel --filter '^ShadowCodeAppTests\.'
+          python3 -B scripts/verify_tests.py app "$RUNNER_TEMP/inventory" "$RUNNER_TEMP/app-tests.jsonl" "$RUNNER_TEMP/app-tests.log"
       - name: Show where a program crashed
         if: failure()
         run: python3 -B macos/scripts/crash-reports.py

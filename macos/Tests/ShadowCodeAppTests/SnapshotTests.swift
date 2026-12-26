@@ -90,6 +90,7 @@ struct SnapshotTests {
     }
 
     @Test func mainInterfacesInLightAndDark() async throws {
+        _ = try appTestScratch.get() // Register the exit observer even when only this test runs.
         // Another stamp draws other controls than customers see. Stop before writing an image.
         let wanted = try Self.appSDK()
         try #require(Self.runnerSDK() == wanted, "Run scripts/shots.sh, which draws with the app's control style.")
