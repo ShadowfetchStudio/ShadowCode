@@ -414,3 +414,13 @@ Local only. Verified the click and activity corrections in both control styles. 
 Local ShadowCode 3.0.2 review. A narrow window now offers Close Inspector and Escape. Revealing a hidden approval does not decide it. The coordinator keeps a bounded queue per observer and reports forced losses in the room probe. Record 16 covers discovery, focused runs and the interrupted-worker comparison. Preserve the scripted, traced and historical results separately.
 
 Next, challenge the recovery of global invalidations under a full warning queue, reappearance of an identical plan while an older read completes and selection changes before dismissing the overlay. A command lookup also needs to retain its intended sheet while waiting for the accessibility tree. Repeat in ordinary and shipped control styles. Isolate the measured returning-user launch delay. Continue SC-048 and the separate cross-platform rehearsal. No release or hosted action.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+The first independent review challenged a saturated observer and identical plan values arriving during an older read. The repairs retain global changes and protect newer events, including a plan clear. The next review exposed a longer history boundary. Open rooms now use their own task page for previously unresolved plans.
+
+The compact inspector respects later selection and focus changes. The test harness checks the identity of the sheet before dispatching any command it located asynchronously. Conflict review, the Undo banner, speech and Activity now describe the actual outcome. Verify additional OS focus configurations with physical assistive hardware.
+
+Next investigate the cost of reopening a cleanly closed library, keeping the single-file handoff, read-only retirement, pinned-reader guarantees and all recovery checks. Continue the immediate-send benchmark and isolated desktop rehearsal. No distribution or hosted action.
+
+Exercise a paused task dispatched after a newer prompt, a live update before a deferred first room load and small-text contrast in the inspector.

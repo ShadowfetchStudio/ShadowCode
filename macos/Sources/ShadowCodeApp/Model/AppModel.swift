@@ -328,6 +328,9 @@ public final class AppModel {
     @ObservationIgnored private var roomChangeSerial: UInt64 = 0
     @ObservationIgnored private var changedRooms = Set<String>()
     @ObservationIgnored private var reconcileRooms = false
+    @ObservationIgnored private var changedPlansWhileReading: Set<String>?
+    @ObservationIgnored private var missingPlansByRoom: [String: Set<String>] = [:]
+    @ObservationIgnored private var repliesBeingRead: Set<String>?
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var pendingToolRoom: String?
     @ObservationIgnored private var toolLoad = 0
@@ -648,6 +651,13 @@ public final class AppModel {
             messages = loaded
             loadedRoomID = id
             roomTasks = tasks
+            if let missing = missingPlansByRoom.removeValue(forKey: id) {
+                // This room has its own page of history. Use it once, only for
+                // agents missing from the global page when the queue overflowed.
+                for task in Self.planTasks(in: tasks, roomID: id).values where missing.contains(task.ownerAgentID) {
+                    plans["\(id):\(task.ownerAgentID)"] = task.plan.isEmpty ? nil : task.plan
+                }
+            }
             revisionGroups = groups
             clearFinishedStreams(in: loaded, roomID: id)
             dropMissingTarget()
@@ -716,9 +726,13 @@ public final class AppModel {
     }
 
     private func loadApprovals() async throws {
+        try await loadApprovals { try await coordinator.approvals() }
+    }
+
+    func loadApprovals(using read: () async throws -> [ApprovalRequest]) async throws {
         approvalLoad &+= 1
         let ticket = approvalLoad
-        let latest = try await coordinator.approvals()
+        let latest = try await read()
         guard ticket == approvalLoad, !Task.isCancelled else { return }
         approvals = latest
         pendingApprovals = latest.filter { $0.state == .pending }
@@ -793,10 +807,11 @@ public final class AppModel {
                 changedRooms.removeAll()
                 pendingToolRoom = nil
                 pendingReviewRoom = nil
-                let previousPlans = reconcile ? plans : [:]
-                if reconcile || !changed.isEmpty { await updateRooms(changed, reconcile: reconcile) }
-                guard !Task.isCancelled else { return }
-                if reconcile { await reconcileVisibleProgress(previousPlans) }
+                if reconcile {
+                    await reconcileProgress { await updateRooms(changed, reconcile: true) }
+                } else if !changed.isEmpty {
+                    await updateRooms(changed, reconcile: false)
+                }
                 guard !Task.isCancelled else { return }
                 if let tools, !changed.contains(tools) { try? await loadTools(tools) }
                 if let review, !changed.contains(review) { try? await loadReview(review) }
@@ -814,10 +829,8 @@ public final class AppModel {
             guard !Task.isCancelled else { return }
             if let latest { rooms = latest }
         }
-        let tasks = try? await coordinator.tasks()
+        await updateTasks { try await coordinator.tasks() }
         guard !Task.isCancelled else { return }
-        if let tasks { allTasks = tasks }
-        noticeChanges()
         if let room = currentRoom, reconcile || changed.contains(room.id) { await loadRoom(room.id) }
         guard !Task.isCancelled else { return }
         let quick = reconcile || QuickChatController.shared.isVisible ? quickChatRoom?.id : nil
@@ -829,13 +842,16 @@ public final class AppModel {
         }
     }
 
-    /// Only on real overflow. Leave the listener free to handle approvals. A
-    /// fresher token or plan that arrived during a read already has priority.
-    private func reconcileVisibleProgress(_ previousPlans: [String: [PlanStep]]) async {
-        // The store returns newest submissions first, including undispatched
-        // prompts. Prefer live work to history, even in a background room.
-        // The room snapshot was read after the global task list.
-        let loaded = loadedRoomID
+    func updateTasks(using read: () async throws -> [TaskRecord]) async {
+        let tasks = try? await read()
+        guard !Task.isCancelled else { return }
+        if let tasks { allTasks = tasks }
+        noticeChanges()
+    }
+
+    // The store returns newest submissions first, including undispatched
+    // prompts. Prefer live work to history, even in a background room.
+    private static func planTasks(in tasks: [TaskRecord], roomID: String?, otherRooms: [TaskRecord] = []) -> [String: TaskRecord] {
         var latest: [String: TaskRecord] = [:]
         func consider(_ task: TaskRecord) {
             guard task.state.isActive || task.dispatchedAt != nil || !task.plan.isEmpty else { return }
@@ -843,21 +859,51 @@ public final class AppModel {
             if let existing = latest[key], existing.state.isActive || !task.state.isActive { return }
             latest[key] = task
         }
-        for task in roomTasks where task.roomID == loaded { consider(task) }
-        for task in allTasks where task.roomID != loaded { consider(task) }
-        for (key, task) in latest where plans[key] == previousPlans[key] {
+        for task in tasks where task.roomID == roomID { consider(task) }
+        for task in otherRooms where task.roomID != roomID { consider(task) }
+        return latest
+    }
+
+    /// Only on real overflow. Leave the listener free to handle approvals. A
+    /// fresher token or plan that arrived during a read already has priority.
+    func reconcileProgress(after refresh: () async -> Void) async {
+        // Receipt of a later event matters even when its value matches the
+        // one before the read. Only one refresh loop owns these sets.
+        changedPlansWhileReading = []
+        defer {
+            changedPlansWhileReading = nil
+            repliesBeingRead = nil
+        }
+        await refresh()
+        guard !Task.isCancelled else { return }
+        // The room snapshot was read after the global task list.
+        let loaded = loadedRoomID
+        let latest = Self.planTasks(in: roomTasks, roomID: loaded, otherRooms: allTasks)
+        for (key, task) in latest where changedPlansWhileReading?.contains(key) == false {
             plans[key] = task.plan.isEmpty ? nil : task.plan
+        }
+        // The global history only includes 200 completed tasks. An older
+        // task may have just finished, including a change or a plan clear.
+        // Don't issue a read for every room or show an obsolete plan.
+        missingPlansByRoom.removeAll()
+        for room in rooms {
+            for agent in room.agentIDs {
+                let key = "\(room.id):\(agent)"
+                guard latest[key] == nil, changedPlansWhileReading?.contains(key) == false else { continue }
+                if plans[key] != nil { plans[key] = nil }
+                if room.id != loaded { missingPlansByRoom[room.id, default: []].insert(agent) }
+            }
         }
         let visible = messages.lazy.filter { !$0.complete }.map(\.id)
         let quick = quickTranscript.lazy.filter { !$0.complete }.map(\.id)
         let ids = Set(visible).union(quick)
         guard !ids.isEmpty else { return }
-        let previous = streaming
+        repliesBeingRead = ids
         let replies = await coordinator.currentReplies(for: ids)
         guard !Task.isCancelled else { return }
         for transcript in [messages, quickTranscript] {
             for message in transcript where !message.complete {
-                if let body = replies[message.id], streaming[message.id] == previous[message.id] {
+                if let body = replies[message.id], repliesBeingRead?.contains(message.id) == true {
                     streaming[message.id] = body
                     streamingRooms[message.id] = message.roomID
                 }
@@ -870,7 +916,7 @@ public final class AppModel {
         scheduleRefresh()
     }
 
-    private func handle(_ event: CoordinatorEvent) async {
+    func handle(_ event: CoordinatorEvent) async {
         switch event {
         case .workspacesChanged: workspaces = (try? await coordinator.workspaces()) ?? workspaces
         case .roomsChanged:
@@ -886,6 +932,7 @@ public final class AppModel {
             refreshRoomSnapshots()
         case .streaming(let roomID, let messageID, let body):
             // Kept for any room: the quick chat panel may show a room the window doesn't.
+            repliesBeingRead?.remove(messageID)
             streaming[messageID] = body
             streamingRooms[messageID] = roomID
         case .approvalsChanged:
@@ -895,9 +942,14 @@ public final class AppModel {
         case .toolCalls(let roomID):
             refreshTools(roomID)
         case .plan(let roomID, let agentID, let steps):
-            plans["\(roomID):\(agentID)"] = steps.isEmpty ? nil : steps
+            let key = "\(roomID):\(agentID)"
+            changedPlansWhileReading?.insert(key)
+            missingPlansByRoom[roomID]?.remove(agentID)
+            plans[key] = steps.isEmpty ? nil : steps
         case .memoryChanged(let workspaceID):
             if memoryWorkspace?.id == workspaceID { try? await readMemories(of: workspaceID) }
+        case .memorySnapshotChanged:
+            if let id = memoryWorkspace?.id { try? await readMemories(of: id) }
         case .modelsChanged:
             installedModels = (try? await coordinator.installedModels()) ?? installedModels
             selectedModelID = try? await coordinator.selectedModelID()
@@ -1541,6 +1593,7 @@ public final class AppModel {
             let record = try await self.coordinator.resolveEditConflict(conflict, choice: choice)
             self.lastConflictResolution = record
             self.resolvingConflict = nil
+            self.announcer.announceResult(record.outcomeSummary)
             if let id = self.currentRoom?.id { try await self.loadReview(id) }
         }
     }

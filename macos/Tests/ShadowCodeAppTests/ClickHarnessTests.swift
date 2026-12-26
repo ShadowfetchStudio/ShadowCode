@@ -50,6 +50,46 @@ import Testing
         #expect(counter.count == 1)
     }
 
+    @Observable final class SheetState {
+        var visible = false
+    }
+
+    private struct BothCommands: View {
+        @Bindable var sheet: SheetState
+        let parent: Counter
+        let modal: Counter
+        var body: some View {
+            Command(counter: parent, name: "Continue")
+                .sheet(isPresented: $sheet.visible) {
+                    Command(counter: modal, name: "Continue").frame(width: 180, height: 100)
+                }
+        }
+    }
+
+    @Test func aCommandNeverFallsThroughADisappearingSheet() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let sheet = SheetState()
+        let parent = Counter(), modal = Counter()
+        let view = HostedView(BothCommands(sheet: sheet, parent: parent, modal: modal),
+                              model: app.model, size: CGSize(width: 400, height: 300))
+        await view.settle()
+        sheet.visible = true
+        await view.settle(1)
+        #expect(view.window.attachedSheet != nil)
+        #expect(await view.press("Continue"))
+        #expect(parent.count == 0 && modal.count == 1)
+        // Dismiss between starting the lookup and reading the settled tree.
+        let closing = Task { @MainActor in sheet.visible = false }
+        #expect(!(await view.press("Continue")))
+        await closing.value
+        #expect(view.window.attachedSheet == nil)
+        #expect(parent.count == 0 && modal.count == 1)
+        #expect(await view.press("Continue"))
+        #expect(parent.count == 1 && modal.count == 1)
+        view.close()
+        await app.close()
+    }
+
     private final class WaitingButton: NSView {
         var presses = 0
         weak var eventHandler: AnyObject?

@@ -6,6 +6,167 @@ import Testing
 /// Exercise the visible model and the real scripted ACP process together.
 /// Nothing reloads the model for us while the original, stop and retry race.
 @MainActor @Suite(.serialized) struct RoomDeliveryTests {
+    @Test(arguments: [false, true])
+    func openingAnOlderRoomAfterOverflowRebuildsItsLastPlan(clear: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let hidden = try await app.room("Earlier")
+            let recent = try await app.room("Now")
+            let agent = app.agents[0].id
+            let key = "\(hidden.id):\(agent)"
+            let model = app.model
+            model.selection = .room(recent.id)
+            await model.reloadAll()
+            let old = TaskRecord(workspaceID: app.workspace.id, roomID: hidden.id, ownerAgentID: agent,
+                                 correlationID: "old", objective: "Earlier")
+            let store = app.coordinator.store
+            try await store.createTask(old, message: nil)
+            _ = try await store.transition(old.id, to: .running, reason: "Sent", dispatch: true)
+            let stale = [PlanStep(id: 1, text: "Read", status: "in_progress")]
+            try await store.savePlan(taskID: old.id, steps: stale)
+            await model.handle(.plan(roomID: hidden.id, agentID: agent, steps: stale))
+            // The old task completes after the history page is already full.
+            for index in 1...200 {
+                let later = TaskRecord(workspaceID: app.workspace.id, roomID: recent.id, ownerAgentID: agent,
+                                       correlationID: "later-\(index)", objective: "Other", state: .succeeded,
+                                       createdAt: old.createdAt.addingTimeInterval(Double(index)))
+                try await store.createTask(later, message: nil)
+            }
+            let final = clear ? [] : [PlanStep(id: 1, text: "Read", status: "completed")]
+            try await store.savePlan(taskID: old.id, steps: final)
+            _ = try await store.transition(old.id, to: .succeeded, reason: "Complete")
+            #expect(model.plans[key] == stale)
+            await model.reconcileProgress {
+                await model.updateTasks { try await app.coordinator.tasks() }
+            }
+            try #require(model.allTasks.count == 200 && !model.allTasks.contains { $0.id == old.id })
+            model.selection = .room(hidden.id)
+            await model.loadRoom(hidden.id)
+            try #require(model.roomTasks.first?.id == old.id && model.roomTasks.first?.plan == final)
+            #expect(model.plans[key] == (clear ? nil : final))
+            // An actual later event must survive another load of this room.
+            let next = [PlanStep(id: 2, text: "Next", status: "in_progress")]
+            await model.handle(.plan(roomID: hidden.id, agentID: agent, steps: next))
+            await model.loadRoom(hidden.id)
+            #expect(model.plans[key] == next)
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test func lostMemoryChangesReloadOnlyTheProjectNowOnScreen() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let folder = app.root.appendingPathComponent("Second")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let other = try await app.coordinator.addWorkspace(name: "Other", folder: folder)
+            let model = app.model
+            await model.reloadAll()
+            model.showMemory(of: other.id)
+            try #require(await eventually { model.memoryWorkspace?.id == other.id && model.memoriesLoaded })
+            let (stream, updates) = CoordinatorUpdates.makeStream {}
+            for n in 0..<256 { updates.yield(.notSaved(String(n))) }
+            for project in [app.workspace, other] {
+                try await app.coordinator.store.save(MemoryRecord(workspaceID: project.id, kind: .observation,
+                                                                 title: project.name, body: "A note", source: "You"))
+                let change = CoordinatorEvent.memoryChanged(workspaceID: project.id)
+                #expect(updates.yield(change) == change)
+            }
+            updates.finish()
+            #expect(model.memories.isEmpty)
+            var markers = 0
+            for await event in stream where event == .memorySnapshotChanged {
+                markers += 1
+                await model.handle(event)
+            }
+            #expect(markers == 1)
+            #expect(model.memories.map(\.title) == [other.name])
+            #expect(model.memories.map(\.workspaceID) == [other.id])
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    /// A new plan can have the same text as the one before the snapshot.
+    /// Control the delivery order explicitly, without a race against a timer.
+    @Test(arguments: [false, true])
+    func aRepeatedPlanWinsOverAnOlderRead(cleared: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let model = app.model
+        let agent = app.agents[0].id
+        let key = "background:\(agent)"
+        let repeated = cleared ? [] : [PlanStep(id: 1, text: "Current", status: "in_progress")]
+        let event = CoordinatorEvent.plan(roomID: "background", agentID: agent, steps: repeated)
+        await model.handle(event)
+        var older = TaskRecord(workspaceID: app.workspace.id, roomID: "background", ownerAgentID: agent,
+                               correlationID: "old", objective: "Review", state: .running)
+        older.plan = [PlanStep(id: 1, text: "Earlier", status: "in_progress")]
+        var second = TaskRecord(workspaceID: app.workspace.id, roomID: "unaffected", ownerAgentID: agent,
+                                correlationID: "other", objective: "Run", state: .running)
+        second.plan = older.plan
+        await model.reconcileProgress {
+            model.allTasks = [older, second]
+            await model.handle(event)
+        }
+        #expect(model.plans[key] == (cleared ? nil : repeated))
+        #expect(model.plans["unaffected:\(agent)"] == second.plan)
+        await app.close()
+    }
+
+    @Test func withdrawalDuringReadDoesNotAnnounceAnObsoleteRequest() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let model = app.model
+            let room = try await app.room("Changes")
+            let stale = ApprovalRequest(id: "earlier", taskID: "t", agentID: app.agents[0].id,
+                                        roomID: room.id, kind: .execute, title: "First build",
+                                        detail: "", diffs: [], options: [], state: .pending, createdAt: .now)
+            model.announcer.gathering = .milliseconds(10)
+            try await model.loadApprovals {
+                // The store has no pending rows. Only this older read still has one.
+                await model.handle(.approvalsChanged)
+                return [stale]
+            }
+            #expect(model.pendingApprovals.isEmpty)
+            model.announcer.announce("Read finished")
+            try #require(await eventually { app.spoken.contains { $0.text.contains("Read finished") } })
+            #expect(app.spoken.allSatisfy { !$0.urgent && !$0.text.contains("First build") })
+            #expect(model.pendingApprovals.isEmpty)
+            _ = try await app.approval("current", in: room, title: "Second build")
+            #expect(await eventually { app.spoken.contains { $0.urgent && $0.text.contains("Second build") } })
+            #expect(app.spoken.filter(\.urgent).count == 1)
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test func cancellingATaskReadBeforeReturnDoesNotPublishIt() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let model = app.model
+        let record = TaskRecord(workspaceID: app.workspace.id, roomID: "background", ownerAgentID: app.agents[0].id,
+                                correlationID: "stopped", objective: "Check", state: .running)
+        let read = Task { @MainActor in
+            await model.updateTasks {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return [record]
+            }
+        }
+        await read.value
+        #expect(read.isCancelled)
+        #expect(model.allTasks.isEmpty)
+        #expect(model.workingAgentCount == 0)
+        await model.updateTasks { [record] }
+        #expect(model.allTasks == [record])
+        #expect(model.workingAgentCount == 1)
+        await app.close()
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func overflowReconcilesTheWindowQuickChatAndTasks() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])

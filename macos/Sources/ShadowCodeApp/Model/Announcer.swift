@@ -82,7 +82,13 @@ public final class Announcer {
         guard isFront() else { held += ordered.filter(\.isResult); return }
         guard !ordered.isEmpty else { return }
         var parts = ordered.prefix(3).map(\.text)
-        if ordered.count > 3 { parts.append("And \(ordered.count - 3) more.") }
+        // Preserve the latest direct result (for example, whose edit was
+        // kept) without interrupting or displacing the three timed requests.
+        if let result = ordered.lastIndex(where: \.isResult), result >= 3 {
+            parts.append(ordered[result].text)
+        }
+        let remaining = ordered.count - parts.count
+        if remaining > 0 { parts.append("And \(remaining) more.") }
         speak(Spoken(text: parts.joined(separator: " "), urgent: ordered[0].urgent))
     }
 

@@ -2674,3 +2674,13 @@ P1 test blocker. A session permission test awaited shutdown while holding the on
 * SC26-71, P1 test blocker. In a matched experiment two native click paths ended the worker with status zero after one of four checks. The enabled command and the SwiftUI control both completed. This is a reproduction of the symptom in a new scenario. SC-138 remains open.
 * SC26-72, P1 test blocker. The native accessibility cell reported failure after actual delivery. SwiftUI could re-enable a manually disabled fixture. Use separate controls and check the role on the exposed element. Both the ordinary push button and the changed-file alert now dispatch once. The Expires switch also changed while reporting failure. Check its enabled state and value after one press and verify the saved date. Test a sheet disappearing during command lookup separately.
 * SC26-73, P2 performance. Reopening a saved profile in the same process with two local fixture agents took 106.75–952.92 ms across four matched runs. The previous checkpoint took 2.10–5.77 ms. Investigate the cost of a fully closed library, without weakening recovery or file protection.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+* SC26-74, P1. A queue filled with save warnings could lose a workspace, agent, model or memory update. Defer one per global kind and recover the current project. Repeat the stress case even as every read brings another warning.
+* SC26-75, P1. An earlier plan snapshot could overwrite a newer identical event or clear. Track actual receipt by key and recover missing room plans on opening. The global limit of 200 completed tasks does not define the entire task history of an individual room.
+* SC26-76, P2. Dismissing the inspector could steal focus and revert the draft selection. Retain a new selection and respect the current control even if the range did not change.
+* SC26-77, P1 test blocker. During an asynchronous lookup the original sheet disappeared and its command reached a same-named button on the parent. Check the original sheet before dispatch.
+* SC26-78, P2, UX-C7. The banner used a prospective, generic command after a decision. An agent named Both could produce the same button title as the combined choice. Identify the actual result and the author. Disambiguate the two choices by position and preserve the last direct result in a crowded announcement.
+* SC26-79, P2 follow-up. Submission and dispatch order can disagree after a pause. Test a late plan and a clear before assigning causality.
+* SC26-80, P2 follow-up. Contributor text in the conflict inspector looked faint in both appearances. Measure the rendered text against its own surface.

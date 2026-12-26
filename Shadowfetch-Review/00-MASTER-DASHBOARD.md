@@ -217,3 +217,7 @@ Local review only. The menu observation and click lifetime controls now pass. Th
 ### 26 December 2026 · ShadowCode 3.0.2 build 1285
 
 Local engineering checkpoint. Compact approval controls, draft focus, sidebar contrast and observer delivery have new regressions. See records 13 and 16. A new status-zero termination was reproduced and rejected. Historical causality and the room timing gate remain open. There is no new board score, hosted verification, clean streak or endurance credit. Production releases remain paused.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+Local review only. Completed focused checks cover full queues, delayed plan and approval reads, changes to the active window and the outcome of conflicting edits. Records 13 and 16 separate the failures, controls and results. The launch, tail latency, unexplained exit, full regression, endurance and review gates remain open.

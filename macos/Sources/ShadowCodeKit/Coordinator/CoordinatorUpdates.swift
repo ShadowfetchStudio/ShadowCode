@@ -53,8 +53,25 @@ final class CoordinatorUpdates: Sendable {
         var closed = false
         var events: [CoordinatorEvent] = []
         var needsRoomSnapshot = false
+        // One slot per kind of global invalidation, even when every regular
+        // slot holds an independent warning. No room, workspace or model IDs
+        // are used as keys here. Repeated status updates replace one another.
+        private struct Deferred: Sendable {
+            var event: CoordinatorEvent
+            var preceding: Int
+        }
+        private var deferredGlobals: [Deferred] = []
 
         mutating func take() -> CoordinatorEvent? {
+            // A recovered change must eventually reach the listener, even
+            // when a new save warning arrives on every read. Returning it
+            // to the primary queue would let that warning evict it again.
+            if deferredGlobals.first?.preceding == 0 {
+                return deferredGlobals.removeFirst().event
+            }
+            for i in deferredGlobals.indices where deferredGlobals[i].preceding > 0 {
+                deferredGlobals[i].preceding -= 1
+            }
             guard !events.isEmpty else { return nil }
             let first = events.removeFirst()
             // Use the newly available slot. Deliver preceding bodies before
@@ -68,7 +85,24 @@ final class CoordinatorUpdates: Sendable {
             return first
         }
 
+        private mutating func recover(_ lost: CoordinatorEvent) {
+            if lost.isRoomProgress {
+                needsRoomSnapshot = true
+            } else if case .memoryChanged = lost {
+                if !events.contains(.memorySnapshotChanged), !deferredGlobals.contains(where: { $0.event == .memorySnapshotChanged }) {
+                    deferredGlobals.append(Deferred(event: .memorySnapshotChanged, preceding: events.count))
+                }
+            } else if lost.isGlobal {
+                deferredGlobals.append(Deferred(event: lost, preceding: events.count))
+            }
+        }
+
         mutating func append(_ event: CoordinatorEvent) -> CoordinatorEvent? {
+            if !deferredGlobals.isEmpty, event.isGlobal,
+               let i = deferredGlobals.firstIndex(where: { $0.event == event || $0.event.isSameProgress(as: event) }) {
+                deferredGlobals[i].event = event
+                return nil
+            }
             if events.isEmpty { events.append(event); return nil }
             switch event {
             case .messagesChanged(let room):
@@ -127,7 +161,9 @@ final class CoordinatorUpdates: Sendable {
             } else if event.isRoomProgress {
                 needsRoomSnapshot = true
                 return event
-            } else if let i = events.firstIndex(where: { !$0.isNotice }) {
+            } else if let i = events.firstIndex(where: { !$0.isNotice && !$0.isGlobal }) {
+                lost = events.remove(at: i)
+            } else if event.isNotice, let i = events.firstIndex(where: { !$0.isNotice }) {
                 lost = events.remove(at: i)
             } else if event.isNotice, let i = events.firstIndex(where: {
                 if case .notSaved = $0 { return true }
@@ -135,11 +171,11 @@ final class CoordinatorUpdates: Sendable {
             }) {
                 lost = events.remove(at: i)
             } else {
-                if event.affectsRoom { needsRoomSnapshot = true }
+                recover(event)
                 return event
             }
             events.append(event)
-            if lost.affectsRoom { needsRoomSnapshot = true }
+            recover(lost)
             return lost
         }
     }
@@ -161,7 +197,13 @@ private extension CoordinatorEvent {
         }
     }
 
-    var affectsRoom: Bool { isRoomProgress || self == .roomsChanged || self == .agentsChanged }
+    var isGlobal: Bool {
+        switch self {
+        case .workspacesChanged, .roomsChanged, .agentsChanged, .sessionsChanged,
+             .modelsChanged, .modelQueue, .modelStatus, .approvalsChanged, .memorySnapshotChanged, .activity: true
+        default: false
+        }
+    }
 
     var isRoomProgress: Bool {
         switch self {

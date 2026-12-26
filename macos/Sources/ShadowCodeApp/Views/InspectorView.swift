@@ -73,10 +73,15 @@ private struct InspectorFocus: NSViewRepresentable {
             focus = nil
             // Leave a newer selection or a different active editor alone.
             guard let previous, let window = owner, previous.window === window,
-                  window.attachedSheet == nil, !(window.firstResponder is NSTextView),
-                  window.makeFirstResponder(previous), let editor = previous as? NSTextView,
-                  !editor.hasMarkedText(), let selection, NSMaxRange(selection) <= editor.string.utf16.count else { return }
-            editor.setSelectedRange(selection)
+                  window.attachedSheet == nil, !(window.firstResponder is NSTextView) else { return }
+            // A different control may now have focus, even if the draft
+            // selection is unchanged. Hosting ancestors own SwiftUI focus.
+            if let current = window.firstResponder as? NSView,
+               !previous.isDescendant(of: current), !isDescendant(of: current) { return }
+            if let editor = previous as? NSTextView {
+                guard !editor.hasMarkedText(), let selection, editor.selectedRange() == selection else { return }
+            }
+            window.makeFirstResponder(previous)
         }
     }
 }
@@ -96,11 +101,11 @@ struct InspectorView: View {
                             ForEach(model.editConflicts) { conflict in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(conflict.fileName).font(.callout.weight(.semibold))
-                                    Text("\(conflict.first.agentName) and \(conflict.second.agentName) edited lines \(conflict.overlappingLines.lowerBound)–\(conflict.overlappingLines.upperBound).")
+                                    Text("\(conflict.firstLabel) and \(conflict.secondLabel) edited lines \(conflict.overlappingLines.lowerBound)–\(conflict.overlappingLines.upperBound).")
                                         .font(.caption).foregroundStyle(.hintInk)
                                     Button("Resolve Conflict…") { model.resolvingConflict = conflict }
                                         .controlSize(.small)
-                                        .accessibilityLabel("Resolve overlapping edit in \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
+                                        .accessibilityLabel("Resolve overlapping edit in \(conflict.fileName) between \(conflict.firstLabel) and \(conflict.secondLabel)")
                                 }
                                 .accessibilityElement(children: .contain)
                             }
@@ -109,7 +114,9 @@ struct InspectorView: View {
                     if model.editConflicts.isEmpty, let resolved = model.lastConflictResolution, resolved.roomID == room.id {
                         InspectorSection("Resolved overlap", systemImage: "arrow.triangle.merge") {
                             Text(resolved.fileName).font(.callout.weight(.semibold))
-                            Text("\(resolved.firstAgentName) and \(resolved.secondAgentName): \(resolved.choice.label).")
+                            Text(verbatim: resolved.outcome)
+                                .font(.caption).foregroundStyle(.hintInk)
+                            Text(verbatim: resolved.contributors)
                                 .font(.caption).foregroundStyle(.secondary)
                             Button("Undo") { model.undoLastConflictResolution() }
                                 .controlSize(.small)
@@ -646,7 +653,7 @@ struct ConflictBanner: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
                     .keyboardShortcut("c", modifiers: [.command, .shift])
-                    .accessibilityLabel("Resolve conflict between \(conflict.first.agentName) and \(conflict.second.agentName)")
+                    .accessibilityLabel("Resolve conflict between \(conflict.firstLabel) and \(conflict.secondLabel)")
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)
@@ -656,8 +663,9 @@ struct ConflictBanner: View {
             // No ⌘Z: it belongs to the text being written.
             HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
-                Text("Resolved \(resolved.fileName) (\(resolved.firstAgentName) vs \(resolved.secondAgentName)): \(resolved.choice.label).")
+                Text(verbatim: resolved.outcomeSummary)
                     .font(.callout).lineLimit(2)
+                    .help(resolved.contributors)
                 Spacer()
                 Button("Undo") { model.undoLastConflictResolution() }
                     .controlSize(.small)
@@ -707,8 +715,8 @@ struct ConflictResolutionSheet: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    authorSection(candidate: conflict.first, shortcutLabel: "⌘1")
-                    authorSection(candidate: conflict.second, shortcutLabel: "⌘2")
+                    authorSection(candidate: conflict.first, name: conflict.firstLabel, shortcutLabel: "⌘1")
+                    authorSection(candidate: conflict.second, name: conflict.secondLabel, shortcutLabel: "⌘2")
                 }
             }
 
@@ -719,14 +727,15 @@ struct ConflictResolutionSheet: View {
                 Button("Keep Both") { resolve(.keepBoth) }
                     .keyboardShortcut("3", modifiers: .command)
                     .help("Keep both agents' changes in order (⌘3)")
-                    .accessibilityLabel("Keep both \(conflict.first.agentName) and \(conflict.second.agentName)")
-                Button("Keep \(conflict.second.agentName)") { resolve(.keepSecond) }
+                    .accessibilityLabel(conflict.sameAuthorNames ? "Keep both edits by \(conflict.first.agentName)"
+                                         : "Keep both \(conflict.first.agentName) and \(conflict.second.agentName)")
+                Button("Keep \(conflict.secondLabel)") { resolve(.keepSecond) }
                     .keyboardShortcut("2", modifiers: .command)
-                    .help("Keep \(conflict.second.agentName)'s version for the conflicting lines (⌘2)")
-                Button("Keep \(conflict.first.agentName)") { resolve(.keepFirst) }
+                    .help("Keep the second edit by \(conflict.second.agentName) for the conflicting lines (⌘2)")
+                Button("Keep \(conflict.firstLabel)") { resolve(.keepFirst) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut("1", modifiers: .command)
-                    .help("Keep \(conflict.first.agentName)'s version for the conflicting lines (⌘1)")
+                    .help("Keep the first edit by \(conflict.first.agentName) for the conflicting lines (⌘1)")
             }
         }
         .padding(20)
@@ -734,24 +743,24 @@ struct ConflictResolutionSheet: View {
         .onAppear { gate?.hold() }
         .onDisappear { gate?.hold() }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Conflict resolution for \(conflict.fileName) between \(conflict.first.agentName) and \(conflict.second.agentName)")
+        .accessibilityLabel("Conflict resolution for \(conflict.fileName) between \(conflict.firstLabel) and \(conflict.secondLabel)")
     }
 
     @ViewBuilder
-    private func authorSection(candidate: EditConflict.Candidate, shortcutLabel: String) -> some View {
+    private func authorSection(candidate: EditConflict.Candidate, name: String, shortcutLabel: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 if let agent = model.agent(candidate.agentID) { AgentAvatar(agent, size: 18) }
-                Text(candidate.agentName).font(.headline)
+                Text(name).font(.headline)
                 Text("Lines \(candidate.changedLineRange.lowerBound)–\(candidate.changedLineRange.upperBound)")
                     .font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 Spacer()
                 Text(shortcutLabel).font(.caption).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(candidate.agentName), lines \(candidate.changedLineRange.lowerBound) to \(candidate.changedLineRange.upperBound)")
+            .accessibilityLabel("\(name), lines \(candidate.changedLineRange.lowerBound) to \(candidate.changedLineRange.upperBound)")
             DiffView(diff: candidate.diff, maxHeight: 200, focusLine: conflict.overlappingLines.lowerBound)
-                .accessibilityLabel("Diff from \(candidate.agentName) for \(conflict.fileName)")
+                .accessibilityLabel("Diff from \(name) for \(conflict.fileName)")
         }
         .padding(10)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))

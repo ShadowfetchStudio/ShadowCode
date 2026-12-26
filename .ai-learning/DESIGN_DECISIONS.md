@@ -999,3 +999,11 @@ An approval key is a navigation command while the card is covered. It reveals th
 The inspector has a focusable SwiftUI close button. AppKit holds the draft and selection, so the overlay remembers its window and previous editor. For an offscreen native push button the harness invokes its enabled command once. A false accessibility return after actual delivery must never trigger another click. SwiftUI controls still receive accessibility presses. Separate tests send pointer and keyboard events.
 
 Each coordinator observer owns up to 256 pending entries and a single wake signal. Keep independent invalidations in order and coalesce only replaceable snapshots. Discard a superseded stream body under pressure only if that reply has a newer body. A lost room update requests recovery from current state, including the displayed room, Quick Chat and background plans. Reconciliation does not erase the loss counter.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+Pending global state is bounded by ten distinct kinds, separate from 256 ordinary queue entries. A delayed change advances as the observer reads. New warnings cannot eject it again. A lost project memory change needs one re-read of the project on screen. Complete snapshots of model status and queue position keep only the newest value. A forced loss still appears in the room probe.
+
+Track actual plan and reply deliveries during each overflow read. Comparing the values misses a change from one plan to another and back, including a clear. An older task may also finish outside the most recent 200 completed tasks. On overflow forget obsolete progress for unseen agent and room pairs. When the room opens, consult its own task page once. A live event supersedes that delayed lookup.
+
+A visible single edit keeps its author, and duplicate or ambiguous names include their position. Use the stored decision for the banner and spoken text. The three leading time-sensitive announcements keep priority. If a direct result would have been reduced to a count, preserve the most recent one in the same announcement.

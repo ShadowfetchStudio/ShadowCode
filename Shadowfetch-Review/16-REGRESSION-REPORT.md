@@ -491,3 +491,11 @@ SwiftUI re-enabled a manually disabled fixture. The initial disabled-delivery di
 The shipped-style run then passed 66 of 67 methods. Expires changed and saved the expected date despite the accessibility return. The focused switch and command selection passed three of three. With the same 67 methods and arguments, the repeat passed all 67 with no skips and completed on a worker. The 130 main and 20 setup captures have verified file digests. Discovery found 831 Kit and 298 app methods. All 50 script tests passed. These focused results cover engineering changes. A frozen full run, endurance, timing and independent scoring are still outstanding.
 
 Eight separate ordinary-style workers completed the identical five-job method against prebuilt tests and isolated profiles. Both executable sets, unchanged fixture and corresponding source identities were checked before and after. See Product Excellence for the relaunch comparison.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+After one compiler rejection of a private fixture type the first new selection ran 12 methods and failed ten. Withdrawal while reading and cancellation before publication already passed. The correction passed a 28-method selection and then 55 in the expanded ordinary style.
+
+The second challenge exposed three failing methods out of five. Both the original three-announcement priority control and actual project memory refresh passed. After the corrections, all 36 selected tests passed, including both variants of the completed older task. In the shipped control style all 33 selected methods passed with 39 parameter cases and no skips. Both sets were drawn from the same 1,142 methods, with 835 Kit and 307 app. The new pointer cases used independent agent IDs named Ada and verified both proposed edits against the bytes of a single file. Recorded bytes, banner text, activity and the synthetic announcement matched the chosen proposal.
+
+The 44 image files passed structural and digest checks. The inspected dark compact and light default states showed the kept edit and an Undo action. Measure the smaller text in the resolved inspector next. These tests are focused checks. The two earlier selections cover different source revisions. None is a full candidate pass.

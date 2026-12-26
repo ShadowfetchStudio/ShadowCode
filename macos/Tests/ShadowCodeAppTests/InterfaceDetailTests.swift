@@ -305,6 +305,63 @@ import Testing
 
     // MARK: SC-032, SC-029
 
+    @Test(arguments: ["Ada", "Both", "both"])
+    func matchingDisplayNamesStillOfferTwoDistinctEdits(first: String) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        let path = app.project.appendingPathComponent("notes.md").path
+        func proposed(_ id: String, _ line: String) -> EditConflict.Candidate {
+            .init(approvalID: id, taskID: id, agentID: id, agentName: id == "one" ? first : "Ada",
+                  diff: .init(path: path, oldText: "Old\n", newText: line + "\n", insideWorkspace: true),
+                  changedLineRange: 1...1)
+        }
+        let conflict = EditConflict(id: "overlap", roomID: "one", path: path, baseText: "Old\n",
+                                    first: proposed("one", "Left"), second: proposed("two", "Right"),
+                                    overlappingLines: 1...1, hunks: [])
+        let view = HostedView(ConflictResolutionSheet(conflict: conflict), model: app.model,
+                              size: CGSize(width: 720, height: 640))
+        let elements = await view.elements()
+        let choices = elements.filter { $0.role == "AXButton" }.map(\.label)
+        let both = first == "Ada" ? "Keep both edits by Ada" : "Keep both \(first) and Ada"
+        for label in ["Keep \(first) (first)", "Keep Ada (second)", both] {
+            #expect(choices.filter { $0 == label }.count == 1)
+        }
+        #expect(!choices.contains("Keep Ada"))
+        #expect(!choices.contains { $0.lowercased() == "keep both" })
+        view.close()
+        await app.close()
+    }
+
+    @Test func theConflictResultSaysWhoseEditWasKept() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Overlap")
+            let banner = HostedView(ConflictBanner(room: room), model: app.model, size: CGSize(width: 488, height: 100))
+            defer { banner.close() }
+            let cases: [(EditConflictResolution, String, String)] = [
+                (.keepFirst, "Bo", "Kept Ada’s edit"),
+                (.keepSecond, "Bo", "Kept Bo’s edit"),
+                (.keepBoth, "Bo", "Kept both edits"),
+                (.keepBase, "Bo", "Kept the original lines"),
+                (.keepFirst, "Ada", "Kept Ada’s first edit"),
+                (.keepSecond, "Ada", "Kept Ada’s second edit")
+            ]
+            for (choice, second, outcome) in cases {
+                app.model.lastConflictResolution = ResolvedEditConflict(
+                    conflictID: "c", roomID: room.id, path: "/x/notes.md", firstAgentName: "Ada",
+                    secondAgentName: second, choice: choice, beforeResolutionText: "", afterResolutionText: "")
+                let elements = await banner.elements()
+                #expect(elements.contains { ($0.label + $0.value).contains("\(outcome) in notes.md.") })
+                let undo = try #require(elements.first { $0.label == "Undo conflict resolution in notes.md" })
+                let frame = banner.frame(of: undo)
+                #expect(!frame.isEmpty && banner.hosting.bounds.contains(frame))
+            }
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     @Test func undoOfAConflictStaysInTheInspectorAfterItsBannerIsClosed() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("One")
@@ -322,6 +379,7 @@ import Testing
         app.model.showInspector = true
         await view.settle(1)
         #expect(await view.elements().contains { $0.label == undo })
+        #expect(await view.elements().contains { ($0.label + $0.value).contains("Kept Ada’s edit") })
         view.close()
         await app.close()
     }

@@ -226,6 +226,84 @@ import Testing
     }
 
     @Test(.timeLimit(.minutes(1)))
+    func aDeferredChangeMakesProgressThroughContinuousWarnings() async throws {
+        let (stream, updates) = CoordinatorUpdates.makeStream {}
+        for n in 0..<256 { updates.yield(.notSaved(String(n))) }
+        #expect(updates.yield(.agentsChanged) == .agentsChanged)
+        var reader = stream.makeAsyncIterator()
+        for n in 0..<256 {
+            let event = try #require(await reader.next())
+            #expect(event == .notSaved(String(n)))
+            updates.yield(.notSaved("new-\(n)"))
+        }
+        #expect(await reader.next() == .agentsChanged)
+        updates.finish()
+        var count = 0
+        while let event = await reader.next() {
+            #expect(event == .notSaved("new-\(count)"))
+            count += 1
+        }
+        #expect(count == 256)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func warningFloodCannotEraseGlobalInvalidations() async {
+        let global: [CoordinatorEvent] = [.agentsChanged, .workspacesChanged, .roomsChanged,
+                                          .sessionsChanged, .modelsChanged, .activity,
+                                          .modelQueue(.init(loadingModelID: "A")),
+                                          .modelStatus(.loading(modelID: "A"))]
+        for change in global {
+            let (stream, updates) = CoordinatorUpdates.makeStream {}
+            let warnings = (0..<255).map { CoordinatorEvent.notSaved(String($0)) }
+            updates.yield(change)
+            for warning in warnings { updates.yield(warning) }
+            // This is a real eviction, even if the observer later recovers.
+            #expect(updates.yield(.approvalsChanged) == change)
+            updates.finish()
+            let received = await drain(stream)
+            #expect(received.prefix(255).elementsEqual(warnings))
+            #expect(received.suffix(2) == [.approvalsChanged, change], "repair \(change)")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func blockedObserverReceivesOnlyTheNewestGlobalSnapshots() async {
+        let (stream, updates) = CoordinatorUpdates.makeStream {}
+        let warnings = (0..<256).map { CoordinatorEvent.notSaved(String($0)) }
+        for warning in warnings { updates.yield(warning) }
+        for n in 1...400 {
+            updates.yield(.workspacesChanged)
+            updates.yield(.modelStatus(.loading(modelID: String(n))))
+            updates.yield(.modelQueue(.init(loadingModelID: String(n))))
+            updates.yield(.agentsChanged)
+        }
+        var reader = stream.makeAsyncIterator()
+        #expect(await reader.next() == warnings.first)
+        updates.yield(.agentsChanged)
+        updates.yield(.modelStatus(.loading(modelID: "newest")))
+        updates.finish()
+        var rest: [CoordinatorEvent] = []
+        while let event = await reader.next() { rest.append(event) }
+        #expect(rest.prefix(255).elementsEqual(warnings.dropFirst()))
+        #expect(rest.count == 259)
+        #expect(rest.suffix(4) == [.workspacesChanged, .modelStatus(.loading(modelID: "newest")),
+                                   .modelQueue(.init(loadingModelID: "400")), .agentsChanged])
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func hundredsOfLostMemoryNoticesNeedOneVisibleProjectRead() async {
+        let (stream, updates) = CoordinatorUpdates.makeStream {}
+        let warnings = (0..<256).map { CoordinatorEvent.notSaved(String($0)) }
+        for warning in warnings { updates.yield(warning) }
+        let notices = (0..<500).map { CoordinatorEvent.memoryChanged(workspaceID: "project-\($0)") }
+        #expect(notices.compactMap { updates.yield($0) }.count == notices.count)
+        updates.finish()
+        let received = await drain(stream)
+        #expect(received.prefix(256).elementsEqual(warnings))
+        #expect(received.count == 257 && received.last == .memorySnapshotChanged)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func progressCannotEvictSaveWarnings() async {
         let (stream, updates) = CoordinatorUpdates.makeStream {}
         let warnings = (0..<256).map { CoordinatorEvent.notSaved(String($0)) }
@@ -233,7 +311,8 @@ import Testing
         #expect(updates.yield(.activity) == .activity)
         #expect(updates.yield(.approvalsChanged) == warnings.first)
         updates.finish()
-        #expect(await drain(stream) == Array(warnings.dropFirst()) + [.approvalsChanged])
+        // The deferred activity refresh follows every original retained entry.
+        #expect(await drain(stream) == Array(warnings.dropFirst()) + [.approvalsChanged, .activity])
     }
 
     @Test(.timeLimit(.minutes(1)))

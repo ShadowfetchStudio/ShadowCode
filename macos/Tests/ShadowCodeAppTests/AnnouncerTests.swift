@@ -50,6 +50,20 @@ import Testing
         await app.close()
     }
 
+    @Test func anExplicitResultIsHeardAfterThreeUrgentRequests() async throws {
+        let announcer = Announcer()
+        var spoken: [Announcer.Spoken] = []
+        announcer.gathering = .milliseconds(20)
+        announcer.isFront = { true }
+        announcer.speak = { spoken.append($0) }
+        announcer.announce("A finished.")
+        announcer.announceResult("Kept Bo’s edit in notes.md.")
+        for agent in ["B", "C", "D"] { announcer.announce("\(agent) is waiting.", urgent: true) }
+        try #require(await eventually { spoken.count == 1 })
+        #expect(spoken == [.init(text: "B is waiting. C is waiting. D is waiting. Kept Bo’s edit in notes.md. And 1 more.",
+                                 urgent: true)])
+    }
+
     @Test func eventsCloseTogetherBecomeOneMessageWithRequestsFirst() async throws {
         let announcer = Announcer()
         var spoken: [Announcer.Spoken] = []

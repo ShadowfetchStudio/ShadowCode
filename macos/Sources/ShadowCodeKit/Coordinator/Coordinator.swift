@@ -17,6 +17,8 @@ public enum CoordinatorEvent: Sendable, Equatable {
     case toolCalls(roomID: String)
     case sessionsChanged
     case memoryChanged(workspaceID: String)
+    /// At least one project invalidation was displaced. Re-read the project on screen.
+    case memorySnapshotChanged
     case modelsChanged
     case modelStatus(ProviderStatus)
     case download(DownloadProgress)
@@ -2744,7 +2746,7 @@ public actor Coordinator {
         for item in closed {
             deliverApprovalDecision(taskID: item.approval.taskID, approvalID: item.approval.id, optionID: item.optionID)
         }
-        await activity("conflict", "Resolved overlapping edit in \(conflict.fileName) (\(conflict.first.agentName) vs \(conflict.second.agentName)): \(choice.label)",
+        await activity("conflict", "\(record.outcomeSummary) \(record.contributors)",
                        workspaceID: room.workspaceID, roomID: conflict.roomID)
         emit(.approvalsChanged)
         emit(.tasksChanged(roomID: conflict.roomID))

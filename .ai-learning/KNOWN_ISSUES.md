@@ -566,3 +566,7 @@ SC-048 remains open. Two of 1,380 traced immediate sends exceeded 50 ms after re
 ### 26 December 2026 · ShadowCode 3.0.2 build 1285
 
 SC-138 remains open. Native button activation reproduced two status-zero main-thread exits in a new offscreen scenario. The SwiftUI control completed, but no trace identifies the caller in final24 or final28. SC-048 still needs three complete, cold 2,300-send trials without a single result above 50 ms on a frozen candidate. SC26-73 tracks the returning-user relaunch delay. See the new follow-up cases in the session handoff. Dedicated physical assistive testing, hosted verification and independent certification are pending.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+SC-048, SC-138 and SC26-73 remain open. The programmatic assistive checks inspect exposed labels, synthetic focus and the announcement queue. They do not test a physical screen reader, two SwiftUI controls using one hosting responder, or every combination of keyboard navigation and appearance. A busy announcement batch retains the most recent direct result. Older items can still be summarized. A recovery read has the normal history limit for each room. An expired task outside both histories does not establish current progress.

@@ -176,11 +176,19 @@ import Testing
     }
 
     /// Two agents change the same line, and a third request waits behind the sheet.
-    @Test(arguments: ["Keep Ada", "Keep Bo", "Keep both Ada and Bo"]) func theConflictSheetNeedsAFreshClick(choice: String) async throws {
+    @Test(arguments: ["Keep Ada", "Keep Bo", "Keep both Ada and Bo", "Keep Ada (first)", "Keep Ada (second)"])
+    func theConflictSheetNeedsAFreshClick(choice: String) async throws {
         defer { ApprovalGate.pause = .milliseconds(750) }
         let app = try await InterfaceFixture(agents: ["Ada", "Bo", "Cy"])
         let room = try await app.room("Edits")
         let file = app.project.appendingPathComponent("notes.md")
+        if choice.hasSuffix(")") {
+            // Different agent IDs and edits. Reopening a review can reveal the
+            // same display name for both if someone renamed the second agent.
+            var renamed = app.agents[1]
+            renamed.name = app.agents[0].name
+            try await app.coordinator.store.save(renamed)
+        }
         try "Original\n".write(to: file, atomically: true, encoding: .utf8)
         for agent in app.agents.prefix(2) {
             try await app.approval("edit-\(agent.name)", in: room, agent: agent, kind: .edit,
@@ -212,7 +220,26 @@ import Testing
         ApprovalGate.pause = Self.longPause
         view.click(spot, in: sheet)
         #expect(await eventually { view.window.attachedSheet == nil && app.model.pendingApprovals.map(\.id) == ["command"] })
-        #expect(try String(contentsOf: file, encoding: .utf8) != "Original\n")
+        let written = try String(contentsOf: file, encoding: .utf8)
+        let kept: String
+        switch choice {
+        case "Keep Ada":
+            #expect(written == "Ada\n")
+            kept = "Kept Ada’s edit"
+        case "Keep Bo":
+            #expect(written == "Bo\n")
+            kept = "Kept Bo’s edit"
+        case "Keep Ada (first)":
+            #expect(written == "Ada\n")
+            kept = "Kept Ada’s first edit"
+        case "Keep Ada (second)":
+            #expect(written == "Bo\n")
+            kept = "Kept Ada’s second edit"
+        default:
+            #expect(written == "Ada\nBo\n")
+            kept = "Kept both edits"
+        }
+        let outcome = "\(kept) in notes.md."
         // The sheet has just closed, so the card behind it does not take a click either.
         await view.settle(0.5)
         let card = try #require(await view.elements().first { $0.label == "Approve Once" })
@@ -220,6 +247,9 @@ import Testing
         await view.settle(0.5)
         #expect(app.model.pendingApprovals.map(\.id) == ["command"])
         #expect(app.model.error == nil)
+        #expect(await view.elements().contains { ($0.label + $0.value).contains(outcome) })
+        #expect(await eventually(.seconds(2)) { app.spoken.contains { $0.text.contains(outcome) } })
+        #expect(try await app.coordinator.activityLog().contains { $0.kind == "conflict" && $0.text.contains(outcome) })
         view.close()
         await app.close()
     }

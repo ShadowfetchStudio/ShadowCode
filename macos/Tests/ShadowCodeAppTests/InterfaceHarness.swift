@@ -304,7 +304,12 @@ private final class ClickableWindow: NSWindow {
     /// exercise the command directly. Pointer tests use click(_:count:in:).
     @discardableResult
     func press(_ label: String) async -> Bool {
-        for element in await elements() where element.label == label && element.sheet == (window.attachedSheet != nil) {
+        let sheet = window.attachedSheet
+        let tree = await elements()
+        // The original question may have closed while the AX tree settled.
+        // Never deliver its command to the window behind it or a new sheet.
+        guard window.attachedSheet === sheet else { return false }
+        for element in tree where element.label == label && element.sheet == (sheet != nil) {
             if let button = element.object as? NSButton {
                 return element.role == NSAccessibility.Role.button.rawValue && invoke(button)
             }

@@ -13,8 +13,14 @@ import Testing
         return unsafeBitCast(element.object.method(for: selector), to: Read.self)(element.object, selector)
     }
 
-    @Test
-    func closingTheInspectorReturnsToTheUnsentDraft() async throws {
+    private final class Destination: NSView {
+        override var acceptsFirstResponder: Bool { true }
+    }
+
+    enum DraftFocus: CaseIterable, Sendable { case editor, anotherControl, sameSelectionElsewhere }
+
+    @Test(arguments: DraftFocus.allCases)
+    func closingTheInspectorReturnsToTheUnsentDraft(focus: DraftFocus) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         do {
             let room = try await app.room("Draft")
@@ -44,11 +50,23 @@ import Testing
             app.model.inspectorVisible = true
             await view.settle(0.8)
             try #require(view.window.makeFirstResponder(editor))
-            editor.setSelectedRange(NSRange(location: 7, length: 1))
+            let newer = focus == .sameSelectionElsewhere ? NSRange(location: 3, length: 2) : NSRange(location: 7, length: 1)
+            editor.setSelectedRange(newer)
+            let destination = Destination(frame: .zero)
+            if focus != .editor {
+                view.hosting.addSubview(destination)
+                try #require(view.window.makeFirstResponder(destination))
+                try #require(view.window.firstResponder === destination)
+            }
+            try #require(editor.selectedRange() == newer)
             app.model.inspectorVisible = false
             await view.settle(0.8)
-            #expect(view.window.firstResponder === editor)
-            #expect(editor.selectedRange() == NSRange(location: 7, length: 1))
+            if focus != .editor {
+                #expect(view.window.firstResponder === destination)
+            } else {
+                #expect(view.window.firstResponder === editor)
+            }
+            #expect(editor.selectedRange() == newer)
         } catch {
             await app.close()
             throw error

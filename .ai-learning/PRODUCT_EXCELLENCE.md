@@ -66,3 +66,19 @@ One scripted run per revision in the shipped control style, in milliseconds. The
 | Interrupt and retry while another task finishes | 114.25 | 175.17 | 128.42 | 162.68 |
 
 Relaunch and first-use interruption took longer in this sample. An ordinary-style comparison then ran the same single test eight times in A B B A B A A B order with separate profiles on Scratch. Four returning launches per revision gave a median of 4.33 ms before and 279.14 ms after. The ranges did not overlap. First-use interruption medians were 125.60 and 120.80 ms. These short comparisons show a repeatable relaunch cost within the fixture. Isolate database open, restart recovery and initial state publication before attributing the difference. Human steps, switches, first-use discoverability, operating-system contrast and assistive settings, alternative comparison and sustained performance remain unverified. The seven before and after category scores remain pending. No points awarded from test counts.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1286
+
+Resolving an edit still takes one deliberate choice on the sheet. The banner identifies the retained change without opening the inspector. Undo remains available in the inspector after closing the banner. The pointer test now checks the stored text for both proposals, their combined result and the two choices from distinct agents sharing a name.
+
+Single scripted readings in the shipped control style, in milliseconds. Build 1285 is the previous measurement. The workers started with different system load and selected methods. They include scripted agent startup and asynchronous waits. A human performing the job can take a different route.
+
+| Job | New before | New after | Returning before | Returning after |
+| --- | ---: | ---: | ---: | ---: |
+| Open a workspace or relaunch | 26.66 | 20.69 | 112.91 | 115.38 |
+| Connect or confirm agents | 139.70 | 163.00 | 101.29 | 116.68 |
+| Give two agents different tasks | 71.56 | 71.05 | 69.01 | 76.09 |
+| Resolve overlapping edits and undo | 86.16 | 68.02 | 87.93 | 57.62 |
+| Interrupt and retry while another task finishes | 175.17 | 147.59 | 162.68 | 190.65 |
+
+Relaunch still needs a controlled diagnosis. The variation in individual times cannot establish an improvement. The seven category scores before and after remain pending. Missing evidence includes observed first-use routes, effort and switches, comparable alternatives, physical assistive use and sustained performance.
