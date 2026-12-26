@@ -131,18 +131,24 @@ final class LibraryRecovery {
     /// The newest copy that hasn't turned out to be unusable.
     var backup: LibraryBackup? { result == nil ? backups.first : nil }
 
-    func restore(_ backup: LibraryBackup) {
+    func restore(_ backup: LibraryBackup, using restoreCopy: (LibraryBackup, URL) throws -> URL = Store.restoreBackup) {
         guard let database, result == nil else { return }
         defer { announceResult() }
         do {
-            result = .restored(kept: try Store.restoreBackup(backup, to: database).lastPathComponent)
+            result = .restored(kept: try restoreCopy(backup, database).lastPathComponent)
             note = nil
         } catch {
-            if FileManager.default.fileExists(atPath: database.path) {
-                // Another reason, such as a library that is open, says nothing about the copy.
-                let rejected = !Store.isUsable(backup)
-                if rejected { backups.removeAll { $0 == backup } }
-                let status = rejected ? "The library was not changed. " : ""
+            if case ShadowError.incompleteRepair = error {
+                result = .failed(error.localizedDescription)
+            } else if FileManager.default.fileExists(atPath: database.path) {
+                // Only a rejection before repair began can establish that the library is unchanged.
+                let status: String
+                if case ShadowError.rejectedBackup = error {
+                    backups.removeAll { $0 == backup }
+                    status = "The library was not changed. "
+                } else {
+                    status = ""
+                }
                 note = "The copy from \(Self.date(backup)) couldn’t be restored. \(status)\(error.localizedDescription)"
             } else {
                 result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")

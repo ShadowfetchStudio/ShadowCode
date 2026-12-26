@@ -187,6 +187,7 @@ public actor Store {
         self.url = url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
+        try LibraryRepair.check(url)
         let connection = try SQLiteConnection(path: url.path)
         // Normal checkpoints wait for a pause. The hard WAL limit still applies during a burst.
         let checkpointer = IdleCheckpointer()
@@ -203,9 +204,12 @@ public actor Store {
                 Log("store").error("library_backup_failed", error.localizedDescription)
             }
         }
+        let created = backup.flatMap { try? LibraryFile.at($0) }
         do { try Self.migrate(db) } catch {
             // Nothing changed, so this copy adds nothing. Repeated failures would push out older copies.
-            if let backup, (try? db.userVersion()) == version { unlink(backup.path) }
+            if let backup, let created, (try? db.userVersion()) == version, (try? LibraryFile.at(backup)) == created {
+                unlink(backup.path)
+            }
             throw error
         }
         if let backup { Self.pruneBackups(at: url, keeping: backup) }
@@ -371,34 +375,41 @@ public actor Store {
         return try quarantineDatabase(at: url, move: FileManager.default.moveItem(at:to:))
     }
 
-    static func quarantineDatabase(at url: URL, move: (URL, URL) throws -> Void) throws -> URL {
-        let manager = FileManager.default
+    static func quarantineDatabase(at url: URL, restoring copy: URL? = nil, move: (URL, URL) throws -> Void) throws -> URL {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withFullDate, .withTime]
         let stamp = formatter.string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let backup = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).damaged-\(stamp)-\(UUID().uuidString.prefix(6))")
-        // Rename the main file last. A failed sidecar move must not leave
-        // the next launch looking at a missing library.
-        var moved: [(source: URL, backup: URL)] = []
+        let original = try LibraryRepair.originals(url)
+        let pending = try LibraryRepair(url, damaged: backup)
         do {
-            for suffix in ["-shm", "-wal", ""] {
-                let source = URL(fileURLWithPath: url.path + suffix)
-                if !suffix.isEmpty && !manager.fileExists(atPath: source.path) { continue }
-                let destination = URL(fileURLWithPath: backup.path + suffix)
-                try move(source, destination)
-                moved.append((source, destination))
+            var moved: [(source: URL, backup: URL)] = []
+            do {
+                // Main file last, so a failed sidecar move leaves it in place.
+                for suffix in LibraryRepair.suffixes {
+                    let source = URL(fileURLWithPath: url.path + suffix)
+                    guard try LibraryFile.at(source)?.identity == original[suffix] else {
+                        throw ShadowError.conflict("The library changed during repair. Check the data folder.")
+                    }
+                    guard original[suffix] != nil else { continue }
+                    let destination = URL(fileURLWithPath: backup.path + suffix)
+                    try move(source, destination)
+                    moved.append((source, destination))
+                }
+            } catch {
+                for item in moved.reversed() { try? move(item.backup, item.source) }
+                throw error
             }
-            return backup
+            if let copy { try publishRestoredCopy(copy, at: url, damaged: backup, move: move) }
         } catch {
-            var restored = true
-            for item in moved.reversed() {
-                do { try move(item.backup, item.source) } catch { restored = false }
+            guard (try? LibraryRepair.originals(url)) == original else {
+                throw ShadowError.incompleteRepair("The repair could not restore every file. Keep the library and the backup files beginning with \(backup.lastPathComponent) together. Check them before reopening ShadowCode.")
             }
-            guard restored else {
-                throw ShadowError.storage("Some files could not be restored. Keep the library and the backup files beginning with \(backup.lastPathComponent) together. Check them before reopening ShadowCode.")
-            }
+            try pending.finish()
             throw error
         }
+        try pending.finish()
+        return backup
     }
 
     // MARK: JSON columns
