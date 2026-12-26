@@ -463,3 +463,9 @@ The four-byte line control received both five-byte records. The removal control 
 Both validators accepted 20 malformed approval matrices before correction. Each now rejects all 20 and accepts four valid orderings across the two methods. The product verifier passed 18 unit tests. No visible window, provider session or endurance result is inferred.
 
 All ten focused Swift methods passed on the corrected working tree with no skips. The discovery test finished in 1.713 seconds including setup and reopening. Only one version helper started. Both keep and delete choices worked on idle profiles. The byte test also exercised an exact-limit emoji, an oversized UTF-8 line and an oversized unfinished line.
+
+### 26 December · Mac build 1283
+
+Cancelling program discovery from the caller stopped one synthetic helper, preserved the connection and kept the library open. Two room changes opened an extra session without a prompt. A program switch and a revoked global grant allowed a scripted prompt. After validation changes 72 focused methods passed and two opt-ins skipped. Two more controls reproduced incorrect status after replacement during a launch or check.
+
+After protecting connection records, 101 methods passed across seven suites with only the export and endurance opt-ins skipped. The unchanged program recovered after launch, the replacement kept its own status, and changing instructions left the pending request intact. The tests use isolated scripted adapters. No live account, production action, new score or qualification credit.

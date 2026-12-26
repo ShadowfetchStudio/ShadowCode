@@ -554,3 +554,7 @@ The obsolete permission test barrier caused a circular wait. This is a separate 
 ### Mac build 1282 · 26 December 2026
 
 An agent that does not cooperate with cancellation can still delay shutdown. The process tests exercise a silent local ACP handshake and a stalled version probe. Neither establishes a general bound for every adapter. The two approval methods now require six distinct routes each. The guard expects the English Swift Testing labels. It does not recover the original exit caller. No new score or clean qualification is claimed.
+
+### Mac build 1283 · 26 December 2026
+
+Changing membership or access can race an agent startup. The new checks reject observed changes before startup and before the prompt. A helper already starting can still finish opening. Tests simulate a program replacement in the store and verify that its status survives old results. These checks compare saved paths and model IDs. They do not detect a binary replaced at the same path or order two failed checks of the same target. SC-048 and the original cause of SC-138 remain open.

@@ -841,7 +841,7 @@ public actor Coordinator {
         }
         let result = await checkConnection(kind: agent.kind, executable: executable, modelID: agent.modelID, agentID: id)
         guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
-        try await setConnection(id, passed: result.outcome == .passed, summary: result.summary, executable: executable, checkedAt: .now)
+        try await setConnection(agent, passed: result.outcome == .passed, summary: result.summary, executable: executable, checkedAt: .now)
         return result
     }
 
@@ -851,14 +851,8 @@ public actor Coordinator {
     }
 
     /// Updates only what a check or a launch learned, on the agent as it is stored now.
-    private func setConnection(_ id: String, passed: Bool, summary: String, executable: URL? = nil, checkedAt: Date? = nil) async throws {
-        guard var agent = try await store.agent(id) else { return }
-        agent.state = passed ? .connected : .needsAttention
-        agent.lastCheckSummary = summary
-        // The date says when the agent last gave a real reply, so only a pass moves it.
-        if passed, let checkedAt { agent.lastCheckAt = checkedAt }
-        if passed, let executable { agent.executablePath = executable.path }
-        try await store.save(agent)
+    private func setConnection(_ agent: AgentRecord, passed: Bool, summary: String, executable: URL? = nil, checkedAt: Date? = nil) async throws {
+        try await store.recordConnection(for: agent, passed: passed, summary: summary, executable: executable, checkedAt: checkedAt)
         emit(.agentsChanged)
     }
 
@@ -1692,12 +1686,14 @@ public actor Coordinator {
     }
 
     private func session(for task: TaskRecord, agent: AgentRecord, room: Room, workspace: Workspace) async throws -> (any AgentSession, isNew: Bool) {
+        let expectedCommands = try await commandsAllowed(for: agent)
+        try checkDispatch(task.id)
         guard !deletingProfiles.contains(agent.id) else { throw CancellationError() }
         let key = Self.key(room.id, agent.id)
         sessionIdle[key]?.cancel()
         if let existing = sessions[key] {
             if existing.branchID == task.branchID, existing.agent.hasSameSetup(as: agent),
-               try await commandsAllowed(for: agent) == existing.allowCommands,
+               expectedCommands == existing.allowCommands,
                await existing.session.isAlive, !deletingProfiles.contains(agent.id), sessions[key]?.session === existing.session {
                 return (existing.session, false)
             }
@@ -1711,7 +1707,14 @@ public actor Coordinator {
             await cleanup.value
             try checkDispatch(task.id)
         }
+        // A different room may have held this profile while the user changed
+        // participation or access. Check before preparing credentials.
+        try await store.validateDispatch(task, agent: agent, allowCommands: expectedCommands)
+        try checkDispatch(task.id)
         var configuration = try await config(agentID: agent.id, kind: agent.kind, executable: URL(fileURLWithPath: agent.executablePath), modelID: agent.modelID)
+        guard configuration.allowCommands == expectedCommands else {
+            throw ShadowError.conflict("The agent’s permissions changed. Review the message and retry with the new permissions.")
+        }
         configuration.roomTitle = room.title
         // ShadowCode's tools: a token for this room session only, revoked when it closes.
         let actionToken = "sc-tools-" + Tokens.random()
@@ -1721,9 +1724,17 @@ public actor Coordinator {
             // Known before the agent starts: Hermes connects while answering session/new.
             await actionBroker.reserve(token: actionToken)
         }
+        // Configuration and tool reservation both suspend. A conflict here
+        // must release the reservation without reporting a broken connection.
+        do {
+            try await store.validateDispatch(task, agent: agent, allowCommands: configuration.allowCommands)
+            try checkDispatch(task.id)
+        } catch {
+            await actionBroker.unregister(token: actionToken)
+            throw error
+        }
         var session: any AgentSession
         do {
-            try checkDispatch(task.id)
             session = try await adapter(agent.kind).openSession(configuration, workingDirectory: URL(fileURLWithPath: workspace.rootPath))
         } catch {
             await actionBroker.unregister(token: actionToken)
@@ -1731,13 +1742,13 @@ public actor Coordinator {
                 let reason = !programIsMissing(agent) ? Redactor.redact(error.localizedDescription)
                     : FileManager.default.fileExists(atPath: agent.executablePath) ? "ShadowCode can't run its program at \(agent.executablePath)."
                     : "Its program is no longer at \(agent.executablePath)."
-                try? await setConnection(agent.id, passed: false, summary: reason)
+                try? await setConnection(agent, passed: false, summary: reason)
                 throw ShadowError.unavailable(reason: "\(agent.name) couldn't start. \(reason)",
                                               nextStep: (error as? ShadowError)?.nextStep ?? "Open the agent's profile and choose Check Again.")
             }
             throw error
         }
-        if agent.state != .connected { try? await setConnection(agent.id, passed: true, summary: "Started again.") }
+        if agent.state != .connected { try? await setConnection(agent, passed: true, summary: "Started again.") }
         // The agent may stop waiting for an answer; the card it belongs to is then taken down.
         let withdrawn: @Sendable (String) async -> Void = { [weak self] askID in
             await self?.withdrawApproval(askID: askID, sessionKey: key)
@@ -2017,7 +2028,7 @@ public actor Coordinator {
             record.turns = 1
             let key = Self.key(roomID, agent.id)
             guard let entry = sessions[key], entry.session === session else { throw CancellationError() }
-            try await store.validateDispatch(initial, autonomy: agent.autonomy, allowCommands: entry.allowCommands)
+            try await store.validateDispatch(initial, agent: agent, allowCommands: entry.allowCommands)
             try checkDispatch(initial.id)
             guard sessions[key]?.session === session else { throw CancellationError() }
             let events = await session.prompt(prompt)

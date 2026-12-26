@@ -274,6 +274,14 @@ import Testing
     }
 
     @Test func quitCancelsExecutableDiscoveryDuringCheckAgain() async throws {
+        try await interruptDiscovery(quit: true)
+    }
+
+    @Test func cancellingDiscoveryKeepsTheConnectedAgentAndLibraryOpen() async throws {
+        try await interruptDiscovery(quit: false)
+    }
+
+    private func interruptDiscovery(quit: Bool) async throws {
         let root = temporaryDirectory()
         let bin = root.appendingPathComponent(".local/bin")
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
@@ -297,24 +305,63 @@ import Testing
         let marker = bin.appendingPathComponent("node.pids")
         let started = try await eventually { FileManager.default.fileExists(atPath: marker.path) }
         let start = ContinuousClock.now
-        await c.shutdown()
+        if quit { await c.shutdown() } else { checking.cancel() }
+        let result = try await checking.value
         #expect(started)
         #expect(ContinuousClock.now - start < .seconds(5))
-        #expect(try await checking.value.outcome == .failed)
+        #expect(result.outcome == .failed)
+        #expect(result.summary == "Connection check cancelled.")
         let pids = try String(contentsOf: marker, encoding: .utf8).split(separator: "\n").compactMap { Int32($0) }
         #expect(pids.count == 1)
         #expect(pids.allSatisfy { $0 > 0 && !processExists($0) })
+        if !quit {
+            let current = try #require(try await c.store.agent(id))
+            #expect(current.state == .connected)
+            #expect(current.executablePath == agent.executablePath)
+            #expect(current.lastCheckSummary == agent.lastCheckSummary)
+            #expect(throws: ShadowError.self) { _ = try openLibrary(c.paths) }
+            try await c.store.setSetting("stillOpen", "yes")
+            await c.shutdown()
+        }
         let next = try openLibrary(c.paths)
         #expect(try await next.store.agent(id)?.lastCheckSummary == agent.lastCheckSummary)
+        if !quit { #expect(try await next.store.setting("stillOpen") == "yes") }
         await next.shutdown()
     }
 
     @Test(arguments: [false, true])
     func newRoomWaitsForThePreviousProfilesCleanup(remove: Bool) async throws {
+        try await openDuringCleanup(remove ? .removeAgent : .unchanged)
+    }
+
+    @Test func leavingDuringCleanupDoesNotLaunchAnAgentInTheOldRoom() async throws {
+        try await openDuringCleanup(.leaveRoom)
+    }
+
+    @Test func permissionChangeDuringCleanupPreventsAStaleLaunch() async throws {
+        try await openDuringCleanup(.readOnly)
+    }
+
+    @Test func changedProgramDuringCleanupDoesNotLaunchThePreviousProgram() async throws {
+        try await openDuringCleanup(.program)
+    }
+
+    @Test func revokedCommandGrantDuringCleanupRequiresReview() async throws {
+        try await openDuringCleanup(.commands)
+    }
+
+    @Test func editingFutureInstructionsDuringCleanupKeepsTheCurrentRequest() async throws {
+        try await openDuringCleanup(.instructions)
+    }
+
+    private enum DuringCleanup { case unchanged, removeAgent, leaveRoom, readOnly, program, commands, instructions }
+
+    private func openDuringCleanup(_ action: DuringCleanup) async throws {
         let adapter = ScriptedAdapter { session, _ in await session.finish() }
         let room = try await ScriptedRoom([adapter], locksLibrary: true)
         let c = room.coordinator
         let agent = room.agents[0].id
+        if action == .commands { try await c.setSetting("agents.allow_commands", "1") }
         let first = try await room.send("First")
         try #require(try await c.ended(first.id)?.state == .succeeded)
         let next = try await c.createRoom(workspaceID: room.workspace.id, title: "Second", agentIDs: [agent])
@@ -325,14 +372,44 @@ import Testing
             let second = try #require(try await c.send("Second", roomID: next.id).first)
             #expect(try await eventually(.seconds(3)) { await c.waitingForProfileCleanup(agent) })
             #expect(await adapter.agent.sessions.count == 1)
-            if remove {
+            switch action {
+            case .unchanged: break
+            case .leaveRoom:
+                try await c.setParticipant(false, agentID: agent, roomID: next.id)
+            case .commands:
+                try await c.setSetting("agents.allow_commands", "0")
+            case .program:
+                var changed = room.agents[0]
+                changed.executablePath += ".replacement"
+                try await c.store.save(changed)
+            case .instructions:
+                var changed = room.agents[0]
+                changed.instructions = "Only for future requests"
+                try await c.updateAgent(changed)
+            case .readOnly:
+                var changed = room.agents[0]
+                changed.autonomy = .readOnly
+                try await c.updateAgent(changed)
+            case .removeAgent:
                 await #expect(throws: ShadowError.self) { try await c.removeAgent(agent) }
                 #expect(try await c.store.agent(agent) != nil)
             }
             await adapter.agent.resumeCleanup()
             try await close.value
-            #expect(try await c.ended(second.id)?.state == .succeeded)
-            #expect(await adapter.agent.sessions.count == 2)
+            switch action {
+            case .leaveRoom, .readOnly, .commands, .program:
+                #expect(try await c.ended(second.id)?.state == .failed)
+                #expect(await adapter.agent.sessions.count == 1)
+                #expect(await adapter.agent.prompts.count == 1)
+                #expect(try await c.store.agent(agent)?.state == .connected)
+            case .unchanged, .removeAgent, .instructions:
+                #expect(try await c.ended(second.id)?.state == .succeeded)
+                #expect(await adapter.agent.prompts.count == 2)
+                if action == .instructions {
+                    #expect(await adapter.agent.prompts.last?.contains("Only for future requests") == false)
+                }
+                #expect(await adapter.agent.sessions.count == 2)
+            }
             #expect(await adapter.agent.cleanups == 1)
         } catch {
             await adapter.agent.resumeCleanup()
@@ -340,6 +417,74 @@ import Testing
             await c.shutdown()
             throw error
         }
+        await c.shutdown()
+    }
+
+    @Test(arguments: [true, false])
+    func oldLaunchCannotRepairAReplacementProgram(replace: Bool) async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let c = room.coordinator
+        var agent = room.agents[0]
+        agent.state = .needsAttention
+        try await c.store.save(agent)
+        await adapter.agent.pauseNextOpen()
+        let task = try #require(try await c.send("Start", roomID: room.room.id).first)
+        do {
+            try #require(try await eventually { await adapter.agent.sessions.count == 1 })
+            if replace { agent.executablePath += ".replacement" }
+            agent.lastCheckSummary = replace ? "Check the replacement" : agent.lastCheckSummary
+            agent.role = "Updated during launch"
+            try await c.store.save(agent)
+        } catch {
+            await adapter.agent.resumeOpening()
+            await c.shutdown()
+            throw error
+        }
+        await adapter.agent.resumeOpening()
+        let ended = try await c.ended(task.id)
+        let after = try #require(try await c.store.agent(agent.id))
+        #expect(after.executablePath == agent.executablePath)
+        #expect(after.role == agent.role)
+        if replace {
+            #expect(ended?.state == .failed)
+            #expect(await adapter.agent.prompts.isEmpty)
+            #expect(after.state == .needsAttention)
+            #expect(after.lastCheckSummary == "Check the replacement")
+        } else {
+            #expect(ended?.state == .succeeded)
+            #expect(await adapter.agent.prompts.count == 1)
+            #expect(after.state == .connected)
+            #expect(after.lastCheckSummary == "Started again.")
+        }
+        await c.shutdown()
+    }
+
+    @Test func oldCheckCannotDegradeAReplacementProgram() async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let c = room.coordinator
+        var agent = room.agents[0]
+        let id = agent.id
+        await adapter.agent.pauseNextOpen()
+        let checking = Task { try await c.checkAgent(id) }
+        do {
+            try #require(try await eventually { await adapter.agent.sessions.count == 1 })
+            agent.executablePath += ".replacement"
+            agent.lastCheckSummary = "Replacement responded"
+            try await c.store.save(agent)
+        } catch {
+            await adapter.agent.resumeOpening()
+            _ = await checking.result
+            await c.shutdown()
+            throw error
+        }
+        await adapter.agent.resumeOpening()
+        await #expect(throws: ShadowError.self) { _ = try await checking.value }
+        let after = try #require(try await c.store.agent(id))
+        #expect(after.executablePath == agent.executablePath)
+        #expect(after.state == .connected)
+        #expect(after.lastCheckSummary == "Replacement responded")
         await c.shutdown()
     }
 

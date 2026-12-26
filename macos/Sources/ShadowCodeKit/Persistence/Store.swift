@@ -597,6 +597,23 @@ public actor Store {
                   agent.accent, agent.autonomy.rawValue, agent.allowCommands])
     }
 
+    /// A launch or check can finish after the person has replaced the program.
+    /// Read and update on this actor without suspending between the two operations.
+    func recordConnection(for expected: AgentRecord, passed: Bool, summary: String,
+                          executable: URL?, checkedAt: Date?) throws {
+        guard var current = try agent(expected.id),
+              current.kind == expected.kind, current.executablePath == expected.executablePath,
+              current.modelID == expected.modelID, current.lastCheckAt == expected.lastCheckAt else {
+            throw ShadowError.conflict("The agent’s connection changed. Review its profile and check again.")
+        }
+        current.state = passed ? .connected : .needsAttention
+        current.lastCheckSummary = summary
+        // Only a successful reply advances the check date or accepts a chosen program.
+        if passed, let checkedAt { current.lastCheckAt = checkedAt }
+        if passed, let executable { current.executablePath = executable.path }
+        try save(current)
+    }
+
     /// Removes an agent from every room and marks it removed. Its record stays as a
     /// tombstone (name, kind, picture, date), so messages it wrote keep their sender;
     /// stored messages are never rewritten.
@@ -1415,22 +1432,27 @@ public actor Store {
 
     private func participant(_ task: TaskRecord) throws -> SQLRow? {
         try db.query("""
-            SELECT a.autonomy, a.allow_commands, (SELECT value FROM settings WHERE key = 'agents.allow_commands') AS standing
+            SELECT a.kind, a.executable_path, a.model_id, a.autonomy, a.allow_commands,
+                   (SELECT value FROM settings WHERE key = 'agents.allow_commands') AS standing
             FROM room_agents ra JOIN agents a ON a.id = ra.agent_id JOIN rooms r ON r.id = ra.room_id
             WHERE ra.room_id = ? AND ra.agent_id = ? AND r.deleted_at IS NULL AND a.removed_at IS NULL
               AND r.workspace_id = ? AND r.active_branch_id = ? AND r.archived_at IS NULL
             """, [task.roomID, task.ownerAgentID, task.workspaceID, task.branchID]).first
     }
 
-    /// Check membership and the effective permission in one snapshot. Either may
-    /// have changed while the adapter was opening or rebuilding room history.
-    func validateDispatch(_ task: TaskRecord, autonomy: Autonomy, allowCommands: Bool) throws {
+    /// Check the launch target, membership and effective permission in one snapshot.
+    /// Edits to instructions affect future requests, not work already in progress.
+    func validateDispatch(_ task: TaskRecord, agent: AgentRecord, allowCommands: Bool) throws {
         guard let row = try participant(task) else {
             throw ShadowError.conflict("The selected agent left the room before the message could be sent.")
         }
+        guard row.string("kind") == agent.kind.rawValue, row.string("executable_path") == agent.executablePath,
+              row.string("model_id") == agent.modelID else {
+            throw ShadowError.conflict("The agent’s program or model changed. Review the agent and retry.")
+        }
         let (mode, override) = Self.access(row)
         let allowed = mode != .readOnly && (override ?? (row.string("standing") == "1"))
-        guard mode == autonomy, allowed == allowCommands else {
+        guard mode == agent.autonomy, allowed == allowCommands else {
             throw ShadowError.conflict("The agent’s permissions changed. Review the message and retry with the new permissions.")
         }
     }

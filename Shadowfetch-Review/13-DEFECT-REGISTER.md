@@ -2654,3 +2654,8 @@ P1 test blocker. A session permission test awaited shutdown while holding the on
 * SC26-62, P1. Removing an agent while keeping its folder could revoke the connection while a second room waited to open it. Reserve the profile during either removal choice and refuse during active use.
 * SC26-63, P1. Quit waited for two version helpers when Check Again could not find a moved program. Track discovery, cancel the running helper and prevent a second launch after cancellation.
 * QA26-31, P1. Matching event and text totals could omit an approval route. Require all six room and inbox input combinations for both the unchanged and changed file tests. SC-138 remains open.
+
+### 26 December · Mac build 1283
+
+* SC26-64, P1. A turn waiting for profile cleanup could open a second session after membership or access changed. The old prompt check stopped a departed or read-only participant, but missed a changed program and a newly inherited command setting. Validate the launch target and permissions at each boundary. No command execution was demonstrated.
+* SC26-65, P2. A delayed launch or connection check could update the replacement program’s status. Reject stale results and preserve profile edits when updating connection fields.

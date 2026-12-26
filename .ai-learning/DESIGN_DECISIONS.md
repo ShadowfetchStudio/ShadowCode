@@ -981,3 +981,7 @@ Each routine stream cancels only its own worker. Reject cancellation at dispatch
 ### 26 December 2026 · Agent removal and cancellation
 
 Both removal choices revoke the agent connection. Reserve the profile for either choice, and let the person stop an active task or finish its check before removal. Only explicit folder deletion removes files. Include replacement executable discovery in quit cancellation because version detection can run a subprocess. Wake its existing stop task and await exit before releasing library ownership. Enforce the byte limit at the newline as well as on an unfinished record.
+
+### 26 December 2026 · Recheck the program before opening a room
+
+Take the effective command grant when entering the session lookup. After any earlier room cleanup, recheck participation, branch, program, model and permissions before preparing credentials. Validate again after tool reservation and before the prompt. A conflict releases the reservation without labelling the agent broken. Keep instruction edits for future requests. Apply launch and connection check results on the store actor only if the original program, model and last successful check still match.
