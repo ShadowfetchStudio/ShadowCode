@@ -319,6 +319,22 @@ public actor Store {
 
     static let checkpointDelay = Duration.milliseconds(500)
     var checkpointRunning: Bool { db.idleCheckpoint != nil }
+    private var writerRetired = false
+
+    /// A cancelled turn can retain this store after the next launch takes
+    /// the library lock. Keep reads available, but end its authority to write.
+    func retireWriter() throws {
+        guard !writerRetired else { return }
+        try db.execute("PRAGMA query_only = ON")
+        writerRetired = true
+        db.onWalGrowth = nil
+        if let request = db.idleCheckpoint {
+            request.cancel()
+            // A worker already copying pages must leave before the handoff.
+            // It uses a separate connection and never waits for this actor.
+            db.checkpointLock.withLock {}
+        }
+    }
 
     enum CheckpointResult: Sendable {
         case done
@@ -329,6 +345,7 @@ public actor Store {
     /// Checkpoints when nothing has been committed for `checkpointDelay`.
     /// Returns `.blocked` when another reader pins the WAL so the checkpointer retries.
     func checkpointIfIdle() async -> CheckpointResult {
+        guard !writerRetired else { return .done }
         guard !checkpointRunning else { return .busyWriting }
         guard db.walPages >= SQLiteConnection.walSoftLimit else {
             db.clearGrowthReported()
@@ -341,6 +358,7 @@ public actor Store {
         defer { db.idleCheckpoint = nil }
         let result = await SQLiteConnection.checkpointIdleLog(
             path: url.path, gate: db.checkpointLock, request: request)
+        guard !writerRetired else { return .done }
         // Another commit may have grown or restarted the log while the actor
         // was available. Never apply older page counts to a newer write.
         guard db.lastCommit == observed, !db.hasOpenTransaction else { return .busyWriting }

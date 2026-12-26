@@ -231,7 +231,14 @@ public actor Coordinator {
         await gateway.stop()
         await checkRetiredFiles(closing: true)
         if settled != nil { try? await store.setSetting(Self.runningKey, "0") }
-        // The last write is done: another copy may open the library now.
+        // Cancelling a turn does not guarantee that its final save has finished.
+        // Retire the old writer before another copy inspects the database logs.
+        do {
+            try await store.retireWriter()
+        } catch {
+            log.error("Could not retire the library writer", error.localizedDescription)
+            return
+        }
         libraryLock = nil
     }
 

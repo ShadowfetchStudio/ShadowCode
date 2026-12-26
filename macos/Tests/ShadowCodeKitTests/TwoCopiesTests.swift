@@ -125,6 +125,22 @@ import Testing
         await (try openLibrary(paths)).shutdown()
     }
 
+    /// A cancelled turn can keep the previous store alive after quit returns.
+    @Test func priorWriterCannotCommitAfterReleasingTheLibrary() async throws {
+        let paths = AppPaths(root: temporaryDirectory().appendingPathComponent("library"))
+        let first = try openLibrary(paths)
+        try await first.store.setSetting("handoff", "before")
+        await first.shutdown()
+        #expect(try await first.store.setting("handoff") == "before")
+        let next = try openLibrary(paths)
+        try await next.store.setSetting("handoff", "current")
+        await #expect(throws: ShadowError.self) {
+            try await first.store.setSetting("handoff", "late")
+        }
+        #expect(try await next.store.setting("handoff") == "current")
+        await next.shutdown()
+    }
+
     private func openLibrary(_ paths: AppPaths) throws -> Coordinator {
         try Coordinator(paths: paths, secrets: MemorySecretStore(), home: paths.root, llamaServer: nil, adapters: [:], locksLibrary: true)
     }
