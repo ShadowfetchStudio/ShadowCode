@@ -22,7 +22,7 @@ public enum Redactor {
             #"(?i)\bbearer\s+[A-Za-z0-9._\-~+/]{12,}=*"#,
             // Quoted values can contain spaces, punctuation and escaped quotes. If cut
             // mid-value, stop at the line boundary. Skip an existing bare placeholder.
-            #"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*)["']?\s*[=:]\s*(?:"(?:\\[^\r\n]|[^"\\\r\n])*(?:"|(?=[\r\n]|\z))|'(?:\\[^\r\n]|[^'\\\r\n])*(?:'|(?=[\r\n]|\z))|(?!\[redacted\](?:[\s"',}\]]|$))(?:\[redacted\])?[^\s"',}\]]{8,})"#,
+            #"(?i)\b([A-Z0-9_]*(?:API[_-]?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*)["']?\s*[=:]\s*(?:"(?:\\[^\r\n]|[^"\\\r\n])*(?:"|(?:\\)?(?=[\r\n]|\z))|'(?:\\[^\r\n]|[^'\\\r\n])*(?:'|(?:\\)?(?=[\r\n]|\z))|(?!\[redacted\](?:[\s"',}\]]|$))(?:\[redacted\])?[^\s"',}\]]{8,})"#,
         ]
         return sources.compactMap { try? NSRegularExpression(pattern: $0) }
     }()

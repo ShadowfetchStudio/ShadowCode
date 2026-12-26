@@ -71,6 +71,42 @@ import Testing
         await model.shutdown()
     }
 
+    // SC26-42. Back is available during a running check. Removing the agent
+    // before that reply must supersede the previous request to connect it.
+    @Test func aHeldReplyCannotRegisterAnAgentRemovedAfterBack() async throws {
+        let gate = SetupScreensTests.Gate()
+        let (model, _) = try await OnboardingTests().makeModel([.hermes: DelayedCheck(gate: gate)])
+        let setup = try #require(model.onboarding)
+        let entry = try #require(AgentDirectory.entry("hermes"))
+        try await SetupScreensTests().installStandIn(model)
+        await model.reloadAll()
+        setup.selection = [entry.id]
+        setup.step = .connect
+        let held = Task { await setup.connect(entry) }
+        let reached = await eventually { await gate.attempts["checks"] == 1 }
+        guard reached else {
+            await gate.release()
+            await held.value
+            Issue.record("Synthetic connection did not reach its barrier")
+            await model.shutdown()
+            return
+        }
+        setup.back()
+        #expect(setup.step == .choose)
+        setup.toggle(entry)
+        #expect(!setup.selection.contains(entry.id))
+        await gate.release()
+        await held.value
+        #expect(try await model.coordinator.agents().isEmpty)
+        #expect(setup.states[entry.id]?.isConnected != true)
+        setup.toggle(entry)
+        setup.step = .connect
+        await setup.connect(entry)
+        #expect(await gate.attempts["checks"] == 2)
+        #expect(try await model.coordinator.agents().count == 1)
+        await model.shutdown()
+    }
+
     @Test func aDismissalForThePreviousDeleteLeavesTheNewUndoAvailable() async throws {
         let app = try await InterfaceFixture(agents: [])
         let room = try await app.room("Drafts")

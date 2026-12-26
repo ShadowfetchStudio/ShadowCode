@@ -72,6 +72,27 @@ import Testing
         #expect(Redactor.redact(#"note="ordinary fixture text""#) == #"note="ordinary fixture text""#)
     }
 
+    // SC26-26. Both adapter output paths cap text before redaction. A limit can
+    // split the two characters of an escaped quote inside a credential field.
+    @Test(arguments: ["\"", "'"])
+    func diagnosticsKeepQuotedValuesPrivateAcrossACutEscape(_ quote: String) async throws {
+        let root = temporaryDirectory()
+        let store = try Store(url: root.appendingPathComponent("activity.sqlite"))
+        let prefix = "DEMO_PASSWORD=" + quote + "private fixture words" + "\\"
+        let line = String(repeating: " ", count: 4_000 - prefix.count) + prefix + quote + "end" + quote
+        let clipped = String(line.prefix(4_000))
+        try #require(clipped.last == "\\")
+        #expect(!Redactor.redact(line).contains("private fixture"))
+        let event = try await store.log("check", clipped)
+        #expect(!event.text.contains("private fixture"))
+        #expect(event.text.contains(Redactor.placeholder))
+        let stored = try await store.activity()
+        #expect(!stored.contains { $0.text.contains("private fixture") })
+        let report = DiagnosticsExport.sanitize(clipped + "\nnext record", home: root.path)
+        #expect(!report.contains("private fixture"))
+        #expect(report.contains(Redactor.placeholder) && report.contains("next record"))
+    }
+
     @Test func modelImportRefusesOccupiedStorageWithoutLosingTheExistingItem() async throws {
         let root = temporaryDirectory()
         let c = try Coordinator(paths: AppPaths(root: root), secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])

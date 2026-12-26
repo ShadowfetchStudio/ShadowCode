@@ -59,7 +59,11 @@ public final class OnboardingModel {
     public var step: Step = .welcome
     /// Where each entry was found on this Mac (no program is run to find it).
     public private(set) var installed: [String: URL] = [:]
-    public var selection: Set<String> = []
+    public var selection: Set<String> = [] {
+        didSet {
+            for id in oldValue.subtracting(selection) { invalidateCheck(id) }
+        }
+    }
     /// The Grok Bot setup sheet, while it is open.
     public var grokBotSetup: GrokBotSetupModel?
     public private(set) var states: [String: SetupState] = [:]
@@ -155,7 +159,11 @@ public final class OnboardingModel {
         case .welcome: break
         case .choose: step = .welcome
         case .model: step = .choose
-        case .connect: step = modelStepNeeded ? .model : .choose
+        case .connect:
+            connecting?.cancel()
+            connectingRun = nil
+            for id in Array(checks.keys) { invalidateCheck(id) }
+            step = modelStepNeeded ? .model : .choose
         case .room: step = .connect
         }
     }
@@ -179,6 +187,12 @@ public final class OnboardingModel {
 
     private var connecting: Task<Void, Never>?
     private var retired = false
+    private var checks: [String: UUID] = [:]
+
+    private func invalidateCheck(_ id: String) {
+        checks[id] = nil
+        if case .checking = states[id] { states[id] = nil }
+    }
 
     func retire() {
         retired = true
@@ -223,7 +237,8 @@ public final class OnboardingModel {
     /// A model was installed or removed. Agents waiting for one connect now: after the checks
     /// in progress if there are any, and without touching those or a failed one.
     func modelsChanged() {
-        guard connectingRun == nil, !app.installedModels.isEmpty, chosen.contains(where: { states[$0.id] == .needsModel }) else { return }
+        guard !retired, step == .connect, connectingRun == nil, !app.installedModels.isEmpty,
+              chosen.contains(where: { states[$0.id] == .needsModel }) else { return }
         startConnecting { _ in }
     }
 
@@ -264,13 +279,17 @@ public final class OnboardingModel {
 
     public func connect(_ entry: DirectoryEntry) async {
         guard !retired, !Task.isCancelled, let kind = entry.support.kind else { return }
+        let attempt = UUID()
+        checks[entry.id] = attempt
+        var isCurrent: Bool { !retired && !Task.isCancelled && checks[entry.id] == attempt }
+        defer { if checks[entry.id] == attempt { invalidateCheck(entry.id) } }
         if let existing = connectedAgent(entry) {
             finish(entry, .connected(agentID: existing.id, detail: "Already connected as \(existing.name)."))
             return
         }
         states[entry.id] = .checking("Looking for \(entry.name)…")
         let detection = await app.coordinator.detect(kind)
-        guard !retired, !Task.isCancelled else { return }
+        guard isCurrent else { return }
         // Grok Bot connects through a routine the person creates in Grok Bot (its own sheet).
         if kind == .grokBot, detection.state == .ready {
             finish(entry, .needsSetup)
@@ -295,7 +314,7 @@ public final class OnboardingModel {
         states[entry.id] = .checking("Asking \(entry.name) for a reply…")
         let agentID = newID()
         let check = await app.coordinator.checkConnection(kind: kind, executable: executable, modelID: modelID, agentID: agentID)
-        guard !retired, !Task.isCancelled else { return }
+        guard isCurrent else { return }
         guard check.outcome == .passed else {
             if kind == .grok, Self.looksSignedOut(check.summary) {
                 finish(entry, .needsSignIn(check.summary))
@@ -309,7 +328,7 @@ public final class OnboardingModel {
                 // A reply can arrive after a removal. Recheck the store before
                 // registering a connection to a model that may no longer exist.
                 let models = try await app.coordinator.installedModels()
-                guard !retired, !Task.isCancelled else { return }
+                guard isCurrent else { return }
                 guard models.contains(where: { $0.id == modelID }) else {
                     finish(entry, .needsModel)
                     return
@@ -318,9 +337,11 @@ public final class OnboardingModel {
             let record = try await app.coordinator.connect(kind: kind, name: entry.name, executable: executable, modelID: modelID,
                                                            agentID: agentID, check: check)
             try await app.reloadAgents()
+            guard isCurrent else { return }
             let seconds = Double(check.duration.components.seconds) + Double(check.duration.components.attoseconds) / 1e18
             finish(entry, .connected(agentID: record.id, detail: "It replied in \(seconds.formatted(.number.precision(.fractionLength(1)))) s."))
         } catch {
+            guard isCurrent else { return }
             finish(entry, .failed(error.localizedDescription))
         }
     }
