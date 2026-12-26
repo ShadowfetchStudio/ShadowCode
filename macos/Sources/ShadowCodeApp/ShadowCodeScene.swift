@@ -131,6 +131,11 @@ final class LibraryRecovery {
     /// The newest copy that hasn't turned out to be unusable.
     var backup: LibraryBackup? { result == nil ? backups.first : nil }
 
+    private static func explanation(_ error: Error) -> String {
+        let step = (error as? ShadowError)?.nextStep
+        return error.localizedDescription + (step.map { " " + $0 } ?? "")
+    }
+
     func restore(_ backup: LibraryBackup, using restoreCopy: (LibraryBackup, URL) throws -> URL = Store.restoreBackup) {
         guard let database, result == nil else { return }
         defer { announceResult() }
@@ -139,7 +144,7 @@ final class LibraryRecovery {
             note = nil
         } catch {
             if case ShadowError.incompleteRepair = error {
-                result = .failed(error.localizedDescription)
+                result = .failed(Self.explanation(error))
             } else if FileManager.default.fileExists(atPath: database.path) {
                 // Only a rejection before repair began can establish that the library is unchanged.
                 let status: String
@@ -149,9 +154,9 @@ final class LibraryRecovery {
                 } else {
                     status = ""
                 }
-                note = "The copy from \(Self.date(backup)) couldn’t be restored. \(status)\(error.localizedDescription)"
+                note = "The copy from \(Self.date(backup)) couldn’t be restored. \(status)\(Self.explanation(error))"
             } else {
-                result = .failed("Couldn’t restore the copy. \(error.localizedDescription)")
+                result = .failed("Couldn’t restore the copy. \(Self.explanation(error))")
             }
         }
     }
@@ -162,7 +167,7 @@ final class LibraryRecovery {
         do {
             result = .movedAside(try Store.quarantineDatabase(at: database).lastPathComponent)
         } catch {
-            result = .failed("Couldn’t move the database. \(error.localizedDescription)")
+            result = .failed("Couldn’t move the database. \(Self.explanation(error))")
         }
     }
 

@@ -32,6 +32,7 @@ public enum ShadowError: Error, Sendable, Equatable, LocalizedError {
 
     /// What the user can do about it, when there is something to do.
     public var nextStep: String? {
+        if case .incompleteRepair = self { return LibraryRepair.instructions }
         if case .unavailable(_, let next) = self { return next }
         return nil
     }

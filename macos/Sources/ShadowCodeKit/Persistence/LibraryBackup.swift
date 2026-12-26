@@ -35,37 +35,38 @@ extension Store {
         }.sorted { $0.madeAt > $1.madeAt }
     }
 
-    // A prefix alone does not prove ownership. Leave unmarked interrupted copies for recovery.
+    // Bind a completed copy to its actual bytes and inode. Older one-byte
+    // pending marks and metadata-only ownership marks cannot authorize removal.
     private static let partialMarker = "com.shadowfetch.shadowcode.pending-backup"
-
-    static func markPartial(_ descriptor: Int32) {
-        var marker: UInt8 = 1
-        _ = fsetxattr(descriptor, partialMarker, &marker, 1, 0, 0)
-    }
-
-    // A legacy, edited or copied file stays available for manual recovery. Only
-    // exact copies made by this installation count toward automatic rotation.
     private static let managedMarker = "com.shadowfetch.shadowcode.completed-backup"
 
-    private static func ownership(_ url: URL, _ file: LibraryFile) -> [UInt8] {
-        Array(FileHash.sha256(data: Data((url.lastPathComponent + "\n" + file.identity).utf8)).utf8)
+    private static func ownership(_ name: String, _ fingerprint: String) -> [UInt8] {
+        Array(FileHash.sha256(data: Data((name + "\n" + fingerprint).utf8)).utf8)
     }
 
-    private static func markManaged(_ url: URL) {
-        guard let file = try? LibraryFile.at(url) else { return }
-        _ = ownership(url, file).withUnsafeBytes {
+    static func markPartial(_ descriptor: Int32) {
+        guard let file = try? LibraryFile.opened(descriptor), let value = try? file.digest(descriptor) else { return }
+        _ = ownership(partialMarker, file.identity + "\n" + value).withUnsafeBytes {
+            fsetxattr(descriptor, partialMarker, $0.baseAddress, $0.count, 0, 0)
+        }
+    }
+
+    private static func markManaged(_ url: URL, fingerprint: String) {
+        _ = ownership(url.lastPathComponent, fingerprint).withUnsafeBytes {
             setxattr(url.path, managedMarker, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
         }
     }
 
-    private static func managed(_ url: URL, _ file: LibraryFile) -> Bool {
+    static func managed(_ url: URL, _ file: LibraryFile, partial: Bool = false) -> Bool {
         guard file.allowsRotation else { return false }
-        let expected = ownership(url, file)
-        var bytes = [UInt8](repeating: 0, count: expected.count)
+        let marker = partial ? partialMarker : managedMarker
+        var bytes = [UInt8](repeating: 0, count: 64)
         let count = bytes.withUnsafeMutableBytes {
-            getxattr(url.path, managedMarker, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
+            getxattr(url.path, marker, $0.baseAddress, $0.count, 0, XATTR_NOFOLLOW)
         }
-        return count == expected.count && bytes == expected && (try? LibraryFile.at(url)) == file
+        guard count == bytes.count, let value = try? file.fingerprint(at: url) else { return false }
+        return bytes == ownership(partial ? partialMarker : url.lastPathComponent, value)
+            && (try? LibraryRepair.files(url)) == ["": file]
     }
 
     static func pruneBackups(at url: URL, keeping copy: URL) {
@@ -85,9 +86,8 @@ extension Store {
         let prefix = url.lastPathComponent + ".partial-"
         for name in try manager.contentsOfDirectory(atPath: folder.path) where name.hasPrefix(prefix) {
             let item = folder.appendingPathComponent(name)
-            var marker: UInt8 = 0
-            guard UUID(uuidString: String(name.dropFirst(prefix.count))) != nil, (try? LibraryFile.at(item)) != nil,
-                  getxattr(item.path, partialMarker, &marker, 1, 0, XATTR_NOFOLLOW) == 1, marker == 1 else { continue }
+            guard UUID(uuidString: String(name.dropFirst(prefix.count))) != nil,
+                  let file = try? LibraryFile.at(item), managed(item, file, partial: true) else { continue }
             unlink(item.path)
         }
         // The format change that follows needs room too.
@@ -97,13 +97,18 @@ extension Store {
         let schema = try db.userVersion()
         let partial = folder.appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString)")
         try db.copy(to: partial.path, onCreate: markPartial)
-        defer { unlink(partial.path) }
+        guard let created = try LibraryFile.at(partial) else { throw LibraryRepair.changed }
+        defer {
+            if (try? LibraryRepair.files(partial)) == ["": created] { unlink(partial.path) }
+        }
         try verify(partial, schema: schema)
+        let value = try created.fingerprint(at: partial)
+        guard try LibraryRepair.files(partial) == ["": created] else { throw LibraryRepair.changed }
         let copy = folder.appendingPathComponent("\(url.lastPathComponent).backup-v\(schema)-\(stamp.string(from: .now))")
         // moveItem never replaces a file.
         try manager.moveItem(at: partial, to: copy)
         removexattr(copy.path, partialMarker, XATTR_NOFOLLOW)
-        markManaged(copy)
+        markManaged(copy, fingerprint: value)
         if prune { pruneBackups(at: url, keeping: copy) }
         return copy
     }
@@ -120,24 +125,9 @@ extension Store {
         }
     }
 
-    /// Whether the selected file still reads back as a library.
-    public static func isUsable(_ backup: LibraryBackup) -> Bool {
-        do {
-            try checkSelection(backup)
-            try verify(backup.url, schema: backup.schema)
-            return true
-        } catch { return false }
-    }
-
-    /// Throws unless the closed library at `url` is still damaged. The damage screen may have been
-    /// open for days, and another copy of ShadowCode may have repaired the library meanwhile.
-    /// `open` is what a start does: only damage that it meets too is worth a repair.
-    static func checkStillDamaged(_ url: URL, open: (URL) throws -> Void = { _ = try Store(url: $0) }) throws {
-        try LibraryRepair.check(url)
-        let before = try LibraryRepair.originals(url)
-        // Even SQLITE_OPEN_READONLY can rewrite the shared-memory file while
-        // reading a WAL. Test the complete set in isolation, including the
-        // normal startup path, before touching any of the originals.
+    /// Work on a private image. SQLite can change a WAL or shared-memory file
+    /// even when the initial integrity check fails or the reader is read-only.
+    private static func inspect<T>(_ url: URL, files: [String: LibraryFile], _ action: (URL) throws -> T) throws -> T {
         let directory = url.deletingLastPathComponent().appendingPathComponent(".repair-check-\(UUID())")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
@@ -147,19 +137,42 @@ extension Store {
             for suffix in LibraryRepair.suffixes { unlink(check.path + suffix) }
             rmdir(directory.path)
         }
-        for suffix in LibraryRepair.suffixes where before[suffix] != nil {
+        for (suffix, file) in files {
             let source = URL(fileURLWithPath: url.path + suffix)
-            guard let file = try LibraryFile.at(source), file.identity == before[suffix] else {
-                throw ShadowError.conflict("The library changed during repair. Quit and reopen ShadowCode.")
-            }
-            try stage(source, recorded: file, at: URL(fileURLWithPath: check.path + suffix))
+            try stage(source, recorded: file, at: URL(fileURLWithPath: check.path + suffix), clone: true)
         }
-        guard try isDamaged(check, open: open) else {
+        guard try LibraryRepair.files(url) == files else { throw LibraryRepair.changed }
+        return try action(check)
+    }
+
+    /// Ordinary clean launches have just the main file. After an interruption,
+    /// check the complete set before allowing a writer to checkpoint it.
+    static func checkBeforeOpening(_ url: URL) throws {
+        let files = try LibraryRepair.check(url)
+        guard files.count > 1 else { return }
+        try inspect(url, files: files) { _ = try SQLiteConnection(path: $0.path) }
+        guard try LibraryRepair.check(url) == files else { throw LibraryRepair.changed }
+    }
+
+    /// Whether the selected file still reads back and can reach the current schema.
+    public static func isUsable(_ backup: LibraryBackup) -> Bool {
+        do {
+            try preparedCopy(backup) { _ in }
+            return true
+        } catch { return false }
+    }
+
+    /// Throws unless the closed library at 'url' is still damaged. Return the
+    /// exact inspected set so the subsequent repair cannot adopt a new baseline.
+    @discardableResult
+    static func checkStillDamaged(_ url: URL, open: (URL) throws -> Void = { _ = try Store(url: $0) }) throws -> [String: LibraryFile] {
+        let before = try LibraryRepair.check(url)
+        guard before[""] != nil else { throw ShadowError.conflict("The library moved. Quit and reopen ShadowCode.") }
+        guard try inspect(url, files: before, { try isDamaged($0, open: open) }) else {
             throw ShadowError.conflict("This library opens again. Quit and reopen ShadowCode.")
         }
-        guard try LibraryRepair.originals(url) == before else {
-            throw ShadowError.conflict("The library changed during repair. Quit and reopen ShadowCode.")
-        }
+        guard try LibraryRepair.check(url) == before else { throw LibraryRepair.changed }
+        return before
     }
 
     private static func isDamaged(_ url: URL, open: (URL) throws -> Void) throws -> Bool {
@@ -188,40 +201,63 @@ extension Store {
         guard backups(of: url).contains(backup) else {
             throw ShadowError.rejectedBackup("This copy moved or changed. Choose another copy.")
         }
-        try checkSelection(backup)
-        let partial = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString)")
-        try stage(backup.url, recorded: backup.file, at: partial)
-        defer {
-            for suffix in LibraryRepair.suffixes { unlink(partial.path + suffix) }
-        }
-        try checkSelection(backup)
-        do {
-            try verify(partial, schema: backup.schema)
-            if backup.schema < migrations.count {
-                try upgradeCopy(partial)
-                try verify(partial, schema: migrations.count)
+        return try preparedCopy(backup) { checked in
+            let original = try checkStillDamaged(url)
+            try checkSelection(backup)
+            let partial = url.deletingLastPathComponent().appendingPathComponent("\(url.lastPathComponent).partial-\(UUID().uuidString)")
+            guard let recorded = try LibraryFile.at(checked) else { throw LibraryRepair.changed }
+            // Publish a data-only, private file. Never inherit an archive's
+            // read-only mode, ACL, ownership attributes or immutable flags.
+            try stage(checked, recorded: recorded, at: partial)
+            guard let validated = try LibraryFile.at(partial) else { throw LibraryRepair.changed }
+            var preserve = false
+            defer {
+                if !preserve, (try? LibraryRepair.files(partial)) == ["": validated] { unlink(partial.path) }
             }
-        } catch ShadowError.databaseDamaged(let reason) {
-            throw ShadowError.rejectedBackup(reason)
+            guard try recorded.digest(at: checked) == validated.digest(at: partial) else {
+                throw LibraryRepair.changed
+            }
+            do {
+                return try quarantineDatabase(at: url, restoring: partial, inspected: original, validated: validated, move: move)
+            } catch ShadowError.incompleteRepair(let message) {
+                preserve = true
+                throw ShadowError.incompleteRepair(message)
+            }
         }
-        try checkStillDamaged(url)
-        return try quarantineDatabase(at: url, restoring: partial, move: move)
     }
 
-    /// Copy data only. A read-only archive can be used without importing its
-    /// owner, ACL, backup markers or immutable flags into the live library.
-    private static func stage(_ original: URL, recorded: LibraryFile, at path: URL) throws {
+    private static func preparedCopy<T>(_ backup: LibraryBackup, _ action: (URL) throws -> T) throws -> T {
+        try checkSelection(backup)
+        return try inspect(backup.url, files: ["": backup.file]) { copy in
+            do {
+                try verify(copy, schema: backup.schema)
+                if backup.schema < migrations.count {
+                    try upgradeCopy(copy)
+                    try verify(copy, schema: migrations.count)
+                }
+            } catch ShadowError.databaseDamaged(let reason) {
+                throw ShadowError.rejectedBackup(reason)
+            }
+            try checkSelection(backup)
+            return try action(copy)
+        }
+    }
+
+    /// Inspection can use a copy-on-write clone. The final stage always
+    /// copies only data into a newly created private file.
+    private static func stage(_ original: URL, recorded: LibraryFile, at path: URL, clone: Bool = false) throws {
         let source = open(original.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
         guard source >= 0 else { throw ShadowError.storage("Couldn’t read the copy. Check data folder access.") }
         defer { close(source) }
         guard try LibraryFile.opened(source) == recorded else {
             throw ShadowError.conflict("A library file changed during repair. Quit and reopen ShadowCode.")
         }
+        if clone, recorded.allowsRotation, fclonefileat(source, AT_FDCWD, path.path, 0) == 0 { return }
         let target = open(path.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard target >= 0 else { throw ShadowError.storage("Couldn’t prepare the copy. Check data folder access.") }
         defer { close(target) }
         guard fcopyfile(source, target, nil, copyfile_flags_t(COPYFILE_DATA)) == 0, fsync(target) == 0 else {
-            unlink(path.path)
+            if let file = try? LibraryFile.opened(target), (try? LibraryFile.at(path)) == file { unlink(path.path) }
             throw ShadowError.storage("Couldn’t save the copy. Check disk space and data folder access.")
         }
     }
@@ -230,7 +266,7 @@ extension Store {
     /// files aside. The original backup must remain usable by its older build.
     private static func upgradeCopy(_ url: URL) throws {
         let db = try SQLiteConnection(path: url.path)
-        try migrate(db)
+        try migrate(db, validatingCopy: true)
         try db.execute("PRAGMA journal_mode = DELETE")
     }
 
@@ -253,13 +289,13 @@ extension Store {
     }
 
     private static func verify(_ copy: URL, schema: Int) throws {
-        let db = try SQLiteConnection(path: copy.path, readOnly: true)
+        let db = try SQLiteConnection(path: copy.path, readOnly: true, standalone: true)
         let check = try db.query("PRAGMA integrity_check(1)").first?.string("integrity_check") ?? "unknown"
         guard check == "ok", (1...migrations.count).contains(schema), try db.userVersion() == schema else {
             throw ShadowError.rejectedBackup("The copy is damaged or uses an unsupported library format.")
         }
-        // SQLite can report integrity_check = ok for an unrelated database.
-        // Require the shipped tables and columns, allowing later optional additions.
+        // Compare the declarations SQLite actually enforces. foreign_key_check
+        // alone would report success if a required reference was dropped.
         let expected = try SQLiteConnection(path: ":memory:")
         for sql in migrations.prefix(schema) { try expected.execute(sql) }
         let tables = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
@@ -267,14 +303,35 @@ extension Store {
         func columns(_ connection: SQLiteConnection, _ table: String) throws -> [String: [SQLValue]] {
             var result: [String: [SQLValue]] = [:]
             for row in try connection.query("PRAGMA table_info(\(table))") {
-                if let name = row.string("name") { result[name] = [row["type"], row["notnull"], row["pk"]] }
+                if let name = row.string("name") { result[name] = [row["type"], row["notnull"], row["pk"], row["dflt_value"]] }
             }
             return result
         }
+        func references(_ connection: SQLiteConnection, _ table: String) throws -> [[SQLValue]] {
+            try connection.query("""
+                SELECT * FROM pragma_foreign_key_list(?) ORDER BY "table", "from", "to", seq
+                """, [table]).map { row in
+                ["table", "from", "to", "seq", "on_update", "on_delete", "match"].map { row[$0] }
+            }
+        }
+        func uniqueKeys(_ connection: SQLiteConnection, _ table: String) throws -> [[SQLValue]] {
+            try connection.query("""
+                SELECT i.partial, x.seqno, x.name, x.coll, x."desc"
+                FROM pragma_index_list(?) AS i JOIN pragma_index_xinfo(i.name) AS x
+                WHERE i."unique"=1 AND x."key"=1 ORDER BY i.name, x.seqno
+                """, [table]).map { row in
+                ["partial", "seqno", "name", "coll", "desc"].map { row[$0] }
+            }
+        }
         for table in try expected.query(tables).compactMap({ $0.string("name") }) {
-            let found = try columns(db, table)
-            guard present.contains(table), try columns(expected, table).allSatisfy({ found[$0.key] == $0.value }) else {
-                throw ShadowError.rejectedBackup("The copy is missing part of the ShadowCode library. Choose another copy.")
+            let found = try columns(db, table), required = try columns(expected, table)
+            let mandatoryAddition = found.contains { name, fields in
+                required[name] == nil && fields[1] == .int(1) && (fields[3] == .null || fields[3] == .text("NULL"))
+            }
+            guard present.contains(table), required.allSatisfy({ found[$0.key] == $0.value }), !mandatoryAddition,
+                  try references(db, table) == references(expected, table),
+                  try uniqueKeys(db, table) == uniqueKeys(expected, table) else {
+                throw ShadowError.rejectedBackup("The copy has an incompatible ShadowCode library format. Choose another copy.")
             }
         }
         guard try db.query("SELECT 1 FROM pragma_foreign_key_check LIMIT 1").isEmpty else {

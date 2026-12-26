@@ -106,10 +106,14 @@ final class SQLiteConnection {
     /// Called once each time the log passes `walSoftLimit` after a checkpoint.
     var onWalGrowth: (() -> Void)?
 
-    init(path: String, readOnly: Bool = false) throws {
+    init(path: String, readOnly: Bool = false, standalone: Bool = false) throws {
         let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
-        let flags = access | SQLITE_OPEN_NOMUTEX
-        let opened = sqlite3_open_v2(path, &handle, flags, nil)
+        // Only a closed, private, verified-standalone copy can ignore WAL
+        // discovery. A read-only WAL-header open otherwise needs side files.
+        let immutable = readOnly && standalone
+        let name = immutable ? URL(fileURLWithPath: path).absoluteString + "?immutable=1" : path
+        let flags = access | SQLITE_OPEN_NOMUTEX | (immutable ? SQLITE_OPEN_URI : 0)
+        let opened = sqlite3_open_v2(name, &handle, flags, nil)
         guard opened == SQLITE_OK else {
             let message = handle.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(handle)
@@ -186,12 +190,18 @@ final class SQLiteConnection {
         }
     }
 
-    func execute(_ sql: String) throws {
+    func execute(_ sql: String, validatingCopy: Bool = false) throws {
         var error: UnsafeMutablePointer<CChar>?
         let result = sqlite3_exec(handle, sql, nil, nil, &error)
         guard result == SQLITE_OK else {
             let message = error.map { String(cString: $0) } ?? lastError
             sqlite3_free(error)
+            // Only classify deterministic schema failures from the migration
+            // statements on the disposable copy. Space, access and lock errors
+            // still allow the same selection to be retried.
+            if validatingCopy, [SQLITE_ERROR, SQLITE_CONSTRAINT, SQLITE_MISMATCH].contains(result & 0xff) {
+                throw ShadowError.rejectedBackup("The copy could not be upgraded. Choose another copy.")
+            }
             throw Self.failure(result, "Database error: \(message)")
         }
     }
@@ -423,12 +433,14 @@ final class SQLiteConnection {
 
     /// Copies the whole library, including changes still in the write-ahead log, to a new private file.
     func copy(to path: String, onCreate: (Int32) -> Void = { _ in }) throws {
-        let file = open(path, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0o600)
+        let file = open(path, O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw ShadowError.storage("Could not create a copy of the library.") }
-        onCreate(file)
-        close(file)
+        defer { close(file) }
         var completed = false
-        defer { if !completed { unlink(path) } }
+        defer {
+            if !completed, let owned = try? LibraryFile.opened(file),
+               (try? LibraryFile.at(URL(fileURLWithPath: path))) == owned { unlink(path) }
+        }
         var target: OpaquePointer?
         defer {
             sqlite3_close(target)
@@ -451,6 +463,10 @@ final class SQLiteConnection {
         if result == SQLITE_OK { result = sqlite3_open_v2(path, &target, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX, nil) }
         if result == SQLITE_OK { result = sqlite3_exec(target, "PRAGMA journal_mode = DELETE", nil, nil, nil) }
         guard result == SQLITE_OK else { throw Self.failure(result, "Could not copy the library.") }
+        sqlite3_close(target)
+        target = nil
+        // An interrupted, still-changing file must never receive a seal.
+        onCreate(file)
         completed = true
     }
 
