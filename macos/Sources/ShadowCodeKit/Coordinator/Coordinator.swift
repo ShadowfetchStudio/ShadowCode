@@ -298,6 +298,20 @@ public actor Coordinator {
         }
     }
 
+    #if SHADOWCODE_ROOM_PROBE
+    // UI notifications coalesce text over 33 ms, longer than some complete
+    // fills. Timestamp the actual fixture chunks before coalescing them.
+    private var probeStreamRoom: String?
+    private var probeChunks: [ContinuousClock.Instant] = []
+
+    package func observeProbeStream(in roomID: String) {
+        probeStreamRoom = roomID
+        probeChunks = []
+    }
+
+    package func probeStreamTimes() -> [ContinuousClock.Instant] { probeChunks }
+    #endif
+
     public func events() -> AsyncStream<CoordinatorEvent> {
         let (stream, continuation) = AsyncStream.makeStream(of: CoordinatorEvent.self, bufferingPolicy: .bufferingNewest(256))
         let id = UUID()
@@ -315,7 +329,22 @@ public actor Coordinator {
     private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
 
     private func emit(_ event: CoordinatorEvent) {
-        for continuation in subscribers.values { continuation.yield(event) }
+        for continuation in subscribers.values {
+            #if SHADOWCODE_ROOM_PROBE
+            if case .dropped(let lost) = continuation.yield(event), RoomTrace.enabled {
+                // Report classes only. A diagnostic stream may add another subscriber.
+                switch lost {
+                case .approvalsChanged: RoomTrace.mark("drop.approval")
+                case .messagesChanged: RoomTrace.mark("drop.messages")
+                case .tasksChanged: RoomTrace.mark("drop.tasks")
+                case .streaming: RoomTrace.mark("drop.streaming")
+                default: RoomTrace.mark("drop.other")
+                }
+            }
+            #else
+            continuation.yield(event)
+            #endif
+        }
     }
 
     private func activity(_ kind: String, _ text: String, workspaceID: String? = nil, roomID: String? = nil,
@@ -1041,6 +1070,9 @@ public actor Coordinator {
         guard !room.isArchived else {
             throw ShadowError.unavailable(reason: "This room is archived.", nextStep: "Restore it from the room's menu to continue the conversation.")
         }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("dispatch.context")
+        #endif
         let (agents, limits) = try await store.turnContext(in: room, budget: budget)
         guard !agents.isEmpty else {
             throw ShadowError.unavailable(reason: "This room has no agents yet.", nextStep: "Add an agent to the room, then send your message.")
@@ -1048,6 +1080,9 @@ public actor Coordinator {
         guard Set(mentions).isSubset(of: agents.map(\.id)) else {
             throw ShadowError.conflict("A selected agent left this room. Review the recipients before sending again.")
         }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("dispatch.address")
+        #endif
         let branchID = branch?.id ?? room.activeBranchID
         let mentioned = Self.addressed(prompt, mentions: mentions, agents: agents)
         let targets = mentioned.isEmpty ? agents : mentioned
@@ -1075,15 +1110,30 @@ public actor Coordinator {
         }
         if branch != nil { revisingRooms.insert(room.id) }
         defer { if branch != nil { revisingRooms.remove(room.id) } }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("writer.request")
+        #endif
         let committed = try await store.commitTurn(tasks, message: message, in: room, branch: branch,
                                                    clearDraftThrough: clearDraftThrough)
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("fanout.begin")
+        #endif
         if branch != nil {
             await closeSessions(roomID: room.id)
             emit(.roomsChanged)
         }
         emit(.messagesChanged(roomID: room.id))
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("queue.begin")
+        #endif
         for turn in committed { start(turn) }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("queue.end")
+        #endif
         emit(.tasksChanged(roomID: room.id))
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("fanout.end")
+        #endif
         return committed.map(\.task)
     }
 
@@ -2049,6 +2099,11 @@ public actor Coordinator {
                 case .declined:
                     break
                 case .text(let text, let messageID):
+                    #if SHADOWCODE_ROOM_PROBE
+                    if roomID == probeStreamRoom && text == "." && probeChunks.count < 7_500 {
+                        probeChunks.append(.now)
+                    }
+                    #endif
                     assembler.append(text, messageID: messageID)
                     record.reply = assembler.text
                     liveReplies[message.id] = record.reply

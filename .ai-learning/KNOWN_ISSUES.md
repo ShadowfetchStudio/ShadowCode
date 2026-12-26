@@ -558,3 +558,7 @@ An agent that does not cooperate with cancellation can still delay shutdown. The
 ### Mac build 1283 · 26 December 2026
 
 Changing membership or access can race an agent startup. The new checks reject observed changes before startup and before the prompt. A helper already starting can still finish opening. Tests simulate a program replacement in the store and verify that its status survives old results. These checks compare saved paths and model IDs. They do not detect a binary replaced at the same path or order two failed checks of the same target. SC-048 and the original cause of SC-138 remain open.
+
+### Mac build 1284 · 26 December 2026
+
+SC-048 remains open. Two of 1,380 traced immediate sends exceeded 50 ms after reducing menu invalidations. Cold first presentation of a long transcript and writes after WAL maintenance both need attention. Keep ordering, delivery, the original timer and SQLite durability unchanged. SC-138 also remains open. Releasing each synthetic click handler fixed a measured leak. The earlier zero-status exits without a summary still lack a demonstrated caller. An interrupted supervisor does not count as a test outcome.

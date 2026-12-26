@@ -46,3 +46,7 @@ Feature count earns 0 points. Give each score a reason and a reproducible refere
 ### 26 December · Library handoff
 
 Before, a retained writer could replace data saved after reopen. After, a late write is rejected, retry preserves the committed text and declined recovery leaves the interrupted marker. The scripted interruption checks cover only part of job five. No new user timings, accessibility demonstration or comparable five-job sample. Before and after scores remain pending in every category. Prior judgments are unchanged.
+
+### 26 December · Mac build 1284 · Queue and approval diagnostics
+
+Before, adding a second waiting task invalidated controls whose enabled state did not change. After, those controls stay stable until the room changes activity. With a pending approval or an ongoing reply, two retries of a stopped turn produced one new task and one reply. These isolated scenarios cover part of interruption and recovery. The large-room timing target remains unmet. Five comparable jobs for both new and returning users, assistive use and a comparable alternative remain unmeasured. All before and after category scores are pending.

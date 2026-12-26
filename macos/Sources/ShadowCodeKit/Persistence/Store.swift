@@ -1316,7 +1316,10 @@ public actor Store {
     /// Recheck the room inside the write transaction, after the caller's asynchronous preparation.
     func commitTurn(_ tasks: [TaskRecord], message: Message?, in expected: Room, branch: Branch?,
                     clearDraftThrough: Date? = nil) throws -> [Admission] {
-        try db.transaction {
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("writer.enter")
+        #endif
+        return try db.transaction {
             guard let current = try room(expected.id), !current.isArchived,
                   current.revision == expected.revision, current.activeBranchID == expected.activeBranchID,
                   current.agentIDs == expected.agentIDs, !tasks.isEmpty,
@@ -1331,10 +1334,16 @@ public actor Store {
                 }
                 try insertBranch(branch)
             }
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("serialize.message")
+            #endif
             if let message { try insert(message) }
             if let cutoff = clearDraftThrough {
                 try saveDraft(Draft(roomID: current.id, body: "", updatedAt: cutoff))
             }
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("serialize.tasks")
+            #endif
             return try tasks.map { task in
                 try insertTask(task)
                 return admission(current.paused

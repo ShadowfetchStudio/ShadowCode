@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run only the instrumented .test bundle against disposable, offline ACP rooms."""
 import argparse
+import json
 import math
 import os
 import plistlib
@@ -29,7 +30,7 @@ def earlier(index, length=0):
     return (start + part * (length // len(part) + 1))[:length]
 
 
-def check_store(root, mode, count, history=0, length=0):
+def check_store(root, mode, count, history=0, length=0, *, stream=False):
     """Read the WAL before relaunch so startup repairs cannot hide a broken quit."""
     url = (root / "data/shadowcode.sqlite").as_uri() + "?mode=ro"
     with closing(sqlite3.connect(url)) as db:
@@ -47,9 +48,9 @@ def check_store(root, mode, count, history=0, length=0):
             runs = db.execute("SELECT task_id FROM task_transitions WHERE to_state='running'").fetchall()
             marker = db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone()
             if mode == "active-quit":
-                cards = db.execute("SELECT state FROM approvals").fetchall()
+                cards = db.execute("SELECT state, task_id FROM approvals").fetchall()
                 correct = (len(tasks) == 1 and tasks[0][1:3] == ("EDIT note.txt", "failed") and tasks[0][3] is not None
-                           and runs == [(tasks[0][0],)] and cards == [("expired",)] and not (root / "project/note.txt").exists())
+                           and runs == [(tasks[0][0],)] and cards == [("expired", tasks[0][0])] and not (root / "project/note.txt").exists())
             elif mode in ("failed-quit", "recipient-quit"):
                 correct = not runs and not tasks
             else:
@@ -64,34 +65,51 @@ def check_store(root, mode, count, history=0, length=0):
             if bodies != [("Unsent draft 🦉",)] or tasks != (0,):
                 raise RuntimeError(f"Draft missing or sent after {mode} in {root}")
             return
-        states = {s: (n, d) for s, n, d in db.execute(
-            "SELECT state,count(*),count(dispatched_at) FROM tasks GROUP BY state")}
-        cards = dict(db.execute("SELECT state,count(*) FROM approvals GROUP BY state"))
         marker = db.execute("SELECT value FROM settings WHERE key='app.running'").fetchone()
         # Equal counts can hide a duplicated objective or a premature dispatch.
         # The fixture inserts these in send order, even when timestamps collide.
         wanted = [("EDIT note.txt",)] + [(f"Waiting {i}",) for i in range(1, count + 1)]
-        tasks = db.execute("SELECT objective, id FROM tasks ORDER BY rowid").fetchall()
-        if [(body,) for body, _ in tasks] != wanted:
+        if stream:
+            # The only other prompt belongs to the actively cancelled stream.
+            stream_task = db.execute("""
+                SELECT t.room_id, t.state, t.dispatched_at IS NOT NULL, r.title FROM tasks t
+                JOIN rooms r ON t.room_id=r.id WHERE t.objective='HANG'
+            """).fetchall()
+            main = db.execute("SELECT DISTINCT room_id FROM tasks WHERE objective<>'HANG'").fetchall()
+            if (len(stream_task) != 1 or stream_task[0][1:] != ("cancelled", 1, "Stream")
+                    or len(main) != 1 or main[0][0] == stream_task[0][0]):
+                raise RuntimeError(f"Unexpected stream or replay in {root}")
+            wanted.insert(0, ("HANG",))
+        tasks = db.execute("""
+            SELECT objective, id, room_id, state, dispatched_at IS NOT NULL FROM tasks ORDER BY rowid
+        """).fetchall()
+        if [(row[0],) for row in tasks] != wanted:
             raise RuntimeError(f"Unexpected queue contents or order after {mode} in {root}")
-        # Task rows alone cannot prove that the conversation the user sees
-        # survived. Verify every earlier message and the exact task linkage.
-        transcript = db.execute("SELECT body, task_id FROM messages WHERE sender='user' ORDER BY rowid")
-        if transcript.fetchall() != [(earlier(i, length), None) for i in range(history)] + tasks:
+        # Bind state and approval ownership to the same tasks as the transcript.
+        # A swap between the interrupted edit and a paused task preserves totals.
+        edit, *waiting = tasks[1:] if stream else tasks
+        room_id = edit[2]
+        if room_id is None or any(row[2] != room_id for row in waiting):
+            raise RuntimeError(f"Unexpected queue room after {mode} in {root}")
+        interrupted = "awaiting_approval" if mode == "kill" else "failed"
+        queued = {"kill": "queued", "resume": "succeeded"}.get(mode, "paused")
+        if edit[3:] != (interrupted, 1) or any(row[3:] != (queued, mode == "resume") for row in waiting):
+            raise RuntimeError(f"Unexpected task state or dispatch after {mode} in {root}")
+        cards = db.execute("SELECT state, task_id, room_id FROM approvals").fetchall()
+        if cards != [("pending" if mode == "kill" else "expired", edit[1], room_id)]:
+            raise RuntimeError(f"Unexpected approval owner or state after {mode} in {root}")
+        transcript = db.execute("SELECT body, task_id, room_id FROM messages WHERE sender='user' ORDER BY rowid")
+        prior = [(earlier(i, length), None, room_id) for i in range(history)]
+        if transcript.fetchall() != prior + [row[:3] for row in tasks]:
             raise RuntimeError(f"Unexpected transcript or task link after {mode} in {root}")
         dispatched = db.execute("""
             SELECT t.objective FROM task_transitions tr LEFT JOIN tasks t ON t.id = tr.task_id
             WHERE tr.to_state = 'running' ORDER BY tr.id
         """).fetchall()
-        if dispatched != (wanted if mode == "resume" else wanted[:1]):
+        if dispatched != (wanted if mode == "resume" else wanted[:2 if stream else 1]):
             raise RuntimeError(f"Unexpected dispatch, replay or loss after {mode} in {root}")
-    if mode == "resume":
-        expected = ({"succeeded": (count, count), "failed": (1, 1)}, {"expired": 1}, ("0",))
-    else:
-        expected = ({"queued": (count, 0), "awaiting_approval": (1, 1)}, {"pending": 1}, ("1",)) if mode == "kill" else (
-            {"paused": (count, 0), "failed": (1, 1)}, {"expired": 1}, ("0",))
-    if (states, cards, marker) != expected or (root / "project/note.txt").exists():
-        raise RuntimeError(f"Unexpected store after {mode}: {states}, {cards}, running={marker}")
+    if marker != ("1" if mode == "kill" else "0",) or (root / "project/note.txt").exists():
+        raise RuntimeError(f"Unexpected write or running marker after {mode} in {root}")
 
 
 def window_measurement(markers, count, history):
@@ -142,6 +160,58 @@ def window_measurement(markers, count, history):
             f"enter={phases[0]} coordinator={phases[1]} return={phases[2]}")
 
 
+def cycle_measurement(markers, mode, count, history, *, trace=False, stream=False, warm=False):
+    """The app reports only after checking the displayed model. The caller also checks both closed stores."""
+    summary = window_measurement(markers, count, history)
+    fields = dict(s.split("=", 1) for s in summary.split()[1:])
+
+    def record(key):
+        values = [line for line in markers if line.startswith("ROOM-PROBE " + key)]
+        if len(values) != 1:
+            raise ValueError(f"Missing or repeated {key}")
+        return values[0]
+
+    if record("observed ") != f"ROOM-PROBE observed ordered={count} trace={int(trace)} stream={int(stream)} warm={int(warm)}":
+        raise ValueError("The displayed conversation or diagnostic mode did not match")
+    samples = record("durations_ns=").split("=", 1)[1].split(",")
+    if len(samples) != count or not all(re.fullmatch(r"[0-9]{1,12}", s) for s in samples):
+        raise ValueError("Incomplete raw timings")
+    nanos = [int(value) for value in samples]
+    ordered = sorted(nanos)
+
+    def rank(p):
+        return ordered[(p * count - 1) // 100] / 1_000_000
+
+    misses = [i for i, duration in enumerate(nanos, 1) if duration > 50_000_000]
+    slow = [line.split()[1:] for line in markers if line.startswith("ROOM-PROBE slow_send=")]
+    if ([int(row[0].split("=")[1]) for row in slow] != misses
+            or any(abs(sum(float(x.split("=")[1]) for x in row[1:]) - nanos[i-1] / 1_000_000) > 1e-6
+                   for i, row in zip(misses, slow))
+            or abs(rank(99) - float(fields["p99Ms"])) > 1e-6
+            or abs(rank(100) - float(fields["worstMs"])) > 1e-6):
+        raise ValueError("Raw timings disagree with the reported send times")
+    chunks = ui_updates = delivered = 0
+    if stream:
+        match = re.fullmatch(r"ROOM-PROBE stream active=1 before=([1-9][0-9]*) during_fill=([0-9]+)"
+                             r" ui_during_fill=([0-9]+) delivered=([1-9][0-9]*) cancelled=1",
+                             record("stream "))
+        if not match:
+            raise ValueError("Missing active or cancelled stream")
+        before, chunks, ui_updates, delivered = map(int, match.groups())
+        if not before + chunks <= delivered <= 7500:
+            raise ValueError("The model did not catch up with the second room")
+        if count >= 230 and chunks == 0:
+            raise ValueError("No stream activity during the fill")
+    if trace and not re.fullmatch(r"ROOM-PROBE trace_events=[1-9][0-9]*", record("trace_events=")):
+        raise ValueError("Missing trace")
+    return dict(mode=mode, count=count, history=history, accepted=count, returned=len(nanos), queued=int(fields["size"]),
+                visible=count, duplicates=0, ordered=True, p50_ms=rank(50), p95_ms=rank(95), p99_ms=rank(99),
+                max_ms=rank(100), over50=len(misses), tick_gap_ms=float(fields["tickGapMs"]),
+                settle_ms=int(fields["settleMs"]), durations_ns=nanos, stream=stream, stream_chunks=chunks,
+                stream_ui_updates=ui_updates, stream_delivered=delivered,
+                cancelled=int(stream), trace=trace, warm=warm, errors=[])
+
+
 def launch_environment(root, mode, count, history=0, length=0):
     """What a probe start is given: private folders, and nothing else from the calling shell.
 
@@ -154,6 +224,10 @@ def launch_environment(root, mode, count, history=0, length=0):
                SHADOWCODE_SKIP_ONBOARDING="1",
                SHADOWCODE_SKIP_SYSTEM_UI="1", PYTHONDONTWRITEBYTECODE="1")
     for flag in ("SHADOWCODE_PROBE_SHOT", "SHADOWCODE_PROBE_PASSIVE", "SHADOWCODE_STALE_QUIT"):
+        if os.getenv(flag) == "1":
+            env[flag] = "1"
+    for key in ("TRACE", "STREAM", "WARM"):
+        flag = "SHADOWCODE_PROBE_" + key
         if os.getenv(flag) == "1":
             env[flag] = "1"
     return env
@@ -202,7 +276,7 @@ def trial(app, root, mode, count, history=0, *, length=0, measure=False):
         raise RuntimeError(f"Unexpected exit or incomplete check. See {logfile}")
     if mode == "resume" and any("clicked Quit" in line for line in markers):
         raise RuntimeError(f"Obsolete quit warning after all work finished. See {logfile}")
-    check_store(root, mode, count, history, length)
+    check_store(root, mode, count, history, length, stream=env.get("SHADOWCODE_PROBE_STREAM") == "1")
     if measure and mode in ("quit", "kill"):
         print(window_measurement(markers, count, history), flush=True)
     # The fixture inherits an isolated HOME, but its command line only contains
@@ -212,7 +286,7 @@ def trial(app, root, mode, count, history=0, *, length=0, measure=False):
     for _ in range(30):
         processes = subprocess.check_output(["ps", "-axww", "-o", "command="], text=True)
         if not any(line.endswith(fixture) or line.startswith(watchdog) for line in processes.splitlines()):
-            return
+            return markers
         time.sleep(0.1)
     raise RuntimeError("Scripted agent left running")
 
@@ -255,6 +329,9 @@ def main():
         parser.error("--resume requires a queue")
     if not 1 <= args.count <= 500 or args.rounds < 1:
         parser.error("Choose 1–500 turns and at least one round")
+    diagnostics = {k.lower(): os.getenv("SHADOWCODE_PROBE_" + k) == "1" for k in ("TRACE", "STREAM", "WARM")}
+    if any(diagnostics.values()) and (not args.measure or args.resume):
+        parser.error("Room diagnostics need --measure and ordinary quit/kill pairs")
     app = args.app.resolve()
     with (app / "Contents/Info.plist").open("rb") as f:
         identifier = plistlib.load(f)["CFBundleIdentifier"]
@@ -269,7 +346,7 @@ def main():
             for name in ("home", "tmp", "project"):
                 (root / name).mkdir(mode=0o700)
             with pressure(root / "tmp") if args.pressure else nullcontext():
-                trial(app, root, mode, args.count, args.history, length=args.length, measure=args.measure)
+                markers = trial(app, root, mode, args.count, args.history, length=args.length, measure=args.measure)
             if args.slow_send:
                 continue
             if args.correct_clock:
@@ -284,6 +361,9 @@ def main():
                 trial(app, root, "resume", args.count, args.history, length=args.length)
             else:
                 trial(app, root, "draft-reopen" if args.draft else "verify", args.count, args.history, length=args.length)
+            if args.measure:
+                summary = cycle_measurement(markers, mode, args.count, args.history, **diagnostics)
+                print("ROOM-CYCLE " + json.dumps(summary, allow_nan=False, separators=(",", ":")), flush=True)
 
 
 if __name__ == "__main__":

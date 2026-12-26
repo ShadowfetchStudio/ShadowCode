@@ -404,3 +404,7 @@ The 1281 serial run passed 775 methods with 31 skips. A separate set of 39 app c
 ### Mac build 1283 · 26 December 2026
 
 Local review only. Recheck stale launches and delayed connection results with the complete serial core suite. Include both versions of the interface tests and the long-room baseline when the Mac is available. Use the dedicated Scratch image and one build worker for local diagnostics. Production remains paused.
+
+### Mac build 1284 · 26 December 2026
+
+Local only. Verified the click and activity corrections in both control styles. See record 16 for the red controls, timings, screenshots and limitations. Preserve the original replay separately. Next measure the first room draw, protect pending approvals during message bursts and inspect the compact inspector and dark sidebar. Recheck all corrections against a clean candidate. No publishing or installation.

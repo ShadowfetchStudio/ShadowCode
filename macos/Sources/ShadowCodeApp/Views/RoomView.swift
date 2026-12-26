@@ -189,7 +189,13 @@ struct PinnedStrip: View {
     @State private var expanded = false
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("pinScan.begin")
+        #endif
         let pinned = model.messages.filter { $0.pinnedAt != nil }
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("pinScan.end", count: pinned.count)
+        #endif
         if !pinned.isEmpty {
             DisclosureGroup(isExpanded: $expanded) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -242,6 +248,10 @@ struct ConversationView: View {
     }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("conversation.body", count: model.messages.count)
+        let _ = RoomTrace.tail("conversation.tail", in: model.messages)
+        #endif
         let waiting = model.pendingApprovals.filter { $0.roomID == room.id }
         if model.messages.isEmpty && waiting.isEmpty {
             ContentUnavailableView {
@@ -304,6 +314,9 @@ struct ConversationView: View {
             #endif
             .onChange(of: Arrived(count: model.messages.count, sent: model.messages.last { $0.sender == .user }?.createdAt)) { old, new in
                 guard old.count != new.count else { return }
+                #if SHADOWCODE_ROOM_PROBE
+                RoomTrace.mark("conversation.changed", count: new.count)
+                #endif
                 // A room that opens, or something the person just sent. Another version of the conversation can
                 // end with another message of theirs, but that one is not new.
                 let shown = old.count == 0 || old.sent != new.sent && new.sent.map { $0 > .now - 10 } == true
@@ -337,6 +350,9 @@ struct ConversationView: View {
 
     private func showEnd() {
         guard model.findMatchID == nil, target == nil else { return }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("scroll.endRequested")
+        #endif
         place.jump()
         position.scrollTo(edge: .bottom)
     }
@@ -405,6 +421,9 @@ struct MessageRow: View, Equatable {
     var isWriting: Bool { !message.complete && interruption == nil }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("row.body")
+        #endif
         let body = liveBody ?? message.body
         HStack(alignment: .top, spacing: 12) {
             Group {
@@ -494,6 +513,9 @@ struct MessageRow: View, Equatable {
     }
 
     @ViewBuilder func menu(_ body: String) -> some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("row.menu")
+        #endif
         Button("Copy") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(body, forType: .string)
@@ -538,6 +560,9 @@ struct RoutingLine: View {
     let message: Message
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("routing.body")
+        #endif
         let tasks = model.tasks(for: message)
         if !tasks.isEmpty {
             HStack(spacing: 10) {
@@ -694,6 +719,13 @@ struct TaskRetryButton: View {
     }
 }
 
+#if SHADOWCODE_ROOM_PROBE
+extension AppModel {
+    /// Use the same ordering as the actual queue, including active tasks first.
+    package var probeOpenTasks: [TaskRecord] { TaskStrip.ordered(roomTasks) }
+}
+#endif
+
 /// Keep the composer and conversation reachable even when hundreds of turns are held.
 struct TaskStrip: View {
     @Environment(AppModel.self) private var model
@@ -707,6 +739,9 @@ struct TaskStrip: View {
     }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("taskStrip.body", count: model.roomTasks.count)
+        #endif
         let open = Self.ordered(model.roomTasks)
         if !open.isEmpty {
             VStack(alignment: .leading, spacing: 6) {

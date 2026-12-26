@@ -165,6 +165,9 @@ struct ApprovalCard: View {
     var agentName: String { model.agent(approval.agentID)?.name ?? "An agent" }
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("approval.body")
+        #endif
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 if let agent = model.agent(approval.agentID) { AgentAvatar(agent, size: 22).accessibilityHidden(true) }
@@ -311,6 +314,9 @@ struct DiffView: View {
     @State private var comparison: ReviewLines?
 
     var body: some View {
+        #if SHADOWCODE_ROOM_PROBE
+        let _ = RoomTrace.mark("diff.body")
+        #endif
         let input = ReviewLines.Input(diff: diff, preview: preview, focusLine: focusLine)
         VStack(alignment: .leading, spacing: 4) {
             Label(URL(fileURLWithPath: diff.path).lastPathComponent + (diff.isNew ? " (new file)" : ""), systemImage: "doc.text")

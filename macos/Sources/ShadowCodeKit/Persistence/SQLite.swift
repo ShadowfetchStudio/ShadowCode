@@ -270,6 +270,9 @@ final class SQLiteConnection {
         let statement = try statement(sql)
         defer { finish(statement) }
         try bind(statement, values)
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("bindings.ready")
+        #endif
         let result = sqlite3_step(statement)
         guard result == SQLITE_DONE || result == SQLITE_ROW else { throw Self.failure(result, "Database error: \(lastError)") }
         return Int(sqlite3_changes(handle))
@@ -343,10 +346,22 @@ final class SQLiteConnection {
     /// Writers reserve the write lock up front. A read snapshot must not
     /// reserve it, even if the view needs several queries for one refresh.
     func transaction<T>(readOnly: Bool = false, _ body: () throws -> T) throws -> T {
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("transaction.begin")
+        #endif
         try execute(readOnly ? "BEGIN" : "BEGIN IMMEDIATE")
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("transaction.locked")
+        #endif
         do {
             let value = try body()
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("commit.begin")
+            #endif
             try execute("COMMIT")
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("commit.end")
+            #endif
             return value
         } catch {
             try? execute("ROLLBACK")
@@ -357,11 +372,18 @@ final class SQLiteConnection {
     private func committed(walPages pages: Int32) {
         idleCheckpoint?.cancel()
         walPages = pages
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("wal.pages", count: Int(pages))
+        #endif
         lastCommit = .now
         if let blockedAt, pages < blockedAt { self.blockedAt = nil }  // Log restarted.
         if pages >= Self.walHardLimit {
             if let blockedAt, pages - blockedAt < Self.blockedRetryPages { return }
             blockedAt = pages
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("checkpoint.begin", count: Int(pages))
+            defer { RoomTrace.mark("checkpoint.end") }
+            #endif
             if !checkpoint() && !growthReported {
                 growthReported = true
                 onWalGrowth?()
@@ -419,7 +441,13 @@ final class SQLiteConnection {
     static func checkpointIdleLog(path: String, gate: NSLock, request: IdleCheckpoint) async -> Checkpoint? {
         await withCheckedContinuation { finished in
             DispatchQueue.global(qos: .utility).async {
+                #if SHADOWCODE_ROOM_PROBE
+                RoomTrace.mark("idleCheckpoint.begin")
+                #endif
                 let result = gate.withLock { copyExistingLog(path: path, request: request) }
+                #if SHADOWCODE_ROOM_PROBE
+                RoomTrace.mark("idleCheckpoint.end", count: Int(result?.copied ?? -1))
+                #endif
                 finished.resume(returning: result)
             }
         }

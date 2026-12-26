@@ -124,6 +124,9 @@ public final class AppModel {
     private var originalTasksByCorrelation: [String: [TaskRecord]] = [:]
     public var roomTasks: [TaskRecord] = [] {
         didSet {
+            // Menus and Stop observe only whether the room has work they can act on.
+            let active = roomTasks.contains { $0.state.isActive || $0.state == .queued }
+            if activeTaskInRoom != active { activeTaskInRoom = active }
             originalTasksByCorrelation = Dictionary(grouping: roomTasks.lazy.filter { $0.revisionOf == nil },
                                                     by: \.correlationID)
         }
@@ -133,6 +136,10 @@ public final class AppModel {
     private(set) var taskByID: [String: TaskRecord] = [:]
     public var allTasks: [TaskRecord] = [] {
         didSet {
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("taskPublish.begin")
+            defer { RoomTrace.mark("taskPublish.end", count: allTasks.count) }
+            #endif
             taskByID = Dictionary(allTasks.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let attention = allTasks.filter(\.needsAttention)
             if attentionTasks != attention { attentionTasks = attention }
@@ -505,7 +512,7 @@ public final class AppModel {
         runtimeTransfers[kind]?.cancel()
     }
 
-    public var activeTaskInRoom: Bool { roomTasks.contains { $0.state.isActive || $0.state == .queued } }
+    public private(set) var activeTaskInRoom = false
 
     // MARK: Startup
 
@@ -619,17 +626,30 @@ public final class AppModel {
         roomLoad &+= 1
         let request = roomLoad
         do {
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("history.begin")
+            #endif
             let (loaded, groups) = try await coordinator.conversation(roomID: id)
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("history.read", count: loaded.count)
+            #endif
             let tasks = try await coordinator.tasks(roomID: id)
             try await loadTools(id)
             guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
             appliedRoomLoad = request
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("publish.begin", count: loaded.count)
+            #endif
             messages = loaded
             loadedRoomID = id
             roomTasks = tasks
             revisionGroups = groups
             clearFinishedStreams(in: loaded)
             dropMissingTarget()
+            #if SHADOWCODE_ROOM_PROBE
+            RoomTrace.mark("publish.end", count: tasks.count)
+            RoomTrace.tail("model.tail", in: loaded)
+            #endif
             try await loadReview(id)
         } catch {
             self.error = UserFacingError(error)
@@ -697,6 +717,9 @@ public final class AppModel {
         guard ticket == approvalLoad, !Task.isCancelled else { return }
         approvals = latest
         pendingApprovals = latest.filter { $0.state == .pending }
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("publish.approvals", count: pendingApprovals.count)
+        #endif
         // Stopped, expired or answered elsewhere: there is nothing left to choose.
         if let warned = approvalWarning?.approval.id, !pendingApprovals.contains(where: { $0.id == warned }) { approvalWarning = nil }
         // A full reload can finish in place of a listener refresh. Plan
@@ -830,6 +853,10 @@ public final class AppModel {
     /// Compares what changed since the last look and hands the notifier what is worth a
     /// notification (a task finished or failed, an agent is waiting for approval).
     private func noticeChanges() {
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("notice.begin")
+        defer { RoomTrace.mark("notice.end") }
+        #endif
         guard let previousTasks = knownTaskStates, let previousApprovals = knownApprovalIDs else { return }
         let planned = NotificationPlanner.plan(previousStates: previousTasks, tasks: allTasks, previousApprovalIDs: previousApprovals,
                                                approvals: pendingApprovals, agents: agentDirectory,

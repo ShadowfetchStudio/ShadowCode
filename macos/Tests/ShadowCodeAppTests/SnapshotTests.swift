@@ -20,6 +20,8 @@ struct SnapshotTests {
     static let sizes: [(name: String, size: CGSize)] = [("default", CGSize(width: 1180, height: 760)), ("compact", CGSize(width: 820, height: 560))]
 
     func render(_ view: some View, model: AppModel, size: CGSize, dark: Bool, to url: URL) async throws -> Bool {
+        AppExitProbe.mark("render-enter \(url.lastPathComponent)")
+        defer { AppExitProbe.mark("render-return") }
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         // Dynamic colors resolve against the app's and the drawing appearance as well.
         NSApplication.shared.appearance = appearance
@@ -39,6 +41,7 @@ struct SnapshotTests {
         window.backgroundColor = .windowBackgroundColor
         window.contentView = hosting
         hosting.frame = CGRect(origin: .zero, size: size)
+        AppExitProbe.mark("render-order")
         window.orderBack(nil)
         defer { window.orderOut(nil) }
         for _ in 0..<8 {
@@ -47,6 +50,7 @@ struct SnapshotTests {
             // Suspend rather than run the loop here, so views can finish their own loading.
             try await Task.sleep(for: .milliseconds(100))
         }
+        AppExitProbe.mark("render-bitmap")
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return false }
         appearance.performAsCurrentDrawingAppearance {
             if let ctx = NSGraphicsContext(bitmapImageRep: bitmap) {
@@ -59,6 +63,7 @@ struct SnapshotTests {
             hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
         }
         guard let png = bitmap.representation(using: .png, properties: [:]) else { return false }
+        AppExitProbe.mark("render-write")
         try png.write(to: url)
         window.contentView = nil
         return true

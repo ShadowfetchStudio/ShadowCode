@@ -168,10 +168,13 @@ private final class ClickableWindow: NSWindow {
     /// test process. (On macOS 15 a SwiftUI button with a border is an AppKit button.) For as long as the click lasts,
     /// any window that asks is told that the button came up where it went down.
     func click(_ point: CGPoint, count: Int = 1, in target: NSWindow? = nil) {
+        AppExitProbe.mark("click-enter")
+        defer { AppExitProbe.mark("click-return") }
         let target = target ?? window
+        let number = target.windowNumber
         func event(_ type: NSEvent.EventType) -> NSEvent {
             NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                               windowNumber: target.windowNumber, context: nil, eventNumber: 0, clickCount: count,
+                               windowNumber: number, context: nil, eventNumber: 0, clickCount: count,
                                pressure: type == .leftMouseDown ? 1 : 0)!
         }
         var taken = false
@@ -180,15 +183,27 @@ private final class ClickableWindow: NSWindow {
             MainActor.assumeIsolated { taken = true }
             return event(.leftMouseUp)
         }
-        let original = method_setImplementation(method, imp_implementationWithBlock(answer))
-        defer { method_setImplementation(method, original) }
+        let replacement = imp_implementationWithBlock(answer)
+        let original = method_setImplementation(method, replacement)
+        defer {
+            // Restore event tracking before releasing the block owned by the runtime.
+            // A fresh click must not keep the previous window or its event state alive.
+            method_setImplementation(method, original)
+            #expect(imp_removeBlock(replacement))
+        }
         // AppKit may stop the current run loop after a click in a list. It must not be the test runner's.
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] where !taken {
             CFRunLoopPerformBlock(CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue) {
-                MainActor.assumeIsolated { target.sendEvent(event(type)) }
+                MainActor.assumeIsolated {
+                    AppExitProbe.mark("send-enter \(type.rawValue)")
+                    target.sendEvent(event(type))
+                    AppExitProbe.mark("send-return \(type.rawValue)")
+                }
             }
             // A real press lasts a moment.
-            CFRunLoopRunInMode(.defaultMode, 0.06, false)
+            AppExitProbe.mark("loop-enter \(type.rawValue)")
+            let result = CFRunLoopRunInMode(.defaultMode, 0.06, false)
+            AppExitProbe.mark("loop-return \(type.rawValue) \(result.rawValue)")
         }
     }
 

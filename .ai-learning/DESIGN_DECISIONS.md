@@ -985,3 +985,9 @@ Both removal choices revoke the agent connection. Reserve the profile for either
 ### 26 December 2026 · Recheck the program before opening a room
 
 Take the effective command grant when entering the session lookup. After any earlier room cleanup, recheck participation, branch, program, model and permissions before preparing credentials. Validate again after tool reservation and before the prompt. A conflict releases the reservation without labelling the agent broken. Keep instruction edits for future requests. Apply launch and connection check results on the store actor only if the original program, model and last successful check still match.
+
+### 26 December 2026 · Mac build 1284 · Changes to room activity
+
+The queue, status strip and routing index still update when tasks change. The Stop button and the message actions observe a separate Boolean that changes only when the room gains or loses actionable work. Waiting turns must not trigger repeated updates to an unchanged command state. Exercise all task states and clearing the selection.
+
+The optional room probe measures the original main-actor interval, including dispatch, persistence and resumption. Trace only fixed event names, timings, counts and ordinals. Check the ordered display model and stream delivery after the timer. A model update does not prove that a frame was presented. Keep the test-only exit trace off unless explicitly selected. Restore the window's event method before releasing each simulated click handler.

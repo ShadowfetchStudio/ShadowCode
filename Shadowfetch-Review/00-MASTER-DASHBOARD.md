@@ -209,3 +209,7 @@ Local review only. See records 13 and 16 for the shutdown, profile, output and t
 ### 26 December · ShadowCode 3.0.2 build 1283
 
 Local checks cover program changes during cleanup and delayed connection results. See records 13 and 16. The previous and current scores remain pending for this revision. Hosted checks, independent reviews, three clean passes and the continuous endurance run remain open. Production paused.
+
+### 26 December · ShadowCode 3.0.2 build 1284
+
+Local review only. The menu observation and click lifetime controls now pass. The stamped selection passed all eleven methods, including both historical exit paths with all warning pictures enabled. Two traced immediate sends still exceeded 50 ms. SC-048, the cause of SC-138, full regression, endurance, independent judgments and hosted evidence remain open. No release action or new score.

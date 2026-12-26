@@ -2659,3 +2659,9 @@ P1 test blocker. A session permission test awaited shutdown while holding the on
 
 * SC26-64, P1. A turn waiting for profile cleanup could open a second session after membership or access changed. The old prompt check stopped a departed or read-only participant, but missed a changed program and a newly inherited command setting. Validate the launch target and permissions at each boundary. No command execution was demonstrated.
 * SC26-65, P2. A delayed launch or connection check could update the replacement program’s status. Reject stale results and preserve profile edits when updating connection fields.
+
+### 26 December · Mac build 1284
+
+* SC26-66. The test harness retained its temporary event handler after three presses in each of two windows. The target is no longer captured in the event builder. Restore the original method and release the installed block on return. Both window cases passed in both control styles.
+* SC26-67. A queued task invalidated observers of the room's enabled actions even when the room stayed active. The derived flag now changes only on a transition. State, selection and existing task-order tests remain separate.
+* SC-048 and SC-138 stay open. A successful focused selection cannot replace full original trials or identify the caller of an earlier exit.

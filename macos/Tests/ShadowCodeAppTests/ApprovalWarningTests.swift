@@ -64,6 +64,8 @@ import Testing
     }
 
     @Test(arguments: [true, false], Way.allCases) func anUnchangedFileNeedsNoExtraStep(inbox: Bool, way: Way) async throws {
+        AppExitProbe.mark("approval-enter anUnchangedFileNeedsNoExtraStep \(inbox) \(way)")
+        defer { AppExitProbe.mark("approval-return anUnchangedFileNeedsNoExtraStep \(inbox) \(way)") }
         let scene = try await scene(inbox: inbox)
         try await approve(scene, way)
         #expect(await eventually { scene.text == Self.written })
@@ -72,6 +74,8 @@ import Testing
     }
 
     @Test(arguments: [true, false], Way.allCases) func aChangedFileAsksAndReturnLeavesItWaiting(inbox: Bool, way: Way) async throws {
+        AppExitProbe.mark("approval-enter aChangedFileAsksAndReturnLeavesItWaiting \(inbox) \(way)")
+        defer { AppExitProbe.mark("approval-return aChangedFileAsksAndReturnLeavesItWaiting \(inbox) \(way)") }
         let scene = try await scene(inbox: inbox)
         try "by hand\n".write(to: scene.file, atomically: true, encoding: .utf8)
         try await approve(scene, way)
@@ -94,7 +98,9 @@ import Testing
         // Through the app, like a real key: Escape is read before a window gets it.
         #expect(again.isVisible)
         let key = CGEvent(keyboardEventSource: nil, virtualKey: Self.escape, keyDown: true)!
+        AppExitProbe.mark("escape-enter")
         NSApplication.shared.sendEvent(try #require(NSEvent(cgEvent: key)))
+        AppExitProbe.mark("escape-return")
         #expect(await eventually { scene.view.window.attachedSheet == nil })
         #expect(try await scene.state == .pending)
         await scene.view.settle(1)

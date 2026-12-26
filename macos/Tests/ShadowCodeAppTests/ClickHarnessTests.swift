@@ -10,8 +10,13 @@ import Testing
 @MainActor @Suite(.serialized) struct ClickHarnessTests {
     private final class WaitingButton: NSView {
         var presses = 0
+        weak var eventHandler: AnyObject?
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) {
+            let selector = #selector(NSWindow.nextEvent(matching:until:inMode:dequeue:))
+            let method = class_getInstanceMethod(NSWindow.self, selector)!
+            eventHandler = imp_getBlock(method_getImplementation(method)) as AnyObject?
+            #expect(eventHandler != nil, "the click handler was never installed")
             // The time limit is for a click that never ends: the test then fails instead of waiting.
             guard let end = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: Date(timeIntervalSinceNow: 1),
                                               inMode: .eventTracking, dequeue: true), end.type == .leftMouseUp else { return }
@@ -38,8 +43,9 @@ import Testing
         let target = inAnotherWindow ? other : view.window
         let middle = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         for count in 1...3 {
-            view.click(middle, in: target)
+            autoreleasepool { view.click(middle, in: target) }
             #expect(button.presses == count)
+            #expect(button.eventHandler == nil, "the completed click still holds the test window")
         }
         view.click(CGPoint(x: 5, y: 5), in: target)
         #expect(button.presses == 3, "a click beside the button pressed it")

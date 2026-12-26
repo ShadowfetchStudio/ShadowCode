@@ -11,7 +11,9 @@ import Testing
 let appTestScratch: Result<URL, Error> = Result {
     // SC-138: record the exit caller on success too, so that an early exit can be compared.
     // Never turn a missing test summary into a pass.
+    AppExitProbe.install()
     atexit {
+        AppExitProbe.mark("atexit")
         let thread = Thread.isMainThread ? "main" : "worker"
         let trace = Thread.callStackSymbols.prefix(24).joined(separator: "\n")
         FileHandle.standardError.write(Data("App test runner exit on \(thread)\n\(trace)\n".utf8))
@@ -68,6 +70,37 @@ private func removeAppTestScratch() {
             #expect(model.canToggleInspector && model.inspectorVisible == visible)
             #expect(settings.bool(forKey: "inspector.visible") == visible)
         }
+        await model.shutdown()
+    }
+
+    @Test func waitingTurnsDoNotInvalidateUnchangedRoomActions() async throws {
+        let (model, _) = try await makeModel()
+        #expect(!model.activeTaskInRoom)
+        let first = TaskRecord(workspaceID: "w", roomID: "r", ownerAgentID: "a",
+                               correlationID: "g", objective: "Review", state: .awaitingApproval)
+        model.roomTasks = [first]
+        #expect(model.activeTaskInRoom)
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = model.activeTaskInRoom
+        } onChange: { changed.withLock { $0 = true } }
+        let next = TaskRecord(workspaceID: "w", roomID: "r", ownerAgentID: "a",
+                              correlationID: "h", objective: "Next", state: .queued)
+        model.roomTasks.insert(next, at: 0)
+        model.roomTasks[1].state = .cancelled
+        #expect(model.activeTaskInRoom)
+        model.roomTasks[0].state = .running
+        #expect(!changed.withLock { $0 })
+        model.roomTasks[0].state = .succeeded
+        #expect(changed.withLock { $0 })
+        #expect(!model.activeTaskInRoom)
+        for state in TaskState.allCases {
+            model.roomTasks[0].state = state
+            #expect(model.activeTaskInRoom == (state.isActive || state == .queued))
+        }
+        model.roomTasks = [first]
+        model.selection = .activity
+        #expect(!model.activeTaskInRoom)
         await model.shutdown()
     }
 
@@ -682,5 +715,27 @@ private func removeAppTestScratch() {
         #expect(SenderLabel(.agent("gone"), directory: [:]).name == "Removed agent")
         #expect(SenderLabel(.user, directory: [:]).name == "You")
         #expect(SenderLabel(.system, directory: [:]).name == "ShadowCode")
+    }
+}
+
+enum AppExitProbe {
+    private static let enabled = ProcessInfo.processInfo.environment["SHADOWCODE_EXIT_TRACE"] == "1"
+
+    static func mark(_ phase: @autoclosure () -> String, stack: Bool = false) {
+        guard enabled else { return }
+        let tick = DispatchTime.now().uptimeNanoseconds
+        let thread = Thread.isMainThread ? "main" : "worker"
+        let frames = stack ? Thread.callStackSymbols.prefix(24).joined(separator: "\n") + "\n" : ""
+        FileHandle.standardError.write(Data("SC138 \(tick) \(thread) \(phase())\n\(frames)".utf8))
+    }
+
+    static func install() {
+        guard enabled else { return }
+        // Registered once by appTestScratch, for the lifetime of this test worker.
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                    object: nil, queue: nil) { _ in
+            mark("will-terminate", stack: true)
+        }
+        mark("installed")
     }
 }

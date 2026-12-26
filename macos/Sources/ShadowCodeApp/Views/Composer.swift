@@ -25,6 +25,10 @@ struct ComposerTextView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
+        #if SHADOWCODE_ROOM_PROBE
+        RoomTrace.mark("composerCreate.begin")
+        defer { RoomTrace.mark("composerCreate.end") }
+        #endif
         let scroll = NSTextView.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
