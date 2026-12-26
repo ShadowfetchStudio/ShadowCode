@@ -98,3 +98,19 @@ The table compares the last development measurement in build 1286 with this one,
 | Interrupt and retry while another task finishes | 147.59 | 110.44 | 190.65 | 183.31 |
 
 All seven scores before and after remain pending. Independent user sessions, step and switch counts, accessibility hardware, comparison workflows and sustained performance still need evidence.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+For a previously hidden room, opening the room once now restores the latest dispatched plan or the corresponding clear. Reopening again and reconstructing a task sequence by hand are unnecessary in the tested cases. Four section titles measured 5.94 to 1 in ordinary standard light and 5.03 to 1 on the shipped control style. No command, view transition or keyboard shortcut was added.
+
+Times in milliseconds from the scripted jobs, before in build 1287 and after in this development pass. These are individual traversals under different load, with synthetic agents. They include waiting for the agents and the file system. They do not establish a speed improvement.
+
+| Job | New before | New after | Returning before | Returning after |
+| --- | ---: | ---: | ---: | ---: |
+| Open a workspace or relaunch | 22.97 | 21.60 | 604.75 | 391.24 |
+| Connect or confirm agents | 782.96 | 635.97 | 104.56 | 98.68 |
+| Give two agents different tasks | 64.25 | 62.99 | 64.55 | 64.10 |
+| Resolve overlapping edits and undo | 174.37 | 116.57 | 56.39 | 58.04 |
+| Interrupt and retry while another task finishes | 110.44 | 118.91 | 183.31 | 183.96 |
+
+All seven before and after scores remain pending. Missing evidence includes comparable performance under load, human effort, alternative workflows and physical assistive use.

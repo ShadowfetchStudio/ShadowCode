@@ -195,7 +195,7 @@ struct InspectorSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: systemImage).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+            Label(title, systemImage: systemImage).font(.subheadline.weight(.semibold)).foregroundStyle(.hintInk)
                 .accessibilityAddTraits(.isHeader)
             content
         }

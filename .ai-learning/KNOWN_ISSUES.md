@@ -576,3 +576,9 @@ SC-048, SC-138 and SC26-73 remain open. The programmatic assistive checks inspec
 SC26-73 remains open. In two instrumented returning workflows, the running marker took 414.4 of 419.5 ms and 179.4 of 184.6 ms. Neither the measured statement nor the much shorter journal-mode request isolates a kernel cause. Synthetic trials used small databases and cannot represent every library or crash. The temporary app timing markers were removed.
 
 Measurement on a physical accessibility setup, task delivery beyond the current synthetic cases, SC-048 worst-case send latency and historical SC-138 exit attribution still need evidence. See the regression report for scope.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+The correction targets plan display during update loss. Recovery of a long room adds a query on its display connection. Large-library latency under concurrent updates needs observation. The history tests do not measure a user's time to notice the corrected plan or the contrast on every physical display.
+
+SC-048, SC-138 historical attribution, SC26-73 reopening performance, independent votes and the full campaign are still open. The latest immediate-send result is a traced diagnostic with failures above the limit.

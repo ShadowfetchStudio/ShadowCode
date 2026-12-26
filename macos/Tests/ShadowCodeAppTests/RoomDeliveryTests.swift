@@ -8,11 +8,21 @@ import Testing
 @MainActor @Suite(.serialized) struct RoomDeliveryTests {
     @Test(arguments: [false, true])
     func aResumedPlanWinsInDispatchOrderAfterOverflow(clear: Bool) async throws {
-        let app = try await InterfaceFixture(agents: ["Ada"])
+        try await checkResumedPlan(clear: clear, fillRoom: nil)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aResumedPlanSurvivesTheHistoryCutoff(clear: Bool, fillRoom: Bool) async throws {
+        try await checkResumedPlan(clear: clear, fillRoom: fillRoom)
+    }
+
+    private func checkResumedPlan(clear: Bool, fillRoom: Bool?) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
         do {
             let room = try await app.room("Resumed")
             let model = app.model
             model.selection = nil
+            let other = try await app.room("Elsewhere")
             let store = app.coordinator.store
             let agent = app.agents[0].id
             let original = TaskRecord(workspaceID: app.workspace.id, roomID: room.id, ownerAgentID: agent,
@@ -25,19 +35,41 @@ import Testing
             try await store.transition(later.id, to: .running, reason: "Sent", dispatch: true)
             try await store.savePlan(taskID: later.id, steps: [PlanStep(id: 1, text: "Second", status: "completed")])
             try await store.transition(later.id, to: .succeeded, reason: "Complete")
+            if let fillRoom {
+                // Leave the earlier dispatch just inside the page and the
+                // later dispatch just outside, for the same room and agent.
+                for index in 1...199 {
+                    let task = TaskRecord(workspaceID: app.workspace.id, roomID: fillRoom ? room.id : other.id,
+                                          ownerAgentID: app.agents[1].id, correlationID: "filler-\(index)",
+                                          objective: "Unrelated", state: .succeeded,
+                                          createdAt: later.createdAt.addingTimeInterval(Double(index) / 100))
+                    try await store.createTask(task, message: nil)
+                }
+            }
             try await store.transition(original.id, to: .queued, reason: "Resumed")
             try await store.transition(original.id, to: .running, reason: "Sent", dispatch: true)
             let final = clear ? [] : [PlanStep(id: 1, text: "First", status: "completed")]
             try await store.savePlan(taskID: original.id, steps: final)
             try await store.transition(original.id, to: .succeeded, reason: "Complete")
             let tasks = try await app.coordinator.tasks()
-            try #require(tasks.map(\.id) == [later.id, original.id])
-            let firstSent = try #require(tasks[0].dispatchedAt)
-            let lastSent = try #require(tasks[1].dispatchedAt)
+            if fillRoom != nil {
+                try #require(tasks.count == 200 && tasks.last?.id == later.id && !tasks.contains { $0.id == original.id })
+            } else {
+                try #require(tasks.map(\.id) == [later.id, original.id])
+            }
+            let firstSent = try #require(try await store.task(later.id)?.dispatchedAt)
+            let lastSent = try #require(try await store.task(original.id)?.dispatchedAt)
             try #require(lastSent > firstSent)
             let key = "\(room.id):\(agent)"
             await model.handle(.plan(roomID: room.id, agentID: agent, steps: final))
             await model.reconcileProgress { model.allTasks = tasks }
+            if let fillRoom {
+                model.selection = .room(room.id)
+                await model.loadRoom(room.id)
+                try #require(model.roomTasks.count == (fillRoom ? 200 : 2))
+                #expect(model.plans[key] == (clear ? nil : final), "opening a hidden room")
+                await model.reconcileProgress { await model.loadRoom(room.id) }
+            }
             #expect(model.plans[key] == (clear ? nil : final))
         } catch {
             await app.close()

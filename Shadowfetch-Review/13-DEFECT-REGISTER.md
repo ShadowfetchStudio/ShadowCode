@@ -2692,3 +2692,9 @@ P1 test blocker. A session permission test awaited shutdown while holding the on
 * SC26-73, still open. The running marker accounted for most of two traced reopen times. A controlled alternate journal handoff did not reduce the median first write. No application storage change.
 * SC26-81, P2 follow-up. A resumed task may fall outside the 200-task history while a newer submission with an earlier dispatch remains in it. Reproduce this across rooms and within the room itself before relying on a matching agent alone.
 * SC26-82, P2 follow-up. Independent image inspection flagged the nearby Resolved overlap section heading in compact and light views. Measure the section headings separately from the outcome and contributor text.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+* SC26-81, P2. With the earlier dispatch at position 200 and a later dispatch outside the page, the old plan reappeared in all four hidden-room cases. Both same-room cases also failed during a second overflow in view. Use complete per-room dispatch ordering on the display reader only during a repair when ordinary history is full. Preserve live events.
+* SC26-82, P2. Resolved overlap, Tasks, Changed files and Permissions each measured 3.41 to 1 in standard light in the ordinary runner. Switching their common heading style to hint ink preserved the hierarchy and header traits.
+* SC-048, open. A traced local Release trial of the preceding build reached 76.36 ms. The four sends above 50 ms had coordinator intervals below 0.25 ms each. Compare first transcript drawing and layout on a fresh diagnostic.

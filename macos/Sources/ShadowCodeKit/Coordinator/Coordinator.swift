@@ -982,6 +982,9 @@ public actor Coordinator {
     public func tasks(roomID: String? = nil) async throws -> [TaskRecord] {
         try await display().openTasks(roomID: roomID, includeHistory: true)
     }
+    package func planTasks(roomID: String) async throws -> [TaskRecord] {
+        try await displayStore.planTasks(roomID: roomID)
+    }
     public func transitions(taskID: String) async throws -> [TaskTransition] { try await store.transitions(taskID: taskID) }
     public func approvals(roomID: String? = nil, pendingOnly: Bool = false) async throws -> [ApprovalRequest] {
         // A single edit can include an entire file twice. Decode the list on

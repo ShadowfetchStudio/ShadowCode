@@ -432,3 +432,9 @@ Overflow recovery now prefers live work and then the task that was actually disp
 The startup trace localized most of the measured delay to saving the running marker. A separate native experiment did not establish a faster first write. Keep the recovery signal, durability and retirement behavior. Next measure immediate sends against the original timer, including the cost of creating visible rows. Retest the desktop UI and Rust core in isolation before the full campaign. All experiments and commits remain local.
 
 Reproduce the combined 200-task dispatch boundary and measure the section heading ink reported in the independent reviews.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+Recovery after missed updates now covers a resumed prompt that has fallen outside the 200-task history, both within one conversation and when other conversations fill the page. Check the independent cutoff record when repeating the test. Inspector headings use the same native caption ink as the outcome and contributor text.
+
+The prior local Release diagnostic recorded four late sends in 1,380. Revisit first transcript presentation. Preserve sender order, acceptance timing, scrolling, Find, editing, right-click and keyboard access, read-back position, and the actual save and recovery behavior. No distribution actions.

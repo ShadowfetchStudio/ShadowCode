@@ -279,8 +279,8 @@ import Testing
             await view.settle()
             let elements = await view.elements()
             let pixels = Pixels(try #require(view.bitmap.cgImage))
-            for name in [result.outcome, result.contributors] {
-                let element = try #require(elements.last { ($0.label + $0.value).contains(name) })
+            for name in [result.outcome, result.contributors, "Resolved overlap", "Tasks", "Changed files", "Permissions"] {
+                let element = try #require(elements.last { $0.label == name || $0.value == name }, "Inspector text for \(name)")
                 let ratio = try #require(Self.ratio(at: element, in: view, pixels) { _ in true })
                 print("Conflict contrast \(name), dark \(dark), increased \(increased): \(ratio)")
                 #expect(ratio >= 4.5, "\(name) in inspector, dark \(dark), increased \(increased): \(ratio)")

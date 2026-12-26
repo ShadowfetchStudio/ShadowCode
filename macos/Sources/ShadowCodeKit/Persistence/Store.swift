@@ -1237,6 +1237,8 @@ public actor Store {
         return (a.int("seq") ?? 0) < (b.int("seq") ?? 0)
     }
 
+    package static let displayHistoryLimit = 200
+
     /// The history limit never applies to live work. A single snapshot also prevents
     /// a task finishing between two reads from disappearing or showing up twice.
     private func openRows(_ work: Work, roomID: String?, includeHistory: Bool, approvalKeysOnly: Bool = false) throws -> [SQLRow] {
@@ -1248,7 +1250,7 @@ public actor Store {
         let completed = """
             rowid IN (
                 SELECT rowid FROM \(work.rawValue) WHERE \(scope)NOT (\(work.outstanding))
-                ORDER BY created_at DESC, rowid DESC LIMIT 200
+                ORDER BY created_at DESC, rowid DESC LIMIT \(Self.displayHistoryLimit)
             )
             """
         if work == .tasks, let roomID {
@@ -1269,6 +1271,24 @@ public actor Store {
 
     func openTasks(roomID: String? = nil, includeHistory: Bool = false) throws -> [TaskRecord] {
         try openRows(.tasks, roomID: roomID, includeHistory: includeHistory).compactMap(Self.task)
+    }
+
+    /// An earlier submission can dispatch last. On overflow, rank just the
+    /// keys in this room and read one winning task per agent, including clears.
+    func planTasks(roomID: String) throws -> [TaskRecord] {
+        try db.query("""
+            SELECT * FROM tasks WHERE rowid IN (
+                SELECT seq FROM (
+                    SELECT rowid AS seq, ROW_NUMBER() OVER (
+                        PARTITION BY owner_agent_id
+                        ORDER BY (state IN ('running','awaiting_approval')) DESC,
+                                 COALESCE(dispatched_at, created_at) DESC, created_at DESC, rowid DESC
+                    ) AS position
+                    FROM tasks WHERE room_id = ?
+                      AND (state IN ('running','awaiting_approval') OR dispatched_at IS NOT NULL OR plan <> '[]')
+                ) WHERE position = 1
+            )
+            """, [roomID]).compactMap(Self.task)
     }
 
     /// Returns an existing non-cancelled, non-failed retry of `taskID`, if one already exists.

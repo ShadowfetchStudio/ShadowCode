@@ -91,6 +91,7 @@ public final class AppModel {
             // Invalidate outstanding loads and remove the old room's content now.
             appliedRoomLoad = roomLoad
             loadedRoomID = nil
+            overflowRoomPlans = nil
             messages = []
             roomTasks = []
             pendingToolRoom = nil
@@ -329,6 +330,7 @@ public final class AppModel {
     @ObservationIgnored private var changedRooms = Set<String>()
     @ObservationIgnored private var reconcileRooms = false
     @ObservationIgnored private var changedPlansWhileReading: Set<String>?
+    @ObservationIgnored private var overflowRoomPlans: [TaskRecord]?
     @ObservationIgnored private var missingPlansByRoom: [String: Set<String>] = [:]
     @ObservationIgnored private var repliesBeingRead: Set<String>?
     @ObservationIgnored private var refresh: Task<Void, Never>?
@@ -642,6 +644,9 @@ public final class AppModel {
             RoomTrace.mark("history.read", count: loaded.count)
             #endif
             let tasks = try await coordinator.tasks(roomID: id)
+            let repairing = changedPlansWhileReading != nil || missingPlansByRoom[id]?.isEmpty == false
+            let planPage = repairing && Self.mayHaveOlderTasks(tasks)
+                ? try await coordinator.planTasks(roomID: id) : nil
             try await loadTools(id)
             guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
             appliedRoomLoad = request
@@ -651,10 +656,10 @@ public final class AppModel {
             messages = loaded
             loadedRoomID = id
             roomTasks = tasks
+            if changedPlansWhileReading != nil { overflowRoomPlans = planPage }
             if let missing = missingPlansByRoom.removeValue(forKey: id) {
-                // This room has its own page of history. Use it once, only for
-                // agents missing from the global page when the queue overflowed.
-                for task in Self.planTasks(in: tasks, roomID: id).values where missing.contains(task.ownerAgentID) {
+                // A live event during either read removes its agent from this set.
+                for task in Self.planTasks(in: planPage ?? tasks, roomID: id).values where missing.contains(task.ownerAgentID) {
                     plans["\(id):\(task.ownerAgentID)"] = task.plan.isEmpty ? nil : task.plan
                 }
             }
@@ -849,6 +854,11 @@ public final class AppModel {
         noticeChanges()
     }
 
+    private static func mayHaveOlderTasks(_ tasks: [TaskRecord]) -> Bool {
+        tasks.count >= Store.displayHistoryLimit &&
+            tasks.count(where: { $0.state.isTerminal }) >= Store.displayHistoryLimit
+    }
+
     // The store returns newest submissions first, including undispatched
     // prompts. Prefer live work to history, even in a background room.
     private static func planTasks(in tasks: [TaskRecord], roomID: String?, otherRooms: [TaskRecord] = []) -> [String: TaskRecord] {
@@ -880,18 +890,21 @@ public final class AppModel {
         changedPlansWhileReading = []
         defer {
             changedPlansWhileReading = nil
+            overflowRoomPlans = nil
             repliesBeingRead = nil
         }
         await refresh()
         guard !Task.isCancelled else { return }
         // The room snapshot was read after the global task list.
         let loaded = loadedRoomID
-        let latest = Self.planTasks(in: roomTasks, roomID: loaded, otherRooms: allTasks)
+        // A full global page can include an older dispatch for the same
+        // agent while hiding a later one. Only live work is never clipped.
+        let background = Self.mayHaveOlderTasks(allTasks) ? allTasks.filter { $0.state.isActive } : allTasks
+        let latest = Self.planTasks(in: overflowRoomPlans ?? roomTasks, roomID: loaded, otherRooms: background)
         for (key, task) in latest where changedPlansWhileReading?.contains(key) == false {
             plans[key] = task.plan.isEmpty ? nil : task.plan
         }
-        // The global history only includes 200 completed tasks. An older
-        // task may have just finished, including a change or a plan clear.
+        // Defer incomplete background history until the room opens.
         // Don't issue a read for every room or show an obsolete plan.
         missingPlansByRoom.removeAll()
         for room in rooms {

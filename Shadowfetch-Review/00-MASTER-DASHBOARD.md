@@ -225,3 +225,7 @@ Local review only. Completed focused checks cover full queues, delayed plan and 
 ### 26 December 2026 · ShadowCode 3.0.2 build 1287
 
 Two focused corrections address plan recovery after a pause and readability after resolving an edit. The relaunch investigation retained the current storage policy. See records 13 and 16 for measurements. This is a local development checkpoint. Complete runs, sustained operation, hosted verification and independent reports remain outstanding.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+The latest development pass covers delayed dispatch beyond a full history page and readability of inspector section titles. See records 13 and 16 for evidence. The four missed send deadlines on the preceding local Release diagnostic need investigation. The release and GitHub push remain on hold pending certification.

@@ -1015,3 +1015,11 @@ A newer submission can finish earlier. When rebuilding each agent's plan after a
 The contributor names are necessary to understand whose proposal won. Use the same native caption ink for them as for the result. The existing size, order, command and focus target are unchanged.
 
 Opening a database after a clean exit still saves the running marker before continuing. Keeping its journal format between launches changed the cost of entering WAL by less than a millisecond at the median in a simplified trial. It did not improve the first write. No additional writes, altered synchronization or deferred protection were adopted.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1288
+
+The task page is ordered by submission. Its oldest item cannot establish the latest dispatch after a pause. Keep all live work. On overflow, treat the completed part of a full global page as inconclusive and defer recovery of background agents until their room opens. A complete room page still suffices.
+
+For a full room page during repair, rank task keys on the display reader. Prefer running and awaiting-approval tasks. Compare dispatch time, with creation time and row order as stable tie breakers. Decode just the winning record per agent, including a dispatched record whose plan is empty. Preserve ordinary task list limits. The supplementary query is outside the regular refresh path. An event received during a read takes priority.
+
+Use the existing hint ink for all inspector section headings so the native header trait, icon and grouping stay consistent.
