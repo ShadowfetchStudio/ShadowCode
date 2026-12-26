@@ -9,6 +9,9 @@ public enum CoordinatorEvent: Sendable, Equatable {
     case messagesChanged(roomID: String)
     case streaming(roomID: String, messageID: String, body: String)
     case tasksChanged(roomID: String)
+    /// A slow listener missed distinct room updates. Reconcile the visible
+    /// conversation, Quick Chat and global task list from current snapshots.
+    case roomSnapshotsChanged
     case approvalsChanged
     case plan(roomID: String, agentID: String, steps: [PlanStep])
     case toolCalls(roomID: String)
@@ -70,7 +73,7 @@ public actor Coordinator {
     /// ShadowCode's own tools for agents (D31) and the tokens of the sessions that have them.
     private let actionToolbox: ActionToolbox
     private let actionBroker = ActionBroker()
-    private var subscribers: [UUID: AsyncStream<CoordinatorEvent>.Continuation] = [:]
+    private var subscribers: [UUID: CoordinatorUpdates] = [:]
     /// Sessions inherit permissions when launched. Compare their actual grant
     /// before reuse, including after an edit during an earlier turn.
     private struct CachedSession {
@@ -312,12 +315,15 @@ public actor Coordinator {
     package func probeStreamTimes() -> [ContinuousClock.Instant] { probeChunks }
     #endif
 
+    /// Each listener receives its own invalidations. Re-read the current snapshot
+    /// on a refresh, even if several changes arrived while handling the last one.
     public func events() -> AsyncStream<CoordinatorEvent> {
-        let (stream, continuation) = AsyncStream.makeStream(of: CoordinatorEvent.self, bufferingPolicy: .bufferingNewest(256))
+        guard !shuttingDown else { return AsyncStream { $0.finish() } }
         let id = UUID()
-        guard !shuttingDown else { continuation.finish(); return stream }
-        subscribers[id] = continuation
-        continuation.onTermination = { [weak self] _ in Task { await self?.unsubscribe(id) } }
+        let (stream, updates) = CoordinatorUpdates.makeStream { [weak self] in
+            Task { await self?.unsubscribe(id) }
+        }
+        subscribers[id] = updates
         return stream
     }
 
@@ -329,20 +335,11 @@ public actor Coordinator {
     private func unsubscribe(_ id: UUID) { subscribers[id] = nil }
 
     private func emit(_ event: CoordinatorEvent) {
-        for continuation in subscribers.values {
+        for updates in subscribers.values {
             #if SHADOWCODE_ROOM_PROBE
-            if case .dropped(let lost) = continuation.yield(event), RoomTrace.enabled {
-                // Report classes only. A diagnostic stream may add another subscriber.
-                switch lost {
-                case .approvalsChanged: RoomTrace.mark("drop.approval")
-                case .messagesChanged: RoomTrace.mark("drop.messages")
-                case .tasksChanged: RoomTrace.mark("drop.tasks")
-                case .streaming: RoomTrace.mark("drop.streaming")
-                default: RoomTrace.mark("drop.other")
-                }
-            }
+            if let lost = updates.yield(event) { RoomTrace.dropped(lost) }
             #else
-            continuation.yield(event)
+            updates.yield(event)
             #endif
         }
     }
@@ -949,6 +946,11 @@ public actor Coordinator {
     }
 
     // MARK: Messages and tasks
+
+    /// A running reply can be newer than the latest persisted partial body.
+    package func currentReplies(for ids: Set<String>) -> [String: String] {
+        liveReplies.filter { ids.contains($0.key) }
+    }
 
     /// The conversation as the room shows it now (its active branch).
     public func messages(roomID: String) async throws -> [Message] {

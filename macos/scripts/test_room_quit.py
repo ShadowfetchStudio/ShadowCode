@@ -27,6 +27,7 @@ class WindowMeasurements(unittest.TestCase):
             "ROOM-PROBE durations_ns=50000000,50000001,1000000",
             "ROOM-PROBE observed ordered=3 trace=0 stream=1 warm=0",
             "ROOM-PROBE stream active=1 before=2 during_fill=3 ui_during_fill=0 delivered=10 cancelled=1",
+            "ROOM-PROBE observer_drops=0",
         ]
         def cycle(lines):
             return probe["cycle_measurement"](lines, "kill", 3, 10000, stream=True)
@@ -41,6 +42,9 @@ class WindowMeasurements(unittest.TestCase):
                 cycle([row.replace(old, new) for row in rows])
         with self.assertRaises(ValueError):
             cycle(rows + [rows[3]])
+        for changed in [rows[:-1], rows + [rows[-1]], rows[:-1] + ["ROOM-PROBE observer_drops=1"]]:
+            with self.subTest(observer_evidence=changed[-1]), self.assertRaises(ValueError):
+                cycle(changed)
 
     def test_checks_phases_and_positions(self):
         summary = probe["window_measurement"](self.rows, 230, 0)

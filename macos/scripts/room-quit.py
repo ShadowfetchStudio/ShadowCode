@@ -173,6 +173,8 @@ def cycle_measurement(markers, mode, count, history, *, trace=False, stream=Fals
 
     if record("observed ") != f"ROOM-PROBE observed ordered={count} trace={int(trace)} stream={int(stream)} warm={int(warm)}":
         raise ValueError("The displayed conversation or diagnostic mode did not match")
+    if record("observer_drops") != "ROOM-PROBE observer_drops=0":
+        raise ValueError("An observer lost a room update")
     samples = record("durations_ns=").split("=", 1)[1].split(",")
     if len(samples) != count or not all(re.fullmatch(r"[0-9]{1,12}", s) for s in samples):
         raise ValueError("Incomplete raw timings")

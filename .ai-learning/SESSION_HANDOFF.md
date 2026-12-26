@@ -408,3 +408,9 @@ Local review only. Recheck stale launches and delayed connection results with th
 ### Mac build 1284 · 26 December 2026
 
 Local only. Verified the click and activity corrections in both control styles. See record 16 for the red controls, timings, screenshots and limitations. Preserve the original replay separately. Next measure the first room draw, protect pending approvals during message bursts and inspect the compact inspector and dark sidebar. Recheck all corrections against a clean candidate. No publishing or installation.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+Local ShadowCode 3.0.2 review. A narrow window now offers Close Inspector and Escape. Revealing a hidden approval does not decide it. The coordinator keeps a bounded queue per observer and reports forced losses in the room probe. Record 16 covers discovery, focused runs and the interrupted-worker comparison. Preserve the scripted, traced and historical results separately.
+
+Next, challenge the recovery of global invalidations under a full warning queue, reappearance of an identical plan while an older read completes and selection changes before dismissing the overlay. A command lookup also needs to retain its intended sheet while waiting for the accessibility tree. Repeat in ordinary and shipped control styles. Isolate the measured returning-user launch delay. Continue SC-048 and the separate cross-platform rehearsal. No release or hosted action.

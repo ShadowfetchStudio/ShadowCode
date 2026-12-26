@@ -158,6 +158,7 @@ public struct RootView: View {
                 .navigationSplitViewColumnWidth(min: Layout.sidebar.min, ideal: Layout.sidebar.ideal, max: Layout.sidebar.max)
         } detail: {
             DetailView()
+                .environment(\.approvalCovered, model.inspectorVisible && compact != false)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     VStack(spacing: 0) {
                         if let report = model.recovery, !report.isEmpty, !model.recoveryDismissed { RecoveryBanner(report: report) }
@@ -169,7 +170,7 @@ public struct RootView: View {
                 .overlay(alignment: .trailing) {
                     // Narrow window: the inspector floats over the content and closes with Escape.
                     if model.inspectorVisible && compact == true {
-                        InspectorView(onRevealApproval: { model.inspectorVisible = false })
+                        CompactInspector()
                             .frame(width: Layout.inspector.ideal)
                             .frame(maxHeight: .infinity)
                             .background(.regularMaterial)

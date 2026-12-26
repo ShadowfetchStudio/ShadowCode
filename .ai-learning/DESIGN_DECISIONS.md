@@ -991,3 +991,11 @@ Take the effective command grant when entering the session lookup. After any ear
 The queue, status strip and routing index still update when tasks change. The Stop button and the message actions observe a separate Boolean that changes only when the room gains or loses actionable work. Waiting turns must not trigger repeated updates to an unchanged command state. Exercise all task states and clearing the selection.
 
 The optional room probe measures the original main-actor interval, including dispatch, persistence and resumption. Trace only fixed event names, timings, counts and ordinals. Check the ordered display model and stream delivery after the timer. A model update does not prove that a frame was presented. Keep the test-only exit trace off unless explicitly selected. Restore the window's event method before releasing each simulated click handler.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+An approval key is a navigation command while the card is covered. It reveals the card and leaves the decision pending. A second intentional command can answer it. A denial-only request explains the restriction. The review sheet shows who asked and which room owns the request.
+
+The inspector has a focusable SwiftUI close button. AppKit holds the draft and selection, so the overlay remembers its window and previous editor. For an offscreen native push button the harness invokes its enabled command once. A false accessibility return after actual delivery must never trigger another click. SwiftUI controls still receive accessibility presses. Separate tests send pointer and keyboard events.
+
+Each coordinator observer owns up to 256 pending entries and a single wake signal. Keep independent invalidations in order and coalesce only replaceable snapshots. Discard a superseded stream body under pressure only if that reply has a newer body. A lost room update requests recovery from current state, including the displayed room, Quick Chat and background plans. Reconciliation does not erase the loss counter.

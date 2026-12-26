@@ -1,6 +1,26 @@
 import ShadowCodeKit
 import SwiftUI
 
+/// Sidebar tint can nearly disappear in an inactive window. Use the native
+/// selected-row colour on the highlight and the app's adaptive ink elsewhere.
+private struct SidebarLabel: View {
+    @Environment(\.backgroundProminence) private var prominence
+    let title: LocalizedStringKey
+    let systemImage: String
+
+    init(_ title: LocalizedStringKey, systemImage: String) {
+        self.title = title
+        self.systemImage = systemImage
+    }
+
+    var body: some View {
+        Label { Text(title) } icon: {
+            Image(systemName: systemImage)
+                .foregroundStyle(prominence == .increased ? Color(nsColor: .alternateSelectedControlTextColor) : .hintInk)
+        }
+    }
+}
+
 /// Navigation: actions and inbox at the top, rooms in the middle, the workspace pages in a
 /// collapsible section, Settings and one status line at the bottom (UI_FEATURES_PLAN §1).
 struct SidebarView: View {
@@ -21,28 +41,28 @@ struct SidebarView: View {
         List(selection: $model.selection) {
             Section {
                 Button { model.roomEditor = .create(workspaceID: model.currentWorkspace?.id) } label: {
-                    Label("New Conversation", systemImage: "square.and.pencil")
+                    SidebarLabel("New Conversation", systemImage: "square.and.pencil")
                 }
                 .buttonStyle(.plain)
                 .help("New Conversation (⌘N)")
                 Button { model.showCommandPalette = true } label: {
-                    Label("Search", systemImage: "magnifyingglass")
+                    SidebarLabel("Search", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.plain)
                 .help("Search rooms, agents and memory (⌘K)")
                 // Rows are only selectable when .tag is the outermost modifier (a .badge after it
                 // leaves rows unselectable; found in the 1.0 UI run).
-                Label("Inbox", systemImage: "tray")
+                SidebarLabel("Inbox", systemImage: "tray")
                     .badge(model.inboxCount)
                     .tag(SidebarItem.inbox)
-                Label("Activity", systemImage: "clock.arrow.circlepath")
+                SidebarLabel("Activity", systemImage: "clock.arrow.circlepath")
                     .tag(SidebarItem.activity)
             }
             Section("Rooms") {
                 if visibleRooms.isEmpty {
                     if model.workspaces.isEmpty {
                         Button { model.chooseProjectFolder() } label: {
-                            Label("Open a Project Folder…", systemImage: "folder.badge.plus")
+                            SidebarLabel("Open a Project Folder…", systemImage: "folder.badge.plus")
                         }
                         .buttonStyle(.plain)
                     } else {
@@ -64,17 +84,17 @@ struct SidebarView: View {
                 }
             }
             Section("Workspace", isExpanded: $workspaceExpanded) {
-                Label("Agents", systemImage: "person.2").tag(SidebarItem.agents)
-                Label("Models", systemImage: "cpu")
+                SidebarLabel("Agents", systemImage: "person.2").tag(SidebarItem.agents)
+                SidebarLabel("Models", systemImage: "cpu")
                     .badge(model.workspaceSetup == .download ? Text("Set up") : nil)
                     .tag(SidebarItem.models)
                 if !model.workspaces.isEmpty {
-                    Label("Projects", systemImage: "folder").tag(SidebarItem.projects)
+                    SidebarLabel("Projects", systemImage: "folder").tag(SidebarItem.projects)
                 }
-                Label("Memory", systemImage: "brain").tag(SidebarItem.memory)
+                SidebarLabel("Memory", systemImage: "brain").tag(SidebarItem.memory)
                 // Listed only once T3 Code is connected (UI_FEATURES_PLAN); no badge (kit rule).
                 if model.bridge.isConnected {
-                    Label("ShadowBridge", systemImage: "point.3.connected.trianglepath.dotted")
+                    SidebarLabel("ShadowBridge", systemImage: "point.3.connected.trianglepath.dotted")
                         .help("Mission Control: T3 Code's work in the projects you shared")
                         .tag(SidebarItem.missionControl)
                 }

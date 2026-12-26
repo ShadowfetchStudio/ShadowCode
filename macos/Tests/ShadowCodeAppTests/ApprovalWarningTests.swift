@@ -22,12 +22,11 @@ import Testing
             return view.window.attachedSheet
         }
         /// Presses a button of the alert itself; the card behind it has a Deny too. A system alert
-        /// takes no synthetic mouse events, so this is the press without the pointer.
+        /// takes no synthetic mouse events, so invoke the enabled command directly.
         @MainActor func choose(_ title: String) async -> Bool {
             func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
             guard let button = await alert()?.contentView.map(buttons)?.first(where: { $0.title == title }) else { return false }
-            button.performClick(nil)
-            return true
+            return view.invoke(button)
         }
     }
 

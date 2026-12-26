@@ -6,6 +6,60 @@ import Testing
 /// Exercise the visible model and the real scripted ACP process together.
 /// Nothing reloads the model for us while the original, stop and retry race.
 @MainActor @Suite(.serialized) struct RoomDeliveryTests {
+    @Test(.timeLimit(.minutes(1)))
+    func overflowReconcilesTheWindowQuickChatAndTasks() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let window = try await app.room("Window")
+            let panel = try await app.room("Panel")
+            let model = app.model
+            model.selection = .room(window.id)
+            model.quickChatRoomID = panel.id
+            await model.reloadAll()
+            await model.loadQuickChat()
+            let agent = app.agents[0]
+            let task = TaskRecord(workspaceID: window.workspaceID, roomID: window.id, ownerAgentID: agent.id,
+                                  correlationID: "work", objective: "Check", state: .running)
+            let queued = TaskRecord(workspaceID: window.workspaceID, roomID: window.id, ownerAgentID: agent.id,
+                                    correlationID: "later", objective: "Later", createdAt: task.createdAt.addingTimeInterval(1))
+            let background = TaskRecord(workspaceID: panel.workspaceID, roomID: panel.id, ownerAgentID: agent.id,
+                                        correlationID: "panel", objective: "Panel", state: .running)
+            let plan = [PlanStep(id: 1, text: "Read the proposal", status: "in_progress")]
+            // Commit directly. The individual notifications never reach this listener.
+            let store = app.coordinator.store
+            for room in [window, panel] {
+                try await store.insert(Message(workspaceID: room.workspaceID, roomID: room.id, sender: .user,
+                                               recipient: .room(room.id), correlationID: "work", body: room.title))
+            }
+            try await store.createTask(task, message: nil)
+            try await store.savePlan(taskID: task.id, steps: plan)
+            try await store.createTask(queued, message: nil)
+            try await store.createTask(background, message: nil)
+            let other = [PlanStep(id: 2, text: "Review notes", status: "in_progress")]
+            try await store.savePlan(taskID: background.id, steps: other)
+            _ = try await store.setRoomPaused(true, roomID: window.id)
+            let cancelled = Task { @MainActor in await model.loadQuickChat() }
+            cancelled.cancel()
+            await cancelled.value
+            #expect(model.quickChatMessages.isEmpty)
+            #expect(!model.allTasks.contains { $0.id == task.id })
+            model.refreshRoomSnapshots()
+            #expect(await eventually {
+                model.messages.map(\.body) == ["Window"] && model.quickChatMessages.map(\.body) == ["Panel"]
+                    && model.allTasks.contains { $0.id == task.id } && model.roomTasks.first?.id == queued.id
+            })
+            #expect(model.currentRoom?.paused == true)
+            #expect(await eventually { model.plans["\(window.id):\(agent.id)"] == plan })
+            model.selection = .room(panel.id)
+            await model.loadRoom(panel.id)
+            #expect(model.plans["\(panel.id):\(agent.id)"] == other)
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: ["EDIT note.txt", "HANG"])
     func waitingTurnStopsAndTwoRetriesProduceOneReply(blocker: String) async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])

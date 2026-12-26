@@ -327,6 +327,7 @@ public final class AppModel {
     private var listener: Task<Void, Never>?
     @ObservationIgnored private var roomChangeSerial: UInt64 = 0
     @ObservationIgnored private var changedRooms = Set<String>()
+    @ObservationIgnored private var reconcileRooms = false
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var pendingToolRoom: String?
     @ObservationIgnored private var toolLoad = 0
@@ -525,7 +526,10 @@ public final class AppModel {
         Task { await notifier.refresh() }
         let events = await coordinator.events()
         listener = Task { [weak self] in
-            for await event in events { await self?.handle(event) }
+            for await event in events {
+                guard !Task.isCancelled else { return }
+                await self?.handle(event)
+            }
         }
         await bridge.start()
         do {
@@ -576,6 +580,7 @@ public final class AppModel {
         approvalsChanged = false
         approvalLoad &+= 1
         refresh?.cancel()
+        reconcileRooms = false
         pendingToolRoom = nil
         pendingReviewRoom = nil
         reviewLoad &+= 1
@@ -644,7 +649,7 @@ public final class AppModel {
             loadedRoomID = id
             roomTasks = tasks
             revisionGroups = groups
-            clearFinishedStreams(in: loaded)
+            clearFinishedStreams(in: loaded, roomID: id)
             dropMissingTarget()
             #if SHADOWCODE_ROOM_PROBE
             RoomTrace.mark("publish.end", count: tasks.count)
@@ -664,8 +669,8 @@ public final class AppModel {
                                 nextStep: "A request may already be answered. To see other versions of an edited or regenerated message, use its arrows.")
     }
 
-    private func clearFinishedStreams(in loaded: [Message]) {
-        guard !streamingRooms.isEmpty else { return }
+    private func clearFinishedStreams(in loaded: [Message], roomID: String) {
+        guard streamingRooms.values.contains(roomID) else { return }
         for message in loaded where message.complete && streamingRooms[message.id] != nil {
             streaming[message.id] = nil
             streamingRooms[message.id] = nil
@@ -731,6 +736,9 @@ public final class AppModel {
     /// deliver other events while it loads. Keep one follow-up for changes
     /// during the read, even if a different room is selected in the meantime.
     private func refreshApprovals() {
+        // A response already being read may include a withdrawn request.
+        // Only the follow-up read may announce the new state.
+        approvalLoad &+= 1
         reviewLoad &+= 1
         approvalsChanged = true
         guard approvalRefresh == nil else { return }
@@ -761,7 +769,7 @@ public final class AppModel {
             // Show the first change immediately. During a continuous burst leave time
             // for drawing and for the separate approval and token events.
             var interval = 16
-            while (!changedRooms.isEmpty || pendingToolRoom != nil || pendingReviewRoom != nil) && !Task.isCancelled {
+            while (reconcileRooms || !changedRooms.isEmpty || pendingToolRoom != nil || pendingReviewRoom != nil) && !Task.isCancelled {
                 // Coalesce a burst before building the next snapshot. Stop waiting
                 // after four frames even if the sender never pauses. Tokens and
                 // approval notifications use separate paths and stay immediate.
@@ -772,13 +780,24 @@ public final class AppModel {
                         if roomChangeSerial == serial { break }
                     }
                 }
-                let changed = changedRooms
+                let reconcile = reconcileRooms
+                reconcileRooms = false
+                var changed = changedRooms
+                if reconcile {
+                    changed.formUnion(streamingRooms.values)
+                    if let room = currentRoom { changed.insert(room.id) }
+                    if let quick = quickChatRoom { changed.insert(quick.id) }
+                }
                 let tools = pendingToolRoom
                 let review = pendingReviewRoom
                 changedRooms.removeAll()
                 pendingToolRoom = nil
                 pendingReviewRoom = nil
-                if !changed.isEmpty { await updateRooms(changed) }
+                let previousPlans = reconcile ? plans : [:]
+                if reconcile || !changed.isEmpty { await updateRooms(changed, reconcile: reconcile) }
+                guard !Task.isCancelled else { return }
+                if reconcile { await reconcileVisibleProgress(previousPlans) }
+                guard !Task.isCancelled else { return }
                 if let tools, !changed.contains(tools) { try? await loadTools(tools) }
                 if let review, !changed.contains(review) { try? await loadReview(review) }
                 // A long history can take longer to load than the interval.
@@ -789,16 +808,66 @@ public final class AppModel {
         }
     }
 
-    private func updateRooms(_ changed: Set<String>) async {
-        allTasks = (try? await coordinator.tasks()) ?? allTasks
+    private func updateRooms(_ changed: Set<String>, reconcile: Bool) async {
+        if reconcile {
+            let latest = try? await coordinator.rooms()
+            guard !Task.isCancelled else { return }
+            if let latest { rooms = latest }
+        }
+        let tasks = try? await coordinator.tasks()
+        guard !Task.isCancelled else { return }
+        if let tasks { allTasks = tasks }
         noticeChanges()
-        if let room = currentRoom, changed.contains(room.id) { await loadRoom(room.id) }
-        let quick = QuickChatController.shared.isVisible ? quickChatRoom?.id : nil
-        if let quick, changed.contains(quick) { await loadQuickChat() }
+        if let room = currentRoom, reconcile || changed.contains(room.id) { await loadRoom(room.id) }
+        guard !Task.isCancelled else { return }
+        let quick = reconcile || QuickChatController.shared.isVisible ? quickChatRoom?.id : nil
+        if let quick, reconcile || changed.contains(quick) { await loadQuickChat() }
+        guard !Task.isCancelled else { return }
         for (key, room) in streamingRooms where changed.contains(room) && room != currentRoom?.id && room != quick {
             streaming[key] = nil
             streamingRooms[key] = nil
         }
+    }
+
+    /// Only on real overflow. Leave the listener free to handle approvals. A
+    /// fresher token or plan that arrived during a read already has priority.
+    private func reconcileVisibleProgress(_ previousPlans: [String: [PlanStep]]) async {
+        // The store returns newest submissions first, including undispatched
+        // prompts. Prefer live work to history, even in a background room.
+        // The room snapshot was read after the global task list.
+        let loaded = loadedRoomID
+        var latest: [String: TaskRecord] = [:]
+        func consider(_ task: TaskRecord) {
+            guard task.state.isActive || task.dispatchedAt != nil || !task.plan.isEmpty else { return }
+            let key = "\(task.roomID):\(task.ownerAgentID)"
+            if let existing = latest[key], existing.state.isActive || !task.state.isActive { return }
+            latest[key] = task
+        }
+        for task in roomTasks where task.roomID == loaded { consider(task) }
+        for task in allTasks where task.roomID != loaded { consider(task) }
+        for (key, task) in latest where plans[key] == previousPlans[key] {
+            plans[key] = task.plan.isEmpty ? nil : task.plan
+        }
+        let visible = messages.lazy.filter { !$0.complete }.map(\.id)
+        let quick = quickTranscript.lazy.filter { !$0.complete }.map(\.id)
+        let ids = Set(visible).union(quick)
+        guard !ids.isEmpty else { return }
+        let previous = streaming
+        let replies = await coordinator.currentReplies(for: ids)
+        guard !Task.isCancelled else { return }
+        for transcript in [messages, quickTranscript] {
+            for message in transcript where !message.complete {
+                if let body = replies[message.id], streaming[message.id] == previous[message.id] {
+                    streaming[message.id] = body
+                    streamingRooms[message.id] = message.roomID
+                }
+            }
+        }
+    }
+
+    func refreshRoomSnapshots() {
+        reconcileRooms = true
+        scheduleRefresh()
     }
 
     private func handle(_ event: CoordinatorEvent) async {
@@ -813,6 +882,8 @@ public final class AppModel {
             rooms = (try? await coordinator.rooms()) ?? rooms
         case .messagesChanged(let roomID), .tasksChanged(let roomID):
             refreshRoom(roomID)
+        case .roomSnapshotsChanged:
+            refreshRoomSnapshots()
         case .streaming(let roomID, let messageID, let body):
             // Kept for any room: the quick chat panel may show a room the window doesn't.
             streaming[messageID] = body
@@ -824,7 +895,7 @@ public final class AppModel {
         case .toolCalls(let roomID):
             refreshTools(roomID)
         case .plan(let roomID, let agentID, let steps):
-            plans["\(roomID):\(agentID)"] = steps
+            plans["\(roomID):\(agentID)"] = steps.isEmpty ? nil : steps
         case .memoryChanged(let workspaceID):
             if memoryWorkspace?.id == workspaceID { try? await readMemories(of: workspaceID) }
         case .modelsChanged:
@@ -936,11 +1007,12 @@ public final class AppModel {
     }
 
     public func loadQuickChat() async {
+        guard !Task.isCancelled else { return }
         guard let room = quickChatRoom else { quickTranscript = []; return }
         let loaded = (try? await coordinator.recentMessages(roomID: room.id, limit: 6)) ?? []
-        guard room.id == quickChatRoom?.id else { return }
+        guard room.id == quickChatRoom?.id, !Task.isCancelled else { return }
         quickTranscript = loaded
-        clearFinishedStreams(in: loaded)
+        clearFinishedStreams(in: loaded, roomID: room.id)
     }
 
     // MARK: Actions

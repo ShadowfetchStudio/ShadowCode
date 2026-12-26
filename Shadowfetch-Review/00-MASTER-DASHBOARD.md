@@ -213,3 +213,7 @@ Local checks cover program changes during cleanup and delayed connection results
 ### 26 December · ShadowCode 3.0.2 build 1284
 
 Local review only. The menu observation and click lifetime controls now pass. The stamped selection passed all eleven methods, including both historical exit paths with all warning pictures enabled. Two traced immediate sends still exceeded 50 ms. SC-048, the cause of SC-138, full regression, endurance, independent judgments and hosted evidence remain open. No release action or new score.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+Local engineering checkpoint. Compact approval controls, draft focus, sidebar contrast and observer delivery have new regressions. See records 13 and 16. A new status-zero termination was reproduced and rejected. Historical causality and the room timing gate remain open. There is no new board score, hosted verification, clean streak or endurance credit. Production releases remain paused.

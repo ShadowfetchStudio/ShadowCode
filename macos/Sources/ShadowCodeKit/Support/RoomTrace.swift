@@ -26,6 +26,22 @@ public enum RoomTrace {
     }
     private static let buffer = Mutex(Trace())
     private static let capacity = 32_768
+    // One process per measured fill. The counter also applies to untraced
+    // qualification runs. A successful eventual refresh cannot erase a loss.
+    private static let losses = Mutex(0)
+    public static var observerDrops: Int { losses.withLock { $0 } }
+
+    static func dropped(_ event: CoordinatorEvent) {
+        losses.withLock { $0 += 1 }
+        guard enabled else { return }
+        switch event {
+        case .approvalsChanged: mark("drop.approval")
+        case .messagesChanged: mark("drop.messages")
+        case .tasksChanged: mark("drop.tasks")
+        case .streaming: mark("drop.streaming")
+        default: mark("drop.other")
+        }
+    }
 
     public static func begin() {
         guard enabled else { return }

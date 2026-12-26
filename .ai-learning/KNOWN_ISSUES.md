@@ -562,3 +562,7 @@ Changing membership or access can race an agent startup. The new checks reject o
 ### Mac build 1284 · 26 December 2026
 
 SC-048 remains open. Two of 1,380 traced immediate sends exceeded 50 ms after reducing menu invalidations. Cold first presentation of a long transcript and writes after WAL maintenance both need attention. Keep ordering, delivery, the original timer and SQLite durability unchanged. SC-138 also remains open. Releasing each synthetic click handler fixed a measured leak. The earlier zero-status exits without a summary still lack a demonstrated caller. An interrupted supervisor does not count as a test outcome.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+SC-138 remains open. Native button activation reproduced two status-zero main-thread exits in a new offscreen scenario. The SwiftUI control completed, but no trace identifies the caller in final24 or final28. SC-048 still needs three complete, cold 2,300-send trials without a single result above 50 ms on a frozen candidate. SC26-73 tracks the returning-user relaunch delay. See the new follow-up cases in the session handoff. Dedicated physical assistive testing, hosted verification and independent certification are pending.

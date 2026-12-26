@@ -1,6 +1,86 @@
 import ShadowCodeKit
 import SwiftUI
 
+/// The floating pane covers part of the conversation. Keep a way back to the
+/// approval cards in view even when someone has scrolled down a long task list.
+struct CompactInspector: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var closeFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Inspector").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button {
+                    model.inspectorVisible = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.hintInk)
+                .focusable()
+                .focused($closeFocused)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Close Inspector")
+                .help("Close Inspector (Esc)")
+                .background(InspectorFocus { closeFocused = true })
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 5)
+            Divider()
+            InspectorView(onRevealApproval: { model.inspectorVisible = false })
+        }
+    }
+}
+
+/// Remember the actual window's first responder. The composer is an AppKit
+/// editor, so a SwiftUI FocusState alone cannot restore its selection.
+private struct InspectorFocus: NSViewRepresentable {
+    let focus: () -> Void
+
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) { view.focus = focus }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.restore() }
+
+    final class Anchor: NSView {
+        var focus: (() -> Void)?
+        private weak var previous: NSView?
+        private weak var owner: NSWindow?
+        private var selection: NSRange?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window, self.focus != nil,
+                      window.attachedSheet == nil else { return }
+                let old = window.firstResponder as? NSView
+                let text = old as? NSTextView
+                guard text?.hasMarkedText() != true else { return }
+                self.owner = window
+                self.previous = old
+                self.selection = text?.selectedRange()
+                self.focus?()
+            }
+        }
+
+        func restore() {
+            focus = nil
+            // Leave a newer selection or a different active editor alone.
+            guard let previous, let window = owner, previous.window === window,
+                  window.attachedSheet == nil, !(window.firstResponder is NSTextView),
+                  window.makeFirstResponder(previous), let editor = previous as? NSTextView,
+                  !editor.hasMarkedText(), let selection, NSMaxRange(selection) <= editor.string.utf16.count else { return }
+            editor.setSelectedRange(selection)
+        }
+    }
+}
+
 /// Right pane: plan, approval requests, tasks, artifacts and what agents may do.
 struct InspectorView: View {
     @Environment(AppModel.self) private var model
@@ -150,6 +230,7 @@ struct ApprovalCard: View {
     var primary = true
     @State private var reviewing = false
     @Environment(\.approvalGate) private var gate
+    @Environment(\.approvalCovered) private var covered
 
     /// The full text and the engine's own verdict, read when the card appears.
     @State private var live: Coordinator.LiveApproval?
@@ -218,6 +299,7 @@ struct ApprovalCard: View {
             HStack {
                 // No destructive role: macOS can ignore a first click on such a button, and Deny is the safe answer.
                 Button("Deny") { answer(false) }
+                    .disabled(covered)
                     .help(primary ? "Deny (⌘D)" : "Deny")
                 Spacer()
                 Button("Review…") { reviewing = true }
@@ -225,7 +307,7 @@ struct ApprovalCard: View {
                     .help(primary ? "See the whole change before deciding (⌘R)" : "See the whole change before deciding")
                 Button("Approve Once") { answer(true) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!canApprove)
+                    .disabled(covered || !canApprove)
                     .help(primary ? "Allow this one action (⌘Y)" : "Allow this one action")
             }
             Text("Approve Once allows this action only. The agent asks again next time.").font(.caption).foregroundStyle(.hintInk)
@@ -247,7 +329,8 @@ struct ApprovalCard: View {
     }
 
     private func answer(_ allow: Bool) {
-        if gate?.takesClick() ?? true { model.decide(approval, allow: allow) }
+        guard !covered, gate?.takesClick() ?? true else { return }
+        model.decide(approval, allow: allow)
     }
 }
 
@@ -270,6 +353,14 @@ struct ApprovalReviewSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            let requester = model.agent(approval.agentID)?.name ?? "An agent"
+            let room = model.rooms.first { $0.id == approval.roomID }?.title ?? "Unknown room"
+            FittedScroll(maxHeight: 52) {
+                Text("\(requester) in \(room)")
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
             FittedScroll(maxHeight: 90) {
                 Text(title).font(.title3.weight(.semibold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }

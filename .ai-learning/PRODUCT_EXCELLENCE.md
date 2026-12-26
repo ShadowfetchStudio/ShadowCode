@@ -50,3 +50,19 @@ Before, a retained writer could replace data saved after reopen. After, a late w
 ### 26 December · Mac build 1284 · Queue and approval diagnostics
 
 Before, adding a second waiting task invalidated controls whose enabled state did not change. After, those controls stay stable until the room changes activity. With a pending approval or an ongoing reply, two retries of a stopped turn produced one new task and one reply. These isolated scenarios cover part of interruption and recovery. The large-room timing target remains unmet. Five comparable jobs for both new and returning users, assistive use and a comparable alternative remain unmeasured. All before and after category scores are pending.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1285
+
+In a compact room a decision key previously could answer a covered request. A first press now reveals it. A held key does not consent. Escape restores the draft in the tested editor path. This adds one deliberate press only when the choice is hidden.
+
+One scripted run per revision in the shipped control style, in milliseconds. The starting point is ccebf5fe. The two runs differ in suite size and machine load. Times measure an isolated model and scripted agents, including setup and asynchronous waits. They do not measure human completion time or establish an improvement.
+
+| Job | New before | New after | Returning before | Returning after |
+| --- | ---: | ---: | ---: | ---: |
+| Open a workspace or relaunch | 22.97 | 26.66 | 2.16 | 112.91 |
+| Connect or confirm agents | 2672.42 | 139.70 | 96.36 | 101.29 |
+| Give two agents different tasks | 173.12 | 71.56 | 66.30 | 69.01 |
+| Resolve overlapping edits and undo | 926.47 | 86.16 | 495.05 | 87.93 |
+| Interrupt and retry while another task finishes | 114.25 | 175.17 | 128.42 | 162.68 |
+
+Relaunch and first-use interruption took longer in this sample. An ordinary-style comparison then ran the same single test eight times in A B B A B A A B order with separate profiles on Scratch. Four returning launches per revision gave a median of 4.33 ms before and 279.14 ms after. The ranges did not overlap. First-use interruption medians were 125.60 and 120.80 ms. These short comparisons show a repeatable relaunch cost within the fixture. Isolate database open, restart recovery and initial state publication before attributing the difference. Human steps, switches, first-use discoverability, operating-system contrast and assistive settings, alternative comparison and sustained performance remain unverified. The seven before and after category scores remain pending. No points awarded from test counts.

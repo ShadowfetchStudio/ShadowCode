@@ -82,7 +82,7 @@ private final class ClickableWindow: NSWindow {
     let hosting: NSView
 
     init(_ view: some View, model: AppModel, size: CGSize = CGSize(width: 1180, height: 760), dark: Bool = false, increasedContrast: Bool = false) {
-        if increasedContrast { standardContrast = Self.matchHighContrastNames() }
+        if increasedContrast { standardContrast = Self.increaseContrast() }
         let app = NSApplication.shared
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
         app.appearance = appearance
@@ -126,9 +126,31 @@ private final class ClickableWindow: NSWindow {
     /// Milliseconds of work the main thread has done so far.
     static var mainThreadTime: Double { Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) / 1e6 }
 
-    func close() { window.orderOut(nil); window.contentView = nil; standardContrast?() }
+    func close() {
+        window.orderOut(nil)
+        window.contentView = nil
+        standardContrast?()
+        standardContrast = nil
+    }
 
     private var standardContrast: (() -> Void)?
+
+    // The AppKit implementation is process-wide. Two yielding test suites
+    // can own windows at once and may close them in either order.
+    private static var contrastUsers = 0
+    private static var restoreContrast: (() -> Void)?
+
+    private static func increaseContrast() -> () -> Void {
+        if contrastUsers == 0 { restoreContrast = matchHighContrastNames() }
+        contrastUsers += 1
+        return {
+            contrastUsers -= 1
+            if contrastUsers == 0 {
+                restoreContrast?()
+                restoreContrast = nil
+            }
+        }
+    }
 
     /// Increase Contrast can't be switched on for one program, and AppKit doesn't make its appearances by
     /// name. With the setting on, the appearance a dynamic colour is given matches the high-contrast
@@ -138,11 +160,26 @@ private final class ClickableWindow: NSWindow {
         let selector = #selector(NSAppearance.bestMatch(from:)), method = class_getInstanceMethod(NSAppearance.self, selector)!
         let original = method_getImplementation(method), match = unsafeBitCast(original, to: Match.self)
         let answer: @convention(block) (NSAppearance, NSArray) -> NSAppearance.Name? = { appearance, names in
-            let strong: NSAppearance.Name = appearance.name == .darkAqua ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
+            // Vibrant Dark can fall back to Aqua if only the two base names
+            // are offered. Preserve the family of the actual AppKit surface.
+            let dark: Bool
+            switch appearance.name {
+            case .darkAqua, .vibrantDark, .accessibilityHighContrastDarkAqua, .accessibilityHighContrastVibrantDark:
+                dark = true
+            case .aqua, .vibrantLight, .accessibilityHighContrastAqua, .accessibilityHighContrastVibrantLight:
+                dark = false
+            default:
+                dark = match(appearance, selector, [NSAppearance.Name.aqua, .darkAqua] as NSArray) == .darkAqua
+            }
+            let strong: NSAppearance.Name = dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua
             return names.contains(strong) ? strong : match(appearance, selector, names)
         }
-        method_setImplementation(method, imp_implementationWithBlock(answer))
-        return { method_setImplementation(method, original) }
+        let replacement = imp_implementationWithBlock(answer)
+        method_setImplementation(method, replacement)
+        return {
+            method_setImplementation(method, original)
+            #expect(imp_removeBlock(replacement))
+        }
     }
 
     /// A hardware-like key event sent the way the window receives a shortcut.
@@ -254,21 +291,47 @@ private final class ClickableWindow: NSWindow {
 
     struct Element { var role, label, value: String; var object: NSObject; var sheet = false }
 
-    /// Presses a control the way VoiceOver does, in this window or in its sheet.
+    /// This is a command test, not a synthetic mouse click. AppKit's
+    /// performClick enters a nested event loop in the Swift test process.
+    /// A cell can dispatch an action even when its AX press reports false.
+    func invoke(_ button: NSButton) -> Bool {
+        guard button.window === (window.attachedSheet ?? window), button.isEnabled,
+              !button.isHiddenOrHasHiddenAncestor, let action = button.action else { return false }
+        return button.sendAction(action, to: button.target)
+    }
+
+    /// Use the accessibility action for SwiftUI. For AppKit push buttons
+    /// exercise the command directly. Pointer tests use click(_:count:in:).
     @discardableResult
     func press(_ label: String) async -> Bool {
-        for element in await elements() where element.label == label {
-            if let control = element.object as? NSControl, control.isEnabled { control.performClick(nil); return true }
+        for element in await elements() where element.label == label && element.sheet == (window.attachedSheet != nil) {
+            if let button = element.object as? NSButton {
+                return element.role == NSAccessibility.Role.button.rawValue && invoke(button)
+            }
+            if let cell = element.object as? NSButtonCell {
+                guard let button = cell.controlView as? NSButton, button.cell === cell else { return false }
+                return element.role == NSAccessibility.Role.button.rawValue && invoke(button)
+            }
+            if let control = element.object as? NSControl, !control.isEnabled { return false }
             let selector = NSSelectorFromString("accessibilityPerformPress")
             guard element.object.responds(to: selector) else { continue }
             typealias Press = @convention(c) (NSObject, Selector) -> Bool
-            if unsafeBitCast(element.object.method(for: selector), to: Press.self)(element.object, selector) { return true }
+            let press = unsafeBitCast(element.object.method(for: selector), to: Press.self)
+            if let toggle = element.object as? NSSwitch {
+                // A SwiftUI switch can change state but return false from its
+                // accessibility press. Verify the change without pressing again.
+                guard toggle.window === (window.attachedSheet ?? window),
+                      toggle.isEnabled, !toggle.isHiddenOrHasHiddenAncestor else { return false }
+                let previous = toggle.state
+                _ = press(toggle, selector)
+                return toggle.state != previous
+            }
+            return press(element.object, selector)
         }
         // A system alert's own buttons.
         func buttons(_ view: NSView) -> [NSButton] { ((view as? NSButton).map { [$0] } ?? []) + view.subviews.flatMap(buttons) }
         guard let button = window.attachedSheet?.contentView.map(buttons)?.first(where: { $0.title == label }) else { return false }
-        button.performClick(nil)
-        return true
+        return invoke(button)
     }
 
     /// What VoiceOver reads. SwiftUI builds the tree only after an assistive client asks.

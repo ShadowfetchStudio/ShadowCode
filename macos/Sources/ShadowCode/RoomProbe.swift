@@ -222,6 +222,7 @@ enum RoomProbe {
             try checkVisible(model, roomID: room.id, count: count, history: history, length: length)
             try saveTimings(sends)
             try await stream.stop(c, model: model, start: start, committed: committed)
+            report("observer_drops=\(RoomTrace.observerDrops)")
             sends.sort()
             report("ready queued=\(count) approvals=1 enqueue_ms=\(Int(start.duration(to: ready) / .milliseconds(1))) settle_ms=\(Int(committed.duration(to: ready) / .milliseconds(1)))")
             report("history=\(history) p99_ms=\(sends[(count * 99 - 1) / 100] / .milliseconds(1)) max_ms=\(sends[count - 1] / .milliseconds(1)) over50=\(sends.filter { $0 > .milliseconds(50) }.count) tick_gap_ms=\(longestGap / .milliseconds(1))")

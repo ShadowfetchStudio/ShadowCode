@@ -8,6 +8,48 @@ import Testing
 /// own, and which controls do so differs between macOS versions. This one always does, so a click
 /// that reaches only the other kind shows here on every version.
 @MainActor @Suite(.serialized) struct ClickHarnessTests {
+    private final class Counter: NSObject {
+        var count = 0
+        @objc func pressed(_ sender: NSButton) { count += 1 }
+    }
+
+    private struct Command: NSViewRepresentable {
+        let counter: Counter
+        let name: String
+        func makeNSView(context: Context) -> NSButton {
+            NSButton(title: name, target: counter, action: #selector(Counter.pressed(_:)))
+        }
+        func updateNSView(_ button: NSButton, context: Context) {
+            button.isEnabled = context.environment.isEnabled
+        }
+    }
+
+    @Test func nativeButtonCommandIsDeliveredOnce() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let counter = Counter()
+        let view = HostedView(VStack {
+            Command(counter: counter, name: "Unavailable").disabled(true)
+            Command(counter: counter, name: "Count this press")
+        }, model: app.model, size: CGSize(width: 300, height: 200))
+        await view.settle()
+        let disabled = view.views(NSButton.self).filter { $0.title == "Unavailable" }
+        #expect(disabled.count == 1 && disabled.first?.isEnabled == false)
+        #expect(!(await view.press("Unavailable")))
+        #expect(disabled.first?.isEnabled == false)
+        #expect(counter.count == 0)
+        let buttons = view.views(NSButton.self).filter { $0.title == "Count this press" }
+        #expect(buttons.count == 1)
+        #expect(await view.press("Count this press"))
+        #expect(counter.count == 1)
+        view.close()
+        if let button = buttons.first { #expect(!view.invoke(button)) }
+        await app.close()
+        // A lost application run loop previously ended the worker with
+        // status zero while the next test was running.
+        try await Task.sleep(for: .seconds(1))
+        #expect(counter.count == 1)
+    }
+
     private final class WaitingButton: NSView {
         var presses = 0
         weak var eventHandler: AnyObject?
