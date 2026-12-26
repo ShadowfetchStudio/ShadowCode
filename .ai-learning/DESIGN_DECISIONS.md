@@ -977,3 +977,7 @@ Count time spent waiting for an idle checkpoint toward the bounded retry interva
 A profile can be busy even when no session is cached. Keep a count across opens, closes and checks. The last user handles deferred cleanup if no room still owns a session. A new opener waits for a cleanup already in progress. Refuse folder deletion while busy, reserve the profile during deletion and leave its agent registered if quit takes over before removal.
 
 Each routine stream cancels only its own worker. Reject cancellation at dispatch, admission and transport boundaries and join the worker on close. A remote service may still finish an accepted request. Cancel wizard tasks when the sheet closes and ignore obsolete results before publishing or announcing them.
+
+### 26 December 2026 · Agent removal and cancellation
+
+Both removal choices revoke the agent connection. Reserve the profile for either choice, and let the person stop an active task or finish its check before removal. Only explicit folder deletion removes files. Include replacement executable discovery in quit cancellation because version detection can run a subprocess. Wake its existing stop task and await exit before releasing library ownership. Enforce the byte limit at the newline as well as on an unfinished record.

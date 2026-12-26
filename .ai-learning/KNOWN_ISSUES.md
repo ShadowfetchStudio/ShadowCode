@@ -550,3 +550,7 @@ Cancellation tests use injected transports and scripted agents. They establish n
 ### Local build 1281 · Parallel suite
 
 The obsolete permission test barrier caused a circular wait. This is a separate incident from the unknown SC-138 exit caller. The focused test passed in 0.703 seconds after correction. The test adapter deliberately ignores cancellation while paused. A third-party adapter that never returns can still stall a drain and needs bounded shutdown testing.
+
+### Mac build 1282 · 26 December 2026
+
+An agent that does not cooperate with cancellation can still delay shutdown. The process tests exercise a silent local ACP handshake and a stalled version probe. Neither establishes a general bound for every adapter. The two approval methods now require six distinct routes each. The guard expects the English Swift Testing labels. It does not recover the original exit caller. No new score or clean qualification is claimed.

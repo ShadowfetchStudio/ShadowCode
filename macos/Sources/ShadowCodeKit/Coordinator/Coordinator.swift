@@ -98,8 +98,11 @@ public actor Coordinator {
     private var profileCleanup: [String: Task<Void, Never>] = [:]
     private var deferredCleanup: [String: AgentKind] = [:]
     private var deletingProfiles: Set<String> = []
-    private var connectionChecks: [UUID: Task<HealthCheck, Never>] = [:]
+    private var cancelChecks: [UUID: @Sendable () -> Void] = [:]
     private var sessionDrains: [CheckedContinuation<Void, Never>] = []
+    func waitingForProfileCleanup(_ id: String) -> Bool {
+        profileCleanup[id] != nil && profileUsers[id] != nil
+    }
     var isDrainingSessions: Bool { !sessionDrains.isEmpty }
     private var shutdownFinished = false
     private var shutdownWaiters: [CheckedContinuation<Void, Never>] = []
@@ -218,7 +221,7 @@ public actor Coordinator {
             return
         }
         shuttingDown = true
-        for check in connectionChecks.values { check.cancel() }
+        for cancel in cancelChecks.values { cancel() }
         defer {
             shutdownFinished = true
             for waiter in shutdownWaiters { waiter.resume() }
@@ -670,16 +673,22 @@ public actor Coordinator {
         defer { endProfileUse(agentID) }
         if let cleanup = profileCleanup[agentID] { await cleanup.value }
         guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+        let result = await cancellableCheck(operation)
+        return shuttingDown || Task.isCancelled ? Self.cancelledCheck : result
+    }
+
+    // Looking for a replacement executable can itself run a version probe.
+    // Give it the same quit and caller cancellation as a protocol handshake.
+    private func cancellableCheck<T: Sendable>(_ operation: @escaping @Sendable () async -> T) async -> T {
         let id = UUID()
         let check = Task { await operation() }
-        connectionChecks[id] = check
-        defer { connectionChecks[id] = nil }
-        let result = await withTaskCancellationHandler {
+        cancelChecks[id] = { check.cancel() }
+        defer { cancelChecks[id] = nil }
+        return await withTaskCancellationHandler {
             await check.value
         } onCancel: {
             check.cancel()
         }
-        return shuttingDown || Task.isCancelled ? Self.cancelledCheck : result
     }
 
     /// Wizard step 3: is it there and does it speak the protocol? No model is used.
@@ -757,25 +766,20 @@ public actor Coordinator {
         return record
     }
 
-    /// Removes an agent. Its private folder (`paths.agentProfile`) stays unless `deletingFolder`;
-    /// deleting it is refused while the agent is working, because its program still uses it.
+    /// Both choices revoke the connection. Keep the profile unless deletion was requested.
     public func removeAgent(_ id: String, deletingFolder: Bool = false) async throws {
         guard !shuttingDown, !deletingProfiles.contains(id) else { throw ShadowError.cancelled }
-        if deletingFolder {
-            // Check ownership after the await. Reserve the profile until the
-            // last filesystem operation so a new check cannot enter midway.
-            guard try await !isWorking(id), !shuttingDown, profileUsers[id] == nil,
-                  profileCleanup[id] == nil, deletingProfiles.insert(id).inserted else {
-                throw ShadowError.unavailable(reason: "This agent is still working.",
-                                              nextStep: "Wait for its check to finish or stop its work, then remove it and delete its folder.")
-            }
-            sessionChanges += 1
+        // A pending opener could otherwise recreate the connection after removal,
+        // even when the person chooses to keep the folder.
+        guard try await !isWorking(id), !shuttingDown, profileUsers[id] == nil,
+              profileCleanup[id] == nil, deletingProfiles.insert(id).inserted else {
+            throw ShadowError.unavailable(reason: "This agent is still working.",
+                                          nextStep: "Wait for its check to finish or stop its work, then remove it.")
         }
+        sessionChanges += 1
         defer {
-            if deletingFolder {
-                deletingProfiles.remove(id)
-                finishSessionChange()
-            }
+            deletingProfiles.remove(id)
+            finishSessionChange()
         }
         for key in sessions.keys where key.hasSuffix(":\(id)") { await closeSession(key: key) }
         let wasGrokBot = try await store.agent(id)?.kind == .grokBot
@@ -827,9 +831,13 @@ public actor Coordinator {
                                           nextStep: "Wait for it to finish or stop its work, then check again.")
         }
         var executable = program ?? URL(fileURLWithPath: agent.executablePath)
-        if program == nil, programIsMissing(agent), let found = await adapter(agent.kind).detect(home: home).executable,
-           FileManager.default.isExecutableFile(atPath: found.path) {
-            executable = found
+        if program == nil, programIsMissing(agent) {
+            guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }
+            let detector = adapter(agent.kind)
+            let detection = await cancellableCheck { [home] in await detector.detect(home: home) }
+            if let found = detection.executable, FileManager.default.isExecutableFile(atPath: found.path) {
+                executable = found
+            }
         }
         let result = await checkConnection(kind: agent.kind, executable: executable, modelID: agent.modelID, agentID: id)
         guard !shuttingDown, !Task.isCancelled else { return Self.cancelledCheck }

@@ -396,3 +396,7 @@ Profile ownership now covers checks, opens, closings and deletion. Cancelled wiz
 ### Mac build 1281 · 26 December 2026
 
 Production paused. Build 1280 completed the full-history export but its parallel selection stalled. One permission test held the pending launch until after quit. The corrected test waits for the drain, releases the launch and verifies closure before quit returns. Repeat the parallel and core groups. Keep the endurance opt-in separate.
+
+### Mac build 1282 · 26 December 2026
+
+The 1281 serial run passed 775 methods with 31 skips. A separate set of 39 app checks also passed. Build 1282 extends quit cancellation to program discovery, protects a profile during both removal choices and fixes helper output framing. Recheck the new controls with the rest of the suite. SC-048, the cause of SC-138, hosted evidence, endurance and board reviews remain open. Production paused.

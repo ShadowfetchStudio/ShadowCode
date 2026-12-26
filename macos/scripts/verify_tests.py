@@ -109,7 +109,18 @@ def exit_trace(lines, last, required):
             "worker header has no exit and test runner stack")
 
 
-def check_parameters(case_events, transcript):
+def check_parameters(case_events, transcript, completed=()):
+    # SC-138. The event and text totals can agree while both omit a route.
+    # Freeze the two approval matrices independently of the runner's counts.
+    required = {}
+    for method in ("aChangedFileAsksAndReturnLeavesItWaiting(inbox:way:)", "anUnchangedFileNeedsNoExtraStep(inbox:way:)"):
+        identity = "ShadowCodeAppTests.ApprovalWarningTests/" + method
+        if identity in completed:
+            required[identity] = Counter(
+                f"Test case passing 2 arguments inbox → {inbox}, way → .{way} to {method} started."
+                for inbox in ("true", "false") for way in ("click", "key", "reviewSheet")
+            )
+
     # Swift 6.4 has no individual ID on case ends. Within each iteration, require
     # that *some* pairing is possible even when parallel reports arrive out of order.
     times = {}
@@ -132,7 +143,12 @@ def check_parameters(case_events, transcript):
             method = name.rsplit("/", 1)[-1]
             if len(texts) != 1 or not texts[0].endswith(" to " + method + " started."):
                 raise ValueError(f"missing or inconsistent parameter start message in {name}")
+            if name in required:
+                required[name][texts[0]] -= 1
             starts[texts[0].replace("\r\n", "\n").replace("\r", "\n")] += 1
+    for name, remaining in required.items():
+        if any(remaining.values()):
+            raise ValueError(f"missing or unexpected approval route in {name}")
     for (name, _), (first, last) in times.items():
         if len(first) != len(last) or any(a > b for a, b in zip(sorted(first), sorted(last))):
             raise ValueError(f"unmatched parameter event time or iteration in {name}")
@@ -322,7 +338,7 @@ def verify(expected, stream, transcript, *, require_exit=False, require_executio
     require(not running and summaries and not opened and set(titles) == closed | disabled, "incomplete suite or run")
     require(finished and finished | skipped == expected,
             f"unfinished inventory, missing {sorted(expected - finished - skipped)[:6]}")
-    check_parameters(case_events, transcript)
+    check_parameters(case_events, transcript, finished)
     printed(transcript, expected, skipped, totals, suite_results, summaries, require_exit)
     return len(finished), len(skipped)
 

@@ -150,7 +150,20 @@ actor ScriptedAgent {
         opening?.resume()
         opening = nil
     }
-    func cleaned() {
+    var cleanupPaused: Bool { cleanup != nil }
+    private var holdCleanup = false
+    private var cleanup: CheckedContinuation<Void, Never>?
+    func pauseNextCleanup() { holdCleanup = true }
+    func resumeCleanup() {
+        holdCleanup = false
+        cleanup?.resume()
+        cleanup = nil
+    }
+    func cleaned() async {
+        if holdCleanup {
+            holdCleanup = false
+            await withCheckedContinuation { cleanup = $0 }
+        }
         cleanups += 1
         if opening != nil { cleanedWhileOpening = true }
     }

@@ -2647,3 +2647,10 @@ Build 1275 extends SC26-41 to damage in either salt word of the log header and S
 ### SC26-60 · Local build 1281
 
 P1 test blocker. A session permission test awaited shutdown while holding the only continuation that could complete an agent opening. The parallel attempt was interrupted. Verify that shutdown is waiting, then release the synthetic adapter and require a closed session at return with no prompt. No production timeout or test exclusion was introduced.
+
+### 26 December · Local build 1282
+
+* SC26-61, P2. A helper line crossing the byte limit with its final newline reached the protocol. Reject the whole record and keep the next line.
+* SC26-62, P1. Removing an agent while keeping its folder could revoke the connection while a second room waited to open it. Reserve the profile during either removal choice and refuse during active use.
+* SC26-63, P1. Quit waited for two version helpers when Check Again could not find a moved program. Track discovery, cancel the running helper and prevent a second launch after cancellation.
+* QA26-31, P1. Matching event and text totals could omit an approval route. Require all six room and inbox input combinations for both the unchanged and changed file tests. SC-138 remains open.

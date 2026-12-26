@@ -239,6 +239,110 @@ import Testing
         await next.shutdown()
     }
 
+    @Test(arguments: [false, true])
+    func quitStopsASilentHandshakeBeforeReopening(probe: Bool) async throws {
+        let root = temporaryDirectory()
+        let helper = root.appendingPathComponent("silent-agent")
+        let marker = root.appendingPathComponent("ready")
+        // Read the first request and then ignore both EOF and polite termination.
+        // The finite sleep is a backstop if shutdown fails to stop the child.
+        let script = """
+        #!/bin/sh
+        trap '' TERM
+        read -r request || exit 1
+        echo $$ > "$0.pid"
+        mv "$0.pid" "$(dirname "$0")/ready"
+        exec /bin/sleep 20
+        """
+        try script.write(to: helper, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
+        let room = try await ScriptedRoom([FakeACPAdapter(program: helper)], root: root, locksLibrary: true)
+        let c = room.coordinator
+        let check = probe ? Task { await c.probeConnection(kind: .hermes, executable: helper, agentID: "unsaved") } : nil
+        let turn = probe ? nil : try await room.send("Wait for the handshake")
+        let ready = try await eventually { FileManager.default.fileExists(atPath: marker.path) }
+        let pid = try #require(Int32(try String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        #expect(ready && pid > 0 && processExists(pid))
+        let start = ContinuousClock.now
+        await c.shutdown()
+        #expect(ContinuousClock.now - start < .seconds(6))
+        #expect(!processExists(pid))
+        if let check { #expect(await check.value.outcome == .failed) }
+        let next = try openLibrary(c.paths)
+        if let turn { #expect(try await next.store.task(turn.id)?.state == .failed) }
+        await next.shutdown()
+    }
+
+    @Test func quitCancelsExecutableDiscoveryDuringCheckAgain() async throws {
+        let root = temporaryDirectory()
+        let bin = root.appendingPathComponent(".local/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let script = """
+        #!/bin/sh
+        echo $$ >> "$0.pids"
+        exec /bin/sleep 7
+        """
+        for name in ["openclaw", "node"] {
+            let program = bin.appendingPathComponent(name)
+            try script.write(to: program, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+        }
+        let room = try await ScriptedRoom([OpenClawAdapter(runtimes: nil, sharedFolders: [])], root: root, locksLibrary: true)
+        let c = room.coordinator
+        var agent = room.agents[0]
+        agent.executablePath = root.appendingPathComponent("missing").path
+        try await c.store.save(agent)
+        let id = agent.id
+        let checking = Task { try await c.checkAgent(id) }
+        let marker = bin.appendingPathComponent("node.pids")
+        let started = try await eventually { FileManager.default.fileExists(atPath: marker.path) }
+        let start = ContinuousClock.now
+        await c.shutdown()
+        #expect(started)
+        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(try await checking.value.outcome == .failed)
+        let pids = try String(contentsOf: marker, encoding: .utf8).split(separator: "\n").compactMap { Int32($0) }
+        #expect(pids.count == 1)
+        #expect(pids.allSatisfy { $0 > 0 && !processExists($0) })
+        let next = try openLibrary(c.paths)
+        #expect(try await next.store.agent(id)?.lastCheckSummary == agent.lastCheckSummary)
+        await next.shutdown()
+    }
+
+    @Test(arguments: [false, true])
+    func newRoomWaitsForThePreviousProfilesCleanup(remove: Bool) async throws {
+        let adapter = ScriptedAdapter { session, _ in await session.finish() }
+        let room = try await ScriptedRoom([adapter], locksLibrary: true)
+        let c = room.coordinator
+        let agent = room.agents[0].id
+        let first = try await room.send("First")
+        try #require(try await c.ended(first.id)?.state == .succeeded)
+        let next = try await c.createRoom(workspaceID: room.workspace.id, title: "Second", agentIDs: [agent])
+        await adapter.agent.pauseNextCleanup()
+        let close = Task { try await c.setParticipant(false, agentID: agent, roomID: room.room.id) }
+        do {
+            try #require(try await eventually { await adapter.agent.cleanupPaused })
+            let second = try #require(try await c.send("Second", roomID: next.id).first)
+            #expect(try await eventually(.seconds(3)) { await c.waitingForProfileCleanup(agent) })
+            #expect(await adapter.agent.sessions.count == 1)
+            if remove {
+                await #expect(throws: ShadowError.self) { try await c.removeAgent(agent) }
+                #expect(try await c.store.agent(agent) != nil)
+            }
+            await adapter.agent.resumeCleanup()
+            try await close.value
+            #expect(try await c.ended(second.id)?.state == .succeeded)
+            #expect(await adapter.agent.sessions.count == 2)
+            #expect(await adapter.agent.cleanups == 1)
+        } catch {
+            await adapter.agent.resumeCleanup()
+            _ = await close.result
+            await c.shutdown()
+            throw error
+        }
+        await c.shutdown()
+    }
+
     @Test func closingOneRoomDoesNotCleanTheProfileOpeningInAnother() async throws {
         let adapter = ScriptedAdapter { session, _ in await session.finish() }
         let room = try await ScriptedRoom([adapter], locksLibrary: true)

@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from verify_tests import planned, verify
+from verify_tests import check_parameters, planned, verify
 
 SUITE = "ShadowCodeAppTests.Panels"
 NAME = SUITE + "/opens()"
@@ -186,6 +186,28 @@ class CompletionTests(unittest.TestCase):
         self.flow[8] = self.flow[6]
         with self.assertRaisesRegex(ValueError, "replayed parameter"):
             self.result(log)
+
+    def test_approval_cases_are_required_even_when_both_records_agree(self):
+        method = "aChangedFileAsksAndReturnLeavesItWaiting(inbox:way:)"
+        name = "ShadowCodeAppTests.ApprovalWarningTests/" + method
+        cases = []
+        lines = []
+        for inbox in ("true", "false"):
+            for way in ("click", "key", "reviewSheet"):
+                text = f"Test case passing 2 arguments inbox → {inbox}, way → .{way} to {method} started."
+                lines.append("◇ " + text)
+                cases.append((name, dict(kind="testCaseStarted", instant=dict(absolute=len(cases)),
+                                         messages=[dict(symbol="default", text=text)])))
+                cases.append((name, dict(kind="testCaseEnded", instant=dict(absolute=len(cases)))))
+        check_parameters(cases, "\n".join(lines), {name})
+        with self.assertRaisesRegex(ValueError, "approval"):
+            check_parameters(cases[:-2], "\n".join(lines[:-1]), {name})
+        with self.assertRaisesRegex(ValueError, "approval"):
+            check_parameters([], "", {name})
+        cases[-2][1]["messages"] = cases[0][1]["messages"]
+        lines[-1] = lines[0]
+        with self.assertRaisesRegex(ValueError, "approval"):
+            check_parameters(cases, "\n".join(lines), {name})
 
     def test_new_target_not_lost(self):
         discovery = NAME + "\nNewTests.Group/opens()\nNewTests.closes()\n"

@@ -201,3 +201,7 @@ The [follow-up tests](16-REGRESSION-REPORT.md) cover active profile deletion, la
 ### Local Mac build 3.0.2 (1281) · 26 December
 
 The latest change corrects the late-start test for the new shutdown ordering. Build 1280 exported all 100,001 rows in order. Repeat verification on the current revision. **VERIFICATION INCOMPLETE • PRODUCTION PAUSED**
+
+### 26 December · ShadowCode 3.0.2 build 1282
+
+Local review only. See records 13 and 16 for the shutdown, profile, output and test coverage changes. SC-048 and SC-138 remain open. Production paused. The score, hosted result, three clean passes and endurance result are pending.

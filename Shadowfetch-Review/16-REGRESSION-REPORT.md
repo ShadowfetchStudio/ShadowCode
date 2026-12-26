@@ -455,3 +455,11 @@ After correction, k6profile-fix2 passed 176 with no failures and one opt-in expo
 ### 26 December · Local build 1281 · precommit evidence
 
 Build 1280 passed 15 record tests, 43 script tests and a 1,768-file scan. The separate export check preserved all 100,001 rows. The parallel attempt was deliberately stopped at 175.49 seconds after tracing the blocked launch to SessionPermissionTests. No completed run summary was captured and the supervisor rejected the attempt. The corrected k7permission group passed 17 with the long-lived coordinator endurance opt-in skipped. The delayed opening test passed in 0.703 seconds. No complete pass credit.
+
+### 26 December · Local build 1282 · precommit evidence
+
+The four-byte line control received both five-byte records. The removal control lost its agent and failed the second turn. Discovery delayed quit by 20.085 seconds and launched two helpers. The silent handshake control already passed for a room and an unsaved probe. The new checks use disposable profiles and local stand-ins.
+
+Both validators accepted 20 malformed approval matrices before correction. Each now rejects all 20 and accepts four valid orderings across the two methods. The product verifier passed 18 unit tests. No visible window, provider session or endurance result is inferred.
+
+All ten focused Swift methods passed on the corrected working tree with no skips. The discovery test finished in 1.713 seconds including setup and reopening. Only one version helper started. Both keep and delete choices worked on idle profiles. The byte test also exercised an exact-limit emoji, an oversized UTF-8 line and an oversized unfinished line.

@@ -40,6 +40,7 @@ func temporaryDirectory(_ name: String = #function) -> URL {
 
 /// Test-only adapter that runs the scripted ACP agent fixture.
 struct FakeACPAdapter: AgentAdapter {
+    var program = Fixtures.fakeAgent
     let kind = AgentKind.hermes
     let role = ConnectionRole.agent
     let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage]
@@ -51,7 +52,7 @@ struct FakeACPAdapter: AgentAdapter {
     }
     func check(_ config: ConnectionConfig) async -> HealthCheck { await ConnectionCheck.run(adapter: self, config: config) }
     func openSession(_ config: ConnectionConfig, workingDirectory: URL) async throws -> any AgentSession {
-        let spec = LaunchSpec(executable: Fixtures.fakeAgent, environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()),
+        let spec = LaunchSpec(executable: program, environment: LaunchSpec.baseEnvironment(home: NSHomeDirectory()),
                               workingDirectory: workingDirectory, grace: 1)
         return try await ACPSession.start(spec: spec, workingDirectory: workingDirectory, stderrLog: nil, knownSecrets: [])
     }
