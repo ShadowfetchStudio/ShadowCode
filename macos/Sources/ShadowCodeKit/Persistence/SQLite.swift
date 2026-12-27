@@ -442,11 +442,11 @@ final class SQLiteConnection {
         await withCheckedContinuation { finished in
             DispatchQueue.global(qos: .utility).async {
                 #if SHADOWCODE_ROOM_PROBE
-                RoomTrace.mark("idleCheckpoint.begin")
+                RoomTrace.idleCheckpoint(began: true)
                 #endif
                 let result = gate.withLock { copyExistingLog(path: path, request: request) }
                 #if SHADOWCODE_ROOM_PROBE
-                RoomTrace.mark("idleCheckpoint.end", count: Int(result?.copied ?? -1))
+                RoomTrace.idleCheckpoint(began: false, copied: Int(result?.copied ?? -1))
                 #endif
                 finished.resume(returning: result)
             }

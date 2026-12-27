@@ -586,3 +586,7 @@ SC-048, SC-138 historical attribution, SC26-73 reopening performance, independen
 ### 26 December 2026 · ShadowCode 3.0.2 build 1289
 
 SC-048 is open. In six large-room fills with extra view markers, omitting the unused panel eliminated hidden work but one send still took 51.620 ms. A separate editor experiment hit the existing whole-process timeout. An isolated copy of the interrupted store recovered correctly. The repeated experiment took up to 57.337 ms, and a separate trace stopped while a passive checkpoint was in progress. See SC26-84. Final acceptance requires three original untraced 2,300-send trials with no call over 50 ms, plus the other outstanding certification requirements.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+Checkpoint intervals cut by the start or stop of a trace provide only observed overlap. The complete background runtime is unknown. The original interrupted editor experiment still has no valid complete trace. SC-048 and SC-138 require separate evidence. A test build with extra measurement support cannot establish readiness to ship.

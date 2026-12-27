@@ -233,3 +233,7 @@ The latest development pass covers delayed dispatch beyond a full history page a
 ### 26 December 2026 · ShadowCode 3.0.2 build 1289
 
 SC26-83 addresses first open of a large room with a closed inspector. SC26-84 records a process timeout and incomplete span on an abandoned editor experiment. Neither timed experiment earns qualification credit. The build is local and verification is incomplete. No release or external action.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+The optional private room probe reports work in progress at trace boundaries. The standard app, send acceptance rule and quit deadline retain their prior behavior. Certification remains blocked pending the clean candidate, workload, hosted evidence and independent reviews.

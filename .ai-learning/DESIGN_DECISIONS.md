@@ -1027,3 +1027,7 @@ Use the existing hint ink for all inspector section headings so the native heade
 ### 26 December 2026 · ShadowCode 3.0.2 build 1289
 
 SC26-83. The framework may measure a closed inspector. Condition its contents on the first request, keeping the width, opening preference, compact overlay, focus handling and subsequent panel lifetime intact. Retain a per-window flag so switching rooms does not substitute another window’s preferences. Leave the original message editor and stable scroll anchor in place. Neither experiment established enough benefit to justify altering editing or scrolling behavior.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+SC26-84. A utility worker can outlive the main actor’s measurement interval. Record active worker identities under the same lock used for event capture and include each boundary’s count. Keep the raw begin and end events separate from the active set. A missing endpoint without a matching snapshot remains an invalid trace. Do not force a synchronous database copy, sleep, relax the 90-second process timeout or manufacture a final event.

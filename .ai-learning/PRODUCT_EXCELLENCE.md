@@ -130,3 +130,7 @@ Elapsed milliseconds on five scripted jobs in the shipped control style, from th
 | Interrupt and retry while another task finishes | 118.91 | 175.40 | 183.96 | 181.67 |
 
 Both scores in all seven categories remain pending. Human task time, keyboard and assistive use on each supported OS, competing workflows and comparable performance under load still need evidence. A visual check of the wide light and compact dark captures showed the resolved edit, Undo action and task list. The compact panel overlaid the conversation as designed. The dark capture after closing it showed all three approval controls.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+This change concerns measurement in a private test process. It adds no application steps or controls. The previous five workflow samples still describe the inspector changes. No new human or comparative study was conducted. All seven before and after scores remain pending.

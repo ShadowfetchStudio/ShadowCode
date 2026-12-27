@@ -23,6 +23,26 @@ public enum RoomTrace {
         var origin: ContinuousClock.Instant?
         var events: [Event] = []
         var overflow = false
+        var idleWorkers: Set<UInt32> = []
+
+        // Passive checkpoints run outside the main actor. Snapshot their
+        // presence under the same lock as the events, without waiting for
+        // a sync, reporting completion, or delaying an immediate kill.
+        mutating func boundary(_ edge: String, ns: Int64) {
+            guard events.count + 1 + idleWorkers.count <= RoomTrace.capacity else {
+                overflow = true
+                return
+            }
+            let cpu = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            let thread = pthread_mach_thread_np(pthread_self())
+            let main = pthread_main_np() != 0
+            events.append(Event(name: "capture." + edge, send: 0, ns: ns, cpuNS: cpu,
+                                thread: thread, main: main, count: idleWorkers.count))
+            for worker in idleWorkers.sorted() {
+                events.append(Event(name: "idleCheckpoint." + edge, send: 0, ns: ns, cpuNS: cpu,
+                                    thread: thread, main: main, count: Int(worker)))
+            }
+        }
     }
     private static let buffer = Mutex(Trace())
     private static let capacity = 32_768
@@ -48,6 +68,25 @@ public enum RoomTrace {
         buffer.withLock {
             $0.events.reserveCapacity(capacity)
             $0.origin = .now
+            $0.boundary("atStart", ns: 0)
+        }
+    }
+
+    static func idleCheckpoint(began: Bool, copied: Int = 0) {
+        guard enabled else { return }
+        buffer.withLock { trace in
+            let thread = pthread_mach_thread_np(pthread_self())
+            if began {
+                trace.idleWorkers.insert(thread)
+            } else {
+                trace.idleWorkers.remove(thread)
+            }
+            guard let origin = trace.origin else { return }
+            guard trace.events.count < capacity else { trace.overflow = true; return }
+            let ns = Int64((origin.duration(to: .now) / .nanoseconds(1)).rounded())
+            trace.events.append(Event(name: began ? "idleCheckpoint.begin" : "idleCheckpoint.end",
+                                      send: 0, ns: ns, cpuNS: clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID),
+                                      thread: thread, main: pthread_main_np() != 0, count: copied))
         }
     }
 
@@ -77,6 +116,8 @@ public enum RoomTrace {
 
     public static func finish() throws -> [Event] {
         try buffer.withLock { trace in
+            guard let origin = trace.origin else { throw ShadowError.conflict("Room trace was not started.") }
+            trace.boundary("atStop", ns: Int64((origin.duration(to: .now) / .nanoseconds(1)).rounded()))
             trace.origin = nil
             guard !trace.overflow else { throw ShadowError.conflict("Room trace exceeded its bounded buffer.") }
             return trace.events

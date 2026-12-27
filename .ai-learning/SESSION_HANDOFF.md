@@ -442,3 +442,7 @@ The prior local Release diagnostic recorded four late sends in 1,380. Revisit fi
 ### 26 December 2026 · ShadowCode 3.0.2 build 1289
 
 The full-width room inspector now waits for a request before it builds task cards and changed files. Opening it once preserves the mounted panel across later toggles. Follow-up work concerns the 50 ms send limit and the boundaries of the background checkpoint trace. The alternative editor and message-identity changes were removed. Local development only. The 97-point board, full clean passes, endurance and matching hosted verification remain outstanding.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1290
+
+The optional room diagnostic now captures which background SQLite checkpoints were already active at the start and which were still running at the end. Its tester accounts for partial intervals without inventing completion, changing the immediate send measurement or delaying forced termination. This change is compiled only in the explicitly requested room probe.
