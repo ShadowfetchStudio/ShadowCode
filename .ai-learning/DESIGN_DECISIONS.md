@@ -1063,3 +1063,9 @@ On quit, retire setup first, wait for checks and confirm that no agent record ex
 Cancel an unfinished local listener as soon as quit begins. The coordinator still waits for startup to settle before releasing the library. Stop waiting after ten seconds if the listener provides no terminal update. Only the current listener can publish a port or accept work. A later start can retry without inheriting the failed listener.
 
 When using the default backup folder, also sync the directory containing its entry. Do this even on retry because a previous failed attempt can leave the folder present. A failure stops the operation before live data can be replaced.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+Scan a bounded UTF-8 buffer for line feeds. A line feed cannot occur within a multibyte character. Keep empty lines, NULs and the last segment, even after a final newline. Carriage returns and unavailable storage use Foundation splitting to preserve existing behavior. Each line owns its text. No pointer or slice escapes.
+
+Changing group boundaries and hoisting the link handler each left a failing timing case. Keep the view hierarchy and link policy unchanged. Separate profiling from acceptance measurements because sampling changed observed costs.

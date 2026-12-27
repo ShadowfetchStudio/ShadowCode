@@ -257,3 +257,7 @@ Verification incomplete. The working candidate changes task refresh, streaming M
 ### 27 December 2026 · ShadowCode 3.0.2 build 1295
 
 Local candidate. Build 1294 passed the app suite in the customer control style and executed the two omitted benchmarks separately. Build 1295 bounds local service startup and adds a first-backup durability check. [The regression report](16-REGRESSION-REPORT.md) distinguishes the two revisions. Complete candidate evidence, eleven qualifying scores and release authorization remain outstanding.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+Build 1295 missed the app timing limit. Build 1296 changes how Markdown separates lines. The two added methods cover exact bytes, fenced code and a scrollable reply. [Regression evidence](16-REGRESSION-REPORT.md) covers focused testing only. Full verification and all eleven scores remain pending. No push before full certification.

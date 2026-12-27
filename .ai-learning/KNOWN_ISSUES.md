@@ -616,3 +616,7 @@ Cold histories beyond the short-list bounds, assistive use with a physical keybo
 SC26-100 now has tests for an unresponsive listener, timeout, cancellation, clean restart and a busy port. The bind that sends no update is simulated. Recheck the full program and any real network transition separately.
 
 SC26-92 remains open. Failure injection checks the default location on first use and retry. The matching command-line case, physical interruption and end-to-end recovery still require evidence. Preserve the original database and sidecars when startup reports incomplete recovery.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+SC26-95 remains open until the full candidate tests pass. A small selection on build 1295 passed even though the complete app check failed. Repeat both timing limits after earlier tests, and check the entire accessible reply. The splitter still reads the full text on each update and allocates line strings. Windows-style line endings retain the original path. Separate system-version and long-session measurements remain pending.

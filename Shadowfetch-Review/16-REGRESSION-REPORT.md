@@ -557,3 +557,9 @@ Seven final Rust data tests and 20 selected recovery integration cases passed, i
 Build 1294 passed 316 app methods with no failures. The two skipped comparison benchmarks passed in Release. All 318 identities were reconciled. The original room case observed both lists in about 53 ms. Long-reply updates met both timing limits. The supervisor matched 139 app pictures and 20 setup pictures to their recorded digests. These results remain attached to that build.
 
 Working build 1295 discovered 1,160 Swift methods. The launch and lifetime group passed 10 methods, gateway and scheduler checks passed 23, and setup and credential checks passed 23. Rust data tests passed eight unit and 20 selected integration methods. The command-line recovery method needs a matching desktop binary. No streak, endurance or review credit. See [Bookmark](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+On build 1295, the full 318-method app check had 315 passes, one failure and two skips. Both skipped benchmarks passed separately in Release. The full check failed the 20 ms limit with a 21.322 ms median and a 36.279 ms maximum. Whole-reply time was 216.793 ms.
+
+On the 1296 working sources, discovery found 842 kit and 320 app methods. The last 45 focused executions covered 24 distinct methods. All passed. Seven long-reply medians ranged from 12.279 to 19.243 ms. The largest individual sample was 34.101 ms. No idle subtraction. Thresholds and timer boundaries stayed unchanged. The two added methods compare 196 input pairs, large unfinished and completed Unicode code blocks, and the full ordered accessibility text of a scrolling 313-paragraph reply. These checks provide no certification credit.

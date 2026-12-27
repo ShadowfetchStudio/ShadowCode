@@ -18,6 +18,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 8 | 2026-12-27 | 3.0.2 (1293) working candidate | 4.900053 | pending | sc26-92 ×1, sc26-91 ×1 | None verified | Inspect the actual compiler result, both refusal codes and the missing command marker. Require full test identities and check the queue in both styles before scoring. <!-- measured --> |
 | 9 | 2026-12-27 | 3.0.2 (1294) working candidate | 1930.884637 | pending | sc26-94 ×1, sc26-95 ×1, sc26-96 ×1, sc26-97 ×6, sc26-98 ×1, sc26-99 ×1, sc26-92 ×1, fixture-compile ×2 | None verified | Hold the original time limits. Check both room lists and keep photo, accessibility and startup checks in the full run. Require original bytes after a failed restore. <!-- measured --> |
 | 10 | 2026-12-27 | 3.0.2 (1295) working candidate | 431.348905 | pending | sc26-92 ×1, sc26-100 ×1, serial-slot ×1 | None verified | Exercise timeout, a stalled bind on quit and an immediate restart. Fail the default backup location flush on first use and retry before allowing a restore. <!-- measured --> |
+| 11 | 2026-12-27 | 3.0.2 (1296) working candidate | 768.229603 | pending | sc26-95 ×4, trial-patch-guard ×1, test-runner-path ×1 | None verified | Verify the tested patch first and run the complete shipped app suite. Keep both reply limits and preserve every failure, including errors during teardown. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -575,6 +576,79 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "3.0.2 (1295) working candidate",
   "build_test_seconds": 431.348905,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 11 · ShadowCode long reply updates · partial · 941.962 s</summary>
+
+~~~json
+{
+  "job": "ShadowCode long reply updates",
+  "profile": "mac-mini-shipped-a11y-v1",
+  "unit": "method",
+  "units": 83,
+  "seconds": 941.961533,
+  "outcome": "partial",
+  "evidence": "1296-mac-a through 1296-mac-i · final working Swift summary 42cc4c21f73cbbf638aac7e6e7650c2e2940731e72dfeaca903c9ad089297652 · all earlier failures retained",
+  "issues": {
+    "sc26-95": {
+      "kind": "rework",
+      "count": 4,
+      "seconds": null,
+      "cause": "The 1295 full app run exceeded the 20 ms limit. Neither a static link handler nor changed group boundaries consistently helped.",
+      "change": "Compare matched full and focused workloads, check accessible output, and keep the absolute and relative limits."
+    },
+    "trial-patch-guard": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": 29.736442999999998,
+      "cause": "A diagnostic patch failed to parse. The wrapper continued on the previous test code.",
+      "change": "Stop before testing when any patch step fails. Check the working source against the intended patch."
+    },
+    "test-runner-path": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": 8.202364,
+      "cause": "A doubled path separator prevented one test profiler from identifying its own child.",
+      "change": "Check the private session and the actual file identity before sampling. Exclude profiles from acceptance times."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "Last focused Swift executions": 45,
+    "Distinct methods in last group": 24,
+    "Repeated control time (s)": 29.736442999999998,
+    "Suite discovery": 1162,
+    "Failed earlier selections": 4,
+    "Largest word sample (ms)": 34.100583,
+    "group reply median (ms)": 13.30875,
+    "ink reply median (ms)": 14.730792,
+    "links reply median (ms)": 13.775125,
+    "order reply median (ms)": 12.278667,
+    "warnings reply median (ms)": 19.243209,
+    "window reply median (ms)": 15.066084,
+    "word reply median (ms)": 13.72125
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | Parsed 196 separator and Unicode combinations byte for byte. Checked unfinished and finished large code blocks.",
+    "Performance": "partial | Seven medians from 12.279 to 19.243 ms. Profiling and timing diagnostics are separate. The full app order still needs testing.",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "partial | Matched all 313 accessible paragraphs after 30 additions, plus ordered changes, truncation and regrowth. Physical assistive use pending.",
+    "Testing": "partial | Final selections passed 45 executions across 24 methods. Preserve earlier failed experiments. Full qualification pending.",
+    "Security and data integrity": "partial | Three link policy methods passed. Full recovery, backup and restart checks pending.",
+    "Distribution readiness": "pending"
+  },
+  "next": "Verify the tested patch first and run the complete shipped app suite. Keep both reply limits and preserve every failure, including errors during teardown.",
+  "run": 11,
+  "date": "2026-12-27",
+  "version": "3.0.2 (1296) working candidate",
+  "build_test_seconds": 768.229603,
   "crucible": null
 }
 ~~~

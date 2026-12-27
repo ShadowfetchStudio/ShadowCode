@@ -472,3 +472,9 @@ The startup test blocks a real local listener launch during quit. A second copy 
 The full app run on 1294 passed with 316 executed and two Release-only benchmarks that passed separately. Both earlier failures passed in that full order. A later independent review identified an unbounded wait during gateway startup and a durability gap on creation of the default backup location.
 
 On 1295 use new Debug and Release inventories. Repeat the full app run, the CLI recovery case against a matching desktop binary and the original performance workloads. Review [Bookmark](BOOKMARK.md) first. Keep tests, build products and caches on verified Scratch and retain failed runs. No external actions.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+Build 1295 failed the full app run on SC26-95. Its only failure was the 128 KiB long-reply median at 21.322 ms. The new line splitter avoids a general string search for each line feed in contiguous UTF-8. The original two timing checks and all selection, scrolling and link behavior remain in place.
+
+Use the 1,162-method inventory for build 1296. Keep the full 320-method customer-style run and the two separate Release benchmarks. Require fresh evidence for the CLI recovery path and new approval runs. Read [Bookmark](BOOKMARK.md) before proceeding. Use isolated profiles and verified Scratch. Hold the GitHub push until full certification.

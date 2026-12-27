@@ -832,6 +832,23 @@ import Testing
         }
     }
 
+    @Test func markdownLineBreaksKeepTheOriginalBytes() {
+        let pieces = ["", "\n", "\n\n", "\r", "\r\n", "\0", "  ", "e\u{301}",
+                      "é", "\u{2028}", "👩🏽‍💻", "## Text", "\n```swift\n", "```\n"]
+        for left in pieces {
+            for right in pieces {
+                let text = left + right
+                let expected = text.components(separatedBy: "\n").map { Array($0.utf8) }
+                #expect(MarkdownBlock.lines(text).map { Array($0.utf8) } == expected)
+            }
+        }
+        let body = String(repeating: "α👩🏽‍💻e\u{301} ", count: 12_000)
+        let unfinished = "```swift\n" + body + "\n\n"
+        #expect(MarkdownBlock.parse(unfinished) == [.code("swift", body + "\n\n", closed: false)])
+        #expect(MarkdownBlock.parse(unfinished + "```\nTail") ==
+                [.code("swift", body + "\n", closed: true), .paragraph("Tail")])
+    }
+
     @Test func groupedCodeRespectsTheLongCodeStyleBoundary() {
         func group(_ body: String, growing: Bool = false) -> MarkdownGroup {
             MarkdownGroup(blocks: [MarkdownBlockView(block: .code("swift", body, closed: false),
@@ -902,6 +919,28 @@ import Testing
         var idle: [Double] = []
         for _ in 0..<10 { idle.append(await view.work {}) }
         print("LONG REPLY idle median \(idle.sorted()[idle.count / 2]) ms")
+        view.close()
+        await app.close()
+    }
+
+    @Test func scrollingReplyKeepsEveryParagraphAfterAppending() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let sentence = String(repeating: "The quick brown fox checks a file and reports the result. ", count: 8)
+        var paragraphs = (1...312).map { "Section \($0). " + sentence + "End." } + ["And"]
+        let holder = LongReply(paragraphs.joined(separator: "\n\n"))
+        let view = HostedView(LongReplyView(holder: holder), model: app.model, size: CGSize(width: 760, height: 700))
+        await view.settle()
+        for index in 0..<30 {
+            let addition = " word\(index)"
+            paragraphs[312] += addition
+            holder.text += addition
+            await Task.yield()
+        }
+        let observed = await view.elements().filter { $0.role == "AXStaticText" }.map { $0.value.isEmpty ? $0.label : $0.value }
+        #expect(observed.count == paragraphs.count)
+        // Report an index on failure instead of logging an entire transcript.
+        let mismatch = paragraphs.indices.first { !observed.indices.contains($0) || observed[$0] != paragraphs[$0] }
+        #expect(mismatch == nil)
         view.close()
         await app.close()
     }

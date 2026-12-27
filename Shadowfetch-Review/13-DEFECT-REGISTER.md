@@ -2732,3 +2732,7 @@ SC26-92 remains release-blocking. Include a failed directory flush after an earl
 ### 27 December 2026 · ShadowCode 3.0.2 build 1295
 
 SC26-100 covers quit during a bind that never returns a terminal state. Cancel it during shutdown and allow a later listener to start after timeout. Verify the lock and gateway together. SC26-92 now covers a failed sync of the directory containing the default backups folder on both creation and retry. Keep both issues open for the full verification cycle.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+SC26-95 · Open. Build 1295 took 21.322 ms for a median word addition in the full app run. All three small controls passed. The first layout of a long reply accounted for most update time. The new splitter avoids a repeated general-purpose Unicode separator search. It preserves all line boundaries in the focused fixtures. Retain both timing requirements and verify fresh customer-style and standard runs, including scrolling and reading back the whole reply.

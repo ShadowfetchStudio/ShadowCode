@@ -120,6 +120,27 @@ enum MarkdownBlock: Equatable, Sendable {
     /// Language, text, and whether the closing fence has arrived.
     case code(String, String, closed: Bool)
 
+    // LF cannot occur inside a multibyte scalar. Leave CR handling and
+    // noncontiguous storage to the original Foundation separator rules.
+    static func lines(_ text: String) -> [String] {
+        if let lines = text.utf8.withContiguousStorageIfAvailable({ bytes -> [String]? in
+            guard let base = bytes.baseAddress,
+                  memchr(base, 13, bytes.count) == nil else { return nil }
+            var result: [String] = []
+            var start = 0
+            while start < bytes.count, let next = memchr(base + start, 10, bytes.count - start) {
+                let end = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(next))
+                result.append(String(decoding: bytes[start..<end], as: UTF8.self))
+                start = end + 1
+            }
+            result.append(String(decoding: bytes[start...], as: UTF8.self))
+            return result
+        }), let lines {
+            return lines
+        }
+        return text.components(separatedBy: "\n")
+    }
+
     static func parse(_ text: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
@@ -130,7 +151,7 @@ enum MarkdownBlock: Equatable, Sendable {
             blocks.append(.paragraph(paragraph.count == 1 ? first : paragraph.joined(separator: "\n")))
             paragraph.removeAll(keepingCapacity: true)
         }
-        for line in text.components(separatedBy: "\n") {
+        for line in lines(text) {
             // Plain prose cannot start a block marker. Keep the line intact for
             // inline Markdown and avoid rescanning it for list punctuation.
             if code == nil {

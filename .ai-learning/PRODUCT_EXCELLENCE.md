@@ -172,3 +172,9 @@ Before and after scores for workflow efficiency, usability, reliability, perform
 On 1294 the 515-task switch and the long-reply limit passed together in the full app run. The word median was 17.288 ms and the worst sample was 27.006 ms. These are historical product measurements. On the 1295 working sources a stalled-listener quit test completed in 0.948 s. The test includes fixture work and does not measure general quit latency.
 
 Before and after scores for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility remain pending. Capture the five workflows for new and returning users and require independent reviews. Crucible remains blocked. See [Bookmark](BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1296
+
+Before this change, medians were 17.753, 17.920 and 17.375 ms in three focused orders. On the working revision the same orders measured 13.721, 12.279 and 14.731 ms. The final text of 313 paragraphs was available to accessibility after 30 word updates.
+
+Scores before and after remain pending for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility. The five workflows for both new and returning users, physical assistive use and independent review remain unscored. Crucible is blocked. See [Bookmark](BOOKMARK.md).
