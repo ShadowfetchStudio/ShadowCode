@@ -598,3 +598,9 @@ SC-048. Six ordinary and six traced diagnostic fills with the separate task row 
 ### 26 December 2026 · ShadowCode 3.0.2 build 1292
 
 The cross-platform tests still need execution against this exact revision. A positive memory reading alone establishes no memory ceiling. A sequence of restarts is distinct from a long-lived process test. The test-specific socket scope requires a controlled debug build and a private directory. A standard desktop build still uses the normal per-user transport. No Linux or Windows pass can be inferred from local Mac checks.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+SC26-88 through SC26-93 remain open for candidate evidence. In the build 1292 serial sweep one concurrent settings test timed out. The first test group reported success even though the relay compiler failed and its test returned early. The supervisor stopped after 90 minutes. The resulting 404 unmatched identities include the unverified relay test. A separate SSD probe does not complete that sweep.
+
+Treat recovery as release-blocking until the data protection tests pass. Preserve the complete profile, before-restore backup and any .restore-pending folder together when recovery is incomplete. Check real restart behavior and both task control styles. SC-048, SC-138, cold launch and assistive usage still need independent evidence. No current score or hosted verification.

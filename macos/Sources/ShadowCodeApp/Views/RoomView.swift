@@ -744,16 +744,23 @@ struct TaskStrip: View {
         #endif
         let open = Self.ordered(model.roomTasks)
         if !open.isEmpty {
+            // Keep the task ID as identity when work moves. Position distinguishes
+            // repeated prompts in the accessibility list, even across a scroll.
+            let multiple = open.count > 1
+            let items = open.indices.lazy.map { (task: open[$0], position: $0 + 1) }
+            let rows = ForEach(items, id: \.task.id) { item in
+                TaskStripRow(task: item.task, position: multiple ? item.position : nil).equatable()
+            }
             VStack(alignment: .leading, spacing: 6) {
                 if open.count > 3 {
                     Text("\(open.count) open tasks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     ScrollView {
-                        LazyVStack(spacing: 6) { ForEach(open) { TaskStripRow(task: $0).equatable() } }
+                        LazyVStack(spacing: 6) { rows }
                     }
                     .frame(height: queueHeight)
                     .accessibilityLabel("Open tasks")
                 } else {
-                    ForEach(open) { TaskStripRow(task: $0).equatable() }
+                    rows
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
@@ -767,12 +774,20 @@ struct TaskStrip: View {
 private struct TaskStripRow: View, Equatable {
     @Environment(AppModel.self) private var model
     let task: TaskRecord
+    let position: Int?
 
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.task == rhs.task }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.position == rhs.position && lhs.task == rhs.task
+    }
 
     var body: some View {
         let agent = model.agent(task.ownerAgentID)
         let name = agent?.name ?? "agent"
+        let subject = if let position {
+            "\(name)’s task \(position), \(task.objective)"
+        } else {
+            "\(name)’s task, \(task.objective)"
+        }
         return HStack(spacing: 8) {
             if let agent { AgentAvatar(agent, size: 16) }
             TaskStateLabel(state: task.state)
@@ -781,15 +796,15 @@ private struct TaskStripRow: View, Equatable {
             if task.state == .running { ModelSlotLine(agentID: task.ownerAgentID, short: true) }
             Text("\(task.turnsUsed)/\(task.budget.maxTurns) turns").font(.caption).monospacedDigit().foregroundStyle(.secondary)
             if model.onOtherVersion(task) {
-                OpenTaskVersionButton(task: task).controlSize(.small)
+                OpenTaskVersionButton(task: task, position: position).controlSize(.small)
             } else if task.state == .paused {
                 Button("Resume") { model.resume(task) }.controlSize(.small)
-                    .accessibilityLabel("Resume \(name)’s task, \(task.objective)")
+                    .accessibilityLabel("Resume \(subject)")
             }
             Button { model.stop(task) } label: { Label("Stop", systemImage: "stop.fill") }
                 .labelStyle(.iconOnly).controlSize(.small)
                 .help("Stop this task")
-                .accessibilityLabel("Stop \(name)’s task, \(task.objective)")
+                .accessibilityLabel("Stop \(subject)")
         }
     }
 }

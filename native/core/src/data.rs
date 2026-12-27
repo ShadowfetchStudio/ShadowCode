@@ -215,6 +215,16 @@ impl Collected {
     /// folders (such as `.git`) are skipped; files over the size or count
     /// limits are noted in `left_out` instead of failing the backup.
     fn add_tree(&mut self, dir: &Path, root: &str) -> Result<()> {
+        // The optional top-level folder may never have been created. An error
+        // enumerating an existing tree must not look like an empty backup.
+        match fs::symlink_metadata(dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e).with_context(|| format!("Cannot inspect {root} for backup")),
+            Ok(meta) => ensure!(
+                meta.is_dir(),
+                "Cannot read {root} for backup. A real folder was expected."
+            ),
+        }
         let (mut large, mut over) = (Vec::new(), 0);
         self.walk(dir, root, &mut large, &mut over)?;
         if let Some(first) = large.first() {
@@ -239,10 +249,11 @@ impl Collected {
         large: &mut Vec<String>,
         over: &mut usize,
     ) -> Result<()> {
-        let Ok(entries) = fs::read_dir(dir) else {
-            return Ok(());
-        };
-        let mut entries: Vec<_> = entries.flatten().collect();
+        let mut entries = fs::read_dir(dir)
+            .and_then(|entries| entries.collect::<std::io::Result<Vec<_>>>())
+            .with_context(|| {
+                format!("Cannot read {prefix} for backup. Check the folder and its permissions.")
+            })?;
         entries.sort_by_key(|e| e.file_name());
         for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -296,8 +307,16 @@ fn profile_files(paths: &AppPaths, extras: Extras) -> Result<Collected> {
             continue;
         }
         let source = resolve(paths, relative)?;
-        if fs::symlink_metadata(&source).is_ok_and(|m| m.is_file()) {
-            collected.files.push((source, relative.to_owned()));
+        match fs::symlink_metadata(&source) {
+            Ok(meta) if meta.is_file() => collected.files.push((source, relative.to_owned())),
+            // A rename cannot replace a directory with a regular file. Keep the
+            // existing rollback path for this conflict during a scheduled restore.
+            Ok(meta) if meta.is_dir() && matches!(extras, Extras::Replaced { .. }) => {}
+            Ok(_) => bail!("Cannot back up {relative}. A regular file was expected."),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("Cannot inspect {relative} for backup"))
+            }
         }
     }
     collected.add_tree(&crate::agents::user_dir(paths), "agents")?;
@@ -529,6 +548,7 @@ fn copy_database(source: &Path, target: &Path) -> Result<i64> {
 /// it reads.
 pub fn install_snapshot(paths: &AppPaths, target: &Path) -> Result<Option<i64>> {
     let source = paths.database();
+    check_database_recovery(&source)?;
     if !source.exists() {
         return Ok(None);
     }
@@ -566,6 +586,7 @@ fn backup(
     options: BackupOptions<'_>,
     extras: Extras,
 ) -> Result<(PathBuf, Manifest)> {
+    check_database_recovery(&paths.database())?;
     let parent = match options.folder {
         Some(folder) => {
             ensure!(
@@ -622,8 +643,8 @@ fn write_backup(
                 tracing::warn!("database copied as it is: {error:#}");
                 let _ = fs::remove_file(&target);
                 raw_copy = true;
-                for suffix in ["", "-wal", "-shm"] {
-                    let source = PathBuf::from(format!("{}{suffix}", database.display()));
+                for suffix in ["", "-wal", "-shm", "-journal"] {
+                    let source = with_suffix(&database, suffix);
                     if source.is_file() {
                         let relative = format!("{DATABASE}{suffix}");
                         let copy = folder.join(&relative);
@@ -658,6 +679,12 @@ fn write_backup(
         mut left_out,
     } = profile_files(paths, extras)?;
     for (source, relative) in copies {
+        // Use restore's path rules on the original name before copying it.
+        // Lossy conversion of an OS filename must never silently rename data.
+        ensure!(
+            resolve(paths, &relative).is_ok_and(|restored| restored == source),
+            "Cannot restore the name {relative}. Rename it before backing up."
+        );
         let target = folder.join(&relative);
         backup_subfolder(target.parent().context("backup folder")?)?;
         fs::copy(&source, &target)
@@ -1148,6 +1175,7 @@ pub fn schedule_reset(paths: &AppPaths) -> Result<Pending> {
 /// data and returned; the marker is removed either way so a broken backup
 /// cannot stop every later start.
 pub fn apply_pending(paths: &AppPaths) -> Result<Option<Value>> {
+    check_database_recovery(&paths.database())?;
     let pending = match pending(paths) {
         Ok(Some(pending)) => pending,
         Ok(None) => return Ok(None),
@@ -1182,15 +1210,166 @@ pub fn apply_pending(paths: &AppPaths) -> Result<Option<Value>> {
     }
 }
 
+// Choose an exclusive name instead of replacing a user file with a fixed
+// staging name. Close each descriptor before preparing the next replacement.
+fn prepare_file(source: &Path, parent: &Path) -> Result<tempfile::TempPath> {
+    let mut output = tempfile::NamedTempFile::new_in(parent)?;
+    let mut input = fs::File::open(source)?;
+    std::io::copy(&mut input, &mut output)?;
+    output.as_file().sync_all()?;
+    Ok(output.into_temp_path())
+}
+
+fn restore_original(target: &Path, previous: Option<&Path>) -> Result<()> {
+    let parent = target.parent().context("profile folder")?;
+    if let Some(original) = previous {
+        prepare_file(original, parent)?
+            .persist(target)
+            .map_err(|error| error.error)?;
+    } else {
+        fs::remove_file(target)?;
+    }
+    crate::paths::sync_directory(parent)?;
+    Ok(())
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+fn recovery_folder(database: &Path) -> PathBuf {
+    with_suffix(database, ".restore-pending")
+}
+
+/// Separate from the scheduled-operation marker. A crash or failed rollback
+/// must never allow SQLite to open a database without its matching journal.
+pub(crate) fn check_database_recovery(database: &Path) -> Result<()> {
+    let held = recovery_folder(database);
+    match fs::symlink_metadata(&held) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).context("Cannot verify SQLite recovery state"),
+        Ok(_) => bail!("SQLite recovery required. Keep {} and {} together. Recover the matching database and journal from the before-restore backup before reopening this profile.", database.display(), held.display()),
+    }
+}
+
+fn return_sidecars(held: &Path, moved: &[(PathBuf, PathBuf)]) -> Result<()> {
+    let mut failures = Vec::new();
+    for (source, saved) in moved.iter().rev() {
+        let restored = match fs::symlink_metadata(source) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => fs::rename(saved, source),
+            Err(error) => Err(error),
+            Ok(_) => Err(std::io::ErrorKind::AlreadyExists.into()),
+        };
+        if let Err(cause) = restored {
+            failures.push(format!("{} ({cause})", source.display()));
+        }
+    }
+    ensure!(
+        failures.is_empty(),
+        "Rollback incomplete for {}. Recover SQLite files from {}.",
+        failures.join(", "),
+        held.display()
+    );
+    crate::paths::sync_directory(held.parent().context("database folder")?)?;
+    fs::remove_dir(held)?;
+    Ok(())
+}
+
+// The engine holds the profile lock and has not opened the database yet.
+// Keep the old SQLite sidecars available until the database swap succeeds.
+fn install_database(temporary: tempfile::TempPath, target: &Path) -> Result<()> {
+    let parent = target.parent().context("database folder")?;
+    let held = recovery_folder(target);
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    // Exclusive creation also prevents reuse of a stale recovery directory.
+    builder.create(&held)?;
+    let mut moved = Vec::new();
+    let result = (|| -> Result<()> {
+        crate::paths::sync_directory(parent)?;
+        for suffix in ["-wal", "-shm", "-journal"] {
+            let source = with_suffix(target, suffix);
+            match fs::symlink_metadata(&source) {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error.into()),
+                Ok(meta) => ensure!(meta.is_file(), "Expected a regular SQLite {suffix} file"),
+            }
+            let saved = held.join(suffix);
+            fs::rename(&source, &saved)
+                .with_context(|| format!("Cannot set aside SQLite {suffix}"))?;
+            moved.push((source, saved));
+        }
+        crate::paths::sync_directory(&held)?;
+        crate::paths::sync_directory(parent)?;
+        temporary.persist(target).map_err(|error| error.error)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        if let Err(recovery) = return_sidecars(&held, &moved) {
+            return Err(error.context(format!("Rollback incomplete. {recovery:#}")));
+        }
+        return Err(error);
+    }
+    // The database swap committed. Never roll back settings alone if
+    // cleanup fails. Preserve the recovery directory and block Store::open.
+    let cleanup = (|| -> Result<()> {
+        crate::paths::sync_directory(parent)?;
+        for (_, saved) in moved {
+            fs::remove_file(saved)?;
+        }
+        fs::remove_dir(&held)?;
+        Ok(())
+    })();
+    if let Err(error) = cleanup {
+        tracing::warn!("SQLite restore cleanup failed: {error:#}");
+    }
+    Ok(())
+}
+
+fn rollback(
+    before: &Path,
+    replaced: &[(PathBuf, String, Option<PathBuf>)],
+    failed: &str,
+) -> String {
+    let mut failures = Vec::new();
+    for (target, name, original) in replaced.iter().rev() {
+        if let Err(cause) = restore_original(target, original.as_deref()) {
+            failures.push(format!("{name} ({cause:#})"));
+        }
+    }
+    let mut detail = format!(
+        "Could not put {failed} in place. The previous data is in {}.",
+        before.display()
+    );
+    if !failures.is_empty() {
+        detail.push_str(&format!(
+            " Rollback incomplete for {}.",
+            failures.join(", ")
+        ));
+    }
+    detail
+}
+
 fn apply_restore(paths: &AppPaths, pending: &Pending) -> Result<Value> {
     let manifest = pending
         .manifest
         .as_ref()
         .context("The scheduled restore lists no files")?;
     let staging = paths.state.join(STAGING);
+    let mut destinations = std::collections::HashSet::new();
     for file in &manifest.files {
+        ensure!(
+            destinations.insert(resolve(paths, &file.path)?),
+            "Duplicate destination {}",
+            file.path
+        );
         ensure!(restorable(&file.path), "Unexpected file {}", file.path);
-        resolve(paths, &file.path)?;
         let (bytes, sha256) = sha256_file(&staging.join(&file.path))
             .with_context(|| format!("The staged {} is missing", file.path))?;
         ensure!(
@@ -1200,7 +1379,7 @@ fn apply_restore(paths: &AppPaths, pending: &Pending) -> Result<Value> {
         );
     }
     // Keep what is about to be replaced.
-    let (before, _) = backup(
+    let (before, saved) = backup(
         paths,
         BackupOptions {
             include_secrets: false,
@@ -1214,53 +1393,55 @@ fn apply_restore(paths: &AppPaths, pending: &Pending) -> Result<Value> {
         },
     )
     .context("Could not back up the current data before restoring; nothing was restored")?;
+    // A safety backup can legitimately omit large files or entries past the
+    // file limit. Never treat an omitted original as a newly created file.
+    let protected: std::collections::HashSet<_> =
+        saved.files.iter().map(|item| item.path.as_str()).collect();
+    for file in &manifest.files {
+        let target = resolve(paths, &file.path)?;
+        match fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_dir() => continue,
+            Ok(meta) => ensure!(
+                meta.is_file() && protected.contains(file.path.as_str()),
+                "The safety backup did not include {}. Move it to a safe location before restoring. Nothing was restored.",
+                file.path
+            ),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).with_context(|| format!("Cannot check {} before restoring", file.path)),
+        }
+    }
     // Prepare every replacement next to its target, then swap them in.
     let mut prepared = Vec::new();
     for file in &manifest.files {
         let target = resolve(paths, &file.path)?;
         let parent = target.parent().context("profile folder")?;
         private_directory(parent)?;
-        let temporary = parent.join(format!(
-            ".{}.restoring",
-            target.file_name().context("file name")?.to_string_lossy()
-        ));
-        fs::copy(staging.join(&file.path), &temporary)?;
-        private_file(&temporary)?;
-        crate::paths::sync_file(&temporary)?;
+        let temporary = prepare_file(&staging.join(&file.path), parent)?;
         prepared.push((temporary, target, file.path.clone()));
     }
-    let database = paths.database();
+    // Swap the database last. No later file conflict may strand an old
+    // database without its matching WAL, including on raw recovery.
+    prepared.sort_by_key(|(_, _, name)| name == DATABASE);
     let mut replaced = Vec::new();
-    for (temporary, target, relative) in &prepared {
-        if relative == DATABASE {
-            // The old write-ahead log belongs to the old database; applying it
-            // to the restored file would corrupt it. It is in the backup.
-            for suffix in ["-wal", "-shm", "-journal"] {
-                let _ = fs::remove_file(format!("{}{suffix}", database.display()));
-            }
-        }
-        if let Err(error) = fs::rename(temporary, target) {
-            for (_, target, relative) in &replaced {
-                // A file that did not exist before the restore (no
-                // secrets.env yet, for example) is removed again.
-                let previous = before.join(relative);
-                let _ = if previous.is_file() {
-                    fs::copy(previous, target).map(|_| ())
-                } else {
-                    fs::remove_file(target)
-                };
-            }
-            for (temporary, _, _) in &prepared {
-                let _ = fs::remove_file(temporary);
-            }
-            return Err(anyhow::Error::from(error).context(format!(
-                "Could not put {relative} in place; the previous data is in {}",
-                before.display()
-            )));
+    for (temporary, target, relative) in prepared {
+        let result = if relative == DATABASE {
+            install_database(temporary, &target)
+        } else {
+            temporary
+                .persist(&target)
+                .map_err(|error| anyhow::Error::from(error.error))
+        };
+        if let Err(error) = result {
+            let detail = rollback(&before, &replaced, &relative);
+            return Err(error.context(detail));
         }
         sync_dir(target.parent().unwrap_or(Path::new("/")));
-        replaced.push((temporary.clone(), target.clone(), relative.clone()));
+        let original = protected
+            .contains(relative.as_str())
+            .then(|| before.join(&relative));
+        replaced.push((target, relative, original));
     }
+    check_database_recovery(&paths.database())?;
     if pending.include_secrets {
         // The restored keys are the ones asked for: read them from
         // secrets.env, not from the keyring they may have been moved to.
@@ -1610,6 +1791,7 @@ pub fn repair(paths: &AppPaths, store: &Store) -> Result<Value> {
 /// Settings › Your data: folders, database, backups and scheduled work.
 pub fn overview(paths: &AppPaths) -> Result<Value> {
     let database = paths.database();
+    check_database_recovery(&database)?;
     let size = |path: PathBuf| fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     let schema_version = Connection::open_with_flags(
         &database,
@@ -1663,6 +1845,103 @@ pub fn restart_hint(mode: Option<&str>, pid: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incomplete_sqlite_rollback_blocks_engine_and_store_until_recovery() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::isolated(&temp.path().join("profile")).unwrap();
+        paths.ensure().unwrap();
+        let database = paths.database();
+        let held = recovery_folder(&database);
+        fs::create_dir(&held).unwrap();
+        let wal = with_suffix(&database, "-wal");
+        let saved = held.join("-wal");
+        fs::write(&saved, b"original").unwrap();
+        fs::write(&wal, b"new conflict").unwrap();
+        let moved = [(wal.clone(), saved.clone())];
+        let error = return_sidecars(&held, &moved).unwrap_err();
+        assert!(error.to_string().contains("Rollback incomplete"));
+        assert_eq!(fs::read(&wal).unwrap(), b"new conflict");
+        assert_eq!(fs::read(&saved).unwrap(), b"original");
+        fs::remove_file(&wal).unwrap();
+        for _ in 0..2 {
+            let error = crate::engine::Engine::open(paths.clone())
+                .err()
+                .expect("unsafe startup");
+            assert!(
+                format!("{error:#}").contains("SQLite recovery required"),
+                "{error:#}"
+            );
+            assert!(store::Store::open(&database).is_err());
+            assert!(overview(&paths).is_err());
+            assert!(!database.exists());
+            assert_eq!(fs::read(&saved).unwrap(), b"original");
+        }
+        return_sidecars(&held, &moved).unwrap();
+        assert_eq!(fs::read(&wal).unwrap(), b"original");
+        check_database_recovery(&database).unwrap();
+    }
+
+    #[test]
+    fn sqlite_sidecars_survive_a_blocked_or_failed_database_swap() {
+        let temp = tempfile::tempdir().unwrap();
+        let parent = temp.path();
+        let target = parent.join("history.db");
+        let incoming = parent.join("incoming");
+        fs::write(&incoming, b"new").unwrap();
+        fs::write(&target, b"original").unwrap();
+        let wal = with_suffix(&target, "-wal");
+        let shm = with_suffix(&target, "-shm");
+        let journal = with_suffix(&target, "-journal");
+        fs::write(&wal, b"wal").unwrap();
+        fs::write(&shm, b"shm").unwrap();
+        fs::create_dir(&journal).unwrap();
+        let stage = || prepare_file(&incoming, parent).unwrap();
+        let error = install_database(stage(), &target).unwrap_err();
+        assert!(error.to_string().contains("-journal"));
+        assert_eq!(fs::read(&wal).unwrap(), b"wal");
+        assert_eq!(fs::read(&shm).unwrap(), b"shm");
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        fs::remove_dir(&journal).unwrap();
+        fs::write(&journal, b"journal").unwrap();
+        let missing = stage();
+        fs::remove_file(&missing).unwrap();
+        assert!(install_database(missing, &target).is_err());
+        assert_eq!(fs::read(&wal).unwrap(), b"wal");
+        assert_eq!(fs::read(&shm).unwrap(), b"shm");
+        assert_eq!(fs::read(&journal).unwrap(), b"journal");
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        install_database(stage(), &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert!(!wal.exists() && !shm.exists() && !journal.exists());
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn rollback_reports_each_failure_and_continues_restoring_other_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let target = root.join("current");
+        let original = root.join("original");
+        fs::write(&target, b"new").unwrap();
+        fs::write(&original, b"old").unwrap();
+        let replaced = [
+            (target.clone(), "settings".into(), Some(original)),
+            (root.join("a"), "first".into(), Some(root.join("missing"))),
+            (root.join("b"), "second".into(), None),
+        ];
+        let detail = rollback(root, &replaced, "conflict");
+        for word in [
+            "conflict",
+            "Rollback incomplete",
+            "first",
+            "second",
+            root.to_str().unwrap(),
+        ] {
+            assert!(detail.contains(word), "{detail}");
+        }
+        assert_eq!(fs::read(target).unwrap(), b"old");
+    }
 
     /// The installer's snapshot is a consistent copy of a live WAL database
     /// (committed rows still in the log included), does not migrate or

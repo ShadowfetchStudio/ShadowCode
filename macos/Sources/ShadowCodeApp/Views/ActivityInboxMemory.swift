@@ -135,11 +135,13 @@ private struct LogSearch: ViewModifier {
 struct OpenTaskVersionButton: View {
     @Environment(AppModel.self) private var model
     let task: TaskRecord
+    var position: Int? = nil
 
     var body: some View {
+        let subject = position.map { "task \($0), \(task.objective)" } ?? task.objective
         Button("Open Version") { model.openVersion(task) }
             .help("Review the version this task belongs to before sending it.")
-            .accessibilityLabel("Open conversation version for \(task.objective)")
+            .accessibilityLabel("Open conversation version for \(subject)")
             .accessibilityHint("Switches versions without sending anything")
     }
 }

@@ -454,3 +454,9 @@ The room's task strip gives each task its own row. Unchanged rows can skip rebui
 ### 26 December 2026 · ShadowCode 3.0.2 build 1292
 
 This local revision prepares the separate cross-platform tests. The desktop and its test clients can share a private, build-specific socket directory in Unix debug builds. The process tests now get their measurements from the host OS and fail on missing data. The Mac application remains at the preceding task-strip implementation. Do not launch the legacy desktop against a normal account for qualification. Use the supervised offline route with a fresh, verified control directory and matching binary.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+The Mac task strip now speaks the current queue position for repeated prompts. Check the Resume, Stop and Open Version actions in both control styles, including renumbering after a removal. The separate Unix engine changes cover restore protection, refusal to open an unmatched database, restart evidence and a relay test that could report success after failing to compile.
+
+Read [Bookmark](BOOKMARK.md) before the next run. Keep bulky caches and build products on Scratch. External SSD fixtures completed the six configuration and seventeen recovery tests on build 1292. The original sweep hit its 90-minute limit. The new source passed syntax and focused relay checks only. Check the complete inventories, backup and restart failures, control styles, release build and original performance gates on a clean revision. No release authorization.

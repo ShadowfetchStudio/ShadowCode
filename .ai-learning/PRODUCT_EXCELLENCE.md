@@ -154,3 +154,9 @@ All seven scores before and after remain pending. Name collisions between identi
 ### 26 December 2026 · ShadowCode 3.0.2 build 1292
 
 This slice changes private diagnostic isolation and the separate desktop tests. It adds no Mac user actions. The prior five scripted journeys remain the latest measurements. Product scores before and after remain pending in all categories.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+[Bookmark](BOOKMARK.md) preserves the two earlier ten-action observations and the four temporary worktree probes. Setup and edit recovery need matched follow-up. The separate build 1292 recovery group took 2,477.14 s on the Scratch image and 59.75 s on the external SSD using the same executable. Storage and launch conditions changed. This is a test-environment comparison only.
+
+Workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility all remain pending before and after this slice. Verify the five new and returning jobs, direct interaction with repeated prompts, recovery after interruption and physical assistive use. Crucible scoring and release readiness remain blocked.

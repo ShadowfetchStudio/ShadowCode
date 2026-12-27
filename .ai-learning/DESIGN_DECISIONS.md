@@ -1041,3 +1041,11 @@ SC26-85. Retain both queue arrangements, all native controls and the existing ta
 SC26-86. Bake the harness-selected private socket directory into the Unix debug binaries that need to communicate, including children started with a cleared environment. A runtime value cannot redirect the endpoint. Reject a mismatch, an unconfigured build given a test root, an alias, a directory that does not exist, inadequate permissions or a path too long for the socket. Ordinary unconfigured builds retain the normal endpoint. The optimized legacy desktop omits the test route.
 
 SC26-87. The real-process tests on macOS now query the kernel for resident memory and descriptors and check that a process exists before testing its death. Linux retains its process filesystem with explicit errors. An unreadable sample, invalid PID or a possibly truncated list fails the relevant check. Descriptor counts refer to the entire process. An isolated process owns the attach and close loop.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+SC26-91. Preserve task ID as the row identity. Include position in row equality and use it in multi-task accessibility labels. A single task retains its shorter wording.
+
+SC26-92. Compare each existing restore target against the safety copy before installation. Use exclusive adjacent staging files, roll back in reverse order and report every failed recovery. Install SQLite last. Preserve a recovery directory through the database swap so a missing journal cannot silently become a new writable database. Inspect the previous backup and the recovery directory together before reopening. An unmatched journal must never be discarded to clear a warning.
+
+SC26-93. A failed C compilation now fails the relay test. Linux keeps atomic close-on-exec socket creation. Other Unix hosts set close-on-exec on the single-threaded path before any fork. Confirm the command marker remains absent in both refusal cases.

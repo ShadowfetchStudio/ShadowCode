@@ -104,13 +104,38 @@ extension ModelQueuePresentationTests {
             let view = HostedView(TaskStrip(), model: model, size: CGSize(width: 760, height: 200))
             defer { view.close() }
             await view.settle(0.3)
-            model.roomTasks = Array(tasks.reversed())
-            await view.settle(0.4)
-            let stops = await view.elements().filter { $0.label == "Stop Ada’s task, Review" }
-                .map { view.frame(of: $0) }.sorted { $0.midY > $1.midY }
-            try #require(stops.count == 2)
-            try #require(!stops[0].isEmpty && !stops[1].isEmpty && stops[0].minY > stops[1].maxY)
-            view.click(CGPoint(x: stops[1].midX, y: stops[1].midY))
+            for count in [3, 4] {
+                if count == 4 {
+                    model.roomTasks = Array(tasks.reversed())
+                    await view.settle(0.4)
+                }
+                let elements = await view.elements()
+                for verb in ["Stop", "Resume"] {
+                    for position in 1...2 {
+                        let expected = "\(verb) Ada’s task \(position), Review"
+                        #expect(elements.filter { $0.label == expected }.count == 1)
+                    }
+                    #expect(!elements.contains { $0.label == "\(verb) Ada’s task, Review" })
+                }
+            }
+            let roomIndex = try #require(model.rooms.firstIndex { $0.id == room.id })
+            model.rooms[roomIndex].activeBranchID = "alternate"
+            await view.settle(0.3)
+            let versions = await view.elements()
+            for position in 1...2 {
+                let expected = "Open conversation version for task \(position), Review"
+                #expect(versions.filter { $0.label == expected }.count == 1)
+                #expect(!versions.contains { $0.label == "Resume Ada’s task \(position), Review" })
+            }
+            #expect(!versions.contains { $0.label == "Open conversation version for Review" })
+            model.rooms[roomIndex] = room
+            await view.settle(0.3)
+            let elements = await view.elements()
+            let first = try #require(elements.first { $0.label == "Stop Ada’s task 1, Review" })
+            let second = try #require(elements.first { $0.label == "Stop Ada’s task 2, Review" })
+            let a = view.frame(of: first), b = view.frame(of: second)
+            try #require(!a.isEmpty && !b.isEmpty && a.minY > b.maxY)
+            view.click(CGPoint(x: b.midX, y: b.midY))
             let deadline = ContinuousClock.now + .seconds(4)
             while try await app.coordinator.store.task(tasks[1].id)?.state == .paused, ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
@@ -146,29 +171,30 @@ extension ModelQueuePresentationTests {
             return await view.elements().flatMap { $0.label == $0.value ? [$0.label] : [$0.label, $0.value] }
         }
         let first = await labels()
-        #expect(first.filter { $0 == "Resume Ada’s task, Check 0" }.count == 1)
-        #expect(first.filter { $0 == "Stop Ada’s task, Check 0" }.count == 1)
+        let firstTask = count == 1 ? "Ada’s task, Check 0" : "Ada’s task 1, Check 0"
+        #expect(first.filter { $0 == "Resume \(firstTask)" }.count == 1)
+        #expect(first.filter { $0 == "Stop \(firstTask)" }.count == 1)
         model.roomTasks.insert(TaskRecord(workspaceID: "w", roomID: room.id, ownerAgentID: agent.id,
                                           correlationID: "next", objective: "Next", state: .queued), at: 0)
         let appended = await labels()
-        #expect(appended.filter { $0 == "Resume Ada’s task, Check 0" }.count == 1)
+        #expect(appended.filter { $0 == "Resume Ada’s task 1, Check 0" }.count == 1)
         agent.name = "Renamed"
         model.agentDirectory[agent.id] = agent
         let renamed = await labels()
-        #expect(renamed.contains("Resume Renamed’s task, Check 0"))
-        #expect(!renamed.contains("Stop Ada’s task, Check 0"))
+        #expect(renamed.contains("Resume Renamed’s task 1, Check 0"))
+        #expect(!renamed.contains("Stop Ada’s task 1, Check 0"))
         model.rooms[0].activeBranchID = "alternate"
         let changed = await labels()
-        #expect(changed.contains("Open conversation version for Check 0"))
-        #expect(!changed.contains("Resume Renamed’s task, Check 0"))
-        #expect(changed.contains("Stop Renamed’s task, Check 0"))
+        #expect(changed.contains("Open conversation version for task 1, Check 0"))
+        #expect(!changed.contains("Resume Renamed’s task 1, Check 0"))
+        #expect(changed.contains("Stop Renamed’s task 1, Check 0"))
         model.rooms[0] = room
         let restored = await labels()
-        #expect(restored.contains("Resume Renamed’s task, Check 0"))
+        #expect(restored.contains("Resume Renamed’s task 1, Check 0"))
         model.roomTasks[count].state = .running
         let running = await labels()
-        #expect(!running.contains("Resume Renamed’s task, Check 0"))
-        #expect(running.contains("Stop Renamed’s task, Check 0"))
+        #expect(!running.contains("Resume Renamed’s task 1, Check 0"))
+        #expect(running.contains("Stop Renamed’s task 1, Check 0"))
         if count == 4 {
             // The task itself stays unchanged as other agents enter and leave the local model.
             var holder = AgentRecord(kind: .hermes, name: "Bo", executablePath: "/fixture", modelID: nil,
@@ -181,7 +207,7 @@ extension ModelQueuePresentationTests {
                           "Loading the local model…", "Using the local model"]
             func checkSlot(_ expected: String?) async {
                 let visible = await labels()
-                #expect(visible.contains("Stop Renamed’s task, Check 0"))
+                #expect(visible.contains("Stop Renamed’s task 1, Check 0"))
                 #expect(visible.filter { states.contains($0) } == (expected.map { [$0] } ?? []))
             }
             model.modelQueue = ModelQueueSnapshot(active: queued, waiting: [slot])
@@ -198,7 +224,13 @@ extension ModelQueuePresentationTests {
         }
         model.roomTasks[count].state = .succeeded
         let finished = await labels()
-        #expect(!finished.contains("Stop Renamed’s task, Check 0"))
+        #expect(!finished.contains("Stop Renamed’s task 1, Check 0"))
+        if count > 1 {
+            #expect(finished.contains("Resume Renamed’s task 1, Check 1"))
+            #expect(!finished.contains("Resume Renamed’s task 2, Check 1"))
+        } else {
+            #expect(finished.contains("Stop Renamed’s task, Next"))
+        }
         view.close()
         await model.shutdown()
     }

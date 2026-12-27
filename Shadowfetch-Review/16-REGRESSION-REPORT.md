@@ -537,3 +537,9 @@ Adding the control challenges brought discovery to 1,148 methods. The standard c
 ### 26 December 2026 · ShadowCode 3.0.2 build 1292
 
 An independent source review checked the Unix socket path length and directory checks, and verified the available Darwin APIs in the dependency pinned by the lockfile. A further test now checks a missing or mismatched compile-time root when the test environment requests one. All four changed sources passed Rust 1.95 formatting both on isolated copies and after applying the same bytes in the review checkout. The offline build, compiler warnings, process tests and full regression catalog require a clean local commit for their isolated source snapshot. Their results remain pending at this checkpoint. No live service, ordinary desktop profile or paid model was used.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+Build 1292 serial diagnostic, 45 completed groups, 1,111 matched successes, one failed, 15 ignored and 404 unmatched of 1,531 planned identities. No streak credit. Rechecking the original binaries on the external SSD gave 6/6 configuration and 17/17 recovery passes. Configuration took 4.58 s and recovery 59.75 s inside the test harness.
+
+Working revision for build 1293, strict C compilation, absent proxy and occupied port refusal checks passed. Both returned 125 without starting the command. Rust formatting and Swift parsing passed. No Rust or Swift behavioral coverage is inferred. Require both queue presentations, full engine recovery, both inventories, complete clean regressions, continuous endurance and fresh independent reviews. See [the project learning history](../.ai-learning/BOOKMARK.md).

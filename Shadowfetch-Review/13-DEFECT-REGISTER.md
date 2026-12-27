@@ -2718,3 +2718,7 @@ SC26-85. In a busy first draw the lazy task strip could build row controls eight
 SC26-86. Changing a test HOME did not guarantee an isolated Unix control socket. The legacy engine derives its directory from the operating-system user. Choose an existing, private, canonical root at debug compile time. Refuse mismatches without creating or falling back to a user directory. Check the path length in bytes with room for the terminator.
 
 SC26-87. Some real-engine assertions read Linux process files on macOS. A missing path could be interpreted as a dead process, no memory or no open descriptors. Query the appropriate OS, use positive controls, verify the old process was reaped before restart and propagate measurement errors. No formal performance credit until replayed.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+SC26-88 requires interrupted-engine recovery without replay. SC26-89 and SC26-90 track the temporary worktree and concurrent configuration timeouts. SC26-91 covers duplicate spoken queue actions. SC26-92 blocks release on incomplete restore protection. SC26-93 covers silent success when the Unix relay failed to compile. Keep each open until new candidate evidence is reconciled. Earlier SC-048 and SC-138 requirements still apply.

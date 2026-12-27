@@ -1154,6 +1154,118 @@ async fn a_backup_with_api_keys_holds_the_keys_moved_to_the_keyring() {
     assert!(!data::list_backups(&data::backups_dir(&q.paths))[0].includes_secrets);
 }
 
+#[cfg(unix)]
+#[test]
+fn an_unreadable_nested_plugin_directory_cannot_disappear_from_a_backup() {
+    use std::os::unix::fs::PermissionsExt;
+    let p = profile_with_history();
+    let nested = p.paths.state.join("native-plugins/nested");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("entry.json"), b"{}").unwrap();
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o000)).unwrap();
+    let result = data::create_backup(&p.paths, manual());
+    fs::set_permissions(&nested, fs::Permissions::from_mode(0o700)).unwrap();
+    if !nix_root() {
+        let error = result.unwrap_err();
+        assert!(
+            format!("{error:#}").contains("state/native-plugins/nested"),
+            "{error:#}"
+        );
+        assert!(backups(&p.paths).is_empty());
+    }
+    let (dir, _) = data::create_backup(&p.paths, manual()).unwrap();
+    assert_eq!(
+        fs::read(dir.join("state/native-plugins/nested/entry.json")).unwrap(),
+        b"{}"
+    );
+}
+
+#[test]
+fn unreadable_plugin_tree_leaves_the_previous_backup_and_history_intact() {
+    let p = profile_with_history();
+    // An absent optional tree is normal. A regular file at its location
+    // is an invalid tree even for a privileged tester.
+    let (prior, _) = data::create_backup(&p.paths, manual()).unwrap();
+    let receipt = fs::read(prior.join(data::MANIFEST)).unwrap();
+    let plugins = p.paths.state.join("native-plugins");
+    fs::write(&plugins, b"kept").unwrap();
+    let error = data::create_backup(&p.paths, manual()).unwrap_err();
+    assert!(
+        error.to_string().contains("state/native-plugins"),
+        "{error:#}"
+    );
+    assert_eq!(fs::read(&plugins).unwrap(), b"kept");
+    assert_eq!(fs::read(prior.join(data::MANIFEST)).unwrap(), receipt);
+    assert_eq!(
+        fs::read_dir(data::backups_dir(&p.paths)).unwrap().count(),
+        1
+    );
+    assert_eq!(backups(&p.paths).len(), 1);
+    assert!(data::inspect(&p.paths, &prior).unwrap().restorable);
+    assert_eq!(titles(&p.paths), ["Kept"]);
+    fs::remove_file(&plugins).unwrap();
+    fs::create_dir(&plugins).unwrap();
+    fs::write(plugins.join("entry.json"), b"{}").unwrap();
+    let (fresh, manifest) = data::create_backup(&p.paths, manual()).unwrap();
+    assert!(manifest
+        .files
+        .iter()
+        .any(|entry| entry.path == "state/native-plugins/entry.json"));
+    assert!(data::inspect(&p.paths, &fresh).unwrap().restorable);
+}
+
+#[test]
+fn restore_preserves_an_existing_agent_that_was_too_large_to_back_up() {
+    let p = profile_with_history();
+    let agents = shadowcode_core::agents::user_dir(&p.paths);
+    fs::create_dir_all(&agents).unwrap();
+    let target = agents.join("notes.md");
+    fs::write(&target, b"saved").unwrap();
+    let (dir, _) = data::create_backup(&p.paths, manual()).unwrap();
+    data::schedule_restore(&p.paths, &dir, RestoreOptions::default()).unwrap();
+    let newer = vec![42_u8; 4 * 1024 * 1024 + 1];
+    fs::write(&target, &newer).unwrap();
+    Config::patch(&p.paths, json!({"ui":{"theme":"light"}})).unwrap();
+    let lock = p.paths.lock().unwrap();
+    let error = data::apply_pending(&p.paths).unwrap_err();
+    drop(lock);
+    assert!(error.to_string().contains("agents/notes.md"), "{error:#}");
+    assert!(data::pending(&p.paths).unwrap().is_none());
+    assert_eq!(data::last_operation(&p.paths).unwrap()["ok"], false);
+    assert_eq!(fs::read(&target).unwrap(), newer);
+    assert_eq!(Config::load(&p.paths, None).unwrap().ui["theme"], "light");
+    assert_eq!(titles(&p.paths), ["Kept"]);
+    fs::rename(&target, p.root.join("protected.md")).unwrap();
+    let other = agents.join(".notes.md.restoring");
+    fs::write(&other, b"unrelated").unwrap();
+    data::schedule_restore(&p.paths, &dir, RestoreOptions::default()).unwrap();
+    assert_eq!(finish(&p.paths)["ok"], true);
+    assert_eq!(fs::read(&target).unwrap(), b"saved");
+    assert_eq!(fs::read(&other).unwrap(), b"unrelated");
+    assert_eq!(fs::read(p.root.join("protected.md")).unwrap(), newer);
+}
+
+#[cfg(unix)]
+#[test]
+fn backup_refuses_an_agent_name_that_restore_cannot_represent() {
+    let p = profile_with_history();
+    let agents = shadowcode_core::agents::user_dir(&p.paths);
+    fs::create_dir_all(&agents).unwrap();
+    let original = agents.join(r"group\notes.md");
+    fs::write(&original, b"review notes").unwrap();
+    let error = data::create_backup(&p.paths, manual()).unwrap_err();
+    assert!(error.to_string().contains("Rename"), "{error:#}");
+    assert!(backups(&p.paths).is_empty());
+    assert_eq!(fs::read(&original).unwrap(), b"review notes");
+    fs::rename(&original, agents.join("notes.md")).unwrap();
+    let (dir, _) = data::create_backup(&p.paths, manual()).unwrap();
+    assert_eq!(
+        fs::read(dir.join("agents/notes.md")).unwrap(),
+        b"review notes"
+    );
+    assert!(data::inspect(&p.paths, &dir).unwrap().restorable);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_agents_folder_never_blocks_a_backup_or_a_restore() {
     let p = profile_with_history();
@@ -1358,10 +1470,18 @@ fn a_failed_restore_removes_files_that_were_not_there_before() {
     .unwrap();
     fs::remove_file(&second).unwrap();
     fs::create_dir_all(second.join("in-the-way")).unwrap();
+    Config::patch(&p.paths, json!({"ui":{"theme":"light"}})).unwrap();
+    let original_settings = fs::read(p.paths.config_file()).unwrap();
     let lock = p.paths.lock().unwrap();
     let error = data::apply_pending(&p.paths).unwrap_err();
     drop(lock);
     assert!(format!("{error:#}").contains("Could not put"), "{error:#}");
+    assert!(
+        !format!("{error:#}").contains("Rollback incomplete"),
+        "{error:#}"
+    );
+    assert_eq!(fs::read(p.paths.config_file()).unwrap(), original_settings);
+    assert!(second.join("in-the-way").is_dir());
     assert!(
         !first.exists(),
         "{} did not exist before the restore",

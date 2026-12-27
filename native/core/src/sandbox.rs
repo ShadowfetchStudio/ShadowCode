@@ -1461,19 +1461,25 @@ mod tests {
         );
     }
 
-    /// Build the relay shipped in the Flatpak, or skip when no C compiler.
+    /// A compiler failure must fail the test before it can claim relay coverage.
     #[cfg(unix)]
-    fn build_relay(out: &Path) -> Option<PathBuf> {
+    fn build_relay(out: &Path) -> PathBuf {
         let source =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging/flatpak/proxy-relay.c");
         let binary = out.join("relay");
-        let status = Command::new("cc")
+        let output = Command::new("cc")
             .args(["-Os", "-Wall", "-Wextra", "-Werror", "-o"])
             .arg(&binary)
             .arg(&source)
-            .status()
-            .ok()?;
-        status.success().then_some(binary)
+            .output()
+            .expect("a working C compiler is required for relay tests");
+        assert!(
+            output.status.success(),
+            "relay compilation failed ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        binary
     }
 
     #[cfg(unix)]
@@ -1491,10 +1497,7 @@ mod tests {
     async fn flatpak_relay_forwards_only_through_the_allow_list_proxy() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let temp = tempfile::tempdir().unwrap();
-        let Some(binary) = build_relay(temp.path()) else {
-            eprintln!("skipping: no C compiler");
-            return;
-        };
+        let binary = build_relay(temp.path());
         let socket = Arc::new(RelaySocket::bind(temp.path()).unwrap());
         let gate = proxy::Gate::new(proxy::parse_list(&["allowed.invalid".into()]).unwrap());
         // The Linux-only fields (network namespace, Landlock) take defaults;
@@ -1548,10 +1551,7 @@ mod tests {
     #[test]
     fn flatpak_relay_fails_closed_without_the_proxy() {
         let temp = tempfile::tempdir().unwrap();
-        let Some(binary) = build_relay(temp.path()) else {
-            eprintln!("skipping: no C compiler");
-            return;
-        };
+        let binary = build_relay(temp.path());
         let marker = temp.path().join("ran");
         let script = format!("touch '{}'", marker.display());
         let output = Command::new(&binary)

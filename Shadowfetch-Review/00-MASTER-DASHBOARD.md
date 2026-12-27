@@ -245,3 +245,7 @@ SC26-85 covers work needed to update visible tasks in an active queue. Stable ta
 ### 26 December 2026 · ShadowCode 3.0.2 build 1292
 
 Cross-platform test preparation covers the local socket scope and real process measurements. The qualification owner must verify the exact candidate, artifact and individual gate results. No production change or GitHub upload.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1293
+
+Local candidate for queue accessibility, recovery safety and stricter Unix diagnostics. The original sweep timed out. Two focused relay refusals passed on the revised working sources. The prior release score does not transfer. This revision has no qualifying streak, endurance hours, independent votes or hosted result at handoff. Publication remains on hold.

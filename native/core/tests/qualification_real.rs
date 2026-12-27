@@ -8,9 +8,10 @@ use shadowcode_core::{
 };
 use std::{
     fs,
+    os::unix::process::ExitStatusExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 fn binary() -> PathBuf {
@@ -30,6 +31,22 @@ fn request(method: &str, path: &str, body: Value) -> Request {
 }
 
 struct ChildGuard(Child);
+
+impl ChildGuard {
+    fn kill_for_restart(&mut self) {
+        let pid = self.0.id();
+        assert!(self.0.try_wait().unwrap().is_none(), "engine exited early");
+        self.0.kill().expect("send SIGKILL to the engine");
+        let status = self.0.wait().expect("reap the engine");
+        assert_eq!(
+            status.signal(),
+            Some(libc::SIGKILL),
+            "engine exit: {status}"
+        );
+        assert!(!support::exists(pid), "engine PID {pid} was not reaped");
+    }
+}
+
 impl Drop for ChildGuard {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -111,6 +128,87 @@ async fn wait_client(
     client.wait_available(timeout).await
 }
 
+async fn wait_for_completion(events: &mut tokio::sync::broadcast::Receiver<Value>, session: &str) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if event["type"] == "agent.completed" && event["session_id"] == session {
+                assert_eq!(event["payload"]["success"], true, "{event}");
+                assert_eq!(event["payload"]["cancelled"], false, "{event}");
+                break;
+            }
+        }
+    })
+    .await
+    .expect("task should finish before engine kill");
+}
+
+fn completed_ids(page: &Value, session: &str, task: &str) -> anyhow::Result<Vec<i64>> {
+    let events = page["events"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("missing event page"))?;
+    let mut ids = Vec::with_capacity(events.len());
+    anyhow::ensure!(
+        !session.is_empty() && !task.is_empty(),
+        "missing task identity"
+    );
+    let mut completed = false;
+    for event in events {
+        anyhow::ensure!(event["session_id"] == session, "wrong event session");
+        let id = event["id"]
+            .as_i64()
+            .ok_or_else(|| anyhow::anyhow!("missing event id"))?;
+        anyhow::ensure!(
+            id > ids.last().copied().unwrap_or(0),
+            "event order or duplicate id"
+        );
+        ids.push(id);
+        if event["type"] == "agent.completed" && event["task_id"] == task {
+            anyhow::ensure!(!completed, "duplicate task completion");
+            anyhow::ensure!(
+                event["payload"]["success"] == true && event["payload"]["cancelled"] == false,
+                "task failed or was cancelled"
+            );
+            completed = true;
+        }
+    }
+    anyhow::ensure!(completed, "missing completed task history");
+    Ok(ids)
+}
+
+#[test]
+fn restart_history_requires_a_completed_task_and_ordered_session_events() {
+    let done = json!({"id":2,"session_id":"s","task_id":"t","type":"agent.completed",
+                      "payload":{"success":true,"cancelled":false}});
+    let mut repeated = done.clone();
+    repeated["id"] = json!(3);
+    let mut failed = done.clone();
+    failed["payload"]["success"] = json!(false);
+    let mut cancelled = done.clone();
+    cancelled["payload"]["cancelled"] = json!(true);
+    let mut foreign = done.clone();
+    foreign["task_id"] = json!("other");
+    let start = json!({"id":1,"session_id":"s","type":"agent.started"});
+    assert_eq!(
+        completed_ids(&json!({"events":[start,done]}), "s", "t").unwrap(),
+        [1, 2]
+    );
+    for events in [
+        json!([]),
+        json!([start]),
+        json!([done, done]),
+        json!([done, repeated]),
+        json!([failed]),
+        json!([cancelled]),
+        json!([foreign]),
+        json!([done, start]),
+        json!([{"id":1,"session_id":"other"},done]),
+        json!([{"session_id":"s"},done]),
+    ] {
+        assert!(completed_ids(&json!({"events":events}), "s", "t").is_err());
+    }
+}
+
 #[tokio::test]
 async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
     assert!(
@@ -174,16 +272,7 @@ async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
         .await
         .unwrap();
     let session_id = started["session_id"].as_str().unwrap().to_owned();
-    tokio::time::timeout(Duration::from_secs(20), async {
-        loop {
-            let event = events.recv().await.unwrap();
-            if event["type"] == "agent.completed" {
-                break;
-            }
-        }
-    })
-    .await
-    .expect("task should finish before engine kill");
+    wait_for_completion(&mut events, &session_id).await;
     let before = view
         .dispatch(request(
             "GET",
@@ -192,25 +281,44 @@ async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
         ))
         .await
         .unwrap();
-    let before_ids: Vec<i64> = before["events"]
+    let task = started["task_id"].as_str().unwrap();
+    let before_ids = completed_ids(&before, &session_id, task).unwrap();
+    let jobs = view
+        .dispatch(request("GET", "/api/jobs", Value::Null))
+        .await
+        .unwrap();
+    let jobs = jobs["jobs"].as_array().unwrap();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0]["id"], started["id"]);
+    assert_eq!(jobs[0]["status"], "completed");
+    // Later model requests can carry the same tool message as context.
+    // Count executions in persisted events and check the reply separately.
+    let reads: Vec<_> = before["events"]
         .as_array()
         .unwrap()
         .iter()
-        .filter_map(|event| event["id"].as_i64())
+        .filter(|event| {
+            event["type"] == "tool.completed"
+                && event["task_id"] == task
+                && event["payload"]["tool"] == "read_file"
+        })
         .collect();
-    assert!(!before_ids.is_empty(), "task produced no events");
-    let pid = owner.0.id();
-    assert!(support::exists(pid));
-    owner.0.kill().unwrap();
-    owner.0.wait().unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline && support::exists(pid) {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(
-        !support::exists(pid),
-        "engine PID {pid} still alive after SIGKILL"
-    );
+    assert_eq!(reads.len(), 1);
+    assert_eq!(reads[0]["payload"]["success"], true);
+    let requests_before_kill = {
+        let requests = model.requests.lock().unwrap();
+        let read = requests
+            .iter()
+            .filter_map(|request| request["messages"].as_array())
+            .flatten()
+            .find(|message| message["role"] == "tool" && message["tool_call_id"] == "r1")
+            .expect("expected the original read tool result");
+        let result: Value = serde_json::from_str(read["content"].as_str().unwrap()).unwrap();
+        assert_eq!(result["success"], true);
+        assert_eq!(result["output"]["content"], "fixture-read-value\n");
+        requests.len()
+    };
+    owner.kill_for_restart();
 
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -221,7 +329,8 @@ async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
         }
     })
     .await
-    .ok();
+    .expect("view did not observe the engine disconnect");
+    assert!(view.disconnected());
 
     let mut owner = spawn_serve(&profile, &workspace);
     wait_client(&client, Duration::from_secs(20)).await.unwrap();
@@ -229,10 +338,7 @@ async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
     assert_eq!(attached["reattached"], true);
     assert_eq!(attached["jobs_started"], 0);
     assert_eq!(attached["tools_replayed"], 0);
-    assert!(
-        !model.requests.lock().unwrap().is_empty(),
-        "fixture model must have received the original task"
-    );
+    tokio::time::sleep(Duration::from_millis(800)).await;
     let after = view
         .dispatch(request(
             "GET",
@@ -241,28 +347,21 @@ async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
         ))
         .await
         .unwrap();
-    let after_ids: Vec<i64> = after["events"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|event| event["id"].as_i64())
-        .collect();
-    for id in &before_ids {
-        assert!(after_ids.contains(id), "lost event {id}");
-    }
-    let unique: std::collections::HashSet<_> = after_ids.iter().collect();
-    assert_eq!(unique.len(), after_ids.len(), "duplicate event ids");
+    let after_ids = completed_ids(&after, &session_id, task).unwrap();
+    assert_eq!(after_ids, before_ids, "history changed across reattachment");
     let jobs = view
         .dispatch(request("GET", "/api/jobs", Value::Null))
         .await
         .unwrap();
-    let running = jobs["jobs"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|job| job["status"] == "running" || job["status"] == "queued")
-        .count();
-    assert_eq!(running, 0, "reattach must not start or resume jobs");
+    let jobs = jobs["jobs"].as_array().unwrap();
+    assert_eq!(jobs.len(), 1, "reattach must keep exactly the original job");
+    assert_eq!(jobs[0]["id"], started["id"]);
+    assert_eq!(jobs[0]["status"], "completed");
+    assert_eq!(
+        model.requests.lock().unwrap().len(),
+        requests_before_kill,
+        "reattaching a completed task must not contact the model again"
+    );
     let health = view
         .dispatch(request("GET", "/api/health", Value::Null))
         .await
@@ -506,14 +605,7 @@ async fn real_engine_kill_during_active_task_marks_interrupted_and_does_not_repl
         );
         requests.len()
     };
-    let killed_pid = owner.0.id();
-    assert!(support::exists(killed_pid));
-    owner.0.kill().unwrap();
-    owner.0.wait().unwrap();
-    assert!(
-        !support::exists(killed_pid),
-        "Old engine must be reaped before restart"
-    );
+    owner.kill_for_restart();
 
     let mut owner = spawn_serve(&profile, &workspace);
     wait_client(&client, Duration::from_secs(20)).await.unwrap();
@@ -582,6 +674,7 @@ async fn real_engine_reattach_cycles_keep_history_and_resources_bounded() {
     .unwrap();
     let mut samples = Vec::new();
     let mut first_session = String::new();
+    let mut first_task = String::new();
     let mut first_ids = Vec::new();
     for cycle in 0..3 {
         let mut owner = spawn_serve(&profile, &workspace);
@@ -590,6 +683,7 @@ async fn real_engine_reattach_cycles_keep_history_and_resources_bounded() {
             .client(workspace.clone(), None);
         wait_client(&client, Duration::from_secs(15)).await.unwrap();
         let view = client.open_view().await.unwrap();
+        let mut events = view.subscribe();
         let started = view
             .dispatch(request(
                 "POST",
@@ -598,40 +692,28 @@ async fn real_engine_reattach_cycles_keep_history_and_resources_bounded() {
             ))
             .await
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        if first_session.is_empty() {
-            first_session = started["session_id"].as_str().unwrap().to_owned();
-            first_ids = view
-                .dispatch(request(
-                    "GET",
-                    &format!("/api/events?session_id={first_session}"),
-                    Value::Null,
-                ))
-                .await
-                .unwrap()["events"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(|e| e["id"].as_i64())
-                .collect();
+        let session = started["session_id"].as_str().unwrap();
+        wait_for_completion(&mut events, session).await;
+        if cycle == 0 {
+            first_session = session.to_owned();
+            first_task = started["task_id"].as_str().unwrap().to_owned();
+        }
+        let page = view
+            .dispatch(request(
+                "GET",
+                &format!("/api/events?session_id={first_session}"),
+                Value::Null,
+            ))
+            .await
+            .unwrap();
+        let ids = completed_ids(&page, &first_session, &first_task).unwrap();
+        if cycle == 0 {
+            first_ids = ids;
         } else {
-            let page = view
-                .dispatch(request(
-                    "GET",
-                    &format!("/api/events?session_id={first_session}"),
-                    Value::Null,
-                ))
-                .await
-                .unwrap();
-            let ids: Vec<i64> = page["events"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(|e| e["id"].as_i64())
-                .collect();
-            for id in &first_ids {
-                assert!(ids.contains(id), "cycle {cycle} lost event {id}");
-            }
+            assert!(
+                ids.starts_with(&first_ids),
+                "cycle {cycle} lost or reordered events"
+            );
         }
         let pid = owner.0.id();
         let rss = rss_kb(pid).expect("measure engine resident memory");
@@ -639,8 +721,7 @@ async fn real_engine_reattach_cycles_keep_history_and_resources_bounded() {
         eprintln!("engine cycle={cycle} pid={pid} rss_kb={rss} fd_count={fds}");
         samples.push((rss, fds));
         view.close().await.unwrap();
-        owner.0.kill().unwrap();
-        owner.0.wait().unwrap();
+        owner.kill_for_restart();
     }
     let first = samples[0].1;
     let last = samples[2].1;
