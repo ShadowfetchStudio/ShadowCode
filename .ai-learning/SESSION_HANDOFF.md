@@ -478,3 +478,9 @@ On 1295 use new Debug and Release inventories. Repeat the full app run, the CLI 
 Build 1295 failed the full app run on SC26-95. Its only failure was the 128 KiB long-reply median at 21.322 ms. The new line splitter avoids a general string search for each line feed in contiguous UTF-8. The original two timing checks and all selection, scrolling and link behavior remain in place.
 
 Use the 1,162-method inventory for build 1296. Keep the full 320-method customer-style run and the two separate Release benchmarks. Require fresh evidence for the CLI recovery path and new approval runs. Read [Bookmark](BOOKMARK.md) before proceeding. Use isolated profiles and verified Scratch. Hold the GitHub push until full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+Build 1296 stopped at regression step 23. The revised portable engine test establishes the actual response prefix before advancing virtual time. The downloader and all shipped code remain unchanged from 1296.
+
+Start new discovery on 1297. Confirm every Swift identity and the two Release benchmarks. Use fresh test profiles and repeat the complete frozen sequence. Keep the original loopback identity in the separate macOS selection. Prepare the offline web interface before full workspace lint. See [Bookmark](BOOKMARK.md). No push before full certification.

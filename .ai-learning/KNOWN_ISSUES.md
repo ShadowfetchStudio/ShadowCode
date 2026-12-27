@@ -620,3 +620,9 @@ SC26-92 remains open. Failure injection checks the default location on first use
 ### 27 December 2026 · ShadowCode 3.0.2 build 1296
 
 SC26-95 remains open until the full candidate tests pass. A small selection on build 1295 passed even though the complete app check failed. Repeat both timing limits after earlier tests, and check the entire accessible reply. The splitter still reads the full text on each update and allocates line strings. Windows-style line endings retain the original path. Separate system-version and long-session measurements remain pending.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+SC26-101 is open for full regression. The old stalled download test expired during local connection setup and reported the fixed service error. The revised test passed locally and rejected early and late expiry. Linux execution and the complete candidate run remain pending.
+
+SC-048 remains open. Build 1296 met the original deadline in 6,900 sends, but delayed first writes after idle and a separate traced commit over two seconds need further investigation. Keep the actual first write and all deadlines.

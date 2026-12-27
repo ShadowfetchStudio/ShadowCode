@@ -854,42 +854,83 @@ pub fn catalog_json(data_dir: &Path, config: &super::CodeIntelConfig) -> Value {
 mod tests {
     use super::*;
 
-    /// A download whose server goes silent fails with a clear message
-    /// instead of showing "downloading" forever. Paused clock: no real wait.
-    #[tokio::test(start_paused = true)]
-    // The paused clock jumps ahead whenever the runtime looks idle; on macOS a
-    // loopback write is not always readable by then (the request then looks
-    // unanswered). The timeout logic is the same on every platform.
+    /// A server that goes silent after a partial body must trigger the stall
+    /// deadline and leave neither a partial file nor an installed model.
+    #[tokio::test]
     #[cfg_attr(
         not(target_os = "linux"),
-        ignore = "paused clock races real loopback I/O outside Linux"
+        ignore = "separate loopback integration check outside Linux"
     )]
     async fn a_silent_download_fails_instead_of_hanging() {
+        use std::future::{poll_fn, Future};
+        use std::task::Poll;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/model.bin", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
+        let server = async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            let mut request = [0; 4096];
-            let _ = socket.read(&mut request).await;
+            const EXPECTED: &[u8] = b"GET /model.bin HTTP/1.1\r\n";
+            let mut request = [0; EXPECTED.len()];
+            socket.read_exact(&mut request).await.unwrap();
+            assert_eq!(&request, EXPECTED);
             socket
                 .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\nabc")
                 .await
                 .unwrap();
-            // Then nothing, for an hour.
-            tokio::time::sleep(Duration::from_secs(3600)).await;
-            drop(socket);
-        });
+            socket
+        };
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("model.bin");
-        let error = download(&url, "0", 1000, &target, |_| {})
+        let mut transfer = std::pin::pin!(download(&url, "0", 1000, &target, |_| {}));
+
+        // Keep real time through the handshake. A paused clock can expire the
+        // connect timeout before the OS delivers even a loopback packet.
+        let received = poll_fn(|cx| {
+            let before_poll = tokio::time::Instant::now();
+            if let Poll::Ready(result) = transfer.as_mut().poll(cx) {
+                panic!("download ended before the stall: {result:?}");
+            }
+            let Some(entry) = std::fs::read_dir(dir.path()).unwrap().next() else {
+                return Poll::Pending;
+            };
+            let entry = entry.unwrap();
+            assert!(entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".download-"));
+            match std::fs::read(entry.path()).unwrap().as_slice() {
+                b"abc" => Poll::Ready(before_poll),
+                b"" | b"a" | b"ab" => Poll::Pending,
+                bytes => panic!("unexpected response prefix: {bytes:?}"),
+            }
+        });
+        let (socket, before_prefix) = tokio::time::timeout(Duration::from_secs(15), async {
+            tokio::join!(server, received)
+        })
+        .await
+        .expect("client never persisted the response prefix");
+        assert!(!target.exists());
+
+        // The timer was armed during the last poll, before the file check.
+        // Bracket it so a slow disk read cannot shorten the expected wait.
+        tokio::time::pause();
+        let after_prefix = tokio::time::Instant::now();
+        assert_eq!(DOWNLOAD_STALL, Duration::from_secs(60));
+        let early = before_prefix + Duration::from_secs(59);
+        let late = after_prefix + Duration::from_secs(61);
+        assert!(tokio::time::timeout_at(early, &mut transfer).await.is_err());
+        let error = tokio::time::timeout_at(late, transfer)
             .await
+            .expect("body deadline did not fire")
             .unwrap_err()
             .to_string();
-        assert!(error.contains("stalled"), "{error}");
+        assert!(
+            error.contains("stalled: nothing arrived for 60 seconds"),
+            "{error}"
+        );
+        drop(socket);
         assert!(!target.exists());
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-        server.abort();
     }
 
     #[test]

@@ -2736,3 +2736,9 @@ SC26-100 covers quit during a bind that never returns a terminal state. Cancel i
 ### 27 December 2026 · ShadowCode 3.0.2 build 1296
 
 SC26-95 · Open. Build 1295 took 21.322 ms for a median word addition in the full app run. All three small controls passed. The first layout of a long reply accounted for most update time. The new splitter avoids a repeated general-purpose Unicode separator search. It preserves all line boundaries in the focused fixtures. Retain both timing requirements and verify fresh customer-style and standard runs, including scrolling and reading back the whole reply.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+SC26-101 · Open. The isolated local server test could expire while waiting for the operating system to open a connection. Its error named the remote service even though the URL was local. The test now verifies the request and the persisted prefix before advancing time. Require fresh results from the full sequence and keep the 60-second production deadline.
+
+SC-048 · Preserve all delayed sends. Four idle sends exceeded 50 ms in 7,360 matrix attempts. A separate 4,140-send diagnostic missed once at 58.625 ms. Additional tracing in another run measured a 2,016.419 ms commit. All 1,840 external SSD comparison sends met the limit. The sequential comparisons cannot establish a single cause.

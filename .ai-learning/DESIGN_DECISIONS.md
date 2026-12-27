@@ -1069,3 +1069,7 @@ When using the default backup folder, also sync the directory containing its ent
 Scan a bounded UTF-8 buffer for line feeds. A line feed cannot occur within a multibyte character. Keep empty lines, NULs and the last segment, even after a final newline. Carriage returns and unavailable storage use Foundation splitting to preserve existing behavior. Each line owns its text. No pointer or slice escapes.
 
 Changing group boundaries and hoisting the link handler each left a failing timing case. Keep the view hierarchy and link policy unchanged. Separate profiling from acceptance measurements because sampling changed observed costs.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+Connect to loopback and read the actual temporary file with the normal clock. Advance Tokio time only after the client has written all three expected bytes. Keep the peer connected and the same download future alive. Bound the expected wait from before the last poll and after the file check so a slow disk read cannot move both deadlines. Preserve the real 60-second rule, the test identity and the existing platform selection.

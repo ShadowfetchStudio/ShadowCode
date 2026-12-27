@@ -178,3 +178,9 @@ Before and after scores for workflow efficiency, usability, reliability, perform
 Before this change, medians were 17.753, 17.920 and 17.375 ms in three focused orders. On the working revision the same orders measured 13.721, 12.279 and 14.731 ms. The final text of 313 paragraphs was available to accessibility after 30 word updates.
 
 Scores before and after remain pending for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility. The five workflows for both new and returning users, physical assistive use and independent review remain unscored. Crucible is blocked. See [Bookmark](BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+The affected loopback test failed in six isolated runs before the change. Twelve consecutive isolated runs passed after the change. Both incorrect timeout controls failed at their expected assertions. This measures test reliability only. No product speed improvement is claimed.
+
+Before and after scores remain pending for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility. Full workflows for new and returning users, independent review and Crucible remain open. See [Bookmark](BOOKMARK.md).

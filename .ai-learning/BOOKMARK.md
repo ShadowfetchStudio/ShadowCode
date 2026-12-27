@@ -19,6 +19,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 9 | 2026-12-27 | 3.0.2 (1294) working candidate | 1930.884637 | pending | sc26-94 ×1, sc26-95 ×1, sc26-96 ×1, sc26-97 ×6, sc26-98 ×1, sc26-99 ×1, sc26-92 ×1, fixture-compile ×2 | None verified | Hold the original time limits. Check both room lists and keep photo, accessibility and startup checks in the full run. Require original bytes after a failed restore. <!-- measured --> |
 | 10 | 2026-12-27 | 3.0.2 (1295) working candidate | 431.348905 | pending | sc26-92 ×1, sc26-100 ×1, serial-slot ×1 | None verified | Exercise timeout, a stalled bind on quit and an immediate restart. Fail the default backup location flush on first use and retry before allowing a restore. <!-- measured --> |
 | 11 | 2026-12-27 | 3.0.2 (1296) working candidate | 768.229603 | pending | sc26-95 ×4, trial-patch-guard ×1, test-runner-path ×1 | None verified | Verify the tested patch first and run the complete shipped app suite. Keep both reply limits and preserve every failure, including errors during teardown. <!-- measured --> |
+| 12 | 2026-12-27 | 1297 | 717.65894 | pending | sc26-101 ×6, web-before-lint ×1, fixture-format ×1 | None verified | Build the offline web bundle before workspace lint. Confirm that a real client has written the partial response before pausing time. Retain both deadline controls. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -649,6 +650,70 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "3.0.2 (1296) working candidate",
   "build_test_seconds": 768.229603,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 12 · Stalled download recovery · partial · 838.947 s</summary>
+
+~~~json
+{
+  "job": "Stalled download recovery",
+  "profile": "real-loopback-rust",
+  "unit": "supervised check",
+  "units": 31,
+  "seconds": 838.94743,
+  "outcome": "partial",
+  "evidence": "SC26-101 working patch 6fe028130c315af6654d12a69a95c9da011a6d17f30dbabe21c949168ea55100. Preserved 31 supervised receipts in the private verification report 0b24a458ab44747d297f149f69403d6e1a9c521917feb62df3d4d1e258804a6b. See Shadowfetch-Review/16-REGRESSION-REPORT.md.",
+  "issues": {
+    "sc26-101": {
+      "kind": "rework",
+      "count": 6,
+      "seconds": 0.170997,
+      "cause": "Pausing time before the real loopback handshake allowed connection expiry before any body arrived.",
+      "change": "Wait for the exact partial bytes. Keep the socket open, bracket the timeout and check cleanup. Repeat the full frozen pass."
+    },
+    "web-before-lint": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": 145.807484,
+      "cause": "The isolated lint invocation omitted the offline web build required by desktop compilation.",
+      "change": "Include locked web dependencies, build and bundle checks before running workspace lint."
+    },
+    "fixture-format": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": 1.320692,
+      "cause": "The new file name assertion needed wrapping.",
+      "change": "Run formatter checks before compilation."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "Original isolated failures": 6,
+    "Corrected isolated passes": 12,
+    "Wrong deadlines rejected": 2,
+    "Body deadline in seconds": 60
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | The client wrote the expected prefix before the timeout. The test checked the error, final path and temporary directory. No external service was used.",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Twelve direct repeats passed after six failures. Both altered body deadlines were rejected. Fresh complete regression is pending.",
+    "Security and data integrity": "partial | Both paths were absent after the test. This exercises one local failure only.",
+    "Distribution readiness": "pending"
+  },
+  "next": "Build the offline web bundle before workspace lint. Confirm that a real client has written the partial response before pausing time. Retain both deadline controls.",
+  "run": 12,
+  "date": "2026-12-27",
+  "version": "1297",
+  "build_test_seconds": 717.65894,
   "crucible": null
 }
 ~~~

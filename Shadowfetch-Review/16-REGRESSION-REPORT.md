@@ -563,3 +563,11 @@ Working build 1295 discovered 1,160 Swift methods. The launch and lifetime group
 On build 1295, the full 318-method app check had 315 passes, one failure and two skips. Both skipped benchmarks passed separately in Release. The full check failed the 20 ms limit with a 21.322 ms median and a 36.279 ms maximum. Whole-reply time was 216.793 ms.
 
 On the 1296 working sources, discovery found 842 kit and 320 app methods. The last 45 focused executions covered 24 distinct methods. All passed. Seven long-reply medians ranged from 12.279 to 19.243 ms. The largest individual sample was 34.101 ms. No idle subtraction. Thresholds and timer boundaries stayed unchanged. The two added methods compare 196 input pairs, large unfinished and completed Unicode code blocks, and the full ordered accessibility text of a scrolling 313-paragraph reply. These checks provide no certification credit.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+On 1296 the Debug and both Release listings matched at 1,162 Swift methods. The full customer-style app run passed 318 with two skips. Both benchmarks passed separately in Release. The long-reply median was 15.930 ms. Each original 2,300-send trial had zero misses with maxima of 45.510, 42.592 and 42.532 ms. Broader diagnostics still recorded late sends.
+
+Seed 271003 completed 22 of 39 steps on 1296. Rust ran 95 suites with 1,522 passes and 20 ignored. The matching desktop and command-line recovery test and the separate built-project cleanup passed. The stalled download test failed at step 23. Zero clean passes.
+
+On the working sources, six original repeats failed before body receipt. The revised test passed its direct cargo run and 12 isolated repeats. Separate local copies with body timers changed to 58 and 62 seconds failed at the early and late assertions respectively. The saved-page parser passed in the initial diagnostic. After preparing the offline web interface, formatting, bundle validation and full workspace lint passed on the final patch. These diagnostics have no qualification credit. See [Bookmark](../.ai-learning/BOOKMARK.md).

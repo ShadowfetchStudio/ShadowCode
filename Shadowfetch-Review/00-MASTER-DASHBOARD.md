@@ -261,3 +261,7 @@ Local candidate. Build 1294 passed the app suite in the customer control style a
 ### 27 December 2026 · ShadowCode 3.0.2 build 1296
 
 Build 1295 missed the app timing limit. Build 1296 changes how Markdown separates lines. The two added methods cover exact bytes, fenced code and a scrollable reply. [Regression evidence](16-REGRESSION-REPORT.md) covers focused testing only. Full verification and all eleven scores remain pending. No push before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1297
+
+Build 1296 passed the customer-style Mac suite and original send trials, then stopped in the portable stalled download test. Build 1297 corrects the test clock and verifies partial-file cleanup. See [the regression report](16-REGRESSION-REPORT.md). Full regressions, endurance, outstanding opt-ins, exact hosted evidence and eleven qualifying reviews are pending. Push remains on hold.
