@@ -54,25 +54,54 @@ fn spawn_serve(profile: &Path, workspace: &Path) -> ChildGuard {
     ChildGuard(child)
 }
 
-fn dead(pid: u32) -> bool {
-    !Path::new(&format!("/proc/{pid}")).exists()
+fn rss_kb(pid: u32) -> anyhow::Result<u64> {
+    #[cfg(target_os = "linux")]
+    let kb = {
+        use anyhow::Context;
+        let status = fs::read_to_string(format!("/proc/{pid}/status"))?;
+        let mut fields = status
+            .lines()
+            .find_map(|line| line.strip_prefix("VmRSS:"))
+            .context("Missing VmRSS")?
+            .split_whitespace();
+        let kb = fields.next().context("Missing RSS value")?.parse::<u64>()?;
+        anyhow::ensure!(fields.next() == Some("kB"), "Unexpected VmRSS units");
+        kb
+    };
+    #[cfg(target_os = "macos")]
+    let kb = {
+        let pid = i32::try_from(pid)?;
+        let mut task = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
+        let size = i32::try_from(std::mem::size_of_val(&task))?;
+        // SAFETY: proc_pidinfo receives a suitably aligned buffer of exactly size bytes.
+        let written = unsafe {
+            libc::proc_pidinfo(
+                pid,
+                libc::PROC_PIDTASKINFO,
+                0,
+                task.as_mut_ptr().cast(),
+                size,
+            )
+        };
+        anyhow::ensure!(
+            written == size,
+            "Incomplete task info for PID {pid}: {written}/{size} bytes"
+        );
+        // SAFETY: a full PROC_PIDTASKINFO record was returned.
+        unsafe { task.assume_init() }.pti_resident_size / 1024
+    };
+    anyhow::ensure!(kb > 0, "Zero resident memory for PID {pid}");
+    Ok(kb)
 }
 
-fn rss_kb(pid: u32) -> u64 {
-    fs::read_to_string(format!("/proc/{pid}/status"))
-        .ok()
-        .and_then(|text| {
-            text.lines()
-                .find(|line| line.starts_with("VmRSS:"))
-                .and_then(|line| line.split_whitespace().nth(1).and_then(|v| v.parse().ok()))
-        })
-        .unwrap_or(0)
-}
-
-fn fd_count(pid: u32) -> usize {
-    fs::read_dir(format!("/proc/{pid}/fd"))
-        .map(|entries| entries.count())
-        .unwrap_or(0)
+#[test]
+fn process_probes_measure_self_and_reject_an_invalid_pid() {
+    let pid = std::process::id();
+    assert!(support::exists(pid));
+    assert!(rss_kb(pid).unwrap() > 0);
+    assert!(support::fd_count(pid).unwrap() > 0);
+    assert!(rss_kb(u32::MAX).is_err());
+    assert!(support::fd_count(u32::MAX).is_err());
 }
 
 async fn wait_client(
@@ -171,13 +200,17 @@ async fn real_engine_sigkill_reattaches_without_replay_or_duplicate_events() {
         .collect();
     assert!(!before_ids.is_empty(), "task produced no events");
     let pid = owner.0.id();
+    assert!(support::exists(pid));
     owner.0.kill().unwrap();
     owner.0.wait().unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline && !dead(pid) {
+    while Instant::now() < deadline && support::exists(pid) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(dead(pid), "engine PID {pid} still alive after SIGKILL");
+    assert!(
+        !support::exists(pid),
+        "engine PID {pid} still alive after SIGKILL"
+    );
 
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -474,9 +507,13 @@ async fn real_engine_kill_during_active_task_marks_interrupted_and_does_not_repl
         requests.len()
     };
     let killed_pid = owner.0.id();
+    assert!(support::exists(killed_pid));
     owner.0.kill().unwrap();
     owner.0.wait().unwrap();
-    assert!(dead(killed_pid), "Old engine must be reaped before restart");
+    assert!(
+        !support::exists(killed_pid),
+        "Old engine must be reaped before restart"
+    );
 
     let mut owner = spawn_serve(&profile, &workspace);
     wait_client(&client, Duration::from_secs(20)).await.unwrap();
@@ -597,7 +634,10 @@ async fn real_engine_reattach_cycles_keep_history_and_resources_bounded() {
             }
         }
         let pid = owner.0.id();
-        samples.push((rss_kb(pid), fd_count(pid)));
+        let rss = rss_kb(pid).expect("measure engine resident memory");
+        let fds = support::fd_count(pid).expect("measure open engine descriptors");
+        eprintln!("engine cycle={cycle} pid={pid} rss_kb={rss} fd_count={fds}");
+        samples.push((rss, fds));
         view.close().await.unwrap();
         owner.0.kill().unwrap();
         owner.0.wait().unwrap();

@@ -150,3 +150,7 @@ The table records individual scripted jobs in milliseconds with shipped-style co
 | Interrupt and retry while another task finishes | 175.40 | 127.40 | 181.67 | 136.69 |
 
 All seven scores before and after remain pending. Name collisions between identical prompts, actual assistive technology use, human recovery effort, performance on supported hardware and comparisons with alternative workflows warrant further study.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+This slice changes private diagnostic isolation and the separate desktop tests. It adds no Mac user actions. The prior five scripted journeys remain the latest measurements. Product scores before and after remain pending in all categories.

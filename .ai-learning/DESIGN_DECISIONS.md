@@ -1035,3 +1035,9 @@ SC26-84. A utility worker can outlive the main actor’s measurement interval. R
 ### 26 December 2026 · ShadowCode 3.0.2 build 1291
 
 SC26-85. Retain both queue arrangements, all native controls and the existing task identity. Supply the complete task value to an equatable row. Its comparisons include the task ID, state, turn budget, owner, branch and objective. Keep the model reads on the child. SwiftUI can update an agent name, model position or branch without waiting for a new task value. This avoids caching a display string or an action tied to a position in the queue.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+SC26-86. Bake the harness-selected private socket directory into the Unix debug binaries that need to communicate, including children started with a cleared environment. A runtime value cannot redirect the endpoint. Reject a mismatch, an unconfigured build given a test root, an alias, a directory that does not exist, inadequate permissions or a path too long for the socket. Ordinary unconfigured builds retain the normal endpoint. The optimized legacy desktop omits the test route.
+
+SC26-87. The real-process tests on macOS now query the kernel for resident memory and descriptors and check that a process exists before testing its death. Linux retains its process filesystem with explicit errors. An unreadable sample, invalid PID or a possibly truncated list fails the relevant check. Descriptor counts refer to the entire process. An isolated process owns the attach and close loop.

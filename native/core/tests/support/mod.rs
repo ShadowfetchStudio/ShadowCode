@@ -109,6 +109,43 @@ pub fn running(pid: u32) -> bool {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub fn fd_count(pid: u32) -> anyhow::Result<usize> {
+    let count = std::fs::read_dir(format!("/proc/{pid}/fd"))?
+        .try_fold(0, |count, entry| entry.map(|_| count + 1))?;
+    anyhow::ensure!(count > 0, "No open descriptors for PID {pid}");
+    Ok(count)
+}
+
+#[cfg(target_os = "macos")]
+pub fn fd_count(pid: u32) -> anyhow::Result<usize> {
+    let pid = i32::try_from(pid)?;
+    let width = std::mem::size_of::<libc::proc_fdinfo>();
+    // A full list may be truncated. Grow to a bounded size, then fail the test.
+    for capacity in [256, 4096, 65536, 1 << 20] {
+        let mut records = vec![std::mem::MaybeUninit::<libc::proc_fdinfo>::uninit(); capacity];
+        let size = i32::try_from(width * capacity)?;
+        // SAFETY: the buffer has capacity aligned records. Only the byte count is used.
+        let written = unsafe {
+            libc::proc_pidinfo(
+                pid,
+                libc::PROC_PIDLISTFDS,
+                0,
+                records.as_mut_ptr().cast(),
+                size,
+            )
+        };
+        anyhow::ensure!(
+            written > 0 && written <= size && (written as usize).is_multiple_of(width),
+            "Invalid descriptor list for PID {pid}: {written}/{size} bytes"
+        );
+        if written < size {
+            return Ok(written as usize / width);
+        }
+    }
+    anyhow::bail!("Descriptor list for PID {pid} may be truncated")
+}
+
 /// Whether a process id is still taken, zombies included (not yet reaped).
 #[cfg(unix)]
 pub fn exists(pid: u32) -> bool {

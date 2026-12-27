@@ -450,3 +450,7 @@ The optional room diagnostic now captures which background SQLite checkpoints we
 ### 26 December 2026 · ShadowCode 3.0.2 build 1291
 
 The room's task strip gives each task its own row. Unchanged rows can skip rebuilding their controls when newer items enter the queue. Each row reads agent and version information from the app model, so these updates can arrive independently of the task. Check the separate 50 ms and certification record before considering a GitHub update.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+This local revision prepares the separate cross-platform tests. The desktop and its test clients can share a private, build-specific socket directory in Unix debug builds. The process tests now get their measurements from the host OS and fail on missing data. The Mac application remains at the preceding task-strip implementation. Do not launch the legacy desktop against a normal account for qualification. Use the supervised offline route with a fresh, verified control directory and matching binary.

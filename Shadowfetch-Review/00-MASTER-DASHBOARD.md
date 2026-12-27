@@ -241,3 +241,7 @@ The optional private room probe reports work in progress at trace boundaries. Th
 ### 26 December 2026 · ShadowCode 3.0.2 build 1291
 
 SC26-85 covers work needed to update visible tasks in an active queue. Stable task identity and independently changing agent, version and model information passed focused checks. The large-room qualification, clean streak, endurance, hosted proof and independent board remain outstanding. Local development only.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+Cross-platform test preparation covers the local socket scope and real process measurements. The qualification owner must verify the exact candidate, artifact and individual gate results. No production change or GitHub upload.

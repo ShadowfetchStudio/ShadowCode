@@ -594,3 +594,7 @@ Checkpoint intervals cut by the start or stop of a trace provide only observed o
 ### 26 December 2026 · ShadowCode 3.0.2 build 1291
 
 SC-048. Six ordinary and six traced diagnostic fills with the separate task row each had zero sends over 50 ms. At 46.275 and 48.670 ms, the two maxima were close to the limit. The untraced comparison had less host load than the earlier trial. Final qualification remains open. The historical premature exit and the cause of the rejected editor timeout still lack definitive attribution.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+The cross-platform tests still need execution against this exact revision. A positive memory reading alone establishes no memory ceiling. A sequence of restarts is distinct from a long-lived process test. The test-specific socket scope requires a controlled debug build and a private directory. A standard desktop build still uses the normal per-user transport. No Linux or Windows pass can be inferred from local Mac checks.

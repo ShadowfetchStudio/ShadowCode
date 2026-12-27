@@ -2712,3 +2712,9 @@ SC26-84. The interrupted editor experiment and the rejected repeat remain in the
 ### 26 December 2026 · ShadowCode 3.0.2 build 1291
 
 SC26-85. In a busy first draw the lazy task strip could build row controls eight times for four visible tasks. Protect that work with full task equality, keeping live model information inside the row. The earlier untraced benchmark had misses of 52.220 and 70.489 ms. After isolation, the largest untraced call was 46.275 ms. The median of the six fill maxima was 48.737 ms before and 43.621 ms after. The changed load and narrow margin leave the broader latency issue open. Do not assume a lower row count alone proves a speed gain.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1292
+
+SC26-86. Changing a test HOME did not guarantee an isolated Unix control socket. The legacy engine derives its directory from the operating-system user. Choose an existing, private, canonical root at debug compile time. Refuse mismatches without creating or falling back to a user directory. Check the path length in bytes with room for the terminator.
+
+SC26-87. Some real-engine assertions read Linux process files on macOS. A missing path could be interpreted as a dead process, no memory or no open descriptors. Query the appropriate OS, use positive controls, verify the old process was reaped before restart and propagate measurement errors. No formal performance credit until replayed.
