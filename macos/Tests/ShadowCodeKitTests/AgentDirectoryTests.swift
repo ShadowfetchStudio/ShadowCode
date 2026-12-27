@@ -195,6 +195,22 @@ import Testing
                                 secrets: MemorySecretStore(), modelsDirectory: folder, configuration: configuration)
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func unansweredGatewayBindTimesOutAndAllowsRestart() async throws {
+        let service = try gateway(port: 0)
+        do {
+            _ = try await service.start(timeout: .milliseconds(50)) { _, _ in }
+            Issue.record("An unbound gateway published a port")
+        } catch let error as ShadowError {
+            #expect(error.nextStep?.contains("Quit and reopen ShadowCode") == true)
+        }
+        #expect(await service.baseURL == nil)
+        let address = try await service.start()
+        #expect(address.host == "127.0.0.1" && (address.port ?? 0) > 0)
+        await service.stop()
+        #expect(await service.baseURL == nil)
+    }
+
     @Test func aBusyGatewayPortSaysWhatToDo() async throws {
         let first = try gateway(port: 0)
         let port = try #require(try await first.start().port)

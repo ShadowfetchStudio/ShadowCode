@@ -1057,3 +1057,9 @@ A room with up to 512 tasks can read its committed rows on the writer while anot
 Each group of 32 Markdown blocks owns its views so retaining a slice cannot pin earlier complete arrays. Compare the actual code display state, including UTF-8 length, and verify the ordered accessibility text through changes at a group boundary. Measure idle work separately after the original assertions.
 
 On quit, retire setup first, wait for checks and confirm that no agent record exists before discarding unconnected credentials. Drain startup before shutting down services and releasing the library lock. Sync all directories containing newly backed-up files before writing the manifest and sync its parent before using the backup. During profile restore, if syncing a renamed file's directory fails, roll back that file and the earlier swaps. The database still commits last with its own recovery directory.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+Cancel an unfinished local listener as soon as quit begins. The coordinator still waits for startup to settle before releasing the library. Stop waiting after ten seconds if the listener provides no terminal update. Only the current listener can publish a port or accept work. A later start can retry without inheriting the failed listener.
+
+When using the default backup folder, also sync the directory containing its entry. Do this even on retry because a previous failed attempt can leave the folder present. A failure stops the operation before live data can be replaced.

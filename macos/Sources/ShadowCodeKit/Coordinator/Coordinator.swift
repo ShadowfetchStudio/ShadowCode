@@ -248,6 +248,7 @@ public actor Coordinator {
         for cancel in cancelChecks.values { cancel() }
         // A pending listener bind can finish after a premature stop. Keep
         // the library locked until startup can no longer publish services.
+        if starting { await gateway.cancelPendingStart() }
         if starting { await withCheckedContinuation { startupDrain = $0 } }
         defer {
             shutdownFinished = true

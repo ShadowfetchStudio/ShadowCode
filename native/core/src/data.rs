@@ -581,6 +581,19 @@ pub fn create_backup(paths: &AppPaths, options: BackupOptions<'_>) -> Result<(Pa
     backup(paths, options, extras)
 }
 
+// A first restore can create data/backups. Flushing the contents of
+// backups alone does not persist its entry in data. Repeat the flush on
+// retry even if a failed earlier attempt already left the directory there.
+fn default_backup_folder(
+    paths: &AppPaths,
+    sync: impl FnOnce(&Path) -> Result<()>,
+) -> Result<PathBuf> {
+    let folder = backups_dir(paths);
+    private_directory(&folder)?;
+    sync(&paths.data).context("Cannot flush the backup location in the data folder")?;
+    Ok(folder)
+}
+
 fn backup(
     paths: &AppPaths,
     options: BackupOptions<'_>,
@@ -600,11 +613,7 @@ fn backup(
                 .with_context(|| format!("Cannot create the folder {}", folder.display()))?;
             folder.to_path_buf()
         }
-        None => {
-            let folder = backups_dir(paths);
-            private_directory(&folder)?;
-            folder
-        }
+        None => default_backup_folder(paths, crate::paths::sync_directory)?,
     };
     let folder = new_backup_folder(&parent, options.reason)?;
     let written = write_backup(paths, &folder.inside(), options, extras).and_then(|manifest| {
@@ -1962,6 +1971,27 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"new");
         assert!(!wal.exists() && !shm.exists() && !journal.exists());
         assert_eq!(fs::read_dir(parent).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn first_backup_cannot_proceed_until_the_data_folder_is_flushed() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::isolated(&temp.path().join("profile")).unwrap();
+        paths.ensure().unwrap();
+        let folder = backups_dir(&paths);
+        assert!(!folder.exists());
+        for _ in 0..2 {
+            let error = default_backup_folder(&paths, |dir| {
+                assert_eq!(dir, paths.data);
+                assert!(folder.is_dir());
+                bail!("simulated parent failure")
+            })
+            .unwrap_err();
+            assert!(format!("{error:#}").contains("simulated parent failure"));
+            assert!(fs::read_dir(&folder).unwrap().next().is_none());
+        }
+        let ready = default_backup_folder(&paths, crate::paths::sync_directory).unwrap();
+        assert_eq!(ready, folder);
     }
 
     #[test]

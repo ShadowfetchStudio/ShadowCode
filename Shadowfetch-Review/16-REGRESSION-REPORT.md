@@ -551,3 +551,9 @@ The 1293 shipped-style run recorded 309 passes, two benchmark skips and two fail
 The final 1294 working Swift inventory contained 840 library and 318 app methods. The selected groups passed 93 executions covering 74 distinct methods. The seven launch and library methods included quit during a pending listener bind. All three lifetime paths released their stores with the file descriptor count returning to 10. Four long-reply medians were 18.206, 16.423, 17.237, 17.258 ms. The original comparison against one eighth of a full render and the 20 ms threshold both applied. No idle CPU cost was deducted.
 
 Seven final Rust data tests and 20 selected recovery integration cases passed, including directory sync failures and preservation of an omitted original. The command-line recovery case requires a matching desktop build. The full workspace run remains pending. These diagnostics carry zero certification credit. See [Bookmark](../.ai-learning/BOOKMARK.md) for the retained mistakes and the next checks.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+Build 1294 passed 316 app methods with no failures. The two skipped comparison benchmarks passed in Release. All 318 identities were reconciled. The original room case observed both lists in about 53 ms. Long-reply updates met both timing limits. The supervisor matched 139 app pictures and 20 setup pictures to their recorded digests. These results remain attached to that build.
+
+Working build 1295 discovered 1,160 Swift methods. The launch and lifetime group passed 10 methods, gateway and scheduler checks passed 23, and setup and credential checks passed 23. Rust data tests passed eight unit and 20 selected integration methods. The command-line recovery method needs a matching desktop binary. No streak, endurance or review credit. See [Bookmark](../.ai-learning/BOOKMARK.md).

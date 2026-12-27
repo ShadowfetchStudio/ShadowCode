@@ -466,3 +466,9 @@ Read [Bookmark](BOOKMARK.md) before the next run. Keep bulky caches and build pr
 The 1293 full Mac suite stopped after two failures. Resume with the 1294 commit and a new selection. Use [Bookmark](BOOKMARK.md) to compare against the original burst, approval alerts and long replies. Keep the same 515 tasks, five-second observation window and both rendering limits. Recheck the clean binary on both external devices. Run the full suite including the photo cases. Keep build and cache directories on Scratch.
 
 The startup test blocks a real local listener launch during quit. A second copy must be refused until teardown and a new launch must be clean. Check unsupported or unavailable agents and abandoned setup with test-only credentials. Keep SC26-92 open through the full recovery and restart matrix. No push or release before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+The full app run on 1294 passed with 316 executed and two Release-only benchmarks that passed separately. Both earlier failures passed in that full order. A later independent review identified an unbounded wait during gateway startup and a durability gap on creation of the default backup location.
+
+On 1295 use new Debug and Release inventories. Repeat the full app run, the CLI recovery case against a matching desktop binary and the original performance workloads. Review [Bookmark](BOOKMARK.md) first. Keep tests, build products and caches on verified Scratch and retain failed runs. No external actions.

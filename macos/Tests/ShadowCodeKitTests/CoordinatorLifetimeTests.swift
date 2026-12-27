@@ -44,6 +44,28 @@ import Testing
         await next.shutdown()
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func quittingCancelsAListenerThatNeverFinishesBinding() async throws {
+        let root = temporaryDirectory()
+        let c = try Coordinator(paths: AppPaths(root: root.appending(path: "library")),
+                                secrets: MemorySecretStore(), home: root, llamaServer: nil, adapters: [:])
+        let (arrivals, signal) = AsyncStream<Void>.makeStream()
+        let startup = Task {
+            defer { signal.finish() }
+            return try await c.bootstrap { gateway in
+                _ = try await gateway.start(timeout: .seconds(40)) { _, _ in signal.yield() }
+            }
+        }
+        var iterator = arrivals.makeAsyncIterator()
+        let arrived = await iterator.next() != nil
+        try #require(arrived)
+        let before = ContinuousClock.now
+        await c.shutdown()
+        #expect(before.duration(to: .now) < .seconds(10))
+        await #expect(throws: ShadowError.cancelled) { _ = try await startup.value }
+        #expect(await c.gateway.baseURL == nil)
+    }
+
     /// No strong references to the services being checked.
     private final class Probe {
         weak var store: Store?

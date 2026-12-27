@@ -253,3 +253,7 @@ Local candidate for queue accessibility, recovery safety and stricter Unix diagn
 ### 27 December 2026 · ShadowCode 3.0.2 build 1294
 
 Verification incomplete. The working candidate changes task refresh, streaming Markdown, setup and quit handling, and rollback after a failed directory flush. The previous build stopped in the full Mac run. The focused checks in [the regression report](16-REGRESSION-REPORT.md) are diagnostic. Keep the full platform runs, continuous endurance, independent scores and hosted evidence pending. Production remains paused.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+Local candidate. Build 1294 passed the app suite in the customer control style and executed the two omitted benchmarks separately. Build 1295 bounds local service startup and adds a first-backup durability check. [The regression report](16-REGRESSION-REPORT.md) distinguishes the two revisions. Complete candidate evidence, eleven qualifying scores and release authorization remain outstanding.

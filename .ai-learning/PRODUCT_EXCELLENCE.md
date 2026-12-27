@@ -166,3 +166,9 @@ Workflow efficiency, usability, reliability, performance, visual craftsmanship, 
 The old 1293 full suite missed the selected task after a 514 + 1 paused burst and exceeded the 20 ms word limit. In the last 1294 working checks both lists appeared within the original deadline. Four word medians were 18.206, 16.423, 17.237, 17.258 ms. These are main-thread measurements with different surrounding tests. They do not establish a general speed improvement. Ordered accessibility text survived the 65-section update, shortening and regrowth.
 
 Before and after scores for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility all remain pending. Measure all five jobs with new and returning users, including retries and recovery. Crucible remains blocked on recovery safety, complete regression, distribution evidence and independent review. [Bookmark](BOOKMARK.md) retains attempts and prevention rules.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+On 1294 the 515-task switch and the long-reply limit passed together in the full app run. The word median was 17.288 ms and the worst sample was 27.006 ms. These are historical product measurements. On the 1295 working sources a stalled-listener quit test completed in 0.948 s. The test includes fixture work and does not measure general quit latency.
+
+Before and after scores for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility remain pending. Capture the five workflows for new and returning users and require independent reviews. Crucible remains blocked. See [Bookmark](BOOKMARK.md).

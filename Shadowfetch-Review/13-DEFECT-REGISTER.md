@@ -2728,3 +2728,7 @@ SC26-88 requires interrupted-engine recovery without replay. SC26-89 and SC26-90
 SC26-94 and SC26-95 cover a lagging task list and long-reply update cost. SC26-96 and SC26-97 cover direct quit and attached confirmation alerts. SC26-98 covers both abandoned setup and unsafe deletion when a database lookup fails. SC26-99 covers a service that can start after shutdown. Preserve the failures and repeat the full suite on a clean revision.
 
 SC26-92 remains release-blocking. Include a failed directory flush after an earlier replacement and a newly created file. Confirm that old bytes return, new files disappear and database sidecars remain intact. A failed rollback must identify every remaining path.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+SC26-100 covers quit during a bind that never returns a terminal state. Cancel it during shutdown and allow a later listener to start after timeout. Verify the lock and gateway together. SC26-92 now covers a failed sync of the directory containing the default backups folder on both creation and retry. Keep both issues open for the full verification cycle.

@@ -610,3 +610,9 @@ Treat recovery as release-blocking until the data protection tests pass. Preserv
 SC26-94 through SC26-99 need clean-build verification. The previously failing full suite saw a missing selected task and a 20.95 ms long-reply median. Render costs varied by test order. Confirm both styles, preserved file contents and all six dismissed alerts. Recheck direct quit, lost and connected setups, lookup failure and quitting while the gateway starts.
 
 Cold histories beyond the short-list bounds, assistive use with a physical keyboard and retained memory over a long session remain open. SC26-92 still blocks release. Check safety-copy completeness, restart after a failed rename or flush, journal recovery and a complete successful restore. Protect original data until recovery is verified.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1295
+
+SC26-100 now has tests for an unresponsive listener, timeout, cancellation, clean restart and a busy port. The bind that sends no update is simulated. Recheck the full program and any real network transition separately.
+
+SC26-92 remains open. Failure injection checks the default location on first use and retry. The matching command-line case, physical interruption and end-to-end recovery still require evidence. Preserve the original database and sidecars when startup reports incomplete recovery.

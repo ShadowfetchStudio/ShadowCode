@@ -17,6 +17,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 7 | 2026-12-27 | 3.0.2 (1292) | 5400.039989 | pending | sc26-90 ×1, sc26-93 ×1, sweep-timeout ×1 | None verified | Verify the external SSD for temporary test data before the next sweep. Keep builds on Scratch and surface relay compile failures. <!-- measured --> |
 | 8 | 2026-12-27 | 3.0.2 (1293) working candidate | 4.900053 | pending | sc26-92 ×1, sc26-91 ×1 | None verified | Inspect the actual compiler result, both refusal codes and the missing command marker. Require full test identities and check the queue in both styles before scoring. <!-- measured --> |
 | 9 | 2026-12-27 | 3.0.2 (1294) working candidate | 1930.884637 | pending | sc26-94 ×1, sc26-95 ×1, sc26-96 ×1, sc26-97 ×6, sc26-98 ×1, sc26-99 ×1, sc26-92 ×1, fixture-compile ×2 | None verified | Hold the original time limits. Check both room lists and keep photo, accessibility and startup checks in the full run. Require original bytes after a failed restore. <!-- measured --> |
+| 10 | 2026-12-27 | 3.0.2 (1295) working candidate | 431.348905 | pending | sc26-92 ×1, sc26-100 ×1, serial-slot ×1 | None verified | Exercise timeout, a stalled bind on quit and an immediate restart. Fail the default backup location flush on first use and retry before allowing a restore. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -510,6 +511,70 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "3.0.2 (1294) working candidate",
   "build_test_seconds": 1930.884637,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 10 · ShadowCode startup and safety copy · partial · 453.13 s</summary>
+
+~~~json
+{
+  "job": "ShadowCode startup and safety copy",
+  "profile": "mac-mini-isolated-startup-and-recovery-v1",
+  "unit": "test",
+  "units": 84,
+  "seconds": 453.129506,
+  "outcome": "partial",
+  "evidence": "1295-mac-a.json 6a26e2d5ff6eab8ace995a6c2f892c003a938ece53c9e8b6b05f9e0fef422754 and 1295-restore-a.json 458707caea0ae626289034902c20de258d31b2896b48bf2a24a5585f22b65371 · working diagnostics",
+  "issues": {
+    "sc26-92": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "A directory newly created for backups could be missing after a crash even after its contents were synced.",
+      "change": "Require the profile data directory to sync on both initial creation and retry."
+    },
+    "sc26-100": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "Startup could wait indefinitely when the gateway reported no final state.",
+      "change": "Cancel a pending bind on quit. Bound the wait and reject late listener callbacks."
+    },
+    "serial-slot": {
+      "kind": "wait",
+      "count": 1,
+      "seconds": null,
+      "cause": "A competing workload delayed admission to the gateway check.",
+      "change": "Keep the shared test lock. Exclude wait time from method costs."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "Swift method count": 56,
+    "Rust unit and integration methods": 28,
+    "Gateway timeout and retry test duration (s)": 1.715,
+    "Quit with stalled listener test duration (s)": 0.948
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | Stalled gateway quit, timeout and restart, refusal to use an unflushed default backup directory, and rollback were exercised.",
+    "Performance": "partial | Stalled startup quit test finished in 0.948 s. Full performance and endurance pending.",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | All 56 focused Swift and 28 Rust checks passed. The matching desktop command-line case and complete suites are open.",
+    "Security and data integrity": "partial | Isolated profile checks and loopback-only access passed. Physical power failure and complete restart controls pending.",
+    "Distribution readiness": "pending"
+  },
+  "next": "Exercise timeout, a stalled bind on quit and an immediate restart. Fail the default backup location flush on first use and retry before allowing a restore.",
+  "run": 10,
+  "date": "2026-12-27",
+  "version": "3.0.2 (1295) working candidate",
+  "build_test_seconds": 431.348905,
   "crucible": null
 }
 ~~~
