@@ -460,3 +460,9 @@ This local revision prepares the separate cross-platform tests. The desktop and 
 The Mac task strip now speaks the current queue position for repeated prompts. Check the Resume, Stop and Open Version actions in both control styles, including renumbering after a removal. The separate Unix engine changes cover restore protection, refusal to open an unmatched database, restart evidence and a relay test that could report success after failing to compile.
 
 Read [Bookmark](BOOKMARK.md) before the next run. Keep bulky caches and build products on Scratch. External SSD fixtures completed the six configuration and seventeen recovery tests on build 1292. The original sweep hit its 90-minute limit. The new source passed syntax and focused relay checks only. Check the complete inventories, backup and restart failures, control styles, release build and original performance gates on a clean revision. No release authorization.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+The 1293 full Mac suite stopped after two failures. Resume with the 1294 commit and a new selection. Use [Bookmark](BOOKMARK.md) to compare against the original burst, approval alerts and long replies. Keep the same 515 tasks, five-second observation window and both rendering limits. Recheck the clean binary on both external devices. Run the full suite including the photo cases. Keep build and cache directories on Scratch.
+
+The startup test blocks a real local listener launch during quit. A second copy must be refused until teardown and a new launch must be clean. Check unsupported or unavailable agents and abandoned setup with test-only credentials. Keep SC26-92 open through the full recovery and restart matrix. No push or release before full certification.

@@ -608,6 +608,8 @@ fn backup(
     };
     let folder = new_backup_folder(&parent, options.reason)?;
     let written = write_backup(paths, &folder.inside(), options, extras).and_then(|manifest| {
+        // The new folder itself must be durable before it protects a restore.
+        crate::paths::sync_directory(&parent).context("Cannot flush the backup parent folder")?;
         ensure!(
             folder.in_place(),
             "The backup folder {} was moved or replaced while it was being written; choose a folder only you can change",
@@ -729,16 +731,36 @@ fn write_backup(
         raw_copy,
         left_out,
     };
-    for directory in ["state", "config", "agents"] {
-        sync_dir(&folder.join(directory));
-    }
+    sync_backup_directories(folder, &manifest.files, crate::paths::sync_directory)?;
+    // atomic_write also syncs the root containing the manifest.
     atomic_write(
         &folder.join(MANIFEST),
         serde_json::to_string_pretty(&manifest)?.as_bytes(),
         true,
     )?;
-    sync_dir(folder);
     Ok(manifest)
+}
+
+// These paths came from our own completed copies. Persist each containing
+// directory once, children before parents, before publishing the manifest.
+fn sync_backup_directories(
+    folder: &Path,
+    files: &[FileEntry],
+    mut sync: impl FnMut(&Path) -> Result<()>,
+) -> Result<()> {
+    let mut directories = std::collections::BTreeSet::new();
+    for file in files {
+        for dir in Path::new(&file.path).ancestors().skip(1) {
+            if !dir.as_os_str().is_empty() {
+                directories.insert(dir);
+            }
+        }
+    }
+    for relative in directories.into_iter().rev() {
+        sync(&folder.join(relative))
+            .with_context(|| format!("Cannot flush backup directory {}", relative.display()))?;
+    }
+    Ok(())
 }
 
 fn is_sqlite(path: &Path) -> bool {
@@ -1356,6 +1378,52 @@ fn rollback(
     detail
 }
 
+fn install_prepared(
+    before: &Path,
+    protected: &std::collections::HashSet<&str>,
+    mut prepared: Vec<(tempfile::TempPath, PathBuf, String)>,
+    mut sync: impl FnMut(&Path) -> Result<()>,
+) -> Result<()> {
+    // Swap the database last. No later file conflict may strand an old
+    // database without its matching WAL, including on raw recovery.
+    prepared.sort_by_key(|(_, _, name)| name == DATABASE);
+    let mut replaced = Vec::new();
+    for (temporary, target, relative) in prepared {
+        let result = if relative == DATABASE {
+            install_database(temporary, &target)
+        } else {
+            temporary
+                .persist(&target)
+                .map_err(|error| anyhow::Error::from(error.error))
+        };
+        if let Err(error) = result {
+            let detail = rollback(before, &replaced, &relative);
+            return Err(error.context(detail));
+        }
+        let original = protected
+            .contains(relative.as_str())
+            .then(|| before.join(&relative));
+        // The rename already succeeded. Include this target in rollback
+        // even if the parent directory cannot be flushed. The database
+        // manages its own commit point and recovery directory.
+        let synced = if relative == DATABASE {
+            Ok(())
+        } else {
+            target
+                .parent()
+                .context("profile folder")
+                .and_then(&mut sync)
+        };
+        if let Err(error) = synced {
+            replaced.push((target, relative.clone(), original));
+            let detail = rollback(before, &replaced, &relative);
+            return Err(error.context(detail));
+        }
+        replaced.push((target, relative, original));
+    }
+    Ok(())
+}
+
 fn apply_restore(paths: &AppPaths, pending: &Pending) -> Result<Value> {
     let manifest = pending
         .manifest
@@ -1419,28 +1487,7 @@ fn apply_restore(paths: &AppPaths, pending: &Pending) -> Result<Value> {
         let temporary = prepare_file(&staging.join(&file.path), parent)?;
         prepared.push((temporary, target, file.path.clone()));
     }
-    // Swap the database last. No later file conflict may strand an old
-    // database without its matching WAL, including on raw recovery.
-    prepared.sort_by_key(|(_, _, name)| name == DATABASE);
-    let mut replaced = Vec::new();
-    for (temporary, target, relative) in prepared {
-        let result = if relative == DATABASE {
-            install_database(temporary, &target)
-        } else {
-            temporary
-                .persist(&target)
-                .map_err(|error| anyhow::Error::from(error.error))
-        };
-        if let Err(error) = result {
-            let detail = rollback(&before, &replaced, &relative);
-            return Err(error.context(detail));
-        }
-        sync_dir(target.parent().unwrap_or(Path::new("/")));
-        let original = protected
-            .contains(relative.as_str())
-            .then(|| before.join(&relative));
-        replaced.push((target, relative, original));
-    }
+    install_prepared(&before, &protected, prepared, crate::paths::sync_directory)?;
     check_database_recovery(&paths.database())?;
     if pending.include_secrets {
         // The restored keys are the ones asked for: read them from
@@ -1915,6 +1962,68 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), b"new");
         assert!(!wal.exists() && !shm.exists() && !journal.exists());
         assert_eq!(fs::read_dir(parent).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn backup_flushes_nested_directories_once_and_propagates_failure() {
+        let root = Path::new("copy");
+        let files = ["agents/tools/a", "agents/tools/b", "settings"].map(|path| FileEntry {
+            path: path.into(),
+            bytes: 1,
+            sha256: String::new(),
+        });
+        let mut seen = Vec::new();
+        sync_backup_directories(root, &files, |dir| {
+            seen.push(dir.to_owned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(seen, [root.join("agents/tools"), root.join("agents")]);
+        let error = sync_backup_directories(root, &files, |dir| {
+            assert_eq!(dir, root.join("agents/tools"));
+            bail!("simulated directory failure")
+        })
+        .unwrap_err();
+        assert!(format!("{error:#}").contains("simulated directory failure"));
+    }
+
+    #[test]
+    fn failed_directory_sync_rolls_back_the_current_swap_before_database_commit() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let before = root.join("before");
+        fs::create_dir(&before).unwrap();
+        let source = root.join("incoming");
+        let database = root.join("profile.db");
+        let wal = with_suffix(&database, "-wal");
+        let first = root.join("settings");
+        let second = root.join("new-file");
+        fs::write(&source, b"new").unwrap();
+        fs::write(&database, b"db").unwrap();
+        fs::write(&wal, b"wal").unwrap();
+        fs::write(&first, b"old").unwrap();
+        fs::copy(&first, before.join("settings")).unwrap();
+        let stage = || prepare_file(&source, root).unwrap();
+        let changes = vec![
+            (stage(), database.clone(), DATABASE.into()),
+            (stage(), first.clone(), "settings".into()),
+            (stage(), second.clone(), "new-file".into()),
+        ];
+        let mut calls = 0;
+        let error = install_prepared(&before, &["settings"].into(), changes, |parent| {
+            assert_eq!(parent, root);
+            calls += 1;
+            ensure!(calls != 2, "simulated sync failure");
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(format!("{error:#}").contains("simulated sync failure"));
+        assert_eq!(calls, 2);
+        assert_eq!(fs::read(&first).unwrap(), b"old");
+        assert!(!second.exists());
+        assert_eq!(fs::read(&database).unwrap(), b"db");
+        assert_eq!(fs::read(&wal).unwrap(), b"wal");
+        assert!(!recovery_folder(&database).exists());
     }
 
     #[test]

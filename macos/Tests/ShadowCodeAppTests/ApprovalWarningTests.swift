@@ -14,7 +14,18 @@ import Testing
         let app: InterfaceFixture, room: Room, view: HostedView, file: URL
         var text: String? { try? String(contentsOf: file, encoding: .utf8) }
         @MainActor var state: ApprovalState? { get async throws { try await app.coordinator.approvals().first?.state } }
-        @MainActor func close() async { view.close(); await app.close() }
+        /// Return the fixture to a waiting request before tearing down the
+        /// window. An unanswered alert can keep its host attached to AppKit.
+        @MainActor func cancelWarning() async throws {
+            #expect(await choose("Cancel"))
+            #expect(await eventually { view.window.attachedSheet == nil && app.model.approvalWarning == nil })
+            #expect(try await state == .pending)
+        }
+        @MainActor func close() async {
+            view.close()
+            await app.close()
+            #expect(await eventually { view.window.attachedSheet == nil })
+        }
         /// The alert, once it is up.
         @MainActor func alert() async -> NSWindow? {
             _ = await eventually { view.window.attachedSheet?.accessibilityLabel() == "alert" }
@@ -41,6 +52,23 @@ import Testing
         #expect(await eventually { app.model.pendingApprovals.count == 1 })
         await view.settle(1.5)
         return Scene(app: app, room: room, view: view, file: file)
+    }
+
+    /// A failed screenshot or a thrown requirement must not leave the
+    /// alert attached during the next test. Preserve the original error.
+    private func withWarningScene(inbox: Bool, dark: Bool = false,
+                                  check: (Scene) async throws -> Void) async throws {
+        let fixture = try await scene(inbox: inbox, dark: dark)
+        do {
+            try await check(fixture)
+        } catch {
+            if fixture.view.window.attachedSheet?.accessibilityLabel() == "alert" {
+                _ = await fixture.choose("Cancel")
+            }
+            await fixture.close()
+            throw error
+        }
+        await fixture.close()
     }
 
     enum Way: CaseIterable { case click, key, reviewSheet }
@@ -141,20 +169,22 @@ import Testing
     }
 
     @Test(arguments: [true, false]) func anotherChangeAsksAgain(inbox: Bool) async throws {
-        let scene = try await scene(inbox: inbox)
-        try FileManager.default.removeItem(at: scene.file)
-        try await approve(scene, .click)
-        _ = try #require(await scene.alert())
-        #expect(await scene.view.elements().contains { $0.value == "“notes.md” was deleted or moved" })
-        try "back again\n".write(to: scene.file, atomically: true, encoding: .utf8)
-        await scene.view.settle(1)
-        #expect(await scene.choose("Approve Anyway"))
-        #expect(await eventually { scene.app.model.approvalWarning?.changes.files.first?.change == .changed })
-        _ = try #require(await scene.alert())
-        #expect(await scene.view.elements().contains { $0.value == "“notes.md” has changed" })
-        #expect(try await scene.state == .pending)
-        #expect(scene.text == "back again\n")
-        await scene.close()
+        try await withWarningScene(inbox: inbox) { scene in
+            try FileManager.default.removeItem(at: scene.file)
+            try await approve(scene, .click)
+            _ = try #require(await scene.alert())
+            #expect(await scene.view.elements().contains { $0.value == "“notes.md” was deleted or moved" })
+            try "back again\n".write(to: scene.file, atomically: true, encoding: .utf8)
+            await scene.view.settle(1)
+            #expect(await scene.choose("Approve Anyway"))
+            #expect(await eventually { scene.app.model.approvalWarning?.changes.files.first?.change == .changed })
+            _ = try #require(await scene.alert())
+            #expect(await scene.view.elements().contains { $0.value == "“notes.md” has changed" })
+            #expect(try await scene.state == .pending)
+            #expect(scene.text == "back again\n")
+            try await scene.cancelWarning()
+            #expect(scene.text == "back again\n")
+        }
     }
 
     @Test(arguments: [true, false]) func stopTakesTheQuestionAway(inbox: Bool) async throws {
@@ -175,11 +205,13 @@ import Testing
     /// Pictures for the review record.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SHADOWCODE_SHOTS"] != nil), arguments: [true, false], [true, false])
     func warningPictures(inbox: Bool, dark: Bool) async throws {
-        let scene = try await scene(inbox: inbox, dark: dark)
-        try "by hand\n".write(to: scene.file, atomically: true, encoding: .utf8)
-        try await approve(scene, .click)
-        _ = try #require(await scene.alert())
-        try scene.view.shootWithSheet("newer-changes-\(inbox ? "inbox" : "room")-\(dark ? "dark" : "light")")
-        await scene.close()
+        try await withWarningScene(inbox: inbox, dark: dark) { scene in
+            try "by hand\n".write(to: scene.file, atomically: true, encoding: .utf8)
+            try await approve(scene, .click)
+            _ = try #require(await scene.alert())
+            try scene.view.shootWithSheet("newer-changes-\(inbox ? "inbox" : "room")-\(dark ? "dark" : "light")")
+            try await scene.cancelWarning()
+            #expect(scene.text == "by hand\n")
+        }
     }
 }

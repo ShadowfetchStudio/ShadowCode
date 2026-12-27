@@ -12,10 +12,15 @@ struct MarkdownView: View {
     var growing = false
 
     var body: some View {
+        let blocks = MarkdownBlock.parse(text)
+        let size = 32
         VStack(alignment: .leading, spacing: 8) {
-            // While a reply grows, only its last block changes. The others are skipped.
-            ForEach(Array(MarkdownBlock.parse(text).enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem).equatable()
+            // Skip whole unchanged groups during streaming. Group positions
+            // stay stable when the next paragraph starts.
+            ForEach(Array(stride(from: 0, to: blocks.count, by: size)), id: \.self) { start in
+                MarkdownGroup(blocks: blocks[start...].prefix(size).map {
+                    MarkdownBlockView(block: $0, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem)
+                }).equatable()
             }
         }
         .textSelection(.enabled)
@@ -30,6 +35,22 @@ struct MarkdownView: View {
                 return .discarded
             }
         })
+    }
+}
+
+/// Own just this group. A retained slice can keep a whole older reply
+/// alive. Compare the rendered states, including code style.
+struct MarkdownGroup: View, Equatable {
+    let blocks: [MarkdownBlockView]
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.blocks == rhs.blocks }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(blocks.indices, id: \.self) { index in
+                blocks[index].equatable()
+            }
+        }
     }
 }
 
@@ -105,9 +126,21 @@ enum MarkdownBlock: Equatable, Sendable {
         var code: [String]?
         var language = ""
         func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: "\n"))); paragraph.removeAll() }
+            guard let first = paragraph.first else { return }
+            blocks.append(.paragraph(paragraph.count == 1 ? first : paragraph.joined(separator: "\n")))
+            paragraph.removeAll(keepingCapacity: true)
         }
         for line in text.components(separatedBy: "\n") {
+            // Plain prose cannot start a block marker. Keep the line intact for
+            // inline Markdown and avoid rescanning it for list punctuation.
+            if code == nil {
+                guard let first = line.utf8.first else { flush(); continue }
+                if (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(first) ||
+                    (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(first) {
+                    paragraph.append(line)
+                    continue
+                }
+            }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
                 if let lines = code {

@@ -19,6 +19,8 @@ extension StoreTests {
         try await c.store.createTask(task, message: nil)
         try await c.store.beginFixtureWrite()
         try await c.store.stagePause()
+        #expect(try await c.store.shortTasks(roomID: nil) == nil)
+        #expect(try await c.store.shortTasks(roomID: room.id) == nil)
         #expect(try await c.tasks().first?.state == .queued)
         #expect(try await c.tasks(roomID: room.id).first?.state == .queued)
         let message = Message(workspaceID: w.id, roomID: room.id, sender: .user, recipient: .room(room.id),
@@ -310,6 +312,113 @@ extension StoreTests {
         await c.shutdown()
     }
 
+    /// A background room can cross the display threshold even when the
+    /// selected room has only one new task. Hold the display snapshot open
+    /// to make the reader choice observable without a timing threshold.
+    @Test func aSmallRoomReadsNewTasksBesideALargePinnedBackgroundRoom() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let first = setup.room
+        let second = try await c.createRoom(workspaceID: first.workspaceID, title: "Selected", agentIDs: [setup.agent.id])
+        try await c.setPaused(true, roomID: second.id)
+        for i in 0...512 {
+            let task = TaskRecord(workspaceID: first.workspaceID, roomID: first.id, ownerAgentID: setup.agent.id,
+                                  correlationID: "background", objective: "Waiting \(i)", state: .paused)
+            try await c.store.createTask(task, message: nil)
+        }
+        let display = await c.displayStore
+        try #require(display !== c.store)
+        try await display.beginFixtureRead()
+        let original = try await display.openTasks(roomID: second.id, includeHistory: true)
+        let sent = try await c.send("Second only", roomID: second.id)
+        let added = try #require(sent.first)
+        #expect(sent.count == 1 && added.state == .paused && added.dispatchedAt == nil)
+        let selected = try await c.tasks(roomID: second.id)
+        let pinned = try await display.openTasks(roomID: second.id, includeHistory: true)
+        let global = try await c.tasks()
+        try await display.endFixtureRead()
+        #expect(original.isEmpty && pinned.isEmpty)
+        #expect(selected.map(\.id) == [added.id])
+        #expect(global.count == 513 && global.allSatisfy { $0.roomID == first.id })
+        #expect(try await c.tasks().count == 514)
+        #expect(try await c.tasks(roomID: second.id).map(\.id) == [added.id])
+        await c.shutdown()
+    }
+
+    @Test func aPausedBurstExtendsTheLastSnapshotOnlyUntilAnotherWrite() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let room = setup.room
+        for i in 0..<512 {
+            let task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: setup.agent.id,
+                                  correlationID: "prior", objective: "Earlier \(i)", state: .paused)
+            try await c.store.createTask(task, message: nil)
+        }
+        let before = try await c.tasks()
+        try #require(before.count == 512)
+        let reader = await c.displayStore
+        try await reader.beginFixtureRead()
+        let pinned = try await reader.openTasks(includeHistory: true)
+        let first = try await c.send("Next", roomID: room.id)
+        let draft = Draft(roomID: room.id, body: "Last")
+        let second = try await c.sendDraft(draft, attachmentList: "", quickChat: false)
+        let observed = try await c.tasks()
+        let stillPinned = try await reader.openTasks(includeHistory: true)
+        try await reader.endFixtureRead()
+        #expect(pinned == before && stillPinned == before)
+        #expect(observed.map(\.id) == (second + first + before).map(\.id))
+        let persisted = try await reader.openTasks(includeHistory: true)
+        #expect(observed.elementsEqual(persisted))
+        let repeated = try await c.tasks()
+        #expect(repeated.elementsEqual(persisted))
+        let changed = try #require(before.last)
+        try await c.store.savePlan(taskID: changed.id, steps: [PlanStep(id: 1, text: "Changed", status: "completed")])
+        _ = try await c.send("After the edit", roomID: room.id)
+        #expect(try await c.store.shortTasks(roomID: nil) == nil)
+        let latest = try await c.tasks()
+        #expect(latest.count == 515 && latest.last?.plan.first?.text == "Changed")
+        await c.shutdown()
+    }
+
+    @Test func pausedSnapshotsRespectTiesRollbackAndOtherConnections() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let room = try #require(try await c.room(setup.room.id))
+        let time = Date(timeIntervalSince1970: 1234)
+        func task(_ name: String, _ date: Date) -> TaskRecord {
+            TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: setup.agent.id,
+                       correlationID: name, objective: name, createdAt: date)
+        }
+        let first = task("First", time)
+        let second = task("Second", time)
+        let older = task("Older", time.addingTimeInterval(-1))
+        _ = try await c.store.commitTurn([first], message: nil, in: room, branch: nil)
+        #expect(try await c.tasks().map(\.id) == [first.id])
+        _ = try await c.store.commitTurn([second], message: nil, in: room, branch: nil)
+        #expect(try await c.tasks().map(\.id) == [second.id, first.id])
+        _ = try await c.store.commitTurn([older], message: nil, in: room, branch: nil)
+        let ordered = try await c.tasks()
+        #expect(ordered.map(\.id) == [second.id, first.id, older.id])
+        try await c.store.beginFixtureWrite()
+        try await c.store.savePlan(taskID: first.id, steps: [PlanStep(id: 1, text: "Uncommitted", status: "completed")])
+        let during = try await c.tasks()
+        try await c.store.endFixtureWrite(commit: false)
+        #expect(during == ordered)
+        #expect(try await c.tasks() == ordered)
+        let other = try Store(url: c.store.url)
+        try await other.savePlan(taskID: first.id, steps: [PlanStep(id: 2, text: "Saved", status: "completed")])
+        let refreshed = try await c.tasks()
+        #expect(refreshed.map(\.id) == ordered.map(\.id))
+        #expect(refreshed.first { $0.id == first.id }?.plan.first?.text == "Saved")
+        try await c.store.changeOlderTaskOnInsert()
+        _ = try await c.send("After trigger", roomID: room.id)
+        let changed = try await c.tasks()
+        #expect(changed.first { $0.id == first.id }?.objective == "Revised")
+        try await c.store.deleteRoom(room.id)
+        #expect(try await c.tasks().isEmpty)
+        await c.shutdown()
+    }
+
     @Test func largeTaskListsSwitchReadersWithoutDroppingLiveWork() async throws {
         let setup = try await CoordinatorTests().make(paused: true)
         let c = setup.coordinator
@@ -323,9 +432,13 @@ extension StoreTests {
         }
         for task in tasks.dropLast() { try await c.store.createTask(task, message: nil) }
         #expect(try await !c.store.needsSnapshot(historyIn: nil))
+        #expect(try await c.store.shortTasks(roomID: room.id)?.count == 512)
+        #expect(try await c.store.shortTasks(roomID: nil)?.count == 512)
         #expect(try await c.tasks().map(\.id) == tasks.dropLast().reversed().map(\.id))
         try await c.store.createTask(tasks[512], message: nil)
         #expect(try await c.store.needsSnapshot(historyIn: nil))
+        #expect(try await c.store.shortTasks(roomID: room.id) == nil)
+        #expect(try await c.store.shortTasks(roomID: nil) == nil)
         #expect(try await !c.store.needsSnapshot(historyIn: room.id))
         let global = try await c.tasks()
         #expect(global.map(\.id) == tasks.reversed().map(\.id))
@@ -418,6 +531,13 @@ private extension Store {
     }
     func stageDenial(of id: String) throws {
         try db.run("UPDATE approvals SET state = 'denied' WHERE id = ?", [id])
+    }
+    func changeOlderTaskOnInsert() throws {
+        try db.execute("""
+            CREATE TEMP TRIGGER revise_prior_task AFTER INSERT ON tasks BEGIN
+                UPDATE tasks SET objective = 'Revised' WHERE objective = 'First';
+            END
+            """)
     }
     func stagePause() throws { try db.execute("UPDATE tasks SET state = 'paused'") }
     func beginFixtureRead() throws { try db.execute("BEGIN DEFERRED") }

@@ -249,3 +249,7 @@ Cross-platform test preparation covers the local socket scope and real process m
 ### 27 December 2026 · ShadowCode 3.0.2 build 1293
 
 Local candidate for queue accessibility, recovery safety and stricter Unix diagnostics. The original sweep timed out. Two focused relay refusals passed on the revised working sources. The prior release score does not transfer. This revision has no qualifying streak, endurance hours, independent votes or hosted result at handoff. Publication remains on hold.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+Verification incomplete. The working candidate changes task refresh, streaming Markdown, setup and quit handling, and rollback after a failed directory flush. The previous build stopped in the full Mac run. The focused checks in [the regression report](16-REGRESSION-REPORT.md) are diagnostic. Keep the full platform runs, continuous endurance, independent scores and hosted evidence pending. Production remains paused.

@@ -305,6 +305,7 @@ public final class AppModel {
     public var resources: ResourceSnapshot?
     private var resourceViewers: Set<String> = []
     private var resourceTask: Task<Void, Never>?
+    @ObservationIgnored private var shuttingDown = false
     /// The menu bar companion is shown. Kept here, not in `@AppStorage` on the App: an
     /// App-level `@AppStorage` re-evaluates every scene on any defaults write, and AppKit
     /// writes window and split-view frames to defaults during layout, which looped.
@@ -523,13 +524,14 @@ public final class AppModel {
     // MARK: Startup
 
     public func start() async {
-        guard listener == nil else { return }
+        guard !shuttingDown, listener == nil else { return }
         CustomAvatars.root = coordinator.paths.root
         notifier.onOpen = { [weak self] target in self?.open(target) }
         // Not awaited: Notification Center can be slow to answer (or never answers for an
         // app it can't register), and opening the workspace must not wait for it.
         Task { await notifier.refresh() }
         let events = await coordinator.events()
+        guard !shuttingDown else { return }
         listener = Task { [weak self] in
             for await event in events {
                 guard !Task.isCancelled else { return }
@@ -537,11 +539,15 @@ public final class AppModel {
             }
         }
         await bridge.start()
+        guard !shuttingDown else { return }
         do {
             recovery = try await coordinator.bootstrap()
+            guard !shuttingDown else { return }
             let latest = try await coordinator.latestDraftTime()
+            guard !shuttingDown else { return }
             lastDraftTime = max(lastDraftTime, latest)
             await reloadAll()
+            guard !shuttingDown else { return }
             knownTaskStates = Dictionary(uniqueKeysWithValues: allTasks.map { ($0.id, $0.state) })
             knownApprovalIDs = Set(pendingApprovals.map(\.id))
             if selection == nil {
@@ -550,15 +556,34 @@ public final class AppModel {
                 else if let first = rooms.first { selection = .room(first.id) }
             }
             if case .room(let id) = selection { await loadRoom(id) }
+            guard !shuttingDown else { return }
             // With no rooms yet, the welcome page shows the next setup step.
             ready = true
             // First launch: the setup sheet, until it is finished or skipped once.
             if agents.isEmpty, rooms.isEmpty, (try? await coordinator.setting(OnboardingModel.completedKey)) != "1",
-               ProcessInfo.processInfo.environment["SHADOWCODE_SKIP_ONBOARDING"] == nil {
+               !shuttingDown, ProcessInfo.processInfo.environment["SHADOWCODE_SKIP_ONBOARDING"] == nil {
                 showOnboarding = true
             }
         } catch {
+            guard !shuttingDown else { return }
             startupFailure = StartupFailure(error, paths: coordinator.paths, libraryClosed: false)
+        }
+    }
+
+    @ObservationIgnored private var setupCleanup: Task<Void, Never>?
+
+    private func dismissSetup() {
+        let sheets = [grokBotSetup, onboarding?.grokBotSetup].compactMap { $0 }
+        for sheet in sheets { sheet.retire() }
+        showOnboarding = false
+        grokBotSetup = nil
+        guard !sheets.isEmpty else { return }
+        // The menu dismisses the sheets before the delegate starts shutdown.
+        // Finish any abandoned setup while its store is still writable.
+        let earlier = setupCleanup
+        setupCleanup = Task {
+            await earlier?.value
+            for sheet in sheets { await sheet.discardIfUnconnected() }
         }
     }
 
@@ -570,7 +595,8 @@ public final class AppModel {
     public func quit() {
         let sheetOpen = showAddAgent || showOnboarding || roomEditor != nil || editingAgent != nil || showCommandPalette || bridge.showConnect
             || grokBotSetup != nil || resolvingConflict != nil || approvalWarning != nil
-        showAddAgent = false; showOnboarding = false; grokBotSetup = nil; roomEditor = nil; editingAgent = nil; showCommandPalette = false; resolvingConflict = nil; approvalWarning = nil
+        dismissSetup()
+        showAddAgent = false; roomEditor = nil; editingAgent = nil; showCommandPalette = false; resolvingConflict = nil; approvalWarning = nil
         if bridge.showConnect { bridge.closeConnect() }
         Timer.scheduledTimer(withTimeInterval: sheetOpen ? 0.35 : 0, repeats: false) { _ in
             MainActor.assumeIsolated { NSApp.terminate(nil) }
@@ -578,6 +604,13 @@ public final class AppModel {
     }
 
     public func shutdown(retrySaving: @Sendable () async -> Bool = { false }) async {
+        // Termination can bypass the menu's quit action. Setup owns this
+        // model, and a viewer may disappear only after shutdown has begun.
+        shuttingDown = true
+        dismissSetup()
+        resourceTask?.cancel()
+        resourceTask = nil
+        resourceViewers.removeAll()
         for task in modelTransfers.values { task.cancel() }
         for (kind, task) in runtimeTransfers where runtimeInstalls[kind]?.canCancel == true { task.cancel() }
         listener?.cancel()
@@ -591,6 +624,8 @@ public final class AppModel {
         reviewLoad &+= 1
         toolLoad &+= 1
         changedRooms.removeAll()
+        await setupCleanup?.value
+        setupCleanup = nil
         await coordinator.shutdown(retrySaving: retrySaving)
     }
 
@@ -1043,6 +1078,7 @@ public final class AppModel {
     public var isMeasuringResources: Bool { resourceTask != nil }
 
     public func showResources(_ viewer: String, visible: Bool) {
+        guard !shuttingDown else { return }
         if visible { resourceViewers.insert(viewer) } else { resourceViewers.remove(viewer) }
         if resourceViewers.isEmpty {
             resourceTask?.cancel()
@@ -1051,7 +1087,9 @@ public final class AppModel {
             resourceTask = Task { [weak self] in
                 while !Task.isCancelled {
                     guard let self else { return }
-                    self.resources = await self.coordinator.resourceSnapshot()
+                    let snapshot = await self.coordinator.resourceSnapshot()
+                    guard !Task.isCancelled else { return }
+                    self.resources = snapshot
                     try? await Task.sleep(for: .seconds(2))
                 }
             }

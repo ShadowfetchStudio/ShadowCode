@@ -2722,3 +2722,9 @@ SC26-87. Some real-engine assertions read Linux process files on macOS. A missin
 ### 27 December 2026 · ShadowCode 3.0.2 build 1293
 
 SC26-88 requires interrupted-engine recovery without replay. SC26-89 and SC26-90 track the temporary worktree and concurrent configuration timeouts. SC26-91 covers duplicate spoken queue actions. SC26-92 blocks release on incomplete restore protection. SC26-93 covers silent success when the Unix relay failed to compile. Keep each open until new candidate evidence is reconciled. Earlier SC-048 and SC-138 requirements still apply.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+SC26-94 and SC26-95 cover a lagging task list and long-reply update cost. SC26-96 and SC26-97 cover direct quit and attached confirmation alerts. SC26-98 covers both abandoned setup and unsafe deletion when a database lookup fails. SC26-99 covers a service that can start after shutdown. Preserve the failures and repeat the full suite on a clean revision.
+
+SC26-92 remains release-blocking. Include a failed directory flush after an earlier replacement and a newly created file. Confirm that old bytes return, new files disappear and database sidecars remain intact. A failed rollback must identify every remaining path.

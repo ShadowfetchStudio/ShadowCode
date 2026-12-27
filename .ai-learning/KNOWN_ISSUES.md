@@ -604,3 +604,9 @@ The cross-platform tests still need execution against this exact revision. A pos
 SC26-88 through SC26-93 remain open for candidate evidence. In the build 1292 serial sweep one concurrent settings test timed out. The first test group reported success even though the relay compiler failed and its test returned early. The supervisor stopped after 90 minutes. The resulting 404 unmatched identities include the unverified relay test. A separate SSD probe does not complete that sweep.
 
 Treat recovery as release-blocking until the data protection tests pass. Preserve the complete profile, before-restore backup and any .restore-pending folder together when recovery is incomplete. Check real restart behavior and both task control styles. SC-048, SC-138, cold launch and assistive usage still need independent evidence. No current score or hosted verification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+SC26-94 through SC26-99 need clean-build verification. The previously failing full suite saw a missing selected task and a 20.95 ms long-reply median. Render costs varied by test order. Confirm both styles, preserved file contents and all six dismissed alerts. Recheck direct quit, lost and connected setups, lookup failure and quitting while the gateway starts.
+
+Cold histories beyond the short-list bounds, assistive use with a physical keyboard and retained memory over a long session remain open. SC26-92 still blocks release. Check safety-copy completeness, restart after a failed rename or flush, journal recovery and a complete successful restore. Protect original data until recovery is verified.

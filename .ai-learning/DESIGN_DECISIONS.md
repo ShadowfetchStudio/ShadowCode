@@ -1049,3 +1049,11 @@ SC26-91. Preserve task ID as the row identity. Include position in row equality 
 SC26-92. Compare each existing restore target against the safety copy before installation. Use exclusive adjacent staging files, roll back in reverse order and report every failed recovery. Install SQLite last. Preserve a recovery directory through the database swap so a missing journal cannot silently become a new writable database. Inspect the previous backup and the recovery directory together before reopening. An unmatched journal must never be discarded to clear a warning.
 
 SC26-93. A failed C compilation now fails the relay test. Linux keeps atomic close-on-exec socket creation. Other Unix hosts set close-on-exec on the single-threaded path before any fork. Confirm the command marker remains absent in both refusal cases.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+A room with up to 512 tasks can read its committed rows on the writer while another room has a long history. A paused burst can extend one short global list, up to 512 new rows and 1,024 total. Compare row IDs, state, ordering, task updates and the SQLite data version. A mismatch discards the optimization. Do not defer checkpoints to meet the deadline. Cold long reads keep the separate display connection.
+
+Each group of 32 Markdown blocks owns its views so retaining a slice cannot pin earlier complete arrays. Compare the actual code display state, including UTF-8 length, and verify the ordered accessibility text through changes at a group boundary. Measure idle work separately after the original assertions.
+
+On quit, retire setup first, wait for checks and confirm that no agent record exists before discarding unconnected credentials. Drain startup before shutting down services and releasing the library lock. Sync all directories containing newly backed-up files before writing the manifest and sync its parent before using the backup. During profile restore, if syncing a renamed file's directory fails, roll back that file and the earlier swaps. The database still commits last with its own recovery directory.

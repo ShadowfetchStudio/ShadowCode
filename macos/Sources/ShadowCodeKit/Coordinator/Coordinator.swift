@@ -97,6 +97,9 @@ public actor Coordinator {
     // A session accepts one prompt at a time. The first item owns the session.
     // Subsequent items stay durably queued until that turn has fully unwound.
     private var turnsBySession: [String: TurnQueue] = [:]
+    private var starting = false
+    private var startupDrain: CheckedContinuation<Void, Never>?
+    var isDrainingStartup: Bool { startupDrain != nil }
     private var shuttingDown = false
     private var sessionChanges = 0
     private var profileUsers: [String: Int] = [:]
@@ -169,6 +172,17 @@ public actor Coordinator {
     /// Recovers interrupted work, then starts the gateway. Call once at launch.
     @discardableResult
     public func bootstrap() async throws -> Store.RecoveryReport {
+        try await bootstrap { _ = try await $0.start() }
+    }
+
+    func bootstrap(startGateway: @Sendable (InferenceGateway) async throws -> Void) async throws -> Store.RecoveryReport {
+        guard !shuttingDown, !starting else { throw ShadowError.cancelled }
+        starting = true
+        defer {
+            starting = false
+            startupDrain?.resume()
+            startupDrain = nil
+        }
         // A runtime set aside by an interrupted install comes back before an agent looks for it.
         let runtimes = paths.runtimes
         RuntimeInstall.restoreInterrupted(runtimes)
@@ -187,8 +201,11 @@ public actor Coordinator {
         await gateway.loadTokens(agentIDs: agents.map(\.id))
         for agent in agents { await gateway.setContextBudget(try await contextBudget(agentID: agent.id), for: agent.id) }
         await purgeDeletedRooms(everything: true)
-        try await gateway.start()
+        guard !shuttingDown else { throw ShadowError.cancelled }
+        try await startGateway(gateway)
+        guard !shuttingDown else { throw ShadowError.cancelled }
         let updates = await provider.statusUpdates()
+        guard !shuttingDown else { throw ShadowError.cancelled }
         observers.append(Task { [weak self] in
             for await status in updates { await self?.emit(.modelStatus(status)) }
         })
@@ -209,8 +226,10 @@ public actor Coordinator {
         await gateway.setToolApprovalHandler { agentID, body in
             await OpenClawGuardBroker.shared.decide(agentID: agentID, body: body)
         }
+        guard !shuttingDown else { throw ShadowError.cancelled }
         emit(.recovered(report))
         await bridge.start()
+        guard !shuttingDown else { throw ShadowError.cancelled }
         return report
     }
 
@@ -227,6 +246,9 @@ public actor Coordinator {
         }
         shuttingDown = true
         for cancel in cancelChecks.values { cancel() }
+        // A pending listener bind can finish after a premature stop. Keep
+        // the library locked until startup can no longer publish services.
+        if starting { await withCheckedContinuation { startupDrain = $0 } }
         defer {
             shutdownFinished = true
             for waiter in shutdownWaiters { waiter.resume() }
@@ -668,6 +690,7 @@ public actor Coordinator {
     /// The key goes only to the Keychain; it is never logged or shown again. Call before
     /// `checkConnection(kind: .grokBot, ...)` with the same agent ID.
     public func saveGrokBotRoutine(agentID: String, webhook: String, key: String) async throws {
+        guard !shuttingDown, !Task.isCancelled else { throw ShadowError.cancelled }
         let url = try GrokBotWebhook.validate(webhook)
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.count <= 4_096, !trimmed.contains(where: \.isNewline) else {
@@ -684,7 +707,9 @@ public actor Coordinator {
 
     /// Forgets a Grok Bot setup that was never connected (the person cancelled).
     public func discardGrokBotRoutine(agentID: String) async {
-        guard (try? await store.agent(agentID)) == nil else { return }
+        // A failed lookup or an unfamiliar stored kind must never be
+        // mistaken for an abandoned setup.
+        guard (try? await store.canDiscardRoutine(agentID)) == true else { return }
         try? secrets.delete(GrokBotAdapter.keyAccount(agentID))
         try? await store.setSetting(GrokBotAdapter.webhookSetting(agentID), nil)
     }
@@ -782,6 +807,7 @@ public actor Coordinator {
     @discardableResult
     public func connect(kind: AgentKind, name: String, executable: URL, modelID: String?, agentID: String,
                         check: HealthCheck) async throws -> AgentRecord {
+        guard !shuttingDown, !Task.isCancelled else { throw ShadowError.cancelled }
         guard check.outcome == .passed else {
             throw ShadowError.invalidInput("An agent is added only after its connection check passes.")
         }
@@ -980,7 +1006,8 @@ public actor Coordinator {
     }
     public func inProgressCount() async throws -> Int { try await store.inProgressCount() }
     public func tasks(roomID: String? = nil) async throws -> [TaskRecord] {
-        try await display().openTasks(roomID: roomID, includeHistory: true)
+        if let tasks = try await store.shortTasks(roomID: roomID) { return tasks }
+        return try await displayStore.openTasks(roomID: roomID, includeHistory: true)
     }
     package func planTasks(roomID: String) async throws -> [TaskRecord] {
         try await displayStore.planTasks(roomID: roomID)

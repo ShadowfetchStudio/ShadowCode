@@ -23,6 +23,28 @@ public actor Store {
     private nonisolated let changes: Changes
     private var history: (room: String, generation: Int, offset: Int, last: Int, rows: [Message])?
     private(set) var decodedHistoryRows = 0
+
+    // Reuse one short global snapshot during a burst of paused submissions.
+    // Only commitTurn can extend it. Other task changes force a fresh read.
+    private struct TaskSnapshot {
+        let base: [TaskRecord]
+        let dataVersion: Int
+        var changes: Int64
+        var addedIDs: [String] = []
+
+        func matches(_ added: [TaskRecord]) -> Bool {
+            guard added.count == addedIDs.count else { return false }
+            // The newest submission comes first, with descending rowid
+            // breaking timestamp ties. An older insert needs a full sort.
+            var newest = base.first?.createdAt ?? .distantPast
+            for (task, id) in zip(added.reversed(), addedIDs) {
+                guard task.id == id, task.state == .paused, task.createdAt >= newest else { return false }
+                newest = task.createdAt
+            }
+            return true
+        }
+    }
+    private var taskSnapshot: TaskSnapshot?
     private var undoDeadlines: [String: ContinuousClock.Instant] = [:]
     private(set) var db: SQLiteConnection
     public nonisolated let url: URL
@@ -340,6 +362,7 @@ public actor Store {
         // Closing the last writer can checkpoint or delete its log. Acquire
         // the replacement only after draining work and disabling late writes.
         db.finishLogOnClose()
+        taskSnapshot = nil
         db = try openReader(url.path)
     }
 
@@ -571,6 +594,11 @@ public actor Store {
     /// Agents the user has (not removed ones).
     public func agents() throws -> [AgentRecord] {
         try db.query("SELECT * FROM agents WHERE removed_at IS NULL ORDER BY created_at").compactMap(Self.agent)
+    }
+
+    func canDiscardRoutine(_ id: String) throws -> Bool {
+        guard !db.hasOpenTransaction else { return false }
+        return try db.query("SELECT 1 FROM agents WHERE id = ?", [id]).isEmpty
     }
 
     func agent(_ id: String) throws -> AgentRecord? {
@@ -1269,6 +1297,39 @@ public actor Store {
         return rows
     }
 
+    /// Keep the probe and read in one actor turn. A small room can use
+    /// the warm writer even when other rooms have long task histories.
+    func shortTasks(roomID: String?) throws -> [TaskRecord]? {
+        if let roomID {
+            guard !db.hasOpenTransaction,
+                  try db.query("SELECT 1 FROM tasks WHERE room_id = ? LIMIT 1 OFFSET 512", [roomID]).isEmpty
+            else { return nil }
+            return try openTasks(roomID: roomID, includeHistory: true)
+        }
+        guard !db.hasOpenTransaction, !writerRetired else { return nil }
+        // taskChanges covers this handle. data_version also catches writes
+        // through another connection. A rolled-back batch never advances us.
+        let version = try db.query("PRAGMA data_version").first?.int("data_version")
+        if let saved = taskSnapshot, saved.changes == db.taskChanges, saved.dataVersion == version {
+            guard !saved.addedIDs.isEmpty else { return saved.base }
+            let added = try db.query("SELECT * FROM tasks ORDER BY rowid DESC LIMIT ?", [saved.addedIDs.count])
+                .compactMap(Self.task)
+            if saved.matches(added),
+               try db.query("PRAGMA data_version").first?.int("data_version") == version {
+                let combined = added + saved.base
+                taskSnapshot = TaskSnapshot(base: combined, dataVersion: saved.dataVersion, changes: saved.changes)
+                return combined
+            }
+        }
+        taskSnapshot = nil
+        guard try !needsSnapshot(historyIn: nil) else { return nil }
+        let tasks = try openTasks(includeHistory: true)
+        if let version {
+            taskSnapshot = TaskSnapshot(base: tasks, dataVersion: version, changes: db.taskChanges)
+        }
+        return tasks
+    }
+
     func openTasks(roomID: String? = nil, includeHistory: Bool = false) throws -> [TaskRecord] {
         try openRows(.tasks, roomID: roomID, includeHistory: includeHistory).compactMap(Self.task)
     }
@@ -1339,7 +1400,8 @@ public actor Store {
         #if SHADOWCODE_ROOM_PROBE
         RoomTrace.mark("writer.enter")
         #endif
-        return try db.transaction {
+        let previous = db.taskChanges
+        let committed: [Admission] = try db.transaction {
             guard let current = try room(expected.id), !current.isArchived,
                   current.revision == expected.revision, current.activeBranchID == expected.activeBranchID,
                   current.agentIDs == expected.agentIDs, !tasks.isEmpty,
@@ -1371,6 +1433,24 @@ public actor Store {
                     : task)
             }
         }
+        extendTaskSnapshot(committed, after: previous)
+        return committed
+    }
+
+    private func extendTaskSnapshot(_ committed: [Admission], after previous: Int64) {
+        guard let count = taskSnapshot?.addedIDs.count, let baseCount = taskSnapshot?.base.count else { return }
+        let pending = count + committed.count
+        // One insert and one transition per new paused task. Any extra
+        // mutation, including a change caused by a trigger, invalidates it.
+        // Keep at most two pages and never fetch more than one at a time.
+        guard taskSnapshot?.changes == previous, pending <= 512, baseCount + pending <= 1_024,
+              db.taskChanges &- previous == Int64(committed.count * 2),
+              committed.allSatisfy({ $0.task.state == .paused }) else {
+            taskSnapshot = nil
+            return
+        }
+        taskSnapshot?.addedIDs.append(contentsOf: committed.map { $0.task.id })
+        taskSnapshot?.changes = db.taskChanges
     }
 
     /// Both the version check and the write must see the same room, even

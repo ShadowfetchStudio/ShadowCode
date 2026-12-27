@@ -71,6 +71,31 @@ private func stopReason(_ events: [AgentEvent]) -> String? {
 
 @Suite("Grok Bot adapter", .serialized)
 struct GrokBotTests {
+    @Test func cleanupRequiresConfirmedAbsenceOfTheAgent() async throws {
+        let home = temporaryDirectory()
+        let secrets = MemorySecretStore()
+        let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")), secrets: secrets,
+                                home: home, llamaServer: nil, adapters: [:])
+        try await c.bootstrap()
+        let record = AgentRecord(kind: .grokBot, name: "Existing", executablePath: "/fixture", modelID: nil,
+                                 state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        let account = GrokBotAdapter.keyAccount(record.id)
+        let url = "https://example.invalid/routines/trigger"
+        try await c.saveGrokBotRoutine(agentID: record.id, webhook: url, key: FakeGrokBot.testKey)
+        try await c.store.save(record)
+        try await c.store.hideAgentUntilRollback(record.id)
+        await c.discardGrokBotRoutine(agentID: record.id)
+        try await c.store.restoreHiddenAgent()
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        #expect(try await c.setting(GrokBotAdapter.webhookSetting(record.id)) == url)
+        try await c.store.hideAgentTable()
+        await c.discardGrokBotRoutine(agentID: record.id)
+        try await c.store.showAgentTable()
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        #expect(try await c.setting(GrokBotAdapter.webhookSetting(record.id)) == url)
+        await c.shutdown()
+    }
+
     private func isolatedConfig(home: URL) throws -> ConnectionConfig {
         let endpoint = try #require(URL(string: "https://example.invalid/test"))
         return ConnectionConfig(agentID: "isolated", executable: home.appendingPathComponent("fixture"), modelID: nil,
@@ -410,4 +435,15 @@ struct GrokBotTests {
         #expect(found.executable == app)
         #expect(found.notes.joined().contains("ShadowCode Drop/Grok Bot"))
     }
+}
+
+private extension Store {
+    func hideAgentUntilRollback(_ id: String) throws {
+        try db.execute("BEGIN IMMEDIATE")
+        try db.run("DELETE FROM agents WHERE id = ?", [id])
+    }
+    func restoreHiddenAgent() throws { try db.execute("ROLLBACK") }
+    // Simulate a failed lookup without touching the real schema.
+    func hideAgentTable() throws { try db.execute("CREATE TEMP TABLE agents (unavailable TEXT)") }
+    func showAgentTable() throws { try db.execute("DROP TABLE temp.agents") }
 }

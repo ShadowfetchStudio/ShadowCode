@@ -16,6 +16,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 6 | 2026-12-27 | 3.0.2 (1292) · diagnostic | pending | pending | None recorded | None verified | Verify the external temporary volume, keep test deadlines and rerun the full workspace. <!-- measured --> |
 | 7 | 2026-12-27 | 3.0.2 (1292) | 5400.039989 | pending | sc26-90 ×1, sc26-93 ×1, sweep-timeout ×1 | None verified | Verify the external SSD for temporary test data before the next sweep. Keep builds on Scratch and surface relay compile failures. <!-- measured --> |
 | 8 | 2026-12-27 | 3.0.2 (1293) working candidate | 4.900053 | pending | sc26-92 ×1, sc26-91 ×1 | None verified | Inspect the actual compiler result, both refusal codes and the missing command marker. Require full test identities and check the queue in both styles before scoring. <!-- measured --> |
+| 9 | 2026-12-27 | 3.0.2 (1294) working candidate | 1930.884637 | pending | sc26-94 ×1, sc26-95 ×1, sc26-96 ×1, sc26-97 ×6, sc26-98 ×1, sc26-99 ×1, sc26-92 ×1, fixture-compile ×2 | None verified | Hold the original time limits. Check both room lists and keep photo, accessibility and startup checks in the full run. Require original bytes after a failed restore. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -405,6 +406,110 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "3.0.2 (1293) working candidate",
   "build_test_seconds": 4.900053,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 9 · ShadowCode room and reply regression · partial · 2253.54 s</summary>
+
+~~~json
+{
+  "job": "ShadowCode room and reply regression",
+  "profile": "mac-mini-stamped-1294-v1",
+  "unit": "test",
+  "units": 382,
+  "seconds": 2253.53837,
+  "outcome": "partial",
+  "evidence": "1294-mac-a through 1294-mac-f · final working Swift summary e8cff87573723e2ec91e3279a72501668f2771861425be407263ebab0d926c2c · all earlier failures retained",
+  "issues": {
+    "sc26-94": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "The selected room lagged during a burst of paused work. Deferring checkpoints still failed at 495 of 515.",
+      "change": "Check pinned and competing readers at 512 and 513 tasks. Keep uncommitted changes private."
+    },
+    "sc26-95": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "A long reply exceeded 20 ms in several test orders.",
+      "change": "Keep the whole-reply ratio and absolute limit. Log idle work separately and check order after edits."
+    },
+    "sc26-96": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Shutdown left setup models and a resource viewer alive.",
+      "change": "Check weak references, late appearances and stopped polling after shutdown."
+    },
+    "sc26-97": {
+      "kind": "rework",
+      "count": 6,
+      "seconds": null,
+      "cause": "Two confirmation and four photo cases left alerts attached.",
+      "change": "Dismiss after taking evidence, confirm the pending decision and release the window even on throws."
+    },
+    "sc26-98": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "An unfinished setup survived quitting. A read error could also cause mistaken cleanup.",
+      "change": "Wait for outstanding checks and confirm absence before deleting a test credential."
+    },
+    "sc26-99": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "The gateway can finish starting after shutdown begins.",
+      "change": "Block startup during a test and check that quit retains the library lock until startup settles."
+    },
+    "sc26-92": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "A failed profile directory flush was ignored by the restore path.",
+      "change": "Exercise rollback of the current and earlier files before the database swap."
+    },
+    "fixture-compile": {
+      "kind": "mistake",
+      "count": 2,
+      "seconds": 108.579639,
+      "cause": "New fixture used an invalid weak reference form and omitted a task ID.",
+      "change": "Compile the focused tests after checking current helper signatures."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "Last focused Swift executions": 93,
+    "Distinct methods in last group": 74,
+    "Failed compiler time (s)": 108.579639,
+    "Suite discovery": 1158,
+    "Largest word sample (ms)": 35.187208,
+    "group reply median (ms)": 18.205833,
+    "links reply median (ms)": 17.257625,
+    "warnings reply median (ms)": 17.237375,
+    "window reply median (ms)": 16.422667
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | Both paused lists appeared by the original deadline. Seven launch and library methods passed.",
+    "Performance": "partial | Four long-reply medians ranged from 16.423 to 18.206 ms. Earlier orders failed. Full suite pending.",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "partial | The ordered accessibility text matched all 65 paragraphs, both boundary edits, shortening to 32 and regrowth to 33. Physical assistive use pending.",
+    "Testing": "partial | Final working Swift groups passed 93 executions across 74 methods. Full candidate suites pending.",
+    "Security and data integrity": "partial | Synthetic credential tests passed, including failed reads. Recovery checks have a separate record. Full backup and restart coverage pending.",
+    "Distribution readiness": "pending"
+  },
+  "next": "Hold the original time limits. Check both room lists and keep photo, accessibility and startup checks in the full run. Require original bytes after a failed restore.",
+  "run": 9,
+  "date": "2026-12-27",
+  "version": "3.0.2 (1294) working candidate",
+  "build_test_seconds": 1930.884637,
   "crucible": null
 }
 ~~~

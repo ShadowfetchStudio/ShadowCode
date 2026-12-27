@@ -160,3 +160,9 @@ This slice changes private diagnostic isolation and the separate desktop tests. 
 [Bookmark](BOOKMARK.md) preserves the two earlier ten-action observations and the four temporary worktree probes. Setup and edit recovery need matched follow-up. The separate build 1292 recovery group took 2,477.14 s on the Scratch image and 59.75 s on the external SSD using the same executable. Storage and launch conditions changed. This is a test-environment comparison only.
 
 Workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility all remain pending before and after this slice. Verify the five new and returning jobs, direct interaction with repeated prompts, recovery after interruption and physical assistive use. Crucible scoring and release readiness remain blocked.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+The old 1293 full suite missed the selected task after a 514 + 1 paused burst and exceeded the 20 ms word limit. In the last 1294 working checks both lists appeared within the original deadline. Four word medians were 18.206, 16.423, 17.237, 17.258 ms. These are main-thread measurements with different surrounding tests. They do not establish a general speed improvement. Ordered accessibility text survived the 65-section update, shortening and regrowth.
+
+Before and after scores for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility all remain pending. Measure all five jobs with new and returning users, including retries and recovery. Crucible remains blocked on recovery safety, complete regression, distribution evidence and independent review. [Bookmark](BOOKMARK.md) retains attempts and prevention rules.

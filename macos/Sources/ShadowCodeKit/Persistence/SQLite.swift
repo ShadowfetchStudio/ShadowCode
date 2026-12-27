@@ -161,6 +161,14 @@ final class SQLiteConnection {
         try execute("PRAGMA secure_delete = ON")
         // After a checkpoint, the next writer truncates a log grown by a burst back to 4 MiB.
         try execute("PRAGMA journal_size_limit = 4194304")
+        // Only mutations of task rows invalidate the paused queue. In
+        // particular an autosave of the composer's draft is independent.
+        // SQLite also calls this for triggers and before rollback. A later
+        // rollback only discards the optimization. Never query in the hook.
+        sqlite3_update_hook(handle, { context, _, _, table, _ in
+            guard let context, let table, strcmp(table, "tasks") == 0 else { return }
+            Unmanaged<SQLiteConnection>.fromOpaque(context).takeUnretainedValue().taskChanges &+= 1
+        }, Unmanaged.passUnretained(self).toOpaque())
         // Replaces the automatic checkpoint (sqlite3_wal_autocheckpoint uses the same hook).
         sqlite3_wal_hook(handle, { context, _, _, pages in
             guard let context else { return SQLITE_OK }
@@ -341,6 +349,7 @@ final class SQLiteConnection {
     }
 
     var hasOpenTransaction: Bool { sqlite3_get_autocommit(handle) == 0 }
+    private(set) var taskChanges: Int64 = 0
     var lastInsertRowID: Int64 { sqlite3_last_insert_rowid(handle) }
 
     /// Writers reserve the write lock up front. A read snapshot must not

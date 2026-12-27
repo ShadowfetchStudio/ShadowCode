@@ -33,6 +33,54 @@ private func removeAppTestScratch() {
     if let root = try? appTestScratch.get() { try? FileManager.default.removeItem(at: root) }
 }
 
+@MainActor @Suite(.serialized) struct ShutdownTests {
+    @Test func shutdownForgetsOnlyUnconnectedSetupAndRejectsLateChecks() async throws {
+        let (model, _) = try await AppModelTests().makeModel()
+        let c = model.coordinator
+        model.showOnboarding = true
+        let onboarding = try #require(model.onboarding)
+        onboarding.setUpGrokBot(try #require(AgentDirectory.entry("grokbot")))
+        model.setUpGrokBot()
+        let direct = try #require(model.grokBotSetup)
+        let nested = try #require(onboarding.grokBotSetup)
+        // The test coordinator uses an in-memory secret store. No probe is started.
+        for setup in [direct, nested] {
+            setup.webhook = "https://example.invalid/routines/trigger"
+            setup.key = "fake-routine-key"
+            try await c.saveGrokBotRoutine(agentID: setup.agentID, webhook: setup.webhook, key: setup.key)
+            try #require(await c.hasKey(GrokBotAdapter.keyAccount(setup.agentID)))
+        }
+        await model.shutdown()
+        for setup in [direct, nested] {
+            #expect(!setup.canTest && setup.key.isEmpty && setup.webhook.isEmpty)
+            #expect(!(await c.hasKey(GrokBotAdapter.keyAccount(setup.agentID))))
+            #expect(try await c.setting(GrokBotAdapter.webhookSetting(setup.agentID)) == nil)
+        }
+        await #expect(throws: ShadowError.self) {
+            try await c.saveGrokBotRoutine(agentID: direct.agentID, webhook: "https://example.invalid/late",
+                                          key: "fake-routine-key")
+        }
+        #expect(!(await c.hasKey(GrokBotAdapter.keyAccount(direct.agentID))))
+    }
+
+    @Test func closingDuringSetupReleasesThePresentationsAndResourceViewer() async throws {
+        let (model, _) = try await AppModelTests().makeModel()
+        model.showOnboarding = true
+        model.setUpGrokBot()
+        model.showResources("status", visible: true)
+        let onboarding = { [weak screen = model.onboarding] in screen }
+        let setup = { [weak screen = model.grokBotSetup] in screen }
+        try #require(onboarding() != nil && setup() != nil && model.isMeasuringResources)
+        await model.shutdown()
+        #expect(!model.showOnboarding)
+        #expect(onboarding() == nil)
+        #expect(setup() == nil)
+        #expect(!model.isMeasuringResources)
+        model.showResources("late appearance", visible: true)
+        #expect(!model.isMeasuringResources)
+    }
+}
+
 /// View-model tests: the app model against a real coordinator with an isolated data folder,
 /// an in-memory secret store and no agents (nothing is launched).
 @MainActor @Suite(.serialized) struct AppModelTests {
@@ -131,7 +179,7 @@ private func removeAppTestScratch() {
         #expect(model.inboxCount == 0)
         model.allTasks = []
         #expect(!model.statusLine.text.contains("working"))
-        await model.coordinator.shutdown()
+        await model.shutdown()
     }
 
     func eventually(_ condition: () -> Bool) async -> Bool {
@@ -383,10 +431,24 @@ private func removeAppTestScratch() {
             _ = try await c.send("First \(i)", roomID: first.id)
             if i == 513 { _ = try await c.send("Second only", roomID: second.id) }
         }
-        #expect(await eventually {
-            model.allTasks.count == 515 && model.roomTasks.count == 1 &&
+        let start = ContinuousClock.now
+        var firstGlobal: Duration?
+        var firstSelected: Duration?
+        let caughtUp = await eventually {
+            if firstGlobal == nil && model.allTasks.count == 515 { firstGlobal = start.duration(to: .now) }
+            if firstSelected == nil && model.roomTasks.count == 1 { firstSelected = start.duration(to: .now) }
+            return model.allTasks.count == 515 && model.roomTasks.count == 1 &&
                 model.messages.map(\.body) == ["Second only"]
-        })
+        }
+        print("ROOM-BURST global=\(String(describing: firstGlobal)) selected=\(String(describing: firstSelected))")
+        if !caughtUp {
+            // Freeze the failing observation before any more actor hops.
+            let global = model.allTasks.filter { $0.roomID == second.id }.count
+            print("ROOM-BURST selected=\(model.currentRoom?.id == second.id) loaded=\(model.loadedRoomID == second.id) " +
+                  "messages=\(model.messages.count) room=\(model.roomTasks.count) all=\(model.allTasks.count) " +
+                  "matching=\(global) error=\(model.error != nil)")
+        }
+        #expect(caughtUp)
         #expect(model.roomTasks.first?.roomID == second.id)
         #expect(model.allTasks.allSatisfy { $0.state == .paused && $0.dispatchedAt == nil })
         model.selection = .room(first.id)

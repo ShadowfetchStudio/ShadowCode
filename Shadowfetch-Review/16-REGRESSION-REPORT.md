@@ -543,3 +543,11 @@ An independent source review checked the Unix socket path length and directory c
 Build 1292 serial diagnostic, 45 completed groups, 1,111 matched successes, one failed, 15 ignored and 404 unmatched of 1,531 planned identities. No streak credit. Rechecking the original binaries on the external SSD gave 6/6 configuration and 17/17 recovery passes. Configuration took 4.58 s and recovery 59.75 s inside the test harness.
 
 Working revision for build 1293, strict C compilation, absent proxy and occupied port refusal checks passed. Both returned 125 without starting the command. Rust formatting and Swift parsing passed. No Rust or Swift behavioral coverage is inferred. Require both queue presentations, full engine recovery, both inventories, complete clean regressions, continuous endurance and fresh independent reviews. See [the project learning history](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1294
+
+The 1293 shipped-style run recorded 309 passes, two benchmark skips and two failures in 313 methods. The two failures were the room burst and long-reply timing. Earlier 1294 trials also retained failures, including an unsuccessful checkpoint deferral experiment that was removed.
+
+The final 1294 working Swift inventory contained 840 library and 318 app methods. The selected groups passed 93 executions covering 74 distinct methods. The seven launch and library methods included quit during a pending listener bind. All three lifetime paths released their stores with the file descriptor count returning to 10. Four long-reply medians were 18.206, 16.423, 17.237, 17.258 ms. The original comparison against one eighth of a full render and the 20 ms threshold both applied. No idle CPU cost was deducted.
+
+Seven final Rust data tests and 20 selected recovery integration cases passed, including directory sync failures and preservation of an omitted original. The command-line recovery case requires a matching desktop build. The full workspace run remains pending. These diagnostics carry zero certification credit. See [Bookmark](../.ai-learning/BOOKMARK.md) for the retained mistakes and the next checks.
