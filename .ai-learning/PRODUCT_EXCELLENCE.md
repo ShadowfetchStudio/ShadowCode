@@ -184,3 +184,9 @@ Scores before and after remain pending for workflow efficiency, usability, relia
 The affected loopback test failed in six isolated runs before the change. Twelve consecutive isolated runs passed after the change. Both incorrect timeout controls failed at their expected assertions. This measures test reliability only. No product speed improvement is claimed.
 
 Before and after scores remain pending for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility. Full workflows for new and returning users, independent review and Crucible remain open. See [Bookmark](BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+With a delayed local server the initial queued cancellation check failed. The revised test passed directly and within both six-test suites. This verifies the test setup and the specific cancellation paths. The product behavior and timing limits have not changed.
+
+Before and after scores remain pending for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility. Five-workflow comparisons, independent reviews and Crucible remain incomplete. See [Bookmark](BOOKMARK.md).

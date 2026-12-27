@@ -626,3 +626,7 @@ SC26-95 remains open until the full candidate tests pass. A small selection on b
 SC26-101 is open for full regression. The old stalled download test expired during local connection setup and reported the fixed service error. The revised test passed locally and rejected early and late expiry. Linux execution and the complete candidate run remain pending.
 
 SC-048 remains open. Build 1296 met the original deadline in 6,900 sends, but delayed first writes after idle and a separate traced commit over two seconds need further investigation. Keep the actual first write and all deadlines.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+SC26-102 remains open for frozen regression. In build 1297 the ownership test observed zero foreground requests when it expected one. The diagnostic reproduced the race by delaying the local server. Check both queued tasks and workflows after the change. The original failed pass is retained. Separate late sends, end-to-end recovery, hosted verification and independent review remain outstanding.

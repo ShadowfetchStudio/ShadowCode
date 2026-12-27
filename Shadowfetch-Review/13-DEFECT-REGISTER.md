@@ -2742,3 +2742,9 @@ SC26-95 · Open. Build 1295 took 21.322 ms for a median word addition in the ful
 SC26-101 · Open. The isolated local server test could expire while waiting for the operating system to open a connection. Its error named the remote service even though the URL was local. The test now verifies the request and the persisted prefix before advancing time. Require fresh results from the full sequence and keep the 60-second production deadline.
 
 SC-048 · Preserve all delayed sends. Four idle sends exceeded 50 ms in 7,360 matrix attempts. A separate 4,140-send diagnostic missed once at 58.625 ms. Additional tracing in another run measured a 2,016.419 ms commit. All 1,840 external SSD comparison sends met the limit. The sequential comparisons cannot establish a single cause.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+SC26-102 · Open. The running state did not guarantee the foreground request had arrived. Introducing a one-second delay before accepting the connection reproduced the failing assertion. The corrected tests require the foreground prompt, both queued states, both cancellations and zero model requests for each cancelled job. Recheck on a clean frozen build.
+
+SC-048 · The three original trials on 1297 had zero late sends. The wider matrix had three in 7,360. Two followed idle periods. One coincided with initial transcript rendering. A separate 500-send queue test recorded a 55.659 ms send. Keep all samples.

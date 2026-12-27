@@ -484,3 +484,9 @@ Use the 1,162-method inventory for build 1296. Keep the full 320-method customer
 Build 1296 stopped at regression step 23. The revised portable engine test establishes the actual response prefix before advancing virtual time. The downloader and all shipped code remain unchanged from 1296.
 
 Start new discovery on 1297. Confirm every Swift identity and the two Release benchmarks. Use fresh test profiles and repeat the complete frozen sequence. Keep the original loopback identity in the separate macOS selection. Prepare the offline web interface before full workspace lint. See [Bookmark](BOOKMARK.md). No push before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+Build 1297 failed the first frozen regression in the ownership test. Its subsequent complete diagnostic Rust sweep passed but earns no qualification credit. Only the ownership integration tests and project records have changed in 1298.
+
+Freeze a new private archive. Prioritize the first complete regression, then reconcile the separate queue, app, opt-in and send trials. Retain both delayed and immediate ownership tests as evidence. Require fresh results throughout. No push before full certification.

@@ -265,3 +265,7 @@ Build 1295 missed the app timing limit. Build 1296 changes how Markdown separate
 ### 27 December 2026 · ShadowCode 3.0.2 build 1297
 
 Build 1296 passed the customer-style Mac suite and original send trials, then stopped in the portable stalled download test. Build 1297 corrects the test clock and verifies partial-file cleanup. See [the regression report](16-REGRESSION-REPORT.md). Full regressions, endurance, outstanding opt-ins, exact hosted evidence and eleven qualifying reviews are pending. Push remains on hold.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+Local build 1298 corrects a race in the portable ownership tests. Build 1297 stopped in its first regression. [The regression report](16-REGRESSION-REPORT.md) distinguishes the failed attempt from the complete diagnostic sweep. Three clean passes, eight hours of continuous endurance, all mandatory evidence and eleven independent scores are still required. No push before full certification.

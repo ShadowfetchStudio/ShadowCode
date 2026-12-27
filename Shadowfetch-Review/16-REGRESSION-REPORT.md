@@ -571,3 +571,9 @@ On 1296 the Debug and both Release listings matched at 1,162 Swift methods. The 
 Seed 271003 completed 22 of 39 steps on 1296. Rust ran 95 suites with 1,522 passes and 20 ignored. The matching desktop and command-line recovery test and the separate built-project cleanup passed. The stalled download test failed at step 23. Zero clean passes.
 
 On the working sources, six original repeats failed before body receipt. The revised test passed its direct cargo run and 12 isolated repeats. Separate local copies with body timers changed to 58 and 62 seconds failed at the early and late assertions respectively. The saved-page parser passed in the initial diagnostic. After preparing the offline web interface, formatting, bundle validation and full workspace lint passed on the final patch. These diagnostics have no qualification credit. See [Bookmark](../.ai-learning/BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+Build 1297 matched all 1,162 Swift names. The customer-style app run passed 318 methods and skipped two benchmarks that passed separately in Release. The three original 2,300-send trials passed with maxima of 41.446, 46.466 and 42.242 ms. The broader workload still had delays. Seed 271013 stopped after 20 completed steps. The ownership test expected one model request and observed zero.
+
+A separate diagnostic on 1297 ran all 95 Rust suites with 1,522 passes and 20 confirmed ignored tests. Six repeats of the original ownership group passed. An isolated one-second delay before accepting the local model connection reproduced the original failure. The revised method passed with the delay. The six ownership methods passed with and without the delay. Formatting, focused lint, stalled download and saved-page parsing passed. The delay was confined to the diagnostic copy. No clean streak or endurance credit. See [Bookmark](../.ai-learning/BOOKMARK.md).

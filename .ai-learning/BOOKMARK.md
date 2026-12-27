@@ -20,6 +20,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 10 | 2026-12-27 | 3.0.2 (1295) working candidate | 431.348905 | pending | sc26-92 ×1, sc26-100 ×1, serial-slot ×1 | None verified | Exercise timeout, a stalled bind on quit and an immediate restart. Fail the default backup location flush on first use and retry before allowing a restore. <!-- measured --> |
 | 11 | 2026-12-27 | 3.0.2 (1296) working candidate | 768.229603 | pending | sc26-95 ×4, trial-patch-guard ×1, test-runner-path ×1 | None verified | Verify the tested patch first and run the complete shipped app suite. Keep both reply limits and preserve every failure, including errors during teardown. <!-- measured --> |
 | 12 | 2026-12-27 | 1297 | 717.65894 | pending | sc26-101 ×6, web-before-lint ×1, fixture-format ×1 | None verified | Build the offline web bundle before workspace lint. Confirm that a real client has written the partial response before pausing time. Retain both deadline controls. <!-- measured --> |
+| 13 | 2026-12-27 | 1298 | 786.626994 | pending | sc26-102 ×1, format-counts ×1 | None verified | Check the model received the expected foreground task before queueing. Inspect each terminal job count and test delayed acceptance. Run the frozen regression before the separate long diagnostics. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -714,6 +715,65 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1297",
   "build_test_seconds": 717.65894,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 13 · Queued cancellation and portable regression · partial · 868.518 s</summary>
+
+~~~json
+{
+  "job": "Queued cancellation and portable regression",
+  "profile": "rust-locked-shadowcode",
+  "unit": "listed test",
+  "units": 1594,
+  "seconds": 868.51787,
+  "outcome": "partial",
+  "evidence": "SC26-102 test patch c7e18ed19d4520667676828401bf7d2a4cf78bac4f12506598a802e81a7265ac and private report eb8be098791ae042ec84200e33f35b24a336d0aa4ba0eec8f54ca586e13d23b8. The sweep used the unchanged build. Separate checks exercised the proposed test. See Shadowfetch-Review/16-REGRESSION-REPORT.md.",
+  "issues": {
+    "sc26-102": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": 211.658539,
+      "cause": "The running state could precede receipt by the local model. The original test asserted a count of one before the foreground request arrived.",
+      "change": "Identify the foreground request, verify both queued statuses and check both terminal request counters independently."
+    },
+    "format-counts": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "A local diagnostic summary expected the formatter to emit test counts. The format check itself passed.",
+      "change": "Read counts only for test commands. Retain the original format receipt and verify its digest."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "Diagnostic sweep passes": 1522,
+    "Ignored during sweep": 20,
+    "Original isolated suite passes": 6,
+    "Delayed original failures": 1,
+    "Corrected ownership executions": 13,
+    "Corrected delayed ownership executions": 7
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | Both queued jobs and both queued workflows cancelled with zero model attempts. The unrelated task remained running in the isolated fixture.",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | A one-second accept delay reproduced the zero-request assertion. The corrected test and both six-test groups passed. The complete frozen run remains pending.",
+    "Security and data integrity": "partial | The isolated test confirms the cancelled jobs never attempted the local model under the tested conditions. No live accounts used.",
+    "Distribution readiness": "pending"
+  },
+  "next": "Check the model received the expected foreground task before queueing. Inspect each terminal job count and test delayed acceptance. Run the frozen regression before the separate long diagnostics.",
+  "run": 13,
+  "date": "2026-12-27",
+  "version": "1298",
+  "build_test_seconds": 786.626994,
   "crucible": null
 }
 ~~~

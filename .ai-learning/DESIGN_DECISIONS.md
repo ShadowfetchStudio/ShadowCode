@@ -1073,3 +1073,7 @@ Changing group boundaries and hoisting the link handler each left a failing timi
 ### 27 December 2026 · ShadowCode 3.0.2 build 1297
 
 Connect to loopback and read the actual temporary file with the normal clock. Advance Tokio time only after the client has written all three expected bytes. Keep the peer connected and the same download future alive. Bound the expected wait from before the last poll and after the file check so a slow disk read cannot move both deadlines. Preserve the real 60-second rule, the test identity and the existing platform selection.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1298
+
+A job can be running while its first request is still in transit. The ownership tests now wait up to four seconds for the local model to capture the exact foreground prompt. Both jobs must be queued before dropping the owner. The delayed server handles one connection at a time, so also check the terminal request count of each cancelled job. Preserve the original four-second cancellation limit and verify the foreground job stays alive.

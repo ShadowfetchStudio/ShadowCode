@@ -57,9 +57,43 @@ async fn done(service: &Service, id: &Value) -> String {
     .status
 }
 
+// Engine::start can return before the model receives the foreground request.
+// Keep the reply outstanding while the ownership connection goes away.
+async fn stalled_model() -> (support::Server, tokio::sync::mpsc::Receiver<Value>) {
+    let (tx, rx) = tokio::sync::mpsc::channel(1);
+    let model = support::server(move |index, body| {
+        if index == 0 {
+            tx.try_send(body.clone()).unwrap();
+        }
+        (json!({}), Duration::from_secs(60))
+    })
+    .await;
+    (model, rx)
+}
+
+async fn expect_foreground(rx: &mut tokio::sync::mpsc::Receiver<Value>, task: &str) {
+    let request = tokio::time::timeout(Duration::from_secs(4), rx.recv())
+        .await
+        .expect("foreground request never reached the model")
+        .expect("model stopped before accepting the request");
+    let messages = request["messages"].as_array().unwrap();
+    let user = messages.iter().rev().find(|m| m["role"] == "user").unwrap();
+    assert_eq!(user["content"], task);
+}
+
+async fn expect_cancelled_in_queue(service: &Service, id: &Value) {
+    assert_eq!(done(service, id).await, "cancelled");
+    // The serial fixture cannot accept another socket until it replies.
+    // Check attempts at the job itself, including a call still awaiting I/O.
+    let job = service.engine.job(id.as_str().unwrap()).unwrap().unwrap();
+    let timings = job.timings.unwrap();
+    assert!(timings.complete);
+    assert_eq!(timings.model_requests, 0);
+}
+
 #[tokio::test]
 async fn dropping_an_owner_cancels_queued_jobs_without_waiting_for_an_unrelated_task() {
-    let model = support::server(|_, _| (json!({}), Duration::from_secs(60))).await;
+    let (model, mut received) = stalled_model().await;
     let (_root, service) = setup(&model.endpoint);
     let workspace = service.workspace().unwrap();
     let unrelated = service
@@ -76,6 +110,7 @@ async fn dropping_an_owner_cancels_queued_jobs_without_waiting_for_an_unrelated_
         })
         .await
         .unwrap();
+    expect_foreground(&mut received, "Unrelated foreground task").await;
     let server = Server::start(service.clone()).unwrap();
     let client = server.endpoint().client(workspace, None);
     let owner = client.own_jobs().await.unwrap();
@@ -88,9 +123,10 @@ async fn dropping_an_owner_cancels_queued_jobs_without_waiting_for_an_unrelated_
         .await
         .unwrap();
     assert_eq!(a["status"], "queued");
+    assert_eq!(b["status"], "queued");
     drop(owner);
-    assert_eq!(done(&service, &a["id"]).await, "cancelled");
-    assert_eq!(done(&service, &b["id"]).await, "cancelled");
+    expect_cancelled_in_queue(&service, &a["id"]).await;
+    expect_cancelled_in_queue(&service, &b["id"]).await;
     assert_eq!(
         service.engine.job(&unrelated.id).unwrap().unwrap().status,
         "running"
@@ -236,7 +272,7 @@ async fn unread_submission_replies_and_protocol_failures_cannot_orphan_accepted_
 
 #[tokio::test]
 async fn workflow_ownership_cancels_only_its_jobs_and_rejects_non_task_commands() {
-    let model = support::server(|_, _| (json!({}), Duration::from_secs(60))).await;
+    let (model, mut received) = stalled_model().await;
     let (_root, service) = setup(&model.endpoint);
     let workspace = service.workspace().unwrap();
     let skills = workspace.join(".shadowcode/skills/owned-review");
@@ -265,6 +301,7 @@ async fn workflow_ownership_cancels_only_its_jobs_and_rejects_non_task_commands(
         })
         .await
         .unwrap();
+    expect_foreground(&mut received, "Unrelated work").await;
     let skill = owner
         .submit_workflow(json!({"name":"skill","args":"owned-review inspect","queue":true}))
         .await
@@ -274,16 +311,12 @@ async fn workflow_ownership_cancels_only_its_jobs_and_rejects_non_task_commands(
         .await
         .unwrap();
     assert_eq!(skill["metadata"]["job"]["status"], "queued");
+    assert_eq!(plan["metadata"]["job"]["status"], "queued");
     assert_eq!(skill["metadata"]["job"]["mode"], "review");
     drop(owner);
-    assert_eq!(
-        done(&service, &skill["metadata"]["job"]["id"]).await,
-        "cancelled"
-    );
-    assert_eq!(
-        done(&service, &plan["metadata"]["job"]["id"]).await,
-        "cancelled"
-    );
+    expect_cancelled_in_queue(&service, &skill["metadata"]["job"]["id"]).await;
+    expect_cancelled_in_queue(&service, &plan["metadata"]["job"]["id"]).await;
+    assert_eq!(model.requests.lock().unwrap().len(), 1);
     assert_eq!(
         service.engine.job(&unrelated.id).unwrap().unwrap().status,
         "running"
