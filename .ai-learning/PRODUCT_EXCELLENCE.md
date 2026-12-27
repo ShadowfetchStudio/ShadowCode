@@ -114,3 +114,19 @@ Times in milliseconds from the scripted jobs, before in build 1287 and after in 
 | Interrupt and retry while another task finishes | 110.44 | 118.91 | 183.31 | 183.96 |
 
 All seven before and after scores remain pending. Missing evidence includes comparable performance under load, human effort, alternative workflows and physical assistive use.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+Opening a room with the inspector closed now skips unrequested work. The measured sequence of actions is unchanged. Both an initially closed and an initially open panel exposed current work after a room change, hid in presentation mode and restored the previous choice. The compact workflow retains the same controls. Accessibility labels were inspected programmatically.
+
+Elapsed milliseconds on five scripted jobs in the shipped control style, from the build 1288 and 1289 changes. Each cell is one pass, including the synthetic agents and storage. Different system load and individual samples limit comparisons.
+
+| Job | New before | New after | Returning before | Returning after |
+| --- | ---: | ---: | ---: | ---: |
+| Open a workspace or relaunch | 21.60 | 20.83 | 391.24 | 431.19 |
+| Connect or confirm agents | 635.97 | 621.11 | 98.68 | 105.86 |
+| Give two agents different tasks | 62.99 | 62.76 | 64.10 | 63.05 |
+| Resolve overlapping edits and undo | 116.57 | 62.87 | 58.04 | 55.91 |
+| Interrupt and retry while another task finishes | 118.91 | 175.40 | 183.96 | 181.67 |
+
+Both scores in all seven categories remain pending. Human task time, keyboard and assistive use on each supported OS, competing workflows and comparable performance under load still need evidence. A visual check of the wide light and compact dark captures showed the resolved edit, Undo action and task list. The compact panel overlaid the conversation as designed. The dark capture after closing it showed all three approval controls.

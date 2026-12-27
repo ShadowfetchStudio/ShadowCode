@@ -362,6 +362,52 @@ import Testing
         await app.close()
     }
 
+    @Test(arguments: [false, true])
+    func theWideInspectorShowsCurrentWorkAfterBeingHidden(initiallyOpen: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let first = try await app.room("First")
+            let second = try await app.room("Second")
+            let model = app.model
+            model.selection = .room(first.id)
+            model.showInspector = initiallyOpen
+            await model.loadRoom(first.id)
+            let view = HostedView(RootView(), model: model, size: CGSize(width: 1180, height: 760))
+            defer { view.close() }
+            func panelCount() async -> Int {
+                await view.settle(0.5)
+                return await view.elements().filter { $0.label == "Changed files" || $0.value == "Changed files" }.count
+            }
+            #expect(await panelCount() == (initiallyOpen ? 1 : 0))
+            if !initiallyOpen {
+                model.inspectorVisible = true
+                #expect(await panelCount() == 1)
+            }
+            model.inspectorVisible = false
+            #expect(await panelCount() == 0)
+            model.selection = .room(second.id)
+            await model.loadRoom(second.id)
+            let update = PlanStep(id: 1, text: "Check the new room", status: "in_progress")
+            await model.handle(.plan(roomID: second.id, agentID: app.agents[0].id, steps: [update]))
+            model.inspectorVisible = true
+            #expect(await panelCount() == 1)
+            #expect(await view.elements().contains { ($0.label + $0.value).contains("Check the new room") })
+            model.presentationMode = true
+            #expect(await panelCount() == 0)
+            #expect(model.showInspector)
+            model.presentationMode = false
+            #expect(await panelCount() == 1)
+            model.selection = .room(first.id)
+            await model.loadRoom(first.id)
+            #expect(await panelCount() == 1)
+            #expect(await !view.elements().contains { ($0.label + $0.value).contains("Check the new room") })
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     @Test func undoOfAConflictStaysInTheInspectorAfterItsBannerIsClosed() async throws {
         let app = try await InterfaceFixture(agents: ["Ada"])
         let room = try await app.room("One")

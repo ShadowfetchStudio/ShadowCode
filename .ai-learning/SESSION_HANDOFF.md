@@ -438,3 +438,7 @@ Reproduce the combined 200-task dispatch boundary and measure the section headin
 Recovery after missed updates now covers a resumed prompt that has fallen outside the 200-task history, both within one conversation and when other conversations fill the page. Check the independent cutoff record when repeating the test. Inspector headings use the same native caption ink as the outcome and contributor text.
 
 The prior local Release diagnostic recorded four late sends in 1,380. Revisit first transcript presentation. Preserve sender order, acceptance timing, scrolling, Find, editing, right-click and keyboard access, read-back position, and the actual save and recovery behavior. No distribution actions.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+The full-width room inspector now waits for a request before it builds task cards and changed files. Opening it once preserves the mounted panel across later toggles. Follow-up work concerns the 50 ms send limit and the boundaries of the background checkpoint trace. The alternative editor and message-identity changes were removed. Local development only. The 97-point board, full clean passes, endurance and matching hosted verification remain outstanding.

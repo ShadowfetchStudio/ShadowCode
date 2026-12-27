@@ -141,6 +141,7 @@ public struct RootView: View {
     // Wait for the first measured width before presenting either inspector.
     @State private var compact: Bool?
     @State private var inspectorColumn = false
+    @State private var hasShownInspectorColumn = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -183,10 +184,15 @@ public struct RootView: View {
                 .overlay(alignment: .bottom) { UndoDeleteBanner() }
         }
         .inspector(isPresented: $inspectorColumn) {
-            InspectorView()
-                .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
+            // AppKit may lay out a closed column. Wait for the first request,
+            // then keep its disclosure and scroll state across later toggles.
+            if wantsColumn || hasShownInspectorColumn {
+                InspectorView()
+                    .inspectorColumnWidth(min: Layout.inspector.min, ideal: Layout.inspector.ideal, max: Layout.inspector.max)
+            }
         }
         .onChange(of: wantsColumn, initial: true) { _, visible in
+            if visible { hasShownInspectorColumn = true }
             inspectorColumn = visible
         }
         .onChange(of: inspectorColumn) { _, visible in

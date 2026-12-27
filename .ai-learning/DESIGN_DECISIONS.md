@@ -1023,3 +1023,7 @@ The task page is ordered by submission. Its oldest item cannot establish the lat
 For a full room page during repair, rank task keys on the display reader. Prefer running and awaiting-approval tasks. Compare dispatch time, with creation time and row order as stable tie breakers. Decode just the winning record per agent, including a dispatched record whose plan is empty. Preserve ordinary task list limits. The supplementary query is outside the regular refresh path. An event received during a read takes priority.
 
 Use the existing hint ink for all inspector section headings so the native header trait, icon and grouping stay consistent.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+SC26-83. The framework may measure a closed inspector. Condition its contents on the first request, keeping the width, opening preference, compact overlay, focus handling and subsequent panel lifetime intact. Retain a per-window flag so switching rooms does not substitute another window’s preferences. Leave the original message editor and stable scroll anchor in place. Neither experiment established enough benefit to justify altering editing or scrolling behavior.

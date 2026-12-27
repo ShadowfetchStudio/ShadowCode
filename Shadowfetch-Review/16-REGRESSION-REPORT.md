@@ -515,3 +515,9 @@ On the previous code the five-method challenge produced six history failures and
 Discovery found 1,145 methods. The focused ordinary selection passed 53 with 64 parameter cases. The SDK 15 selection passed 9 with 14 parameter cases and saved 36 PNGs. Neither selection had skips. The two captions and four headings cleared 4.5 to 1 in light and dark, with and without increased contrast, in both styles. These are development receipts, separate from full clean regression, endurance and qualification.
 
 On the preceding 1287 Release diagnostic, all 1,380 sends were accepted in order, with no duplicates and six successful reopens. Median, p95, p99 and maximum were 0.077, 0.192, 13.149 and 76.365 ms. Four sends exceeded 50 ms. The trace and the trial size both differ from the final required workload.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+Discovery found 1,146 methods. Across the inspector change, the standard controls passed 18 focused methods with 31 parameter cases. The SDK 15 style passed 19 with 31 parameter cases, including 36 room and navigation images, four compact inspector images, four sidebar images and two window sizes. Neither selection skipped a test. The new challenge starts open and closed, switches rooms with the inspector hidden, delivers a plan, tests presentation mode and checks for stale information after returning.
+
+Six instrumented fills per variant held 10,000 prior messages and 230 immediate sends per fill. The closed inspector change had one late call at 51.620 ms. Removing the explicit message ID saved no measurable first-draw CPU. The rejected shared editor timed out and its repeat recorded late calls at 50.907, 52.633 and 57.337 ms. Each completed set of six fills reopened six times. An incomplete checkpoint span prevents a full timing analysis of the editor repeat. No experiment qualifies the final workload.

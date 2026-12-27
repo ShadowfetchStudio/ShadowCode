@@ -229,3 +229,7 @@ Two focused corrections address plan recovery after a pause and readability afte
 ### 26 December 2026 · ShadowCode 3.0.2 build 1288
 
 The latest development pass covers delayed dispatch beyond a full history page and readability of inspector section titles. See records 13 and 16 for evidence. The four missed send deadlines on the preceding local Release diagnostic need investigation. The release and GitHub push remain on hold pending certification.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+SC26-83 addresses first open of a large room with a closed inspector. SC26-84 records a process timeout and incomplete span on an abandoned editor experiment. Neither timed experiment earns qualification credit. The build is local and verification is incomplete. No release or external action.

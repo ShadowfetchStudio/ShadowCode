@@ -582,3 +582,7 @@ Measurement on a physical accessibility setup, task delivery beyond the current 
 The correction targets plan display during update loss. Recovery of a long room adds a query on its display connection. Large-library latency under concurrent updates needs observation. The history tests do not measure a user's time to notice the corrected plan or the contrast on every physical display.
 
 SC-048, SC-138 historical attribution, SC26-73 reopening performance, independent votes and the full campaign are still open. The latest immediate-send result is a traced diagnostic with failures above the limit.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1289
+
+SC-048 is open. In six large-room fills with extra view markers, omitting the unused panel eliminated hidden work but one send still took 51.620 ms. A separate editor experiment hit the existing whole-process timeout. An isolated copy of the interrupted store recovered correctly. The repeated experiment took up to 57.337 ms, and a separate trace stopped while a passive checkpoint was in progress. See SC26-84. Final acceptance requires three original untraced 2,300-send trials with no call over 50 ms, plus the other outstanding certification requirements.
