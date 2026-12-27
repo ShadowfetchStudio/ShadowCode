@@ -2748,3 +2748,9 @@ SC-048 · Preserve all delayed sends. Four idle sends exceeded 50 ms in 7,360 ma
 SC26-102 · Open. The running state did not guarantee the foreground request had arrived. Introducing a one-second delay before accepting the connection reproduced the failing assertion. The corrected tests require the foreground prompt, both queued states, both cancellations and zero model requests for each cancelled job. Recheck on a clean frozen build.
 
 SC-048 · The three original trials on 1297 had zero late sends. The wider matrix had three in 7,360. Two followed idle periods. One coincided with initial transcript rendering. A separate 500-send queue test recorded a 55.659 ms send. Keep all samples.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+SC26-103 · Open. The first room stayed empty on return after 514 sends to it and one to the second room. Both lists had caught up on the outward switch. Reproduced in the 24-method group on Scratch. The original slow phase remains unknown. Verify order, task identities and the selected room without a manual refresh. Hold a prior display snapshot during the return and verify the saved pin after a separate task edit forces another reader change. The original deadline remains in force.
+
+SC26-102 · Both ownership tests passed during both 1298 Rust workspace runs. The full regressions stopped later. Retain the delayed local peer test and the checks that neither queued job reached the model.

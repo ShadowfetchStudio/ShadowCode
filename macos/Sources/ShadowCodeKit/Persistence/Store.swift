@@ -22,6 +22,7 @@ public actor Store {
     }
     private nonisolated let changes: Changes
     private var history: (room: String, generation: Int, offset: Int, last: Int, rows: [Message])?
+    private var historyDataVersion: Int?
     private(set) var decodedHistoryRows = 0
 
     // Reuse one short global snapshot during a burst of paused submissions.
@@ -1073,14 +1074,57 @@ public actor Store {
         return save(rows)
     }
 
+    typealias Conversation = (messages: [Message], revisions: [String: [Message]])
+    private typealias ConversationRows = (all: [Message], visible: [Message])
+
+    /// Keep the probe and the read on one actor turn. A paused burst can
+    /// outgrow a page while the user looks at another room. If the writer
+    /// still has the complete committed queue, avoid a cold second reader
+    /// for up to two pages of small messages. Larger reads stay off the writer.
+    func shortConversation(roomID: String) throws -> Conversation? {
+        guard !db.hasOpenTransaction, !writerRetired else { return nil }
+        // An edit through another writer bypasses our in-process journal.
+        // Observe data_version on the primary connection, where our own
+        // appends do not advance it. Both readers share the generation.
+        let version = try db.query("PRAGMA data_version").first?.int("data_version")
+        if version == nil || version != historyDataVersion {
+            changes.mark()
+            historyDataVersion = version
+        }
+        guard try needsSnapshot(historyIn: roomID) else { return try conversation(roomID: roomID) }
+        guard let saved = taskSnapshot, saved.base.count > 512 else { return nil }
+        let snapshot: ConversationRows? = try db.transaction(readOnly: true) {
+            guard try pausedQueue(containing: roomID) != nil else { return nil }
+            // Measure stored bytes without decoding an oversized reply. If the
+            // SQLite build lacks octet_length, use the usual display reader.
+            let size = try? db.query("""
+                SELECT count(*) AS n, sum(octet_length(body) + octet_length(artifact_links)
+                    + octet_length(mentions)) AS bytes
+                FROM (SELECT body, artifact_links, mentions FROM messages WHERE room_id = ? LIMIT 1025)
+                """, [roomID]).first
+            guard let count = size?.int("n"), count <= 1_024,
+                  let bytes = size?.int("bytes"), bytes <= 1_048_576 else { return nil }
+            // The task snapshot can be newer than the last conversation.
+            // Read fresh committed rows in the same transaction as the bounds.
+            let all = try allMessages(roomID: roomID, limit: 1_024)
+            return (all, try transcript(roomID: roomID, branchID: nil, all: all))
+        }
+        return snapshot.map(Self.groupRevisions)
+    }
+
     /// One read for the current branch and the revision switchers. In a busy room a
     /// second read can include a different set of messages, as well as double the work.
-    func conversation(roomID: String) throws -> (messages: [Message], revisions: [String: [Message]]) {
+    func conversation(roomID: String) throws -> Conversation {
         let state = changes.state.withLock { $0 }
-        let (all, visible) = try db.transaction(readOnly: true) {
+        let snapshot: ConversationRows = try db.transaction(readOnly: true) {
             let all = try historyRows(roomID, state)
             return (all, try transcript(roomID: roomID, branchID: nil, all: all))
         }
+        return Self.groupRevisions(snapshot)
+    }
+
+    private static func groupRevisions(_ snapshot: ConversationRows) -> Conversation {
+        let (all, visible) = snapshot
         // With no edits or regenerations each revision root is just the
         // message's own primary key. No version picker can have two entries.
         guard all.contains(where: { $0.revisionOf != nil }) else { return (visible, [:]) }
@@ -1297,13 +1341,29 @@ public actor Store {
         return rows
     }
 
+    /// Only use an already materialized, all-paused queue. A global list
+    /// with completed tasks can omit older room-specific history. Filtering
+    /// the complete queue retains the persisted timestamp and rowid order.
+    private func pausedQueue(containing roomID: String) throws -> TaskSnapshot? {
+        guard let saved = taskSnapshot, saved.base.count > 512, saved.addedIDs.isEmpty,
+              saved.changes == db.taskChanges,
+              try db.query("PRAGMA data_version").first?.int("data_version") == saved.dataVersion else { return nil }
+        var count = 0
+        for task in saved.base {
+            guard task.state == .paused else { return nil }
+            if task.roomID == roomID { count += 1 }
+        }
+        return count > 512 ? saved : nil
+    }
+
     /// Keep the probe and read in one actor turn. A small room can use
     /// the warm writer even when other rooms have long task histories.
     func shortTasks(roomID: String?) throws -> [TaskRecord]? {
         if let roomID {
-            guard !db.hasOpenTransaction,
-                  try db.query("SELECT 1 FROM tasks WHERE room_id = ? LIMIT 1 OFFSET 512", [roomID]).isEmpty
-            else { return nil }
+            guard !db.hasOpenTransaction, !writerRetired else { return nil }
+            if try !db.query("SELECT 1 FROM tasks WHERE room_id = ? LIMIT 1 OFFSET 512", [roomID]).isEmpty {
+                return try pausedQueue(containing: roomID)?.base.filter { $0.roomID == roomID }
+            }
             return try openTasks(roomID: roomID, includeHistory: true)
         }
         guard !db.hasOpenTransaction, !writerRetired else { return nil }

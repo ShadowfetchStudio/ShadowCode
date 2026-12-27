@@ -345,6 +345,126 @@ extension StoreTests {
         await c.shutdown()
     }
 
+    /// The global list has caught up while the other room is visible.
+    /// Keep the long reader on its earlier snapshot through the switch back.
+    @Test func returningToAPausedBurstDoesNotWaitForALongDisplayRead() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let first = setup.room.id
+        let second = try await c.createRoom(workspaceID: setup.workspace.id, title: "Other", agentIDs: [setup.agent.id])
+        try await c.setPaused(true, roomID: second.id)
+        for i in 1...510 { _ = try await c.send("First \(i)", roomID: first) }
+        try #require(try await c.tasks().count == 510)
+        try #require(try await c.conversation(roomID: first).messages.count == 510)
+        let reader = await c.displayStore
+        try #require(reader !== c.store)
+        try await reader.beginFixtureRead()
+        let pinned = try await reader.openTasks(roomID: first, includeHistory: true)
+        for i in 511...514 {
+            _ = try await c.send("First \(i)", roomID: first)
+            if i == 513 { _ = try await c.send("Second only", roomID: second.id) }
+        }
+        let global = try await c.tasks()
+        let other = try await c.conversation(roomID: second.id)
+        let otherTasks = try await c.tasks(roomID: second.id)
+        let conversation: [Message]?
+        do { conversation = try await c.conversation(roomID: first).messages }
+        catch {
+            Issue.record("Switch-back read reached the pinned display connection: \(error)")
+            conversation = nil
+        }
+        let selected = try await c.tasks(roomID: first)
+        let stillPinned = try await reader.openTasks(roomID: first, includeHistory: true)
+        try await reader.endFixtureRead()
+        #expect(pinned.count == 510 && stillPinned == pinned)
+        #expect(global.count == 515)
+        #expect(other.messages.map(\.body) == ["Second only"])
+        #expect(otherTasks.count == 1 && otherTasks.first?.roomID == second.id)
+        #expect(conversation?.map(\.body) == (1...514).map { "First \($0)" })
+        #expect(selected.count == 514 && selected == global.filter { $0.roomID == first })
+        let fresh = try Store(reading: c.store)
+        #expect(try await fresh.openTasks(roomID: first, includeHistory: true) == selected)
+        #expect(try await fresh.transcript(roomID: first) == conversation)
+        await c.shutdown()
+    }
+
+    @Test func pausedReturnChecksMessageAndTaskChangesFromAnotherConnection() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let id = setup.room.id
+        // Open before the burst, while no idle WAL copy can be in flight.
+        let other = try Store(url: c.store.url)
+        for i in 1...511 { _ = try await c.send("Earlier \(i)", roomID: id) }
+        try #require(try await c.conversation(roomID: id).messages.count == 511)
+        _ = try await c.send("Earlier 512", roomID: id)
+        let earlier = try await c.conversation(roomID: id)
+        #expect(earlier.messages.count == 512)
+        #expect(await c.store.decodedHistoryRows == 1)
+        let first = try #require(earlier.messages.first)
+        try #require(first.pinnedAt == nil)
+        // One taskless reply sends the transcript, but not the queue, to
+        // the long reader. Both connections have now seen the unpinned row.
+        let reply = Message(workspaceID: setup.workspace.id, roomID: id, sender: .agent(setup.agent.id),
+                            recipient: .user, correlationID: first.correlationID, body: "Answer")
+        try await c.store.insert(reply)
+        let displayed = try await c.conversation(roomID: id)
+        try #require(displayed.messages.count == 513 && displayed.messages.first?.pinnedAt == nil)
+        try await other.setMessagePinned(true, messageID: first.id)
+        // The queue snapshot is newer than the writer's last conversation.
+        try #require(try await c.tasks().count == 512)
+        _ = try await c.send("Next", roomID: id)
+        let global = try await c.tasks()
+        try #require(global.count == 513)
+        let returned = try #require(try await c.store.shortConversation(roomID: id))
+        #expect(returned.messages.first?.pinnedAt != nil)
+        #expect(try await other.transcript(roomID: id) == returned.messages)
+        #expect(try await c.store.shortTasks(roomID: id) == global)
+        let task = try #require(global.first)
+        try await other.savePlan(taskID: task.id, steps: [PlanStep(id: 1, text: "Updated", status: "completed")])
+        #expect(try await c.store.shortTasks(roomID: id) == nil)
+        #expect(try await c.store.shortConversation(roomID: id) == nil)
+        #expect(try await c.tasks(roomID: id).first?.plan.first?.text == "Updated")
+        let fallback = try await c.conversation(roomID: id)
+        #expect(fallback.messages.first?.pinnedAt != nil)
+        #expect(fallback.messages == returned.messages)
+        await c.shutdown()
+    }
+
+    @Test func pausedReturnKeepsLargeRepliesAndLongHistoriesOffTheWriter() async throws {
+        let setup = try await CoordinatorTests().make(paused: true)
+        let c = setup.coordinator
+        let id = setup.room.id
+        for i in 1...512 { _ = try await c.send("Earlier \(i)", roomID: id) }
+        try #require(try await c.tasks().count == 512)
+        _ = try await c.send("Next", roomID: id)
+        // A pending addition is not a verified queue snapshot yet.
+        #expect(try await c.store.shortTasks(roomID: id) == nil)
+        try #require(try await c.tasks().count == 513)
+        let history = try #require(try await c.store.shortConversation(roomID: id))
+        let first = try #require(history.messages.first)
+        try await c.store.beginFixtureWrite()
+        #expect(try await c.store.shortConversation(roomID: id) == nil)
+        #expect(try await c.store.shortTasks(roomID: id) == nil)
+        try await c.store.endFixtureWrite(commit: false)
+        let large = String(repeating: "🌲", count: 262_144)
+        try await c.store.updateMessage(id: first.id, body: large, complete: true)
+        #expect(try await c.store.shortConversation(roomID: id) == nil)
+        #expect(try await c.conversation(roomID: id).messages.first?.body == large)
+        try await c.store.updateMessage(id: first.id, body: first.body, complete: true)
+        let replies = (1...512).map { i in
+            Message(workspaceID: setup.workspace.id, roomID: id, sender: .agent(setup.agent.id),
+                    recipient: .user, correlationID: "reply", body: "Answer \(i)")
+        }
+        try await c.store.seedTranscript(Array(replies.dropLast()))
+        #expect(try await c.store.shortConversation(roomID: id)?.messages.count == 1_024)
+        try await c.store.insert(replies[511])
+        #expect(try await c.store.shortConversation(roomID: id) == nil)
+        let full = try await c.conversation(roomID: id)
+        #expect(full.messages.count == 1_025 && full.messages.last?.id == replies[511].id)
+        #expect(full.messages.first?.body == first.body)
+        await c.shutdown()
+    }
+
     @Test func aPausedBurstExtendsTheLastSnapshotOnlyUntilAnotherWrite() async throws {
         let setup = try await CoordinatorTests().make(paused: true)
         let c = setup.coordinator

@@ -269,3 +269,7 @@ Build 1296 passed the customer-style Mac suite and original send trials, then st
 ### 27 December 2026 · ShadowCode 3.0.2 build 1298
 
 Local build 1298 corrects a race in the portable ownership tests. Build 1297 stopped in its first regression. [The regression report](16-REGRESSION-REPORT.md) distinguishes the failed attempt from the complete diagnostic sweep. Three clean passes, eight hours of continuous endurance, all mandatory evidence and eleven independent scores are still required. No push before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+Build 1299 is a local candidate. The Mac app now checks for a recent committed queue when returning to a busy paused room. [Regression evidence](16-REGRESSION-REPORT.md) covers both failed attempts on 1298 and the targeted tests for 1299. No complete regression, board decision or release approval on this revision.

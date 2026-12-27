@@ -1000,7 +1000,8 @@ public actor Coordinator {
         return try await store.revisions(of: message.revisionRoot)
     }
     public func conversation(roomID: String) async throws -> (messages: [Message], revisions: [String: [Message]]) {
-        try await display(historyIn: roomID).conversation(roomID: roomID)
+        if let recent = try await store.shortConversation(roomID: roomID) { return recent }
+        return try await displayStore.conversation(roomID: roomID)
     }
     public func revisionGroups(roomID: String) async throws -> [String: [Message]] {
         try await conversation(roomID: roomID).revisions

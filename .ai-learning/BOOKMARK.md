@@ -21,6 +21,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 11 | 2026-12-27 | 3.0.2 (1296) working candidate | 768.229603 | pending | sc26-95 ×4, trial-patch-guard ×1, test-runner-path ×1 | None verified | Verify the tested patch first and run the complete shipped app suite. Keep both reply limits and preserve every failure, including errors during teardown. <!-- measured --> |
 | 12 | 2026-12-27 | 1297 | 717.65894 | pending | sc26-101 ×6, web-before-lint ×1, fixture-format ×1 | None verified | Build the offline web bundle before workspace lint. Confirm that a real client has written the partial response before pausing time. Retain both deadline controls. <!-- measured --> |
 | 13 | 2026-12-27 | 1298 | 786.626994 | pending | sc26-102 ×1, format-counts ×1 | None verified | Check the model received the expected foreground task before queueing. Inspect each terminal job count and test delayed acceptance. Run the frozen regression before the separate long diagnostics. <!-- measured --> |
+| 14 | 2026-12-27 | 1299 prospective | 610.593456 | pending | sc26-103 ×1, concurrent-store-fixture ×1, pin-after-room-switch ×2 | None verified | Measure both directions of a room change. Warm both readers, hold an earlier view and verify a saved pin after another connection changes the task plan. Keep the original time and size limits. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -774,6 +775,71 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1298",
   "build_test_seconds": 786.626994,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 14 · ShadowCode paused room switch · partial · 792.624 s</summary>
+
+~~~json
+{
+  "job": "ShadowCode paused room switch",
+  "profile": "mac-mini-1299-stamped-plain-recheck",
+  "unit": "method",
+  "units": 329,
+  "seconds": 792.624248,
+  "outcome": "partial",
+  "evidence": "Build 1299 focused test patch 4dff7b82cd3c818b6e938bd5d944ac689bc7be0c85087a6bfb07aae20db88e08. Retained failed checks and all supervised logs. Final summary 24cb073012ca160ba9aa165adfe36b7ded24f15ae8a5a39683dd25f7d2f82505 with 113 executions across 86 methods. See Shadowfetch-Review/16-REGRESSION-REPORT.md.",
+  "issues": {
+    "sc26-103": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Returning after a burst left the first room empty in the preceding full run. A focused fixture caught both reads using a pinned display view. The original slow phase was not isolated.",
+      "change": "Use a validated complete paused queue and a bounded fresh read. Check both directions, a pinned reader and the complete app suite."
+    },
+    "concurrent-store-fixture": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "Opening a second store after a write burst hit the library change guard before testing the pin.",
+      "change": "Open the second connection before the burst. Keep the library guard unchanged."
+    },
+    "pin-after-room-switch": {
+      "kind": "rework",
+      "count": 2,
+      "seconds": null,
+      "cause": "A second connection changed an existing pin without changing the message row number. The first attempted fix then lost the pin on fallback to the display reader.",
+      "change": "Use the primary connection data version to invalidate both histories and verify the pin before and after falling back."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "Selected methods on final patch": 86,
+    "Test executions on final patch": 113,
+    "First room shown in standard style (ms)": 57.818625,
+    "First room shown in shipped style (ms)": 60.078375,
+    "Swift methods listed": 1165
+  },
+  "quality": {
+    "Workflow efficiency": "partial | Both focused room-switch tests updated without an explicit reload. The five complete user workflows remain pending.",
+    "Usability": "partial | The selected room showed only its own content and the first room returned in order. No clean-user acceptance.",
+    "Reliability": "partial | Both selected lists and a fresh reader agree. Open writes, another connection and a held display snapshot exercised. Full recovery still pending.",
+    "Performance": "partial | The final focused switch showed the first room in 57.819 and 60.078 ms. Earlier timing probes did not reliably reproduce the delay. Endurance and complete workloads pending.",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | The three regression checks, 62 storage and lifetime checks, and 24 application checks in each style all passed on the final patch. Full suites pending.",
+    "Security and data integrity": "partial | Uncommitted changes bypass the fast path. Independent pin and task edits were visible across reader changes.",
+    "Distribution readiness": "pending"
+  },
+  "next": "Measure both directions of a room change. Warm both readers, hold an earlier view and verify a saved pin after another connection changes the task plan. Keep the original time and size limits.",
+  "run": 14,
+  "date": "2026-12-27",
+  "version": "1299 prospective",
+  "build_test_seconds": 610.593456,
   "crucible": null
 }
 ~~~

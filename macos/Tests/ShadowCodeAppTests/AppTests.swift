@@ -451,8 +451,15 @@ private func removeAppTestScratch() {
         #expect(caughtUp)
         #expect(model.roomTasks.first?.roomID == second.id)
         #expect(model.allTasks.allSatisfy { $0.state == .paused && $0.dispatchedAt == nil })
+        let returning = ContinuousClock.now
         model.selection = .room(first.id)
-        #expect(await eventually { model.roomTasks.count == 514 && model.messages.count == 514 })
+        let returned = await eventually { model.roomTasks.count == 514 && model.messages.count == 514 }
+        print("ROOM-BURST return=\(returning.duration(to: .now)) selected=\(model.currentRoom?.id == first.id) " +
+              "loaded=\(model.loadedRoomID == first.id) messages=\(model.messages.count) room=\(model.roomTasks.count) " +
+              "matching=\(model.allTasks.filter { $0.roomID == first.id }.count) error=\(model.error != nil)")
+        #expect(returned)
+        #expect(model.loadedRoomID == first.id)
+        #expect(model.roomTasks.map(\.id) == model.allTasks.filter { $0.roomID == first.id }.map(\.id))
         #expect(model.messages.map(\.body) == (1...514).map { "First \($0)" })
         #expect(model.error == nil)
         await model.shutdown()

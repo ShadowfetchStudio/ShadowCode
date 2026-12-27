@@ -490,3 +490,7 @@ Start new discovery on 1297. Confirm every Swift identity and the two Release be
 Build 1297 failed the first frozen regression in the ownership test. Its subsequent complete diagnostic Rust sweep passed but earns no qualification credit. Only the ownership integration tests and project records have changed in 1298.
 
 Freeze a new private archive. Prioritize the first complete regression, then reconcile the separate queue, app, opt-in and send trials. Retain both delayed and immediate ownership tests as evidence. Require fresh results throughout. No push before full certification.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+The two frozen regressions on 1298 stopped at built UI cleanup and then the customer-style room switch. Build 1299 changes how the Mac app reads a recently paused queue and detects message edits made through another connection. The final 113 focused executions passed. Keep the failed receipts. Check the full app in both styles and the three complete local regressions on this build before considering a streak. The opt-ins, performance, recovery, eight hours, independent scores and hosted checks remain outstanding. No push before certification.

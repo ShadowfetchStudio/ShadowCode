@@ -1077,3 +1077,9 @@ Connect to loopback and read the actual temporary file with the normal clock. Ad
 ### 27 December 2026 · ShadowCode 3.0.2 build 1298
 
 A job can be running while its first request is still in transit. The ownership tests now wait up to four seconds for the local model to capture the exact foreground prompt. Both jobs must be queued before dropping the owner. The delayed server handles one connection at a time, so also check the terminal request count of each cancelled job. Preserve the original four-second cancellation limit and verify the foreground job stays alive.
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+The app can revisit a paused room just as its message and task lists cross 512 rows. For a complete, all-paused queue, reuse only the verified, fully materialized task snapshot in its original order. Check the connection's change counter and data version. A global list with completed work can omit older tasks from a particular room, so it is ineligible.
+
+For this case read the committed conversation directly on the writer within one read transaction, up to 1,024 rows and 1 MiB of message bodies, artifact links and mentions. Longer or unverified reads use the display connection. The primary connection detects external commits and invalidates both readers’ incremental histories. A local append still decodes just the new row for a short room.

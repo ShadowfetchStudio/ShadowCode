@@ -190,3 +190,9 @@ Before and after scores remain pending for workflow efficiency, usability, relia
 With a delayed local server the initial queued cancellation check failed. The revised test passed directly and within both six-test suites. This verifies the test setup and the specific cancellation paths. The product behavior and timing limits have not changed.
 
 Before and after scores remain pending for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility. Five-workflow comparisons, independent reviews and Crucible remain incomplete. See [Bookmark](BOOKMARK.md).
+
+### 27 December 2026 · ShadowCode 3.0.2 build 1299
+
+The earlier stamped app run left the first room empty at the switch-back deadline. On the final focused patch, all 514 messages and tasks returned in order without a manual reload. The first successful observations were at 57.819 ms in the plain run and 60.078 ms in the customer-style run. Polling limits the timing precision. The earlier intermittent failure and different workloads preclude a speedup claim.
+
+Before and after scores for workflow efficiency, usability, reliability, performance, visual craftsmanship, distinctive value and accessibility remain pending. Five-workflow comparisons, clean-user acceptance, independent reviews and Crucible are incomplete. See [Bookmark](BOOKMARK.md).
