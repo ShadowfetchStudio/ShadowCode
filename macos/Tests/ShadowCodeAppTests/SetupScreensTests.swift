@@ -100,12 +100,44 @@ import Testing
         await model.shutdown()
     }
 
+    @Test func permissionsExplainWhichActionsShadowCodeCanControl() async throws {
+        let model = try await makeModel()
+        var routine = agent(.grokBot, commands: nil)
+        routine.autonomy = .readOnly
+        let profile = await ScreenText.of(AgentProfileSheet(agent: routine), model: model)
+        #expect(profile.contains("Read only cannot limit what Grok Bot does in its own app"))
+        #expect(!profile.contains("Every request to change something is denied"))
+        let settings = await ScreenText.of(PermissionSettings(), model: model)
+        #expect(settings.contains("Commands and external tools can change files elsewhere"))
+        await model.shutdown()
+    }
+
     @Test func theCommandDefaultSaysItAppliesToAllAgents() async throws {
         let model = try await makeModel()
         let text = await ScreenText.of(PermissionSettings(), model: model)
         #expect(text.contains("\nCommands\n"), "the section is named for what it does, not for one agent")
         #expect(text.contains("the default for all agents"))
         #expect(text.contains("Leave this off unless you need it."))
+        await model.shutdown()
+    }
+
+    @Test func compactSetupKeepsBothFooterActionsInView() async throws {
+        let model = try await makeModel()
+        do {
+            let setup = try #require(model.onboarding)
+            await setup.locate()
+            for dark in [false, true] {
+                let size = CGSize(width: 760, height: 560)
+                model.windowHeight = size.height
+                let hosted = HostedView(OnboardingView(onboarding: setup), model: model, size: size, dark: dark)
+                defer { hosted.close() }
+                await hosted.settle()
+                try SnapshotTests.verifySetupFooter(in: hosted.hosting, window: hosted.window)
+            }
+        } catch {
+            await model.shutdown()
+            throw error
+        }
         await model.shutdown()
     }
 
@@ -332,7 +364,7 @@ import Testing
     func connected(_ kind: AgentKind, _ program: URL, _ model: AppModel) async throws -> AgentRecord {
         let passed = HealthCheck(outcome: .passed, summary: "It replied.", steps: [], reply: "ok", duration: .zero)
         let agent = try await model.coordinator.connect(kind: kind, name: kind.displayName, executable: program, modelID: nil,
-                                                        agentID: "agent-\(kind.rawValue)", check: passed)
+                                                        agentID: newID(), check: passed)
         await model.reloadAll()
         return agent
     }
@@ -491,6 +523,7 @@ import Testing
         let model = try await makeModel()
         for deleting in [false, true] {
             let pi = try await connected(.pi, OnboardingTests.fakeAgent, model)
+            #expect(model.agents.contains { $0.id == pi.id && !$0.isRemoved })
             let folder = model.coordinator.paths.agentProfile(pi.id)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("history".utf8).write(to: folder.appendingPathComponent("session"))
@@ -564,6 +597,9 @@ import Testing
         let text = await ScreenText.of(PrivacySettings(), model: model)
         #expect(text.contains("Help › Report a Problem"))
         #expect(text.contains("Reports are public"))
+        #expect(text.contains("private details the filters may have missed"))
+        #expect(text.contains("Saving does not send a report"))
+        #expect(!text.contains("never in files or logs"))
         await model.shutdown()
     }
 

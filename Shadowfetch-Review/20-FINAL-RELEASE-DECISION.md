@@ -1,3 +1,19 @@
+# 1300 local work · Interim release disposition
+
+**VERIFICATION INCOMPLETE**
+
+The chair's last independent finding was 67/100 with approval withheld on 1299. The initial weighted score was 72.95. There is no updated board score or final acceptance of 1300. Targeted successes support further testing. They cannot establish a clean archive, three clean regressions, endurance, minimum platform support, real assistive technology behavior or current hosted checks. Do not publish or push. Preserve the older assessments below as historical records.
+
+---
+
+# Build 1299 · Interim assessment
+
+**VERIFICATION INCOMPLETE**
+
+The eleven initial assessments all withheld acceptance. The weighted 72.95 and chair 67 fall below the enterprise thresholds. The current full regression has recorded a timeout and unresolved draft persistence and workflow findings remain. No passing streak, endurance result, corrected-candidate review or approval has been admitted. The chair's final tribunal follows the applicable correction and verification rounds. No push, release or deployment is authorized.
+
+---
+
 # ShadowCode · 25 December 2026 · final release decision
 
 ## 1 · Verdict

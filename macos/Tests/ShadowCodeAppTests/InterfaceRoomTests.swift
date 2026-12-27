@@ -759,7 +759,9 @@ import Testing
         app.model.deleteRoom(other)
         #expect(await eventually { app.model.pendingDeletion != nil })
         let banner = HostedView(UndoDeleteBanner(), model: app.model, size: CGSize(width: 600, height: 300))
-        let undo = await banner.elements().first { $0.label == "Time left to undo" }
+        let elements = await banner.elements()
+        #expect(elements.contains { ($0.label + $0.value).contains("Quitting ends Undo") })
+        let undo = elements.first { $0.label == "Time left to undo" }
         #expect(undo?.value.contains("second") == true, "\(String(describing: undo?.value))")
         banner.close()
         let queue = ModelQueueSnapshot(active: ModelSlotEntry(agentID: "ada", modelID: "m", enqueuedAt: .now.addingTimeInterval(-130),

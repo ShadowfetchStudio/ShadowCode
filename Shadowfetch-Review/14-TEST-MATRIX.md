@@ -1,3 +1,35 @@
+## Build 1300 local diagnostics
+
+| Scope | Evidence actually obtained | Next acceptance check |
+| --- | --- | --- |
+| Draft atomicity | 3/3 failed on old code, then 3/3 passed on the first proposal. Both commit and rollback cases passed on i. | Repeat on exact packaged source and validate restarts |
+| Bridge, history, agents, setup and recovery | 268 core passes, one conditional export separately passed. App checks included 20 passes in four suites and 17 passes on the later proposal. | Rerun all Debug and Release identities and cleanup scenarios |
+| Light and dark Mac controls | First SDK 15 selection passed 10 of 11 methods. The setup image harness rejected a valid missing-agent action before checking bounds. | Fresh snapshot run, real keyboard and assistive technology checks |
+| Portable web | Offline install and typecheck passed. First Vitest run failed after 748 passes. Second ran all 877. Vite and bundle isolation passed, main chunk 616.79 kB minified. | Native OS packaging, real desktop controls and performance |
+| Portable engine | Formatting and 15 targeted cases passed in the complete test copy, 712 filtered in those three targets. | Broader suites and real save behavior on supported systems |
+| Local scripts | 52 Python tests passed. Build-input and probe checks succeeded. | Repeat against the frozen source and artifact |
+
+Each row is diagnostic. Do not sum the rows or assume them equivalent to a single full run.
+
+---
+
+# Test matrix · 1299 intake
+
+| Area | Observed evidence | Still needed |
+| --- | --- | --- |
+| Test-only release artifact | 38 files matched, three native executables | Release distribution, actual upgrade and removal |
+| Portable baseline | UI 870 passed. Rust 1,522 passed, 20 ignored across 95 suites. Three separate ignored cases passed, including real built-project cleanup | Reconcile remaining identities and run supported desktop operating systems |
+| Native inventory | 845 Kit and 320 App in Debug and two Release inventories | Full serial and parallel outcomes |
+| SDK 15.0 presentation | 318 passed and two skipped, 139 main plus 20 setup images validated | Independent visual review, real keyboard and VoiceOver |
+| Paused queue switch | 514 messages and tasks returned in 55.089 ms in the complete stamped selection | Recheck in the whole regression |
+| Room durability | 30 reopens, no duplicate work, approval or write after cancellation | Sustained work, recovery and larger adverse conditions |
+| Session lifetime | Started path exceeded 60 seconds in the first full regression | Separate storage from retention, reproduce before correcting |
+| Environment | Mac M6 with 24 GiB on macOS 27.3.1 arm64 | Other hardware, 13 external opt-ins, two model cases and five installer cases, exact hosted SHA |
+
+Detailed receipts are under board97/evidence/sc. Prior matrices below retain their original scopes.
+
+---
+
 # ShadowCode · 25 December 2026 · test coverage
 
 | Check | Baseline | Candidate |

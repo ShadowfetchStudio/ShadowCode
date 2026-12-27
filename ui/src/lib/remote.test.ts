@@ -117,7 +117,15 @@ describe("pairing links", () => {
 
 describe("remote bridge", () => {
   it("downloads only the snapshot whose bytes match the reviewed preview", async () => {
-    const content = '{"schema":1,"checks":[]}\n';
+    const content =
+      JSON.stringify({
+        schema: 1,
+        scope:
+          "App version, runtime, OS, architecture and capture time. Doctor checks (0 included, 0 omitted) · Recent runs (1) · Filtered app log lines (0). Remote access omits the app log.",
+        checks: [],
+        runs: [{ status: "completed", run: { provider: "llamacpp" } }],
+        log: { lines: [] },
+      }) + "\n";
     const id = "a".repeat(32);
     const { fetcher, calls } = fakeFetch(() =>
       json(200, { id, filename: "shadowcode-diagnostics.json", content }),

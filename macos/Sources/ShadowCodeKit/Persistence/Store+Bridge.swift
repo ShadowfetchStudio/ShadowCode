@@ -107,12 +107,38 @@ extension Store {
         return rows.compactMap { row in row.string("data").flatMap { try? decoder.decode(T3Milestone.self, from: Data($0.utf8)) } }
     }
 
+    enum SavedBridge: Sendable {
+        case absent
+        case connection(BridgeConnection)
+        case cleanup(BridgeCleanup)
+    }
+
+    /// Only a successful lookup with no row counts as absent. A damaged
+    /// record may still be the only reference to a grant-specific item.
+    func savedBridge() throws -> SavedBridge {
+        guard let row = try db.query("SELECT value FROM settings WHERE key = ?", [ShadowBridge.connectionKey]).first else {
+            return .absent
+        }
+        let invalid = ShadowError.storage("Couldn't read the saved T3 Code connection.")
+        guard let text = row.string("value") else { throw invalid }
+        let data = Data(text.utf8)
+        if let pending = try? JSONDecoder().decode(BridgeCleanup.self, from: data) {
+            guard pending.validReceipt else { throw invalid }
+            return .cleanup(pending)
+        }
+        guard let connection = try? JSONDecoder().decode(BridgeConnection.self, from: data) else { throw invalid }
+        return .connection(connection)
+    }
+
     /// The cursor, the saved scope and its cached private rows must change together.
     /// A full connection exchange also resets data belonging to the previous identity.
     func commitBridgeConnection(_ connection: BridgeConnection, projects: [T3Project]? = nil,
                                 session: BridgeSession) throws {
         let data = try JSONEncoder().encode(connection)
         try session.check()
+        if case .cleanup = try savedBridge() {
+            throw ShadowError.invalidInput("In Settings › ShadowBridge, retry local cleanup before connecting again.")
+        }
         try db.transaction {
             if let projects {
                 try db.execute("DELETE FROM bridge_projects; DELETE FROM bridge_threads; DELETE FROM bridge_events;")
@@ -187,11 +213,14 @@ extension Store {
         try setSetting(key, cursor)
     }
 
-    /// Disconnecting removes ShadowCode's whole copy of T3 Code's data.
-    public func clearBridgeData() throws {
+    /// Only the active library changes. Existing recovery copies are preserved.
+    public func clearBridgeData() throws { try clearBridgeData(pendingCleanup: nil) }
+
+    func clearBridgeData(pendingCleanup: String?) throws {
         try db.transaction {
             try db.execute("DELETE FROM bridge_projects; DELETE FROM bridge_threads; DELETE FROM bridge_events;")
             try db.run("DELETE FROM settings WHERE key LIKE 'bridge.%'")
+            if let pendingCleanup { try setSetting(ShadowBridge.connectionKey, pendingCleanup) }
         }
     }
 }

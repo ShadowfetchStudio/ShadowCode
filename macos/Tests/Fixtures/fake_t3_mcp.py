@@ -128,6 +128,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/oauth/mcp/revoke":
             f = dict(urllib.parse.parse_qsl(raw.decode()))
             with lock:
+                if state["config"].pop("hold_revoke", False):
+                    state["stats"]["holding"] = True
+                    lock.wait_for(lambda: not state["stats"].get("holding"), timeout=10)
+                if state["config"].get("revoke_unavailable"):
+                    return self.reply(503, {})
                 state["revoked"].append(f.get("token", ""))
                 state["tokens"].pop(f.get("token", ""), None)
                 lock.notify_all()

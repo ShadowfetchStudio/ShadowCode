@@ -1,3 +1,15 @@
+## Remaining for 1300
+
+Prioritize the complete regression gate, the signed local test archive, the independent rechecks in [the register](13-DEFECT-REGISTER.md) and a new eleven-seat board. Test recovery after abrupt termination at the starter room and Keychain boundaries. Verify accessibility of links embedded in longer paragraphs, real focus and speech. Check the smaller setup size in a running window. Investigate the portable entry chunk size with a user-visible loading measurement before splitting it. Preserve the previous 50 ms outliers and require the original measured matrix, registration, qualification, three clean passes and eight active hours. The blocked external, manual and minimum-platform checks remain separate. No external upload, installation or production change is authorized by the review.
+
+---
+
+# 1299 · Pending work
+
+Address incomplete draft saves first, then ownership and migration, missing branch context, consent, recovery and workflow failures. Retain the original method coverage and deadline for the session lifetime test. Check each confirmed observation against the [register](13-DEFECT-REGISTER.md). Keep requests for new features separate from release blockers. Additional physical, provider, platform, archive, independent and hosted checks remain unverified.
+
+---
+
 # ShadowCode · 25 December 2026 · remaining work
 
 **17 newly confirmed** (P0 1, P1 2, P2 11, P3 3). Corrections implemented for 17. Independent verification supports 17 completed corrections within the scope in [record 13](13-DEFECT-REGISTER.md). All are local results. New open P0 0, P1 0, P2 0, P3 0. No P4 proposal counted as a defect.

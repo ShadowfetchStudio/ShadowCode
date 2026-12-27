@@ -1,3 +1,138 @@
+# Build 1299 · Product · Initial independent review, 27 December 2026
+
+Charlotte Bennett gave **70/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/09/ with SHA-256 `4ca153c1d25fad4c6dac0376942c3c84444b2f00d9fcf7d755e30130e66b89a1`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 (1299) · Initial enterprise review
+
+**09 · Charlotte Bennett · Product Officer · 27 December 2026**
+**BLOCKED · 70/100 raw · Private**
+
+## Executive judgment
+
+The strongest reason to use ShadowCode is to assign two independent agents different jobs, inspect their competing edits in one place and keep the good work if one fails. The candidate demonstrates that sequence with test agents. The next question a user will ask is “Can the second agent check what the first one just said?” The answer depends on whether the second agent’s session stayed open. That inconsistency weakens the central reason to adopt rooms. First setup also treats a potentially billable test as a side effect of Continue, and a user who follows the model download guidance can reach a room without the selected local agent.
+
+Hold acceptance for 09-A through 09-C. The findings concern what the client passes to an agent, the decision it presents and the state it retains. I observed no actual provider charge, wrong model answer, data loss or unintended transmission. Production remains paused.
+
+## Score and deductions
+
+| Frozen check | Raw | Supported value and remaining deduction |
+| --- | ---: | --- |
+| Value and positioning | 14/20 | A free Apache 2.0 harness coordinates distinct owners, competing changes and reversible decisions. The reused-session handoff is incomplete (−4). No controlled evidence shows time saved against separate agent sessions (−2). |
+| First success | 13/20 | Guided selection, hardware advice, a connection check and a draft make the first safe action clear. Advancing during download can strand the agent (−3). Clean installation through useful work with two real agents is unmeasured (−4). |
+| Repeat use | 16/20 | Restored rooms, independent outcomes, duplicate retry suppression and recovery of paused work are demonstrated. Some diagnostic sends stall (−1). Sustained human effort, recovery and retention remain unknown (−3). |
+| Discoverability | 15/20 | Search, named approvals, visible turns and mention suggestions expose frequent actions. A selected memory can disappear behind a saved filter (−2). Unaided discovery and understanding of who receives context remain unverified (−3). |
+| Trust and upgrade clarity | 12/20 | Manual update, recovery, redaction and account controls have useful guidance. The initial Grok check bypasses the equivalent cost decision (−4), review labels differ from the build (−1) and customer update and rollback lack direct proof (−3). |
+
+Each deduction is assigned once. These are judgments under the frozen Product checks. No normalization, historical credit, credit for proposed changes or release certification.
+
+## What the evidence establishes
+
+**Applicability and pricing.** README.md lines 3–21, 42–86, 152–177 and 199–234 separate the free app from agent installation, subscriptions and local inference. Apple silicon, macOS 15+, a catalog model and enough memory matter. A 2.5 GB suggested download and the 8 GB limit make “All models” a poor literal buying guide. Agents can progress independently, but local inference takes turns. A team already running compatible agents gets the clearest benefit when edits overlap. A solo user with one agent pays setup time without the same coordination benefit. The latter is product judgment. No dollar cost or measured savings is inferred.
+
+**First and returning jobs.** In `evidence/sc/runs/opt-scq07-sc-shots/stdout.log` lines 328–334, the five-job test passed on both phases. These are the recorded seconds inside the test, including its polling. They exclude human reading, installation, provider sign-in and model downloads.
+
+| Job | New | Returning | What was timed |
+| --- | ---: | ---: | --- |
+| Open workspace | 0.029245833 | 0.277087208 | First project open after startup versus a fresh coordinator and profile reload |
+| Connect agents | 0.207818292 | 0.127178042 | Check and add two fixtures versus recheck restored agents |
+| Divide work | 0.070200583 | 0.06881275 | Two directed tasks reach success |
+| Resolve and undo | 0.143576542 | 0.148666292 | Insert competing approvals, keep Beta’s edit, preserve an unrelated user edit through Undo |
+| Isolate failure | 0.131613708 | 0.1377075 | Alpha fails while Beta completes |
+
+`macos/Tests/ShadowCodeAppTests/CrucibleR6AppTests.swift` lines 11–70, 73–130 and 140–215 use fake ACP processes, programmatic actions and constructed approval records. Two returning retry calls converge on one task that fails again in 0.1941295 s. Its sibling stays successful and later fresh work succeeds. The first row uses different start conditions. The timings cannot establish a user speedup. The test never requires Beta to act on Alpha’s answer.
+
+**Recovery and return.** I matched the executable inside the ZIP to each of the 22 trial records, checked their log and result hashes, compared every raw ROOM-CYCLE with its saved fill, recomputed slow sends and read all reopen checks. Each of 80 cycles held 230 accepted, returned, queued, visible, ordered sends with zero duplicates. The 40 quit and 40 kill reopens each show 230 paused, one interrupted, zero approvals and zero writes. That protects a user from silent replay. It does not prove all these tasks were later resumed successfully.
+
+| Group | Sends | Above 50 ms | Interpretation |
+| --- | ---: | ---: | --- |
+| scq07-q-1 through q-3 | 6,900 | 0 | Qualification, 10,000 prior messages |
+| scq07-m, 16 subtrials | 7,360 | 2 | Diagnostic first sends of 426.372042 and 208.731542 ms in m-lwiu and m-lwit |
+| scq07-r, three depths | 4,140 | 1 | Diagnostic first send of 81.151417 ms at 1,000 prior messages |
+
+See the corresponding `run.log` lines 33, 35 and 115 in those three diagnostic directories. These were the cycles later ended by kill. That does not establish the cause. Separately, `opt-scq07-sc-queue/stdout.log` lines 6–8 show 98.202292 ms at size 500 despite a passing benchmark. The 230-send case had no such miss. Lines 6–17 of the shipped queue log cover stopping the right repeated prompt and keeping approvals visible. Lines 77–85 of the stress log record 565 rooms, 1,695 turns and 142 undos. Lines 5–8 of the export log cover ordered export beyond 100,000 messages.
+
+**Discovery.** `ShadowCodeApp/Model/WorkspaceSetupAction.swift` lines 8–27 and `Views/RootView.swift` lines 315–338 route an empty workspace to the next applicable action. The compact mention list gives arrow and Return guidance. The compact approval room distinguishes Bo’s command from Ada’s file diff and shows both waiting tasks. An empty Inbox explains what belongs there. Lines 51–69, 522–542, 640–654, 763–792 and 995–1001 of the stamped log support finding requests across rooms, locating memory by project, preserving failed text and identifying the waiting agent.
+
+**Portable 2.3.1.** README.md lines 386–403 and 435–439 distinguish the older Linux and Windows workflow and warn that packages are unavailable there. `ui/src/components/Onboarding.tsx` lines 40–83 defaults to asking and checks model readiness. `ModelSetup.tsx` lines 124–153 explains pay-per-use versus existing subscriptions. `settings/AccountsPage.tsx` lines 587–592 exposes unknown billing. In the completed `sc_6f5e7957_f433_001-*` runs, lines 107–109 and 196–207 of the UI log record model recovery, billing consent and 870 passing tests in 154 files under happy-dom. Lines 153–156, 660–667, 1505 and 1868–1870 of the legacy log cover context handoff consent, attachment preservation, untrusted workspaces and uncertain billing. I summed 95 Rust result lines to 1,522 passed, zero failed and 20 ignored. Separate builtui, loopback and savedpage cases passed in their own scopes. No packaged Windows or Linux journey follows from those runs.
+
+## Confirmed findings and adverse cases
+
+Locations below are in `projects/shadowcode-board97`. App and Kit mean `macos/Sources/ShadowCodeApp` and `macos/Sources/ShadowCodeKit`. A–D are independent static traces. The listed runtime reproductions have not been run. E was executed on the saved files.
+
+### 09-A · P2 · Collaboration and shared context
+
+1. Start Beta in a two-agent room. Keep the ACP session alive on the same branch with unchanged permissions.
+2. Ask only Alpha for a short unique decision that appears solely in its reply. Wait for completion. Ask only Beta to quote that decision without repeating it.
+3. Compare the outbound prompt with the same follow-up on a fresh Beta session.
+
+**Expected.** The reviewer receives the relevant decision under the room’s sharing policy, or the user learns that a handoff is required. README.md line 333 and docs/USER_GUIDE.md lines 41–45 tell users other participants can see the history.
+
+**Actual and cause.** Kit `Coordinator/Coordinator.swift` lines 1028–1043, 1122–1138 and 1152–1161 send the directed objective to its owner. Lines 1774–1786 return a matching live session with isNew false. Lines 1918–1926 and 2213–2219 allow ten minutes of idle reuse. Lines 1380–1383 and 1443–1445 give an ordinary new task no retry context. Lines 1945–1975 and 2098–2120 add room history only to a new non-webhook session. `Adapters/ACPSession.swift` lines 399–418 forwards that text. Alpha’s intervening reply is absent from the reused Beta prompt. The UI can show the decision while the reviewer lacks it. The tested independent tasks never check this handoff.
+
+**Correction and verification.** Give the user a clear way to include the relevant reply, or deliver bounded, attributed, previously unseen history within the permitted scope. Keep webhook restrictions and avoid silently expanding cloud sharing. Capture two adapters’ inputs across reuse, restart, queued messages and branch changes. Assert the unique reply appears exactly once when shared, never on another branch, and that omitted context is explained.
+
+### 09-B · P2 · Account use and cost transparency
+
+1. In a controlled test fixture, present an installed Grok with a valid session but no saved ShadowCode connection. Select it alone on first setup and choose Continue.
+2. Compare this with Add Agent and the profile’s Check Again.
+
+**Expected.** Before sending the test, explain cloud use and possible plan consumption, then obtain a specific decision. **Actual.** The tile identifies a subscription and own sign-in. Continue drives the test without the cost dialog. This is a fixed check prompt in a check workspace. There is no evidence of an actual charge or project upload.
+
+**Cause and impact.** App `Views/OnboardingView.swift` lines 67–76, 114–116 and 199–206 plus `Model/OnboardingModel.swift` lines 142–151, 205–212 and 280–318 reach Kit `Coordinator/Coordinator.swift` lines 777–799. Kit `Adapters/OtherAdapters.swift` lines 3–12, 31–37 and 71–73 explicitly describe the cost and invoke ConnectionCheck. `Adapters/HermesAdapter.swift` lines 215–239 sends the prompt after session startup. App `Views/AddAgentWizard.swift` lines 341–361 and `Views/AgentsView.swift` lines 302–305 provide the missing choice elsewhere. The first path can consume account usage before the user expects a test.
+
+**Correction and verification.** Reuse that decision for first setup and retries. Count test prompts with a fake account adapter. Selection, Back, denial and Skip must send zero. One explicit confirmation should send one. Include mixed local and subscription choices. The stamped log at lines 750–753 covers a sign-in problem, not this signed-in case.
+
+### 09-C · P2 · First room during a local download
+
+1. Choose an installed local agent without a model and start the recommended download. Continue While Downloading. Let the initial check finish waiting for the model.
+2. On Connect choose Continue, leave Your First Room open until installation completes, then go Back.
+
+**Expected.** Following “Keep setup open” connects the agent or presents an explicit retry. **Actual.** The model event is ignored on the room step. Back changes only the step. With sufficient memory the row can still direct the user to download the already installed model and offers no retry. Finishing now can create an empty room. The room does warn when empty. Going back again and re-entering connection can recover.
+
+**Cause and impact.** App `Model/OnboardingModel.swift` lines 38–55, 149–184, 216–242, 263–269 and 390–394 allow Continue while waiting, restrict model events to Connect and include only connected IDs. `Model/AppModel.swift` lines 1009–1013 forwards the event. `Views/OnboardingView.swift` lines 70–83, 287–295, 334–339, 398–400 and 422–425 expose the conflicting states. README.md lines 165–170 makes the same promise. A user can wait through a large download and still have no one to answer.
+
+**Correction and verification.** Reconcile waiting local choices on return and explicitly offer to connect them on the room step, preserving the option to continue empty. Extend `macos/Tests/ShadowCodeAppTests/SetupScreensTests.swift` lines 219–255 beyond Connect. Inject completion before, during and after navigation. Require one check, correct membership, an unsent draft and zero checks after Skip. Stamped log lines 892–897 cover the neighboring cases.
+
+### 09-D · P3 · Memory search loses the selected result
+
+Leave Approved selected in a project containing an approved note and a distinct pending note. From a room, use ⌘K to find and open the pending note by its unique title. **Expected.** The selected note is visible. **Actual.** Only the approved note appears. The list is nonempty, so the empty-state Show All action never appears. Changing the filter manually recovers it.
+
+Kit `Coordinator/Coordinator.swift` lines 1293–1297 searches all states. App `Views/WorkspaceViews.swift` lines 118–126 passes only the workspace ID. `Model/AppModel.swift` lines 186–189, 361 and 381–395 retain the filter. `Views/ActivityInboxMemory.swift` lines 363–381 and 400–414 exclude the result. Open the selected ID in Details or reveal it temporarily without losing the filter. Test keyboard and mouse selection across projects with duplicate titles and unrelated visible records. `InterfaceDetailTests.swift` lines 449–475 and stamped log lines 532–534 cover project switching and remembering a reply separately.
+
+### 09-E · P3 · Upgrade identification
+
+**Executed offline.** Compare the archived Info.plist and Git commit count with README.md line 9, CHANGELOG.md line 3 and docs/USER_GUIDE.md line 5. Expected an unambiguous way to identify the reviewed build. Both machine values say 1299. All three labels name 1275. The README distinguishes the earlier public 3.0.2, but testers can still cite the wrong review build. `macos/scripts/build-app.sh` lines 77–78 derives the number from Git while the text uses fixed numbers. Identify the review branch separately from historical entries and generate the build mapping with the archive. Check the next package, Settings, diagnostics and version-specific notes together. No hosted page was queried.
+
+## Unverified concerns and next evidence
+
+- Opening a new folder supplies all current agent IDs (App `Model/AppModel.swift` lines 1451–1465). Typing no recognized mention targets the room. Opening alone sends nothing. Settings and bundled Help explain online context. Test whether users can predict the recipients and distinguish directing a reply from restricting history, including Quick Chat and a path-like mention, before any send. No unintended disclosure is alleged.
+- Run the five jobs with clean and returning users on the same sample project. Measure actions, switches, repeated explanations, waiting, failures and time to the first correct two-agent outcome. Include a day-later return and a user who wants no paid service. Check the 8 GB route, a failed download and a removable agent. Compare with two separate sessions and a manual transfer of the same decision.
+- README.md lines 116–128 and 271–298 explain the manual backup, format change, rollback losses and separate 2.x data. App `ShadowCodeScene.swift` lines 266–285 links to releases and main-branch notes. Stamped log lines 924–927 and 959–970 and named log lines 23–30 and 36–49 support recovery controls. Still needed are an actual distribution build, clean install, version-specific upgrade, rollback from a preserved copy, retained portable history, and checks on supported target systems. No production or provider operation was attempted.
+
+## Strategic proposals, separate from defects
+
+My preference is to lead with one concrete job such as having one agent draft a change and a second check it before approval. Show prerequisites and account use alongside that choice. Keep the option to browse by popularity. Test this against the present greeting with the same task and equipment. The preference itself carries no deduction. Repeat use and willingness to adopt remain hypotheses.
+
+## Evidence boundaries and provenance
+
+The candidate at `6f5e79574318a3016e974d0062c5f4f386e1cabd` was clean on `review/board97-sc`. I verified every freeze reference and compared the archived Help file directly with source. The ad hoc test bundle executable SHA-256 is `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484`. The adjacent JSON binds the ZIP, rubric, raw logs and this report. Its references are relative to board97.
+
+The stamped runner recorded 318 passed and two skipped among 320 identities. The two benchmarks have separate optimized passes at bench log lines 73 and 101. The focused record reports 38 executions across 34 unique tests. Discovery of 1,165 identities is inventory only. I excluded the incomplete live core run at the 16:27 UTC evidence cutoff. No builds, GUI sessions, test launches, external services or other reviews were used.
+
+The shots plan at lines 56–57 identifies both output folders. I checked counts and modification times against the 14:35–14:58 UTC run, then read the seven PNGs below. The counts match 139 and 20. The run receipt binds the plan and logs. These image hashes capture my observations, without implying a prior per-image attestation. SetupSnapshotTests.swift lines 21–43 injects download progress and memory limits. The images show the controls and copy only.
+
+| Saved image under opt-scq07-sc-shots | SHA-256 observed |
+| --- | --- |
+| `shots/setup-choose-compact-dark.png` | `d939426b3b59b64511f93083a1194239e8a464e99109c40521034cd011ee1ec6` |
+| `shots/setup-room-compact-light.png` | `69bdf106f3deeff73a66c5d5fde36aa86e9e81f6ef919eb77f8160a6030a949e` |
+| `setup-shots/setup-connect-downloading.png` | `8f61bda1d6fd10bb3693689e4c5b38b0574317cd9a40595914b812723cbf838f` |
+| `setup-shots/setup-connect-8gb.png` | `73302f8f7f70313cafc0dc581ae2d43a6e45b0f13067e3101d7c571007dc11fb` |
+| `shots/room-approval-compact-light.png` | `bde5f6f0c0cd856632a39f131dfcb1c9c0824ef823de172e331a75d6df2ff6f4` |
+| `shots/room-mention-list-compact-light.png` | `0c3faf3aa74d297bf8ecc02a85286db62b87d151830ebbe4ea52aaa2974301ca` |
+| `shots/inbox-compact-dark.png` | `1c7d394555b64fb3913850f053b513081be1701244617f768605b05c673259f5` |
+
+---
+
 # ShadowCode · 25 December 2026 · Product · Charlotte Bennett
 
 The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.

@@ -1,5 +1,11 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## 27 December 2026 · Build 1300 review
+
+Group a draft body and its file references in a single transaction. If a writer is already running, use a savepoint to preserve unrelated edits. Compare the complete saved row with an exactly representable test time. Bind a picked participant to its ID. Ask for confirmation if names in the text would widen the audience, and check the roster at dispatch. Determine prompt eligibility before limiting history. Preserve visible revision neighbors and fetch interruption state without relying on the first 200 completed tasks.
+
+Commit the starter draft with the first room. Protect historical senders from stale profile saves. Use temporary access for checks on a new local profile and confirm durable storage on connection. Account cleanup must preserve live events and pending retries. Give a standalone Markdown link a native control with the same opening policy. Keep diagnostic previews scoped to their originating view. The [correction log](../Shadowfetch-Review/15-CORRECTION-LOG.md) distinguishes proposed changes from measured behavior.
+
 [25 December 2026 · Adversarial board](BOARD_2026-12-25.md) · The storage layer owns temporary files and retirement timing. A page ceiling and repeated-token guard terminate unbounded project discovery. The bridge saves the effective event mode. Invalid build arguments stop before signing identity selection. Older unmarked partial files are left alone. This trades possible disk use for protection of unrelated data.
 
 [R28](CRUCIBLE_R28.md) · Capture the owning turn before suspension. Recheck its identity before requesting permission and dispatch. Index original tasks by correlation while preserving order and excluding revisions.

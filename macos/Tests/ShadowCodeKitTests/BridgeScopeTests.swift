@@ -193,6 +193,41 @@ import Testing
         #expect(try await store.bridgeEvents().map(\.id) == ["newer"])
     }
 
+    @Test func previousGrantCleanupKeepsTheActiveEventStreamAndCursorTogether() async throws {
+        let fake = try FakeT3()
+        let (first, store, secrets) = try await connectedBridge(scope: [gammaProject], fake: fake)
+        await first.stop()
+        var saved = try #require(await first.current().connection)
+        saved.retiredAccounts = [ShadowBridge.tokenAccount]
+        try secrets.write("old", for: ShadowBridge.tokenAccount)
+        try await store.setSetting(ShadowBridge.connectionKey, String(decoding: JSONEncoder().encode(saved), as: UTF8.self))
+        let key = ShadowBridge.cursorKey("thread.run_settled")
+        try await store.setSetting(key, nil)
+        let bridge = ShadowBridge(store: store, secrets: secrets)
+        await bridge.start()
+        defer { Task { await bridge.stop() } }
+        try #require(try await eventually { try await store.setting(key) == "c.0" })
+
+        let gate = AsyncStream.makeStream(of: Void.self)
+        defer { gate.continuation.finish() }
+        let retry = Task {
+            await bridge.retryPreviousCleanup(beforeSave: { for await _ in gate.stream { break } })
+        }
+        try #require(try await eventually { try secrets.read(ShadowBridge.tokenAccount) == nil })
+        await #expect(throws: ShadowError.self) { try await bridge.setScope([alphaProject]) }
+        let event: JSONValue = ["type": "thread.run_settled", "threadId": .string(waitingThread),
+                                "status": "completed", "outcome": "completed"]
+        try await fake.control("emit", event)
+        try #require(try await eventually { try await store.setting(key) == "c.1" })
+        gate.continuation.finish()
+        await retry.value
+        try await fake.control("emit", event)
+        try #require(try await eventually { try await store.setting(key) == "c.2" })
+        #expect(try await store.bridgeEvents().count == 2)
+        #expect(await bridge.current().connection?.projectScope == [gammaProject])
+        #expect(await bridge.current().connection?.needsPreviousCleanup == false)
+    }
+
     @Test func choosingNoProjectsNeverSubscribesToAnUnfilteredStream() async throws {
         let fake = try FakeT3()
         let (bridge, store, _) = try await connectedBridge(scope: [], fake: fake)

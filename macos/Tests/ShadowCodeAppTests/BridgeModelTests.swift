@@ -33,6 +33,23 @@ private final class FakeT3Server: @unchecked Sendable {
     }
 }
 
+private struct RefusingBridgeDeletion: SecretStore {
+    let memory: MemorySecretStore
+    func read(_ account: String) throws -> String? { try memory.read(account) }
+    func write(_ value: String, for account: String) throws { try memory.write(value, for: account) }
+    func delete(_ account: String) throws { throw ShadowError.denied("private fixture detail") }
+}
+
+private struct LockedBridgeSecrets: SecretStore {
+    let memory: MemorySecretStore
+    func read(_ account: String) throws -> String? {
+        if try memory.read("locked") != nil { throw ShadowError.denied("private Keychain detail") }
+        return try memory.read(account)
+    }
+    func write(_ value: String, for account: String) throws { try memory.write(value, for: account) }
+    func delete(_ account: String) throws { try memory.delete(account) }
+}
+
 @MainActor @Suite(.serialized) struct BridgeModelTests {
     func makeModel() async throws -> AppModel {
         let root = try appTestScratch.get()
@@ -94,7 +111,156 @@ private final class FakeT3Server: @unchecked Sendable {
         #expect(bridge.detailError == nil)
         bridge.disconnect()
         #expect(try await waitFor { !bridge.isConnected })
+        #expect(try await waitFor { bridge.disconnectResult != nil })
+        #expect(bridge.disconnectResult?.revocation == .acknowledged)
+        #expect(bridge.disconnectResult?.needsRetry == false)
         await model.shutdown()
+    }
+
+    @Test func localFailureIsVisibleAndRetrySurvivesReopening() async throws {
+        let fake = try FakeT3Server()
+        let root = try appTestScratch.get().appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("bridge.sqlite")
+        let store = try Store(url: url)
+        let memory = MemorySecretStore()
+        let first = ShadowBridge(store: store, secrets: RefusingBridgeDeletion(memory: memory))
+        let page = try await first.beginSignIn(address: fake.base.absoluteString)
+        _ = try await URLSession.shared.data(from: page)
+        try #require(try await first.finishSignIn(timeout: .seconds(10)).passed)
+        let closing = BridgeModel(bridge: first, store: store)
+        await closing.start()
+        try #require(try await waitFor { closing.isConnected })
+        var spoken: [String] = []
+        closing.announce = { spoken.append($0) }
+        closing.disconnect()
+        try #require(try await waitFor { !closing.disconnecting })
+        let result = try #require(closing.disconnectResult)
+        #expect(result.needsRetry)
+        #expect(result.cacheRemoved && !result.credentialRemoved)
+        #expect(result.revocation == .acknowledged)
+        #expect(!result.message.contains("private fixture detail"))
+        #expect(spoken == [result.message])
+
+        let reopened = try Store(url: url)
+        let second = ShadowBridge(store: reopened, secrets: memory)
+        await second.start()
+        let retry = BridgeModel(bridge: second, store: reopened)
+        await retry.start()
+        try #require(try await waitFor { retry.disconnectResult == result })
+        #expect(!retry.isConnected)
+        retry.disconnect()
+        try #require(try await waitFor { !retry.disconnecting })
+        #expect(retry.disconnectResult?.needsRetry == false)
+        #expect(retry.disconnectResult?.revocation == .acknowledged)
+        #expect(!retry.isConnected)
+    }
+
+    @Test func keychainReadFailureRetriesTheSameGrantWithoutSigningInAgain() async throws {
+        let fake = try FakeT3Server()
+        let root = try appTestScratch.get().appendingPathComponent(UUID().uuidString)
+        let store = try Store(url: root.appendingPathComponent("bridge.sqlite"))
+        let memory = MemorySecretStore()
+        let first = ShadowBridge(store: store, secrets: memory)
+        let page = try await first.beginSignIn(address: fake.base.absoluteString)
+        _ = try await URLSession.shared.data(from: page)
+        try #require(try await first.finishSignIn(timeout: .seconds(10)).passed)
+        let account = try #require(await first.current().connection?.credentialAccount)
+        await first.stop()
+        try memory.write("yes", for: "locked")
+        let restored = ShadowBridge(store: store, secrets: LockedBridgeSecrets(memory: memory))
+        await restored.start()
+        let model = BridgeModel(bridge: restored, store: store)
+        await model.start()
+        try #require(try await waitFor { model.snapshot.link == .keychainUnavailable })
+        #expect(BridgeText.status(model.snapshot).contains("Keychain"))
+        #expect(!BridgeText.status(model.snapshot).contains("ended"))
+        #expect(model.snapshot.lastError?.contains("private") == false)
+        #expect(try memory.read(account) != nil)
+        try memory.delete("locked")
+        model.reloadSavedConnection()
+        try #require(try await waitFor { model.snapshot.link == .choosingProjects })
+        #expect(model.snapshot.lastError == nil)
+        #expect(model.snapshot.connection?.credentialAccount == account)
+        await restored.stop()
+    }
+
+    @Test(arguments: [false, true])
+    func reconnectCleanupSurvivesRestartAndOnlyRemovesOldGrants(disconnectFirst: Bool) async throws {
+        let fake = try FakeT3Server()
+        let root = try appTestScratch.get().appendingPathComponent(UUID().uuidString)
+        let url = root.appendingPathComponent("bridge.sqlite")
+        let store = try Store(url: url)
+        let memory = MemorySecretStore()
+        let bridge = ShadowBridge(store: store, secrets: RefusingBridgeDeletion(memory: memory))
+        var accounts: [String] = []
+        for _ in 0..<3 {
+            let page = try await bridge.beginSignIn(address: fake.base.absoluteString)
+            _ = try await URLSession.shared.data(from: page)
+            try #require(try await bridge.finishSignIn(timeout: .seconds(10)).passed)
+            let connection = try #require(await bridge.current().connection)
+            #expect(connection.needsPreviousCleanup == !accounts.isEmpty)
+            accounts.append(connection.credentialAccount)
+        }
+        let active = try #require(accounts.last)
+        let token = try #require(try memory.read(active))
+        let saved = try #require(try await store.setting(ShadowBridge.connectionKey))
+        #expect(!saved.contains(token))
+        #expect(!saved.contains("private fixture detail"))
+        if disconnectFirst {
+            let result = try #require(await bridge.disconnect())
+            #expect(result.needsRetry)
+            #expect(result.message.contains("previous sign-in"))
+        }
+        await bridge.stop()
+        let reopened = try Store(url: url)
+        let next = ShadowBridge(store: reopened, secrets: memory)
+        await next.start()
+        let model = BridgeModel(bridge: next, store: reopened)
+        await model.start()
+        if disconnectFirst {
+            try #require(try await waitFor { model.disconnectResult?.needsRetry == true })
+            model.disconnect()
+            try #require(try await waitFor { !model.disconnecting })
+            #expect(model.disconnectResult?.needsRetry == false)
+            #expect(try memory.read(active) == nil)
+        } else {
+            try #require(try await waitFor { model.snapshot.connection?.needsPreviousCleanup == true })
+            let projects = try await reopened.bridgeProjects()
+            let cursor = ShadowBridge.cursorKey("test")
+            try await reopened.setSetting(cursor, "preserved")
+            model.retryPreviousCleanup()
+            try #require(try await waitFor { model.snapshot.connection?.needsPreviousCleanup == false })
+            #expect(model.snapshot.connection?.credentialAccount == active)
+            #expect(try memory.read(active) == token)
+            #expect(try await reopened.bridgeProjects() == projects)
+            #expect(try await reopened.setting(cursor) == "preserved")
+            let check = ShadowBridge(store: reopened, secrets: memory)
+            await check.start()
+            #expect(await check.current().connection?.needsPreviousCleanup == false)
+            await check.stop()
+        }
+        for account in accounts.dropLast() { #expect(try memory.read(account) == nil) }
+        await next.stop()
+    }
+
+    @Test func agentListWarnsAboutAnUnreadableReceiptAlongsideValidRetries() async throws {
+        let model = try await makeModel()
+        let store = model.coordinator.store
+        let pending = AgentCleanup(id: newID(), abandonedSetup: true, items: [.routine])
+        try await store.rememberCleanup(pending)
+        try await store.setSetting(AgentCleanup.key(for: newID()), "{")
+        try await model.reloadAgents()
+        #expect(model.pendingAgentCleanups == [pending])
+        #expect(model.agentCleanupWarning?.contains("couldn't be read") == true)
+        await model.shutdown()
+    }
+
+    @Test func disconnectOnlyPromisesToClearTheActiveLibrary() {
+        let note = BridgeSettings.disconnectNote(hasCopies: false)
+        #expect(note.contains("active library"))
+        #expect(note.contains("ask T3 Code"))
+        #expect(!note.contains(LibraryCopyText.note))
+        #expect(BridgeSettings.disconnectNote(hasCopies: true) == note + LibraryCopyText.note)
     }
 
     /// SC-109: the result of the connection test is spoken once, passed or not.
@@ -149,7 +315,15 @@ private final class FakeT3Server: @unchecked Sendable {
         #expect(BridgeText.status(snapshot, now: now) == "Can't reach T3 Code · trying again in 4 s")
         snapshot.link = .expired
         #expect(BridgeText.status(snapshot).contains("reconnect"))
+        #expect(!BridgeText.reconnect.contains("Settings"))
+        #expect(!BridgeText.reconnect.contains("30 days"))
+        #expect(!BridgeText.signInStorage.contains("30 days"))
+        #expect(BridgeText.signInStorage.contains("T3 Code sets"))
         #expect(BridgeText.expiry(connection, now: now).hasPrefix("Sign-in ends in 29 days"))
+        let short = BridgeText.expiry(connection, now: connection.expiresAt.addingTimeInterval(-3600))
+        #expect(short.contains(connection.expiresAt.formatted(date: .abbreviated, time: .shortened)))
+        snapshot.link = .choosingProjects
+        #expect(BridgeText.status(snapshot, now: connection.expiresAt).contains("Sign-in ended"))
         #expect(BridgeText.runtimeMode("approval-required") == "Supervised")
         #expect(BridgeText.runtimeMode("full-access") == "Full access")
 

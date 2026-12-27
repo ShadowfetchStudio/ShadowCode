@@ -83,7 +83,7 @@ public struct StartupFailure: Error, Sendable {
     let nextStep: String?
     let folder: URL
     let damagedDatabase: URL?
-    /// Copies ShadowCode made of the damaged library, newest first.
+    /// Candidates ordered by the dates in their filenames, newest first.
     let backups: [LibraryBackup]
 
     init(_ error: Error, paths: AppPaths, libraryClosed: Bool) {
@@ -96,8 +96,8 @@ public struct StartupFailure: Error, Sendable {
             reason = "ShadowCode can’t read this library."
             backups = Store.backups(of: paths.database)
             nextStep = backups.isEmpty
-                ? "ShadowCode has no copy of it. Restore the data folder from your own backup, or move the unreadable files aside to start fresh."
-                : "Restore a copy that ShadowCode made, or move the unreadable files aside to start fresh."
+                ? "ShadowCode found no copy here. Restore the data folder from your own backup, or move the unreadable files aside to start fresh."
+                : "Restore only a copy you recognize, or move the unreadable files aside to start fresh."
             damagedDatabase = paths.database
             return
         }
@@ -164,7 +164,7 @@ final class LibraryRecovery {
                 } else {
                     status = ""
                 }
-                note = "The copy from \(Self.date(backup)) couldn’t be restored. \(status)\(Self.explanation(error))"
+                note = "The file \(backup.url.lastPathComponent) couldn’t be restored. \(status)\(Self.explanation(error))"
             } else {
                 result = .failed("Couldn’t restore the copy. \(Self.explanation(error))")
             }
@@ -191,6 +191,11 @@ final class LibraryRecovery {
     }
 
     static func date(_ backup: LibraryBackup) -> String { backup.madeAt.formatted(date: .abbreviated, time: .shortened) }
+
+    static func source(_ backup: LibraryBackup) -> String {
+        let marker = backup.hasBackupMarker ? "Backup marker present." : "No backup marker detected."
+        return marker + " Origin unverified. The date comes from the filename. ShadowCode checks the file’s format when you restore it."
+    }
 }
 
 @MainActor

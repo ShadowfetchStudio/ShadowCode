@@ -19,7 +19,28 @@ import Testing
 struct SnapshotTests {
     static let sizes: [(name: String, size: CGSize)] = [("default", CGSize(width: 1180, height: 760)), ("compact", CGSize(width: 820, height: 560))]
 
-    func render(_ view: some View, model: AppModel, size: CGSize, dark: Bool, to url: URL) async throws -> Bool {
+    static func verifySetupFooter(in hosting: NSView, window: NSWindow) throws {
+        let controls = ScreenText.elements(in: hosting)
+        let skip = try #require(controls.first { $0.words == "Skip Setup" })
+        // When a selected agent is unavailable, the final action names the
+        // roster that will open. A folder chooser adds the ellipsis.
+        let actions: Set<String> = [
+            "Get Started", "Continue", "Continue Without Agents", "Continue Without a Model",
+            "Continue While Downloading", "Open First Room", "Choose Project Folder…",
+            "Open Empty Room", "Open Empty Room…",
+            "Open With Connected Agents Only", "Open With Connected Agents Only…"
+        ]
+        let primary = try #require(controls.first { actions.contains($0.words) },
+                                   "Missing primary setup action beside Skip Setup")
+        let frame = window.convertToScreen(hosting.convert(hosting.bounds, to: nil))
+        for button in [skip, primary] {
+            #expect(!button.frame.isEmpty && frame.contains(button.frame), "Clipped setup action: \(button.words)")
+        }
+    }
+
+    func render(_ view: some View, model: AppModel, size: CGSize, dark: Bool, to url: URL, setupPage: Bool = false) async throws -> Bool {
+        // These sheets are hosted directly, without RootView's geometry observer.
+        if setupPage { model.windowHeight = size.height }
         AppExitProbe.mark("render-enter \(url.lastPathComponent)")
         defer { AppExitProbe.mark("render-return") }
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
@@ -50,6 +71,7 @@ struct SnapshotTests {
             // Suspend rather than run the loop here, so views can finish their own loading.
             try await Task.sleep(for: .milliseconds(100))
         }
+        if setupPage { try Self.verifySetupFooter(in: hosting, window: window) }
         AppExitProbe.mark("render-bitmap")
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return false }
         appearance.performAsCurrentDrawingAppearance {
@@ -130,7 +152,10 @@ struct SnapshotTests {
             for (sizeName, size) in sizes {
                 for dark in [false, true] {
                     let file = folder.appendingPathComponent("\(name)-\(sizeName)-\(dark ? "dark" : "light").png")
-                    if try await render(view, model: app ?? model, size: size, dark: dark, to: file) { written.append(file.lastPathComponent) }
+                    if try await render(view, model: app ?? model, size: size, dark: dark, to: file,
+                                        setupPage: name.hasPrefix("setup-")) {
+                        written.append(file.lastPathComponent)
+                    }
                 }
             }
         }

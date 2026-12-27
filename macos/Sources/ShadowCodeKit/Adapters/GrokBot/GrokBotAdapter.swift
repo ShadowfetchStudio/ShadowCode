@@ -66,7 +66,7 @@ public struct GrokBotAdapter: AgentAdapter {
             ],
             whatItCannotDo: [
                 "Be controlled by ShadowCode beyond starting a run: there is no official way to stop a run or see its progress.",
-                "Change your project: ShadowCode accepts only a result file and a few kinds of attachments.",
+                "Use ShadowCode’s file approval cards. Check the routine’s own access to your files in Grok Bot.",
             ],
             costNote: "Runs count against your Grok plan and the routine's limits (200 runs an hour per routine).")
     }
@@ -79,7 +79,7 @@ public struct GrokBotAdapter: AgentAdapter {
         let session: GrokBotSession
         do {
             session = try makeSession(config, timeout: checkTimeout)
-            steps.append(.init(name: "Read the routine's address and key", passed: true, detail: "Saved in ShadowCode; the key is in your Keychain."))
+            steps.append(.init(name: "Read the routine's address and key", passed: true, detail: "Using the selected routine for this test."))
         } catch {
             return HealthCheck(outcome: .failed, summary: error.localizedDescription,
                                steps: [.init(name: "Read the routine's address and key", passed: false, detail: error.localizedDescription)],
@@ -126,7 +126,7 @@ public struct GrokBotAdapter: AgentAdapter {
         }
         let webhook = try GrokBotWebhook.validate(endpoint.absoluteString)
         guard let key = config.credential, !key.isEmpty else {
-            throw ShadowError.unavailable(reason: "Grok Bot's webhook key isn't saved.", nextStep: "Open the agent and paste the key from Grok Bot again.")
+            throw ShadowError.unavailable(reason: "Grok Bot's webhook key isn't saved.", nextStep: "Enter the current key in setup. For an existing connection, open its profile and choose Replace Routine Key.")
         }
         return GrokBotSession(webhook: webhook, key: key, dropRoot: Self.dropRoot(home: config.home),
                               resultsRoot: config.profileDirectory.appendingPathComponent("results", isDirectory: true),
@@ -182,7 +182,7 @@ public enum GrokBotWebhook {
         }
         switch response.statusCode {
         case 200..<300: return
-        case 401, 403: throw ShadowError.denied("Grok Bot refused the webhook key. Copy the key from the routine again.")
+        case 401, 403: throw ShadowError.denied("Grok Bot refused the webhook key. Enter the current key in setup. For an existing connection, open its profile and choose Replace Routine Key.")
         case 404: throw ShadowError.notFound("Grok Bot doesn't know this webhook. The routine or its trigger may have been deleted.")
         case 429:
             let retry = response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init)

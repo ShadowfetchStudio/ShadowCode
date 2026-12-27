@@ -22,6 +22,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 12 | 2026-12-27 | 1297 | 717.65894 | pending | sc26-101 ×6, web-before-lint ×1, fixture-format ×1 | None verified | Build the offline web bundle before workspace lint. Confirm that a real client has written the partial response before pausing time. Retain both deadline controls. <!-- measured --> |
 | 13 | 2026-12-27 | 1298 | 786.626994 | pending | sc26-102 ×1, format-counts ×1 | None verified | Check the model received the expected foreground task before queueing. Inspect each terminal job count and test delayed acceptance. Run the frozen regression before the separate long diagnostics. <!-- measured --> |
 | 14 | 2026-12-27 | 1299 prospective | 610.593456 | pending | sc26-103 ×1, concurrent-store-fixture ×1, pin-after-room-switch ×2 | None verified | Measure both directions of a room change. Warm both readers, hold an earlier view and verify a saved pin after another connection changes the task plan. Keep the original time and size limits. <!-- measured --> |
+| 15 | 2026-12-27 | 1300 prospective | 5067.628 | pending | sc26-104 ×1, sc26-135 ×1, sc26-157 ×1, sc1300-incomplete-copy ×2, sc1300-io ×8, sc26-128 ×1, sc1300-interrupted ×2, sc1300-dates ×1 | None verified | Stage all tracked inputs first. Verify the external Scratch image and workspace SSD, record the fixture and get a quiet shared slot before timing. Run the clean release gates before scoring or pushing. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -840,6 +841,117 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1299 prospective",
   "build_test_seconds": 610.593456,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 15 · ShadowCode review corrections · partial · 4290.02 s</summary>
+
+~~~json
+{
+  "job": "ShadowCode review corrections",
+  "profile": "native-portable-enterprise-m6-local",
+  "unit": "finding",
+  "units": 53,
+  "seconds": 4290.025,
+  "outcome": "partial",
+  "evidence": "Shadowfetch-Review/16-REGRESSION-REPORT.md and board97 local sc1300 runs. Recorded build and test wall durations overlap. Selected groups only. Combined source 8c3e026e. Earlier failures preserved.",
+  "issues": {
+    "sc26-104": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "The first atomic draft fix started a nested writer and broke a prior reader test.",
+      "change": "Use a savepoint inside a transaction and run both writer visibility and failure rollback tests."
+    },
+    "sc26-135": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "A selectable inline link did not activate under the hosted input and the accessibility press terminated the test process.",
+      "change": "Test a native link in both styles and retain mixed text and physical speech checks."
+    },
+    "sc26-157": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "The second removal test reused a removed identifier and could check an inactive row.",
+      "change": "Require a fresh active ID for each choice and reject a stale save against the historical record."
+    },
+    "sc1300-incomplete-copy": {
+      "kind": "mistake",
+      "count": 2,
+      "seconds": null,
+      "cause": "The preliminary subsets missed linked help and two Rust include files.",
+      "change": "Snapshot every tracked file and compare digests before starting the checks."
+    },
+    "sc1300-io": {
+      "kind": "wait",
+      "count": 8,
+      "seconds": null,
+      "cause": "Eight worker starts timed out during the Scratch web suite. Exact cause not isolated.",
+      "change": "Use an isolated verified workspace SSD copy for diagnostic retries. Preserve worker count, test identities and the original failures."
+    },
+    "sc26-128": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": 122.29515999997966,
+      "cause": "The setup footer check excluded valid actions for incomplete connections.",
+      "change": "Exercise every exact title and keep the screen bounds assertion for both footer controls."
+    },
+    "sc1300-interrupted": {
+      "kind": "wait",
+      "count": 2,
+      "seconds": null,
+      "cause": "Initial tests and discovery lost their terminal receipts after interruption.",
+      "change": "Use unique labels and keep the incomplete records alongside the replacements."
+    },
+    "sc1300-dates": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "Unfixed fixture timestamps made absolute Date equality unreliable after SQLite round trips.",
+      "change": "Use explicit representable dates with unchanged full-record equality checks."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "initial_findings": 37,
+    "scoped_findings": 53,
+    "build_test_receipts": 39,
+    "web_scratch_passed_before_failure": 748,
+    "web_scratch_worker_timeouts": 8,
+    "web_scratch_elapsed_s": 822.515039,
+    "web_ssd_elapsed_s": 60.380569,
+    "web_ssd_pass": 877,
+    "native_selected_pass": 268,
+    "native_conditional_separate_pass": 1,
+    "app_j_selected_pass": 17,
+    "sdk15_selected_pass": 12,
+    "rust_pass": 719,
+    "rust_ignored": 8,
+    "rendered_png": 104,
+    "removed_external_cache_bytes": 2722852864
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "partial | 17 targeted methods covering help, blocked links, removal and recipient selection passed in j-quick-a.",
+    "Reliability": "partial | i-kit-a 268 passes and one conditional case covered separately in j-export-a. Full streak and endurance pending.",
+    "Performance": "partial | Same worker count for the incomplete and completed web runs. No runtime speedup claim. Original 50 ms outliers still open.",
+    "Visual craftsmanship": "partial | 104 images checked structurally. Selected setup and compact views inspected. Live window review pending.",
+    "Distinctive value": "pending",
+    "Accessibility": "partial | k-style-a repeated mouse and assisted activation with callback verification. Real screen reader remains pending.",
+    "Testing": "partial | 877 web and 719 Rust tests passed with eight Rust opt-ins ignored. Targeted pre-commit checks are not release evidence.",
+    "Security and data integrity": "partial | Cross-view previews, cleanup, rollback and credentials checked with fixtures. Real services and Keychain unavailable.",
+    "Distribution readiness": "fail | No accepted build 1300 archive, hosted check or fresh review. Do not push."
+  },
+  "next": "Stage all tracked inputs first. Verify the external Scratch image and workspace SSD, record the fixture and get a quiet shared slot before timing. Run the clean release gates before scoring or pushing.",
+  "run": 15,
+  "date": "2026-12-27",
+  "version": "1300 prospective",
+  "build_test_seconds": 5067.628,
   "crucible": null
 }
 ~~~

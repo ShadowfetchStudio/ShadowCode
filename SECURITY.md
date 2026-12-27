@@ -33,8 +33,8 @@ for some names inside the project, such as one that starts with "@", because the
 another file. When a file in the project would be replaced, the card shows its current text
 or says why it can't. An unanswered request is denied after 15 minutes unless you change
 that in Settings. Some end sooner, because the agent stops waiting: OpenClaw's file changes
-after just under 10 minutes, and Hermes's web and PDF requests after 27 seconds. A read-only agent's requests are denied
-automatically. Don't treat the project folder as a limit on what an agent can read.
+after just under 10 minutes, and Hermes's web and PDF requests after 27 seconds. ShadowCode automatically denies change requests it receives from a read-only agent.
+Commands and external routines can act independently. Configure Grok Bot in its own app. Don't treat the project folder as a limit on what an agent can read.
 
 **Commands.** What **Allow running commands** does depends on the agent. An approved
 command runs in your user account, and ShadowCode adds no sandbox.
@@ -70,8 +70,10 @@ use FileVault. Known patterns for
 keys and tokens are removed from logs, Activity and diagnostics. Pattern matching can miss
 a secret, so read a diagnostics file before you share it.
 
-**T3 Code.** The connection is read-only, covers the projects you choose and ends after 30
-days.
+**T3 Code.** The connection is read-only, covers the projects you choose and expires when
+the grant from T3 Code ends. Disconnect requests revocation and clears the active connection. Check any
+cleanup warning and revoke access in T3 Code if requested. Pre-upgrade copies can
+retain data from that connection.
 
 **The download.** The Mac app has a development signature and is not notarized by
 Apple. Check it against its `.sha256` file as described in the

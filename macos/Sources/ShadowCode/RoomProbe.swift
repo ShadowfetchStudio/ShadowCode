@@ -175,14 +175,12 @@ enum RoomProbe {
             let start = ContinuousClock.now
             // Include time waiting to resume on the main actor. A separate
             // sampling task distinguishes delayed UI scheduling from a slow send.
-            var lastTick = start
-            var longestGap = Duration.zero
+            let ticks = RoomProbePulse(start: start)
             let pulse = Task { @MainActor in
                 while !Task.isCancelled {
                     try await Task.sleep(for: .milliseconds(16))
-                    let now = ContinuousClock.now
-                    longestGap = max(longestGap, lastTick.duration(to: now))
-                    lastTick = now
+                    try Task.checkCancellation()
+                    ticks.tick(at: .now)
                 }
             }
             defer { pulse.cancel() }
@@ -217,7 +215,8 @@ enum RoomProbe {
             }
             let ready = ContinuousClock.now
             pulse.cancel()
-            longestGap = max(longestGap, lastTick.duration(to: ready))
+            // A wake already queued on the main actor can resume during stream shutdown.
+            let longestGap = ticks.finish(at: ready)
             RoomTrace.mark("model.settled", at: ready, count: model.roomTasks.count)
             try checkVisible(model, roomID: room.id, count: count, history: history, length: length)
             try saveTimings(sends)

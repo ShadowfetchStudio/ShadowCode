@@ -181,7 +181,7 @@ struct ScriptedAdapter: AgentAdapter {
     var kind = AgentKind.hermes
     let role = ConnectionRole.agent
     let capabilities: AdapterCapabilities = [.streaming, .approvals, .cancellation, .plans, .usage]
-    let profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
+    var profile = AdapterProfile(transport: .acpStdio, cancellation: .acpCancelNotification, auth: .none, locality: .local)
     var agent = ScriptedAgent()
     var obeysCancel = true
     let behaviour: ScriptedSession.Behaviour

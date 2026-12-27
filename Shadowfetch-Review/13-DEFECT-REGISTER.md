@@ -1,3 +1,152 @@
+## Supplemental verification · No release closures
+
+Independent checker check1300_detail verified the second-root regression at ConversationWindowTests.swift 59–73 passed. The public groups can retain the first adjacent window per visible root beyond the 50,000-slot body budget. Further windows may require internal labels. SQL still ranks all relevant versions. Measure memory for many roots before claiming a performance improvement.
+
+check1300_visual verified all 359 Mac file hashes and 104 PNG hashes, plus 12 started and completed methods. SC26-128 now has geometry evidence for the pictured states. The failed first run stopped before the default light room capture. The second copy made all four room images. The footer helper checks for a recognized label with a nonempty frame inside the window. It cannot prove role, activation or all eleven possible labels at runtime. These limitations remain open.
+
+---
+
+## Evidence review for the local 1300 proposal
+
+These dispositions record a functional check, not a release vote. No production data was used. No change to the 53-entry unresolved count until independent verification on the frozen candidate.
+
+| IDs | Proposed correction and method | Independent evidence reader | What remains |
+| --- | --- | --- | --- |
+| SC26-104, 145 | Store now saves complete draft state atomically and uses a savepoint inside an existing writer. Fail a write and compare the old and committed views. i-kit-a passed both nested tests. | verify1300_transfer and verify1300_results | Frozen-build replay and wider restoration matrix |
+| SC26-106, 152 | Select eligible earlier rows before limiting. Keep revision ordinals and neighbors, and interrupted state independent of a recent task page. A public API test now includes a second root after 50,000 versions. | verify1300_pages examined the first three changes. Its public API objection required a follow-up. | Check public API follow-up independently and press both arrows on an older anchored row |
+| SC26-135 | Render a standalone Markdown link as a native control while retaining destination policy. j-quick-a passed repeated presses and clicks after i-quick-a raised an exception in the test helper. | verify1300_access | Mixed paragraphs, physical VoiceOver, focus before activation, rapid repeat and braille |
+| SC26-143, 144 | Preserve picked IDs across spelling collisions, confirm additions, and exclude referenced attachment paths from edited recipients. Compare confirmed recipients with actual dispatch. | verify_f_recipients identified prefix and bullet issues. verify1300_results checked the repeat of the previously failed cases. | New multi-agent journey and realistic file edits on the signed test app |
+| SC26-148, 156 | Isolate cached local and remote previews, filter common displayed paths, state residual risk. Test two-way isolation and saved payloads. | verify1300_scopes and verify1300_results | Full saved-file desktop check and review of additional path delimiters |
+| SC26-149, 150 | Commit starter text with the room, freeze the form during the write, separate saved credentials from reload failure. Four parameter cases passed in i-views-a. | verify1300_transfer | A real interrupted write before and after commit and an independent visual check |
+| SC26-151, 154 | Bound transient setup credentials, require a durable key before reporting success, serialize overlapping attempts. Keep live event intake while retrying old grant cleanup. i-kit-a exercised failed persistence and two ordered events. | verify1300_postfix checked the sources, logs and hashes. | Real Keychain refusal, live provider handover and delivery. Power loss between stores is still possible. |
+| SC26-157 | Reject a stale update to a removed sender. Use distinct live IDs and check both folder choices. History and the two UI choices passed. | verify1300_access | Independent final candidate rerun. The UI test removes agents sequentially. |
+
+The 269-method Swift summary includes one disabled method. The audited count is 268 passes plus a skip, with the long export checked separately. Never count that summary as 269 executed passes.
+
+---
+
+## SC26-157 and related retest findings
+
+SC26-157 · P2 · integration QA · history integrity. Store.swift 665–680 and Coordinator.swift 979–997 on the h2 snapshot. SetupScreensTests.swift 364–367 and 522–536 reused one Pi ID. After deleting one agent, attempt another save with its ID. The old upsert can update the historical name and report success, even though the row stays removed. A different agent should get its own ID. Preserve the historical sender and reject stale updates, then keep the user's choice to retain or delete each distinct folder. Failure in g-ui-a.log at 533–534. The former test's second “removed” check can pass without any active agent. Exercise the old ID directly in HistoryTests, verify a new connection exists before each removal, and preserve both disk assertions. Open pending separate verification. Count the test and upsert together.
+
+Additional evidence for SC26-135. The synthetic click found one static-text row and one AXLink. Neither attempt produced feedback. The first direct accessibility press through the internal test helper on the SwiftUI text link raised NSInvalidArgumentException. This was an isolated runner failure. A customer VoiceOver crash has **not** been demonstrated. Recheck native activation both ways, retain the exact exception and require a real screen-reader check. Do not transfer results to mixed paragraphs.
+
+Other retest concerns belong with their original issues. Keep SC26-149 open for changes typed during the last write. SC26-151 needs denied storage and simultaneous test coverage before a successful save can be shown. SC26-154 includes the dropped-event risk during cleanup and an expiry shown as “today” for any grant under 24 hours. SC26-106 needs its second revision root in the public API after another group uses the budget. The three additional pending tests do not change these counts.
+
+---
+
+# Additional findings from the pre-commit retest
+
+52 total on the current review scope. P0 0, P1 3, P2 30, P3 19. These nine additions are source findings on the 5c6acf11 proposal. They describe observable implementation decisions. No live data disclosure, real credential change, lost work or real account failure was demonstrated. Prior evidence and dissent below stand. All nine fixes are proposed and open. Independent diagnostic assignments below do not replace the second-round board.
+
+| ID · severity · reviewer | Category, source, reproduction | Expected / observed and customer impact | Cause and correction | Verification, verifier and final result |
+| --- | --- | --- | --- | --- |
+| SC26-148 · P2 · check1300_portable | Privacy. native/core/src/service.rs 208,230, remote/http.rs 128, service/settings.rs 22 and service/diagnostic_export.rs 256. Prepare a desktop Doctor preview then switch surfaces in a disposable fixture. | A remote view should only read its own preview. Sharing the desktop cache leaves local log contents in scope for a known snapshot ID. No ID disclosure observed. | A selection fork clones the cache. Allocate a cache for the remote view and retain it for subsequent requests in that view. | Verify both directions and normal save in remote_access.rs. verify1300_scopes assigned. Open. |
+| SC26-149 · P2 · check1300_bridge | Setup. OnboardingModel.swift 465–475 and Coordinator.swift 460–467. Refuse starter draft persistence or the following list refresh and retry. | Setup should create one usable room with its text. A room can persist before the error, allowing a duplicate on retry. | Room, text and refresh have different completion points. Commit the room with its draft, use the committed room immediately. | Refuse each write, retry and reopen. verify1300_transfer assigned. Open. |
+| SC26-150 · P2 · check1300_bridge | Credentials. GrokBotSetupModel.swift 91–110 and Coordinator.swift 699–709,965. Cancel or refuse reload after a successful save, then repeat setup. | An existing connection should remain protected. A failed setup state retained a committed agent ID that could take the setup key again. | Save outcome was conflated with reloading. Disallow setup on an existing record and distinguish the reload warning. | Stop on both sides of commit and try replacing a saved ID. verify1300_transfer assigned. Open. |
+| SC26-151 · P2 · check1300_bridge | Retention. OnboardingModel.swift 380–406, Coordinator.swift 676, Gateway.swift 352–358. Cancel a local check on a new agent. | An unconnected model check should leave no permanent grant. The configuration creates an unused token with no saved agent to remove it. | A probe followed the durable token path. Limit transient credentials to the overlapping checks, preserving existing agents. | Check failure, cancellation, concurrent use, successful connection and subsequent use. verify1300_transfer assigned. Existing orphaned entries have no automatic cleanup. Open. |
+| SC26-152 · P2 · check1300_context | Recovery. Store.swift 1708–1722,2134, AppModel.swift 140–147, RoomView.swift 415–417. Find an interrupted partial after 200 newer completions elsewhere. | The reply needs its interruption warning. Recovery marks the row complete. The only warning depends on a global recent-task page, so the reply can look final. | Resolve interruption state for visible rows independently. | Check the warning after reopening, paging, search and switching rooms. verify1300_pages assigned. Open. |
+| SC26-153 · P2 · check1300_bridge | Agent profile. AgentsView.swift 459–471. Accept an agent update then refuse a budget or membership update. | People should know what persisted before retry. A generic failure does not distinguish partial success. | The stores commit sequentially. Identify the completed profile save and guide the user to recheck the remaining choices. | Simulate each failure and retry. Independent app QA required. Open. |
+| SC26-154 · P2 · check1300_bridge | Account recovery. ShadowBridge.swift 331–334,475–478 and MissionControlView.swift 37–44. Refuse access to an existing key or deletion of a superseded one. | A temporary read failure can appear to end sign-in. An old grant removal failure can disappear into a log without a retry. | Distinguish unreadable from absent, persist pending selectors, expose cleanup retry and report issuer expiry accurately. | Reconnect, reload and disconnect with a failing in-memory key store. verify1300_scopes assigned. Open. |
+| SC26-155 · P3 · check1300_portable | Support. docs/USER_GUIDE.md 1356–1361 and native/core/src/retry.rs 14,220–224. Compare a delay over 120 seconds with the guide. | The text promises the requested wait, but a longer delay returns an error. Users can wait for a retry that will not happen. | Document the existing limit and manual recovery. | Match guide and boundary behavior. Portable QA required. Open. |
+| SC26-156 · P2 · check1300_portable | Privacy. service/diagnostic_export.rs 20–26,211. Use synthetic spaced macOS paths and Windows paths in a diagnostic line. | The JSON labels paths excluded while parts of the displayed paths can remain. A customer could share identifying text. | The pattern relies on slashes and whitespace. Handle common displayed forms and qualify the filtering claim. | Test synthetic paths and retained public model IDs. verify1300_scopes assigned. Open. |
+
+SC26-106 also covers the queue boundary with 49,998 later sends, a prompt and its reply placeholder, and missing arrows with repeated visible roots in a group exceeding 50,000 revisions. These share the existing selection bounds. The first correction for SC26-104 broke an existing nested transaction test. SC26-132 also covers the welcome screen and per-agent instructions. SC26-135 still has a failed hosted activation test. Avoid counting these as additional defects.
+
+---
+
+# Follow-up review · Before the build 1300 retest
+
+**43 entries under review.** P0 0, P1 3, P2 22, P3 18. The five additional findings below are traceable to code paths. Runtime reachability, incidence and correction credit are separate. Lines refer to the combined proposal ae8f9fad. All five remain open pending implementation and a second independent check. The review names here identify specialist checks, separate from the eleven domain scores.
+
+| ID · severity · reviewer | Files · category · reproduction | Expected, observed and customer impact | Cause and correction | Verification and final disposition |
+| --- | --- | --- | --- | --- |
+| SC26-143 · P1 · review1300_workflows | Composer.swift 153–159, 452–456, 481–483. Coordinator.swift 1201–1243, 1269–1283. Recipient selection. Add an online Alex first, then a local Alex. Pick the local agent in a room with both. | Only the selected agent should get a task. A name match can include the online agent. No actual remote message sent in review. | One span went to the first matching name. The picker separately resolved IDs against an unordered directory. Retain the picked ID, show providers and decline an ambiguous typed name. | Exercise keyboard selection, replacement, reload, refusal and exact target IDs in a paused room. Open. |
+| SC26-144 · P1 · review1300_workflows | RoomView.swift 678–697, AppModel.swift 1288–1297, Coordinator.swift 1249–1283 and 1327–1336. Editing and sharing. Send to Sam with a filename containing a space followed by @Alex and a space, then fix a typo. | The unchanged file list should not recruit Alex. The edit hands the entire stored body back to mention parsing, which can assign an additional task. | Editing lost the generated attachment boundary. Separate editable payload from routing text. | Check send, two edits, handwritten names, filenames with line breaks and the exact stored payload. Open. |
+| SC26-145 · P2 · review1300_atomic | LibraryBackup.swift 328–387 and Store.swift 264–297, 968–982. Recovery integrity. Check a schema 8 copy with an incorrect draft_attachments table or unreadable list. | A damaged copy should leave current work intact. Validation omits an optional table and list decoding can substitute empty arrays. Draft loading or subsequent sends may fail. | Validate the optional schema and rows when present. Keep older schema 8 copies readable and detached stale paths inactive. | Exercise real copy selection, replacement refusal and reopen with file-only, mixed and legacy text. Open. |
+| SC26-146 · P2 · review1300_atomic and review1300_workflows | Coordinator.swift 565–593 and 2047–2060, AppModel.swift 1005–1015 and 1523–1531. Undo and task visibility. Delete with a delayed cached session and paused work. | A usable Undo interval and current task list should follow deletion. The proposed fix starts the deadline before teardown, which can consume it. The pre-existing event stream also omits task invalidation after cancellation and purge. | Complete idle teardown before the atomic write. Include activity in the commit. Refresh tasks and report purge failure. | Pause and release a scripted close, compare monotonic instants, then check Undo, failed deletion, Activity and purge. Open. No claim a real session took 30 seconds. |
+| SC26-147 · P2 · review1300_workflows | Coordinator.swift 1775–1778, 1813–1817 and Models.swift 348–362. Error recovery. Fail an edited turn on a child branch and switch versions. | The error and gateway notice belong beside the failed turn. Default main-branch IDs can hide them on the active path and mislead the user on another version. | Persist the owning task branch on both message paths. | Check both messages after version changes and reopen. Open. |
+
+SC26-106 also includes an active-branch search result just beyond the 50,000-row limit. Check the result in the open room, during initial loading and after refresh. A search must not silently switch to a different branch. The first proposed correction retained a selected revision while omitting the off-page search target. This is a coverage extension under the existing navigation finding.
+
+---
+
+# SC26-122 · Additional evidence from step 26
+
+The third failed condition is TwoCopiesTests.swift line 268, quitStopsASilentHandshakeBeforeReopening with probe enabled. Start a silent handshake, quit and reopen as in that test. Shutdown must take less than six seconds. Swift reported a missed deadline. Both arguments together took 17.634 seconds. This does not prove a specific duration for one invocation or data loss. Keep this case, the scheduler readiness failure and the coordinator lifetime timeout individually visible under the timed-test investigation. The cause of each remains open pending controlled retests.
+
+---
+
+# Correction intake · 27 December
+
+**SC26-142 · P2 · Room deletion consistency.** Independent persistence pre-integration review, supporting CX03 and CX04. On 1299 see Coordinator.swift 561–572 and Store.swift 833–843 and 1633–1668. Active work is checked before separately committed transitions. A later refusal of the room update leaves the visible room with cancelled tasks. A failed second transition can cancel only part of the queue. Source-level finding. A customer incident has not been observed. Expect either all cancellations and the deletion, or neither. Reproduce on a synthetic room with paused and queued tasks by rejecting the second cancellation and then, separately, rejecting the room update. Check the visible room, transition history and Undo before retrying. Candidate correction moves both decisions into the same write transaction. Assign Nathan Brooks to check independently and Rebecca Lawson to challenge. Open pending execution and retest.
+
+**Additional failed check under SC26-122.** At SchedulerTests.swift 135 on 1299 the simulated model readiness expectation for overlappingAgentsAreQueuedOnOneLoadedModel failed at 14.678 seconds for the method. No model failure is attributed to a drive without a controlled comparison. The lifetime limit failure is distinct. Keep both results and compare the same prebuilt binary on both external volumes.
+
+---
+
+# Phase 4 · Consolidated register · 27 December 2026
+
+**37 open items** on the 1299 review scope. P0 0, P1 1, P2 18, P3 18. These severities include verification defects. Count an observed code path separately from any unobserved harm. The earlier register and its unmet gates remain in force. The number does not describe every historical concern.
+
+- SC26-107 is now the navigation test under SC26-106. Both failures start with a history limit applied before locating branch ancestry. Retain both reviewers, both reproduction cases and a separate revision-switch assertion. Exclude the duplicate from open totals. The reply placeholder shifts the passing comparison to 49,998 initial rows. Also test 49,999 and 50,000.
+- SC26-141 · P3 · Export disclosure, Evelyn Morgan, [challenge 03](18-CROSS-EXAMINATION.md). Read bundled Help line 28 and docs/USER_GUIDE.md line 55 against a transcript containing a sent file reference. The guidance suggests that attachments stay out. The transcript omits the file contents but can include names and paths within sent text. A person could mistakenly share identifying text. Narrow the statement, explain that message text remains, and compare a saved reference, sent reference and attachment bytes in the actual export. Open, no verification credit.
+- SC26-104 remains P1. A separate SQLite reader on Scratch reproduced partial text and invisible file-only state. Both same-time retries wrote zero rows. An explicit transaction in the paired control preserved the prior text, mentions and paths, and both retries wrote one row. See board97/evidence/sc/k13/scq07-core-first/drafts.json. This is a statement-level reproduction. A Swift fault test and independent retest are due.
+- SC26-115 remains P2 pending correction. The chair and CISO noted that preview is available and proposed narrower impact. A recipient of the saved file still gets inaccurate scope metadata. No automatic transfer was observed. For SC26-116 track the tested information gap and require a two-agent comparison before claiming missed work. Avoid expanding what is sent to another provider.
+- SC26-122 is a failed timed test, with no finding of a leaked store. SC26-123 covers pulse measurements only. Preserve all SC26-124 outliers and distinguish trial order from termination mode. SC26-128 concerns cropped evidence. The actual sheet at minimum size remains unverified.
+
+See [cross-examination](18-CROSS-EXAMINATION.md) for dissent and evidence limits. The original issue descriptions and historical review remain below.
+
+---
+
+# 1299 initial defect register · 27 December 2026
+
+The initial round returned 44 observations, grouped into 37 entries by shared failure and correction. Each linked finding is part of this register by reference. It supplies the technical category, affected files and line numbers, evidence, reproduction, expected and actual result, impact, cause or uncertainty, recommendation and reviewer name. Search its identifier within the report. Where two symptoms share a file but require different acceptance tests, both remain visible. The three late sends also belong to the existing SC-048 investigation.
+
+**Intake status for every row** · Open for challenge. No candidate correction or independent verifier has been credited. The [correction log](15-CORRECTION-LOG.md) records later changes, verifier, status and final disposition by ID. The totals are initial severities. Code traces, diagnostic failures and observed application defects carry different proof. Product proposals and untested concerns remain in their reports.
+
+| ID | Severity | Issue | Original evidence and reviewer | Required verification |
+| --- | --- | --- | --- | --- |
+| SC26-104 | P1 | A partial draft save can detach the file list | [CB-01 · Catherine Blackwood](12-CHIEF-ADVERSARIAL-REVIEW.md) | Fail the second statement, reopen on a fresh reader, retry unchanged text and file-only updates. |
+| SC26-105 | P2 | Unexpected lock errors allow startup to continue | [VS-02 · Victoria Sterling](02-CTO-REVIEW.md) | Distinguish unsupported storage from I/O failures. Verify contention and ownership during restart and repair. |
+| SC26-106 | P2 | A branch fork can lose earlier prompt context at the 50,000-row limit | [AH-01 · Alexander Hayes](03-PRINCIPAL-ENGINEER-REVIEW.md) | Compare visible and sent history either side of the cutoff, including tied times. |
+| SC26-107 | P2 | Truncated history hides stored revisions | [CB-02 · Catherine Blackwood](12-CHIEF-ADVERSARIAL-REVIEW.md) | Check revision arrows, switch back and nested edits across the limit. |
+| SC26-108 | P2 | An upgrade can proceed without the promised recovery copy | [R07-01 · Nathan Brooks](08-RELIABILITY-REVIEW.md) / [VS-03 · Victoria Sterling](02-CTO-REVIEW.md) / [EM-07 · Evelyn Morgan](04-CISO-REVIEW.md) | Deny a backup, reopen, inspect the warning and verify retained pre-migration bytes. |
+| SC26-109 | P2 | A local disconnect can imply remote sign-out succeeded | [EM-01 · Evelyn Morgan](04-CISO-REVIEW.md) | Use a synthetic issuer to test refusal, timeout, success and missing configuration. |
+| SC26-110 | P2 | Partial cleanup can be silent after agent removal | [CX05 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) / [EM-03 · Evelyn Morgan](04-CISO-REVIEW.md) | Use an injected cleanup failure, repeat safely and inspect remaining state. |
+| SC26-111 | P2 | Setup can use a cloud plan without an explicit test decision | [09-B · Charlotte Bennett](10-PRODUCT-REVIEW.md) / [CX01 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Count fake prompts on Back, Skip, Retry, denial and explicit consent. |
+| SC26-112 | P2 | External routine controls overstate permission limits | [CX02 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Compare both modes and restrictions displayed for local and external agents. |
+| SC26-113 | P2 | Room Undo can end earlier at restart | [CX03 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Delete, quit after five seconds and verify restart and the displayed time limit. |
+| SC26-114 | P2 | Portable support advice recommends sending a private log | [CX07 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Verify reporting instructions require reviewed minimal details and no raw log. |
+| SC26-115 | P2 | Portable diagnostics understate the included information | [CX08 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Compare the preview text and every field in local and remote exports. |
+| SC26-116 | P2 | Reused agent sessions can miss another participant’s reply | [09-A · Charlotte Bennett](10-PRODUCT-REVIEW.md) | Compare two scripted agents across restarts and branches. Preserve consent and webhook isolation. |
+| SC26-117 | P2 | A pending model download can leave a selected agent out of setup | [UX05-01 · Isabella Laurent](06-UX-UI-REVIEW.md) / [09-C · Charlotte Bennett](10-PRODUCT-REVIEW.md) | Complete the download on later pages, then exercise retry, cancellation and the first room. |
+| SC26-118 | P2 | Two same-name files have identical removal labels | [SC1299-08-A · Amelia Foster](09-ACCESSIBILITY-REVIEW.md) | Use different parent paths, restored and missing attachments, and check the exact survivor. |
+| SC26-119 | P2 | The current mention relies on a faint tint | [SC1299-08-B · Amelia Foster](09-ACCESSIBILITY-REVIEW.md) | Check a distinct marker and keyboard selection across both appearances. |
+| SC26-120 | P2 | An excessive provider delay can interrupt retry handling | [AH-03 · Alexander Hayes](03-PRINCIPAL-ENGINEER-REVIEW.md) | Exercise numeric extremes, milliseconds precedence, policy ceiling and absence. |
+| SC26-121 | P2 | Build scripts can miss failure to read source status | [VS-01 · Victoria Sterling](02-CTO-REVIEW.md) | Simulate partial output, failing Git and revision drift with disposable sources. |
+| SC26-122 | P2 | The started coordinator lifetime check exceeded its deadline | [QA04-03 · Rebecca Lawson](05-QA-REVIEW.md) | Keep 16 iterations and 60 seconds. Compare the same binary and check retained objects on both devices. |
+| SC26-123 | P2 | A recorded scheduling gap can exceed the measured interval | [MC06-01 · Marcus Chen](07-PERFORMANCE-REVIEW.md) | Verify immutable measurement at readiness. Reject impossible spans and test fractional milliseconds. |
+| SC26-124 | P3 | Three diagnostic first sends exceeded 50 ms | [QA04-01 · Rebecca Lawson](05-QA-REVIEW.md) | Keep all misses. Compare storage and warm-up order separately from original acceptance. |
+| SC26-125 | P3 | The portable preview test misses outbound delivery | [QA04-02 · Rebecca Lawson](05-QA-REVIEW.md) | Require targeted handshake and pick while retaining inbound filtering. |
+| SC26-126 | P3 | The command palette can submit a stale result | [AH-02 · Alexander Hayes](03-PRINCIPAL-ENGINEER-REVIEW.md) | Replace or clear a query during a delayed lookup. Verify the active result and spoken feedback. |
+| SC26-127 | P3 | Model installation can move setup progress backwards | [UX05-02 · Isabella Laurent](06-UX-UI-REVIEW.md) | Compare step numbers through installation, Back and a fresh setup. |
+| SC26-128 | P3 | Compact setup images omit primary controls | [UX05-03 · Isabella Laurent](06-UX-UI-REVIEW.md) | Capture the actual compact geometry and verify all footer actions. |
+| SC26-129 | P3 | Disconnect guidance omits retained recovery copies | [EM-02 · Evelyn Morgan](04-CISO-REVIEW.md) | Inspect active and backup data separately using disposable records. |
+| SC26-130 | P3 | Diagnostic disclosure promises more filtering than verified | [EM-04 · Evelyn Morgan](04-CISO-REVIEW.md) | Check preview text and review guidance against actual redaction coverage. |
+| SC26-131 | P3 | Build labels disagree with the tested archive | [EM-05 · Evelyn Morgan](04-CISO-REVIEW.md) / [09-E · Charlotte Bennett](10-PRODUCT-REVIEW.md) / [CB-03 · Catherine Blackwood](12-CHIEF-ADVERSARIAL-REVIEW.md) | Compare public and local version labels with the build receipt and bundle metadata. |
+| SC26-132 | P3 | File approval guidance overstates what the app controls | [EM-06 · Evelyn Morgan](04-CISO-REVIEW.md) | Check command and external-tool boundaries against the actual permission text. |
+| SC26-133 | P3 | Recovery claims an unverified file was created by the app | [R07-02 · Nathan Brooks](08-RELIABILITY-REVIEW.md) | Compare owned, legacy, unmarked and invalid backup labels and restoration checks. |
+| SC26-134 | P3 | Secondary text falls short of the contrast target | [SC1299-08-C · Amelia Foster](09-ACCESSIBILITY-REVIEW.md) | Recheck real glyphs on both backgrounds, larger text and increased contrast. |
+| SC26-135 | P3 | Refused transcript links give no visible reason | [SC1299-08-D · Amelia Foster](09-ACCESSIBILITY-REVIEW.md) | Check muted feedback, keyboard focus and safe announcements without exposing the link. |
+| SC26-136 | P3 | Bundled Help asks people to reattach restored files | [SC1299-08-E · Amelia Foster](09-ACCESSIBILITY-REVIEW.md) | Compare saved draft behavior with Help for missing references and Quick Chat. |
+| SC26-137 | P3 | Memory search can lose the chosen result | [09-D · Charlotte Bennett](10-PRODUCT-REVIEW.md) | Check a nonfirst memory selection, navigation and search reset. |
+| SC26-138 | P3 | Cancellation warning omits paused work | [CX04 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Check mixed, paused and queued counts and post-Undo behavior. |
+| SC26-139 | P3 | Offline removal instructions omit preferences | [CX06 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Check which settings remain after each documented removal path. |
+| SC26-140 | P3 | A refused routine key lacks a replacement path in the profile | [CX09 · Sophia Mitchell](11-CUSTOMER-SUPPORT-REVIEW.md) | Check safe instructions for reconnecting without unnecessary data removal. |
+
+---
+
 ## ShadowCode · 25 December 2026 · consolidated register
 
 These IDs cover this review. Earlier IDs and dispositions remain below. Reporter and verifier numbers refer to files 02–12 via the reviewer key. Baseline line numbers are relative to the source at intake. The numbered reports retain supporting traces. Test names refer to the evidence index in 16. A documentation fix certifies only its stated scope.

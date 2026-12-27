@@ -1,11 +1,18 @@
 import Darwin
 import Foundation
 
-/// A verified copy of the library, made before a new version of ShadowCode changed its format.
+/// A possible recovery copy. The date and expected format come from its name.
+/// Restore checks the selected file before moving anything.
 public struct LibraryBackup: Sendable, Equatable {
     public let url: URL
     public let madeAt: Date
-    /// The library format the copy holds.
+    /// A marker alone cannot establish whose library this is. Listing a
+    /// candidate does not require reading and hashing its entire contents.
+    public var hasBackupMarker: Bool {
+        getxattr(url.path, Store.managedMarker, nil, 0, 0, XATTR_NOFOLLOW) == 64
+    }
+
+    /// The format named by the file.
     let schema: Int
     let file: LibraryFile
 }
@@ -38,7 +45,7 @@ extension Store {
     // Bind a completed copy to its actual bytes and inode. Older one-byte
     // pending marks and metadata-only ownership marks cannot authorize removal.
     private static let partialMarker = "com.shadowfetch.shadowcode.pending-backup"
-    private static let managedMarker = "com.shadowfetch.shadowcode.completed-backup"
+    fileprivate static let managedMarker = "com.shadowfetch.shadowcode.completed-backup"
 
     private static func ownership(_ name: String, _ fingerprint: String) -> [UInt8] {
         Array(FileHash.sha256(data: Data((name + "\n" + fingerprint).utf8)).utf8)
@@ -122,6 +129,9 @@ extension Store {
             guard try LibraryFile.at(sidecar) == nil else {
                 throw ShadowError.rejectedBackup("This copy has separate database files. Keep them together and choose another copy.")
             }
+        }
+        guard !backup.file.empty else {
+            throw ShadowError.rejectedBackup("This file is empty. Choose another copy.")
         }
     }
 
@@ -218,9 +228,11 @@ extension Store {
         try restoreBackup(backup, to: url, move: FileManager.default.moveItem(at:to:))
     }
 
-    static func restoreBackup(_ backup: LibraryBackup, to url: URL, move: (URL, URL) throws -> Void) throws -> URL {
+    static func restoreBackup(_ backup: LibraryBackup, to url: URL,
+                              acquire: (URL) throws -> LibraryLock? = { try LibraryLock.take($0) },
+                              move: (URL, URL) throws -> Void) throws -> URL {
         // Another copy may have repaired and opened the library since this one failed to.
-        let lock = try LibraryLock.take(url.deletingLastPathComponent())
+        let lock = try LibraryLock.forRepair(url.deletingLastPathComponent(), acquire: acquire)
         defer { withExtendedLifetime(lock) {} }
         try LibraryRepair.check(url)
         guard backups(of: url).contains(backup) else {
@@ -323,6 +335,10 @@ extension Store {
         // alone would report success if a required reference was dropped.
         let expected = try SQLiteConnection(path: ":memory:")
         for sql in migrations.prefix(schema) { try expected.execute(sql) }
+        // Version 8 can legitimately lack this table. If its name is taken,
+        // require the same table, keys and references as the current writer.
+        let withAttachments = try !draftAttachmentsDeferred(db)
+        if withAttachments { try expected.execute(draftAttachmentsTable) }
         let tables = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
         let present = Set(try db.query(tables).compactMap { $0.string("name") })
         func columns(_ connection: SQLiteConnection, _ table: String) throws -> [String: [SQLValue]] {
@@ -348,16 +364,17 @@ extension Store {
                 ["partial", "seqno", "name", "coll", "desc"].map { row[$0] }
             }
         }
-        for table in try expected.query(tables).compactMap({ $0.string("name") }) {
-            // No supported settings schema uses triggers or CHECK constraints.
-            // Even a nullable generated column can reject model receipt keys.
-            if table == "settings" {
-                let rules = try db.query("SELECT type, sql FROM sqlite_master WHERE tbl_name='settings' AND type IN ('trigger','table')")
+        let requiredTables = try expected.query(tables).compactMap { $0.string("name") }
+        for table in requiredTables {
+            // Unexpected triggers or CHECK constraints can block ordinary saves.
+            if table == "settings" || table == "drafts" || table == "draft_attachments" {
+                let rules = try db.query("SELECT type, sql FROM sqlite_master WHERE tbl_name=? COLLATE NOCASE AND type IN ('trigger','table')", [table])
                 if rules.contains(where: {
                     $0.string("type") == "trigger" ||
                         $0.string("sql")?.range(of: #"(?i)\bCHECK\b"#, options: .regularExpression) != nil
                 }) {
-                    throw ShadowError.rejectedBackup("The copy has unsupported restrictions on saved settings. Choose another copy.")
+                    let records = table == "settings" ? "settings" : "drafts"
+                    throw ShadowError.rejectedBackup("The copy has unsupported restrictions on saved \(records). Choose another copy.")
                 }
             }
             let found = try columns(db, table), required = try columns(expected, table)
@@ -375,6 +392,7 @@ extension Store {
         guard try db.query("SELECT 1 FROM pragma_foreign_key_check LIMIT 1").isEmpty else {
             throw ShadowError.rejectedBackup("The copy contains disconnected records. Choose another copy.")
         }
+        if requiredTables.contains("drafts") { try verifyDrafts(db, withAttachments: withAttachments) }
     }
 
     static func freeSpace(_ folder: URL) -> Int64 {

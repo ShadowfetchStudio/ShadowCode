@@ -94,17 +94,21 @@ public final class AppModel {
             overflowRoomPlans = nil
             messages = []
             roomTasks = []
+            replyIssues = [:]
             pendingToolRoom = nil
             pendingReviewRoom = nil
             reviewLoad &+= 1
             toolLoad &+= 1
             roomTools = ToolHistory()
             revisionGroups = [:]
+            selectedRevisionID = nil
+            revisionLabels = [:]
+            historyGapAfter = nil
             editConflicts = []
             findMatchID = nil
             scrollTarget = nil
             showFind = false
-            if selection == .memory { loadMemories() }
+            if selection == .memory { loadMemories() } else { memorySearchID = nil }
             guard case .room(let id) = selection else { return }
             // Memory follows the last room.
             if let project = currentRoom?.workspaceID { memoryProjectID = project }
@@ -135,6 +139,7 @@ public final class AppModel {
     // Sidebar and status item depend only on work that needs attention and
     // the number of active agents. A queued turn changes neither value.
     private(set) var taskByID: [String: TaskRecord] = [:]
+    private(set) var replyIssues: [String: Store.ReplyIssue] = [:]
     public var allTasks: [TaskRecord] = [] {
         didSet {
             #if SHADOWCODE_ROOM_PROBE
@@ -177,12 +182,15 @@ public final class AppModel {
     private var memoryProjectID: String? {
         didSet {
             guard memoryProjectID != oldValue else { return }
+            memorySearchID = nil
             memories = []
             memoriesLoaded = false
         }
     }
     /// False until the first read for the project, so its page never claims to be empty.
     private(set) var memoriesLoaded = false
+    /// A single palette destination, independent of the saved filter and local search.
+    var memorySearchID: String?
     /// What the Memory page shows (`MemoryView.Filter`); the choice is remembered.
     var memoryFilter: String {
         didSet { settings.set(memoryFilter, forKey: "memory.filter") }
@@ -289,17 +297,25 @@ public final class AppModel {
     /// A message to bring into view (search result, pinned list). Set it after `selection`: it belongs to that room.
     public var scrollTarget: String? {
         didSet {
-            // The room is already open. Reading it again finds a message that has just arrived, or that it isn't there.
-            guard let id = scrollTarget, let room = loadedRoomID, room == currentRoom?.id, !messages.contains(where: { $0.id == id }),
-                  !pendingApprovals.contains(where: { $0.id == id }) else { return }
+            guard let id = messageTarget, let room = currentRoom?.id else { return }
+            // An earlier page must not dismiss a newer search while the room opens.
+            guard roomLoad > appliedRoomLoad || (loadedRoomID == room && !messages.contains(where: { $0.id == id })) else { return }
+            appliedRoomLoad = roomLoad
             Task { await loadRoom(room) }
         }
+    }
+    private var messageTarget: String? {
+        guard let id = scrollTarget, !pendingApprovals.contains(where: { $0.id == id }) else { return nil }
+        return id
     }
     #if SHADOWCODE_ROOM_PROBE
     @ObservationIgnored public var transcriptAtEnd = false
     #endif
     /// Messages with several versions in the current room, by first version.
     public var revisionGroups: [String: [Message]] = [:]
+    private(set) var revisionLabels: [String: Store.VersionLabel] = [:]
+    private(set) var historyGapAfter: String?
+    @ObservationIgnored private var selectedRevisionID: String?
     public var benchmarks: [ModelBenchmark] = []
     /// The latest measured resources, while something shows them (menu bar, Models).
     public var resources: ResourceSnapshot?
@@ -377,9 +393,10 @@ public final class AppModel {
     /// The project whose memory is shown.
     public var memoryWorkspace: Workspace? { workspaces.first { $0.id == memoryProjectID } ?? workspaces.first }
 
-    /// Opens Memory on one project.
-    func showMemory(of workspaceID: String) {
+    /// Opens Memory on one project, optionally inspecting a particular record.
+    func showMemory(of workspaceID: String, recordID: String? = nil) {
         memoryProjectID = workspaceID
+        memorySearchID = recordID
         if selection == .memory { loadMemories() } else { selection = .memory }
     }
 
@@ -400,8 +417,22 @@ public final class AppModel {
 
     public func roomAgents(_ room: Room) -> [AgentRecord] { room.agentIDs.compactMap(agent).filter { !$0.isRemoved } }
 
+    private(set) var pendingAgentCleanups: [AgentCleanup] = []
+    private(set) var agentCleanupWarning: String?
+
+    func retryAgentCleanup(_ id: String) {
+        perform { try await self.coordinator.retryAgentCleanup(id) }
+    }
+
     func reloadAgents() async throws {
         agents = try await coordinator.agents()
+        do {
+            let status = try await coordinator.agentCleanupStatus()
+            pendingAgentCleanups = status.pending
+            agentCleanupWarning = status.hasUnreadable ? "Some local cleanup records couldn't be read. Check the library before removing any remaining items manually." : nil
+        } catch {
+            agentCleanupWarning = "Couldn't read local agent cleanup status. Check the library and reopen Agents."
+        }
         agentDirectory = Dictionary(uniqueKeysWithValues: try await coordinator.agentDirectory().map { ($0.id, $0) })
         var budgets: [String: Int] = [:]
         for agent in agents { if let budget = try await coordinator.contextBudget(agentID: agent.id) { budgets[agent.id] = budget } }
@@ -674,13 +705,20 @@ public final class AppModel {
             #if SHADOWCODE_ROOM_PROBE
             RoomTrace.mark("history.begin")
             #endif
-            let (loaded, groups) = try await coordinator.conversation(roomID: id)
+            let page = try await coordinator.conversationPage(roomID: id, including: messageTarget ?? selectedRevisionID)
+            let loaded = page.messages
             #if SHADOWCODE_ROOM_PROBE
             RoomTrace.mark("history.read", count: loaded.count)
             #endif
             let tasks = try await coordinator.tasks(roomID: id)
+            let mayHaveOlder = Self.mayHaveOlderTasks(tasks)
+            var issues = mayHaveOlder
+                ? try await coordinator.olderReplyIssues(roomID: id, messages: loaded, listed: tasks) : [:]
+            for task in tasks where task.state == .failed || task.state == .cancelled {
+                issues[task.id] = Store.ReplyIssue(state: task.state, failureReason: task.failureReason)
+            }
             let repairing = changedPlansWhileReading != nil || missingPlansByRoom[id]?.isEmpty == false
-            let planPage = repairing && Self.mayHaveOlderTasks(tasks)
+            let planPage = repairing && mayHaveOlder
                 ? try await coordinator.planTasks(roomID: id) : nil
             try await loadTools(id)
             guard request > appliedRoomLoad, currentRoom?.id == id, !Task.isCancelled else { return }
@@ -691,6 +729,7 @@ public final class AppModel {
             messages = loaded
             loadedRoomID = id
             roomTasks = tasks
+            if replyIssues != issues { replyIssues = issues }
             if changedPlansWhileReading != nil { overflowRoomPlans = planPage }
             if let missing = missingPlansByRoom.removeValue(forKey: id) {
                 // A live event during either read removes its agent from this set.
@@ -698,7 +737,12 @@ public final class AppModel {
                     plans["\(id):\(task.ownerAgentID)"] = task.plan.isEmpty ? nil : task.plan
                 }
             }
-            revisionGroups = groups
+            revisionGroups = page.revisions
+            revisionLabels = page.versionLabels
+            historyGapAfter = page.gapAfter
+            // A scroll consumes its target. Keep an older result through room refreshes.
+            if let anchor = page.gapAfter { selectedRevisionID = anchor }
+            if let selectedRevisionID, !loaded.contains(where: { $0.id == selectedRevisionID }) { self.selectedRevisionID = nil }
             clearFinishedStreams(in: loaded, roomID: id)
             dropMissingTarget()
             #if SHADOWCODE_ROOM_PROBE
@@ -713,7 +757,7 @@ public final class AppModel {
 
     /// A search also finds messages of other versions. Without this the room would open at its end and say nothing.
     private func dropMissingTarget() {
-        guard let id = scrollTarget, !messages.contains(where: { $0.id == id }), !pendingApprovals.contains(where: { $0.id == id }) else { return }
+        guard let id = messageTarget, !messages.contains(where: { $0.id == id }) else { return }
         scrollTarget = nil
         error = UserFacingError(message: "What you chose isn't in the conversation shown here.",
                                 nextStep: "A request may already be answered. To see other versions of an edited or regenerated message, use its arrows.")
@@ -1204,7 +1248,7 @@ public final class AppModel {
     /// Register synchronously so repeated Return, a room switch and Quit all
     /// observe the submission even before its first turn on the main actor.
     @discardableResult
-    func submit(_ draft: Draft, attachmentList: String, quickChat: Bool,
+    func submit(_ draft: Draft, attachmentList: String, quickChat: Bool, expectedRecipients: Set<String>? = nil,
                 onSuccess: @escaping @MainActor () -> Void = {}) -> Task<Bool, Never>? {
         let key = ComposerID(roomID: draft.roomID, quickChat: quickChat)
         guard submissions[key] == nil else { return nil }
@@ -1218,7 +1262,7 @@ public final class AppModel {
                 indicator.cancel()
                 submissions[key] = nil
             }
-            guard await deliver(draft, attachmentList: attachmentList, quickChat: quickChat) else { return false }
+            guard await deliver(draft, attachmentList: attachmentList, quickChat: quickChat, expectedRecipients: expectedRecipients) else { return false }
             onSuccess()
             return true
         }
@@ -1227,7 +1271,7 @@ public final class AppModel {
     }
 
     /// A late selection change must never route a draft to the newly selected room.
-    private func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool) async -> Bool {
+    private func deliver(_ draft: Draft, attachmentList: String, quickChat: Bool, expectedRecipients: Set<String>?) async -> Bool {
         do {
             guard (quickChat ? quickChatRoom : currentRoom)?.id == draft.roomID else {
                 // Keep the original room's text even if the composer has already
@@ -1235,7 +1279,8 @@ public final class AppModel {
                 if !quickChat { try await coordinator.saveDraft(draft) }
                 throw ShadowError.conflict("The selected room changed. Review your draft before sending.")
             }
-            try await coordinator.sendDraft(draft, attachmentList: attachmentList, quickChat: quickChat)
+            try await coordinator.sendDraft(draft, attachmentList: attachmentList, quickChat: quickChat,
+                                            expectedRecipients: expectedRecipients)
             if quickChat { await loadQuickChat() }
             else if let staged = pendingDrafts[draft.roomID], staged.updatedAt <= draft.updatedAt {
                 pendingDrafts[draft.roomID] = nil
@@ -1259,18 +1304,26 @@ public final class AppModel {
     /// The new text decides who gets it: a stored mention counts only while its name is still there.
     func editMessage(_ message: Message, newText: String) async throws {
         let everyone = Array(agentDirectory.values)
-        var mentions = MentionQuery.stillMentioned(message.mentions, in: newText, agents: everyone)
-        // An agent renamed since then can't be found by name. Unless the new text names someone
-        // else, it keeps the message instead of everyone getting it.
-        if mentions.isEmpty, newText.contains("@"), ShadowCodeKit.Coordinator.addressed(newText, mentions: [], agents: everyone).isEmpty {
-            let named = MentionQuery.stillMentioned(message.mentions, in: message.body, agents: everyone)
-            mentions = message.mentions.filter { !named.contains($0) }
+        try await coordinator.editMessage(message.id, newText: newText) { previous, edited in
+            MentionQuery.retained(message.mentions, from: previous, to: edited, agents: everyone)
         }
-        try await coordinator.editMessage(message.id, newText: newText, mentions: mentions)
     }
 
     public func regenerate(_ message: Message) { perform { _ = try await self.coordinator.regenerate(message.id) } }
-    public func showRevision(_ message: Message) { perform { try await self.coordinator.showRevision(message.id) } }
+    public func showRevision(_ message: Message) {
+        showRevision(message.id, in: message.roomID)
+    }
+    func showRevision(_ id: String, in roomID: String) {
+        perform {
+            try await self.coordinator.showRevision(id)
+            guard self.currentRoom?.id == roomID else { return }
+            // Ignore loads started before the switch completed. Keep the
+            // requested row through subsequent event-driven refreshes.
+            self.appliedRoomLoad = self.roomLoad
+            self.selectedRevisionID = id
+            self.scrollTarget = id
+        }
+    }
     public func setPinned(_ pinned: Bool, message: Message) {
         perform { try await self.coordinator.setMessagePinned(pinned, messageID: message.id) }
     }
@@ -1490,7 +1543,7 @@ public final class AppModel {
             guard end > .now else { return }
             self.pendingDeletions.append(PendingDeletion(room: room, deadline: deadline, end: end))
             try? await Task.sleep(until: end, clock: .continuous)
-            self.pendingDeletions.removeAll { $0.room.id == room.id && $0.deadline == deadline }
+            self.pendingDeletions.removeAll { $0.room.id == room.id && $0.deadline == deadline && $0.end == end }
         }
     }
 
@@ -1498,7 +1551,7 @@ public final class AppModel {
     var deletionInBanner: PendingDeletion? { pendingDeletions.last { !$0.bannerClosed && $0.end > .now } }
 
     func closeDeletionBanner(_ deletion: PendingDeletion) {
-        if let index = pendingDeletions.firstIndex(where: { $0.room.id == deletion.room.id && $0.deadline == deletion.deadline }) {
+        if let index = pendingDeletions.firstIndex(where: { $0.room.id == deletion.room.id && $0.deadline == deletion.deadline && $0.end == deletion.end }) {
             pendingDeletions[index].bannerClosed = true
         }
     }
@@ -1511,12 +1564,12 @@ public final class AppModel {
         let id = deletion.room.id
         // A failed write must leave this Undo available until the original deadline.
         // A stale banner must never undo a later deletion of the same room.
-        guard deletion.end > .now, pendingDeletions.contains(where: { $0.room.id == id && $0.deadline == deletion.deadline }),
+        guard deletion.end > .now, pendingDeletions.contains(where: { $0.room.id == id && $0.deadline == deletion.deadline && $0.end == deletion.end }),
               restoringRooms.insert(id).inserted else { return }
         perform {
             defer { self.restoringRooms.remove(id) }
             let restored = try await self.coordinator.undoDeleteRoom(id)
-            self.pendingDeletions.removeAll { $0.room.id == id && $0.deadline == deletion.deadline }
+            self.pendingDeletions.removeAll { $0.room.id == id && $0.deadline == deletion.deadline && $0.end == deletion.end }
             if restored {
                 self.rooms = try await self.coordinator.rooms()
                 self.selection = .room(deletion.room.id)

@@ -358,6 +358,62 @@ struct GrokBotTests {
         try await limiter.admit(a, now: now.addingTimeInterval(3_601))
     }
 
+    @Test func replacementTestsBeforeSavingAndKeepsTheSameParticipant() async throws {
+        let bot = try FakeGrokBot()
+        let root = temporaryDirectory("routine-key")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = root.appendingPathComponent("private-project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let app = root.appendingPathComponent("Grok Bot.app")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let secrets = MemorySecretStore()
+        let c = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")), secrets: secrets,
+                                home: root, llamaServer: nil,
+                                adapters: [.grokBot: GrokBotAdapter(resultTimeout: .seconds(10), checkTimeout: .seconds(10),
+                                                                    limiter: GrokBotRateLimiter(), app: app)])
+        try await c.bootstrap()
+        let agent = AgentRecord(kind: .grokBot, name: "Existing", executablePath: app.path, modelID: nil,
+                                state: .needsAttention, lastCheckAt: nil, lastCheckSummary: "")
+        let account = GrokBotAdapter.keyAccount(agent.id)
+        try await c.saveGrokBotRoutine(agentID: agent.id, webhook: bot.webhook.absoluteString, key: "old fixture")
+        try await c.store.save(agent)
+        let workspace = try await c.addWorkspace(name: "Project", folder: project)
+        let room = try await c.createRoom(workspaceID: workspace.id, title: "Keep me", agentIDs: [agent.id])
+        await #expect(throws: ShadowError.self) { try await c.replaceRoutineKey(for: agent.id, with: "refused fixture") }
+        #expect(try secrets.read(account) == "old fixture")
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey)
+        }
+        await #expect(throws: ShadowError.self) { try await cancelled.value }
+        #expect(try secrets.read(account) == "old fixture")
+        try await bot.configure(["mode": "none"])
+        let running = Task { try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey) }
+        try #require(try await eventually(.seconds(5)) { try await bot.stats()["auth_ok"].int == 1 })
+        running.cancel()
+        await #expect(throws: ShadowError.self) { try await running.value }
+        #expect(try secrets.read(account) == "old fixture")
+        try await bot.configure(["mode": "deliver"])
+        let db = try SQLiteConnection(path: c.store.url.path)
+        try db.execute("""
+            CREATE TRIGGER deny_status BEFORE UPDATE ON agents
+            BEGIN SELECT RAISE(ABORT, 'status write failed'); END
+            """)
+        do {
+            try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey)
+            Issue.record("A failed status update should be reported.")
+        } catch {
+            #expect(error.localizedDescription.contains("new key was saved"))
+        }
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        try db.execute("DROP TRIGGER deny_status")
+        try await c.replaceRoutineKey(for: agent.id, with: FakeGrokBot.testKey)
+        #expect(try secrets.read(account) == FakeGrokBot.testKey)
+        #expect(try await c.room(room.id)?.agentIDs == [agent.id])
+        #expect(try await c.store.agent(agent.id)?.state == .connected)
+        await c.shutdown()
+    }
+
     /// Setup through the coordinator, a real round trip, then a room message: only the
     /// person's words leave the Mac, the key stays in the secret store, and removal forgets it.
     @Test func coordinatorConnectsAndSendsOnlyThePersonsMessage() async throws {

@@ -582,9 +582,17 @@ async fn the_app_log_stays_on_this_computer() {
             .append(true)
             .open(dir.join(shadowcode_core::applog::FILE_NAME))
             .unwrap(),
-        "2026-09-29T10:00:00.000+02:00 INFO  event: marker-line-for-the-log-test"
+        "2026-09-29T10:00:00.000+02:00 INFO  event: marker-line-for-the-log-test model=\"private-demo\""
     )
     .unwrap();
+    f.service
+        .engine
+        .store()
+        .save_job(&json!({
+            "id":"demo", "status":"completed",
+            "run":{"model_id":"local:gguf:private-demo","provider":"llamacpp"}
+        }))
+        .unwrap();
     let (status, _) = f.api(&token, "GET", "/api/logs", None).await;
     assert_eq!(status, 403);
     // Doctor answers the device, without the log's lines.
@@ -595,6 +603,12 @@ async fn the_app_log_stays_on_this_computer() {
     let content: Value =
         serde_json::from_str(body["diagnostic_export"]["content"].as_str().unwrap()).unwrap();
     assert_eq!(content["log"]["lines"], json!([]));
+    assert_eq!(content["runs"][0]["run"]["provider"], "llamacpp");
+    assert!(!content.to_string().contains("private-demo"));
+    let scope = content["scope"].as_str().unwrap();
+    assert!(scope.contains("Recent runs (1)"));
+    assert!(scope.contains("Filtered app log lines (0)"));
+    assert!(scope.contains("Remote access omits the app log"));
     assert!(content["log"]["note"]
         .as_str()
         .unwrap()
@@ -610,6 +624,7 @@ async fn the_app_log_stays_on_this_computer() {
         .await;
     assert_eq!(status, 200, "{export}");
     assert!(!export.to_string().contains("marker-line"));
+    assert_eq!(export["content"], body["diagnostic_export"]["content"]);
     // On this computer the export keeps them.
     let local = f
         .service
@@ -625,6 +640,36 @@ async fn the_app_log_stays_on_this_computer() {
         .as_str()
         .unwrap()
         .contains("marker-line-for-the-log-test"));
+    let text = local["diagnostic_export"]["content"].as_str().unwrap();
+    assert!(!text.contains("private-demo"));
+    let content: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(content["runs"][0]["run"]["provider"], "llamacpp");
+    let count = content["log"]["lines"].as_array().unwrap().len();
+    let scope = content["scope"].as_str().unwrap();
+    assert!(scope.contains("Recent runs (1)"));
+    assert!(scope.contains(&format!("Filtered app log lines ({count})")));
+    assert!(!scope.contains("Remote access omits the app log"));
+
+    // Each surface can retrieve only the preview prepared for that surface.
+    let local_id = local["diagnostic_export"]["id"].as_str().unwrap();
+    let (status, other) = f
+        .api(
+            &token,
+            "GET",
+            &format!("/api/diagnostic-exports/{local_id}"),
+            None,
+        )
+        .await;
+    assert_ne!(status, 200);
+    assert!(!other.to_string().contains("marker-line"));
+    let read = |snapshot: &str| Request {
+        method: "GET".into(),
+        path: format!("/api/diagnostic-exports/{snapshot}"),
+        body: Value::Null,
+    };
+    assert!(f.service.dispatch(read(id)).await.is_err());
+    let saved = f.service.dispatch(read(local_id)).await.unwrap();
+    assert_eq!(saved["content"], local["diagnostic_export"]["content"]);
     f.manager.stop();
 }
 

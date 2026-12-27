@@ -1,6 +1,12 @@
 # Changelog
 
-## 3.0.2 build 1275 — Unreleased review branch
+## 3.0.2 build 1300 — Unreleased review branch
+
+- Room drafts save text and file references together. Recipients lets you check who will reply before you send. Setup asks before sending a Grok test message.
+- Check the warning if a library update could not save a recovery copy. Deleting a room explains when Undo ends and which work stays cancelled. The agent list identifies incomplete cleanup.
+- On the earlier desktop client, review the diagnostic preview before saving. It shows how many checks, runs and log lines the file includes.
+
+## 3.0.2 build 1275 — Earlier review build
 
 - On Mac, Undo follows elapsed time even when the system clock changes. Startup stops if a damaged log header could conceal a restored room before cleanup.
 - Backup checks reject incompatible settings constraints. Model setup checks that the selected file still matches the verified file and protects documents that appear during a download. Removal and updates also check for edits made between launches, even if the size and modification date stayed the same.

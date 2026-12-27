@@ -10,7 +10,7 @@ Start with the [user guide](../README.md#shadowcode-30-for-mac) and [test setup]
 4. Coordinator events reach the model. [RoomView](Sources/ShadowCodeApp/Views/RoomView.swift) displays the transcript and approval cards. A room switch invalidates older results and clears the old content before the next read. Each refresh checks the active room and request order before publishing.
 5. [AppDelegate](Sources/ShadowCodeApp/ShadowCodeScene.swift) waits for accepted submissions before it counts active work on Quit. A failed send cancels that quit. Ordinary errors wait behind messages that still have a copy action. A successful quit flushes remaining drafts and shuts down the coordinator and helpers.
 
-When debugging a missing message, check the submitted revision, the visible draft and the task-linked transcript independently. A clean shutdown marker can coexist with an unsuccessful send. Recovery alerts hold the original body in memory until dismissal. Attachments must be selected again after reopening.
+When debugging a missing message, check the submitted revision, the visible draft and the task-linked transcript independently. A clean shutdown marker can coexist with an unsuccessful send. Recovery alerts hold the original body in memory until dismissal. Room autosave writes the draft and its file references together. Reload restores references, not the underlying files. Quick Chat has no saved draft.
 
 ## Where latency comes from
 

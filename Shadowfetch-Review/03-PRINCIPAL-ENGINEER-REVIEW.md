@@ -1,3 +1,143 @@
+# Build 1299 · Principal Engineer · Initial independent review, 27 December 2026
+
+Alexander Hayes gave **79/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/02/ with SHA-256 `beeda79d30b42befad54a1b803a83be0d613327c238fce9b3f20c42f096057d1`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 (1299) · Private initial review
+
+**Alexander Hayes · 02 · Principal Engineer · 27 December 2026**
+
+## Executive summary
+
+**BLOCKED · 79/100.** An edit in a long room can silently exclude the only prior instruction from the new branch and a fresh agent’s prompt. The portable retry handler can fail during duration conversion before its wait limit applies. The Mac command palette can open a result for an earlier query. These findings follow from the frozen implementation. I did not launch ShadowCode.
+
+The strongest positive evidence is the exact test binary’s ordered queue and reopen behavior across 80 fills, including forced exits. It does not establish that startup and shutdown release all services within the test deadline. The live core log records a timeout for that path. I found no evidence that the branch issue deletes stored rows or that the timeout establishes a memory leak.
+
+## Candidate and method
+
+| Binding | Verified value |
+| --- | --- |
+| Branch | `review/board97-sc` |
+| Commit | `6f5e79574318a3016e974d0062c5f4f386e1cabd` |
+| Test-only ZIP SHA-256 | `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec` |
+| Mac executable SHA-256 | `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484` |
+| Frozen rubric SHA-256 | `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64` |
+
+I checked Git status and HEAD, the product instructions, role brief, rubric, handoff schema, freeze references, archive bytes, plist and all 38 manifest file hashes in the ZIP. The original and extracted manifests agree. The bundle receipt records an ad hoc signature for `com.shadowfetch.shadowcode.test`. I matched the executable hash and clean compiled revision to each of the 22 room subtrials. I compared 23 selected source files with the current inputs manifest. The captured room environment was arm64 macOS 27.3.1 with 24 GiB of memory. The package targets macOS 15 or later.
+
+I reviewed the candidate diff, Swift persistence and lifecycle code, task queues, observers, search, editing, history, export, the affected tests, Rust model retries, React preview handling and build logs. Source references below are relative to `projects/shadowcode-board97`. In Swift references, Kit means `macos/Sources/ShadowCodeKit`, App means `macos/Sources/ShadowCodeApp`, and test names refer to `macos/Tests`. Run references are under `projects/board97/evidence/sc/runs`. The prefix `001-` denotes `sc_6f5e7957_f433_001-`.
+
+## Five judgments in frozen order
+
+### 1. Correct outputs and typed inputs · 24/30
+
+Domain/Models.swift:423–443 rejects illegal task transitions. Store.swift:1458–1497 rechecks room, membership and branch in the transaction. SQLite.swift:252–273,328–336 preserves explicit lengths. The ordered 100,001-row export and 18,400 ordered probe sends support those specific outputs. The 50,000-row window can silently remove an edited branch’s entire prior context (AH-01). Unknown stored task states can also disappear through compactMap (Store.swift:1252–1254,1393–1395). Recovery from such a row is unverified.
+
+−6 correct outputs. Four for silently missing shared branch history at the row boundary and two for the unverified handling of malformed persisted states where decoders omit or substitute values.
+
+### 2. State and concurrency · 16/20
+
+TurnQueue.swift:1–44 identifies admissions by transition. Store.swift:1083–1123,1347–1395 validates snapshots and falls back. AppTests.swift:425–464 and opt-scq07-sc-shots/stdout.log:55–57 agree on 514 messages and tasks on return. Both queue styles exercise stopping a duplicate prompt. CommandPalette can act on stale results (AH-02). I found declarations but no completed core receipt for the three new cross-reader and boundary checks.
+
+−4 state and concurrency. Two for stale palette selection and two for missing completed evidence on pinned-reader, external-change and writer-boundary cases.
+
+### 3. Bounded failures and cleanup · 15/20
+
+All 80 probe reopen logs report 230 paused, one interrupted, zero pending approvals and zero writes. Named rollback and gateway overflow cases completed. The started-lifetime case timed out before a release observation. Retry delay conversion precedes the limit check (AH-03). Whole-export memory and first-send latency under less favorable conditions remain unbounded by the available measurements.
+
+−5 bounded failures and cleanup. Two for unchecked portable retry conversion, one for inconclusive release of the started coordinator, one for whole-export memory exposure and one for observed first-send outliers.
+
+### 4. Separation and clarity · 13/15
+
+Package.swift:4–34 enforces Swift 6 and warning errors and keeps UI dependencies out of the kit. TurnQueue and CoordinatorUpdates isolate ordering and observer policy. Branch reconstruction and row limits are spread across Store, Models and Coordinator, while command and room search enforce different request ownership rules. Each duplication has a visible consequence in AH-01 or AH-02.
+
+−2 separation and clarity. One for duplicating the branch-window policy across history paths and one for separate, inconsistent publication rules for asynchronous search.
+
+### 5. Reproducible regression protection · 11/15
+
+Four inventories agree on 1,165 identities. I reconciled 318 stamped executions, two skips covered separately in release configuration, and 38 focused executions across 34 identities. Portable receipts show 1,522 Rust successes, 20 ignored in that run, three distinct follow-ups, and 870 UI tests. The open core run contains a timeout. Full ordinary-style Mac coverage, the new adverse cases and the remaining platform-dependent paths lack complete evidence.
+
+−4 regression protection. Two for incomplete full native suite evidence with a recorded timeout, one for missing adversarial boundary tests and one for uncovered portable and real-platform behavior.
+
+The raw sum is 24 + 16 + 15 + 13 + 11 = **79**. The historical role weight has no effect on this result. Deductions reflect my judgment of impact and coverage. I assigned no points for hypothetical fixes, number of features or subjective preferences about file length or presentation.
+
+## Confirmed implementation defects and fresh adverse cases
+
+### AH-01 · P2 medium · Mac branch correctness and agent context
+
+**Locations.** Kit `Coordinator/Coordinator.swift:1176–1189,1260–1268,1945–1954,2103–2107`, `Persistence/Store.swift:968–973,1011–1014,1024–1038,1068–1074,1135–1142` and `Domain/Models.swift:386–405`. The small-room contract is explicit in `ShadowCodeKitTests/ConversationTests.swift:227–254`.
+
+**Steps and expectation.** Use a settled room with 50,000 chronological main-branch messages. Give the first row a short, relevant instruction and the second a user prompt with a different correlation. Edit that second prompt before adding any more rows. The new branch should contain the first row and the edited prompt. A fresh history-enabled session should receive the instruction and none of the superseded tail.
+
+**Actual result by source analysis.** The edit forks after row 1 and adds row 50,001. The newest 50,000 rows across all branches start at row 2. The absent fork ID resolves to −1, the same value used for a branch from the beginning. Filtering removes the entire parent. The new prompt is excluded from its own prior context, leaving an empty history with `shortened == false`. The earlier instruction is absent from the visible conversation and agent context with no shortening notice. This is a projection error. The stored original survives.
+
+**Independent check.** I ran an in-memory Python row-index calculation using the source limit and ordering, with ascending ordinal IDs, the retained suffix, parent cutoff and current-correlation exclusion. With 49,999 original rows the retained range starts at 1, cutoff is 0 and visible IDs are [1, 50000]. With 50,000 originals the range starts at 2, cutoff is −1 and only [50001] remains. This checks the arithmetic independently. I did not execute Swift or the UI.
+
+**Correction and verification.** Resolve the branch ancestry and fork positions in one read snapshot. Page by creation time and row ID within eligible branch ranges before applying the visible-row or prompt limit. Distinguish a missing ancestor from an intentional empty parent. Reuse the same projection for display, Quick Chat and session history. Test both counts, a nonempty parent with tied timestamps, a nested edit and switch-back. Compare the visible IDs and the exact prompt captured by a scripted non-REST adapter. Preserve the original and exclude subsequent sibling text.
+
+### AH-02 · P3 low · Mac command palette state
+
+**Locations.** App `Views/WorkspaceViews.swift:70–78,107–128,133–139,174–185,201–205`, Kit `Coordinator/Coordinator.swift:1283–1300`. Compare App `Model/MessageFinder.swift:24–42` and `ShadowCodeAppTests/InterfaceDetailTests.swift:566–579`.
+
+**Steps and expectation.** Let a search for “Atlas” settle on an Atlas room. Replace it with “Birch” and press Return within the next 150 ms. Only a current result should open. Also consider clearing the search while an old message scan is outstanding.
+
+**Actual result by source analysis.** The nonempty query path resets the highlight while retaining the previous results throughout the debounce. Both queries have at least two characters, so the first room still comes from the earlier result. Return executes that row and dismisses the palette. An old search can also assign its completion after cancellation because the final cancellation check guards only the announcement. The consequence is wrong navigation and potentially confusing spoken feedback. This is a static event sequence. I did not execute a keyboard test.
+
+**Correction and verification.** Bind each result batch to its normalized query and request generation. Exclude stale rows from rendering and submission immediately. Publish a local result only after checking cancellation and generation following the await. Preserve immediate commands. Use a controlled delayed search, replace the query and press Return before completion, then release an older query after clearing or replacing it. Assert the room, active entry and spoken feedback. The recorded palette test waits 0.9 seconds after one query and cannot settle this case.
+
+### AH-03 · P2 medium · Portable retry input and failure handling
+
+**Locations.** `native/core/src/models.rs:659–669` and `native/core/src/retry.rs:13–16,155–166,206–218,280–312`.
+
+**Steps and expectation.** In a unit test, compare a normal wait, a delay over the two-minute policy and a finite numeric delay outside the representable duration range, including the milliseconds path. The caller should receive a bounded refusal for an excessive delay while preserving the provider error.
+
+**Actual result by source analysis.** The non-success response path reads the header before constructing the model failure. The parser filters negative and nonfinite values but performs an unchecked `Duration::from_secs_f64` conversion before `plan` checks the 120-second ceiling. A finite number can exceed the seconds field’s range, causing a panic and interrupting normal error handling. Process-level effects are unverified. This was static range analysis only. No external request or executable test ran.
+
+**Correction and verification.** Check the converted seconds against the policy first and use a fallible duration conversion. Keep “too long” distinct from “header absent” so the planner cannot substitute an ordinary retry. Retain milliseconds precedence. Exercise zero, fractions, the limit, just over it, a finite out-of-range value and nonfinite input. Assert ordinary refusal without panic or excess retries. The existing tests cover an already constructed long duration and ordinary header values separately.
+
+## Independent evidence replay
+
+### AH-04 · First sends under different room conditions
+
+I re-read the duration arrays from each `run.log`, matched them to the corresponding fill and counted observations above 50 ms. I compared per-fill acceptance, return, queue and visibility counts, order, duplicates, errors and reopen lines. I verified the 176 artifact hashes declared by the 22 subtrials. This was an offline replay. No benchmark was launched.
+
+| Room set | Fills | Sends | Over 50 ms | Maximum ms | Reopens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `scq07-q` immediate acceptance | 30 | 6,900 | 0 | 43.013834 | 30 |
+| `scq07-m` diagnostic matrix | 32 | 7,360 | 2 | 426.372042 | 32 |
+| `scq07-r` diagnostic histories | 18 | 4,140 | 1 | 81.151417 | 18 |
+
+Each fill had 230 ordered sends, no duplicates and no reported cycle errors. The 40 quit and 40 forced-exit verifications each report 230 paused, one interrupted, zero outstanding approvals and zero writes. The probe calls `timedEnqueue` directly behind an approval, so these are coordinator round trips including main-actor return, without human typing or a live provider. See `macos/Sources/ShadowCode/RoomProbe.swift:10–23,161–199,214–228`.
+
+I challenged whether the outliers occurred as the queue grew. All three were send 1 of a fill subsequently ended by force. The 18,320 sends after the first in each fill were within 50 ms. The later termination does not explain an earlier delay. The two warm 10,000-history fills were `scq07-m-lwiu` fill 2 (`run.log:29–35`, 426.372042 ms) and `scq07-m-lwit` fill 2 (`run.log:30–37`, 208.731542 ms). The third was `scq07-r-1000` fill 6 (`run.log:111–117`, 81.151417 ms).
+
+In `scq07-m-lwit/room-bxzi_09h-trace.json`, zero-based events 1222 and 1390 bracket COMMIT on thread 4867. The difference was 208,027,042 ns elapsed and 1,293,834 ns thread CPU. Event 1389 reported 14 WAL pages, below the inline checkpoint threshold of 8,000. See Kit `Persistence/SQLite.swift:95–99,367–376,381–400`. This locates one wait. It cannot establish a device failure, an actor deadlock or the cause of the other two waits. Separately, `opt-scq07-sc-queue/stdout.log:6–8` records a 98.202292 ms maximum for a 500-item benchmark at index 273. I excluded that workload from the room totals.
+
+### Native receipts, state and lifetime
+
+- The debug, release, release relist and current debug inventories contain the same 320 app and 845 kit identities. `opt-scq07-sc-shots/stdout.log:55–57,541–544,826,863,1016` records the 514-row return, single-query palette and Quick Chat checks, and two skips. I matched the two skipped names to `opt-scq07-sc-bench/stdout.log:73,101`. Shipped controls are exercised by the stamped test runner. The release benchmarks ran separately. The 139 general and 20 setup PNG headers agree with the receipt counts. No visual or accessibility approval follows.
+- I matched focused method names against the correlation files. There are 38 executions across 34 unique identities, including 18 kit identities. `scq07-queue-select` and `scq07-queue-shipped` exercise the same four methods. `scq07-named/stdout.log:8–37,63–64` records rejected replies, stalled cursors, partial rollback, failed format change, preserved undo and draft, and recovery from an unreadable copy.
+- `opt-scq07-sc-export/stdout.log:5–8` covers the all-branch export path. `ShadowCodeKitTests/RoomLifecycleTests.swift:300–328` verifies every row in the 100,001-entry JSON export with tied timestamps. That path uses a dedicated reader and bypasses the display limit. It does not exercise AH-01.
+- `opt-scq07-sc-stress/stdout.log:6–14,77–82` records 272 served across three short rounds, overflow recovery, 565 rooms, 1,695 turns and 142 undos, then 150 mixed requests with 39 cancellations and zero active, waiting or open at the end. This is short-run cleanup evidence.
+- **Open core run.** The debug plan uses serial execution and excludes app tests. In `001-core/stdout.log:594–607`, line 603 records a 60-second limit exceeded for `closedCoordinatorsReleaseTheirStores(path: .started)`. Lines 601 and 605 show zero retained stores and unchanged 16 descriptors only for initialized and observed paths. The method reports one issue at 179.612 seconds. I froze the SHA-256 of the first 607 lines including line endings as `49a90af7bc9f75b44c8116c2ec276c66551ecc5e5b5a470a822933e2038243a0` here because the full log may grow. I inspected the growing log at 16:26 UTC on 27 December. The stable plan is included in the evidence list. No final receipt was present at inspection. I count no individual successes from this open run.
+- `ShadowCodeKitTests/CoordinatorLifetimeTests.swift:69–114` uses weak probes for four objects, opens 16 sessions per path and polls for release for up to three seconds within the deadline. Kit `Coordinator/Coordinator.swift:178–233,242–317` starts observers, drains pending startup, stops services and retires the writer. The timeout does not distinguish slow setup from slow teardown or retained services. Keep the deadline and record per-iteration startup, shutdown, weak-release and descriptor observations. Repeat the original serial suite and the isolated case on the same bytes.
+
+### Portable checks and warning review
+
+The saved workspace test receipt and Rust observations agree on 1,522 successes and 20 ignored over 95 suites. `001-legacy/stdout.log:408–410` covers retry classification, normal headers and backoff. `001-rustignored` lists tests only. I matched the three separate `001-loopback`, `001-savedpage` and `001-builtui` successes to distinct ignored names. The latter reports removal of both disposable copies in 9.266641584 seconds. The other 17 remain unverified here.
+
+The recorded locked desktop build, formatting, Clippy with warnings denied, TypeScript check and production bundle check completed. I found no compiler deprecation diagnostic in the sampled build logs. `001-ui/stdout.log:66–81,202–203` shows 870 tests across 154 files and two origin errors in the preview test environment. `ui/src/components/PreviewPanel.tsx:151–168,212` targets the proxy origin and checks source and origin on receipt. The simulated frame has a null origin. Verify with a correctly bound frame and an outbound message assertion while retaining origin checks. This output alone establishes no live preview failure. `001-webbuild/stdout.log:47–52` warns about a 616.72 kB minified chunk. Measure the cold load before splitting it.
+
+## Unverified concerns and decision
+
+- Kit `Persistence/Store.swift:1252–1274,1393–1395` drops an unrecognized task state and defaults several missing fields. I did not establish that such a row can enter a supported library. Check a disposable migration fixture for an explicit diagnostic and preserved work before changing decoder policy.
+- Kit `Persistence/Store.swift:977–997`, `Coordinator/Coordinator.swift:633–639` and `Domain/RoomExporter.swift:58–85` retain projected rows and then encode a whole output. Memory scales with content even though row iteration avoids a second SQL result set. Measure peak memory and cancellation with large bodies in both formats before considering a streaming change.
+- The writer’s special paused path checks 1,024 rows and 1 MiB across three columns. The ordinary path up to 512 rows uses a count probe. See Kit `Persistence/Store.swift:335–340,1094–1111,1500–1514`. Compare 512 and 513 rows with large bodies under concurrent saves. The pinned-reader, second-connection and size tests in `ShadowCodeKitTests/DisplaySnapshotTests.swift:348–466` are source evidence only here.
+- The observer queue caps ordinary events at 256 and coalesces updates under a mutex, with wakeups after unlocking (Kit `Coordinator/CoordinatorUpdates.swift:11–49,108–177`). Ticket compaction and bounded observer scans are justified by the queue design. I recommend no replacement without a measured bottleneck.
+
+**Initial recommendation.** Hold acceptance. Correct the branch projection and checked retry handling, close the palette race, obtain a conclusive lifetime result, and retain all three timing exceptions for matched reruns. Complete ordinary Mac app and kit coverage and the remaining candidate-specific platform, sustained workload, recovery, provider, hosted and distribution checks through the coordinator. No release credit is assigned. The priorities and point deductions are my own engineering judgments. No cosmetic preference affected them.
+
+---
+
 # ShadowCode · 25 December 2026 · Engineering · Alexander Hayes
 
 The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.

@@ -43,6 +43,9 @@ public struct BridgeConnection: Sendable, Codable, Equatable {
     /// Restoring an older database must never send a newer token to its saved address.
     /// A random, non-secret identifier selects this grant in the Keychain.
     var grantID: UUID?
+    /// Local deletion selectors only. Never read or revoke a superseded token.
+    var retiredAccounts: [String]?
+    public var needsPreviousCleanup: Bool { retiredAccounts?.isEmpty == false }
     var credentialAccount: String {
         guard let grantID else { return ShadowBridge.tokenAccount }
         // Include every destination that can receive the credential. A changed or
@@ -74,8 +77,9 @@ public enum BridgeLink: Sendable, Equatable {
     /// The server offers no events: ShadowBridge checks on a timer.
     case polling
     case reconnecting(attempt: Int, retryAt: Date, reason: String)
-    /// T3 Code no longer accepts the sign-in (30 days passed, or it was revoked).
+    /// The saved sign-in is missing, expired or no longer accepted.
     case expired
+    case keychainUnavailable
 
     public var label: String {
         switch self {
@@ -86,6 +90,7 @@ public enum BridgeLink: Sendable, Equatable {
         case .polling: "Checking every few seconds"
         case .reconnecting(let attempt, _, let reason): "Reconnecting (attempt \(attempt)): \(reason)"
         case .expired: "Sign-in ended. Reconnect to continue."
+        case .keychainUnavailable: "Couldn't read the saved sign-in from Keychain."
         }
     }
 
@@ -99,6 +104,7 @@ public enum BridgeLink: Sendable, Equatable {
         case .polling: "polling"
         case .reconnecting: "reconnecting"
         case .expired: "expired"
+        case .keychainUnavailable: "keychainUnavailable"
         }
     }
 
@@ -111,6 +117,7 @@ public enum BridgeLink: Sendable, Equatable {
         case .polling: "clock.arrow.2.circlepath"
         case .reconnecting: "wifi.exclamationmark"
         case .expired: "person.crop.circle.badge.exclamationmark"
+        case .keychainUnavailable: "key"
         }
     }
 }
@@ -137,7 +144,53 @@ public struct BridgeLatency: Sendable, Equatable {
     public var appliedMs: Double
 }
 
+/// A retry can only delete a local item. It never stores a token, server address or project.
+public struct BridgeCleanup: Sendable, Codable, Equatable {
+    fileprivate var account: String
+    fileprivate var retiredAccounts: [String]?
+    fileprivate var unsaved: Bool? = nil
+    public fileprivate(set) var credentialRemoved = false
+    public fileprivate(set) var cacheRemoved = false
+    public fileprivate(set) var revocation: T3OAuth.Revocation = .unconfirmed
+    public var needsRetry: Bool { !credentialRemoved || !cacheRemoved || retiredAccounts?.isEmpty == false }
+
+    // Only a confirmed absence can produce a stored cache-only receipt.
+    // A failed lookup has no selector and cannot be written as a receipt.
+    fileprivate var needsLookup: Bool { account.isEmpty && !credentialRemoved }
+
+    var validReceipt: Bool {
+        guard needsRetry, unsaved != true, retiredAccounts?.allSatisfy(Self.validAccount) != false else { return false }
+        if account.isEmpty { return credentialRemoved }
+        return Self.validAccount(account)
+    }
+
+    fileprivate static func validAccount(_ account: String) -> Bool {
+        let prefix = ShadowBridge.tokenAccount + "."
+        let suffix = account.dropFirst(prefix.count)
+        return account == ShadowBridge.tokenAccount || (account.hasPrefix(prefix) && suffix.utf8.count == 64
+            && suffix.allSatisfy { $0.isASCII && $0.isHexDigit })
+    }
+
+    fileprivate func encoded() throws -> String {
+        String(decoding: try JSONEncoder().encode(self), as: UTF8.self)
+    }
+
+    public var message: String {
+        if needsLookup {
+            return "Couldn't read the saved connection. The local token and cache are unchanged. ShadowCode may reconnect on restart. Check storage and retry before quitting. Check access in T3 Code."
+        }
+        let key = retiredAccounts?.isEmpty == false ? "Local token removal is incomplete, including a previous sign-in."
+            : account.isEmpty ? "No saved connection found."
+            : credentialRemoved ? "No local token remains for this connection." : "Local token removal is incomplete."
+        let cache = cacheRemoved ? "Active library cache cleared." : "Active library cleanup is incomplete."
+        let warning = unsaved == true
+            ? " Couldn't save cleanup status. ShadowCode may reconnect on restart. Check storage and retry before quitting." : ""
+        return "\(key) \(cache) \(revocation.message)\(warning)"
+    }
+}
+
 public struct BridgeSnapshot: Sendable, Equatable {
+    public var pendingCleanup: BridgeCleanup?
     public var connection: BridgeConnection?
     public var link: BridgeLink = .notConnected
     /// Every project T3 Code lists (for choosing the scope); only titles and folders.
@@ -180,6 +233,9 @@ public actor ShadowBridge {
     private var pending: (signIn: T3OAuth.PendingSignIn, receiver: LoopbackReceiver, mcpURL: URL)?
     private var currentSession = BridgeSession()
     private var transitioning = false
+    // Serialize connection writes without suspending reads on the still-active grant.
+    private var cleaningPrevious = false
+    private var removal: Task<BridgeCleanup, Never>?
     private var latestListing: BridgeSession? {
         willSet { latestListing?.retire() }
     }
@@ -249,10 +305,33 @@ public actor ShadowBridge {
 
     /// Loads a saved connection and, if its token is still in the Keychain, starts monitoring.
     public func start() async {
-        guard !transitioning, snapshot.connection == nil else { return }
+        guard !transitioning, snapshot.pendingCleanup == nil else { return }
+        if let connection = snapshot.connection {
+            if snapshot.link == .keychainUnavailable { restoreClient(connection) }
+            return
+        }
         let session = currentSession
-        guard let text = try? await store.setting(Self.connectionKey), let data = text.data(using: .utf8),
-              let connection = try? JSONDecoder().decode(BridgeConnection.self, from: data) else { return }
+        let saved: Store.SavedBridge
+        do { saved = try await store.savedBridge() }
+        catch {
+            guard currentSession === session, !Task.isCancelled else { return }
+            snapshot.lastError = "Couldn't load the saved T3 Code connection. Check local storage, then retry."
+            publish()
+            return
+        }
+        guard session === currentSession, !Task.isCancelled else { return }
+        snapshot.lastError = nil
+        let connection: BridgeConnection
+        switch saved {
+        case .absent:
+            publish()
+            return
+        case .cleanup(let cleanup):
+            snapshot.pendingCleanup = cleanup
+            publish()
+            return
+        case .connection(let found): connection = found
+        }
         let available = (try? await store.bridgeProjects()) ?? []
         let threads = (try? await store.bridgeThreads()) ?? []
         let events = (try? await store.bridgeEvents(limit: 50)) ?? []
@@ -262,14 +341,28 @@ public actor ShadowBridge {
         snapshot.availableProjects = available
         snapshot.threads = Self.ordered(threads.filter { allowed.contains($0.projectID) })
         snapshot.recentEvents = events.filter { $0.projectID.map(allowed.contains) ?? false }
+        restoreClient(connection)
+    }
+
+    private func restoreClient(_ connection: BridgeConnection) {
+        snapshot.lastError = nil
         guard connection.grantID != nil else {
             snapshot.link = .expired
             snapshot.lastError = "Sign in again to confirm the T3 Code server and projects for this library."
             publish()
             return
         }
-        guard let token = try? secrets.read(connection.credentialAccount), connection.expiresAt > .now else {
-            snapshot.link = .expired
+        let token: String
+        do {
+            guard connection.expiresAt > .now, let saved = try secrets.read(connection.credentialAccount) else {
+                snapshot.link = .expired
+                publish()
+                return
+            }
+            token = saved
+        } catch {
+            snapshot.link = .keychainUnavailable
+            snapshot.lastError = "Check access to your login keychain, then retry. Your saved connection is unchanged."
             publish()
             return
         }
@@ -279,13 +372,25 @@ public actor ShadowBridge {
         if connection.scopeChosen { startMonitoring() }
     }
 
-    public func stop() {
+    public func stop() async {
+        if let removal {
+            // Readers have already retired. Cancel the network wait, but let local
+            // cleanup finish and publish its outcome before releasing the library.
+            removal.cancel()
+            _ = await removal.value
+            return
+        }
+        retireReaders()
+    }
+
+    private func retireReaders() {
         monitor?.cancel()
         monitor = nil
         currentSession.retire()
         currentSession = BridgeSession()
         latestListing = nil
         transitioning = false
+        cleaningPrevious = false
         wakePoller()
         cancelSignIn()
     }
@@ -307,7 +412,13 @@ public actor ShadowBridge {
     /// Step 1: checks the address, discovers T3 Code's sign-in server, registers ShadowCode
     /// and opens a loopback listener. Returns the page to open in the browser.
     public func beginSignIn(address: String) async throws -> URL {
-        guard !transitioning else { throw CancellationError() }
+        guard !transitioning, !cleaningPrevious else { throw CancellationError() }
+        if snapshot.connection == nil, snapshot.lastError != nil {
+            throw ShadowError.invalidInput("Retry loading the connection in Settings › ShadowBridge before connecting again.")
+        }
+        guard snapshot.pendingCleanup == nil else {
+            throw ShadowError.invalidInput("In Settings › ShadowBridge, retry local cleanup before connecting again.")
+        }
         cancelSignIn()
         let request = signInID
         let mcpURL = try T3OAuth.normalize(address)
@@ -357,9 +468,9 @@ public actor ShadowBridge {
         // Least privilege: ShadowBridge asked for Read only. A broader grant is handed back.
         let granted = Set(token.scope.split(separator: " ").map(String.init))
         guard granted == BridgeAccess.readOnly.expectedScope else {
-            await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
+            let result = await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
             return BridgeCheck(steps: [.init(name: "Access level",
-                                             detail: "T3 Code granted \(granted.sorted().joined(separator: ", ")). ShadowBridge asks for Read only, so this sign-in was ended. Sign in again and choose Read only.",
+                                             detail: "ShadowBridge declined this access. \(result.message) Sign in again and choose Read only.",
                                              passed: false)], projects: [])
         }
         let client = MCPClient(url: pending.mcpURL, token: token.accessToken)
@@ -374,11 +485,15 @@ public actor ShadowBridge {
         }
         let previous = snapshot.connection
         // Matching URLs do not establish account identity. Confirm sharing for a new grant.
-        let connection = BridgeConnection(mcpURL: pending.mcpURL, server: pending.signIn.server, clientID: pending.signIn.clientID,
+        var connection = BridgeConnection(mcpURL: pending.mcpURL, server: pending.signIn.server, clientID: pending.signIn.clientID,
                                           access: .readOnly, grantedScope: token.scope, expiresAt: token.expiresAt, connectedAt: .now,
                                           serverName: info.name, serverVersion: info.version, supportsEvents: info.supportsEvents,
                                           projectScope: [], scopeChosen: false, grantID: UUID())
-        stop()
+        // Commit the local retry with the replacement grant before retiring the old one.
+        if let previous {
+            connection.retiredAccounts = (previous.retiredAccounts ?? []) + [previous.credentialAccount]
+        }
+        retireReaders()
         let generation = currentSession
         transitioning = true
         do {
@@ -395,19 +510,66 @@ public actor ShadowBridge {
             await T3OAuth.revoke(pending.signIn.server, token: token.accessToken, session: session)
             throw error
         }
-        if let previous {
-            do { try secrets.delete(previous.credentialAccount) }
-            catch { log.error("bridge_previous_credential_cleanup_failed") }
-        }
         transitioning = false
         self.client = client
         snapshot = BridgeSnapshot()
         snapshot.connection = connection
         snapshot.availableProjects = check.result.projects
         snapshot.link = .choosingProjects
-        publish()
+        if connection.needsPreviousCleanup {
+            await retryPreviousCleanup()
+            guard generation === currentSession else { throw CancellationError() }
+        } else { publish() }
         log.metric("bridge_connected", "events=\(info.supportsEvents)")
         return check.result
+    }
+
+    /// Never use disconnect for this retry. The new grant, cache, scope and event cursors stay live.
+    public func retryPreviousCleanup() async {
+        await retryPreviousCleanup(beforeSave: nil)
+    }
+
+    // Tests can hold the receipt write while the live stream delivers a milestone.
+    func retryPreviousCleanup(beforeSave: (@Sendable () async -> Void)?) async {
+        guard !transitioning, !cleaningPrevious, let connection = snapshot.connection, connection.needsPreviousCleanup else { return }
+        let session = currentSession
+        cleaningPrevious = true
+        defer {
+            if session === currentSession {
+                cleaningPrevious = false
+                publish()
+            }
+        }
+        let remaining = removeRetired(connection.retiredAccounts, excluding: connection.credentialAccount)
+        guard remaining != connection.retiredAccounts else { return }
+        do {
+            await beforeSave?()
+            try await Self.saveCleanup(remaining, for: connection, in: store, session: session)
+            guard session === currentSession else { return }
+            snapshot.connection?.retiredAccounts = remaining
+        } catch {
+            // Keep the receipt for an idempotent retry. No raw storage or Keychain errors in the UI.
+            log.error("bridge_previous_cleanup_record_failed")
+        }
+    }
+
+    private static func saveCleanup(_ remaining: [String]?, for connection: BridgeConnection,
+                                    in store: isolated Store, session: BridgeSession) throws {
+        try session.check()
+        guard case .connection(var saved) = try store.savedBridge(),
+              saved.credentialAccount == connection.credentialAccount,
+              saved.retiredAccounts == connection.retiredAccounts else { throw CancellationError() }
+        saved.retiredAccounts = remaining
+        try store.setSetting(connectionKey, String(decoding: JSONEncoder().encode(saved), as: UTF8.self))
+    }
+
+    private func removeRetired(_ accounts: [String]?, excluding active: String) -> [String]? {
+        let remaining = (accounts ?? []).filter { account in
+            guard BridgeCleanup.validAccount(account), account.lowercased() != active else { return true }
+            do { try secrets.delete(account); return false }
+            catch { log.error("bridge_previous_credential_cleanup_failed"); return true }
+        }
+        return remaining.isEmpty ? nil : remaining
     }
 
     struct TestOutcome { var result: BridgeCheck; var serverInfo: MCPServerInfo? }
@@ -539,14 +701,14 @@ public actor ShadowBridge {
 
     /// The projects ShadowCode may read. Only these are listed, streamed and stored.
     public func setScope(_ projectIDs: [String]) async throws {
-        guard !transitioning, var connection = snapshot.connection else {
+        guard !transitioning, !cleaningPrevious, snapshot.link != .keychainUnavailable, var connection = snapshot.connection else {
             throw ShadowError.invalidInput("T3 Code isn't connected.")
         }
         let known = Set(snapshot.availableProjects.map(\.id))
         var chosen: Set<String> = []
         connection.projectScope = projectIDs.filter { known.contains($0) && chosen.insert($0).inserted }
         connection.scopeChosen = true
-        stop()
+        retireReaders()
         let session = currentSession
         transitioning = true
         defer {
@@ -569,36 +731,98 @@ public actor ShadowBridge {
 
     /// Retire local readers before waiting on revocation. A late network reply cannot
     /// repopulate a disconnected view or cache.
-    public func disconnect() async {
-        stop()
-        let session = currentSession
+    @discardableResult
+    public func disconnect() async -> BridgeCleanup? {
+        if let removal { return await removal.value }
+        guard !transitioning || snapshot.connection != nil else { return nil }
+        retireReaders()
         transitioning = true
-        var connection = snapshot.connection
+        let connection = snapshot.connection
+        let retry = snapshot.pendingCleanup
         client = nil
         snapshot = BridgeSnapshot()
         publish()
-        if connection == nil, let saved = try? await store.setting(Self.connectionKey) {
-            connection = try? JSONDecoder().decode(BridgeConnection.self, from: Data(saved.utf8))
-        }
-        guard currentSession === session else { return }
-        var cleanupFailed = false
-        let account = connection?.credentialAccount ?? Self.tokenAccount
-        // An older profile cannot prove which server issued its shared credential.
-        let token = connection?.grantID == nil ? nil : try? secrets.read(account)
-        do { try secrets.delete(account) } catch { cleanupFailed = true }
-        do { try await store.clearBridgeData() } catch {
-            cleanupFailed = true
-            try? await store.setSetting(Self.connectionKey, nil)
-        }
-        if currentSession === session {
+        let work = Task { await self.finishDisconnect(connection: connection, retry: retry) }
+        removal = work
+        defer {
+            removal = nil
             transitioning = false
-            if cleanupFailed {
-                snapshot.lastError = "Couldn't remove all saved T3 Code data. Check local storage and try disconnecting again."
+        }
+        return await work.value
+    }
+
+    private func finishDisconnect(connection: BridgeConnection?, retry: BridgeCleanup?) async -> BridgeCleanup {
+        var connection = connection
+        var retry = retry
+        if connection == nil, retry == nil || retry?.needsLookup == true {
+            do {
+                switch try await store.savedBridge() {
+                case .connection(let saved):
+                    if retry?.needsLookup == true {
+                        // Retry Local Cleanup never reuses an issuer token.
+                        retry = BridgeCleanup(account: saved.credentialAccount, retiredAccounts: saved.retiredAccounts,
+                                              revocation: .noBoundToken)
+                    } else {
+                        connection = saved
+                    }
+                case .cleanup(let pending): retry = pending
+                case .absent: retry = nil
+                }
+            } catch {
+                // The saved selector might be the only link to this grant. Leave
+                // both it and the legacy item untouched until the lookup succeeds.
+                let blocked = BridgeCleanup(account: "", revocation: .noBoundToken)
+                snapshot.pendingCleanup = blocked
                 publish()
+                return blocked
             }
         }
-        if let connection, let token { await T3OAuth.revoke(connection.server, token: token, session: self.session) }
+        var result = retry ?? BridgeCleanup(account: connection?.credentialAccount ?? "",
+                                            retiredAccounts: connection?.retiredAccounts, credentialRemoved: connection == nil)
+        result.unsaved = nil
+        // Never send an unbound legacy token or read a credential to retry local cleanup.
+        var token: String?
+        if !result.credentialRemoved, !result.account.isEmpty {
+            let account = result.account
+            if connection?.grantID != nil { token = try? secrets.read(account) }
+            do {
+                try secrets.delete(account)
+                result.credentialRemoved = true
+            } catch { log.error("bridge_credential_cleanup_failed") }
+        }
+        // Save the removal intent independently of clearing the cache. A
+        // persisted receipt has no server or token and cannot start a session.
+        result.retiredAccounts = removeRetired(result.retiredAccounts, excluding: result.account)
+        if !result.cacheRemoved {
+            do { try await store.setSetting(Self.connectionKey, result.encoded()) }
+            catch { log.error("bridge_cleanup_record_failed") }
+        }
+        do {
+            if result.cacheRemoved {
+                if !result.needsRetry { try await store.setSetting(Self.connectionKey, nil) }
+            } else {
+                var cleared = result
+                cleared.cacheRemoved = true
+                try await store.clearBridgeData(pendingCleanup: cleared.needsRetry ? cleared.encoded() : nil)
+                result = cleared
+            }
+        } catch {
+            result.cacheRemoved = false
+            log.error("bridge_cache_cleanup_failed")
+        }
+        if let connection, let token {
+            result.revocation = await T3OAuth.revoke(connection.server, token: token, session: session)
+        } else if retry == nil {
+            result.revocation = .noBoundToken
+        }
+        if result.needsRetry {
+            do { try await store.setSetting(Self.connectionKey, result.encoded()) }
+            catch { result.unsaved = true }
+            snapshot.pendingCleanup = result
+            publish()
+        }
         log.metric("bridge_disconnected", "1")
+        return result
     }
 
     // MARK: Reading

@@ -190,14 +190,36 @@ public enum T3OAuth {
         return Token(accessToken: access, expiresAt: Date(timeIntervalSinceNow: seconds), scope: json?["scope"].string ?? "")
     }
 
-    /// RFC 7009: ends the session in T3 Code. Best effort; the token is deleted either way.
-    public static func revoke(_ server: AuthorizationServer, token: String, session: URLSession) async {
-        guard let endpoint = server.revocationEndpoint else { return }
+    public enum Revocation: String, Codable, Sendable {
+        case acknowledged, unavailable, unconfirmed, noBoundToken
+
+        public var message: String {
+            if self == .acknowledged { return "T3 Code acknowledged the request to revoke this token." }
+            let reason = switch self {
+            case .unavailable: "T3 Code provided no revocation address."
+            case .noBoundToken: "ShadowCode couldn't read a token for this connection."
+            default: "T3 Code didn't confirm revocation."
+            }
+            return reason + " Check this connection in T3 Code and revoke its access there."
+        }
+    }
+
+    private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
+    }
+
+    /// RFC 7009 also returns 200 for an already invalid token. No other session is implied.
+    @discardableResult
+    public static func revoke(_ server: AuthorizationServer, token: String, session: URLSession) async -> Revocation {
+        guard let endpoint = server.revocationEndpoint else { return .unavailable }
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = form([("token", token), ("token_type_hint", "access_token")])
-        _ = try? await session.data(for: request)
+        guard let (_, response) = try? await session.data(for: request, delegate: NoRedirect()),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return .unconfirmed }
+        return .acknowledged
     }
 
     /// Validates the redirect: the state we sent (compared in constant time), the issuer

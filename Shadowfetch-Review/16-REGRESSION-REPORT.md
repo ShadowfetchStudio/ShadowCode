@@ -1,3 +1,57 @@
+# Local correction checks before freezing build 1300
+
+| Check | Before or failed attempt | Latest measured result | Limit |
+| --- | --- | --- | --- |
+| Three draft failures | Baseline 3 failed | 3 passed. Both existing-writer and injected rollback methods also passed later | Debug source copies |
+| Mac core | f and g each 256 passed, 1 failed, 1 skipped. h2 had 141 passed, 1 failed, 1 skipped | i-kit-a 268 passed, 1 skipped. j-export-a separately passed that conditional export in 0.760 s test time | 25 suites in the main selection, no blanket suite credit |
+| Mac UI | g-ui-a 167 passed, 14 failed with 22 issues. h2 link failed. i-quick-a terminated in the accessibility test helper | i-views-a 20/20. j-quick-a 17/17 including the 14 cases that had failed | No repeat of the entire 181-method selection here |
+| Shipped control style | j-style-a 10 passed, 1 failed. The expected final roster title was missing from the allowlist | k-style-a 12/12 in 126.423 s, 6 suites, 0 skipped, stamp SDK 15.0. Checked 104 images structurally, 84 main and 20 supplemental | This is a targeted style check. See the [visual notes](06-UX-UI-REVIEW.md) for inspected frames |
+| Web | sc1300web1 typecheck passed, 748 tests ran successfully, 8 worker startup errors, exit 1 after 822.515 s | sc1300web2 877/877 over 154 files in 60.381 s supervised, including all 129 missed methods. Vite build and bundle isolation passed | Both copies match all 460 UI files. Different storage and cache conditions. No customer speed claim |
+| Rust | The first copy lacked two include files. The second passed formatting and 15 targeted tests | sc1300rust3 691 library passes and 8 ignored, 14 model quality and 14 remote passes. 719 passed and 0 failed. All 423 core files matched. | Ignore list covers separate loopback, keyrings, downloads, microphone, local speech model and disposable built tree. Does not represent every package |
+| Build scripts | See baseline failures in earlier rounds | 52 Python checks, build-input fixture and pulse check passed | Pre-commit inputs |
+
+The i and j manifests differ only in MarkdownView.swift. The j and k manifests differ only in SnapshotTests.swift. The 90-file k patch against 1299 excludes subsequent documentation and learning entries. The code and tests have local evidence. Fresh campaign artifacts must bind to the committed SHA. Receipts are in board97/evidence/sc/k13/changes-1300 and board97/evidence/sc/runs/sc1300*. No summing across overlapping selections.
+
+---
+
+## Correction diagnostics · 27 December · immutable copies
+
+The three baseline draft failures in sc1300-red-b all passed on sc1300-f-red. The first f-list discovered 882 core and 358 app methods. In sc1300-f-kit the supervisor recorded 256 passed, one skipped and one failed out of 258. The g-functional-a copy reproduced this. The skip was exportBeyondOneHundredThousandKeepsEveryMessageInOrder, which requires the benchmark variable. The original nested write then passed in h2-kit-a. That run had 141 passes, one skip and one failed new method out of 143. Exact equality of a current Date before and after conversion to a Unix timestamp was not reliable. Repeat with representable fixture timestamps and keep the entire draft equality assertions.
+
+g-ui-a ran 181 methods, including ten customer documentation failures due to inputs missing from the isolated macos copy. Additional failures included link activation, two draft comparisons and the deleted ID fixture. The full h2-link-a copy passed all ten documentation methods. Its separate link test still failed. i-quick-a terminated inside the test helper's direct accessibility action. i-views-a completed 20/20 methods in 11.674 seconds across four suites, including starter-room recovery, saved routine retry and scoped bridge tests. The preliminary Rust copy omitted NOTICE and TRADEMARKS.md and could not compile. Only evaluate the complete snapshot. All counts describe individual selections with overlapping cases. They carry no certification credit. Keep each receipt in board97/evidence/sc/runs or board97/evidence/sc/k13/changes-1300.
+
+---
+
+# Retest of the three Swift failures and two related methods
+
+Both five-method retests passed with all original limits. See [performance measurements](07-PERFORMANCE-REVIEW.md). This comparison cannot replace the original 39-step attempt. The unchanged 1299 archive has zero clean passes.
+
+Private runner revision 337a038 routes only serial Core fixtures to another verified external directory. Reproduction and failure-control checks in board97/evidence/sc/k13/changes-1300/runner-a passed 23 planning, 8 storage, 29 controller, 6 room, 10 reservation and 17 Bookmark tests. All six exited zero. This is runner verification only.
+
+---
+
+# Build 1299 · Rejected regression attempt 1
+
+Board97 run sc_6f5e7957_f433_001 stopped at step 26, Core. Read evidence/sc/runs/sc_6f5e7957_f433_001-core/{result.json,observations.json,stdout.log,process.jsonl} in the private evidence project. The test process reported 2981.005 seconds. The supervisor measured 3075.045081 seconds. Swift reported 845 methods, 811 passed, 3 failed and 31 skipped. The skipped cases earn no pass. No credit for steps 27–39, no clean pass or endurance credit. The earlier steps remain observations only.
+
+- CoordinatorLifetimeTests.swift line 104, started path missed 60 seconds. Total 179.612 seconds for three arguments.
+- SchedulerTests.swift line 135, readiness failed for two overlapping agents. Method took 14.678 seconds.
+- TwoCopiesTests.swift line 268, probe-enabled silent handshake missed the six-second shutdown limit. Total 17.634 seconds for two arguments.
+
+The two stack samples in evidence/sc/k13/scq07-core-first were from separate tests. They show SQLite close and commit waits. Neither identifies the cause of one of the three failures. Retest the unchanged binary with private temporary directories on both external devices. All original deadlines and checks stand.
+
+---
+
+# First whole regression · Build 1299
+
+Seed 271079, scope sc_6f5e7957_f433_001. All first 25 steps passed. The 870 UI passes include a warning about the outbound preview, tracked as SC26-125. Rust finished 95 suites, 1,522 passed, 20 ignored. All three additional Rust cases passed. The 15,435-entry cleanup prepared in 5.911 s, disposed in 9.267 s and left no original lane or quarantine. Independent inventory checks confirmed removal of the disposable 190,068,405-byte source copy.
+
+Step 26 recorded a one-minute timeout in the started case of closedCoordinatorsReleaseTheirStores. Initialized and observed each reported zero retained stores and 16 file descriptors before and after. Three cases took 179.612 seconds together, compared with 18.821 on build 1298. A later thread sample showed a different test waiting in the SQLite close path. It cannot establish the cause of the earlier timeout. The complete attempt is ineligible for a clean pass.
+
+Three separate original room trials passed with 2,300 sends and ten clean reopens each. Maxima 42.400, 43.014 and 42.129 ms. Keep the three wider diagnostic misses of 426.372, 208.732 and 81.151 ms separate. Two diagnostic scheduling gaps are disputed and excluded from scheduling conclusions. The before and after results for the earlier room-switch improvement are recorded below.
+
+---
+
 ## ShadowCode · 25 December 2026 · test evidence
 
 These are actual local executions unless a hosted run is identified. Each row is independent. A rerun, secondary control style or targeted subset is never added to the primary pass count. Names locate local command and result files in `scratch/board25/logs`. Swift Testing summaries include skips. Counts below separate individual pass lines and explicit skips.

@@ -644,11 +644,14 @@ private func removeAppTestScratch() {
         #expect(text.contains("12 messages"))
         #expect(text.contains("1 task"))
         #expect(text.contains("not touched"))
-        #expect(text.contains("undo for 30 seconds"))
-        #expect(text.contains("can't be undone"))
+        #expect(text.hasPrefix("You can undo for 30 seconds or until ShadowCode quits, whichever comes first."))
+        #expect(text.contains("After a restart, this can't be undone."))
+        #expect(text.contains("any unsent draft"))
+        #expect(!text.contains("cancels"))
+        #expect(text.contains("If work is queued or paused before you delete, it stays cancelled even after Undo."))
     }
 
-    /// SC-102: a copy of the library holds what is deleted afterwards. Only a library that has a copy says so.
+    /// SC-102 / R07-02: warn about possible retained data even for an empty, unverified candidate.
     @MainActor @Test func deletionsNameTheLibraryCopiesThatStay() async throws {
         let (model, _) = try await AppModelTests().makeModel()
         let paths = model.coordinator.paths
@@ -658,21 +661,43 @@ private func removeAppTestScratch() {
             return [RoomDeletionText.message(title: "Docs", contents: room, copies: copies), ProjectRemovalText.message(project, copies: copies),
                     MemoryDeletionText.message(copies: copies)]
         }
-        for text in texts() { #expect(!text.contains("before an update"), "there is no copy: \(text)") }
+        for text in texts() { #expect(!text.contains("library copies"), "no candidates: \(text)") }
         try Data().write(to: URL(fileURLWithPath: paths.database.path + ".backup-v8-20261220-080000-000"))
         for text in texts() {
-            #expect(text.contains("before an update") && text.contains("data folder"), "\(text)")
+            #expect(text.contains("Any library copies in ShadowCode's data folder stay there"), "\(text)")
+            #expect(text.contains("may still contain the deleted information"), "\(text)")
+            #expect(!text.contains("ShadowCode made") && !text.contains("before an update"), "\(text)")
             #expect(!text.contains("removed from this Mac"), "\(text)")
         }
         let working = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 2, tasks: 1, activeTasks: 1), copies: true)
-        #expect(!working.contains("before an update"), "nothing is deleted yet")
+        #expect(!working.contains("library copies") && !working.contains("undo"), "nothing is deleted yet")
+        #expect(working.contains("Stop the work first"))
         await model.shutdown()
     }
 
     @Test func namesApprovalsAndWaitingTasks() {
         let text = RoomDeletionText.message(title: "Docs", contents: RoomContents(messages: 2, tasks: 3, activeTasks: 0, queuedTasks: 2, approvals: 4))
         #expect(text.contains("4 approval records"))
-        #expect(text.contains("2 waiting tasks won't start"))
+        #expect(text.contains("cancels 2 queued tasks immediately"))
+        #expect(!text.contains("paused task"))
+        #expect(text.contains("Undo leaves this work cancelled"))
+    }
+
+    @Test func pausedWorkStaysCancelledEvenWhenNothingIsQueued() {
+        let paused = RoomContents(messages: 1, tasks: 2, activeTasks: 0, pausedTasks: 2)
+        let text = RoomDeletionText.message(title: "Docs", contents: paused)
+        #expect(text.contains("cancels 2 paused tasks immediately"))
+        #expect(!text.contains("queued task"))
+        #expect(text.contains("Undo leaves this work cancelled"))
+    }
+
+    @Test func mixedWorkNamesBothCountsBeforeDeletion() {
+        let mixed = RoomContents(messages: 2, tasks: 3, activeTasks: 0, queuedTasks: 1, pausedTasks: 2)
+        let text = RoomDeletionText.message(title: "Docs", contents: mixed)
+        #expect(text.contains("3 tasks"))
+        #expect(text.contains("1 queued task") && !text.contains("1 queued tasks"))
+        #expect(text.contains("2 paused tasks"))
+        #expect(text.contains("Undo leaves this work cancelled"))
     }
 }
 

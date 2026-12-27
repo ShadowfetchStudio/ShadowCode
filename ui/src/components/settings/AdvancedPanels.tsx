@@ -441,6 +441,32 @@ function GoalsTab({
 
 // --- Health: installed tools and native diagnostics -------------------------
 
+// Show the scope from the exact file being reviewed. The full Doctor response
+// includes checks that the export omits.
+function diagnosticScope(content: string): string {
+  try {
+    const { scope, checks, omitted_checks, runs, log } = JSON.parse(content);
+    // Older schema-1 exports say "statuses only" even when runs and log
+    // lines are present. Build a summary from the reviewed bytes instead.
+    if (
+      Array.isArray(checks) &&
+      Number.isSafeInteger(omitted_checks) &&
+      omitted_checks >= 0 &&
+      Array.isArray(runs) &&
+      Array.isArray(log?.lines)
+    ) {
+      const counts =
+        `Doctor checks (${checks.length} included, ${omitted_checks} omitted) · ` +
+        `Recent runs (${runs.length}) · Filtered app log lines (${log.lines.length}).`;
+      if (typeof scope === "string" && scope.includes(counts)) return scope;
+      return counts + " Review run details and log lines for private information.";
+    }
+  } catch {
+    // Keep the original preview visible even if its metadata is unreadable.
+  }
+  return "Check the file for Doctor results, recent runs and filtered app log lines.";
+}
+
 function HealthTab({ health }: { health: Health | null }) {
   const [report, setReport] = useState<DoctorReport | null>(null);
   const [error, setError] = useState("");
@@ -520,12 +546,17 @@ function HealthTab({ health }: { health: Health | null }) {
           </button>
           {previewOpen && (
             <div>
+              <p>{diagnosticScope(snapshot.content)}</p>
               <p>
-                Review these local Doctor check statuses before saving. The
-                export excludes paths, project content, credentials, prompts and
-                raw logs. It is not a full system or model qualification.
+                Review the full file before saving. Filters can miss private
+                details. GitHub issues are public. Share only the relevant
+                excerpt after removing private details.
               </p>
-              <pre aria-label="Diagnostics export preview">
+              <pre
+                role="region"
+                aria-label="Diagnostics export preview"
+                tabIndex={0}
+              >
                 {snapshot.content}
               </pre>
               {saveError && (

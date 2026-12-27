@@ -2,11 +2,15 @@
 
 **On a Mac**, read down to [Earlier desktop workflow](#earlier-desktop-workflow). Almost everything after that heading describes ShadowCode 2.x for Linux and Windows.
 
-### Changes under review in Mac build 3.0.2 (1275)
+### Changes under review in Mac build 3.0.2 (1300)
 
 If ShadowCode reports that a damaged log may hide an Undo, keep the whole data folder together, including the database, its `-wal` file and its `-shm` file. Make a separate copy before restoring a verified backup. If ShadowCode rejects a backup, keep it and try another copy.
 
 If a model file changes during setup, check the file you chose and select it again. Keep any existing document with the same name safe before retrying a download.
+
+Check the participant list if you continued setup during a download. Choosing to start without a waiting agent leaves that agent out of the first room. For Grok, **Send Test Message** uses your plan. For Grok Bot, check the permissions in its own app. ShadowCode’s Read only setting cannot restrict the routine there. If Grok Bot rejects the key for an existing routine, choose **Agents → its profile → Replace Routine Key…**. Testing a replacement sends one message and may use your plan.
+
+Deleting a room cancels queued and paused work. Undo restores the room for up to 30 seconds while ShadowCode stays open. It won’t restart the cancelled work. Quitting ends the Undo period.
 
 ## Start on Mac
 
@@ -42,9 +46,15 @@ In the R28 source preview, a tool that finishes late cannot put its status into 
 
 In the Mac source preview, select a participant or type their full name after `@`. For example, if Alex and Sam are in the room, `@Sam, review @Alex/library` asks Sam alone to respond. A slash or backslash immediately after a name marks a path. A colon or comma still works after a mention. A longer identifier such as `@Sam-pkg`, `@Sam_id` or `@Sam.ext` does not select Sam.
 
-**Without a selected participant or a recognized mention, the message goes to the whole room.** Other participants can see the history even when you direct a task to one person. Check the recipient selection before pressing Send.
+If you pick Sam, then paste text that also mentions Alex, ShadowCode asks you to review **Recipients** before sending. Check the names and whether each agent works locally or online. Choose **Send to 2 agents** to include both or **Cancel** to change the message.
+
+**Without a selected participant or a recognized mention, the message goes to the whole room.** Directing a task does not make it private. A new session can receive earlier messages from the current conversation and its shared history. An ongoing session can miss another agent’s reply.
+
+To have Sam review Alex’s decision, choose **Copy** on Alex’s reply and paste only the relevant part into a message to `@Sam`. Choose **Recipients** and check the names before sending. Pasted @names can add recipients. A Grok Bot routine receives the message, including pasted text and full paths of attached files. It also gets a result folder path, delivery instructions and task details. ShadowCode does not add room history to the routine’s request.
 
 When a proposed edit needs approval, the timer starts before the card opens. If the deadline passes, review the current project state before asking the agent to try again.
+
+Room drafts keep text and file references on this Mac. Check any missing files after reopening. Quick Chat is temporary.
 
 ## Recover a rejected message on Mac
 
@@ -52,13 +62,13 @@ If a selected agent leaves while you are sending, the app rejects the message. C
 
 ## Save a conversation on Mac
 
-Open the room and choose **Room → Export → Markdown** for a readable transcript or **JSON** for a structured file. The export contains the saved conversation, including earlier versions of edited messages. The window can show a shorter history. Wait for a running reply to finish before exporting if you need the complete answer. Attachments and unsent drafts stay out of the file.
+Open the room and choose **Room → Export → Markdown** for a readable transcript or **JSON** for a structured file. The export contains the saved conversation, including earlier versions of edited messages. The window can show a shorter history. Wait for a running reply to finish before exporting if you need the complete answer. The export omits attachment contents and unsent drafts. Sent messages can include file names and paths. Check these and earlier edits before sharing.
 
 Builds through 955 kept only the newest 100,000 messages in an export. If an older file is missing the start of a conversation, keep the original library and repeat the export with a newer build. Changing the file format alone will not recover missing messages.
 
 You can continue typing while ShadowCode saves. Quit waits for pending exports. After a failed save, check the filename and choose a writable folder. When saving several files to the same name, the last successful save replaces earlier ones.
 
-To save a diagnostic report, open **Settings → Privacy & Storage → Export Diagnostics**. Review the exact text before you save or share it. If the save fails, dismiss the error and choose **Save** again to pick another destination.
+To save a diagnostic report, open **Settings → Privacy & Storage → Export Diagnostics**. Filters can miss private details. Review the exact text before you save it. Share only what is needed to explain the problem. If the save fails, dismiss the error and choose **Save** again to pick another destination.
 
 ## Check an agent’s file edit on Mac
 
@@ -104,7 +114,7 @@ Quit checks the saved queue. If it reports work in progress, choose **Cancel** t
 - **A request can leave out part of what an agent sent.** If an agent attaches a file change and other input to the same request, the card shows only the change. If an agent sends a command in an unusual form, the card can show only its arguments. We know of no supported agent that does something the card doesn't show. Deny a request that doesn't make clear what will happen.
 - **On macOS 15, a busy room can jump for a moment** when several messages arrive together, and the last line can stay partly out of view. The next message or a small scroll corrects it.
 - **macOS 15 and ShadowCode 3.0.0 or 3.0.1.** The app can quit by itself. Version 3.0.2 corrects this. Install it, and keep your ShadowCode folder. The [README](../README.md#install-on-a-mac) says more.
-- **Going back from 3.0.2 to 3.0.0 or 3.0.1.** Version 3.0.2 changes the format of your library when it first opens it. The two earlier versions can't open the new format: they say the library was made by a newer ShadowCode. If 3.0.1 then offers **Move Damaged Database Aside…**, don't choose it: your library isn't damaged. Quit and install 3.0.2 again. To be able to go back, quit ShadowCode and copy the whole `~/Library/Application Support/ShadowCode` folder before you update. To go back, quit ShadowCode, move the present folder somewhere else, put your copy in its place and install the earlier version. Anything added after you made the copy is not in it. ShadowCode's own copy in the old format is for a library that can't be read. No button uses it to go back. If you already moved the library aside, see [recovery steps](#recover-a-library-moved-aside-by-301).
+- **Going back from 3.0.2 to 3.0.0 or 3.0.1.** Version 3.0.2 changes the format of your library when it first opens it. The two earlier versions can't open the new format: they say the library was made by a newer ShadowCode. If 3.0.1 then offers **Move Damaged Database Aside…**, don't choose it: your library isn't damaged. Quit and install 3.0.2 again. To be able to go back, quit ShadowCode and copy the whole `~/Library/Application Support/ShadowCode` folder before you update. To go back, quit ShadowCode, move the present folder somewhere else, put your copy in its place and install the earlier version. Anything added after you made the copy is not in it. ShadowCode tries to make a recovery copy before upgrading. The upgrade may continue even if the copy fails. Use only a trusted recovery copy if the library becomes unreadable. No button uses it to go back. If you already moved the library aside, see [recovery steps](#recover-a-library-moved-aside-by-301).
 
 ### Recover a library moved aside by 3.0.1
 
@@ -1348,9 +1358,10 @@ Subscription CLIs use their own sandboxes, not this one.
 - **Busy or dropped providers.** A request that fails with a rate limit, an
   overloaded or failing provider, or a connection that drops mid-answer is
   sent again, up to three times (**Provider retries** in **Settings ›
-  Agent**, `agent.model_retries`), waiting longer each time or as long as
-  the provider asks. The conversation shows it, for
-  example *Provider busy, retrying (2 of 3) in 4 s…*, and then *The provider
+  Agent**, `agent.model_retries`), waiting longer each time or following a provider’s
+  requested delay of up to 120 seconds. If the provider asks for a longer
+  wait, ShadowCode shows the error so you can retry later. For example,
+  you might see *Provider busy, retrying (2 of 3) in 4 s…*, and then *The provider
   was busy; it answered after 2 retries.* A reply that was cut off is thrown
   away and replaced; tools only run after a complete reply, so nothing runs
   twice. Errors such as a wrong key or an unknown model are shown at once. If
@@ -1418,13 +1429,22 @@ meaning when you point at them or tab to them.
   Shell commands run with your user's privileges, and the sandbox limits what
   they can see, not what that user may do.
 
-- **Reporting a problem.** **Settings › About › Open logs folder** opens
-  ShadowCode's log (`~/.local/state/shadow-agent/logs/`). It records which
-  tasks ran, errors and timings, never your prompts, answers or files, and
-  removes secrets; it keeps at most about 15 MB. Attach `shadowcode.log` to
-  your report. **Save diagnostics…** in Settings › Advanced › Health also
-  includes the log's last lines (without file paths) and the run details of
-  recent tasks.
+- **Reporting a problem.** **Settings › About › Report a problem** opens
+  public GitHub issues. Give your version and steps to reproduce the problem.
+  Keep the raw log private. **Open logs folder** on the desktop is for your
+  own troubleshooting. The log can contain file paths and private model names.
+  If more detail would help, choose **Settings › Advanced › Health › Preview
+  diagnostics export**. The JSON lists app and system details, the capture
+  time, selected Doctor check statuses and run records from up to 12 recent
+  jobs across projects. Runs can show providers, public model IDs, timestamps,
+  versions and hashes of settings and rules. A local export can include
+  filtered app log lines. Remote access omits the log but can include runs.
+  Review the counts and full text before choosing **Save diagnostics…**.
+  Saving does not post a report. Filters can miss private details. Remove them
+  and share only the relevant excerpt if needed.
+  [Report security issues privately](https://github.com/ShadowfetchStudio/ShadowCode/security/advisories/new).
+  If the form is unavailable, ask for a private contact in a public issue
+  without describing the security problem.
 
 Settings and history live in `~/.config/shadow-agent` and
 `~/.local/state/shadow-agent`. Back up both before moving to another machine.

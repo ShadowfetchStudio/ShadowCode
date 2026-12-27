@@ -1,3 +1,92 @@
+# ShadowCode 3.0.2 · Build 1300 local review · 27 December 2026
+
+**VERIFICATION INCOMPLETE.** Phase 5 corrections and Phase 6 local checks, after eleven independent Round 1 reviews and eleven challenges on 1299. The [initial and last recorded individual scores](17-BEFORE-AFTER-SCORES.md) are 70, 79, 75, 62, 77, 76, 77, 71, 70, 70 and chair 67. Weighted baseline 72.95/100. Build 1300 has no new score or release approval.
+
+- [Register](13-DEFECT-REGISTER.md) · 53 unresolved entries. P0 0, P1 3, P2 31, P3 19. Implementation and fixture evidence recorded separately. Zero final closures and zero formal independent correction acceptances on this candidate.
+- [Diagnostics](16-REGRESSION-REPORT.md) · 877 web and 719 Rust passes. Eight ignored Rust checks. Mac selections include 268 core passes and one conditional case passed separately, 20 and 17 passing app methods on successive revisions, 12 shipped-style passes, no skips in that last selection. These are overlapping selections. Failures and incomplete attempts retained.
+- No certified streak or soak. The last full pass on build 1299 stopped with 25 of 39 steps passed, one failed and 13 unrun. [Remaining work](19-REMAINING-IMPROVEMENTS.md) includes the entire clean 1300 campaign, exact package, real platform checks, fresh reviews and tribunal. No publishing.
+
+---
+
+# ShadowCode build 1300 preparation · Follow-up before freeze
+
+**VERIFICATION INCOMPLETE.** Phase 5 with targeted retests. Round 1 weighted score 72.95, chair 67. Current accepted scores remain those in [the individual table](17-BEFORE-AFTER-SCORES.md). No new votes. P0 0, P1 3, P2 31, P3 19. 53 open entries including verification problems. No final correction closures. The 1299 campaign stopped at step 26, leaving 13 steps blocked. No complete passes and no endurance credit. The first 258-method selection had **256 passes, one skip and one failure**. The earlier preliminary count of 257 passes included the skipped long export. The three reproduced draft faults went from three failures to three passes. See the [retest record](16-REGRESSION-REPORT.md) before using any other counts. A source snapshot is under evaluation, without an accepted release archive.
+
+---
+
+# ShadowCode enterprise review · 27 December · Phase 5 and diagnostic retests
+
+**VERIFICATION INCOMPLETE.** Round 1 had eleven reports and eleven challenges. [Initial and last accepted scores](17-BEFORE-AFTER-SCORES.md) remain 72.95 weighted and 67 for the chair. The [register](13-DEFECT-REGISTER.md) tracks 52 issues including failed checks. P0 0, P1 3, P2 30, P3 19. No release closure. The 1299 campaign stopped at 25 of 39 steps passed, one failed and 13 blocked. No streak or endurance credit. A preliminary correction run on the Mac had 257 passes and one failed method among 258. That regression must be resolved before freezing 1300. The offline UI install and typecheck passed. Continue with the [test matrix](14-TEST-MATRIX.md), an exact clean build, regression, independent second reviews and tribunal. No permission to publish.
+
+---
+
+# ShadowCode · Round 1 follow-up · 27 December 2026
+
+**VERIFICATION INCOMPLETE**. Phase 5. Initial and last independently accepted weighted mark 72.95. Chair 67. See [all eleven scores](17-BEFORE-AFTER-SCORES.md). The [43 findings](13-DEFECT-REGISTER.md) include three P1, 22 P2 and 18 P3. None closed yet. The first candidate failed at step 26 with three failed methods, 811 passed, 31 skipped. Steps 27–39 remain unrun. Zero complete passes and no endurance credit. A five-method comparison passed twice and 93 private runner unit checks passed. Check revised product behavior separately. The next candidate still needs a complete independent recheck and tribunal.
+
+---
+
+# Round 1 verification · Build 1299 · 27 December 2026
+
+**VERIFICATION INCOMPLETE**. Phase 5. Weighted 72.95, chair 67. Individual results remain the round 1 marks. No independent closure on the new 38 findings. P0 0, P1 1, P2 19 and P3 18. Of 39 required regression steps, 25 passed, 1 failed and 13 were not run. Core reported 811 passes, 3 failures and 31 skips. See [the failure breakdown](16-REGRESSION-REPORT.md). Full streak 0/3, endurance 0/8 active hours. The staged corrections are being checked before admission.
+
+---
+
+# ShadowCode enterprise board · Phase 5 · 27 December 2026
+
+**VERIFICATION INCOMPLETE**. Round 1 challenged. Round 2 pending. The weighted baseline and current accepted mark are 72.95. The chair is at 67. The last individual assessments are shown below. No correction has earned independent closure. The register contains 37 unresolved findings from the first round and one further observed transaction problem, SC26-142, with application reproduction pending. Totals for these 38 are P0 0, P1 1, P2 19, P3 18. Older unresolved release gates remain in force.
+
+The 1299 trial passed 25 of 39 steps before two failures were detected in Swift Core. The final completion count is pending. The later local patch passed the shell build fixtures and 22 timing-parser tests. Replaying 80 measurements detected both impossible gaps and accepted 78. These checks give no certification credit. Complete the drive comparison, reproduce the write failures and verify the integrated build before scoring. No push or release.
+
+---
+
+# Build 1299 · Correction phase · 27 December 2026
+
+All eleven first assessments and all eleven challenges are recorded. Initial and current weighted score **72.95**, chair **67**. No recheck yet. **VERIFICATION INCOMPLETE**. The [register](13-DEFECT-REGISTER.md) tracks 37 open review entries after merging one duplicate and adding one export disclosure issue. P0 0, P1 1, P2 18 and P3 18. No correction from this round is independently closed. First priority is the draft and file-reference failure, then ownership, recovery, consent and workflow integrity. The failed regression, other external limits and original evidence remain visible below.
+
+---
+
+# Enterprise v1 · 27 December 2026 · Build 1299
+
+**VERIFICATION INCOMPLETE** · Phase 3, first-round cross-examination. Eleven independent first reports checked against the frozen build. Zero approvals. The weighted score is **72.95/100**. The chair scored **67/100**. All rechecks are pending. The confirmed register is being reconciled, including one high-severity draft persistence finding. No current correction is independently closed. Test coverage and remaining gates are below.
+
+| Domain | Reviewer | Weight | Initial | Current | Recheck |
+| --- | --- | ---: | ---: | ---: | --- |
+| CTO | Victoria Sterling | 10% | 70 | 70 | Pending |
+| Principal Engineer | Alexander Hayes | 15% | 79 | 79 | Pending |
+| CISO | Evelyn Morgan | 15% | 75 | 75 | Pending |
+| QA | Rebecca Lawson | 15% | 62 | 62 | Pending |
+| UX/UI | Isabella Laurent | 10% | 77 | 77 | Pending |
+| Performance | Marcus Chen | 10% | 76 | 76 | Pending |
+| Reliability | Nathan Brooks | 10% | 77 | 77 | Pending |
+| Accessibility | Amelia Foster | 5% | 71 | 71 | Pending |
+| Product | Charlotte Bennett | 5% | 70 | 70 | Pending |
+| Support | Sophia Mitchell | 5% | 70 | 70 | Pending |
+| Chair | Catherine Blackwood | Separate | 67 | 67 | Pending |
+
+[Reviewer evidence and weighting](17-BEFORE-AFTER-SCORES.md) · [Current matrix](14-TEST-MATRIX.md) · [Continuation](21-SESSION-CONTINUITY.md)
+
+---
+
+# ShadowCode 3.0.2 build 1299 · Enterprise review
+
+**VERIFICATION INCOMPLETE** · Independent initial round, Phase 2 · 27 December 2026
+
+The product remains frozen on `review/board97-sc` at `6f5e7957`. This separate evidence branch preserves the tested commit. The previous board’s 88.15 weighted and 81 chair scores describe an earlier build. Eleven new assessments are outstanding. Initial, current, weighted and chair scores for this review are pending.
+
+| Measure | Evidence so far |
+| --- | --- |
+| First full pass | 25 of 39 steps completed successfully. One timeout recorded during Swift core. No streak credit. |
+| Targeted checks | 318 app passes and two skips in the SDK 15.0 suite. Separate Release tests include both skips. 17 of 37 historical opt-ins executed. |
+| Original timing | 6,900 sends and 30 reopens within the workload requirements. Three delays over 50 ms in wider diagnostics. |
+| New issues in triage | Repeated session timeout and wider send delays. Severity totals pending independent review. |
+| Corrections | 17 prior fixes exercised locally. Zero independent closures on this candidate. |
+| Outstanding work | Check actual test exit, correct confirmed causes, challenge initial reports, verify corrections, repeat all affected tests, three clean runs, eight-hour endurance, accessibility, live, platform, hosted and final evidence. |
+
+Production and GitHub remain on hold. [Continue here](21-SESSION-CONTINUITY.md).
+
+---
+
 # ShadowCode · 25 December 2026 · master dashboard
 
 **VERIFICATION INCOMPLETE** · Phase 8, final tribunal. Two rounds by eleven AI reviewers, targeted follow-up checks and local corrections. External release remains on hold.

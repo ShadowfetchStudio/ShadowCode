@@ -372,14 +372,14 @@ struct ReplyInterruption: Equatable {
     let label: String
     let detail: String
 
-    init?(message: Message, task: TaskRecord?) {
-        guard case .agent = message.sender, let task, task.state.isTerminal, task.state != .succeeded else { return nil }
+    init?(message: Message, task: TaskRecord?, roomIssue: Store.ReplyIssue? = nil) {
+        guard case .agent = message.sender,
+              let issue = roomIssue ?? task.flatMap({ Store.ReplyIssue(state: $0.state, failureReason: $0.failureReason) }) else { return nil }
         // Cut off by a crash (never completed) or by quitting ShadowCode (recorded reason).
-        let reason = task.failureReason ?? ""
-        if !message.complete || reason.hasPrefix("Interrupted") || reason.hasPrefix("Stopped because ShadowCode quit") {
+        if !message.complete || issue == .interrupted {
             label = "Interrupted"
             detail = "This reply was cut off when ShadowCode quit or stopped unexpectedly. What's shown is what arrived before that."
-        } else if task.state == .cancelled {
+        } else if issue == .cancelled {
             label = "Stopped"
             detail = "You stopped this task, so the reply may be incomplete."
         } else {
@@ -414,7 +414,7 @@ struct MessageRow: View, Equatable {
 
     var interruption: ReplyInterruption? {
         guard case .agent = message.sender, let id = message.taskID else { return nil }
-        return ReplyInterruption(message: message, task: model.taskByID[id])
+        return ReplyInterruption(message: message, task: model.taskByID[id], roomIssue: model.replyIssues[id])
     }
 
     /// Still arriving (not cut off).
@@ -457,6 +457,10 @@ struct MessageRow: View, Equatable {
                 if message.sender == .user { RoutingLine(message: message) }
                 if interruption != nil { TaskRetryButton(taskID: message.taskID) }
                 if case .agent = message.sender, let taskID = message.taskID { ToolLog(taskID: taskID) }
+                if model.historyGapAfter == message.id {
+                    Text("Some messages between this version and the recent conversation are outside the visible history.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(highlighted ? 6 : 0)
@@ -537,15 +541,28 @@ struct RevisionSwitcher: View {
     @Environment(AppModel.self) private var model
     let message: Message
 
+    private var position: Store.VersionLabel? {
+        if let label = model.revisionLabels[message.id] { return label }
+        guard let versions = model.revisionGroups[message.revisionRoot],
+              let index = versions.firstIndex(where: { $0.id == message.id }) else { return nil }
+        return (index + 1, versions.count, index > 0 ? versions[index - 1].id : nil,
+                index + 1 < versions.count ? versions[index + 1].id : nil)
+    }
+
     var body: some View {
-        if let versions = model.revisionGroups[message.revisionRoot], let index = versions.firstIndex(where: { $0.id == message.id }) {
+        if let position {
             HStack(spacing: 2) {
-                Button { model.showRevision(versions[index - 1]) } label: { Image(systemName: "chevron.left") }
-                    .disabled(index == 0 || model.activeTaskInRoom)
+                Button {
+                    if let id = position.previous { model.showRevision(id, in: message.roomID) }
+                } label: { Image(systemName: "chevron.left") }
+                    .disabled(position.previous == nil || model.activeTaskInRoom)
                     .accessibilityLabel("Previous version")
-                Text("\(index + 1) of \(versions.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                Button { model.showRevision(versions[index + 1]) } label: { Image(systemName: "chevron.right") }
-                    .disabled(index == versions.count - 1 || model.activeTaskInRoom)
+                Text("\(position.number) of \(position.total)")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Button {
+                    if let id = position.next { model.showRevision(id, in: message.roomID) }
+                } label: { Image(systemName: "chevron.right") }
+                    .disabled(position.next == nil || model.activeTaskInRoom)
                     .accessibilityLabel("Next version")
             }
             .buttonStyle(.borderless)

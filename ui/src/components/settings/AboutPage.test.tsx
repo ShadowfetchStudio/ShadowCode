@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { api, type AboutInfo, type UpdateStatus } from "../../api";
+import * as transport from "../../lib/transport";
 import { AboutPage, updateSummary } from "./AboutPage";
 import { UPDATES_CHANGED } from "../../hooks/useUpdates";
 
@@ -143,6 +144,37 @@ it("shows version, commit, install type, license and links", async () => {
     "Not checked yet. ShadowCode checks once a day.",
   );
 });
+
+it.each([false, true])(
+  "separates public reports and private security reports (remote %s)",
+  async (remote) => {
+    vi.spyOn(transport, "isRemote").mockReturnValue(remote);
+    vi.spyOn(transport, "canPickFiles").mockReturnValue(!remote);
+    vi.spyOn(api, "about").mockResolvedValue(about());
+    render(<AboutPage onSave={async () => undefined} onToast={noop} />);
+
+    const issue = await screen.findByRole("link", {
+      name: "Report a problem",
+      description: /GitHub issues are public.*Health › Preview diagnostics export/,
+    });
+    expect(issue.getAttribute("href")).toBe(`${repo}/issues`);
+    expect(screen.getByText(/Share only the relevant excerpt/)).toBeTruthy();
+    const security = screen.getByRole("link", {
+      name: "Report a security issue privately",
+    });
+    expect(security.getAttribute("href")).toBe(
+      `${repo}/security/advisories/new`,
+    );
+    expect(screen.getByText(/ask for a private contact/)).toBeTruthy();
+    expect(screen.getByText(/Keep the raw app log private/)).toBeTruthy();
+    expect(screen.queryByText(/Attach it when/)).toBeNull();
+    const logs = screen.queryByRole("button", { name: "Open logs folder" });
+    expect(Boolean(logs)).toBe(!remote);
+    if (!remote) {
+      expect(screen.getByText(/private model names/)).toBeTruthy();
+    }
+  },
+);
 
 it("says when a build has no recorded commit", async () => {
   vi.spyOn(api, "about").mockResolvedValue({ ...about(), commit: null });

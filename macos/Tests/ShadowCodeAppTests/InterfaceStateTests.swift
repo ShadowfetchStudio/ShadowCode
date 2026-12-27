@@ -59,6 +59,64 @@ import Testing
         await app.close()
     }
 
+    @Test func aReusedNameCannotTakeOverAnExistingDraftOrMessage() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        let room = try await app.room("Reused")
+        let draft = Draft(roomID: room.id, body: "@Ada reveiw", mentions: ["ada"])
+        try await app.coordinator.saveDraft(draft)
+        let message = try await question(draft.body, to: ["ada"], in: room, of: app)
+        var former = app.agents[0]
+        former.name = "Grace"
+        try await app.coordinator.store.save(former)
+        var other = app.agents[1]
+        other.name = "Ada"
+        try await app.coordinator.store.save(other)
+        try await app.coordinator.setPaused(true, roomID: room.id)
+        await app.model.reloadAll()
+        let saved = try #require(try await app.coordinator.draft(roomID: room.id))
+        let correction = "@Ada review"
+        let agents = app.model.roomAgents(room)
+        let kept = MentionQuery.retained(saved.mentions, from: saved.body, to: correction, agents: agents)
+        #expect(kept == ["ada"])
+        #expect(MentionQuery.retained(kept, from: correction, to: "review", agents: agents).isEmpty)
+        #expect(RecipientPreview(draft: saved, room: room, model: app.model).recipients == nil)
+        await #expect(throws: ShadowError.self) {
+            try await app.coordinator.sendDraft(saved, attachmentList: "", quickChat: false)
+        }
+        await #expect(throws: ShadowError.self) {
+            try await app.model.editMessage(message, newText: correction)
+        }
+        #expect(try await app.coordinator.tasks(roomID: room.id).map(\.ownerAgentID) == ["ada"])
+        #expect(try await app.coordinator.draft(roomID: room.id) == saved)
+        #expect(try await recipients(message, "@Grace review", app) == ["ada"])
+        await app.close()
+    }
+
+    @Test func editedTextCannotQuietlyKeepARemovedNameOrAddItsNewOwner() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        let room = try await app.room("After rename")
+        let both = try await question("@Ada @Bo review", to: ["ada", "bo"], in: room, of: app)
+        let prior = try await question("@Ada ask @Grace to reveiw", to: ["ada"], in: room, of: app)
+        var ada = app.agents[0]
+        ada.name = "Grace"
+        try await app.coordinator.store.save(ada)
+        try await app.coordinator.setPaused(true, roomID: room.id)
+        await app.model.reloadAll()
+        await #expect(throws: ShadowError.self) {
+            try await app.model.editMessage(both, newText: "@Bo review")
+        }
+        var bo = app.agents[1]
+        bo.name = "Ada"
+        try await app.coordinator.store.save(bo)
+        await app.model.reloadAll()
+        await #expect(throws: ShadowError.self) {
+            try await app.model.editMessage(prior, newText: "@Ada ask @Grace to review")
+        }
+        #expect(try await app.coordinator.tasks(roomID: room.id).count == 2)
+        #expect(try await recipients(prior, "@Grace review", app) == ["ada"])
+        await app.close()
+    }
+
     // MARK: SC-005
 
     @Test func rememberOpensMemoryOnTheMessagesProject() async throws {

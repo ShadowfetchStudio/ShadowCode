@@ -1,3 +1,123 @@
+# Correction evidence · Runtime storage · 27 December 2026
+
+An engineering comparison for SC26-122 used the exact build 1299 Kit test executable 3fd10aeeea5519a345b2c48b95898ab816252d60001f8e59c4106f47ec911212 and seed 271079. Both runs were serial, five methods from the same inventory, with identical limits. Logs and linked result digests live under board97/evidence/sc/k13/k13-life-1299-c. Only the test temporary directory placement varied by design. Fresh private homes, workload on the machine, cache warmth and run order can still affect results. The order was external SSD first, Scratch image second.
+
+| Measurement | Workspace SSD | Scratch |
+| --- | ---: | ---: |
+| All five methods, Swift summary | 5.232 s | 138.687 s |
+| Lifetime, three arguments combined | 1.351 s | 116.093 s |
+| Queued agents and simulated model | 1.438 s | 5.624 s |
+| Silent handshake, two arguments combined | 2.293 s | 8.027 s |
+| Supervised elapsed | 19.866574 s | 145.266351 s |
+| Passed / skipped / failed | 5 / 0 / 0 | 5 / 0 / 0 |
+
+Per-argument deadlines differ from the totals. No store remained open in any of the six lifetime observations. Each began and ended at ten file descriptors. The slower placement passed this narrower selection too. Avoid attributing all three original failures solely to the drive, reporting product speedup or upgrading the performance score. Test the whole Core run with the new setting.
+
+---
+
+# Build 1299 · Performance · Initial independent review, 27 December 2026
+
+Marcus Chen gave **76/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/06/ with SHA-256 `a9ed9d1c3c3fb9b99b7116b56a05ecf1c321b3796c9e6e85498dfc772ffbd7d3`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 build 1299 · Initial performance review
+
+**Marcus Chen · 06 Performance Lead · 27 December 2026 · 76/100 · BLOCKED**
+
+## Executive decision
+
+The original immediate-send timing requirement passed on this Mac. All 6,900 measured sends stayed under 50 ms, and all 30 recovery checks succeeded. A broader claim of consistently fast interaction would be premature. The first send after a two-second wait took up to **426.372042 ms**. One traced example spent almost all its elapsed time inside COMMIT. Two separate streaming traces also reveal a defect in the measurement of main-actor gaps. I would preserve the original timing result, correct the probe, investigate the tails and withhold qualification. Production stays paused.
+
+## Scope and evidence boundary
+
+I reviewed source, product documentation, archived test outputs and saved traces independently. I did no implementation, application launches, tests, builds, benchmarks, installs or external checks. No credit for a future fix, a prior build or an unfinished run. The hardware figures below describe saved runs. Paths starting with `macos/`, `native/` or `ui/` refer to the frozen product checkout. Receipt names resolve under `evidence/sc/` in the board checkout. The companion JSON binds evidence by SHA-256.
+
+- Clean `review/board97-sc` at `6f5e79574318a3016e974d0062c5f4f386e1cabd`.
+- Test ZIP `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec`.
+- Rubric `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64`.
+- Main executable `704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484`. Matched the release-compiled ad hoc test app, build receipt, ZIP member and trial metadata. The app was instrumented for synthetic ACP traffic. The Swift suites have their own binaries.
+- Apple M6, 12 CPUs, 24 GiB, arm64, macOS 27.3.1, Swift 6.4. One host. The README at lines 75–85 describes support from macOS 15 and estimates a separate 2.5 GB model download and about 8 GB for its 64K context. Those estimates and the unload behavior described in `docs/USER_GUIDE.md` lines 81–85 are outside measured capacity.
+
+## Five judgments in frozen order
+
+| Check | Raw | Reason for credit and deduction |
+| --- | ---: | --- |
+| Interactive responsiveness | 19/25 | The original deadline and ordered room return are demonstrated. Deduct 3 for warm first-send stalls, 2 for missing launch-to-input and presented-frame timing, 1 for portable interaction coverage. |
+| Repeated workload | 15/20 | Repeated fills, restarts, concurrency and room churn are substantive. Deduct 3 for missing continuous eight-hour mixed operation and 2 for unresolved lifecycle and larger-queue tails. |
+| Resource limits and cleanup | 14/20 | Measured RSS, drains, descriptors and portable cleanup support credit. Deduct 3 for absent real-model compute, pressure and energy measurements, 2 for storage growth and exhaustion recovery, 1 for external network variation. |
+| Distribution size | 13/15 | Exact archive and component sizes are independently reproducible. Deduct 1 for production install, temporary and update footprints and 1 for portable native package sizes. |
+| Reproducible validation | 15/20 | Good provenance, per-send data and identity reconciliation. Deduct 2 for invalid gap samples, 2 for missing complete regression streak and skip closure, 1 for absence of comparable second-host results. |
+
+The marks are judgments. I weight latency clusters, recovery and outliers because a person can encounter them even when a median is excellent. The additional windows below are diagnostic choices. Only the original workload carries the specified 50 ms gate. Missing evidence earns no corresponding credit.
+
+## Timing and recovery replay
+
+I verified the six file references in `evidence/endurance/scq07-freeze/freeze.json`, the rubric digest, the archive receipt and the build log and receipt hashes. For Q, R and M I compared all 22 named subtrial plans, starts, executable and harness identities, result and log digests, and 176 listed artifacts. I read the original per-process duration vectors, checked them against the cycle records, verified the coordinator and COMMIT spans for all 3,680 traced sends from raw event pairs, and recalculated nearest-rank percentiles by sorting integer nanoseconds and selecting one-based rank ceil(N × p / 100). I checked the ordered observation, zero observer drops, recovery marker and distinct profile per fill. This verifies the saved observations. I did not access any profiles.
+
+**Q** denotes `room/scq07-q-1` through `-3`. Each trial used five quit/kill pairs, a fresh profile per fill, 10,000 short earlier messages, an outstanding approval and 230 sequential sends per fill. No warm wait, trace or second stream. `briefs/MASTER.md` lines 68–72 define the original condition.
+
+| Trial | Sends | p50 ms | p95 ms | p99 ms | Max ms | >50 ms | Start → end 1-minute load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Q1 | 2,300 | 0.070208 | 0.157375 | 10.612375 | 42.399500 | 0 | 2.31 → 2.70 |
+| Q2 | 2,300 | 0.070541 | 0.161375 | 19.213875 | 43.013834 | 0 | 2.57 → 1.95 |
+| Q3 | 2,300 | 0.069875 | 0.164125 | 10.331417 | 42.128833 | 0 | 1.95 → 2.96 |
+
+The clock runs from immediately before the coordinator call through resumption on the main actor. The writer commits before event fan-out. Passive model settle follows the send loop. See `macos/Sources/ShadowCode/RoomProbe.swift` lines 9–23 and 163–228, `ShadowCodeKit/Coordinator/Coordinator.swift` lines 1149–1171 and `ShadowCodeKit/Persistence/Store.swift` lines 1456–1498 under the same Sources directory. Model order, unique IDs and linked prompts are checked in `RoomProbeTiming.swift` lines 78–106. The harness checks stored ordering and ownership in `macos/scripts/room-quit.py` lines 72–104 and invokes verification at 343–368. Every Q reopen reported 230 paused, one interrupted, zero pending approvals and zero fixture writes. Resuming and retrying to completion remain separate obligations.
+
+Across Q, the fill through passive readiness took 68–167 ms, including 31–60 ms of settle. The internal bootstrap marker ranged from 385 to 1,413 ms on initial starts and 751 to 3,923 ms on verification. Reopen p50 was 1,274 ms after quit and 2,318 ms after kill. Exit order was fixed. The marker starts in model creation and precedes history seeding (`RoomProbe.swift` lines 32–43, 66–70 and 147–155). It excludes pre-main work and does not establish time to first usable frame.
+
+**R** denotes `room/scq07-r-{0,1000,10000}`. Each history size supplied 1,380 sends in six fills. Maxima were 24.933708, 81.151417 and 47.129916 ms respectively. The only miss was the first send in the final 1,000-row fill, with 81.137417 ms in the coordinator (run.log lines 105–117). This series cannot support a monotonic history-size claim.
+
+**M** denotes `room/scq07-m-*`. Sixteen diagnostic combinations covered zero or 10,000 rows, immediate or two-second waits, idle or active streams, tracing off or on. The 32 fills supplied 7,360 sends. All 16 active fills observed 4–20 chunks and cancellation. One observed zero UI events during the send loop (M-swat line 34). Catch-up is checked separately in `RoomProbeTiming.swift` lines 44–74. The span summaries for 3,680 traced sends report median 36.958625 ms and maximum 266.210958 ms to a conversation-body observation containing the prompt or a successor. Neither an event nor a SwiftUI body evaluation proves a presented frame.
+
+### Fresh adverse checks performed on saved evidence
+
+1. **Cluster fast-looking sends.** I slid a three-send window across each Q vector without crossing process boundaries. Seven fills had a window over 90 ms. In Q1 fill 1, positions 40–42 totaled 100.065833 ms (42.399500 + 24.125875 + 33.540458, run.log line 8). This is summed send time, with no implication of a continuous UI freeze.
+2. **Try to falsify the gap metric.** I checked every one of the 80 fills for a reported gap at least 1 ms above the integer window length. Two failed. I then checked their raw monotonic markers independently. See MC06-01.
+3. **Isolate warm send 1.** I compared both 10,000-row warm idle pairs, retaining trace state and fill order. The first fills peaked at 3.681959 ms untraced and 4.348583 ms traced. The second fills had the only two M misses, both on send 1. The later kill happens after timing. Ordering, profile and machine state remain confounded.
+
+## Confirmed defect
+
+### MC06-01 · P2 medium · Performance instrumentation and validation
+
+**Reproduction from artifacts.** Read the second cycle of `scq07-m-lwat/run.log` lines 33–38 and first cycle of `scq07-m-swat/run.log` lines 9–17. Both runs have a warm wait, an active stream and tracing. Compare the recorded tick gap with the total start-to-ready duration. In each named JSON trace subtract the first `main.begin` timestamp from `model.settled` and divide by 1,000,000.
+
+| Raw trace | Recorded window ms | Trace span ms | Reported longest gap ms |
+| --- | ---: | ---: | ---: |
+| lwat, room-6akopvf2-trace.json | 103 | 103.507333 | 215.151209 |
+| swat, room-epgbvy8v-trace.json | 93 | 93.082083 | 197.791583 |
+
+**Expected and actual.** A gap wholly between start and readiness must be strictly below the truncated window plus 1 ms. Both values exceed even twice the window and survived validation. This materially distorts worst-case scheduling evidence. I exclude those gap claims from responsiveness credit. The independent send arrays and Q timing verdict remain usable. I found no evidence that either value represents a customer-visible freeze.
+
+**Cause and correction.** In `macos/Sources/ShadowCode/RoomProbe.swift` lines 178–188 the main-actor pulse checks cancellation before sleeping, then updates shared timing state after waking. Lines 218–228 cancel the pulse but read the mutable result after trace writing and an asynchronous stream stop. A completed sleep whose continuation runs late can still update the maximum. The exact interleaving was not recorded. The missing validator bound is certain at `macos/scripts/room-quit.py` lines 124–130 and 209–212. Take an immutable final gap at readiness, check cancellation again after sleep, and reject impossible windows in the parser. Do not clamp or silently repair old results.
+
+**Verification required.** Exercise a delayed wake after readiness and a delayed stream teardown. Replay both impossible records as negative parser cases and accept a legitimate fractional final millisecond. Repeat all traced/untraced warm streaming pairs and the three original trials on a freshly bound build. Require every gap to fit its window, identical timer boundaries, and intact ordering and recovery.
+
+## Measured risks with unresolved cause
+
+- **Warm first-send latency.** M-lwiu lines 28–35 show 426.372042 ms total, 426.336583 ms in the coordinator. M-lwit lines 29–37 show 208.731542 ms total, 208.678375 ms in the coordinator. In `room-bxzi_09h-trace.json`, send 1 on thread 4867, COMMIT consumed 208.027042 ms elapsed and 1.293834 ms thread CPU. Writer entry took 0.005709 ms and fan-out 0.105042 ms. The WAL marker recorded 14 pages. The observed idle checkpoint ended at 1,927.996458 ms, before this send began at 2,069.406500 ms on the trace clock. See `macos/Sources/ShadowCodeKit/Persistence/SQLite.swift` lines 357–403 and `Support/RoomTrace.swift` lines 93–103. Blocking or scheduling could explain the difference. Neither a specific disk fault nor the cause of the untraced case is established. Repeat with randomized order and controlled idle intervals, recording WAL state, storage wait and scheduler activity. Retain commit-before-acknowledgment.
+- **Lifecycle tails.** In `runs/opt-scq07-sc-stress/stdout.log` lines 18–77 a single coordinator handled 565 rooms, 1,695 turns and 142 undos in 61.15 s. The 59 reporting windows had p50s of 65.48–84.38 ms. Eight windows had maxima above one second, reaching 8,247.85 ms in the window ending at room 40 (line 23). Each window resets. The measurement includes room creation, policy changes, draft, export and cleanup (`macos/Tests/ShadowCodeKitTests/SessionPermissionTests.swift` lines 379–458). Use the existing phase logging in a separate diagnostic repeat before attributing any pause to a particular operation.
+- **Queue scale.** Debug coordinator-only `opt-scq07-sc-queue` lines 6–7 report a 0.403 ms maximum at 230 and 98.202292 ms at send 273 of 500 despite p99 of 0.231917 ms. One round with a coalescing reader. The test asserts order and visibility (`QueueFillBenchmark.swift` lines 5–10 and 45–76). Repeat at 500 in the app across both reader states. These diagnostics do not change the scope of the immediate-send gate.
+
+## Other measured evidence and limitations
+
+**Rendering and application work.** The stamped suite logged 318 executed and two skips out of 320. The two identities ran in the separate release benchmark. I checked the event identities and 139 + 20 PNG counts at the planned locations. Static snapshots have no frame-time weight. In shots stdout lines 55–56 the paused-room switch back to 514 messages took 55.088833 ms. Lines 682–684 report 13.264625 ms median and 32.795584 ms worst main-thread CPU per appended word, 198.227667 ms for the initial 128 KiB reply and 1.005292 ms idle median. See `macos/Tests/ShadowCodeAppTests/AppTests.swift` lines 427–464, `InterfaceRoomTests.swift` lines 895–924 and `InterfaceHarness.swift` lines 115–127. The release comparator at 10,500 rows measured 0.352959–1.654916 ms indexed versus 49.142875–54.190958 ms unindexed (bench lines 89–100). This is a same-run comparison.
+
+**Resources and cleanup.** The 30 Q fill processes used 170.5–190.6 MiB peak RSS and 0.999–1.309 CPU seconds per process. Verification used 154.1–185.3 MiB and 0.381–0.444 CPU seconds (`room-quit.py` lines 242–256, wait4). These are whole-process measurements. The shots runner reached a sampled 555,632 KiB RSS at elapsed 378.692 s. Process snapshots often lie about 15 s apart (`tools/run.py` lines 95–102), so brief peaks can escape detection. The five opt-in terminal records showed no remaining process groups. LIFE footprints spanned 18.079–47.923 MiB with 22–25 descriptors. No sustained-pressure, model-residency, GPU, energy, thermal or long-term leak conclusion follows.
+
+**Networking and compute.** Release stress lines 6–14 and 82 show three rounds serving 272 with 25 files and zero open connections at each sample, then a separate 150 successes, 39 cancellations and zero active, waiting or open at completion. The one-minute setting yields only two post-warmup samples for the reported slope (`EnduranceTests.swift` lines 18–69). Do not extrapolate it. The fake upstream and next-agent timer are explicit in `ProcessAndGatewayTests.swift` lines 158–174 and 497–531. Next replies took 10.007–11.867 ms after the marker. A 64 MiB local transfer took 96.354208 ms with 230 sends completing earlier and a 0.226875 ms maximum (bench lines 40–52, `RuntimeInstallTests.swift` lines 508–562). Gateway defaults of 12 waiting, 3 per agent, 64 connections and a 30 s read deadline, plus refusal of new loads under pressure, are source evidence (`macos/Sources/ShadowCodeKit/Inference/Gateway.swift` lines 69–83 and 433–441). No live model or external provider was exercised here.
+
+**Storage and portable 2.x.** The interleaved guarded-save sweep reports 173,294.1 µs for the current 16 MiB median of medians versus 344,908.3 µs for its legacy comparator. At 4 KiB the pair is 188.4 and 182.3 µs (bench lines 25–30, `GuardedSaveBenchmark.swift` lines 6–60). The debug 100,001-message test took 2.005 s including seed, JSON decode and order checks (`RoomLifecycleTests.swift` lines 302–329). No isolated export peak is available. The live run prefix is `sc_6f5e7957_f433_001-`. The builtui fixture removed the lane and quarantine for 15,435 entries and 190,068,557 logical bytes. Preparation took 5.911171125 s and disposal 9.266641584 s (stdout lines 137–142, `native/core/src/worktrees/cleanup.rs` lines 1751–1817). This covers UI scope only. The portable memory planner reduces context before CPU fallback (`native/core/src/local_engine.rs` lines 1034–1072, legacy stdout lines 282–286). The silent-body loopback case passed using a virtual clock after a real prefix (`native/core/src/code_intel/embeddings.rs` lines 857–935). Native Linux and Windows performance remains unknown.
+
+**Distribution.** I read every regular app payload directly from `bundle/scq07-zip/test-only.zip` in memory. All 38 sizes and hashes match both inventories. The archive is 14,328,535 bytes, with 45,793,974 logical app bytes. The arm64 server accounts for 23,244,912 bytes, the main app 20,640,688 and the watchdog 62,624. The server is intentional (`macos/scripts/build-app.sh` lines 38–66). The portable web build reports a 616.72 kB entry chunk, 200.00 kB gzip, and a size warning (webbuild lines 44–53). Measure startup parse cost and packaged size before changing chunk boundaries.
+
+## Follow-up and unverified gates
+
+A further adverse test is **proposed only**. In a paused room above 512 tasks, cross 1,024/1,025 rows and 1,048,576/1,048,577 stored bytes while another connection replaces a same-count row. Record writer hold time, correct visible content, next send and recovery. The snapshot predicate and bounded transaction are at `macos/Sources/ShadowCodeKit/Persistence/Store.swift` lines 1095–1112 and 1347–1367.
+
+At 16:26 UTC I counted 25 complete live stage receipts through discovery. Core lacked a terminal result at the review cutoff and received no credit. The focused receipts cover 38 executions across 34 distinct identities. Neither those nor discovery of 1,165 identities demonstrates a complete regression. Require the three consecutive clean passes, skip reconciliation, matching hosted evidence and continuous eight-hour workload described by the board. Include minute telemetry, independent heartbeat, cancellation, backup and restore, disk high-water marks and per-phase tails. Measure launch-to-input, frames, power and real local inference on lower-memory supported hardware under controlled conditions. Preserve failures and rebind changed binaries. This initial review grants no certification or release authority.
+
+---
+
 # ShadowCode · 25 December 2026 · Performance · Marcus Chen
 
 The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.

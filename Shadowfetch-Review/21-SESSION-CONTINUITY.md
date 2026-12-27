@@ -1,3 +1,55 @@
+# Resume with the clean 1300 campaign
+
+The product worktree is projects/shadowcode-board97, review/board97-sc. Check status and HEAD there. Initial clean parent 6f5e7957. The sibling projects/shadowcode-review-1299 worktree preserves review history separately. Keep later review additions there after freezing the build. Preserve all earlier copies and votes. The last local code patch is combined-k.patch, excluding the 22 review documents and five learning files. A clean commit should have revision count 1300. No push or deployment.
+
+Private board97 paths are relative to projects/board97. Inspect evidence/sc/k13/changes-1300, including the signed-off input comparisons in this report, cost-k.json, contributors-1300.json, k-images.json and the stage receipts. Product Bookmark run 15 recorded a partial result. The 39 recorded builds and test operations used 5,067.628 aggregate wall seconds with overlaps. Elapsed job time to the measurement cutoff was 4,290.025 seconds. No equivalent speed comparison yet. The original worker errors must remain recorded. The active campaign uses separate per-command receipts.
+
+Check for an existing scq08 session and for outcomes before invoking the controller. Use the restricted tool path and an unlocked, idle Mac. The admission wrapper in changes-1300/admit.py uses the stored contributor exclusions and verifies a clean 1300. Review every receipt before advancing. Run fresh Debug and Release discoveries, both queue checks, stamped and named groups, both extra groups, build, archive and bind, then the three timing groups, the full three-pass campaign and an eight-active-hour soak. Preserve failures. Do not import 1299 votes. Use eleven fresh contexts and an independent chair on the exact 1300 archive. Hosted checks require resolution of the pre-certification push restriction.
+
+---
+
+## Checkpoint during correction verification
+
+The uncommitted base 5c6acf11 and extra patches are in private board97/evidence/sc/k13/changes-1300. The authoritative file list for the intermediate full copy is compile-h2.plan.json. Exclude extra-instrument-h.patch from any product change. The first full copy failed before build due to the diagnostic script reusing a run label variable. Keep its snapshot separate. The full copy runner uses the workspace SSD, while supervised tests use authenticated Scratch. Continue the original product Bookmark draft. The earlier scores belong only to 1299. No branch publication.
+
+---
+
+## Resumed local checks · 27 December 2026
+
+The old compiler completed patch 08698673, but an interrupted standalone run has no result. Use d-functional-b for its replacement. Keep both logs. No result for the interrupted sc1300-red-list attempt. The replacement sc1300-red-b-list discovered 1,168 methods, followed by three expected failures on the original implementation. Changes are now in the ShadowCode review checkout. The operator's Python diagnostic wrapper is preserved as evidence/sc/k13/changes-1300/functional.py in board97. Pass a unique label per run. Rebuild discovery if the source snapshot changes. Keep all unofficial results separate from the clean campaign. The revision count is one short of 1300 until the next product commit.
+
+---
+
+# After the paired comparison · 27 December 2026
+
+Review local board97 commit 337a038. The SSD and Scratch runs have sealed comparison.json in evidence/sc/k13/k13-life-1299-c. Bookmark run 16 there closed with 165.132925 supervised seconds across the two commands and 420.39 seconds total including the shared machine wait. Keep the original product changes draft sc1300-v1-changes.json in workspace scratch/b97/board97/t. The proposed product overlay is integrated-d.patch (0869867314ac936fd6c692767ea31e2f064002b713fe09492cce60965b8b44f7) in board97/evidence/sc/k13/changes-1300. Red test first on the frozen baseline source. Use a new discovery after any edit. Preserve test logs as diagnostics. Rerun release checks after a clean local commit.
+
+---
+
+## Checkpoint after 1299 attempt 1
+
+The pass exited 1 at 16:58:51 UTC on 27 December. Preserved the unsuccessful operator receipt. Control comparison script evidence/sc/k13/lifetime-all-1299.py in board97 uses the unmodified binary and five methods on both volumes. Preserve comparison receipts under k13-life-1299-c. Only inactive Cargo incremental caches were removed. See scq07-core-first/old-cargo-cache.done.json. Keep integrated-b.patch and its manifest as the proposed correction checkpoint. Do not carry pass or review credit across candidates.
+
+---
+
+# Current handoff · Phase 5 · 16:57 UTC on 27 December
+
+Review history is committed independently on review/sc-1299-evidence. The initial Bookmark round ended at 993.854 seconds from brief to last challenge. Product remains on review/board97-sc, clean 6f5e7957, while the 39-step sequence terminates. Inspect the actual terminal receipt. The provisional package, receipts and instructions are under board97/evidence/sc/k13/changes-1300. Use integrated-b.json for exact component paths and hashes. Compilation uses isolated external SSD scratch/sc13-compile. Do not treat staging as product verification. Only obsolete Rust incremental object directories in the old private legacy and legacy5 targets were removed. The measured SSD space increase was 12,811,161,600 bytes. Check scq07-core-first/old-cargo-cache.done.json.
+
+Two open Bookmark drafts remain for the runtime comparison and product corrections. Before changing the tested revision, run the prespecified lifetime-gateway-1299.py comparison under the private campaign lock. It adds one scheduler case to each side after the new failure, with SSD first and no changes to test thresholds. Verify a failed draft test on the original implementation, then apply corrections and run new discovery. In b the probe-only Swift tests require their own instrumented build. Reconcile the receipt counts and update the candidate notes before committing. No release or push.
+
+---
+
+# Resume the 1299 enterprise review
+
+27 December 2026. Active source is projects/shadowcode-board97 at 6f5e79574318a3016e974d0062c5f4f386e1cabd. This is the separate local evidence branch review/sc-1299-evidence. Keep the tested tree clean. Never publish, install, touch real profiles or push before full certification. Follow workspace instructions and product AGENTS.md.
+
+1. Inspect board97/STATUS.md, RUN.md, the live operator and evidence/regression/sc/6f5e79574318a3016e974d0062c5f4f386e1cabd_f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec/000001. Seed 271079. Never duplicate a live attempt. Step 26 recorded a lifetime timeout. Preserve the full exit and compare against the prior pass before changing any deadlines or fixtures.
+2. Initial instructions and private deliveries live under board97/reviews/sc1299-v1. Use the original reviewers. Do not circulate any current conclusions until all eleven have submitted. Verify identities, source, artifact, rubric, marks and evidence. Then perform the specified challenges and record their resolution.
+3. Keep the approved Scratch volume mounted. Resume the Bookmark job ShadowCode independent board on this worktree with draft scratch/b97/board97/t/sc1299-v1-review.json. Preserve each failed test. Rebuild and re-review on any product change. Local notes and evidence give no release permission.
+
+---
+
 # ShadowCode · 25 December 2026 · resumption
 
 **VERIFICATION INCOMPLETE** · Final board review of `88d1f88a`, branch `review/board-dec25` in `projects/shadowcode-board25`. Original main at `2b883589` was used as the checkpoint. Review-only updates follow the source commit. Check `git status --short --branch` and compare `git diff --stat 2b883589..HEAD` before editing. Do not apply this diff over unrelated edits. No publish or release was performed.

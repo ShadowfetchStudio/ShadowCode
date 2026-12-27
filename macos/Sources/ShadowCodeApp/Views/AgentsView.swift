@@ -9,6 +9,16 @@ struct AgentsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                if let warning = model.agentCleanupWarning {
+                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.warningInk)
+                }
+                ForEach(model.pendingAgentCleanups) { cleanup in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label(cleanup.message, systemImage: "exclamationmark.triangle").foregroundStyle(.warningInk)
+                        Button("Retry Local Cleanup") { model.retryAgentCleanup(cleanup.id) }
+                            .accessibilityHint(cleanup.message)
+                    }
+                }
                 if !model.agents.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Your agents").font(.title3.weight(.semibold))
@@ -69,7 +79,7 @@ struct ConnectedAgentRow: View {
                     Label(agent.state == .connected ? "Connected" : "Needs attention",
                           systemImage: agent.state == .connected ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(agent.state == .connected ? .successInk : .warningInk)
-                    Text(agent.autonomy.label).foregroundStyle(.secondary)
+                    Text(agent.kind == .grokBot ? "Permissions in Grok Bot" : agent.autonomy.label).foregroundStyle(.hintInk)
                     if model.liveAgentIDs.contains(agent.id) { Text("Running").foregroundStyle(.secondary) }
                 }
                 .font(.caption)
@@ -129,6 +139,9 @@ struct AgentProfileSheet: View {
     @State private var checking = false
     @State private var checkFailure: UserFacingError?
     @State private var confirmCheck = false
+    @State private var replacingRoutineKey = false
+    @State private var routineKey = ""
+    @State private var replacement: Task<Void, Never>?
     /// The file chosen with Locate, for the next check.
     @State private var located: URL?
     @State private var confirmRemove = false
@@ -213,7 +226,9 @@ struct AgentProfileSheet: View {
                         .lineLimit(3...10)
                         .accessibilityLabel("Instructions")
                 } header: { Text("Instructions") } footer: {
-                    Text("Given to the agent when its next session starts, after the room's own instructions.")
+                    Text(agent.kind == .grokBot
+                         ? "Grok Bot receives the message alone. Put instructions for it in the message."
+                         : "Given to the agent when its next session starts, after the room's own instructions.")
                         .font(.caption).foregroundStyle(.hintInk)
                 }
                 if usesLocalModel {
@@ -287,6 +302,10 @@ struct AgentProfileSheet: View {
             .padding(16)
         }
         .frame(width: 520, height: model.sheetHeight(680))
+        .onDisappear {
+            replacement?.cancel()
+            routineKey = ""
+        }
         .onAppear {
             roomIDs = Set(model.rooms.filter { $0.agentIDs.contains(agent.id) }.map(\.id))
             commands = agent.allowCommands.map { $0 ? .allow : .deny } ?? .inherit
@@ -319,8 +338,54 @@ struct AgentProfileSheet: View {
             }
             if checking { ProgressView("Checking…").controlSize(.small) }
         }
+        if agent.kind == .grokBot {
+            if replacingRoutineKey {
+                SecureField("New routine key", text: $routineKey)
+                    .privacySensitive()
+                    .disabled(checking)
+                Text("One test message goes to your existing Grok Bot routine and may count toward your plan. Only a successful test replaces the saved key.")
+                    .font(.caption).foregroundStyle(.hintInk)
+                HStack {
+                    Button("Test and Replace Key") { replaceKey() }
+                        .disabled(checking || routineKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Cancel Replacement") {
+                        replacement?.cancel()
+                        routineKey = ""
+                        replacingRoutineKey = false
+                    }
+                }
+            } else {
+                Button("Replace Routine Key…") { replacingRoutineKey = true }
+                    .disabled(checking)
+            }
+        }
         if let checkFailure {
             Text([checkFailure.message, checkFailure.nextStep].compactMap { $0 }.joined(separator: " ")).font(.callout).foregroundStyle(.warningInk)
+        }
+    }
+
+    private func replaceKey() {
+        guard !checking else { return }
+        checking = true
+        checkFailure = nil
+        let proposed = routineKey
+        routineKey = ""
+        replacement = Task {
+            defer { checking = false; replacement = nil }
+            do {
+                try await model.coordinator.replaceRoutineKey(for: agent.id, with: proposed)
+                replacingRoutineKey = false
+                do { try await model.reloadAgents() }
+                catch {
+                    throw ShadowError.unavailable(reason: "The new key was saved, but the agent list could not refresh.",
+                                                  nextStep: "Reopen the profile to check the connection.")
+                }
+                model.announcer.announceResult("Grok Bot accepted the replacement key.")
+            } catch {
+                if Task.isCancelled, case ShadowError.cancelled = error { return }
+                checkFailure = UserFacingError(error)
+                model.announcer.announceResult(checkFailure?.message ?? "")
+            }
         }
     }
 
@@ -357,7 +422,7 @@ struct AgentProfileSheet: View {
     }
 
     static func removalNote(folder: URL) -> String {
-        "It leaves every room and its gateway key is revoked. Messages it wrote stay, with its name and picture. "
+        "It leaves every room and loses gateway access. ShadowCode tries to remove its saved local keys and reports any incomplete cleanup in Agents. Messages it wrote stay, with its name and picture. "
             + "Its private folder may hold its settings and past sessions. If you keep it, it stays on this Mac until you delete it: "
             + (folder.path as NSString).abbreviatingWithTildeInPath
     }
@@ -392,8 +457,10 @@ struct AgentProfileSheet: View {
         let chosen = roomIDs
         Task {
             defer { saving = false }
+            var profileSaved = false
             do {
                 try await model.coordinator.updateAgent(profile)
+                profileSaved = true
                 if usesLocalModel, (model.contextBudgets[profile.id] ?? 0) != contextBudget {
                     try await model.coordinator.setContextBudget(contextBudget == 0 ? nil : contextBudget, agentID: profile.id)
                 }
@@ -405,7 +472,12 @@ struct AgentProfileSheet: View {
                 }
                 dismiss()
             } catch {
-                failure = UserFacingError(error)
+                var notice = UserFacingError(error)
+                if profileSaved {
+                    notice.message = "Profile saved. Some other changes could not be saved. " + notice.message
+                    notice.nextStep = "Check the context budget and room membership, then save again."
+                }
+                failure = notice
             }
         }
     }

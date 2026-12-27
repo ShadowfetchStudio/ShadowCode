@@ -155,7 +155,10 @@ public enum Autonomy: String, Sendable, Codable, CaseIterable {
             case .grokBot: "Works in its own app, with the permissions you set there. ShadowCode can't review what it does."
             default: "Asks you before it changes a file, runs a command or uses the network. You decide each request."
             }
-        case .readOnly: "Can read and answer. Every request to change something is denied automatically and listed in Activity."
+        case .readOnly where kind == .grokBot:
+            "Read only cannot limit what Grok Bot does in its own app. Check the routine’s permissions in Grok Bot before sending."
+        case .readOnly:
+            "ShadowCode denies change requests it receives and lists them in Activity. Check the agent’s own permissions for actions it can take independently."
         }
     }
 }

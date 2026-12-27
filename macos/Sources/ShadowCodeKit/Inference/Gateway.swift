@@ -103,6 +103,7 @@ public actor InferenceGateway {
     private var listener: NWListener?
     private var pendingPort: AsyncThrowingStream<UInt16, Error>.Continuation?
     private var tokens: [String: String] = [:]
+    private var checkTokens: [String: (token: String, users: Int)] = [:]
     private var running: [UUID: Task<Void, Never>] = [:]
     private var activeConnections: [UUID: HTTPConnection] = [:]
     private var draining: [UUID: Task<Void, Never>] = [:]
@@ -239,6 +240,7 @@ public actor InferenceGateway {
         listener?.cancel()
         listener = nil
         baseURL = nil
+        checkTokens.removeAll()
         cancelAll()
         for task in running.values { task.cancel() }
         for task in draining.values { task.cancel() }
@@ -351,15 +353,49 @@ public actor InferenceGateway {
     /// The agent's token, created on first use and stored only in the Keychain.
     public func token(for agentID: String) throws -> String {
         if let token = tokens[agentID] { return token }
-        if let saved = try secrets.read(Self.account(agentID)) { tokens[agentID] = saved; return saved }
-        let token = "sc-local-" + Tokens.random()
-        try secrets.write(token, for: Self.account(agentID))
+        let token = try storedToken(for: agentID).token
         tokens[agentID] = token
         return token
     }
 
+    /// Prepare a durable credential without authorizing an unsaved agent in memory.
+    func storedToken(for agentID: String) throws -> (token: String, created: Bool) {
+        let account = Self.account(agentID)
+        if let saved = try secrets.read(account) { return (saved, false) }
+        let token = "sc-local-" + Tokens.random()
+        try secrets.write(token, for: account)
+        return (token, true)
+    }
+
+    /// Roll back only the credential created for a failed save, never a replacement.
+    func discardNewToken(_ token: String, for agentID: String) throws {
+        if tokens[agentID] == token { tokens[agentID] = nil }
+        let account = Self.account(agentID)
+        do {
+            if try secrets.read(account) == token { try secrets.delete(account) }
+        } catch {
+            throw ShadowError.storage("The agent wasn't saved. Couldn't verify removal of its new gateway key. Check Keychain access and retry setup.")
+        }
+    }
+
+    /// Overlapping checks of one profile can share a helper process (OpenClaw).
+    /// Keep its key valid until the last check returns, including cancellation.
+    func withCheckToken<T: Sendable>(for agentID: String, _ use: @Sendable (String) async -> T) async throws -> T {
+        try Keychain.validate(Self.account(agentID))
+        let token = checkTokens[agentID]?.token ?? "sc-local-" + Tokens.random()
+        checkTokens[agentID, default: (token, 0)].users += 1
+        defer {
+            // A stop or revocation may already have invalidated this group of checks.
+            if let active = checkTokens[agentID], active.token == token {
+                checkTokens[agentID] = active.users == 1 ? nil : (token, active.users - 1)
+            }
+        }
+        return await use(token)
+    }
+
     public func revoke(agentID: String) throws {
         tokens[agentID] = nil
+        checkTokens[agentID] = nil
         try secrets.delete(Self.account(agentID))
     }
 
@@ -370,11 +406,12 @@ public actor InferenceGateway {
         }
     }
 
-    private func agent(forAuthorization header: String?) -> String? {
+    func agent(forAuthorization header: String?) -> String? {
         guard let header, header.lowercased().hasPrefix("bearer ") else { return nil }
         let presented = String(header.dropFirst(7)).trimmingCharacters(in: .whitespaces)
         var match: String?
         for (agent, token) in tokens where Tokens.constantTimeEqual(token, presented) { match = agent }
+        for (agent, check) in checkTokens where Tokens.constantTimeEqual(check.token, presented) { match = agent }
         return match
     }
 

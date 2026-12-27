@@ -22,6 +22,7 @@ if grep -nE '(/Volumes|/Users)/' "$here"/*.sh "$here"/*.py "$here"/*.swift | gre
 fi
 
 # --- The pinned model server -------------------------------------------------------------
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE
 source_repo="$root/source"
 mkdir -p "$source_repo"/{licenses,ui,vendor/{cpp-httplib,wuffs,hash/xxhash,hash/rotate-bits,miniaudio,sheredom},ggml/src/ggml-cpu/llamafile}
 for file in LICENSE licenses/LICENSE-jsonhpp vendor/cpp-httplib/LICENSE vendor/wuffs/LICENSE \
@@ -40,6 +41,7 @@ commit="$(fixture_git rev-parse HEAD)"
 
 scripts="$root/scripts"
 mkdir -p "$scripts" "$root/bin"
+cp "$here/build_inputs.py" "$scripts/"
 sed "s/^COMMIT=.*/COMMIT=\"$commit\"/" "$here/build-llama.sh" > "$scripts/build-llama.sh"
 grep -qF "$commit" "$scripts/build-llama.sh" || failed "the fixture commit was not set"
 cat > "$root/bin/cmake" <<'STUB'
@@ -92,7 +94,9 @@ for name in LICENSE ui/dist; do
 done
 mkdir "$source_repo/build-old"; touch "$source_repo/.DS_Store"
 if ! grep -qx '.DS_Store' "$source_repo/.gitignore"; then rm "$source_repo/.DS_Store"; fi
+echo ignored > "$source_repo/build-old/object"
 make_server > /dev/null || failed "an earlier build folder in the checkout was refused"
+bash "$here/test_build_inputs.sh" "$root" "$other"
 
 # A folder with someone else's files is never emptied.
 mkdir "$root/mine"; echo keep > "$root/mine/notes.txt"

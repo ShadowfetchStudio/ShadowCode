@@ -46,6 +46,31 @@ class WindowMeasurements(unittest.TestCase):
             with self.subTest(observer_evidence=changed[-1]), self.assertRaises(ValueError):
                 cycle(changed)
 
+    def test_rejects_recorded_gaps_outside_the_window(self):
+        for history, ready, timing in (
+            (10000, "ROOM-PROBE ready queued=230 approvals=1 enqueue_ms=103 settle_ms=58",
+             "ROOM-PROBE history=10000 p99_ms=0.798625 max_ms=4.072375 over50=0 tick_gap_ms=215.151209"),
+            (0, "ROOM-PROBE ready queued=230 approvals=1 enqueue_ms=93 settle_ms=53",
+             "ROOM-PROBE history=0 p99_ms=0.562375 max_ms=0.899375 over50=0 tick_gap_ms=197.791583"),
+        ):
+            with self.subTest(history=history), self.assertRaisesRegex(ValueError, "Tick gap"):
+                probe["window_measurement"]([ready, timing], 230, history)
+
+    def test_tick_gap_uses_the_full_truncated_window(self):
+        def measure(ready, gap):
+            rows = [
+                f"ROOM-PROBE ready queued=1 approvals=1 enqueue_ms={ready} settle_ms=0",
+                f"ROOM-PROBE history=0 p99_ms=0.125 max_ms=0.125 over50=0 tick_gap_ms={gap}",
+            ]
+            return probe["window_measurement"](rows, 1, 0)
+
+        for ready, gap in ((0, "0.999999"), (93, "93"), (93, "93.999999")):
+            with self.subTest(ready=ready, gap=gap):
+                self.assertIn(f"tickGapMs={gap} ", measure(ready, gap))
+        for ready, gap in ((0, "1"), (93, "94"), (93, "94.000001")):
+            with self.subTest(ready=ready, gap=gap), self.assertRaisesRegex(ValueError, "Tick gap"):
+                measure(ready, gap)
+
     def test_checks_phases_and_positions(self):
         summary = probe["window_measurement"](self.rows, 230, 0)
         self.assertIn("over50ms=2 first25=1 enter=0 coordinator=1 return=1", summary)

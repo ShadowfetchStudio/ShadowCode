@@ -1,3 +1,29 @@
+# Before and after the correction checks
+
+Build 1299 retains the individual scores below. The weighted calculation is 72.95 and the separate chair assessment is 67. The “Current” column is the last independent assessment. Every post-correction score for 1300 is **pending**. The [new test evidence](16-REGRESSION-REPORT.md) measures outcomes separately. Improvements in individual fixtures confer no score increase until reviewed on the matching candidate.
+
+---
+
+# Enterprise v1 · 1299 initial scores
+
+| Domain | Reviewer | Weight | Initial | Current | Recheck |
+| --- | --- | ---: | ---: | ---: | --- |
+| CTO | Victoria Sterling | 10% | 70 | 70 | Pending |
+| Principal Engineer | Alexander Hayes | 15% | 79 | 79 | Pending |
+| CISO | Evelyn Morgan | 15% | 75 | 75 | Pending |
+| QA | Rebecca Lawson | 15% | 62 | 62 | Pending |
+| UX/UI | Isabella Laurent | 10% | 77 | 77 | Pending |
+| Performance | Marcus Chen | 10% | 76 | 76 | Pending |
+| Reliability | Nathan Brooks | 10% | 77 | 77 | Pending |
+| Accessibility | Amelia Foster | 5% | 71 | 71 | Pending |
+| Product | Charlotte Bennett | 5% | 70 | 70 | Pending |
+| Support | Sophia Mitchell | 5% | 70 | 70 | Pending |
+| Chair | Catherine Blackwood | Separate | 67 | 67 | Pending |
+
+Weighted initial and current **72.95/100**. The chair scored **67/100** separately. The ten products of weights and domain scores sum to 7,295 percentage points. No verified after-score is available. All eleven reviewers withheld acceptance. Coverage is in [the matrix](14-TEST-MATRIX.md). Earlier results below concern different builds. No change in product quality can be inferred solely by comparing the different reviews.
+
+---
+
 # ShadowCode · 25 December 2026 · independent judgments
 
 | Domain | Reviewer | Weight | Initial | Recheck | Change |

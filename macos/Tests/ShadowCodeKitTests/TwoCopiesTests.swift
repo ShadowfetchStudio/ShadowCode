@@ -25,6 +25,18 @@ import Testing
         #expect(try await eventually { try await first.store.task(running.id)?.state == .running })
         #expect(try await first.store.task(waiting.id)?.state == .awaitingApproval)
 
+        // An inaccessible descriptor or an I/O error cannot stand in for a lock.
+        let folder = first.paths.root
+        #expect(throws: ShadowError.self) {
+            try LibraryLock.take(folder, openFolder: { _ in errno = EMFILE; return -1 })
+        }
+        for problem in [EIO, ENOLCK, EINVAL, EACCES] {
+            #expect { try LibraryLock.take(folder, lock: { _ in errno = problem; return -1 }) } throws: {
+                $0.localizedDescription.contains("couldn’t lock") && ($0 as? ShadowError)?.nextStep?.contains("reopen") == true
+            }
+        }
+        #expect(try await first.store.setting(Coordinator.runningKey) == "1")
+
         // A second copy is opened on the same library and starts, as the app does at launch.
         var second: Coordinator?
         do {
@@ -99,18 +111,58 @@ import Testing
     /// Some network and third-party drives can't lock. A library there opens as it always did.
     @Test func aDriveThatCannotLockStillOpensItsLibrary() throws {
         let folder = temporaryDirectory()
-        for refusal in [ENOTSUP, EOPNOTSUPP, EINVAL, ENOLCK, ENOSYS] {
+        for refusal in [ENOTSUP, EOPNOTSUPP, ENOSYS] {
             #expect(try LibraryLock.take(folder, lock: { _ in errno = refusal; return -1 }) == nil)
         }
         #expect(throws: ShadowError.self) { try LibraryLock.take(folder, lock: { _ in errno = EWOULDBLOCK; return -1 }) }
         // An interrupted attempt is tried again.
         var attempts = 0
-        let lock = try LibraryLock.take(folder) { _ in
+        let lock = try LibraryLock.take(folder, lock: { _ in
             attempts += 1
             errno = EINTR
             return attempts < 3 ? -1 : 0
-        }
+        })
         #expect(lock != nil && attempts == 3)
+    }
+
+    @Test func interruptedDirectoryOpenRetriesAndARepairMustWaitForOwnership() throws {
+        let folder = temporaryDirectory()
+        let url = folder.appendingPathComponent("library.sqlite")
+        let db = try SQLiteConnection(path: ":memory:")
+        try Store.migrate(db)
+        try db.copy(to: url.path + ".backup-v8-20261210-100000-000")
+        let candidate = try #require(Store.backups(of: url).first)
+        try Data(repeating: 0x41, count: 8192).write(to: url)
+        try Data("log".utf8).write(to: URL(fileURLWithPath: url.path + "-wal"))
+        let original = try LibraryRepair.files(url)
+        let bytes = try LibraryRepair.fingerprints(url)
+        func unsupported(_ directory: URL) throws -> LibraryLock? {
+            try LibraryLock.take(directory, lock: { _ in errno = ENOTSUP; return -1 })
+        }
+        #expect(throws: ShadowError.self) { try Store.quarantineDatabase(at: url, acquire: unsupported) }
+        #expect(throws: ShadowError.self) {
+            try Store.restoreBackup(candidate, to: url, acquire: unsupported) { _, _ in Issue.record("Unexpected repair") }
+        }
+        #expect(try LibraryRepair.files(url) == original)
+        #expect(try LibraryRepair.fingerprints(url) == bytes)
+        do {
+            var attempts = 0
+            let owner = try #require(try LibraryLock.take(folder, openFolder: { path in
+                attempts += 1
+                if attempts == 1 { errno = EINTR; return -1 }
+                return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            }))
+            defer { withExtendedLifetime(owner) {} }
+            #expect(attempts == 2)
+            #expect { try Store.quarantineDatabase(at: url) } throws: { $0.localizedDescription == Self.inUse }
+            #expect { try Store.restoreBackup(candidate, to: url) } throws: { $0.localizedDescription == Self.inUse }
+            #expect(try LibraryRepair.files(url) == original)
+            #expect(try LibraryRepair.fingerprints(url) == bytes)
+            #expect(Store.backups(of: url) == [candidate])
+        }
+        let kept = try Store.restoreBackup(candidate, to: url)
+        #expect(try Data(contentsOf: kept) == Data(repeating: 0x41, count: 8192))
+        #expect(try Data(contentsOf: URL(fileURLWithPath: kept.path + "-wal")) == Data("log".utf8))
     }
 
     /// A start that fails for another reason lets go of the library.

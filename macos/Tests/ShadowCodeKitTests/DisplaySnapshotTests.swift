@@ -67,6 +67,28 @@ extension StoreTests {
         await c.shutdown()
     }
 
+    @Test func failedNestedDraftSavePreservesOtherChangesOnCommit() async throws {
+        let (store, workspace, initial, agent, url) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        var room = initial
+        try await seed(store, workspace, &room, agent)
+        let db = try SQLiteConnection(path: url.path)
+        try db.execute("""
+            CREATE TRIGGER no_file BEFORE INSERT ON draft_attachments
+            BEGIN SELECT RAISE(ABORT, 'cannot save file list'); END
+            """)
+        let first = Draft(roomID: room.id, body: "Keep me", updatedAt: Date(timeIntervalSince1970: 123))
+        let next = Draft(roomID: room.id, body: "Partial", attachments: ["file.txt"],
+                         updatedAt: first.updatedAt.addingTimeInterval(1))
+        try await store.beginFixtureWrite()
+        #expect(try await store.saveDraft(first))
+        await #expect(throws: ShadowError.self) { try await store.saveDraft(next) }
+        #expect(try await store.draft(roomID: room.id) == first)
+        try await store.endFixtureWrite(commit: true)
+        let reader = try Store(reading: store)
+        #expect(try await reader.draft(roomID: room.id) == first)
+    }
+
     @Test func readOnlyExportAndDraftSeeCommittedRoomWhileWriterIsBusy() async throws {
         let home = temporaryDirectory()
         let c = try Coordinator(paths: AppPaths(root: home.appendingPathComponent("data")),

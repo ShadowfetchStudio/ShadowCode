@@ -10,6 +10,8 @@ struct MarkdownView: View {
     /// More text is on its way. A code block without its end is then shown plain: colouring and
     /// laying out all of it again for every few words takes too long.
     var growing = false
+    @Environment(AppModel.self) private var model
+    @State private var linkNotice: String?
 
     var body: some View {
         let blocks = MarkdownBlock.parse(text)
@@ -22,19 +24,31 @@ struct MarkdownView: View {
                     MarkdownBlockView(block: $0, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem)
                 }).equatable()
             }
+            if let linkNotice {
+                Text(verbatim: linkNotice).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: text) { if !growing { self.linkNotice = nil } }
+            }
         }
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         // Agent text is untrusted: links open only as `LinkPolicy` allows.
         .environment(\.openURL, OpenURLAction { url in
-            switch LinkPolicy.decide(url, dataRoot: CustomAvatars.root) {
-            case .open: return .systemAction
-            case .refuse(let reason):
-                NSSound.beep()
-                Log("links").info("link_refused", reason)
-                return .discarded
-            }
+            let notice = Self.refusal(for: url, dataRoot: CustomAvatars.root)
+            linkNotice = notice
+            model.announcer.announceLatest(notice, key: "markdown-link")
+            return notice == nil ? .systemAction : .discarded
         })
+    }
+
+    /// The policy supplies fixed reasons. Never repeat a link or its path in feedback.
+    static func refusal(for url: URL, dataRoot: URL?) -> String? {
+        switch LinkPolicy.decide(url, dataRoot: dataRoot) {
+        case .open: return nil
+        case .refuse(let reason):
+            Log("links").info("link_refused", reason)
+            return reason + (url.isFileURL ? " Ask for a new copy as a PDF or text file." : " Ask for an HTTPS link.")
+        }
     }
 }
 
@@ -74,21 +88,21 @@ struct MarkdownBlockView: View, Equatable {
     var body: some View {
         switch block {
         case .heading(let level, let content):
-            Text(inline(content)).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
+            rendered(content).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
         case .paragraph(let content):
-            Text(inline(content))
+            rendered(content)
         case .bullet(let content):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("•").foregroundStyle(.secondary)
-                Text(inline(content))
+                rendered(content)
             }
         case .numbered(let number, let content):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
-                Text(inline(content))
+                rendered(content)
             }
         case .quote(let content):
-            Text(inline(content))
+            rendered(content)
                 .foregroundStyle(.hintInk)
                 .padding(.leading, 10)
                 .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 3) }
@@ -97,8 +111,32 @@ struct MarkdownBlockView: View, Equatable {
         }
     }
 
+    // A link that fills a block can use a native Link. A selectable Text
+    // exposes a separate accessibility rotor element with no reliable press.
+    // Clear the nested link attribute so there is only one activation target.
+    @ViewBuilder private func rendered(_ source: String) -> some View {
+        let value = inline(source)
+        if let destination = value.link {
+            Link(destination: destination) {
+                Text(value.settingAttributesForLinkLabel())
+            }
+            .textSelection(.disabled)
+            .foregroundStyle(.linkInk)
+        } else {
+            Text(value)
+        }
+    }
+
     func inline(_ source: String) -> AttributedString {
         inlineMarkdown(source)
+    }
+}
+
+private extension AttributedString {
+    func settingAttributesForLinkLabel() -> AttributedString {
+        var label = self
+        label.link = nil
+        return label
     }
 }
 

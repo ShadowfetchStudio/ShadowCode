@@ -314,9 +314,9 @@ struct PermissionSettings: View {
                     .font(.caption).foregroundStyle(.hintInk)
                 SettingFailures(settings: [expiry])
             }
-            Section("Always on") {
-                Label("Agents with a local model ask before they edit a file, and you see the change first.", systemImage: "doc.badge.ellipsis")
-                Label("File edits outside the room's project folder are refused.", systemImage: "folder.badge.minus")
+            Section("Requests handled by ShadowCode") {
+                Label("Review proposed file edits before approving them.", systemImage: "doc.badge.ellipsis")
+                Label("ShadowCode refuses file edit requests outside the project folder. Commands and external tools can change files elsewhere.", systemImage: "folder.badge.minus")
                 Label("Each approval covers one action. “Always allow” choices from an agent are treated as “allow once”.", systemImage: "1.circle")
                 Label("Agents never get a cloud model behind your back.", systemImage: "icloud.slash")
             }
@@ -382,8 +382,8 @@ struct PrivacySettings: View {
                 }
             } header: { Text("Storage on this Mac") }
             Section("Protection") {
-                Label("Agent gateway keys and API keys are kept in your login Keychain, never in files or logs.", systemImage: "key")
-                Label("Activity and logs have keys and tokens removed before they're written.", systemImage: "eye.slash")
+                Label("ShadowCode stores agent gateway keys and API keys in your login Keychain.", systemImage: "key")
+                Label("ShadowCode filters known key and token formats. Other private details may remain in Activity and logs.", systemImage: "eye.slash")
                 Label("The data folder is readable only by you.", systemImage: "internaldrive")
             }
             Section {
@@ -393,9 +393,9 @@ struct PrivacySettings: View {
                         catch { model.error = UserFacingError(error) }
                     }
                 }
-                Text("You see the whole file before saving it. Keys and tokens are removed and your home folder is shown as ~. Nothing is sent anywhere.")
+                Text("You see the whole file before saving it. Check for private details the filters may have missed. Saving does not send a report.")
                     .font(.caption).foregroundStyle(.hintInk)
-                Text("To report a problem, choose Help › Report a Problem and attach the file yourself. Reports are public, so read it first.")
+                Text("To report a problem, choose Help › Report a Problem. Reports are public. Share only the details needed to reproduce the problem.")
                     .font(.caption).foregroundStyle(.hintInk)
             } header: { Text("Diagnostics") }
         }

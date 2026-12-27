@@ -6,7 +6,7 @@ ShadowCode is a free, open-source app where AI agents work together on your proj
 
 **Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
-**Mac review build 3.0.2 (1275)** is unreleased. The download above is the earlier public version. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
+**Mac review build 3.0.2 (1300)** is unreleased. The download above is the earlier public version. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
 
 ### An open-source project by Shadowfetch
 
@@ -48,10 +48,10 @@ at a time with @mentions. ShadowCode:
   app, behind a private gateway on 127.0.0.1 with a key per agent and no cloud fallback.
   Agents take turns on the model; rooms, Activity, Models and the menu bar show who has it
   and who waits.
-- **asks before it changes a file.** A file change an agent asks to make waits as an
+- **reviews proposed edits.** A file edit sent to ShadowCode for approval waits as an
   approval card with the diff. If ShadowCode can't tell exactly what would change, it
-  declines the request without a card. A change outside the project folder can only be
-  denied. Unanswered requests expire after 15 minutes by default. You can change this
+  declines the request without a card. ShadowCode refuses edit requests outside the project
+  folder. Commands and external tools can still change files elsewhere. Unanswered requests expire after 15 minutes by default. You can change this
   in Settings › Permissions. An agent can stop waiting sooner (OpenClaw's file changes
   expire after just under 10 minutes). Hermes, OpenCode, Pi, nanobot and
   OpenClaw can't run commands unless you allow them (Settings › Permissions). Most agents
@@ -165,7 +165,9 @@ Agents…** (or **Set Up Agents** in Agents) brings it back.
 3. **Connect.** An agent counts as Connected only after it really answers. If something is
    missing, the step says what and shows the next action, such as **Install**, **Sign in to
    Grok**, **Set Up Grok Bot…** or **Check Again**. An agent that needs a local model
-   connects when the model is ready, as long as setup stays open.
+   connects when the model is ready, as long as setup stays open. Check the
+   participants before opening the first room. In the review build, Grok asks
+   you to confirm **Send Test Message** before using your plan for a test.
 4. **First room.** A room opens with the connected agents and a starter prompt waiting in
    the message field. Nothing is sent until you send it.
 
@@ -262,16 +264,19 @@ T3 Code's official MCP endpoint and sign-in. Paste the MCP URL from T3 Code › 
 Sharing & access, approve **Read only** on T3 Code's page in your browser, and choose which
 projects to share (none are preselected). **Mission Control** then appears in the sidebar
 with the threads of those projects, what waits for you and recent events. ShadowBridge is
-read-only: it never starts, messages or stops threads or answers approvals. The sign-in
-lasts 30 days and is kept only in your Keychain; Disconnect ends it in T3 Code and deletes
-ShadowCode's copy of the data. Verified against T3 Code 0.1.16.
+read-only: it never starts, messages or stops threads or answers approvals. T3 Code sets the
+sign-in expiry. ShadowCode keeps its sign-in in your Keychain. Disconnect requests revocation
+from T3 Code and removes the connection from the active library. If you see a warning,
+follow it to finish local cleanup or revoke access in T3 Code. Older library copies can
+retain project and thread data. Protect those copies separately.
 
 ### Your data
 
 Your rooms, tasks, memory, models and agent profiles are in
 `~/Library/Application Support/ShadowCode/`; keys for the local gateway and for connected
 services are in your login Keychain. Settings › Privacy & Storage shows disk use and makes a
-diagnostics file you can read in full before saving it; nothing is sent anywhere.
+diagnostics file for you to review. Saving it does not send a report. Filters can miss
+private details. Share only a reviewed excerpt if needed.
 
 ShadowCode 3.0 uses the same app name and data folder as the 2.x Mac app. It doesn't read,
 migrate or remove 2.x settings and history (the `config`, `data` and `state` folders there).
@@ -286,9 +291,11 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   ShadowCode wrote it, update the app. Only an unreadable library that failed to open
   offers **Move Damaged Database Aside…**. Use **Reveal Data Folder** to find your files.
   Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
-  It does not repair the original. ShadowCode copies the library before an update changes its
-  format and keeps the last three copies. If there is one, the same screen offers **Restore
-  Copy**. Anything added after that copy was made is not in it, so keep your own backups too:
+  It does not repair the original. ShadowCode tries to save a copy before changing the
+  library format and can keep up to three automatic copies. The update can proceed
+  even if that copy fails. **Restore Copy** checks a selected file before replacing
+  the library. Choose only a copy you trust. Later changes will be missing.
+  Make your own backup before updating. To do that,
   quit ShadowCode, then copy the whole `~/Library/Application Support/ShadowCode` folder to
   another disk. To go back, quit ShadowCode and put that folder back in the same place. Keys
   stay in your login Keychain and aren't in the copy. Neither are your project folders, Grok Bot's
@@ -328,9 +335,9 @@ ShadowCode 3.0.1 and earlier can omit the earliest messages when a room has more
 
 **Choose who replies.** In a new, empty room, select **Add an Agent** to connect your first agent or **Choose Participants** to invite an existing one. Use **Participants** in the toolbar to change the group later. In an approval card, press ⌘R to review the change. Escape closes the review without approving it.
 
-**Save a conversation.** Choose **Room → Export** for Markdown or JSON. You can keep working while the file saves. [What the export includes](docs/USER_GUIDE.md#save-a-conversation-on-mac).
+**Save a conversation.** Choose **Room → Export** for Markdown or JSON. You can keep working while the file saves. Check the saved text for private file names and paths before sharing. [What the export includes](docs/USER_GUIDE.md#save-a-conversation-on-mac).
 
-**Check a message before sending.** A mention asks that participant to respond. Other participants can still see room history. If the selected agent leaves, check Participants and select a new recipient. File references must be selected again after you close the room. Quick Chat leaves the main window’s draft alone.
+**Check a message before sending.** A mention asks that participant to respond. Mentions don’t make messages private. A new session may receive room history, but an ongoing session may miss other agents’ replies. Paste just the decision you want reviewed. Use **Recipients** to check who will reply, especially if the pasted text includes @names. If an agent leaves, check Participants and select a new recipient. Quick Chat leaves the main window’s draft alone.
 
 **While a message is saving**, the Send arrow changes to circular arrows after a short delay. You can keep typing. Return won’t submit another message until the first save finishes, even if you leave the room and come back. If the send fails, including when the selected recipient has left, choose **Copy Unsent Text** before dismissing the alert to keep the original text. Check what’s in the composer before retrying. The copy excludes attachments.
 
@@ -340,7 +347,7 @@ ShadowCode 3.0.1 and earlier can omit the earliest messages when a room has more
 
 **Switch rooms.** ShadowCode clears the previous room’s transcript as soon as the selection changes. Quick Chat can follow the main window or keep a different room selected. When a burst of work arrives, the room list updates in groups. Approval requests still have their own event path.
 
-**Keep an unsent draft.** A room saves typed text locally after a short pause. Switching rooms or quitting normally also saves pending text. If the save fails on Quit, ShadowCode stays open. Fix the storage issue and try again. Messages over 32,000 characters or containing a null character stay in the draft until you correct them. Quick Chat is temporary. Reattach files after reopening.
+**Keep an unsent draft.** A room saves typed text locally after a short pause. Switching rooms or quitting normally also saves pending text. If the save fails on Quit, ShadowCode stays open. Fix the storage issue and try again. Messages over 32,000 characters or containing a null character stay in the draft until you correct them. A saved draft keeps file references. After reopening, check for moved or missing files and replace those references before sending. Quick Chat is temporary.
 
 **Keep a turn waiting.** While an agent is working or waiting for approval in a room, later messages to that agent in that room stay queued. You can pause or stop an unsent turn. Other agents and rooms can continue independently. Pause and Stop All include work older than the recent history list. When you quit, unsent turns wait for Resume and dispatched work stays stopped.
 

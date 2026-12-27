@@ -1,5 +1,21 @@
 # ShadowCode · ShadowCode Product Excellence Score
 
+## Build 1300 · 27 December 2026 · Evidence addendum
+
+Keep the prior scorecards intact. A direct before and after score on this candidate remains pending. The enterprise board uses a separate scale. The five jobs below still need paired new-user and returning-user runs. These measures cannot supply the missing comparison.
+
+| Category | Before · 1299 | After · 1300 work in progress |
+| --- | --- | --- |
+| Workflow efficiency /25 | No paired run for this change | Pending. Repeat all five jobs, including mistakes and retries |
+| Usability /20 | Missing recipient and recovery context | Picked-agent confirmation, room retry and folder-choice fixtures passed. First-use study pending |
+| Reliability /15 | Three red draft tests | All three repeated successfully. Nested writer and rollback tests passed after a correction |
+| Performance /15 | Two overdue sends in matrix and one during registration | Pending fresh timings and soak. Do not score faster test workers as app performance |
+| Visual craftsmanship /10 | Cropped setup evidence | Light and dark setup checks captured. Review in a live window pending |
+| Distinctive value /10 | Reused agent sessions can miss context | Pending controlled comparison on the repeated multi-agent job |
+| Accessibility /5 | No visible explanation on refused links | Standalone synthetic presses and feedback passed. Physical speech, keyboard focus and inline links pending |
+
+Engineering, product design and first-use observations are in the [independent review](../Shadowfetch-Review/00-MASTER-DASHBOARD.md). Score no points for feature count. Crucible certification remains blocked.
+
 **Hypothesis** — Can independent agents work together without manual coordination?
 
 Reference revision `951e1d1` · [Test history](TEST_HISTORY.md) and [performance baseline](PERFORMANCE_BASELINE.md). Confirm the baseline at the start of each review.

@@ -32,44 +32,63 @@ if [[ ! -d "$SRC/.git" ]]; then
     mkdir -p "$(dirname "$SRC")"
     git clone --depth 1 --branch "$TAG" https://github.com/ggml-org/llama.cpp "$SRC" >&2
 fi
-actual="$(git -C "$SRC" rev-parse HEAD)"
-[[ "$actual" == "$COMMIT" ]] || { echo "llama.cpp checkout is $actual, expected $COMMIT" >&2; exit 1; }
-# Ignored files count too: a prebuilt web page in ui/ would be compiled in. Only build folders
-# and Finder's .DS_Store are let through.
-changes="$(GIT_OPTIONAL_LOCKS=0 git -C "$SRC" status --porcelain --untracked-files=all --ignored=matching \
-    | grep -v -E '^!! (build[^/]*/|(.*/)?\.DS_Store)$' || true)"
-[[ -z "$changes" ]] || { echo "The llama.cpp checkout has changes. Use a clean one:" >&2; echo "$changes" >&2; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+fail() { echo "build-llama: $*" >&2; exit 1; }
+inputs() { python3 -B "$HERE/build_inputs.py" "$SRC" "$COMMIT"; }
+before="$(inputs)" || fail "Cannot verify the pinned checkout."
+[[ "$before" == "$COMMIT "* && "${before#* }" =~ ^[0-9a-f]{64}$ ]] || fail "Incomplete source snapshot."
 
-digest() { shasum -a 256 | cut -d' ' -f1; }
-COMPILER="$(xcrun clang --version | head -1)"
-SDK="$(xcrun --sdk macosx --show-sdk-version)"
+digest() {
+    local value
+    value="$(shasum -a 256)" || return 1
+    value="${value%% *}"
+    [[ "$value" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s\n' "$value"
+}
+compiler_info="$(xcrun clang --version)" || fail "Cannot read the compiler version."
+COMPILER="${compiler_info%%$'\n'*}"
+SDK="$(xcrun --sdk macosx --show-sdk-version)" || fail "Cannot read the SDK version."
 # Name the SDK. Left out, the compiler may pick another installed one than the one recorded.
-FLAGS+=("-DCMAKE_OSX_SYSROOT=$(xcrun --sdk macosx --show-sdk-path)")
-KEY="$(printf '%s\n' "$COMMIT" "${FLAGS[@]}" "$COMPILER" "$SDK" "$(cmake --version | head -1)" | digest)"
+sdk_path="$(xcrun --sdk macosx --show-sdk-path)" || fail "Cannot locate the SDK."
+FLAGS+=("-DCMAKE_OSX_SYSROOT=$sdk_path")
+cmake_info="$(cmake --version)" || fail "Cannot read the CMake version."
+cmake_version="${cmake_info%%$'\n'*}"
+[[ -n "$COMPILER" && -n "$SDK" && -n "$sdk_path" && -n "$cmake_version" ]] || fail "Missing tool version."
+KEY="$(printf '%s\n' "$COMMIT" "${FLAGS[@]}" "$COMPILER" "$SDK" "$cmake_version" | digest)" || fail "Cannot hash build settings."
 OUT="${LLAMA_BUILD:-$BUILD_ROOT/llama-build/${KEY:0:16}}"
 SERVER="$OUT/bin/llama-server"
 RECEIPT="$OUT/RECEIPT"
 
-recorded() { sed -n "s/^$1=//p" "$RECEIPT" 2>/dev/null; }
-if [[ $CLEAN -eq 0 && -x "$SERVER" && "$(recorded key)" == "$KEY" && "$(recorded sha256)" == "$(digest < "$SERVER")" ]]; then
-    echo "Reusing the llama-server built from ${COMMIT:0:12}" >&2
-else
+receipt() {
+    printf 'key=%s\ncommit=%s\nsha256=%s\ncompiler=%s\nsdk=%s\n' "$KEY" "$COMMIT" "$1" "$COMPILER" "$SDK"
+}
+reuse=0
+if [[ $CLEAN -eq 0 && -x "$SERVER" && -f "$RECEIPT" ]]; then
+    hash="$(digest < "$SERVER")" || fail "Cannot hash the cached server."
+    recorded="$(cat "$RECEIPT")" || fail "Cannot read the cached receipt."
+    expected="$(receipt "$hash")" || fail "Cannot format the expected receipt."
+    if [[ "$recorded" == "$expected" ]]; then reuse=1; fi
+fi
+if [[ $reuse -eq 0 ]]; then
     # Never empty a folder this script did not make. The default one is named by the key.
-    if [[ -n "${LLAMA_BUILD:-}" && -e "$OUT" && ! -e "$OUT/.shadowcode-llama-build" && -n "$(ls -A "$OUT")" ]]; then
-        echo "$OUT holds files this script did not make. Set LLAMA_BUILD to an empty folder." >&2; exit 1
+    if [[ -n "${LLAMA_BUILD:-}" && -e "$OUT" && ! -e "$OUT/.shadowcode-llama-build" ]]; then
+        contents="$(ls -A "$OUT")" || fail "Cannot inspect the output folder."
+        [[ -z "$contents" ]] || fail "$OUT holds files this script did not make. Set LLAMA_BUILD to an empty folder."
     fi
     rm -rf "$OUT"
     mkdir -p "$OUT"
     touch "$OUT/.shadowcode-llama-build"
     cmake -S "$SRC" -B "$OUT" -G "Unix Makefiles" "${FLAGS[@]}" >&2
     cmake --build "$OUT" -j "$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 8)" --target llama-server >&2
-    printf 'key=%s\ncommit=%s\nsha256=%s\ncompiler=%s\nsdk=%s\n' \
-        "$KEY" "$COMMIT" "$(digest < "$SERVER")" "$COMPILER" "$SDK" > "$RECEIPT.partial"
-    mv "$RECEIPT.partial" "$RECEIPT"
+    hash="$(digest < "$SERVER")" || fail "Cannot hash the built server."
 fi
-# Must link only system frameworks.
-if otool -L "$SERVER" | tail -n +2 | grep -v -E '^\s+/(System/Library|usr/lib)/' ; then
-    echo "llama-server links non-system libraries" >&2; exit 1
+# Must link only system frameworks. A failed inspection is not an empty set of violations.
+links="$(otool -L "$SERVER")" || fail "Cannot inspect server dependencies."
+[[ "$links" == *$'\n'* ]] || fail "Missing server dependencies."
+if grep -v -E '^[[:space:]]+/(System/Library|usr/lib)/' <<< "${links#*$'\n'}" >&2; then
+    fail "llama-server links non-system libraries"
+elif [[ $? != 1 ]]; then
+    fail "Cannot filter server dependencies."
 fi
 
 # The notices of llama.cpp and of the code inside it that is compiled into llama-server. Files
@@ -92,4 +111,14 @@ sed -n '/^\/\/ Copyright/,/^\/\/ SOFTWARE\./p' \
 for notice in "$NOTICES"/*; do
     [[ -s "$notice" ]] || { echo "Empty license notice: ${notice##*/}" >&2; exit 1; }
 done
+
+# Only a verified build can supply a path or become eligible for the next cache lookup.
+after="$(inputs)" || fail "Cannot recheck the pinned checkout."
+[[ "$after" == "$before" ]] || fail "The llama.cpp checkout changed during the build."
+if [[ $reuse -eq 0 ]]; then
+    receipt "$hash" > "$RECEIPT.partial"
+    mv "$RECEIPT.partial" "$RECEIPT"
+else
+    echo "Reusing the llama-server built from ${COMMIT:0:12}" >&2
+fi
 echo "$SERVER"

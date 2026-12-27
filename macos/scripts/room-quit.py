@@ -128,6 +128,9 @@ def window_measurement(markers, count, history):
             or not all(math.isfinite(float(x)) for x in (tail, peak, gap))
             or (float(peak) > 50) != (int(n) > 0)):
         raise ValueError("Inconsistent window measurement")
+    # enqueue_ms truncates the full start-to-ready interval to whole milliseconds.
+    if float(gap) >= int(ready) + 1:
+        raise ValueError("Tick gap exceeds the measured window")
     phases = [0, 0, 0]
     early = 0
     last = 0

@@ -1,3 +1,185 @@
+## Post-review visual evidence · Separate from the initial vote
+
+The integration reviewer inspected the dark in-progress download, light failed download, compact light room and compact dark welcome on the first copy. The failed download offered Download Again and kept the navigation visible. The first copy missed the primary action in its test selector when rendering the last step. No compact-specific failure was established. On the corrected copy the integration reviewer inspected the compact light final room. An independent reviewer examined the compact dark final room and compact light Connect capture. Skip Setup, Back and the primary controls fit, including the complete roster-specific title. These are offscreen SDK 15 captures. Whole-window physical use, text resizing, all action variants and actual keyboard order are pending.
+
+---
+
+# Build 1299 · UX/UI · Initial independent review, 27 December 2026
+
+Isabella Laurent gave **77/100** and withheld approval. The independently delivered Markdown is reproduced below with trailing whitespace removed. The original is preserved under board97/reviews/sc1299-v1/05/ with SHA-256 `590ac0ed9b7f6314329823fc662e280b578e55abe87c8b80f1677794ed1df6c1`. Each assessment covers the evidence available when the reviewer signed off.
+
+# ShadowCode 3.0.2 build 1299 · UX/UI review
+
+Isabella Laurent · Role 05 · 27 December 2026 · Private initial review
+
+**77/100 · BLOCKED**
+
+- Source `6f5e79574318a3016e974d0062c5f4f386e1cabd`
+- Test archive SHA-256 `f4335dc09d1c5c49c0e4ac93eb1c157fe46fa42969605ef7d5f54b3631f251ec`
+- Frozen rubric SHA-256 `17a80d9ec6c8e209dc225c947ebc209cd474c72684c28217f5ed841c8d92ee64`
+
+## Executive summary
+
+Hold this candidate. The strongest part of the Mac experience is deciding what an agent may change. The card shows the author and file, the difference uses signs as well as color, and the choices state their scope. A new user has a harder path. The instructions say to keep setup open while a model downloads. Moving to the last page can leave a selected agent disconnected even when the user follows that instruction. I confirmed the mismatch in source and identified the exact branch that needs a live regression test.
+
+## Review scope and provenance
+
+I worked independently on the assigned version. References to source below are relative to projects/shadowcode-board97. Swift view and model paths are under macos/Sources/ShadowCodeApp. Test paths are under macos/Tests/ShadowCodeAppTests. Evidence paths are relative to projects/board97.
+
+I checked the candidate checkout and the hashes in evidence/endurance/scq07-freeze/freeze.json. The archived ShadowCode executable hashes to 704a7bc9b3877398234825e3c44d8656d4a081e3345f64da0aa2f7ead19f9484, matching every q, m and r subtrial. The archive receipt identifies the ad hoc test bundle. Its executable identity does not turn the separate debug screenshots into packaged-app observations.
+
+The opt-scq07-sc-shots plan identifies the two capture directories at lines 56–57. Its result digests matched. The raw stdout.log at lines 1, 705, 931–936, 1002 and 1017 records SDK 15.0, the interface generators, the main generator's 84 shots and the suite result. The stamped JSON gives 318 passed and 2 skipped of 320 and the directory counts. The focused JSON and opt-scq07-sc-bench/stdout.log lines 73 and 101 show the two methods run separately in release. I checked all 139 plus 20 PNG signatures, regular files and modification times against the run interval. I opened the 52 images in the manifest below. Those digests are my present observations. The shot receipt does not bind individual PNG hashes at capture time.
+
+SnapshotTests.swift lines 9–46, 97–125 and 166–169 establish the offscreen host and scripted agents. SetupSnapshotTests.swift lines 8–49 seeds download progress, failure, memory and model limit states. A missing Cancel in the seeded transfer is inconclusive because Model/AppModel.swift lines 1591–1594 requires a live transfer. The compact dark Settings strip is blank in the image. The capture harness documents a tab drawing limitation. The welcome screen's blue folder is the runner's application icon per Views/OnboardingView.swift line 94. All three need packaged inspection.
+
+## Initial raw marks
+
+### Hierarchy and typography · 17/20
+
+The headline and short project explanation in setup-welcome-default-light read in order. In work-default-dark the author, body, code, signed diff and decision form clear levels. Tiny metadata competes with a dense task stack. The test host cannot establish the packaged icon, the active toolbar or actual Settings tabs.
+
+Hierarchy and typography −3. One point for dense small status text in work-default-dark, two for missing packaged appearance and active-window evidence.
+
+### Navigation · 16/20
+
+The sidebar keeps room context, search and Inbox near the writer. Projects puts New Conversation beside its folder. Mention hints explain Return and Escape. The compact inspector requires a reveal before a decision, correctly protecting the user. Step numbers can go backwards during a successful install. An active-window keyboard tour remains pending.
+
+Navigation −4. Two for unstable progress numbering in UX05-02 and two for unverified toolbar, tab and keyboard navigation in an active window.
+
+### Responsive layout · 15/20
+
+Both window-760 and window-1180 retain Deny, Review, Approve Once and a pinned composer. A long draft, mention selection and compact recovery remain intelligible. All ten compact setup views lack the footer in this test capture. Continuous resizing and Linux and Windows rendering remain untested.
+
+Responsive layout −5. Three for missing usable compact setup evidence in UX05-03 and two for unobserved continuous resizing and portable layouts.
+
+### Onboarding and recovery · 13/20
+
+Choose distinguishes installation from selection and preview. Model size, low-memory alternatives, download retry, unsent starter text, retry in Inbox and dated restore are actionable. A late model installation on Your First Room leaves the waiting agent out despite setup staying open. No live clean-account or restore journey was supplied.
+
+Onboarding and recovery −7. Five for the missed connection and stale route back in UX05-01 and two for unverified clean first success and end-to-end recovery.
+
+### Action feedback · 16/20
+
+The warning names the changed file and the replacement risk. Conflict review keeps both authors and alternatives visible, and the result has Undo. The failure view gives a recent success stronger prominence than the failed task. Queue receipts support state updates. Static captures cannot establish motion, timing of visible acknowledgment or progress through a real transfer.
+
+Action feedback −4. One for weak failure prominence, two for unverified motion and real transfer feedback, one for uncertain visible send acknowledgment during the observed timing outliers.
+
+## Findings and corrections
+
+### UX05-01 · P2 medium · onboarding and recovery · successful download can leave a selected agent behind
+
+**Reproduction.** On a supported Mac with no model, choose an installed local agent such as Hermes. Start the suggested model download. Use Continue While Downloading, wait for Connect to settle with Hermes waiting, then use Continue before the download finishes. Keep Your First Room open through installation and verification. Inspect the roster and press Back. This is a source-confirmed state mismatch. I did not execute the live sequence.
+
+**Expected.** The row in setup-shots/setup-connect-downloading-dark.png and README.md lines 165–170 say the agent connects when the model is ready while setup stays open. The wizard should attempt the connection and show the result, or clearly explain the consequence of leaving Connect before the user moves on.
+
+**Actual path.** Model/OnboardingModel.swift lines 50–54, 142–182 and 306–310 allow Continue for needsModel and move to room. Views/OnboardingView.swift lines 71–76 expose the default actions. Model/AppModel.swift lines 1009–1013 refreshes the installed list. Model/OnboardingModel.swift lines 216–243 handles a late arrival only on Connect once prior checks have ended. Back at line 167 only changes the step. The agent stays in needsModel. Lines 263–269 can still direct the user to download a model, while Views/OnboardingView.swift lines 287–296, 336–339 and 398–399 show Installed and no ordinary retry for that row. Lines 422–425 show the connected roster and Model/OnboardingModel.swift lines 377–397 use only connected IDs. A single-agent room may start empty. There is an escape via Agents or going back to Choose and re-entering Connect, adding work after a successful transfer.
+
+**Correction and test.** Reconcile selected waiting agents on arrival while the last page is open and on re-entry to Connect, with exactly one attempt and no change to the draft. Show the pending or failed result before creating the room. Preserve the ability to continue without an agent, explicitly labelled. Keep Skip, deselection, closing and retirement effective. Extend SetupScreensTests.swift lines 182–255 by advancing beyond Connect before installStandIn, waiting for the model event, then checking both the final roster and Back. Verify no duplicate connection, no stale prompt, no implicit send and no attempted connection after Skip. Existing recorded passes in the shots log at 733 and 893–897 cover neighboring states. The installation tests stay on Connect.
+
+### UX05-02 · P3 low · navigation · setup progress can move backwards
+
+**Reproduction.** Choose a local agent without a model, start the download, advance to Connect and stay there until installation finishes. setup-model-default-dark.png and setup-connect-default-light.png show steps 2 and 3 of 4 before installation. I traced the subsequent transition in source only.
+
+**Expected and actual.** A successful background installation should preserve the current ordinal. Views/OnboardingView.swift lines 40–51 filters the model step on each render. Model/OnboardingModel.swift lines 25–26 and 131–136 drop that step as soon as the installed list becomes nonempty. The same Connect view then computes step 2 of 3. This suggests the wizard lost progress. Keep the chosen sequence for the trip past Choose, recalculating on deliberate changes to the selection. Test the ordinal before and after installation, Back, and a fresh entry with a model already present.
+
+### UX05-03 · P3 low · responsive layout test coverage · compact setup actions absent in saved captures
+
+**Reproduction and result.** I inspected both appearances at 820 × 560 for Welcome, Choose, Model, Connect and Room. All ten compact frames omit the footer. The four numbered pages also omit their header. The corresponding full views retain the actions. The expected compact test shows each step's progression and exit controls at a usable height. These PNGs cannot prove that.
+
+**Cause and impact.** SnapshotTests.swift lines 20–43, 127–135 and 264–284 place OnboardingView directly inside the test frame with a new AppModel. Model/AppModel.swift lines 228–232 defaults windowHeight to 780. Views/OnboardingView.swift lines 10–32 therefore requests 680 points in a 560-point capture, clipping 60 at either end. The application uses Views/RootView.swift lines 207–211 to supply the actual height, which would request 512 at 560. A defect in the attached sheet remains unproven. Render through the actual sheet host, or update the model geometry per size. Assert that Skip and the current primary action are fully inside the rendered bounds. Check 760 and 820 by 560 in both appearances and the packaged window.
+
+## Reading the interface
+
+**First impression and navigation.** The short headline and project explanation make a clear promise. Numbered steps, selected checkmarks and Installed, Preview and Coming soon badges are easy to distinguish. The navigation rail keeps Settings and global status separate from room work. The room without an agent has a central Add an Agent action plus a matching composer hint. In the Projects view the three actions fit in a row without clipping. ShadowCodeScene.swift lines 303–346 supplies menu entry points, search and focus shortcuts. The shots log at 59–69, 208–212, 532 and 749 supports project routing, compact actions, search and a scripted first room. The empty selection route still spends a step telling users they chose no agents, as seen in Model/OnboardingModel.swift lines 145–149 and Views/OnboardingView.swift lines 327–331. I would skip that stop when selection is explicitly empty and retain a direct Back route. This is a preference.
+
+**Working and recovering.** The signed red and green rows, separate Deny and Approve Once, and a visible Review action support a consequential decision even at 760. A narrow overlay interrupts it, but safely. The shots log at 251–271 records focus return, first-key reveal and covered-action protection. Views/RootView.swift lines 161–182 deliberately uses this overlay. The conflict sheet places authors and keyboard hints near each variant. The result and inspector both offer Undo. See the shots log at 526–528 and the separate named log at 37–49. The latter also records recovery of an unsent draft and undo, and the compact project action test.
+
+**My visual judgment.** Dense task captions and secondary metadata slow scanning in work-default-dark. In failure-default-light the previous green success remains prominent while the newer failure relies on a small inspector label and a status glyph under the message. A short, selectable failure line beside the failed task would help, preserving the earlier Undo. Inbox already gives a strong alternative with a named agent, a reason, Retry, Open Room and Dismiss. A broken profile puts Locate beside Check Again. The 480 × 360 recovery panel wraps its path, labels the dated restore and separates moving damaged data. The named log at 55–63 covers readable labels and fallback to an older copy. The shots log at 767–771 and 960–966 covers failed sends and startup variants. Seeing these controls and reading these test results does not establish a real restore.
+
+**Motion and timely feedback.** Views/OnboardingView.swift lines 145–152, Views/RootView.swift lines 147–180, Views/Composer.swift lines 183 and 239 and Views/AddAgentWizard.swift lines 79 and 124 condition selection, inspector transition, symbol rotation and result scrolling on Reduce Motion. The queue-shipped log at 7–18 records attribution, targeted stop and a visible pending approval. I verified 22 stored room log and result digest pairs and their zero-exit subtrial markers. Qualification records 6,900 sends with zero over 50 ms. The matrix has two over 50 ms in 7,360 sends and register has one in 4,140. See scq07-m-lwiu/run.log lines 33–42, scq07-m-lwit/run.log lines 35–44 and scq07-r-1000/run.log lines 115–124 for 426.372042, 208.731542 and 81.151417 ms. These measure send paths. The first visible frame and perceived responsiveness remain unknown.
+
+**Portable 2.x.** ui/src/App.tsx lines 618–682 and 804 implement onboarding, navigation and drawer state. ui/src/workspace.css lines 981–1016 and 1084–1093 adapt the sidebar and motion. The sc_6f5e7957_f433_001-ui log records dialog focus, drawer and crash component checks at 95, 130 and 197 and 870 passing tests in 154 files at 202–203. PreviewPanel emitted a target-origin warning under happy-dom. I make no inference about the desktop behavior. webbuild and webcheck logs record a build and bundle inspection. The builtui log concerns worktree cleanup. None establishes native Linux or Windows pixels.
+
+## Remaining manual work and initial recommendation
+
+Keep production paused. Verify the corrected onboarding sequence under slow success, failure, retry and explicit bypass. In a disposable packaged Mac profile inspect the actual mark and active buttons, toolbar and Settings tabs, resize continuously across the inspector breakpoint, follow focus from a draft through approval and back, and complete a first message and a returning user's recovery. Observe download cancellation, a failed task beside an older success, send acknowledgment during long histories, and normal and reduced motion. Use disposable copies for a full restore and reopen. Repeat the corresponding portable journeys on Linux and Windows. No live user timing, VoiceOver, real transfers or platform qualification was performed in this review. No correction credit is included.
+
+## Adverse cases and execution status
+
+- Late completion on Your First Room. Traced in source, no live execution. Continue twice during the model download, wait on the final page until installation finishes, then go Back. The Connect guard drops the event and Back only changes the step. A waiting row can request a download above an Installed card.
+- Successful installation while looking at Connect. Traced the displayed ordinals from the rendered 3 of 4 state through the source after model arrival. The same page becomes 2 of 3 as the previous step disappears. No live timing replay.
+- Compact route audit. Executed a visual comparison of all five setup states in both 820 × 560 appearances against full-height views. All ten compact PNGs lose the footer. Source isolates a capture sizing error. A real attached sheet is unverified.
+- An approval partly hidden by the compact inspector while a draft is active. Reviewed saved images and test results for first-key reveal, second-key decision and draft focus. No independent live keyboard input.
+
+## Independent verification steps
+
+- git -C ../shadowcode-board97 status --short --branch, branch --show-current and rev-parse HEAD. Checked the board checkout before writing.
+- shasum -a 256 evidence/sc/bundle/scq07-zip/test-only.zip RUBRIC.md. Read the assignment, product AGENTS.md, tools/k13/REVIEW.md, RUBRIC.md and the freeze.
+- Used Python 3 -B with hashlib, zipfile, pathlib and json to verify freeze dependencies, executable identity, selected run receipts, 22 room log and result pairs, PNG counts, signatures, timestamps and the inspected image manifest.
+- Read raw stamped, focused, queue, named, room and portable logs with rg, sed and tail. Inspected documentation, Swift sources and tests, React navigation and responsive CSS with rg and nl.
+- Used tools.view_image on 52 individual offscreen PNGs listed in review.md. Compared sizes and appearances and traced setup transitions against the candidate source. No product process or test suite launched.
+
+## Inspected screenshots
+
+These paths are relative to `scratch/b97/board97/sc/work/opt-scq07-sc-shots/` under the workspace. Each image was opened individually.
+
+| PNG | Pixels | SHA-256 at review |
+| --- | --- | --- |
+| `setup-shots/models-4gb-60min.png` | 860 × 760 | `387cf0b937a966c7f04bfa80daeddb0305cd6028103c9669568d649b283d4e81` |
+| `setup-shots/profile-needs-attention.png` | 520 × 680 | `1c9fb20b2610e21ac1536f1afe7af93dc96f47552ae5c686dc2e4b7e99b3fa86` |
+| `setup-shots/settings-permissions.png` | 600 × 560 | `572c57c5e3cb2626d9daa547ff866bd7d5b77f15b1e0f1b6adb5ed1bf3ceb742` |
+| `setup-shots/setup-connect-downloading-dark.png` | 760 × 680 | `930e62f5195bf64b79e9691e5f90f32cf0d0e64a243c93deab41115623d0faea` |
+| `setup-shots/setup-connect-failed.png` | 760 × 680 | `161f9cf12adea54fbf81e80ffc4ef8780ba665f9086dcdf4e334ad3b274e167c` |
+| `setup-shots/setup-model-8gb.png` | 760 × 680 | `c1014c950c4f775284da50ffd5c379b2a8c82d3a2cfca11e6b47161f4d47fead` |
+| `setup-shots/setup-model-downloading.png` | 760 × 680 | `128159d9eb939a1f612289ec9602af0941b85c3f4f8855f2094e3ee5fce783b0` |
+| `shots/agents-compact-light.png` | 820 × 560 | `fda13b93dd53d9d5d68f98d584a75f7467792daeeb06999c6858ef7c9c7cc1a9` |
+| `shots/card-long-command.png` | 600 × 420 | `2d767a6999ce539ddb4cc242e57c70fbfed7fa5bc2eaa80eaf2ee9d85c1e9b01` |
+| `shots/card-long-title.png` | 600 × 300 | `1bf707098804258d9d0cf1f588b3c4120fd08a59b8eff87f00499086a7554a89` |
+| `shots/composer-attachments.png` | 1180 × 760 | `0ad21501a0c58f6f9a424d0a395de5913f09fe28c6dc638067de272488c064cf` |
+| `shots/composer-many-agents.png` | 700 × 560 | `8eae86e4d293e8245139d7a4fbb8758d49a4398a2697e7483b163e337ee142ce` |
+| `shots/conflict-compact-dark.png` | 820 × 560 | `8a5a624585284dcd8c50331ba6c1f1840370df34898df348e72cde6a490c51f1` |
+| `shots/conflict-resolved-default-light.png` | 1180 × 760 | `d1756e8bfab7c11435a62c4f67586fdc00a2908174f00c0b768ce2f16c0665fb` |
+| `shots/conflict-review-compact-light.png` | 820 × 560 | `5e59ce00595e05a4ef869bc8001570c7ec40244fb7bc517b117fff88e7e8a988` |
+| `shots/failure-compact-dark.png` | 820 × 560 | `567723aebcbf5f15f12ef2888b9a4fe44bbc2ad842f3ebe9ba6dc60f6bc361b6` |
+| `shots/failure-default-light.png` | 1180 × 760 | `47827ab2536422eb0fd5b0c0dad7744231b1ba5ee823ede36fa646895a9c5fd4` |
+| `shots/inbox-failure-compact-light.png` | 820 × 560 | `1a617ac60de0b862d3cbd183b7d0588b52d2dfb1c606443c37b04597a0882fac` |
+| `shots/inspector-covered-dark.png` | 760 × 560 | `d63263960c6ce1d9c44835131e2c3bb4b2af5555cbcf0c6e76e2d4f3c17f2cc4` |
+| `shots/inspector-revealed-light.png` | 760 × 560 | `009b3c40ce69327cb9d6b2fe41a04fc79deeede3a3d0981dafa3d609895d7457` |
+| `shots/models-compact-dark.png` | 820 × 560 | `8f92434cbc2e5fa61f045aa66f781ceec8af2f85e33ec70cf1ee2b0bea068f27` |
+| `shots/newer-changes-inbox-light.png` | 1180 × 760 | `3b3e92c124d6f1b25c5767064dface503252630f123fbd683e9272e69b5f8b00` |
+| `shots/newer-changes-room-dark.png` | 1180 × 760 | `5dc4e813ff62e962e7032cd28fa60397d9653e366b585310afef9327916bfcc9` |
+| `shots/projects-compact-light.png` | 820 × 560 | `440154d6741506bcf1b56c35f9a35d4044aebde66ae26ec8668d71bbec2a88a1` |
+| `shots/recovery-compact-dark.png` | 480 × 360 | `72948b338b626d8aa4c8c948e8d06fb8c704d91c18056fede00f7c08589802c0` |
+| `shots/recovery-default-light.png` | 1180 × 760 | `942637118f18a89ec36b80a2933709bbdfa5da8be096f64c74b87c38813108b6` |
+| `shots/room-compact-dark.png` | 820 × 560 | `c8d2bc90c7ed4c64d18f756088f67884781fe155c7c2001b7c4672cd33d78908` |
+| `shots/room-default-light.png` | 1180 × 760 | `5a0a94ecdb57888c9165e7b0c1441667aee1a8ef7bc1a1de60fd54919dcba44f` |
+| `shots/room-long-draft-compact-light.png` | 820 × 560 | `0ee7969800802d9018b65c64913c974a4abcef4f97da90c40e5b0e3655789604` |
+| `shots/room-mention-list-compact-dark.png` | 820 × 560 | `41955c5c7fcece4aebcf34746082bb7dc21fcad452f475f33b543c9493808e27` |
+| `shots/settings-compact-dark.png` | 820 × 560 | `7dfbb223998d645543cf5912c6e1858bcb75b1f43df90aef53a67f64d58bdfd1` |
+| `shots/setup-choose-compact-dark.png` | 820 × 560 | `d939426b3b59b64511f93083a1194239e8a464e99109c40521034cd011ee1ec6` |
+| `shots/setup-choose-compact-light.png` | 820 × 560 | `53f66f1ceb7025b41a14dcfef5306aa5091c331fcdd0a6e3582f7e4f57b6cf7f` |
+| `shots/setup-choose-default-dark.png` | 1180 × 760 | `d3576388f707c4299637efe3b0499bf4eda5c6acf8e0df9c4ad4d4967ec3dbf0` |
+| `shots/setup-connect-compact-dark.png` | 820 × 560 | `c89e4cff8ad9772e759042d8f0932183015e642366f03b772853fd8313bf96e9` |
+| `shots/setup-connect-compact-light.png` | 820 × 560 | `f570f165e9a31e52c36c457e02b46620994baa0bc336592a8d7818c78fa3a781` |
+| `shots/setup-connect-default-light.png` | 1180 × 760 | `254b735cff244900e08714c9d3cb3b389702fb96b52f6a668e3d0827a7c2f53b` |
+| `shots/setup-model-compact-dark.png` | 820 × 560 | `4690fcbd7516869b99ca569b7545a59f15f1ad631c0199b4ce8a8e90d1f73e16` |
+| `shots/setup-model-compact-light.png` | 820 × 560 | `b6129ed4584c5b49a2f84d423ad68bb7dcccfbb0f638f67d4d3f56163f6ae4ac` |
+| `shots/setup-model-default-dark.png` | 1180 × 760 | `14c7dcb031edc8c407690e1c73b39ed0881404b2d4cb41e05e6e25a485952009` |
+| `shots/setup-room-compact-dark.png` | 820 × 560 | `5933d46598b6426b9419d04157788bea981e7fe0e49fb667f01fcfa1ddd47a1a` |
+| `shots/setup-room-compact-light.png` | 820 × 560 | `69bdf106f3deeff73a66c5d5fde36aa86e9e81f6ef919eb77f8160a6030a949e` |
+| `shots/setup-room-default-dark.png` | 1180 × 760 | `09930343d69b6bd55c93c2b8942eefd6a3bcfb1f709548e5eed9d0a951c272c7` |
+| `shots/setup-welcome-compact-dark.png` | 820 × 560 | `b84ba87751d3fff8edfa179c24315019c300791c5183aa400e3ce767215617c2` |
+| `shots/setup-welcome-compact-light.png` | 820 × 560 | `f2cf728b99fb2e2f8894cd3fb6a460a45549f958ca86520ab9d009987a4b9be1` |
+| `shots/setup-welcome-default-light.png` | 1180 × 760 | `48c3df9ed9756739b75813e5d96daee45a7f1b31b9dbd537689c9a76fe36c652` |
+| `shots/welcome-compact-light.png` | 820 × 560 | `406cea769310943c7d123677be02bfee17766220445596319e8eaa01fdbc59cb` |
+| `shots/welcome-default-dark.png` | 1180 × 760 | `73f45a300baad929b2cc339146c508195b7ba91f24853229e20c3174020ef221` |
+| `shots/window-1180.png` | 1180 × 760 | `8914c1441687ef1333e4e33b5d63a7fd02ffe629fb1b35ac5947394887d8fb7d` |
+| `shots/window-760.png` | 760 × 560 | `be7584bb1468ca950a5df706a499fdd72f0d41d4366e112030e1dee4bfb9fd0f` |
+| `shots/work-compact-light.png` | 820 × 560 | `e581d55d384869a2b8af25e5f3c38bc01b2d20426f6ff7b772d84d8b31282e3d` |
+| `shots/work-default-dark.png` | 1180 × 760 | `fb430e08019a51e2e9302de4428c7fe527236d4bb5b967f27dd6835bc4c2427b` |
+
+---
+
 # ShadowCode · 25 December 2026 · UX · Isabella Laurent
 
 The second pass appears first. A reviewer’s checkpoint may predate final reruns. Record 16 contains the final execution results. The central disposition in 13 resolves duplicate reports and supersedes interim statuses.

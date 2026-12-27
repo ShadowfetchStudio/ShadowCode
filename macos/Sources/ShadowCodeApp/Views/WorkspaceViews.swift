@@ -67,15 +67,47 @@ struct MemoryEditor: View {
     }
 }
 
-/// ⌘K: one search over rooms, agents, memory and messages on this Mac, plus commands.
-/// ↑↓ choose, Return opens, Escape closes.
-struct CommandPalette: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var results = Coordinator.SearchResults()
-    @State private var highlighted = 0
-    @FocusState private var focused: Bool
+/// The field invalidates the previous batch synchronously, before SwiftUI can
+/// start the next task. Returning to the same words still starts a new request.
+@MainActor @Observable
+final class PaletteSearch {
+    struct Request: Equatable {
+        let query: String
+        let generation: Int
+    }
+
+    private(set) var text = ""
+    private(set) var request = Request(query: "", generation: 0)
+    private var results: Coordinator.SearchResults? = Coordinator.SearchResults()
+    private var chosenID: String?
+
+    var pending: Bool { results == nil }
+
+    func update(_ text: String, in model: AppModel) {
+        self.text = text
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query != request.query else { return }
+        request = Request(query: query, generation: request.generation &+ 1)
+        results = query.count < 2 ? Coordinator.SearchResults() : nil
+        chosenID = nil
+        model.announcer.announceLatest(nil, key: "palette")
+    }
+
+    func load(_ request: Request, in model: AppModel,
+              using lookup: @MainActor (String) async throws -> Coordinator.SearchResults) async {
+        guard request == self.request, !Task.isCancelled else { return }
+        if request.query.count >= 2 {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard request == self.request, !Task.isCancelled else { return }
+            let found = (try? await lookup(request.query)) ?? .init()
+            guard request == self.request, !Task.isCancelled else { return }
+            results = found
+        }
+        let all = entries(in: model)
+        let title = all.isEmpty ? nil : all[highlighted(in: all)].title
+        let summary = title.map { "\(all.count) \(all.count == 1 ? "result" : "results"), \($0)" } ?? "No results"
+        model.announcer.announceLatest(summary, key: "palette")
+    }
 
     struct Entry: Identifiable {
         let id: String
@@ -86,7 +118,8 @@ struct CommandPalette: View {
         let run: @MainActor () -> Void
     }
 
-    var commands: [Entry] {
+    private func commands(in model: AppModel) -> [Entry] {
+        let query = request.query
         let list = [
             Entry(id: "new-room", section: "Commands", title: "New Conversation…", symbol: "square.and.pencil") { model.roomEditor = .create(workspaceID: model.currentWorkspace?.id) },
             Entry(id: "open", section: "Commands", title: "Open Project Folder…", symbol: "folder.badge.plus") { model.chooseProjectFolder() },
@@ -104,7 +137,9 @@ struct CommandPalette: View {
         return query.isEmpty ? list : list.filter { $0.title.localizedCaseInsensitiveContains(query) }
     }
 
-    var entries: [Entry] {
+    func entries(in model: AppModel) -> [Entry] {
+        let query = request.query
+        let results = self.results ?? Coordinator.SearchResults()
         var list: [Entry] = []
         let rooms = query.count < 2 ? Array(Room.sidebarOrder(model.rooms.filter { !$0.isArchived }).prefix(8)) : results.rooms
         list += rooms.map { room in
@@ -116,7 +151,9 @@ struct CommandPalette: View {
             Entry(id: "agent-\(agent.id)", section: "Agents", title: agent.name, detail: agent.role, symbol: "person") { model.editingAgent = agent }
         }
         list += results.memories.map { memory in
-            Entry(id: "memory-\(memory.id)", section: "Memory", title: memory.title, detail: memory.body, symbol: "brain") { model.showMemory(of: memory.workspaceID) }
+            Entry(id: "memory-\(memory.id)", section: "Memory", title: memory.title, detail: memory.body, symbol: "brain") {
+                model.showMemory(of: memory.workspaceID, recordID: memory.id)
+            }
         }
         list += results.messages.prefix(20).map { message in
             Entry(id: "message-\(message.id)", section: "Messages", title: message.body.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces),
@@ -125,30 +162,68 @@ struct CommandPalette: View {
                 model.scrollTarget = message.id
             }
         }
-        return list + commands
+        return list + commands(in: model)
     }
 
+    /// An arrow-selected command stays selected when results arrive above it.
+    func highlighted(in all: [Entry]) -> Int {
+        guard let chosenID else { return 0 }
+        return all.firstIndex { $0.id == chosenID } ?? 0
+    }
+
+    /// Focus stays in the field. Tell VoiceOver which row is selected.
+    func move(_ step: Int, in model: AppModel) {
+        let all = entries(in: model)
+        guard !all.isEmpty else { return }
+        let entry = all[min(max(highlighted(in: all) + step, 0), all.count - 1)]
+        chosenID = entry.id
+        model.announcer.announceLatest(entry.title, key: "palette")
+    }
+
+    func submit(in model: AppModel, dismiss: () -> Void) {
+        let all = entries(in: model)
+        guard !all.isEmpty else { return }
+        run(all[highlighted(in: all)], for: request, dismiss: dismiss)
+    }
+
+    func run(_ entry: Entry, for request: Request, dismiss: () -> Void) {
+        guard request == self.request else { return }
+        dismiss()
+        entry.run()
+    }
+}
+
+/// ⌘K: one search over rooms, agents, memory and messages on this Mac, plus commands.
+/// ↑↓ choose, Return opens, Escape closes.
+struct CommandPalette: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = PaletteSearch()
+    @FocusState private var focused: Bool
+
     var body: some View {
+        let request = search.request
+        let all = search.entries(in: model)
+        let highlighted = search.highlighted(in: all)
         VStack(spacing: 0) {
-            TextField("Search rooms, agents, memory and messages", text: $query)
+            TextField("Search rooms, agents, memory and messages", text: Binding(get: { search.text }, set: { search.update($0, in: model) }))
                 .textFieldStyle(.plain)
                 .font(.title3)
                 .padding(14)
                 .focused($focused)
-                .onSubmit { run(entries.indices.contains(highlighted) ? entries[highlighted] : nil) }
-                .onKeyPress(.downArrow) { move(1); return .handled }
-                .onKeyPress(.upArrow) { move(-1); return .handled }
+                .onSubmit { search.submit(in: model) { dismiss() } }
+                .onKeyPress(.downArrow) { search.move(1, in: model); return .handled }
+                .onKeyPress(.upArrow) { search.move(-1, in: model); return .handled }
                 .accessibilityLabel("Search")
             Divider()
             ScrollViewReader { proxy in
                 List {
-                    let all = entries
                     ForEach(Array(all.enumerated()), id: \.element.id) { index, entry in
                         if index == 0 || all[index - 1].section != entry.section {
                             Text(entry.section).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 .accessibilityAddTraits(.isHeader)
                         }
-                        Button { run(entry) } label: {
+                        Button { search.run(entry, for: request) { dismiss() } } label: {
                             HStack {
                                 Label(entry.title, systemImage: entry.symbol).lineLimit(1)
                                 Spacer()
@@ -161,47 +236,20 @@ struct CommandPalette: View {
                         .id(entry.id)
                         .accessibilityAddTraits(index == highlighted ? .isSelected : [])
                     }
-                    if all.isEmpty { Text("Nothing matches “\(query)”.").foregroundStyle(.secondary) }
+                    if all.isEmpty && !search.pending { Text("Nothing matches “\(request.query)”.").foregroundStyle(.secondary) }
                 }
                 .listStyle(.plain)
-                .onChange(of: highlighted) { if entries.indices.contains(highlighted) { proxy.scrollTo(entries[highlighted].id) } }
+                .onChange(of: highlighted) { if all.indices.contains(highlighted) { proxy.scrollTo(all[highlighted].id) } }
             }
             .frame(height: 340)
         }
         .frame(width: 560)
         .onAppear { focused = true }
         .onExitCommand { dismiss() }
-        .task(id: query) {
-            highlighted = 0
-            guard query.trimmingCharacters(in: .whitespaces).count >= 2 else {
-                results = .init()
-                sayResults()
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
-            results = (try? await model.coordinator.search(query)) ?? .init()
-            if !Task.isCancelled { sayResults() }
+        .onDisappear { model.announcer.announceLatest(nil, key: "palette") }
+        .task(id: request) {
+            await search.load(request, in: model) { try await model.coordinator.search($0) }
         }
-    }
-
-    /// Focus stays in the search field, so VoiceOver has to be told what is highlighted.
-    func move(_ step: Int) {
-        let all = entries
-        highlighted = min(max(highlighted + step, 0), max(all.count - 1, 0))
-        if all.indices.contains(highlighted) { model.announcer.announceLatest(all[highlighted].title, key: "palette") }
-    }
-
-    func sayResults() {
-        let all = entries
-        let text = all.first.map { "\(all.count) \(all.count == 1 ? "result" : "results"), \($0.title)" } ?? "No results"
-        model.announcer.announceLatest(text, key: "palette")
-    }
-
-    func run(_ entry: Entry?) {
-        guard let entry else { return }
-        dismiss()
-        entry.run()
     }
 }
 

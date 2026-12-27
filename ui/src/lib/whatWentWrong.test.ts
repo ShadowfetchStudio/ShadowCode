@@ -87,6 +87,8 @@ describe("what went wrong", () => {
     expect(internal?.plain).toContain(
       "Save diagnostics… in Settings › Advanced › Health",
     );
+    expect(internal?.plain).toContain("Preview diagnostics export before");
+    expect(internal?.plain).toContain("Share only a reviewed excerpt");
     expect(internal?.plain).not.toContain("Export a health report");
   });
 

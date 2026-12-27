@@ -158,6 +158,24 @@ public enum MentionQuery {
         let known = Set(agents.map(\.id))
         return ids.filter { named.contains($0) || !known.contains($0) }
     }
+
+    /// A typo edit must not transfer an existing selection to a new owner
+    /// of the same name. Retain unresolved IDs for the final dispatch check.
+    static func retained(_ ids: [String], from previous: String, to edited: String, agents: [AgentRecord]) -> [String] {
+        guard !ids.isEmpty, edited.contains("@") else { return [] }
+        let current = stillMentioned(ids, in: edited, agents: agents)
+        guard current.count != ids.count else { return current }
+        // Typing the next word after a pick can form a different agent’s
+        // longer name. Keep the original pick for validation at dispatch.
+        let retained = ids.filter { id in
+            guard !current.contains(id), let agent = agents.first(where: { $0.id == id }) else { return true }
+            return !Coordinator.addressed(edited, mentions: [], agents: [agent]).isEmpty
+        }
+        let old = Set(Coordinator.addressed(previous, mentions: [], agents: agents).map(\.id))
+        let new = Set(Coordinator.addressed(edited, mentions: [], agents: agents).map(\.id))
+        guard new.isEmpty || !old.isDisjoint(with: new) else { return retained }
+        return ids.filter { retained.contains($0) || !old.contains($0) }
+    }
 }
 
 struct ComposerView: View {
@@ -168,6 +186,8 @@ struct ComposerView: View {
     var quickChat = false
     var focusToken: Int?
     @State private var text = ""
+    @State private var showingRecipients = false
+    @State private var reviewingSend = false
     @State private var caret = 0
     @State private var requestedCaret: Int?
     @State private var textHeight = ComposerTextView.minTextHeight
@@ -175,7 +195,7 @@ struct ComposerView: View {
     @State private var attachments: [URL] = []
     /// Attached files that are no longer where they were.
     @State private var missing: Set<URL> = []
-    @State private var highlighted = 0
+    @State private var highlightedID: String?
     @State private var dismissedQuery: String?
     @State private var editedAt: Date?
     private var submission: AppModel.Submission? { model.submission(in: room.id, quickChat: quickChat) }
@@ -229,6 +249,23 @@ struct ComposerView: View {
                                      placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken, onKey: handle)
                         .frame(height: fieldHeight)
                 }
+                if !room.isArchived && !room.agentIDs.isEmpty {
+                    Button("Recipients") {
+                        reviewingSend = false
+                        showingRecipients.toggle()
+                    }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                        .fixedSize()
+                        .keyboardShortcut("r", modifiers: [.command, .option])
+                        .help("Check who gets a task and how to share another agent’s reply (⌥⌘R)")
+                        .accessibilityLabel("Recipients")
+                        .accessibilityHint("Check who gets a task and how to share another agent’s reply.")
+                        .popover(isPresented: $showingRecipients) {
+                            RecipientPreview(draft: draft(at: editedAt ?? .now), room: room, model: model,
+                                             confirm: reviewingSend ? { ids in send(confirmed: ids) } : nil)
+                        }
+                }
                 Button { dictate() } label: { Image(systemName: "mic") }
                     .buttonStyle(.borderless)
                     .help("Dictate (uses macOS Dictation)")
@@ -275,11 +312,15 @@ struct ComposerView: View {
                 if !Task.isCancelled { model.error = UserFacingError(error) }
             }
         }
-        .onChange(of: mention?.query) { highlighted = 0 }
-        // Focus stays in the text, so VoiceOver has to be told that a list opened.
-        .onChange(of: suggestions.map(\.id)) {
+        // A new query starts at the top. Keep the current agent through
+        // participant changes if they still match, even if their row moves.
+        .onChange(of: MentionOptions(query: mention?.query, ids: suggestions.map(\.id))) { old, new in
             let agents = suggestions
-            model.announcer.announceLatest(agents.first.map { "\(agents.count) \(agents.count == 1 ? "agent" : "agents"), \($0.name)" }, key: "mentions")
+            let index = old.query == new.query ? selection(in: agents) : agents.indices.first
+            let selected = index.map { agents[$0] }
+            guard old.ids != new.ids || highlightedID != selected?.id else { return }
+            highlightedID = selected?.id
+            model.announcer.announceLatest(selected.map { "\(agents.count) \(agents.count == 1 ? "agent" : "agents"), \(suggestionName($0))" }, key: "mentions")
         }
         .onDisappear {
             guard !quickChat, editedAt != nil else { return }
@@ -296,17 +337,28 @@ struct ComposerView: View {
         Layout.composerHeight.max + 120 - (fieldHeight + 40) - (attachments.isEmpty ? 0 : 30) - 40
     }
 
+    private struct MentionOptions: Equatable {
+        let query: String?
+        let ids: [String]
+    }
+
+    private func selection(in agents: [AgentRecord]) -> Int? {
+        agents.firstIndex { $0.id == highlightedID } ?? agents.indices.first
+    }
+
     var suggestionList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let agents = suggestions
+        let selected = selection(in: agents)
+        return VStack(alignment: .leading, spacing: 0) {
             ScrollViewReader { reader in
-                FittedScroll(maxHeight: suggestionHeight, estimate: CGFloat(suggestions.count) * 26) {
+                FittedScroll(maxHeight: suggestionHeight, estimate: CGFloat(agents.count) * 26) {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, agent in
-                            suggestion(agent, chosen: index == highlighted)
+                        ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
+                            suggestion(agent, chosen: index == selected)
                         }
                     }
                 }
-                .onChange(of: highlighted) { if suggestions.indices.contains(highlighted) { reader.scrollTo(suggestions[highlighted].id) } }
+                .onChange(of: selected) { if let selected { reader.scrollTo(agents[selected].id) } }
             }
             Text("↑↓ to choose, Return to insert, Escape to close").font(.caption2).foregroundStyle(.hintInk).padding(.horizontal, 8)
         }
@@ -318,11 +370,26 @@ struct ComposerView: View {
         .accessibilityLabel("Mention suggestions")
     }
 
+    private func suggestionName(_ agent: AgentRecord) -> String {
+        let namesakes = model.agents.filter {
+            room.agentIDs.contains($0.id) && $0.name.caseInsensitiveCompare(agent.name) == .orderedSame
+        }
+        guard namesakes.count > 1 else { return agent.name }
+        let siblings = namesakes.filter { $0.kind == agent.kind }
+        let label = "\(agent.name) · \(agent.kind.displayName)"
+        guard siblings.count > 1, let index = siblings.firstIndex(where: { $0.id == agent.id }) else { return label }
+        return "\(label) · \(index + 1) of \(siblings.count)"
+    }
+
     func suggestion(_ agent: AgentRecord, chosen: Bool) -> some View {
         Button { insert(agent) } label: {
             HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .font(.body.bold()).foregroundStyle(.primary)
+                    .frame(width: 16).opacity(chosen ? 1 : 0)
+                    .accessibilityHidden(true)
                 AgentAvatar(agent, size: 18).accessibilityHidden(true)
-                Text(agent.name)
+                Text(suggestionName(agent))
                 if !agent.role.isEmpty { Text(agent.role).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
             }
@@ -334,15 +401,50 @@ struct ComposerView: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
+    /// Add one parent at a time only where names still collide. Keep account
+    /// and volume names private, and number ties that have no safe suffix.
+    static func attachmentNames(_ files: [URL]) -> [String] {
+        var names = files.map(\.lastPathComponent)
+        guard files.count > 1 else { return names }
+        func collisions() -> [[Int]] {
+            Dictionary(grouping: names.indices) { names[$0].lowercased() }.values.filter { $0.count > 1 }
+        }
+        var groups = collisions()
+        guard !groups.isEmpty else { return names }
+        var parents: [ArraySlice<String>] = files.map { url in
+            let parts = url.pathComponents.dropFirst().dropLast()
+            // Do not include the root, a home directory or a mounted volume.
+            if let root = parts.lastIndex(where: { ["users", "volumes", "home"].contains($0.lowercased()) }) {
+                return parts[root...].dropFirst(2)
+            }
+            return parts
+        }
+        while !groups.isEmpty {
+            for group in groups {
+                if group.allSatisfy({ parents[$0].isEmpty }) {
+                    for i in group { names[i] += " (attachment \(i + 1))" }
+                } else {
+                    for i in group {
+                        if let folder = parents[i].popLast() { names[i] = folder + "/" + names[i] }
+                    }
+                }
+            }
+            groups = collisions()
+        }
+        return names
+    }
+
     var attachmentChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        let names = Self.attachmentNames(attachments)
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack {
-                ForEach(attachments, id: \.self) { url in
+                ForEach(Array(attachments.enumerated()), id: \.element) { index, url in
+                    let name = names[index]
                     let gone = missing.contains(url)
                     Button { setAttachments(attachments.filter { $0 != url }) } label: {
                         HStack(spacing: 4) {
                             Image(systemName: gone ? "exclamationmark.triangle" : "doc")
-                            Text(url.lastPathComponent).lineLimit(1)
+                            Text(verbatim: name).lineLimit(1)
                             if gone { Text("Missing").foregroundStyle(.warningInk) }
                             Image(systemName: "xmark.circle.fill")
                                 .font(.caption2)
@@ -353,39 +455,32 @@ struct ComposerView: View {
                         .background(.quaternary.opacity(contrast == .increased ? 0.4 : 1), in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help(gone ? "\(url.lastPathComponent) was moved or deleted. Click to remove it." : "Remove \(url.lastPathComponent)")
-                    .accessibilityLabel("Remove attachment \(url.lastPathComponent)" + (gone ? ", missing" : ""))
+                    .help(gone ? "\(name) was moved or deleted. Click to remove it." : "Remove \(name)")
+                    .accessibilityLabel("Remove attachment \(name)" + (gone ? ", missing" : ""))
                 }
             }
         }
     }
 
     func handle(_ key: ComposerKey) -> Bool {
-        let open = !suggestions.isEmpty
+        let agents = suggestions
+        let selected = selection(in: agents)
         switch key {
         case .submit, .tab:
-            if open { insert(suggestions[min(highlighted, suggestions.count - 1)]); return true }
+            if let selected { insert(agents[selected]); return true }
             if key == .submit { send(); return true }
             return false
-        case .up:
-            guard open else { return false }
-            highlight(highlighted - 1)
-            return true
-        case .down:
-            guard open else { return false }
-            highlight(highlighted + 1)
+        case .up, .down:
+            guard let index = selected else { return false }
+            let next = agents[(index + (key == .up ? -1 : 1) + agents.count) % agents.count]
+            highlightedID = next.id
+            model.announcer.announceLatest(suggestionName(next), key: "mentions")
             return true
         case .escape:
-            guard open else { return false }
+            guard !agents.isEmpty else { return false }
             dismissedQuery = mention?.query
             return true
         }
-    }
-
-    func highlight(_ index: Int) {
-        let agents = suggestions
-        highlighted = (index + agents.count) % agents.count
-        model.announcer.announceLatest(agents[highlighted].name, key: "mentions")
     }
 
     func insert(_ agent: AgentRecord) {
@@ -418,11 +513,13 @@ struct ComposerView: View {
     }
 
     func draft(at date: Date) -> Draft {
-        let ids = mentions.isEmpty ? [] : MentionQuery.stillMentioned(mentions, in: text, agents: Array(model.agentDirectory.values))
-        return Draft(roomID: room.id, body: text, mentions: ids, attachments: attachments.map(\.path), updatedAt: date)
+        Draft(roomID: room.id, body: text, mentions: mentions, attachments: attachments.map(\.path), updatedAt: date)
     }
 
     func updateText(_ value: String) {
+        if !mentions.isEmpty {
+            mentions = MentionQuery.retained(mentions, from: text, to: value, agents: model.roomAgents(room))
+        }
         text = value
         editedAt = quickChat ? .now : model.stageDraft(draft(at: .now))
     }
@@ -441,21 +538,136 @@ struct ComposerView: View {
         }
     }
 
-    func send() {
+    func send(confirmed: Set<String>? = nil) {
         guard canSend else { return }
         let draft = draft(at: editedAt ?? .now)
+        var expected = confirmed
+        if !mentions.isEmpty, confirmed == nil {
+            // A pasted name or a provider renamed since the draft was saved
+            // can add someone the user didn't pick. Show the actual targets.
+            let preview = RecipientPreview(draft: draft, room: room, model: model)
+            guard let recipients = preview.recipients, !preview.needsConfirmation else {
+                reviewingSend = true
+                showingRecipients = true
+                return
+            }
+            expected = Set(recipients.map(\.id))
+        }
         let revision = editedAt
         let files = attachments
         let root = model.workspaces.first { $0.id == room.workspaceID }.map { PathGuard(root: URL(fileURLWithPath: $0.rootPath)) }
         let list = files.map { url in
             "- \(url.path)" + (root?.contains(url.path) == true ? "" : " (outside the project folder)") + (missing.contains(url) ? " (file not found)" : "")
         }.joined(separator: "\n")
-        model.submit(draft, attachmentList: list, quickChat: quickChat) {
+        model.submit(draft, attachmentList: list, quickChat: quickChat, expectedRecipients: expected) {
             // Keep any next message that was typed while the database was committing the first.
             guard editedAt == revision, text == draft.body, files == attachments else { return }
             text = ""
             mentions = []
             attachments = []
+        }
+    }
+}
+
+/// Read the same draft and resolved mentions as Send, without changing the
+/// message, copying anything to the clipboard or opening an agent session.
+struct RecipientPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    let draft: Draft
+    let room: Room
+    let model: AppModel
+    var confirm: ((Set<String>) -> Void)? = nil
+
+    var needsConfirmation: Bool {
+        guard !draft.mentions.isEmpty, let recipients else { return false }
+        return recipients.contains { !draft.mentions.contains($0.id) }
+    }
+
+    // Store.turnContext filters Store.agents() in creation order. Room order
+    // can differ. Match the order used for dispatch and for namesake labels.
+    private var agents: [AgentRecord] {
+        model.agents.filter { room.agentIDs.contains($0.id) }
+    }
+
+    var recipients: [AgentRecord]? {
+        let members = agents
+        let ids = Set(members.map(\.id))
+        guard room.id == draft.roomID, !members.isEmpty, ids == Set(room.agentIDs),
+              Set(draft.mentions).isSubset(of: ids) else { return nil }
+        let prompt = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let addressed = try? Coordinator.resolvedAddresses(prompt, mentions: draft.mentions, agents: members) else { return nil }
+        return addressed.isEmpty ? members : addressed
+    }
+
+    private func label(for agent: AgentRecord, among members: [AgentRecord]) -> String {
+        let location = switch model.coordinator.adapter(agent.kind).profile.locality {
+        case .local: "Local model"
+        case .remote: "Online"
+        case .both: "Local or online"
+        }
+        let matches = members.filter { $0.kind == agent.kind && $0.name.caseInsensitiveCompare(agent.name) == .orderedSame }
+        let name = "\(agent.name) · \(agent.kind.displayName) · \(location)"
+        guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == agent.id }) else { return name }
+        return "\(name) · \(index + 1) of \(matches.count)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Recipients and sharing").font(.headline).accessibilityAddTraits(.isHeader)
+            FittedScroll(maxHeight: 338, estimate: 268) { details }
+            HStack {
+                Spacer()
+                if let confirm, let recipients {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("Send to \(recipients.count) agents") {
+                        dismiss()
+                        confirm(Set(recipients.map(\.id)))
+                    }
+                    .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+            }
+        }
+        .font(.callout)
+        .padding(16)
+        .frame(width: 350)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let recipients {
+                let members = agents
+                if needsConfirmation {
+                    Text("The message names more agents than you picked. Check who will receive it.")
+                        .foregroundStyle(.warningInk)
+                }
+                Text(recipients.count == members.count ? "Everyone in this room (\(recipients.count))" : "Who gets a task (\(recipients.count))")
+                    .font(.subheadline.weight(.medium))
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(recipients) { agent in Text(verbatim: label(for: agent, among: members)) }
+                }
+                if recipients.contains(where: { target in
+                    members.contains { $0.id != target.id && $0.name.caseInsensitiveCompare(target.name) == .orderedSame }
+                }) {
+                    Text("Agents share a name. Check the selected agent and provider before sending.")
+                        .foregroundStyle(.warningInk)
+                }
+                if !draft.attachments.isEmpty {
+                    Text("Your message includes the full paths of attached files.")
+                }
+                if recipients.contains(where: { $0.kind == .grokBot }) {
+                    Text("Grok Bot’s webhook receives your message and delivery instructions with a result folder path. ShadowCode adds no room history or workspace memory to this request.")
+                }
+            } else {
+                Text("A participant is missing or a name has changed or is ambiguous. Check the room and pick one agent per name from the @ list.")
+                    .foregroundStyle(.warningInk)
+            }
+            Divider()
+            Text("An ongoing session can miss other agents’ replies. Paste the relevant words and @mention the reviewer.")
+            Text("Check pasted @names too. Without a recognized mention, everyone in the room gets a task.")
+            Text("Mentions don’t make messages private. New sessions may receive recent history from this version. Online agents may share context with their providers.")
         }
     }
 }

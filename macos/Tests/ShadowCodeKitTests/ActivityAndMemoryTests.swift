@@ -203,6 +203,11 @@ import Testing
                     await session.say("Before the crash")
                     await session.untilCancelled()
                 }], root: root, locksLibrary: true)
+                // CX03: keep an independent room eligible for Undo during the abrupt exit.
+                let deleted = Room(id: "deleted-before-exit", workspaceID: room.workspace.id, title: "Removed")
+                try await room.coordinator.store.save(deleted)
+                try await room.coordinator.saveDraft(Draft(roomID: deleted.id, body: "unsent"))
+                try await room.coordinator.deleteRoom(deleted.id)
                 let task = try await room.send("Work")
                 guard try await eventually(.seconds(10), {
                     try await room.coordinator.store.allMessages(roomID: room.room.id).contains {
@@ -235,8 +240,12 @@ import Testing
         let reopened = try Coordinator(paths: AppPaths(root: root.appendingPathComponent("data")),
                                        secrets: MemorySecretStore(), home: root, llamaServer: nil,
                                        adapters: [.hermes: adapter], locksLibrary: true)
+        let deletedID = "deleted-before-exit"
+        #expect(try await reopened.store.draft(roomID: deletedID)?.body == "unsent")
         let report = try await reopened.bootstrap()
         #expect(report.uncleanExit)
+        #expect(try await !reopened.undoDeleteRoom(deletedID))
+        #expect(try await reopened.store.draft(roomID: deletedID) == nil)
         #expect(report.interrupted == [taskID])
         #expect(try await reopened.tasks(roomID: roomID).first { $0.id == taskID }?.state == .failed)
         let replies = try await reopened.messages(roomID: roomID).filter { $0.taskID == taskID && $0.body == "Before the crash" }

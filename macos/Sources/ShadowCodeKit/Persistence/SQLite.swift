@@ -286,15 +286,16 @@ final class SQLiteConnection {
         return Int(sqlite3_changes(handle))
     }
 
-    func query(_ sql: String, _ values: [SQLBindable] = []) throws -> [SQLRow] {
+    func query(_ sql: String, _ values: [SQLBindable] = [], strictText: Bool = false) throws -> [SQLRow] {
         var rows: [SQLRow] = []
-        try forEachRow(sql, values) { rows.append($0) }
+        try forEachRow(sql, values, strictText: strictText) { rows.append($0) }
         return rows
     }
 
     /// Project one row at a time without retaining an entire second result set.
     /// The cursor belongs to this call and is reset even if the consumer throws.
-    func forEachRow(_ sql: String, _ values: [SQLBindable] = [], _ consume: (SQLRow) throws -> Void) throws {
+    func forEachRow(_ sql: String, _ values: [SQLBindable] = [], strictText: Bool = false,
+                    _ consume: (SQLRow) throws -> Void) throws {
         let statement = try statement(sql)
         defer { finish(statement) }
         try bind(statement, values)
@@ -330,7 +331,15 @@ final class SQLiteConnection {
                         throw ShadowError.storage("Could not read text from the database.")
                     }
                     let count = Int(sqlite3_column_bytes(statement, column))
-                    fields.append(.text(String(decoding: UnsafeBufferPointer(start: bytes, count: count), as: UTF8.self)))
+                    let buffer = UnsafeBufferPointer(start: bytes, count: count)
+                    if strictText {
+                        guard let value = String(validating: buffer, as: UTF8.self) else {
+                            throw ShadowError.databaseDamaged("The saved text contains invalid characters.")
+                        }
+                        fields.append(.text(value))
+                    } else {
+                        fields.append(.text(String(decoding: buffer, as: UTF8.self)))
+                    }
                 case SQLITE_BLOB:
                     let count = Int(sqlite3_column_bytes(statement, column))
                     fields.append(.blob(count > 0 ? Data(bytes: sqlite3_column_blob(statement, column), count: count) : Data()))

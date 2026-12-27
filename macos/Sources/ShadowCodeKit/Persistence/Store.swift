@@ -46,7 +46,11 @@ public actor Store {
         }
     }
     private var taskSnapshot: TaskSnapshot?
-    private var undoDeadlines: [String: ContinuousClock.Instant] = [:]
+    private enum UndoState {
+        case closing
+        case available(until: ContinuousClock.Instant)
+    }
+    private var undoStates: [String: UndoState] = [:]
     private(set) var db: SQLiteConnection
     public nonisolated let url: URL
 
@@ -204,6 +208,21 @@ public actor Store {
         """,
     ]
 
+    // A later launch can back up an intermediate format, but it cannot
+    // replace the missing copy from before the first successful step.
+    static let missingBackupKey = "library.upgrade_backup_missing"
+    private var missedBackup = false
+
+    func needsBackupWarning() throws -> Bool {
+        if missedBackup { return true }
+        return try setting(Self.missingBackupKey) == "1"
+    }
+
+    func acknowledgeBackupWarning() throws {
+        try setSetting(Self.missingBackupKey, nil)
+        missedBackup = false
+    }
+
     public init(url: URL) throws { try self.init(url: url) { _ in } }
 
     /// `configure` runs on the open connection before anything is written. Tests use it to limit the library's size.
@@ -223,16 +242,25 @@ public actor Store {
         let version = try db.userVersion()
         var backup: URL?
         if version > 0, version < Self.migrations.count {
-            // Each step below undoes itself if it fails, so a missing copy never keeps the library closed.
+            // Keep the library usable if there is room to migrate but not enough for a copy.
             do { backup = try Self.backUp(db, at: url, freeSpace: freeSpace, prune: false) } catch {
+                missedBackup = true
                 Log("store").error("library_backup_failed", error.localizedDescription)
             }
         }
         let created = backup.flatMap { try? LibraryFile.at($0) }
-        do { try Self.migrate(db) } catch {
+        do { try Self.migrate(db, missedBackup: missedBackup) } catch {
             // Nothing changed, so this copy adds nothing. Repeated failures would push out older copies.
             if let backup, let created, (try? db.userVersion()) == version, Self.managed(backup, created) {
                 unlink(backup.path)
+            }
+            if missedBackup {
+                let warning = "ShadowCode couldn’t save a copy before the update. Keep any earlier backups. Quit, copy the whole data folder to another disk, then check free space and folder access before trying again."
+                switch error {
+                case ShadowError.storage(let reason): throw ShadowError.storage(reason + " " + warning)
+                case ShadowError.unavailable(let reason, _): throw ShadowError.unavailable(reason: reason, nextStep: warning)
+                default: break // Preserve damage and repair classifications.
+                }
             }
             throw error
         }
@@ -240,10 +268,7 @@ public actor Store {
         // Additions that version 8 builds ignore. They stay outside the numbered
         // migrations, because a higher version would lock those builds out.
         try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])
-        try Self.addOptional(db, "draft_attachments_deferred", ["draft_attachments": """
-            CREATE TABLE IF NOT EXISTS draft_attachments (
-                room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE, paths TEXT NOT NULL, updated_at REAL NOT NULL)
-            """])
+        try Self.addOptional(db, "draft_attachments_deferred", ["draft_attachments": Self.draftAttachmentsTable])
         // SQLite includes the integer primary key in each index.
         try Self.addOptional(db, "lookup_indexes_deferred", [
             "transitions_by_task": "CREATE INDEX IF NOT EXISTS transitions_by_task ON task_transitions(task_id)",
@@ -254,6 +279,11 @@ public actor Store {
         try Self.removeOrphanedActivity(db)
         checkpointer.attach(self)
     }
+
+    static let draftAttachmentsTable = """
+        CREATE TABLE IF NOT EXISTS draft_attachments (
+            room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE, paths TEXT NOT NULL, updated_at REAL NOT NULL)
+        """
 
     /// Approved requests whose change was confirmed when the turn settled. Approval alone never adds a row.
     private static let completionTable = """
@@ -299,7 +329,13 @@ public actor Store {
 
     /// Call inside a transaction.
     private func removeRoom(_ id: String) throws {
-        try db.run("DELETE FROM rooms WHERE id = ?", [id])
+        if case .closing = undoStates[id] {
+            throw ShadowError.conflict("A room is still closing. Wait for Undo to appear, then try again.")
+        }
+        try setSetting("room.selection." + id, nil)
+        guard try db.run("DELETE FROM rooms WHERE id = ?", [id]) == 1 else {
+            throw ShadowError.conflict("The room could not be removed. Try again.")
+        }
         try db.run("DELETE FROM conflict_resolutions WHERE room_id = ?", [id])
         try db.run("DELETE FROM activity WHERE \(Self.roomHistory)", [id])
     }
@@ -398,7 +434,7 @@ public actor Store {
         return db.recordCheckpoint(result) ? .done : .blocked
     }
 
-    static func migrate(_ db: SQLiteConnection, validatingCopy: Bool = false) throws {
+    static func migrate(_ db: SQLiteConnection, validatingCopy: Bool = false, missedBackup: Bool = false) throws {
         let current = try db.userVersion()
         guard current <= migrations.count else {
             throw ShadowError.storage("This database was made by a newer ShadowCode (schema \(current)). Update ShadowCode to open it.")
@@ -407,6 +443,18 @@ public actor Store {
             try db.transaction {
                 try db.execute(sql, validatingCopy: validatingCopy)
                 try db.execute("PRAGMA user_version = \(index + 1)")
+                // Changing the old format without a copy must leave a durable warning.
+                // If recording it fails, the old format must remain usable.
+                if missedBackup, index == current {
+                    try db.run("""
+                        INSERT INTO settings(key, value) VALUES(?, '1')
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                        """, [missingBackupKey])
+                    guard try db.query("SELECT value FROM settings WHERE key = ?", [missingBackupKey])
+                        .first?.string("value") == "1" else {
+                        throw ShadowError.storage("Couldn’t record the missing backup.")
+                    }
+                }
             }
         }
     }
@@ -418,8 +466,12 @@ public actor Store {
     /// Refuses a library that another copy has open or that can be read again.
     @discardableResult
     public static func quarantineDatabase(at url: URL) throws -> URL {
+        try quarantineDatabase(at: url, acquire: { try LibraryLock.take($0) })
+    }
+
+    static func quarantineDatabase(at url: URL, acquire: (URL) throws -> LibraryLock?) throws -> URL {
         // Another copy may have repaired and opened the library since this one failed to.
-        let lock = try LibraryLock.take(url.deletingLastPathComponent())
+        let lock = try LibraryLock.forRepair(url.deletingLastPathComponent(), acquire: acquire)
         defer { withExtendedLifetime(lock) {} }
         let original = try checkStillDamaged(url)
         return try quarantineDatabase(at: url, inspected: original, move: FileManager.default.moveItem(at:to:))
@@ -612,7 +664,7 @@ public actor Store {
     }
 
     public func save(_ agent: AgentRecord) throws {
-        try db.run("""
+        let saved = try db.run("""
             INSERT INTO agents(id, kind, name, executable_path, model_id, state, last_check_at, last_check_summary, created_at,
               avatar_ref, role, instructions, accent, autonomy, allow_commands)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -621,9 +673,12 @@ public actor Store {
               last_check_summary = excluded.last_check_summary, avatar_ref = excluded.avatar_ref, role = excluded.role,
               instructions = excluded.instructions, accent = excluded.accent, autonomy = excluded.autonomy,
               allow_commands = excluded.allow_commands
+            WHERE agents.removed_at IS NULL
             """, [agent.id, agent.kind.rawValue, agent.name, agent.executablePath, agent.modelID, agent.state.rawValue,
                   agent.lastCheckAt, agent.lastCheckSummary, agent.createdAt, agent.avatarRef, agent.role, agent.instructions,
                   agent.accent, agent.autonomy.rawValue, agent.allowCommands])
+        // A stale editor or a delayed setup must never rename a past sender.
+        guard saved == 1 else { throw ShadowError.cancelled }
     }
 
     /// A launch or check can finish after the person has replaced the program.
@@ -646,10 +701,16 @@ public actor Store {
     /// Removes an agent from every room and marks it removed. Its record stays as a
     /// tombstone (name, kind, picture, date), so messages it wrote keep their sender;
     /// stored messages are never rewritten.
-    public func removeAgent(_ id: String) throws {
+    public func removeAgent(_ id: String) throws { try removeAgent(id, cleanup: nil) }
+
+    func removeAgent(_ id: String, cleanup: AgentCleanup?) throws {
         try db.transaction {
             try db.run("DELETE FROM room_agents WHERE agent_id = ?", [id])
-            try db.run("UPDATE agents SET removed_at = ?, state = 'disconnected' WHERE id = ? AND removed_at IS NULL", [Date.now, id])
+            let removed = try db.run("UPDATE agents SET removed_at = ?, state = 'disconnected' WHERE id = ? AND removed_at IS NULL", [Date.now, id])
+            if let cleanup {
+                guard removed == 1, cleanup.id == id else { throw ShadowError.cancelled }
+                try rememberCleanup(cleanup)
+            }
         }
     }
 
@@ -682,8 +743,14 @@ public actor Store {
     }
 
     /// Saves a room as given (creating it if new) and bumps its revision.
-    public func save(_ room: Room) throws {
-        try db.transaction { try write(room) }
+    public func save(_ room: Room, starterPrompt: String? = nil) throws {
+        try db.transaction {
+            try write(room)
+            guard let starterPrompt, !starterPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            guard try saveDraftInTransaction(Draft(roomID: room.id, body: starterPrompt)) else {
+                throw ShadowError.storage("Couldn’t save the starter draft. Try opening the room again.")
+            }
+        }
     }
 
     /// Saves an edit only if nobody changed the room since `room.revision` was read.
@@ -810,17 +877,19 @@ public actor Store {
         let messages = try db.query("SELECT COUNT(*) AS n FROM messages WHERE room_id = ?", [id]).first?.int("n") ?? 0
         let approvals = try db.query("SELECT COUNT(*) AS n FROM approvals WHERE room_id = ?", [id]).first?.int("n") ?? 0
         let tasks = try db.query("SELECT state, COUNT(*) AS n FROM tasks WHERE room_id = ? GROUP BY state", [id])
-        var total = 0, active = 0, queued = 0
+        var total = 0, active = 0, queued = 0, paused = 0
         for row in tasks {
             let count = row.int("n") ?? 0
             total += count
             switch TaskState(rawValue: row.string("state") ?? "") {
             case .running?, .awaitingApproval?: active += count
             case .queued?: queued += count
+            case .paused?: paused += count
             default: break
             }
         }
-        return RoomContents(messages: messages, tasks: total, activeTasks: active, queuedTasks: queued, approvals: approvals)
+        return RoomContents(messages: messages, tasks: total, activeTasks: active,
+                            queuedTasks: queued, pausedTasks: paused, approvals: approvals)
     }
 
     /// Hides a room at once (Delete); `purgeDeletedRooms` removes it for good later, so the
@@ -829,21 +898,48 @@ public actor Store {
         _ = try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [Date.now, id])
     }
 
-    /// Wall time is for display and recovery. Live Undo must survive a clock adjustment.
-    func markForUndo(_ id: String, window: Duration) throws -> (date: Date, end: ContinuousClock.Instant) {
-        let deleted = Date.now
-        guard try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [deleted, id]) == 1 else {
-            throw ShadowError.conflict("The room is no longer available.")
+    /// Hide and cancel together, before any asynchronous session teardown.
+    @discardableResult
+    func markForUndo(_ id: String) throws -> Date {
+        // A failed delete must leave the room's queue and its transition log intact.
+        // Take the write lock before checking for work that may have just started.
+        let marked = try db.transaction {
+            guard let current = try room(id) else { throw ShadowError.conflict("The room is no longer available.") }
+            let tasks = try openTasks(roomID: id)
+            guard !tasks.contains(where: { $0.state.isActive }) else {
+                throw ShadowError.conflict("An agent is still working in this room. Stop its work first, then delete the room.")
+            }
+            for task in tasks where task.state == .queued || task.state == .paused {
+                _ = try transitionInTransaction(task.id, to: .cancelled, reason: "The room was deleted.")
+            }
+            let date = Date.now
+            guard try db.run("UPDATE rooms SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL", [date, id]) == 1 else {
+                throw ShadowError.conflict("The room is no longer available.")
+            }
+            _ = try log("room", "Deleted room \(current.title)", roomID: id)
+            return date
         }
+        undoStates[id] = .closing
+        return marked
+    }
+
+    /// The elapsed window starts after teardown. Wall time identifies the
+    /// persisted deletion and cannot shorten the live countdown.
+    func beginUndoWindow(_ id: String, window: Duration) -> ContinuousClock.Instant {
         let end = ContinuousClock.now + window
-        undoDeadlines[id] = end
-        return (deleted.addingTimeInterval(Double(window.components.seconds)), end)
+        undoStates[id] = .available(until: end)
+        return end
     }
 
     /// Brings back a deleted room that hasn't been purged yet. Returns false if it's gone.
     public func undoDelete(_ id: String) throws -> Bool {
+        if case .closing = undoStates[id] { return false }
         let changed = try db.run("UPDATE rooms SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL", [id])
-        undoDeadlines[id] = nil
+        // A skipped write must not discard the only live Undo deadline.
+        if changed == 0, try !db.query("SELECT 1 FROM rooms WHERE id = ? AND deleted_at IS NOT NULL", [id]).isEmpty {
+            throw ShadowError.conflict("The room could not be restored. Try Undo again before the countdown ends.")
+        }
+        undoStates[id] = nil
         return changed > 0
     }
 
@@ -857,13 +953,14 @@ public actor Store {
             let rows = try db.query("SELECT id, deleted_at <= ? AS due FROM rooms WHERE deleted_at IS NOT NULL", [cutoff])
             let ids = rows.compactMap { row -> String? in
                 guard let id = row.string("id") else { return nil }
-                if cutoff != .distantFuture, let end = undoDeadlines[id] { return end <= now ? id : nil }
+                if case .closing = undoStates[id] { return nil }
+                if cutoff != .distantFuture, case .available(let end) = undoStates[id] { return end <= now ? id : nil }
                 return row.int("due") == 1 ? id : nil
             }
             for id in ids { try removeRoom(id) }
             return ids
         }
-        for id in removed { undoDeadlines[id] = nil }
+        for id in removed { undoStates[id] = nil }
         return removed
     }
 
@@ -898,16 +995,80 @@ public actor Store {
 
     // MARK: Drafts
 
-    public func draft(roomID: String) throws -> Draft? {
-        // An older build knows nothing of the attachments. Once it changes the draft, they no longer match.
-        let joined = try? db.query("""
-            SELECT d.*, a.paths FROM drafts d LEFT JOIN draft_attachments a ON a.room_id = d.room_id AND a.updated_at = d.updated_at
-            WHERE d.room_id = ? AND (d.body <> '' OR a.paths IS NOT NULL)
-            """, [roomID])
-        return try (joined ?? db.query("SELECT * FROM drafts WHERE room_id = ? AND body <> ''", [roomID])).first.map { row in
-            Draft(roomID: roomID, body: row.string("body") ?? "", mentions: Self.list(String.self, row.string("mentions")),
-                  attachments: Self.list(String.self, row.string("paths")), updatedAt: row.date("updated_at") ?? .now)
+    /// Only an absent optional table permits a text-only fallback. A busy or
+    /// damaged table must surface the error instead of hiding saved references.
+    static func draftAttachmentsDeferred(_ db: SQLiteConnection) throws -> Bool {
+        try db.query("SELECT 1 FROM sqlite_master WHERE name = 'draft_attachments' COLLATE NOCASE").isEmpty
+    }
+
+    private static let textDrafts = "SELECT d.room_id, d.body, d.mentions, d.updated_at FROM drafts d"
+    private static let attachedDrafts = """
+        SELECT d.room_id, d.body, d.mentions, d.updated_at,
+               a.room_id AS file_room, a.paths, a.updated_at AS file_time
+        FROM drafts d LEFT JOIN draft_attachments a ON a.room_id = d.room_id
+        """
+
+    private static func validDraftReference(_ value: String) -> Bool {
+        !value.isEmpty && !value.utf8.contains(0)
+    }
+
+    private static func draftList(_ text: String?) -> [String]? {
+        if text == "[]" { return [] }
+        guard let text, let values = try? JSONDecoder().decode([String].self, from: Data(text.utf8)),
+              values.allSatisfy(validDraftReference) else { return nil }
+        return values
+    }
+
+    private static func draftPaths(_ row: SQLRow) throws -> [String] {
+        guard let room = row.string("file_room"), validDraftReference(room),
+              let time = row.double("file_time"), time.nextUp.isFinite,
+              let paths = draftList(row.string("paths")), !paths.isEmpty else {
+            throw ShadowError.databaseDamaged("The saved draft’s file list is unreadable.")
         }
+        return paths
+    }
+
+    private static func readDraft(_ row: SQLRow) throws -> Draft? {
+        guard let room = row.string("room_id"), validDraftReference(room), let body = row.string("body"),
+              let time = row.double("updated_at"), time.nextUp.isFinite,
+              let mentions = draftList(row.string("mentions")) else {
+            throw ShadowError.databaseDamaged("The saved draft or its mentions are unreadable.")
+        }
+        var files: [String] = []
+        if row["file_room"] != .null {
+            let paths = try draftPaths(row)
+            // An older writer can replace the text without updating its file list.
+            if row.double("file_time") == time { files = paths }
+        }
+        if body.isEmpty && files.isEmpty {
+            guard mentions.isEmpty else { throw ShadowError.databaseDamaged("The saved draft is incomplete.") }
+            return nil
+        }
+        return Draft(roomID: room, body: body, mentions: mentions, attachments: files, updatedAt: Date(timeIntervalSince1970: time))
+    }
+
+    static func verifyDrafts(_ db: SQLiteConnection, withAttachments: Bool) throws {
+        try db.forEachRow(withAttachments ? attachedDrafts : textDrafts, strictText: true) { _ = try readDraft($0) }
+        guard withAttachments else { return }
+        // Early version 8 writers deleted cleared drafts. Keep those detached
+        // file lists in the copy, but verify their contents as well.
+        try db.forEachRow("""
+            SELECT a.room_id AS file_room, a.paths, a.updated_at AS file_time
+            FROM draft_attachments a WHERE NOT EXISTS (SELECT 1 FROM drafts d WHERE d.room_id = a.room_id)
+            """, strictText: true) { _ = try draftPaths($0) }
+    }
+
+    public func draft(roomID: String) throws -> Draft? {
+        let rows: [SQLRow]
+        do {
+            rows = try db.query(Self.attachedDrafts + " WHERE d.room_id = ?", [roomID], strictText: true)
+        } catch {
+            guard try Self.draftAttachmentsDeferred(db) else { throw error }
+            rows = try db.query(Self.textDrafts + " WHERE d.room_id = ?", [roomID], strictText: true)
+        }
+        guard let row = rows.first else { return nil }
+        guard rows.count == 1 else { throw ShadowError.databaseDamaged("This room has conflicting drafts.") }
+        return try Self.readDraft(row)
     }
 
     /// Include clear markers. A Mac can restart with its clock set earlier than its last edit.
@@ -922,8 +1083,36 @@ public actor Store {
     /// already queued before Send (including one with the same timestamp) must lose.
     @discardableResult
     public func saveDraft(_ draft: Draft) throws -> Bool {
+        guard db.hasOpenTransaction else {
+            return try db.transaction { try saveDraftInTransaction(draft) }
+        }
+        // A caller may be staging several changes together. A failed file
+        // write must not leave partial draft text in its outer transaction.
+        try db.execute("SAVEPOINT write_draft")
+        do {
+            let saved = try saveDraftInTransaction(draft)
+            try db.execute("RELEASE write_draft")
+            return saved
+        } catch {
+            if db.hasOpenTransaction {
+                try db.execute("ROLLBACK TO write_draft")
+                try db.execute("RELEASE write_draft")
+            }
+            throw error
+        }
+    }
+
+    /// Text and file references share a timestamp. A partial update would hide
+    /// the previous files and prevent retrying this same revision after failure.
+    @discardableResult
+    private func saveDraftInTransaction(_ draft: Draft) throws -> Bool {
         guard draft.updatedAt.timeIntervalSince1970.nextUp.isFinite else {
             throw ShadowError.storage("The draft time is invalid. Check the clock and try again.")
+        }
+        guard Self.validDraftReference(draft.roomID),
+              draft.mentions.allSatisfy(Self.validDraftReference),
+              draft.attachments.allSatisfy(Self.validDraftReference) else {
+            throw ShadowError.invalidInput("The draft contains an invalid room, mention or file reference.")
         }
         let clear = draft.attachments.isEmpty && draft.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let writes = try db.run("""
@@ -934,17 +1123,34 @@ public actor Store {
             """, [draft.roomID, clear ? "" : draft.body, clear ? "[]" : Self.json(draft.mentions), draft.updatedAt, clear])
         guard writes == 0 else {
             if draft.attachments.isEmpty {
-                _ = try? db.run("DELETE FROM draft_attachments WHERE room_id = ?", [draft.roomID])
+                do {
+                    let removed = try db.run("DELETE FROM draft_attachments WHERE room_id = ?", [draft.roomID])
+                    if removed == 0, try !db.query("SELECT 1 FROM draft_attachments WHERE room_id = ?", [draft.roomID]).isEmpty {
+                        throw ShadowError.storage("Could not clear the draft's file list.")
+                    }
+                } catch {
+                    guard try Self.draftAttachmentsDeferred(db) else { throw error }
+                }
             } else {
-                try db.run("INSERT OR REPLACE INTO draft_attachments(room_id, paths, updated_at) VALUES(?,?,?)",
-                           [draft.roomID, Self.json(draft.attachments), draft.updatedAt])
+                let attached = try db.run("""
+                    INSERT OR REPLACE INTO draft_attachments(room_id, paths, updated_at) VALUES(?,?,?)
+                    """, [draft.roomID, Self.json(draft.attachments), draft.updatedAt])
+                guard attached == 1 else { throw ShadowError.storage("Could not save the draft's file list.") }
             }
             return true
         }
         // A retry of the same text is already durable. A different, newer edit
         // must win in storage without making the losing editor think it saved.
         let current = try self.draft(roomID: draft.roomID)
-        if clear { return current == nil }
+        if clear {
+            // A newer edit must survive Send. An ignored write with no newer
+            // row is a failure, even if the editor previously looked empty.
+            guard let time = try db.query("SELECT updated_at FROM drafts WHERE room_id = ?", [draft.roomID])
+                .first?.double("updated_at"), time > draft.updatedAt.timeIntervalSince1970 else {
+                throw ShadowError.storage("Could not record the cleared draft. Try sending again.")
+            }
+            return current == nil
+        }
         guard let current else { return false }
         // Canonically equivalent strings can encode different source text.
         return current.body.utf8.elementsEqual(draft.body.utf8) && current.mentions == draft.mentions
@@ -1021,21 +1227,169 @@ public actor Store {
         }
     }
 
-    /// The messages of the room's active branch (or `branchID`), in order.
-    public func transcript(roomID: String, branchID: String? = nil) throws -> [Message] {
-        try db.transaction(readOnly: true) {
-            try transcript(roomID: roomID, branchID: branchID, all: allMessages(roomID: roomID))
+    // Never interpret a fork outside a display page as the beginning of the
+    // conversation. Resolve the entire path in the same snapshot as its rows.
+    // An edit of an inherited message can also cut off several generations.
+    private struct HistoryPosition: Comparable {
+        let time: Double
+        let row: Int
+
+        init(_ record: SQLRow) throws {
+            guard let time = record.double("created_at"), let row = record.int("seq") else {
+                throw ShadowError.storage("The conversation refers to a missing message.")
+            }
+            self.time = time
+            self.row = row
+        }
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            (lhs.time, lhs.row) < (rhs.time, rhs.row)
         }
     }
 
-    /// The last messages of the version shown. Without other versions only those rows are read.
+    private struct BranchPath {
+        let active: String
+        // The active branch has no upper bound. A nil fork ends the path.
+        var ends: [String: HistoryPosition] = [:]
+
+        func includes(_ branch: String, at position: HistoryPosition) -> Bool {
+            branch == active || ends[branch].map { position <= $0 } == true
+        }
+    }
+
+    private func branchPath(roomID: String, branch: String) throws -> BranchPath {
+        var path = BranchPath(active: branch)
+        var current = branch
+        while current != Branch.main {
+            let record = try db.query("""
+                SELECT b.parent_id, b.fork_after_message_id, m.created_at, m.rowid AS seq
+                FROM branches b LEFT JOIN messages m ON m.room_id = b.room_id AND m.id = b.fork_after_message_id
+                WHERE b.room_id = ? AND b.id = ?
+                """, [roomID, current]).first
+            guard let record, let parent = record.string("parent_id"), parent != branch, path.ends[parent] == nil else {
+                throw ShadowError.storage("The conversation has a missing or circular version.")
+            }
+            guard record.string("fork_after_message_id") != nil else { break }
+            let fork = try HistoryPosition(record)
+            path.ends[parent] = min(path.ends[current] ?? fork, fork)
+            current = parent
+        }
+        return path
+    }
+
+    // Walk the room/date index newest first. Only the active path consumes
+    // slots. Bind row IDs and compare stored REALs so an equal timestamp or
+    // a date rounded by JSON cannot move a fork. Never sort message bodies.
+    private enum HistoryStop: Error { case done }
+
+    private func walkHistory(roomID: String, path: BranchPath, limit: Int, before: HistoryPosition? = nil,
+                             context: TaskRecord? = nil, columns: String = "m.*", _ consume: (SQLRow) throws -> Bool) throws {
+        guard limit > 0 else { return }
+        var values: [SQLBindable] = []
+        var bounds = ""
+        var predicate = "m.branch_id = ?"
+        if !path.ends.isEmpty {
+            bounds = """
+                WITH bounds AS MATERIALIZED (
+                    SELECT p.key AS branch, f.created_at AS time, f.rowid AS seq
+                    FROM json_each(?) p JOIN messages f ON f.rowid = p.value
+                )
+                """
+            predicate += """
+                 OR EXISTS (SELECT 1 FROM bounds b WHERE b.branch = m.branch_id
+                            AND (m.created_at, m.rowid) <= (b.time, b.seq))
+                """
+            values.append(Self.json(path.ends.mapValues(\.row)))
+        }
+        values.append(roomID)
+        values.append(path.active)
+        var range = ""
+        if let before {
+            range = "AND (m.created_at, m.rowid) < (?, ?)"
+            values.append(before.time)
+            values.append(before.row)
+        }
+        if let context {
+            // A queued request can be older than the entire display page.
+            // Only eligible historical quotes should consume the row budget.
+            range += " AND m.created_at <= ? AND m.correlation_id <> ? AND m.content_type = ? AND m.body <> ''"
+            values.append(context.createdAt)
+            values.append(context.correlationID)
+            values.append(ContentType.markdown.rawValue)
+        }
+        values.append(limit)
+        do {
+            try db.forEachRow("""
+                \(bounds)
+                SELECT \(columns) FROM messages m WHERE m.room_id = ? AND (\(predicate)) \(range)
+                ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?
+                """, values) { row in
+                if try !consume(row) { throw HistoryStop.done }
+            }
+        } catch HistoryStop.done { }
+    }
+
+    private static let historyLimit = 50_000
+
+    private func projectedMessages(roomID: String, path: BranchPath, limit: Int) throws -> [Message] {
+        var rows: [Message] = []
+        try walkHistory(roomID: roomID, path: path, limit: min(limit, Self.historyLimit)) { row in
+            rows.append(Self.message(row))
+            return true
+        }
+        rows.reverse()
+        return rows
+    }
+
+    /// The messages of the room's active branch (or branchID), in order.
+    public func transcript(roomID: String, branchID: String? = nil) throws -> [Message] {
+        try db.transaction(readOnly: true) {
+            let branch = try branchID ?? room(roomID)?.activeBranchID ?? Branch.main
+            let path = try branchPath(roomID: roomID, branch: branch)
+            return try projectedMessages(roomID: roomID, path: path, limit: Self.historyLimit)
+        }
+    }
+
+    /// Quick Chat uses the same path but only asks for a short suffix.
     func recentTranscript(roomID: String, limit: Int) throws -> [Message] {
         try db.transaction(readOnly: true) {
-            guard try branches(roomID: roomID).isEmpty else {
-                return try Array(transcript(roomID: roomID, branchID: nil, all: allMessages(roomID: roomID)).suffix(limit))
-            }
-            return try messages(roomID: roomID, limit: limit)
+            let branch = try room(roomID)?.activeBranchID ?? Branch.main
+            let path = try branchPath(roomID: roomID, branch: branch)
+            return try projectedMessages(roomID: roomID, path: path, limit: limit)
         }
+    }
+
+    /// The formatter stops the cursor as soon as the quoted history budget is exhausted.
+    func readHistory(before task: TaskRecord, _ consume: (Party, String) -> Bool) throws {
+        try db.transaction(readOnly: true) {
+            let path = try branchPath(roomID: task.roomID, branch: task.branchID)
+            try walkHistory(roomID: task.roomID, path: path, limit: Self.historyLimit, context: task,
+                            columns: "m.sender, m.body") { row in
+                guard let body = row.string("body"), !body.isEmpty else { return true }
+                return consume(Party(encoded: row.string("sender") ?? "") ?? .system, body)
+            }
+        }
+    }
+
+    /// Recheck membership and resolve the real predecessor while the edit or
+    /// regeneration owns the write transaction, including the first row of a page.
+    private func predecessor(of id: String, in room: Room) throws -> String? {
+        let path = try branchPath(roomID: room.id, branch: room.activeBranchID)
+        guard let target = try db.query("""
+            SELECT branch_id, created_at, rowid AS seq FROM messages WHERE room_id = ? AND id = ?
+            """, [room.id, id]).first else {
+            throw ShadowError.notFound("That message no longer exists.")
+        }
+        let position = try HistoryPosition(target)
+        guard let branch = target.string("branch_id"), path.includes(branch, at: position) else {
+            throw ShadowError.conflict("That message isn't in the version of the conversation you're looking at. Use the arrows beside a message to open its other versions, then try again.")
+        }
+        var previous: String?
+        try walkHistory(roomID: room.id, path: path, limit: 1, before: position, columns: "m.id") { row in
+            previous = row.string("id")
+            return true
+        }
+        return previous
     }
 
     // Capture the journal before opening the snapshot. Changes concurrent with this
@@ -1074,7 +1428,14 @@ public actor Store {
         return save(rows)
     }
 
-    typealias Conversation = (messages: [Message], revisions: [String: [Message]])
+    package typealias VersionLabel = (number: Int, total: Int, previous: String?, next: String?)
+
+    package struct Conversation: Sendable {
+        package let messages: [Message]
+        package let revisions: [String: [Message]]
+        package var versionLabels: [String: VersionLabel] = [:]
+        package var gapAfter: String?
+    }
     private typealias ConversationRows = (all: [Message], visible: [Message])
 
     /// Keep the probe and the read on one actor turn. A paused burst can
@@ -1094,7 +1455,9 @@ public actor Store {
         guard try needsSnapshot(historyIn: roomID) else { return try conversation(roomID: roomID) }
         guard let saved = taskSnapshot, saved.base.count > 512 else { return nil }
         let snapshot: ConversationRows? = try db.transaction(readOnly: true) {
-            guard try pausedQueue(containing: roomID) != nil else { return nil }
+            guard try pausedQueue(containing: roomID) != nil,
+                  try room(roomID)?.activeBranchID == Branch.main,
+                  try db.query("SELECT 1 FROM branches WHERE room_id = ? LIMIT 1", [roomID]).isEmpty else { return nil }
             // Measure stored bytes without decoding an oversized reply. If the
             // SQLite build lacks octet_length, use the usual display reader.
             let size = try? db.query("""
@@ -1107,39 +1470,119 @@ public actor Store {
             // The task snapshot can be newer than the last conversation.
             // Read fresh committed rows in the same transaction as the bounds.
             let all = try allMessages(roomID: roomID, limit: 1_024)
-            return (all, try transcript(roomID: roomID, branchID: nil, all: all))
+            if all.allSatisfy({ $0.branchID == Branch.main }) { return (all, all) }
+            return (all, all.filter { $0.branchID == Branch.main })
         }
         return snapshot.map(Self.groupRevisions)
     }
 
-    /// One read for the current branch and the revision switchers. In a busy room a
-    /// second read can include a different set of messages, as well as double the work.
-    func conversation(roomID: String) throws -> Conversation {
+    /// One read for the current branch and the revision switchers. Unbranched
+    /// rooms keep their incremental cache. A branched page must not share that
+    /// cache since every version can have a different oldest visible row.
+    func conversation(roomID: String, including selectedID: String? = nil) throws -> Conversation {
         let state = changes.state.withLock { $0 }
-        let snapshot: ConversationRows = try db.transaction(readOnly: true) {
-            let all = try historyRows(roomID, state)
-            return (all, try transcript(roomID: roomID, branchID: nil, all: all))
+        return try db.transaction(readOnly: true) {
+            let active = try room(roomID)?.activeBranchID ?? Branch.main
+            if active == Branch.main, selectedID == nil,
+               try db.query("SELECT 1 FROM branches WHERE room_id = ? LIMIT 1", [roomID]).isEmpty {
+                let all = try historyRows(roomID, state)
+                if all.allSatisfy({ $0.branchID == Branch.main && $0.revisionOf == nil }) { return Conversation(messages: all, revisions: [:]) }
+                if all.count < Self.historyLimit {
+                    return Self.groupRevisions((all, all.filter { $0.branchID == Branch.main }))
+                }
+            }
+
+            let path = try branchPath(roomID: roomID, branch: active)
+            var rows = try projectedMessages(roomID: roomID, path: path, limit: Self.historyLimit)
+            decodedHistoryRows = rows.count
+            // A revision or search can target a row older than the page.
+            // Apply the same fork bounds to inherited rows as to the recent tail.
+            var gapAfter: String?
+            if rows.count == Self.historyLimit,
+               let selectedID = try selectedID ?? setting("room.selection." + roomID),
+               !rows.contains(where: { $0.id == selectedID }),
+               let row = try db.query("SELECT *, rowid AS seq FROM messages WHERE room_id = ? AND id = ?", [roomID, selectedID]).first,
+               let branch = row.string("branch_id"), try path.includes(branch, at: HistoryPosition(row)) {
+                rows.removeFirst()
+                rows.insert(Self.message(row), at: 0)
+                gapAfter = selectedID
+                decodedHistoryRows += 1
+            }
+            var page = try visibleRevisions(roomID: roomID, rows: rows)
+            page.gapAfter = gapAfter
+            return page
         }
-        return Self.groupRevisions(snapshot)
+    }
+
+    /// Rank keys only for roots represented on screen. A room can have more
+    /// revisions than display slots. Keep both immediate neighbours and the
+    /// true ordinal even when loading every alternative would exceed the page.
+    private func visibleRevisions(roomID: String, rows: [Message]) throws -> Conversation {
+        let visible = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let roots = Set(rows.map(\.revisionRoot))
+        var groups: [String: [Message]] = [:]
+        var labels: [String: VersionLabel] = [:]
+        var available = Self.historyLimit
+        var loadGroup = false
+        var lastRank = 0
+        func version(_ id: String) throws -> Message? {
+            if let shown = visible[id] { return shown }
+            decodedHistoryRows += 1
+            return try message(id)
+        }
+        try db.forEachRow("""
+            WITH roots AS MATERIALIZED (
+                SELECT value AS root FROM json_each(?) r
+                WHERE EXISTS (SELECT 1 FROM messages e WHERE e.revision_of = r.value AND e.room_id = ?)
+            ), versions AS (
+                SELECT r.root, m.id, m.created_at AS time, m.rowid AS seq
+                FROM roots r CROSS JOIN messages m ON m.id = r.root WHERE m.room_id = ?
+                UNION ALL
+                SELECT r.root, m.id, m.created_at, m.rowid
+                FROM roots r CROSS JOIN messages m ON m.revision_of = r.root WHERE m.room_id = ?
+            )
+            SELECT root, id, row_number() OVER ordered AS number, count(*) OVER (PARTITION BY root) AS total,
+                   lag(id) OVER ordered AS previous, lead(id) OVER ordered AS next_id
+            FROM versions WINDOW ordered AS (PARTITION BY root ORDER BY time, seq)
+            ORDER BY root, time, seq
+            """, [Self.json(roots), roomID, roomID, roomID]) { row in
+            guard let root = row.string("root"), let id = row.string("id"),
+                  let number = row.int("number"), let total = row.int("total"), total > 1 else { return }
+            if number == 1 {
+                loadGroup = total <= available
+                if loadGroup { available -= total }
+                lastRank = 0
+            }
+            if loadGroup {
+                if let item = try version(id) { groups[root, default: []].append(item) }
+            } else if visible[id] != nil {
+                let previous = row.string("previous"), next = row.string("next_id")
+                labels[id] = (number, total, previous, next)
+                // Adjacent windows can overlap or have gaps. Append in rank order
+                // once, and keep exact navigation IDs even after the body budget runs out.
+                // The public conversation API exposes groups without labels.
+                // Keep its first adjacent window per root, even if a preceding
+                // group spent the entire budget for additional versions.
+                let firstWindow = groups[root] == nil
+                for (offset, candidate) in [previous, id, next].enumerated() {
+                    let rank = number + offset - 1
+                    guard firstWindow || available > 0, rank > lastRank, let candidate, let item = try version(candidate) else { continue }
+                    groups[root, default: []].append(item)
+                    lastRank = rank
+                    available = max(0, available - 1)
+                }
+            }
+        }
+        return Conversation(messages: rows, revisions: groups, versionLabels: labels)
     }
 
     private static func groupRevisions(_ snapshot: ConversationRows) -> Conversation {
         let (all, visible) = snapshot
         // With no edits or regenerations each revision root is just the
         // message's own primary key. No version picker can have two entries.
-        guard all.contains(where: { $0.revisionOf != nil }) else { return (visible, [:]) }
+        guard all.contains(where: { $0.revisionOf != nil }) else { return Conversation(messages: visible, revisions: [:]) }
         let revisions = Dictionary(grouping: all, by: \.revisionRoot).filter { $0.value.count > 1 }
-        return (visible, revisions)
-    }
-
-    private func transcript(roomID: String, branchID: String?, all: [Message]) throws -> [Message] {
-        let branch = try branchID ?? room(roomID)?.activeBranchID ?? Branch.main
-        let branches = Dictionary(uniqueKeysWithValues: try self.branches(roomID: roomID).map { ($0.id, $0) })
-        if branches.isEmpty && branch == Branch.main {
-            if all.allSatisfy({ $0.branchID == branch }) { return all }
-            return all.filter { $0.branchID == branch }
-        }
-        return Branch.transcript(branch, branches: branches, all: all)
+        return Conversation(messages: visible, revisions: revisions)
     }
 
     /// Creates a branch and makes it the room's active one, in one transaction.
@@ -1151,9 +1594,10 @@ public actor Store {
         try db.run("INSERT INTO branches(id, room_id, parent_id, fork_after_message_id, created_at, reason) VALUES(?,?,?,?,?,?)",
                    [branch.id, branch.roomID, branch.parentID, branch.forkAfterMessageID, branch.createdAt, branch.reason])
         try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ?", [branch.id, branch.roomID])
+        try setSetting("room.selection." + branch.roomID, nil)
     }
 
-    public func setActiveBranch(_ branchID: String, roomID: String) throws {
+    public func setActiveBranch(_ branchID: String, roomID: String, selecting messageID: String? = nil) throws {
         try db.transaction {
             guard try branchID == Branch.main || branches(roomID: roomID).contains(where: { $0.id == branchID }) else {
                 throw ShadowError.notFound("That version of the conversation no longer exists. Open the room again to see the versions it has.")
@@ -1164,7 +1608,15 @@ public actor Store {
                 throw ShadowError.unavailable(reason: "Agents are still working in this room.",
                                               nextStep: "Wait for them to finish or stop them before switching versions.")
             }
-            try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ? AND deleted_at IS NULL", [branchID, roomID])
+            if let messageID {
+                guard let selected = try message(messageID), selected.roomID == roomID, selected.branchID == branchID else {
+                    throw ShadowError.conflict("That message changed. Reopen the conversation and try again.")
+                }
+            }
+            guard try db.run("UPDATE rooms SET active_branch_id = ? WHERE id = ? AND deleted_at IS NULL", [branchID, roomID]) == 1 else {
+                throw ShadowError.conflict("The room is no longer available.")
+            }
+            try setSetting("room.selection." + roomID, messageID)
         }
     }
 
@@ -1394,6 +1846,41 @@ public actor Store {
         try openRows(.tasks, roomID: roomID, includeHistory: includeHistory).compactMap(Self.task)
     }
 
+    package enum ReplyIssue: Sendable, Equatable {
+        case interrupted, cancelled, failed
+
+        package init?(state: TaskState, failureReason: String?) {
+            guard state.isTerminal, state != .succeeded else { return nil }
+            let reason = failureReason ?? ""
+            if reason.hasPrefix("Interrupted") || reason.hasPrefix("Stopped because ShadowCode quit") {
+                self = .interrupted
+            } else {
+                self = state == .cancelled ? .cancelled : .failed
+            }
+        }
+    }
+
+    /// Recovery closes the stream even when its reply is partial. Read only the
+    /// status of visible agent replies outside the room's recent task list.
+    func olderReplyIssues(roomID: String, messages: [Message], listed: [TaskRecord]) throws -> [String: ReplyIssue] {
+        let known = Set(listed.map(\.id))
+        let ids = Set(messages.compactMap { message -> String? in
+            guard case .agent = message.sender, let id = message.taskID, !known.contains(id) else { return nil }
+            return id
+        })
+        guard !ids.isEmpty else { return [:] }
+        var issues: [String: ReplyIssue] = [:]
+        try db.forEachRow("""
+            SELECT t.id, t.state, substr(t.failure_reason, 1, 64) AS reason
+            FROM json_each(?) r CROSS JOIN tasks t ON t.id = r.value
+            WHERE t.room_id = ? AND t.state IN ('failed', 'cancelled')
+            """, [Self.json(ids), roomID]) { row in
+            guard let id = row.string("id"), let state = TaskState(rawValue: row.string("state") ?? "") else { return }
+            issues[id] = ReplyIssue(state: state, failureReason: row.string("reason"))
+        }
+        return issues
+    }
+
     /// An earlier submission can dispatch last. On overflow, rank just the
     /// keys in this room and read one winning task per agent, including clears.
     func planTasks(roomID: String) throws -> [TaskRecord] {
@@ -1456,7 +1943,7 @@ public actor Store {
     /// The message, its complete audience, initial states and any new branch are one user action.
     /// Recheck the room inside the write transaction, after the caller's asynchronous preparation.
     func commitTurn(_ tasks: [TaskRecord], message: Message?, in expected: Room, branch: Branch?,
-                    clearDraftThrough: Date? = nil) throws -> [Admission] {
+                    revising messageID: String? = nil, clearDraftThrough: Date? = nil) throws -> [Admission] {
         #if SHADOWCODE_ROOM_PROBE
         RoomTrace.mark("writer.enter")
         #endif
@@ -1469,11 +1956,12 @@ public actor Store {
                                     && $0.branchID == (branch?.id ?? current.activeBranchID) }) else {
                 throw ShadowError.conflict("The room changed. Review the participants and try again.")
             }
-            if let branch {
+            if var branch {
                 guard branch.roomID == current.id, branch.parentID == current.activeBranchID,
                       try openTasks(roomID: current.id).allSatisfy({ $0.state == .paused }) else {
                     throw ShadowError.conflict("The conversation changed. Wait for pending replies before revising it.")
                 }
+                if let messageID { branch.forkAfterMessageID = try predecessor(of: messageID, in: current) }
                 try insertBranch(branch)
             }
             #if SHADOWCODE_ROOM_PROBE
@@ -1481,7 +1969,7 @@ public actor Store {
             #endif
             if let message { try insert(message) }
             if let cutoff = clearDraftThrough {
-                try saveDraft(Draft(roomID: current.id, body: "", updatedAt: cutoff))
+                try saveDraftInTransaction(Draft(roomID: current.id, body: "", updatedAt: cutoff))
             }
             #if SHADOWCODE_ROOM_PROBE
             RoomTrace.mark("serialize.tasks")
@@ -1653,12 +2141,14 @@ public actor Store {
             if next.isTerminal { task.finishedAt = now }
             if let resultSummary { task.resultSummary = resultSummary }
             if let failureReason { task.failureReason = failureReason }
-            try db.run("""
+            guard try db.run("""
                 UPDATE tasks SET state = ?, updated_at = ?, dispatched_at = ?, finished_at = ?, result_summary = ?,
                   failure_reason = ? WHERE id = ?
-                """, [next.rawValue, now, task.dispatchedAt, task.finishedAt, task.resultSummary, task.failureReason, id])
-            try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
-                       [id, from.rawValue, next.rawValue, now, reason])
+                """, [next.rawValue, now, task.dispatchedAt, task.finishedAt, task.resultSummary, task.failureReason, id]) == 1,
+                  try db.run("INSERT INTO task_transitions(task_id, from_state, to_state, at, reason) VALUES(?,?,?,?,?)",
+                             [id, from.rawValue, next.rawValue, now, reason]) == 1 else {
+                throw ShadowError.conflict("The task change was not recorded. Try again.")
+            }
             return task
         }
     }
@@ -2271,11 +2761,13 @@ public struct RoomContents: Sendable, Equatable {
     public var activeTasks: Int
     /// Tasks waiting to start.
     public var queuedTasks: Int
+    /// Held tasks are cancelled on deletion too, but are not in the queue.
+    public var pausedTasks: Int
     public var approvals: Int
 
-    public init(messages: Int, tasks: Int, activeTasks: Int, queuedTasks: Int = 0, approvals: Int = 0) {
-        self.messages = messages; self.tasks = tasks; self.activeTasks = activeTasks; self.queuedTasks = queuedTasks
-        self.approvals = approvals
+    public init(messages: Int, tasks: Int, activeTasks: Int, queuedTasks: Int = 0, pausedTasks: Int = 0, approvals: Int = 0) {
+        self.messages = messages; self.tasks = tasks; self.activeTasks = activeTasks
+        self.queuedTasks = queuedTasks; self.pausedTasks = pausedTasks; self.approvals = approvals
     }
 }
 
