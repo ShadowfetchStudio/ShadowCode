@@ -2708,3 +2708,7 @@ SC26-84. The rejected shared editor hit the 90-second process timeout during a q
 ### 26 December 2026 · ShadowCode 3.0.2 build 1290
 
 SC26-84. The interrupted editor experiment and the rejected repeat remain in the record. New probe recordings identify checkpoints at both boundaries of the time window. A worker present on entry may finish later. A worker present at exit has no measured finish. These observations distinguish a partial span from a missing event. Neither demonstrates a root cause for the earlier 90-second timeout.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+SC26-85. In a busy first draw the lazy task strip could build row controls eight times for four visible tasks. Protect that work with full task equality, keeping live model information inside the row. The earlier untraced benchmark had misses of 52.220 and 70.489 ms. After isolation, the largest untraced call was 46.275 ms. The median of the six fill maxima was 48.737 ms before and 43.621 ms after. The changed load and narrow margin leave the broader latency issue open. Do not assume a lower row count alone proves a speed gain.

@@ -446,3 +446,7 @@ The full-width room inspector now waits for a request before it builds task card
 ### 26 December 2026 · ShadowCode 3.0.2 build 1290
 
 The optional room diagnostic now captures which background SQLite checkpoints were already active at the start and which were still running at the end. Its tester accounts for partial intervals without inventing completion, changing the immediate send measurement or delaying forced termination. This change is compiled only in the explicitly requested room probe.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+The room's task strip gives each task its own row. Unchanged rows can skip rebuilding their controls when newer items enter the queue. Each row reads agent and version information from the app model, so these updates can arrive independently of the task. Check the separate 50 ms and certification record before considering a GitHub update.

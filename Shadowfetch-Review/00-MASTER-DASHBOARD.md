@@ -237,3 +237,7 @@ SC26-83 addresses first open of a large room with a closed inspector. SC26-84 re
 ### 26 December 2026 · ShadowCode 3.0.2 build 1290
 
 The optional private room probe reports work in progress at trace boundaries. The standard app, send acceptance rule and quit deadline retain their prior behavior. Certification remains blocked pending the clean candidate, workload, hosted evidence and independent reviews.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+SC26-85 covers work needed to update visible tasks in an active queue. Stable task identity and independently changing agent, version and model information passed focused checks. The large-room qualification, clean streak, endurance, hosted proof and independent board remain outstanding. Local development only.

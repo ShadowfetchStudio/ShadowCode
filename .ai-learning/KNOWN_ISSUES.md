@@ -590,3 +590,7 @@ SC-048 is open. In six large-room fills with extra view markers, omitting the un
 ### 26 December 2026 · ShadowCode 3.0.2 build 1290
 
 Checkpoint intervals cut by the start or stop of a trace provide only observed overlap. The complete background runtime is unknown. The original interrupted editor experiment still has no valid complete trace. SC-048 and SC-138 require separate evidence. A test build with extra measurement support cannot establish readiness to ship.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+SC-048. Six ordinary and six traced diagnostic fills with the separate task row each had zero sends over 50 ms. At 46.275 and 48.670 ms, the two maxima were close to the limit. The untraced comparison had less host load than the earlier trial. Final qualification remains open. The historical premature exit and the cause of the rejected editor timeout still lack definitive attribution.

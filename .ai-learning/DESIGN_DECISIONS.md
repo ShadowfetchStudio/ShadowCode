@@ -1031,3 +1031,7 @@ SC26-83. The framework may measure a closed inspector. Condition its contents on
 ### 26 December 2026 · ShadowCode 3.0.2 build 1290
 
 SC26-84. A utility worker can outlive the main actor’s measurement interval. Record active worker identities under the same lock used for event capture and include each boundary’s count. Keep the raw begin and end events separate from the active set. A missing endpoint without a matching snapshot remains an invalid trace. Do not force a synchronous database copy, sleep, relax the 90-second process timeout or manufacture a final event.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+SC26-85. Retain both queue arrangements, all native controls and the existing task identity. Supply the complete task value to an equatable row. Its comparisons include the task ID, state, turn budget, owner, branch and objective. Keep the model reads on the child. SwiftUI can update an agent name, model position or branch without waiting for a new task value. This avoids caching a display string or an action tied to a position in the queue.

@@ -87,6 +87,122 @@ import ShadowCodeKit
 }
 
 extension ModelQueuePresentationTests {
+    @Test func stoppingTheSecondMatchingPromptAfterTheQueueGrows() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let room = try await app.room("Repeat")
+            var tasks: [TaskRecord] = []
+            for i in 0..<4 {
+                var task = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: app.agents[0].id,
+                                      correlationID: "item-\(i)", objective: i < 2 ? "Review" : "Later \(i)", state: .paused)
+                task.createdAt = .now.addingTimeInterval(Double(i - 5))
+                try await app.coordinator.store.createTask(task, message: nil)
+                tasks.append(task)
+            }
+            let model = app.model
+            model.roomTasks = Array(tasks.prefix(3).reversed())
+            let view = HostedView(TaskStrip(), model: model, size: CGSize(width: 760, height: 200))
+            defer { view.close() }
+            await view.settle(0.3)
+            model.roomTasks = Array(tasks.reversed())
+            await view.settle(0.4)
+            let stops = await view.elements().filter { $0.label == "Stop Ada’s task, Review" }
+                .map { view.frame(of: $0) }.sorted { $0.midY > $1.midY }
+            try #require(stops.count == 2)
+            try #require(!stops[0].isEmpty && !stops[1].isEmpty && stops[0].minY > stops[1].maxY)
+            view.click(CGPoint(x: stops[1].midX, y: stops[1].midY))
+            let deadline = ContinuousClock.now + .seconds(4)
+            while try await app.coordinator.store.task(tasks[1].id)?.state == .paused, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            for (index, task) in tasks.enumerated() {
+                let stored = try await app.coordinator.store.task(task.id)
+                #expect(stored?.state == (index == 1 ? .cancelled : .paused))
+                #expect(stored?.dispatchedAt == nil)
+            }
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [1, 3, 4])
+    func taskControlsStayCurrentAcrossQueueAndVersionChanges(count: Int) async throws {
+        let model = try await makeModel()
+        let room = Room(workspaceID: "w", title: "Notes")
+        var agent = AgentRecord(kind: .hermes, name: "Ada", executablePath: "/fixture", modelID: nil,
+                                state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        model.rooms = [room]
+        model.agentDirectory = [agent.id: agent]
+        let tasks = (0..<count).map { index in
+            TaskRecord(workspaceID: "w", roomID: room.id, ownerAgentID: agent.id, correlationID: "\(index)",
+                       objective: "Check \(index)", state: .paused)
+        }
+        model.roomTasks = Array(tasks.reversed())
+        let view = HostedView(TaskStrip(), model: model, size: CGSize(width: 760, height: 170))
+        func labels() async -> [String] {
+            await view.settle(0.25)
+            return await view.elements().flatMap { $0.label == $0.value ? [$0.label] : [$0.label, $0.value] }
+        }
+        let first = await labels()
+        #expect(first.filter { $0 == "Resume Ada’s task, Check 0" }.count == 1)
+        #expect(first.filter { $0 == "Stop Ada’s task, Check 0" }.count == 1)
+        model.roomTasks.insert(TaskRecord(workspaceID: "w", roomID: room.id, ownerAgentID: agent.id,
+                                          correlationID: "next", objective: "Next", state: .queued), at: 0)
+        let appended = await labels()
+        #expect(appended.filter { $0 == "Resume Ada’s task, Check 0" }.count == 1)
+        agent.name = "Renamed"
+        model.agentDirectory[agent.id] = agent
+        let renamed = await labels()
+        #expect(renamed.contains("Resume Renamed’s task, Check 0"))
+        #expect(!renamed.contains("Stop Ada’s task, Check 0"))
+        model.rooms[0].activeBranchID = "alternate"
+        let changed = await labels()
+        #expect(changed.contains("Open conversation version for Check 0"))
+        #expect(!changed.contains("Resume Renamed’s task, Check 0"))
+        #expect(changed.contains("Stop Renamed’s task, Check 0"))
+        model.rooms[0] = room
+        let restored = await labels()
+        #expect(restored.contains("Resume Renamed’s task, Check 0"))
+        model.roomTasks[count].state = .running
+        let running = await labels()
+        #expect(!running.contains("Resume Renamed’s task, Check 0"))
+        #expect(running.contains("Stop Renamed’s task, Check 0"))
+        if count == 4 {
+            // The task itself stays unchanged as other agents enter and leave the local model.
+            var holder = AgentRecord(kind: .hermes, name: "Bo", executablePath: "/fixture", modelID: nil,
+                                     state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+            model.agentDirectory[holder.id] = holder
+            let slot = ModelSlotEntry(agentID: agent.id, modelID: "fixture")
+            let queued = ModelSlotEntry(agentID: holder.id, modelID: "fixture")
+            let states = ["Waiting for the local model (1st in line, behind Bo)",
+                          "Waiting for the local model (1st in line, behind Bea)",
+                          "Loading the local model…", "Using the local model"]
+            func checkSlot(_ expected: String?) async {
+                let visible = await labels()
+                #expect(visible.contains("Stop Renamed’s task, Check 0"))
+                #expect(visible.filter { states.contains($0) } == (expected.map { [$0] } ?? []))
+            }
+            model.modelQueue = ModelQueueSnapshot(active: queued, waiting: [slot])
+            await checkSlot(states[0])
+            holder.name = "Bea"
+            model.agentDirectory[holder.id] = holder
+            await checkSlot(states[1])
+            model.modelQueue = ModelQueueSnapshot(active: slot, loadingModelID: "fixture")
+            await checkSlot(states[2])
+            model.modelQueue = ModelQueueSnapshot(active: slot)
+            await checkSlot(states[3])
+            model.modelQueue = ModelQueueSnapshot()
+            await checkSlot(nil)
+        }
+        model.roomTasks[count].state = .succeeded
+        let finished = await labels()
+        #expect(!finished.contains("Stop Renamed’s task, Check 0"))
+        view.close()
+        await model.shutdown()
+    }
+
     @Test func largeQueueKeepsThePendingApprovalAndNextTurnInView() {
         var tasks = (0...500).map { index in
             TaskRecord(workspaceID: "w", roomID: "r", ownerAgentID: "a", correlationID: "\(index)",

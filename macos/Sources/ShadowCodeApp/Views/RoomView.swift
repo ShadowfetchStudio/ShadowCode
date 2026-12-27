@@ -748,20 +748,29 @@ struct TaskStrip: View {
                 if open.count > 3 {
                     Text("\(open.count) open tasks").font(.caption.weight(.medium)).foregroundStyle(.secondary)
                     ScrollView {
-                        LazyVStack(spacing: 6) { ForEach(open) { row($0) } }
+                        LazyVStack(spacing: 6) { ForEach(open) { TaskStripRow(task: $0).equatable() } }
                     }
                     .frame(height: queueHeight)
                     .accessibilityLabel("Open tasks")
                 } else {
-                    ForEach(open) { row($0) }
+                    ForEach(open) { TaskStripRow(task: $0).equatable() }
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 8)
             .background(.bar)
         }
     }
+}
 
-    private func row(_ task: TaskRecord) -> some View {
+// A growing queue often leaves the visible tasks unchanged. Keep the native
+// controls on the row and observe the agent and branch here, as in MessageRow.
+private struct TaskStripRow: View, Equatable {
+    @Environment(AppModel.self) private var model
+    let task: TaskRecord
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.task == rhs.task }
+
+    var body: some View {
         let agent = model.agent(task.ownerAgentID)
         let name = agent?.name ?? "agent"
         return HStack(spacing: 8) {

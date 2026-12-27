@@ -134,3 +134,19 @@ Both scores in all seven categories remain pending. Human task time, keyboard an
 ### 26 December 2026 · ShadowCode 3.0.2 build 1290
 
 This change concerns measurement in a private test process. It adds no application steps or controls. The previous five workflow samples still describe the inspector changes. No new human or comparative study was conducted. All seven before and after scores remain pending.
+
+### 26 December 2026 · ShadowCode 3.0.2 build 1291
+
+The task strip still uses one Stop action per open item. The test clicks the second of two matching rows by position after a fourth item arrives. It checks all four saved task IDs, including absence of dispatch. Smaller and scrolling queues also show current Resume, Stop and Open Version controls as agent names, versions and task states change. The same running task exposes waiting, holder rename, loading, serving and absence of a model queue independently.
+
+The table records individual scripted jobs in milliseconds with shipped-style controls. The previous interface pass was build 1289. Build 1290 changed only the test probe. The new measurements include acting and waiting in an isolated environment, with no paid services. Changes in system load preclude a speed claim.
+
+| Job | New before | New after | Returning before | Returning after |
+| --- | ---: | ---: | ---: | ---: |
+| Open a workspace or relaunch | 20.83 | 20.57 | 431.19 | 172.99 |
+| Connect or confirm agents | 621.11 | 1304.04 | 105.86 | 98.95 |
+| Give two agents different tasks | 62.76 | 65.19 | 63.05 | 64.10 |
+| Resolve overlapping edits and undo | 62.87 | 157.72 | 55.91 | 104.13 |
+| Interrupt and retry while another task finishes | 175.40 | 127.40 | 181.67 | 136.69 |
+
+All seven scores before and after remain pending. Name collisions between identical prompts, actual assistive technology use, human recovery effort, performance on supported hardware and comparisons with alternative workflows warrant further study.
