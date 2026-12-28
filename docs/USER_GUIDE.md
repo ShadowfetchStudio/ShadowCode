@@ -48,7 +48,7 @@ In the Mac source preview, select a participant or type their full name after `@
 
 For new messages in the main composer or Quick Chat, ShadowCode asks you to review **Recipients** if you type or paste multiple recognized names, or if a name in the message adds someone you didn’t pick. Names in quotations count too. During the same app session, if the room changes after you check **Recipients**, ShadowCode asks you to review any new audience before sending the same draft. After relaunch, check plain messages again. When you reopen a saved draft containing @ without a picked agent, ShadowCode asks you to check the list before sending. This also applies to email addresses. Check the names and whether each agent works locally or online. Choose **Send to 2 agents** to include both or **Cancel** to change the message.
 
-**Edit Message** resends the edited message directly. Check every name before saving an edit.
+**Edit Message** resends the edited message directly. Check every name before saving an edit. Put intended @names before the attached files list. If a multiline filename makes the audience unclear, remove the ambiguous lines or send a new message with the file attached.
 
 **Without a selected participant or a recognized mention, the message goes to the whole room.** Directing a task does not make it private. A new session can receive earlier messages from the current conversation and its shared history. An ongoing session can miss another agent’s reply.
 
@@ -56,7 +56,7 @@ To have Sam review Alex’s decision, choose **Copy** on Alex’s reply and past
 
 When a proposed edit needs approval, the timer starts before the card opens. If the deadline passes, review the current project state before asking the agent to try again.
 
-Room drafts keep text and file references on this Mac. Check any missing files after reopening. Quick Chat is temporary.
+Room drafts keep text and file references on this Mac. The message field appears after the saved draft loads. If loading fails, choose **Retry Loading Draft**. If it keeps failing, preserve the library and get help before making changes. Check any missing files after reopening. Quick Chat is temporary.
 
 ## Recover a rejected message on Mac
 

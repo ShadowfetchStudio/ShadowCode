@@ -4,9 +4,9 @@ ShadowCode is a free, open-source app where AI agents work together on your proj
 
 **One harness. All models.**
 
-**Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
+**Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
-**Mac review build 3.0.2 (1306)** is unreleased. The download above is the earlier public version. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
+**Mac source build 3.0.2 (1307)** · For the latest published build, use the download above. Check its build number before updating. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
 
 ### An open-source project by Shadowfetch
 
@@ -33,7 +33,7 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
 </p>
 
 ShadowCode **3.0.2** for Mac is the current release, on
-[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249).
+[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest).
 What changed: [CHANGELOG](CHANGELOG.md). The earlier 2.x app for Linux and Windows is
 described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
 
@@ -95,20 +95,22 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 > `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting
 > it does not solve the problem. We have not seen it on macOS 27.
 
-1. From the [3.0.2 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249),
-   download the ZIP (`ShadowCode-3.0.2-1249.zip`) and the `.sha256` file beside it.
+1. From the [3.0.2 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest),
+   download the Mac app ZIP and its matching `.zip.sha256` file into a new folder. You do not need a source archive, Git or Xcode to run the app.
 2. Check the download in Terminal, in the folder you saved both files to:
 
    ```bash
-   shasum -a 256 -c ShadowCode-3.0.2-1249.zip.sha256
+   shasum -a 256 -c ShadowCode-3.0.2-*.zip.sha256
    ```
 
-   It should print the ZIP's name followed by `OK`.
+   It should print the ZIP's name followed by `OK`. Stop if the name or checksum differs.
 3. Open the ZIP and drag **ShadowCode** to Applications. It replaces a 2.x ShadowCode for
    Mac if you have one (see [Your data](#your-data)).
-4. Open **ShadowCode**. Build 1249 is signed with Developer ID and notarized.
+4. Open **ShadowCode**. Use the Developer ID signed, Apple-notarized app from the release.
    If macOS cannot verify the app, stop and check the download and checksum
    against the release page before trying again.
+
+**Moving to a new Mac?** The app download includes the program. Keep a separate backup of your library, project folders and any local models. Quit ShadowCode before copying the library. You may need to sign in to your agents again. See [Your data](#your-data).
 
 ShadowCode doesn't check for updates. Before you update to 3.0.2, quit ShadowCode and copy
 the whole `~/Library/Application Support/ShadowCode` folder, so that you can go back.

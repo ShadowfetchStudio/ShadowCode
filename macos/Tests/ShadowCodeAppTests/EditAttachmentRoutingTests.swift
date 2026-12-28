@@ -30,8 +30,12 @@ import Testing
         // and a change of recipient. The filename alone must never retain Alex.
         try await c.setPaused(true, roomID: room.id)
         let cases: [(String, Set<String>)] = [
+            (current.body + "\nAttached files: please check these", ["sam"]),
+            (current.body + "\n- /Project/New @Jess final.md", ["sam"]),
+            (current.body + "\n- /Project/New @Jess final.md\n/review @Alex", ["sam", "alex"]),
             (current.body + "\n@Alex too", ["sam", "alex"]),
             ("@Sam Check once more" + list + "\nThanks", ["sam"]),
+            ("@Sam Check\n\nAttached files: \n- " + path + " (file not found)", ["sam"]),
             ("Please review" + list + "\n@Jess only", ["jess"]),
             ("@Alex Review without files", ["alex"]),
         ]
@@ -45,6 +49,77 @@ import Testing
             #expect(turns.allSatisfy { $0.objective == body })
         }
         #expect(try await c.store.message(original.id) == original)
+        await app.close()
+    }
+
+    @Test(arguments: ["Review @Alex draft.md", "Review"])
+    func correctingAnAttachmentNameDoesNotChangeTheAudience(originalName: String) async throws {
+        let app = try await InterfaceFixture(agents: ["Sam", "Alex", "Jess"])
+        let room = try await app.room("Correct a file name")
+        let c = app.coordinator
+        try await c.setPaused(true, roomID: room.id)
+        let path = "/Project/" + originalName
+        let draft = Draft(roomID: room.id, body: "@Sam Check", attachments: [path])
+        let sent = try await c.sendDraft(draft, attachmentList: "- " + path, quickChat: false)
+        try #require(sent.map(\.ownerAgentID) == ["sam"])
+        var current = try #require(try await c.messages(roomID: room.id).first)
+        for (file, extra, expected) in [
+            ("- /Project/Review @Alex final.md", "", ["sam"]),
+            ("* /Project/Copy @Jess.txt", "", ["sam"]),
+            ("- /Project/Draft @Alex.md", "\nAttached files:\nPlease check", ["sam"]),
+            ("• /Project/Notes @Alex final.md", "\n@Jess please", ["sam", "jess"]),
+        ] {
+            let change = "@Sam Check\n\nAttached files:\n" + file + extra
+            try await app.model.editMessage(current, newText: change)
+            current = try #require(try await c.messages(roomID: room.id).first)
+            let tasks = try await c.tasks(roomID: room.id).filter { $0.correlationID == current.correlationID }
+            #expect(Set(current.mentions) == Set(expected))
+            #expect(Set(tasks.map(\.ownerAgentID)) == Set(expected))
+            #expect(tasks.allSatisfy { $0.objective == change })
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func aCommandAfterTheFileListCanNarrowABroadcast(rename: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Sam", "Jess"])
+        let room = try await app.room("Follow-up")
+        let c = app.coordinator
+        try await c.setPaused(true, roomID: room.id)
+        let path = "/Project/notes.md"
+        let draft = Draft(roomID: room.id, body: "Check", attachments: [path])
+        let sent = try await c.sendDraft(draft, attachmentList: "- " + path, quickChat: false)
+        try #require(sent.count == 2)
+        let original = try #require(try await c.messages(roomID: room.id).first)
+        let files = rename ? original.body.replacingOccurrences(of: path, with: "/Project/new.md") : original.body + "\n"
+        let change = files + "\n/review @Jess please"
+        let tasks = try await c.editMessage(original.id, newText: change)
+        #expect(tasks.map(\.ownerAgentID) == ["jess"])
+        #expect(tasks.first?.objective == change)
+        await app.close()
+    }
+
+    @Test func multilineCorrectionsAndPathOnlyMentionsNeedUnambiguousRecipients() async throws {
+        let app = try await InterfaceFixture(agents: ["Sam", "Alex"])
+        let room = try await app.room("Check ambiguous edits")
+        let c = app.coordinator
+        try await c.setPaused(true, roomID: room.id)
+        let path = "/Project/Review\n@Alex draft.md"
+        let draft = Draft(roomID: room.id, body: "@Sam Check", attachments: [path])
+        try await c.sendDraft(draft, attachmentList: "- " + path + " (file not found)", quickChat: false)
+        let original = try #require(try await c.messages(roomID: room.id).first)
+        let tasks = try await c.editMessage(original.id, newText: original.body + "\nThanks")
+        #expect(tasks.map(\.ownerAgentID) == ["sam"])
+        let current = try #require(try await c.messages(roomID: room.id).first)
+        let before = try await c.tasks(roomID: room.id).map(\.id)
+        for change in ["@Sam Check\n\nAttached files:\n- /Project/Review\n@Alex final.md",
+                       "Check\n\nAttached files:\n- /Project/Review @Alex final.md"] {
+            await #expect(throws: ShadowError.self) {
+                try await app.model.editMessage(current, newText: change)
+            }
+            #expect(try await c.messages(roomID: room.id).first == current)
+            #expect(try await c.tasks(roomID: room.id).map(\.id) == before)
+        }
         await app.close()
     }
 

@@ -1,3 +1,15 @@
+## Build 1307 · V2
+
+The [recovery check](23-1306-VERIFICATION.md) covers the signed 1306 app and offline Git history. The [V2 comparison](24-EVOLUTION-V2.md) describes the two follow-up corrections. Keep the older GitHub recovery draft intact. It is not a public release.
+
+| ID | Severity | Where and how to reproduce | Outcome and correction | Verification |
+|---|---|---|---|---|
+| EVO-12 | P1, recipient selection | In Coordinator.editRoutingText, edit a prompt addressed to Sam and rename an attached file containing another agent’s name. | The name could add a recipient. Parse file rows separately and keep the complete objective. | EditAttachmentRoutingTests checks stored mentions, actual tasks and ambiguous refusal. |
+| EVO-13 | P1 risk, persistence | Hold or fail the initial room draft read in ComposerView. | Typing could supersede unseen saved data. Wait for a successful read and offer retry. No observed customer loss. | ComposerDraftRestoreTests checks held and failed reads, retry, persistence and attachments. |
+| EVO-14 | P2, keyboard | Open Find during a held read after requesting the message field, or reopen Find after Done. | Restoration moved focus off the query. Remember the last Find request in AppModel and coordinate delivery with the native field’s window. | Four shortcut sequences plus the inspector and reattachment tests. |
+
+The independent review of the initial implementation identified combined edits and focus ordering gaps. See the [reruns](16-REGRESSION-REPORT.md). All three items await full qualification.
+
 ## EVO-11 · Runtime license packaging · P2 distribution
 
 CTO follow-up on the existing YaRN and ggllm.cpp attribution finding. The pinned runtime credits both projects but its license directory omits their texts. Inspect Resources/Licenses in the prior test package. Only 17 third-party texts shipped, leaving recipients without the two upstream notices. Build 1306 supplies the verified MIT texts through macos/Resources/RuntimeLicenses and macos/scripts/build-app.sh. The notices table requires both. The fixture and extracted test package now have both files. Verify again on the signed archive before release. See [regression evidence](16-REGRESSION-REPORT.md).

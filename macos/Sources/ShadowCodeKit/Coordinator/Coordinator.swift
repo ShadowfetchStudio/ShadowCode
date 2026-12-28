@@ -1461,7 +1461,7 @@ public actor Coordinator {
     /// version so removing one attachment doesn't turn a different filename into a mention.
     private func editRoutingText(_ original: Message, body: String) async throws -> (previous: String, edited: String) {
         let plain = (original.body, body)
-        guard original.body.contains("/"), original.body.contains("@") else { return plain }
+        guard original.body.contains("/"), original.body.contains("@") || body.contains("@") else { return plain }
         var first = original
         if let id = original.revisionOf, let root = try await store.message(id), root.roomID == original.roomID {
             first = root
@@ -1472,33 +1472,55 @@ public actor Coordinator {
         let list = String(first.body[first.body.index(separator.lowerBound, offsetBy: 2)...])
         // An ordinary newline can be part of a filename. Match longer entries first
         // when one path is a prefix of another, and remove only one copy per entry.
-        let entries = list.components(separatedBy: marker).dropFirst().filter { $0.contains("@") }
-            .map { marker + $0 }.sorted { $0.utf8.count > $1.utf8.count }
-        guard !entries.isEmpty else { return plain }
+        let paths = list.components(separatedBy: marker).dropFirst().map { "/" + $0 }
+        let entries = paths.filter { $0.contains("@") }.sorted { $0.utf8.count > $1.utf8.count }
+        func completeLine(_ value: String, in text: String) -> Range<String.Index>? {
+            guard let range = text.range(of: value, options: [.literal, .backwards]),
+                  range.upperBound == text.endIndex || text[range.upperBound].isNewline else { return nil }
+            return range
+        }
         func prose(_ text: String) -> String {
-            if let block = text.range(of: list, options: [.literal, .backwards]) {
-                return text.replacingCharacters(in: block, with: "\n")
+            func isFileRow(_ line: Substring, allowBarePath: Bool) -> Bool {
+                let trimmed = line.drop(while: \.isWhitespace)
+                let row = trimmed.drop { $0.isWhitespace || "-•*+–—".contains($0) }
+                return row.first == "/" && (allowBarePath || row.startIndex != trimmed.startIndex)
             }
-            let start = text.range(of: header, options: [.literal, .backwards])?.upperBound ?? text.startIndex
-            var suffix = "\n" + String(text[start...])
+            // Additional file bullets extend both original and edited lists.
+            // An adjacent slash command can narrow the audience.
+            func afterList(_ suffix: Substring) -> String {
+                let rows = suffix.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+                return rows.dropFirst().drop { isFileRow($0, allowBarePath: false) }.joined(separator: "\n")
+            }
+            // A matching block already identifies its last original file.
+            // Start at the line break so afterList skips just the empty row.
+            if let block = completeLine(list, in: text) {
+                return String(text[..<block.lowerBound]) + "\n" + afterList(text[block.upperBound...])
+            }
+            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            let heading = lines.indices.dropLast().last { i in
+                lines[i].trimmingCharacters(in: .whitespaces) == header && isFileRow(lines[i + 1], allowBarePath: true)
+            }
+            let start = heading.map { lines[$0 + 1].startIndex } ?? text.startIndex
+            var suffix = String(text[start...])
+            // Preserve an exact multiline path even when the editor adds prose
+            // after the list. A matching prefix alone may be a renamed file.
             for entry in entries {
-                // A changed bullet or a removed status annotation does not
-                // turn a retained path into a recipient instruction.
-                var path = String(entry.dropFirst(marker.count - 1))
+                var path = entry
                 for note in [" (file not found)", " (outside the project folder)"] where path.hasSuffix(note) {
                     path.removeLast(note.count)
                 }
-                if let range = suffix.range(of: path, options: [.literal, .backwards]) {
-                    suffix.replaceSubrange(range, with: "\n")
+                if let range = completeLine(entry, in: suffix) ?? (path != entry ? completeLine(path, in: suffix) : nil) {
+                    suffix.replaceSubrange(range, with: "/")
                 }
             }
-            return String(text[..<start]) + String(suffix.dropFirst())
+            if heading != nil { suffix = afterList(suffix[...]) }
+            return String(text[..<start]) + suffix
         }
         let previous = prose(original.body)
         guard previous != original.body else { return plain }
         let edited = prose(body)
 
-        if !first.mentions.isEmpty {
+        if !first.mentions.isEmpty || body.contains("@") {
             // Parse whole names against room participants before checking the actual
             // recipients. A recipient named only in the list proves it was typed text.
             let ids = Set(first.mentions)
@@ -1515,6 +1537,16 @@ public actor Coordinator {
                 guard listed.intersection(recipients(body)).isSubset(of: recipients(edited)) else {
                     throw ShadowError.invalidInput("A recipient’s @name appears only in a file path. Type that @name outside the file list or remove the path. Without any @names, everyone in the room gets the message.")
                 }
+            }
+            if let section = edited.range(of: header, options: .backwards),
+               paths.contains(where: { $0.contains("\n") }), completeLine(list, in: body) == nil,
+               edited[section.upperBound...].contains("@") {
+                throw ShadowError.invalidInput("A file name spans multiple lines. Put the intended @names before the file list and remove the ambiguous lines before sending.")
+            }
+            if !original.mentions.isEmpty, body != edited,
+               Self.addressed(edited, mentions: [], agents: agents).isEmpty,
+               !Self.addressed(body, mentions: [], agents: agents).isEmpty {
+                throw ShadowError.invalidInput("A name appears only in a file path. Type the intended @name outside the file list or remove the path. Without any @names, everyone in the room gets the message.")
             }
         }
         return (previous, edited)

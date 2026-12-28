@@ -1,3 +1,17 @@
+## Build 1307 · Edited file paths and draft restoration
+
+See [Evolution V2](24-EVOLUTION-V2.md) and the [1306 recovery test](23-1306-VERIFICATION.md). Tests used a temporary home, throwaway rooms, scripted agents and offscreen windows.
+
+The initial filename case failed four assertions. A follow-up with multiline status text failed six. These tests inspect both the saved message and actual task IDs. Later runs of twelve routing checks and 33 routing and draft checks passed. The two first-run and retry fixtures cover a held read and an unreadable row. They keep input unavailable until a successful read. Find receives a separate test during loading.
+
+One 57-method standard selection passed. The shipped-style run missed initial focus in the compact inspector test during a concurrent clean build. A serial repeat passed that case but lost focus during mention selection. The second failure rules out a competing compiler as the sole explanation. Both failures reported the window as first responder. The old code consumed a request even when the field had no window. A one-shot request now waits for attachment and checks Find when delivered. The new test delays attachment and confirms one delivery across removal and reattachment. Both 58-method selections passed with the original 1.2-second inspector deadline. The exact cause of each earlier miss was not instrumented.
+
+A 60-method pass in both styles still left combinations untested. Combining a renamed file with a second heading or an adjacent slash command produced five assertions across two failing methods. Requesting the editor before opening Find and reopening Find after Done produced four more assertions in one method. The revised code matches the heading with its file row and uses the token at the most recent Find request. Ten focused methods in three suites then passed, including all four shortcut orders.
+
+Independent review then identified an extra bullet appended to an unchanged list. An isolated test failed four assertions across two edits. Both the original and renamed list now consume following file bullets while allowing an unbulleted command to address another participant. The test verifies storage, task recipients and full objectives in both variants.
+
+The final selection passed 60 methods in 11 suites under each style. Standard took 106.438 s. Shipped took 104.155 s with 60 discovered identities, 60 executed and no skips. These are local targeted checks. Run the complete hosted matrix before signing.
+
 ## Mac build 1306 · Runtime notices and distribution preflight
 
 [Build 1305 Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52220262092) passed 10/10 on ef19584e. Engine discovery verified 866 executed and 30 skipped. Both app styles verified 374 executed and six skipped each, with no failures. The original pinned-message visibility limits remain intact. This is one hosted pass.

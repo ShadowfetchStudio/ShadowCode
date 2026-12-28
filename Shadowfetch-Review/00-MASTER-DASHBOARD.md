@@ -1,3 +1,11 @@
+## Build 1307 · V2 follow-up
+
+Build 1306 has [independently verified recovery assets](23-1306-VERIFICATION.md). The follow-up corrects edited-message recipients and prevents input before draft restoration. Do not transfer certification or signing evidence between commits. Keep the recovery assets intact.
+
+The final selection passed 60 methods in 11 suites under each style. Standard took 106.438 s. Shipped took 104.155 s with 60 discovered identities, 60 executed and no skips. These are local targeted checks. Run the complete hosted matrix before signing.
+
+The [register](13-DEFECT-REGISTER.md) tracks two recipient and draft integrity issues and a keyboard focus issue. [Evolution V2](24-EVOLUTION-V2.md) preserves the twenty measurements and limits. Phase 6 is incomplete. No new score or public release.
+
 ## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
 
 Phase 6 verification on Mac 3.0.2 build 1301. The earlier L source review scored 68.85 with chair 63. No new package votes. Verification incomplete. Local core passed 865 with 31 skips. Each final UI style passed 373 with six skips. A prior concurrent performance failure is retained. Ten local corrections await release qualification. No certified streak or eight-hour receipt. See the linked report for baseline, failures, independent checks and outstanding release criteria.

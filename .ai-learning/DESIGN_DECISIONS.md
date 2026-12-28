@@ -1,5 +1,11 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## 3.0.2 Mac · Build 1307
+
+Use separate representations for an edited message and its recipient instructions. Preserve the exact objective. Prefer a complete matching attachment block, then recognize the list by its heading and file rows. Refuse ambiguous multiline edits before creating work. Message history alone cannot distinguish every typed list from a generated one.
+
+Delay creation of the room editor until its draft read succeeds. Keep Quick Chat independent. Retain a pending focus request through window attachment and respect the order of Find and message-field requests. Tests should exercise both directions of the shortcut sequence.
+
 ## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
 
 For WAL handoff, keep SQL permissions restricted on a lock-compatible descriptor. Bind checked recipients through edits and verify the exact set at dispatch. Preserve the prior installation on abort.

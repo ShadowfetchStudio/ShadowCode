@@ -30,6 +30,8 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 20 | 2026-12-27 | 1303 | 223.425 | pending | sc-pin-layout ×1 | None verified | Recheck the original unchanged macOS 15 landing test and watch for delayed layout after user scrolling. <!-- measured --> |
 | 21 | 2026-12-27 | 1304 | 170.859 | pending | sc-pin-layout ×1 | None verified | Recheck the unchanged room jump limits on macOS 15 under both runner styles. <!-- measured --> |
 | 22 | 2026-12-27 | 1305 | 211 | pending | sc-sign-home ×1 | None verified | Run distribution only after fresh Checks with the normal signing environment. Verify 19 license texts after extraction. <!-- measured --> |
+| 23 | 2026-12-27 | 1306 | 111 | pending | None recorded | None verified | Retain normal signing context. Reserve an uncontended session before starting the three passes and endurance campaign. <!-- measured --> |
+| 24 | 2026-12-28 | 1306 | 1635.274 | pending | sc-edit-routing ×4, sc-composer-focus ×3 | None verified | Check hosted control styles and the exact commit before signing. Recover every release asset independently from GitHub. Retain the previous verified recovery set. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1365,6 +1367,104 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1305",
   "build_test_seconds": 211,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 23 · Distribution qualification · partial · 259.25 s</summary>
+
+~~~json
+{
+  "job": "Distribution qualification",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 259.25,
+  "outcome": "partial",
+  "evidence": "Shadowfetch-Review/23-1306-VERIFICATION.md. 10/10 checks. Distribution build 111 s excluding Apple processing. Notarized ZIP independently verified. Competing Swift workload prevented controlled board measurements.",
+  "issues": {},
+  "verified": {},
+  "metrics": {
+    "hosted_checks": 10,
+    "third_party_texts": 19,
+    "signed_executables": 3
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "pending",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Hosted checks passed. Controlled acceptance runs pending.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "partial | Notarized ZIP independently verified. Second Mac upgrade and publication pending."
+  },
+  "next": "Retain normal signing context. Reserve an uncontended session before starting the three passes and endurance campaign.",
+  "run": 23,
+  "date": "2026-12-27",
+  "version": "1306",
+  "build_test_seconds": 111,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 24 · GitHub release qualification · partial · 1788.5 s</summary>
+
+~~~json
+{
+  "job": "GitHub release qualification",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 1788.5,
+  "outcome": "partial",
+  "evidence": "Shadowfetch-Review/23-1306-VERIFICATION.md and 24-EVOLUTION-V2.md. Restored all 1,802 files, 1,306 commits and signed ZIP from GitHub. Isolated app rebuilt, installed and launched in 198 s. Cost sums local Swift build and test summaries plus the restore job, with overlap.",
+  "issues": {
+    "sc-edit-routing": {
+      "kind": "rework",
+      "count": 4,
+      "seconds": null,
+      "cause": "Literal path matching allowed new names in edited filenames. Follow-ups missed multiline paths, repeated headings, adjacent commands and appended files.",
+      "change": "Use complete path boundaries and reject ambiguous routing before creating tasks."
+    },
+    "sc-composer-focus": {
+      "kind": "rework",
+      "count": 3,
+      "seconds": null,
+      "cause": "An initial focus request could be consumed before the field joined a window. An earlier focus request could also displace a later Find.",
+      "change": "Deliver pending focus on attachment while respecting an active Find session."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "github_assets_verified": 4,
+    "restored_files": 1802,
+    "restored_commits": 1306,
+    "targeted_methods_per_style": 60
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "partial | Delayed and failed read, retry and edit regression cases tested. No controlled endurance credit.",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "partial | Verified keyboard focus with Find, mention selection and inspector. Live VoiceOver outstanding.",
+    "Testing": "partial | 60 targeted test methods in both styles after corrections. Full hosted 1307 suite outstanding.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "partial | Build 1306 restored and rebuilt from GitHub. Build 1307 distribution checks pending."
+  },
+  "next": "Check hosted control styles and the exact commit before signing. Recover every release asset independently from GitHub. Retain the previous verified recovery set.",
+  "run": 24,
+  "date": "2026-12-28",
+  "version": "1306",
+  "build_test_seconds": 1635.274,
   "crucible": null
 }
 ~~~

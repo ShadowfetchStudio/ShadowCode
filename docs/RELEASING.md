@@ -3,7 +3,7 @@
 ## ShadowCode 3 for Mac
 
 The current Mac release is
-[**3.0.2**](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249) (build 1249). No
+[**3.0.2**](https://github.com/ShadowfetchStudio/ShadowCode/releases/latest). Check the build number on that page. No
 workflow publishes the Mac app. The owner approves and publishes each release by hand.
 
 1. Set the version in `macos/Resources/Info.plist.in`, and update `CHANGELOG.md` and the
@@ -23,6 +23,23 @@ workflow publishes the Mac app. The owner approves and publishes each release by
    Generate its companion `.sha256` with `shasum -a 256`. On another Mac verify the
    checksum, extract the ZIP, run `macos/scripts/check-distribution.sh ShadowCode.app`,
    validate the ticket, and verify first launch and upgrade from the previous release.
+
+7. Set the GitHub release target to the full commit recorded in the signed app. Keep the ZIP and its checksum together. Download both back into an empty folder, repeat verification and compare the embedded ShadowCodeCommit to the Git tag. Keep signing receipts and Apple submission logs private.
+
+### Recover a source checkout
+
+The app ZIP can be installed without a source checkout. For development, make a full clone of the repository and check out the release tag. A shallow clone gives an incorrect build number.
+
+If a recovery bundle is available, download it and its checksum to an empty folder, verify the checksum and use Git to clone the included branch. For example, for build 1306 run
+
+```bash
+shasum -a 256 -c ShadowCode-3.0.2-1306-source.bundle.sha256 &&
+git clone -b review/board97-sc ShadowCode-3.0.2-1306-source.bundle ShadowCode &&
+git -C ShadowCode fsck --full &&
+git -C ShadowCode rev-parse HEAD
+```
+
+Compare the resulting commit with the release record. The bundle preserves Git history through that revision. Personal libraries, credentials, project files and model downloads need separate backups.
 
 # ShadowCode 2.x
 

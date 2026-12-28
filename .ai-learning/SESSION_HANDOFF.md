@@ -1,3 +1,11 @@
+## Build 1307 · GitHub recovery and draft handling
+
+Build 1306 is recoverable from the GitHub Releases draft. The [restore report](../Shadowfetch-Review/23-1306-VERIFICATION.md) records the signed app, source bundle and installation checks. Keep those four assets intact. The public download at the time of testing was 1249.
+
+Build 1307 changes recipient handling and waits for saved drafts. See the [regression report](../Shadowfetch-Review/16-REGRESSION-REPORT.md) and [V2 review](../Shadowfetch-Review/24-EVOLUTION-V2.md). Use a separate test home for launches. Verify the exact GitHub revision and full Checks before using the normal signing context to notarize the release app. Match the downloaded ZIP and source bundle to that revision. Keep private signing records out of GitHub.
+
+The final selection passed 60 methods in 11 suites under each style. Standard took 106.438 s. Shipped took 104.155 s with 60 discovered identities, 60 executed and no skips. These are local targeted checks. Run the complete hosted matrix before signing.
+
 ## Mac build 1306 · Runtime notices and distribution preflight
 
 [Build 1305 Checks](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52220262092) passed 10/10 on ef19584e. Engine discovery verified 866 executed and 30 skipped. Both app styles verified 374 executed and six skipped each, with no failures. The original pinned-message visibility limits remain intact. This is one hosted pass.

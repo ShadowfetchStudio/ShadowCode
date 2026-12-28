@@ -327,7 +327,15 @@ public final class AppModel {
     public var pendingDeletion: PendingDeletion? { pendingDeletions.last { $0.end > .now } }
     public var composerFocusToken = 0
     /// ⌘F in a room: the find bar and the message it is on.
-    public var showFind = false
+    public var showFind = false {
+        didSet {
+            if showFind { composerTokenAtFind = composerFocusToken }
+        }
+    }
+    // A pending draft may mount its editor after either keyboard shortcut.
+    // Only a composer request newer than the current Find takes precedence.
+    private var composerTokenAtFind = 0
+    var findHasFocusPriority: Bool { showFind && composerTokenAtFind == composerFocusToken }
     public var findMatchID: String?
     /// A message to bring into view (search result, pinned list). Set it after `selection`: it belongs to that room.
     public var scrollTarget: String? {

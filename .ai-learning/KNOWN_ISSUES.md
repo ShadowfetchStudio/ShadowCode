@@ -1,5 +1,9 @@
 # Known issues
 
+## 3.0.2 Mac · 1306 recovery copy
+
+The signed recovery copy predates fixes for a renamed file adding a recipient on edit and for edits during draft restoration. On 1306, send a new message for a changed attachment and wait for saved text to appear before typing. Keep 1249 as the public download during [1307 qualification](../Shadowfetch-Review/24-EVOLUTION-V2.md). Personal libraries and external project folders require separate backups.
+
 ## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
 
 Package qualification and full workflow evidence are still outstanding. Review the original and repeated failures separately.

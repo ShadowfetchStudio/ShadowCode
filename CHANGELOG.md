@@ -1,6 +1,12 @@
 # Changelog
 
-## 3.0.2 build 1306 — Unreleased Mac candidate
+## 3.0.2 build 1307 — Unreleased Mac candidate
+
+- Wait for a saved draft to load before accepting input. Retry a failed read without replacing saved text or attachments. Keep keyboard focus on the most recently requested field.
+- Keep corrected filenames from adding unintended recipients when editing a message. Ambiguous file lists now ask you to clarify the intended recipients before sending.
+- Document how to recover the program and source separately on a replacement Mac.
+
+## 3.0.2 build 1306 — Earlier review build
 
 - Include the YaRN and ggllm.cpp license texts with the Mac runtime and verify both during packaging.
 

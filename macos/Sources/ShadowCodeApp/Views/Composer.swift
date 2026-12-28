@@ -17,10 +17,36 @@ struct ComposerTextView: NSViewRepresentable {
     @Binding var requestedCaret: Int?
     var placeholder: String
     var focusToken: Int
+    var canTakeFocus: @MainActor () -> Bool
     var onKey: (ComposerKey) -> Bool
 
     static let minTextHeight: CGFloat = 22
     static let maxTextHeight: CGFloat = 130
+
+    // The draft can finish loading before the native view joins its window.
+    // Keep a single pending request until AppKit can actually give it focus.
+    final class MessageField: NSTextView {
+        private var pendingFocus: (@MainActor () -> Bool)?
+
+        func requestFocus(when allowed: @escaping @MainActor () -> Bool) {
+            pendingFocus = allowed
+            scheduleFocus()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            scheduleFocus()
+        }
+
+        private func scheduleFocus() {
+            guard window != nil, pendingFocus != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window, let allowed = self.pendingFocus else { return }
+                self.pendingFocus = nil
+                if allowed() { window.makeFirstResponder(self) }
+            }
+        }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -29,7 +55,7 @@ struct ComposerTextView: NSViewRepresentable {
         RoomTrace.mark("composerCreate.begin")
         defer { RoomTrace.mark("composerCreate.end") }
         #endif
-        let scroll = NSTextView.scrollableTextView()
+        let scroll = MessageField.scrollableTextView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -60,12 +86,16 @@ struct ComposerTextView: NSViewRepresentable {
         textView.setAccessibilityPlaceholderValue(placeholder)
         textView.string = text
         context.coordinator.textView = textView
+        // A restored draft can already be present when the editor is created.
+        if !text.isEmpty {
+            DispatchQueue.main.async { [coordinator = context.coordinator] in coordinator.measure() }
+        }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        guard let textView = scroll.documentView as? NSTextView else { return }
+        guard let textView = scroll.documentView as? MessageField else { return }
         textView.setAccessibilityPlaceholderValue(placeholder)
         // Never replace the text while an input method is composing.
         if textView.string != text && !textView.hasMarkedText() {
@@ -79,18 +109,18 @@ struct ComposerTextView: NSViewRepresentable {
         }
         if context.coordinator.focusToken != focusToken {
             context.coordinator.focusToken = focusToken
-            DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
+            // Check Find at delivery time, not when the field was created.
+            textView.requestFocus(when: canTakeFocus)
         }
     }
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ComposerTextView
         weak var textView: NSTextView?
-        var focusToken: Int
+        var focusToken: Int?
 
         init(_ parent: ComposerTextView) {
             self.parent = parent
-            focusToken = parent.focusToken - 1 // focus on first appearance
         }
 
         func textDidChange(_ notification: Notification) {
@@ -185,6 +215,16 @@ struct ComposerView: View {
     /// window's composer owns the room's draft).
     var quickChat = false
     var focusToken: Int?
+    var readDraft: @MainActor (AppModel, String) async throws -> Draft? = { try await $0.roomDraft($1) }
+    private enum DraftState { case loading, ready, failed }
+    private struct DraftRequest: Equatable {
+        let sending: Bool
+        let attempt: Int
+    }
+    @State private var draftState = DraftState.loading
+    @State private var draftAttempt = 0
+    @Environment(\.approvalCovered) private var inspectorCoversComposer
+    private var canEdit: Bool { quickChat || draftState == .ready }
     @State private var text = ""
     @State private var showingRecipients = false
     @State private var reviewingSend = false
@@ -223,10 +263,10 @@ struct ComposerView: View {
     }
 
     var canSend: Bool {
-        submission == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
+        canEdit && submission == nil && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !room.agentIDs.isEmpty && !room.isArchived
     }
 
-    var body: some View {
+    private var editor: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !suggestions.isEmpty { suggestionList }
             if !attachments.isEmpty { attachmentChips }
@@ -248,7 +288,10 @@ struct ComposerView: View {
                     // Passing the actor-isolated method directly crashes Swift 6.1.2 during IR generation.
                     ComposerTextView(text: Binding(get: { text }, set: { updateText($0) }), caret: $caret,
                                      height: $textHeight, requestedCaret: $requestedCaret,
-                                     placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken, onKey: handle)
+                                     placeholder: placeholder, focusToken: focusToken ?? model.composerFocusToken,
+                                     canTakeFocus: { [model, quickChat, inspectorCoversComposer] in
+                                         quickChat || (!inspectorCoversComposer && !model.findHasFocusPriority)
+                                     }, onKey: handle)
                         .frame(height: fieldHeight)
                 }
                 if !room.isArchived && !room.agentIDs.isEmpty {
@@ -293,6 +336,28 @@ struct ComposerView: View {
             .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
         }
+    }
+
+    var body: some View {
+        // An empty editor would let input or an attachment replace an unseen
+        // draft. Wait for a successful read, including a confirmed empty result.
+        VStack {
+            if canEdit {
+                editor
+            } else {
+                HStack {
+                    if draftState == .failed {
+                        Label("Couldn’t load the draft.", systemImage: "exclamationmark.triangle")
+                        Spacer()
+                        Button("Retry Loading Draft") { draftAttempt += 1 }
+                    } else {
+                        Text("Loading draft…").foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                }
+                .padding(10)
+            }
+        }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         // As tall as its content: the field, the attachments and the suggestions each have a limit.
@@ -302,7 +367,7 @@ struct ComposerView: View {
             let gone = await Task.detached { Set(files.filter { !FileManager.default.fileExists(atPath: $0.path) }) }.value
             if files == attachments { missing = gone }
         }
-        .task(id: submission != nil) {
+        .task(id: DraftRequest(sending: submission != nil, attempt: draftAttempt)) {
             // SwiftUI may start an outgoing editor's task after selection moved.
             // Skip that read and still recheck cancellation when the result arrives.
             guard !quickChat, editedAt == nil, !Task.isCancelled, room.id == model.currentRoom?.id else { return }
@@ -515,6 +580,7 @@ struct ComposerView: View {
     }
 
     func setAttachments(_ files: [URL]) {
+        guard canEdit else { return }
         attachments = files
         stageChanges()
     }
@@ -540,6 +606,7 @@ struct ComposerView: View {
     }
 
     func updateText(_ value: String) {
+        guard canEdit else { return }
         if !mentions.isEmpty {
             mentions = MentionQuery.retained(mentions, from: text, to: value, agents: model.roomAgents(room))
         }
@@ -548,9 +615,12 @@ struct ComposerView: View {
     }
 
     func loadDraft() async {
+        draftState = .loading
         do {
-            guard let draft = try await model.roomDraft(room.id), !Task.isCancelled,
-                  editedAt == nil else { return }
+            let result = try await readDraft(model, room.id)
+            guard !Task.isCancelled, room.id == model.currentRoom?.id, editedAt == nil else { return }
+            draftState = .ready
+            guard let draft = result else { return }
             inspectedIDs = model.inspectedRecipients(for: draft)
             // Typed names have no persistent ID. After reopening a draft we
             // cannot distinguish a departed @name from a room-wide message.
@@ -563,7 +633,9 @@ struct ComposerView: View {
             editedAt = draft.updatedAt
             requestedCaret = (draft.body as NSString).length
         } catch {
-            if !Task.isCancelled { model.error = UserFacingError(error) }
+            guard !Task.isCancelled, room.id == model.currentRoom?.id, editedAt == nil else { return }
+            draftState = .failed
+            model.error = UserFacingError(error)
         }
     }
 

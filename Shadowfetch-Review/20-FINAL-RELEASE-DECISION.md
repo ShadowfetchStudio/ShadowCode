@@ -1,3 +1,9 @@
+## Build 1307 · V2
+
+The [recovery check](23-1306-VERIFICATION.md) covers the signed 1306 app and offline Git history. The [V2 comparison](24-EVOLUTION-V2.md) describes the two follow-up corrections. Keep the older GitHub recovery draft intact. It is not a public release.
+
+**VERIFICATION INCOMPLETE.** The production gates remain open for the revised build. No fresh vote is implied.
+
 ## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
 
 VERIFICATION INCOMPLETE. No tribunal has accepted the new package. Prior votes do not transfer.

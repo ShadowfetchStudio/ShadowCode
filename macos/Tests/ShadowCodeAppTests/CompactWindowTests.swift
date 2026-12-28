@@ -30,7 +30,9 @@ import Testing
             let view = HostedView(RootView(), model: app.model, size: Layout.minWindow)
             defer { view.close() }
             await view.settle(1.2)
-            let editor = try #require(view.window.firstResponder as? NSTextView)
+            let fields = view.views(NSTextView.self).filter(\.isEditable)
+            let editor = try #require(view.window.firstResponder as? NSTextView,
+                                      "Editable fields: \(fields.count), attached: \(fields.filter { $0.window === view.window }.count), Find: \(app.model.showFind)")
             editor.insertText("unfinished draft", replacementRange: NSRange(location: NSNotFound, length: 0))
             await view.settle(0.4)
             editor.setSelectedRange(NSRange(location: 3, length: 2))

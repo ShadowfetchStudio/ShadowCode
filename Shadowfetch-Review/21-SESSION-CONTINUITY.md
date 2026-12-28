@@ -1,3 +1,7 @@
+## Build 1307 · V2
+
+The [recovery check](23-1306-VERIFICATION.md) covers the signed 1306 app and offline Git history. The [V2 comparison](24-EVOLUTION-V2.md) describes the two follow-up corrections. Keep the older GitHub recovery draft intact. It is not a public release.
+
 ## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
 
 Continue on review/board97-sc. The active workspace evidence directory is scratch/evo27. Read views.log, corrected-app and corrected-style results, rust3.log, the installation receipts and Bookmark before any rerun. Do not count the interrupted app or stamped attempt as a pass.
