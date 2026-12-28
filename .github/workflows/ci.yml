@@ -11,8 +11,16 @@ jobs:
     runs-on: macos-15
     # The app's own tests take most of the time, so they have their own jobs. This one runs every
     # test that is not in ShadowCodeAppTests, so a new test target can't be left out.
+    # Swift Testing exit assertions require Swift 6.2 or later.
+    env: &swift-test-env
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 45
     steps:
+      - &show-test-toolchain
+        name: Show the test toolchain
+        run: |
+          xcodebuild -version
+          swift --version
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -72,8 +80,10 @@ jobs:
   macos-app-tests:
     name: ShadowCode for Mac (app tests)
     runs-on: macos-15
+    env: *swift-test-env
     timeout-minutes: 75
     steps:
+      - *show-test-toolchain
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -91,8 +101,10 @@ jobs:
   macos-shipped-style:
     name: ShadowCode for Mac (app tests, shipped control style)
     runs-on: macos-15
+    env: *swift-test-env
     timeout-minutes: 75
     steps:
+      - *show-test-toolchain
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

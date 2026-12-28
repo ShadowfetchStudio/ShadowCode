@@ -1,3 +1,7 @@
+## Mac build 1302 · Hosted test toolchain
+
+[Checks on 1301](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52210501179) stopped before Mac test execution. The engine, app and shipped-style jobs could not compile the subprocess assertions in RecoveryInterruptionTests. All three now select Xcode 26.3 on macOS 15 and print tool versions. Keep the original assertions, event verification and strict warnings. Check the new head before signing. Earlier build receipts remain specific to 1301.
+
 ## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
 
 The candidate evidence, interrupted attempts and remaining checks are recorded separately from the 1300 runs below.

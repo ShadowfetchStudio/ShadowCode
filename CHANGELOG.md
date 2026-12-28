@@ -1,6 +1,10 @@
 # Changelog
 
-## 3.0.2 build 1301 — Unreleased Mac candidate
+## 3.0.2 build 1302 — Unreleased Mac candidate
+
+- Select Xcode 26.3 for all three hosted Mac test jobs so Swift Testing can compile the recovery subprocess assertions. Print Xcode and Swift versions before building. No runtime changes.
+
+## 3.0.2 build 1301 — Earlier review build
 
 - Check the audience again if a reviewed draft would reach different agents, including after editing a plain message. Quick Chat uses the same check. Review pasted names and restored mentions before sending.
 - Keep the last streamed reply when quitting during approval. A retired session rejects late writes and the next launch can reclaim the library. Drives without exclusive locking are refused.

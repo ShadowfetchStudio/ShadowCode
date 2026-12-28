@@ -25,6 +25,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 15 | 2026-12-27 | 1300 prospective | 5067.628 | pending | sc26-104 ×1, sc26-135 ×1, sc26-157 ×1, sc1300-incomplete-copy ×2, sc1300-io ×8, sc26-128 ×1, sc1300-interrupted ×2, sc1300-dates ×1 | None verified | Stage all tracked inputs first. Verify the external Scratch image and workspace SSD, record the fixture and get a quiet shared slot before timing. Run the clean release gates before scoring or pushing. <!-- measured --> |
 | 16 | 2026-12-27 | 1301 prospective | 394.735 | pending | sc-wal-handoff ×1 | None verified | Reproduce the WAL fault before changing the lock path. Verify a paused room with a newly added participant and both generations after an installer refusal. <!-- measured --> |
 | 17 | 2026-12-27 | 1300 plus candidate | 10933.114 | pending | sc-wal-reopen ×2, sc-audience-after-edit ×1, sc-installer-rollback ×1, sc-app-host ×1, sc-palette-click ×3, sc-long-reply ×1, sc-legacy-host ×1, sc-package-notice ×1 | None verified | Before signing, repeat full serial UI suites and keep the event-level verification. Require the exact archive, hosted Checks, independent Mac upgrade and live accessibility evidence. Record every timing excursion. <!-- measured --> |
+| 18 | 2026-12-27 | 1301 | 69 | pending | sc-hosted-swift ×1 | None verified | Check hosted compilation and actual execution for all three jobs at the new head before production signing. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1113,6 +1114,56 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1300 plus candidate",
   "build_test_seconds": 10933.114,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 18 · Hosted Swift compatibility · partial · 144.06 s</summary>
+
+~~~json
+{
+  "job": "Hosted Swift compatibility",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 144.06,
+  "outcome": "partial",
+  "evidence": "Run 52210501179 failed at Swift Testing macro compilation in three jobs. Local Swift 6.4 passed three subprocess checks, both app smoke runs and ten documentation tests. See BOOKMARK-EVOLUTION 41–42.",
+  "issues": {
+    "sc-hosted-swift": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "The hosted default compiler did not offer the exit-test macro overload.",
+      "change": "Pin test jobs to Xcode 26.3 and record versions."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "hosted_jobs_affected": 3,
+    "recovery_passed": 3,
+    "app_smoke_runs": 2,
+    "docs_passed": 10
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "pending",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Local subprocess tests and app smoke passed. Hosted rerun pending.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "pending"
+  },
+  "next": "Check hosted compilation and actual execution for all three jobs at the new head before production signing.",
+  "run": 18,
+  "date": "2026-12-27",
+  "version": "1301",
+  "build_test_seconds": 69,
   "crucible": null
 }
 ~~~
