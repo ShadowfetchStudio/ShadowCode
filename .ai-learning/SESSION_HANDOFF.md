@@ -1,3 +1,7 @@
+## Mac build 1305 · Clipped pinned messages
+
+[Shipped-style job on 1304](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52216506930/job/161472246297) reported one issue across 380 tests. With Find and system following off, pinned text landed 19.10 points above the viewport. The local regression reproduced the missing negative correction. The single adjustment now leaves up to 48 points of space and clamps to both document edges. Both local macOS 27.3 styles passed 18 targeted tests each and a separate rerun of the expanded bounds test. Independent source review found no blocker and called for the bottom clamp check, now covered. Row geometry differs from text geometry. Both hosted macOS 15 styles still need to verify the original text limits.
+
 ## Mac build 1304 · Pinned navigation during streaming
 
 [Standard app run on 1303](https://github.com/ShadowfetchStudio/ShadowCode/actions/runs/52212281815/job/161458741146) compiled and reported one issue in 379 tests. Message text landed 380.96 points below the viewport top, exceeding 338. The shipped style passed. Local macOS 27.3 passed even before correction. On the older scroll path a message jump now measures just the destination row and permits one correction after 200 ms. New navigation, live scrolling, scroll keys and removal invalidate it. The original acceptance bounds are unchanged. A new test covers the recorded offset and cancellation. Both local styles passed 18 targeted methods. Verify on hosted macOS 15 before closing.

@@ -71,13 +71,17 @@ import SwiftUI
         lastJump = .now
     }
 
-    /// A lazy row may settle below the requested top. Never take back a
+    /// A lazy row can settle on either side of the requested top. Never take back a
     /// newer navigation, wheel/trackpad movement or keyboard scroll.
     func pinDestination(offset: CGFloat, since request: ContinuousClock.Instant) -> CGFloat? {
-        guard let now, offset > 24, offset < now.window, now.gap > 1,
+        guard let now, abs(offset) < now.window,
               request >= jumped, lastLiveScroll < request, lastKeyScroll < request, !Self.scrollKeyIsRecent(),
               ContinuousClock.now - request < .milliseconds(500) else { return nil }
-        return now.top + min(offset, now.gap)
+        // Leave room for late layout shifts without disturbing a well-placed row.
+        let inset = min(48, now.window / 8)
+        guard offset < -1 || offset > inset + 24 else { return nil }
+        let destination = min(max(0, now.top + offset - inset), max(0, now.height - now.window))
+        return abs(destination - now.top) > 1 ? destination : nil
     }
 
     /// Home, End, Page Up, Page Down and the up and down arrows. AppKit reports a live scroll for a trackpad, a wheel and the scroll bar only.

@@ -1,6 +1,10 @@
 # Changelog
 
-## 3.0.2 build 1304 — Unreleased Mac candidate
+## 3.0.2 build 1305 — Unreleased Mac candidate
+
+- Keep pinned text visible when a growing reply shifts the target above the viewport. Allow a small margin for further movement.
+
+## 3.0.2 build 1304 — Earlier review build
 
 - Correct the position of a pinned message when earlier rows finish laying out during a streaming reply. Leave newer navigation and manual scrolling alone.
 

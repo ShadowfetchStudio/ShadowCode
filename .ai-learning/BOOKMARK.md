@@ -28,6 +28,7 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 18 | 2026-12-27 | 1301 | 69 | pending | sc-hosted-swift ×1 | None verified | Check hosted compilation and actual execution for all three jobs at the new head before production signing. <!-- measured --> |
 | 19 | 2026-12-27 | 1302 | 79 | pending | sc-hosted-swift ×1 | None verified | Verify compilation and test execution on the hosted Xcode 26.3 runner before signing. <!-- measured --> |
 | 20 | 2026-12-27 | 1303 | 223.425 | pending | sc-pin-layout ×1 | None verified | Recheck the original unchanged macOS 15 landing test and watch for delayed layout after user scrolling. <!-- measured --> |
+| 21 | 2026-12-27 | 1304 | 170.859 | pending | sc-pin-layout ×1 | None verified | Recheck the unchanged room jump limits on macOS 15 under both runner styles. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -1266,6 +1267,55 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1303",
   "build_test_seconds": 223.425,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 21 · Hosted Swift compatibility · partial · 272.96 s</summary>
+
+~~~json
+{
+  "job": "Hosted Swift compatibility",
+  "profile": "Mac CI",
+  "unit": "run",
+  "units": 1,
+  "seconds": 272.96,
+  "outcome": "partial",
+  "evidence": "Job 161472246297 measured clipped text. BOOKMARK-EVOLUTION 48–50. Local regression failed before correction. Both targeted runs passed 18 methods per style plus a bounds rerun each. Cost sums reported build and test durations.",
+  "issues": {
+    "sc-pin-layout": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Pinned offset correction only handled positive drift.",
+      "change": "Correct both directions with a bounded inset and preserve scroll ownership."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "hosted_text_offset_points": -19.1,
+    "methods_per_style": 18,
+    "control_styles": 2
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "pending",
+    "Reliability": "pending",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Both local control styles passed 18 methods. Hosted macOS 15 remains unverified.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "pending"
+  },
+  "next": "Recheck the unchanged room jump limits on macOS 15 under both runner styles.",
+  "run": 21,
+  "date": "2026-12-27",
+  "version": "1304",
+  "build_test_seconds": 170.859,
   "crucible": null
 }
 ~~~

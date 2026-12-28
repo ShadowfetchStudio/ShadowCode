@@ -496,7 +496,12 @@ import Testing
         await view.settle(0.3)
         let requested = ContinuousClock.now
         let corrected = try #require(page.place.pinDestination(offset: 380.96, since: requested))
-        #expect(abs(corrected - 460.96) < 2)
+        #expect(abs(corrected - 412.96) < 2)
+        let clipped = try #require(page.place.pinDestination(offset: -19.10, since: requested))
+        #expect(abs(clipped - 12.90) < 2)
+        #expect(page.place.pinDestination(offset: 600, since: requested) == 524)
+        #expect(page.place.pinDestination(offset: -160, since: requested) == 0)
+        #expect(page.place.pinDestination(offset: 48, since: requested) == nil)
         #expect(page.place.pinDestination(offset: 1, since: requested) == nil)
         #expect(page.place.pinDestination(offset: 380.96, since: requested - .seconds(1)) == nil)
         page.place.jump()
@@ -514,6 +519,7 @@ import Testing
         let next = ContinuousClock.now
         #expect(page.place.pinDestination(offset: 100, since: next) != nil)
         NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: list)
+        #expect(page.place.pinDestination(offset: -19.10, since: next) == nil)
         #expect(page.place.pinDestination(offset: 380.96, since: next) == nil)
         await app.close()
     }
