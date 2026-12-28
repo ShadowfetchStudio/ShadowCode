@@ -65,7 +65,7 @@ def snapshot(directory, pin=None):
         # even if a developer's local exclude rules hide them from git status.
         ignored = git("ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--",
                       "macos/Sources", "macos/Resources", "macos/Package.swift", "macos/scripts",
-                      "macos/Tests/Fixtures/fake_acp_agent.py", "macos/THIRD_PARTY_NOTICES.md", "LICENSE")
+                      "macos/Tests/Fixtures/fake_acp_agent.py", "macos/THIRD_PARTY_NOTICES.md", "LICENSE", "NOTICE")
         extra = {name for name in ignored.split(b"\0") if name and not name.endswith(b"/.DS_Store")
                  and b"/__pycache__/" not in name}
         if extra:

@@ -1,3 +1,9 @@
+## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
+
+Continue on review/board97-sc. The active workspace evidence directory is scratch/evo27. Read views.log, corrected-app and corrected-style results, rust3.log, the installation receipts and Bookmark before any rerun. Do not count the interrupted app or stamped attempt as a pass.
+
+---
+
 # Resume with the clean 1300 campaign
 
 The product worktree is projects/shadowcode-board97, review/board97-sc. Check status and HEAD there. Initial clean parent 6f5e7957. The sibling projects/shadowcode-review-1299 worktree preserves review history separately. Keep later review additions there after freezing the build. Preserve all earlier copies and votes. The last local code patch is combined-k.patch, excluding the 22 review documents and five learning files. A clean commit should have revision count 1300. No push or deployment.

@@ -10,7 +10,6 @@ struct MarkdownView: View {
     /// More text is on its way. A code block without its end is then shown plain: colouring and
     /// laying out all of it again for every few words takes too long.
     var growing = false
-    @Environment(AppModel.self) private var model
     @State private var linkNotice: String?
 
     var body: some View {
@@ -22,7 +21,7 @@ struct MarkdownView: View {
             ForEach(Array(stride(from: 0, to: blocks.count, by: size)), id: \.self) { start in
                 MarkdownGroup(blocks: blocks[start...].prefix(size).map {
                     MarkdownBlockView(block: $0, growing: growing, longCodeIsPlain: !ConversationView.isCurrentSystem)
-                }).equatable()
+                }, linkNotice: $linkNotice).equatable()
             }
             if let linkNotice {
                 Text(verbatim: linkNotice).font(.callout)
@@ -32,13 +31,6 @@ struct MarkdownView: View {
         }
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
-        // Agent text is untrusted: links open only as `LinkPolicy` allows.
-        .environment(\.openURL, OpenURLAction { url in
-            let notice = Self.refusal(for: url, dataRoot: CustomAvatars.root)
-            linkNotice = notice
-            model.announcer.announceLatest(notice, key: "markdown-link")
-            return notice == nil ? .systemAction : .discarded
-        })
     }
 
     /// The policy supplies fixed reasons. Never repeat a link or its path in feedback.
@@ -56,6 +48,8 @@ struct MarkdownView: View {
 /// alive. Compare the rendered states, including code style.
 struct MarkdownGroup: View, Equatable {
     let blocks: [MarkdownBlockView]
+    @Binding var linkNotice: String?
+    @Environment(AppModel.self) private var model
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.blocks == rhs.blocks }
 
@@ -65,6 +59,15 @@ struct MarkdownGroup: View, Equatable {
                 blocks[index].equatable()
             }
         }
+        // Keep the URL action inside the equatable group. Replacing it on
+        // the whole reply invalidates every paragraph on each streamed word.
+        // All groups share the same reply-level refusal notice.
+        .environment(\.openURL, OpenURLAction { url in
+            let notice = MarkdownView.refusal(for: url, dataRoot: CustomAvatars.root)
+            linkNotice = notice
+            model.announcer.announceLatest(notice, key: "markdown-link")
+            return notice == nil ? .systemAction : .discarded
+        })
     }
 }
 

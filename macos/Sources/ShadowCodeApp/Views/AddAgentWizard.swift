@@ -472,7 +472,7 @@ struct AgentPermissionChoices: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("What may it do?").font(.title2.weight(.semibold))
-            Text("ShadowCode never approves anything on your behalf. File edits outside the room's project folder are refused.")
+            Text("ShadowCode never approves anything on your behalf. \(PermissionSettings.fileEditScope)")
                 .foregroundStyle(.hintInk)
             Picker("Autonomy", selection: $autonomy) {
                 ForEach(Autonomy.allCases, id: \.self) { level in

@@ -4,15 +4,15 @@ ShadowCode is a free, open-source app where AI agents work together on your proj
 
 **One harness. All models.**
 
-**Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
+**Download:** [ShadowCode 3.0.2 for Mac](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249) (Apple silicon, macOS 15 or later) · [how to install it](#install-on-a-mac)
 
-**Mac review build 3.0.2 (1300)** is unreleased. The download above is the earlier public version. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
+**Mac review build 3.0.2 (1301)** is unreleased. The download above is the earlier public version. See [changes](CHANGELOG.md) and [verification results](Shadowfetch-Review/16-REGRESSION-REPORT.md).
 
 ### An open-source project by Shadowfetch
 
 ShadowCode is a free, open-source harness for AI agents. ShadowCode 3.0 for Mac lets
 independent agents work together in rooms on your project, share one local model that runs
-on your Mac, and ask you before they change anything.
+on your Mac, and request approval for supported actions. Permission controls vary by agent. Grok Bot runs outside ShadowCode’s approval system.
 
 **Your computer. Your models. Your workflow.**
 
@@ -33,7 +33,7 @@ The code is open source; the Shadowfetch and ShadowCode product identity is cove
 </p>
 
 ShadowCode **3.0.2** for Mac is the current release, on
-[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2).
+[GitHub releases](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249).
 What changed: [CHANGELOG](CHANGELOG.md). The earlier 2.x app for Linux and Windows is
 described in [ShadowCode 2.x](#shadowcode-2x-for-linux-and-windows) below.
 
@@ -95,23 +95,20 @@ What 3.0 does and doesn't do yet: [docs/MAC_PARITY.md](docs/MAC_PARITY.md).
 > `~/Library/Application Support/ShadowCode`. It holds your rooms and settings, and deleting
 > it does not solve the problem. We have not seen it on macOS 27.
 
-1. From the [3.0.2 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2),
-   download the ZIP (`ShadowCode-3.0.2-…-arm64.zip`) and the `.sha256` file beside it.
+1. From the [3.0.2 release](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249),
+   download the ZIP (`ShadowCode-3.0.2-1249.zip`) and the `.sha256` file beside it.
 2. Check the download in Terminal, in the folder you saved both files to:
 
    ```bash
-   shasum -a 256 -c ShadowCode-3.0.2-*-arm64.zip.sha256
+   shasum -a 256 -c ShadowCode-3.0.2-1249.zip.sha256
    ```
 
    It should print the ZIP's name followed by `OK`.
 3. Open the ZIP and drag **ShadowCode** to Applications. It replaces a 2.x ShadowCode for
    Mac if you have one (see [Your data](#your-data)).
-4. The app is signed for development (Apple Development, team
-   MJ53Q33F9P, hardened runtime) and **is not notarized** by Apple, so Gatekeeper may block
-   it on your Mac with a message that Apple could not verify it. Choose **Done**, then open
-   **System Settings › Privacy & Security**, scroll to **Security**, click **Open Anyway**
-   next to ShadowCode and confirm. You do this once. (On macOS 15 and later, Control-click ›
-   Open no longer gets past this check.)
+4. Open **ShadowCode**. Build 1249 is signed with Developer ID and notarized.
+   If macOS cannot verify the app, stop and check the download and checksum
+   against the release page before trying again.
 
 ShadowCode doesn't check for updates. Before you update to 3.0.2, quit ShadowCode and copy
 the whole `~/Library/Application Support/ShadowCode` folder, so that you can go back.
@@ -283,7 +280,7 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
 
 ### Known limitations
 
-- The app is not notarized by Apple. See [Install on a Mac](#install-on-a-mac).
+- These source changes are under review. For the notarized public build see [Install on a Mac](#install-on-a-mac).
 - Grok Bot is a Preview: it hasn't completed a live round trip with Grok Bot itself.
 - An agent's **Install** button hasn't yet downloaded from GitHub in testing (see
   [Agents](#agents)). OpenClaw running commands (off by default) wasn't exercised live.
@@ -292,9 +289,13 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   offers **Move Damaged Database Aside…**. Use **Reveal Data Folder** to find your files.
   Moving a library keeps a dated backup and starts a fresh one when you reopen ShadowCode.
   It does not repair the original. ShadowCode tries to save a copy before changing the
-  library format and can keep up to three automatic copies. The update can proceed
-  even if that copy fails. **Restore Copy** checks a selected file before replacing
+  library format. It normally keeps three automatic copies. Older formats and
+  interrupted upgrades can leave more copies when the original is uncertain. An update can proceed
+  even if the backup fails. **Restore Copy** checks a selected file before replacing
   the library. Choose only a copy you trust. Later changes will be missing.
+  In the review build, if a drive cannot lock your library, ShadowCode stops before opening it for
+  changes. Quit every copy and move a complete copy of the data folder to a
+  local drive that supports locking. Keep the original intact.
   Make your own backup before updating. To do that,
   quit ShadowCode, then copy the whole `~/Library/Application Support/ShadowCode` folder to
   another disk. To go back, quit ShadowCode and put that folder back in the same place. Keys
@@ -303,10 +304,12 @@ migrate or remove 2.x settings and history (the `config`, `data` and `state` fol
   which are in the Mac's preferences. If you
   see a warning about an incomplete move, keep all files with the displayed backup name
   together with the original folder.
-- In 3.0.2, only one copy of ShadowCode can have a library open. A second copy, such as a
+- In the review build, only one copy of ShadowCode can have a library open. A second copy, such as a
   download opened beside the installed app, says that ShadowCode is already open and changes
-  nothing. Quit the other copy first to use it. On a drive that can't lock files (some
-  network drives) ShadowCode can't tell, so open one copy only.
+  nothing. Quit the other copy first to use it. If the drive cannot lock folders,
+  leave the original intact. With every copy closed, restore the complete folder
+  at the location above on a Mac whose home folder supports locking. Preserve any
+  existing library there separately first. Reopen and check rooms, drafts and files.
 - When Hermes reads a web page, the address is checked before and after the request, but a
   name that changes its address in between (DNS rebinding) could still make the request
   itself reach a private address; its answer is then discarded.

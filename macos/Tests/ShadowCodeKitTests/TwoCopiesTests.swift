@@ -108,11 +108,16 @@ import Testing
         await #expect(throws: Never.self) { await (try openLibrary(paths)).shutdown() }
     }
 
-    /// Some network and third-party drives can't lock. A library there opens as it always did.
-    @Test func aDriveThatCannotLockStillOpensItsLibrary() throws {
+    @Test func aDriveThatCannotLockMustNotStartAnUnprotectedWriter() throws {
         let folder = temporaryDirectory()
         for refusal in [ENOTSUP, EOPNOTSUPP, ENOSYS] {
-            #expect(try LibraryLock.take(folder, lock: { _ in errno = refusal; return -1 }) == nil)
+            func unsupported(_ directory: URL) throws -> LibraryLock? {
+                try LibraryLock.take(directory, lock: { _ in errno = refusal; return -1 })
+            }
+            #expect(try unsupported(folder) == nil)
+            #expect { try LibraryLock.forWriting(folder, acquire: unsupported) } throws: {
+                $0.localizedDescription.contains("cannot lock") && ($0 as? ShadowError)?.nextStep?.contains("whole folder") == true
+            }
         }
         #expect(throws: ShadowError.self) { try LibraryLock.take(folder, lock: { _ in errno = EWOULDBLOCK; return -1 }) }
         // An interrupted attempt is tried again.
@@ -190,6 +195,37 @@ import Testing
             try await first.store.setSetting("handoff", "late")
         }
         #expect(try await next.store.setting("handoff") == "current")
+        await next.shutdown()
+    }
+
+    @Test func retiredConnectionCannotCreateOrModifyALibrary() throws {
+        let url = temporaryDirectory().appendingPathComponent("retired.sqlite")
+        #expect(throws: ShadowError.self) { _ = try SQLiteConnection.retiredReader(path: url.path) }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        let writer = try SQLiteConnection(path: url.path)
+        try writer.execute("CREATE TABLE entries (id INTEGER)")
+        let reader = try SQLiteConnection.retiredReader(path: url.path)
+        #expect(try reader.userVersion() == 0)
+        #expect(try reader.byteCount() > 0)
+        #expect(try reader.query("PRAGMA data_version").first?.int("data_version") != nil)
+        #expect(throws: ShadowError.self) { try reader.execute("PRAGMA user_version = 9") }
+        #expect(throws: ShadowError.self) { try reader.execute("PRAGMA query_only = OFF") }
+        #expect(throws: ShadowError.self) { try reader.execute("INSERT INTO entries VALUES (1)") }
+        #expect(throws: ShadowError.self) { try reader.execute("DROP TABLE entries") }
+        #expect(try reader.query("SELECT * FROM entries").isEmpty)
+    }
+
+    @Test func lateTurnWritesStopBeforeTouchingTheRetiredReader() async throws {
+        let paths = AppPaths(root: temporaryDirectory().appendingPathComponent("library"))
+        let first = try openLibrary(paths)
+        try await first.store.setSetting("handoff", "saved")
+        await first.shutdown()
+        let store = first.store
+        await #expect(throws: ShadowError.cancelled) { try await store.updateMessage(id: "late", body: "reply", complete: true) }
+        await #expect(throws: ShadowError.cancelled) { try await store.recordUsage(taskID: "late", turns: 1, tokens: 2) }
+        await #expect(throws: ShadowError.cancelled) { _ = try await store.expireUnsentApproval("late") }
+        let next = try openLibrary(paths)
+        #expect(try await next.store.setting("handoff") == "saved")
         await next.shutdown()
     }
 

@@ -200,6 +200,22 @@ private struct PolicyAdapter: AgentAdapter {
         await c.shutdown()
     }
 
+    @Test func aDepartedParticipantCannotConsumeTheOriginalFailureOnRetry() async throws {
+        let root = temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (c, room, agent) = try await fixture(root, PolicyAdapter())
+        let item = TaskRecord(workspaceID: room.workspaceID, roomID: room.id, ownerAgentID: agent.id,
+                              correlationID: newID(), objective: "Retry me", state: .failed)
+        try await c.store.createTask(item, message: nil)
+        try await c.setParticipant(false, agentID: agent.id, roomID: room.id)
+        await #expect { _ = try await c.retry(taskID: item.id) } throws: {
+            $0.localizedDescription.contains("no longer in this room")
+        }
+        #expect(try await c.store.task(item.id)?.needsAttention == true)
+        #expect(try await c.tasks(roomID: room.id).map(\.id) == [item.id])
+        await c.shutdown()
+    }
+
     @Test func rejectionOfARetryKeepsTheOriginalInTheInbox() async throws {
         let root = temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

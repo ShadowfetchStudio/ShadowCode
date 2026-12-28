@@ -23,6 +23,8 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
 | 13 | 2026-12-27 | 1298 | 786.626994 | pending | sc26-102 ×1, format-counts ×1 | None verified | Check the model received the expected foreground task before queueing. Inspect each terminal job count and test delayed acceptance. Run the frozen regression before the separate long diagnostics. <!-- measured --> |
 | 14 | 2026-12-27 | 1299 prospective | 610.593456 | pending | sc26-103 ×1, concurrent-store-fixture ×1, pin-after-room-switch ×2 | None verified | Measure both directions of a room change. Warm both readers, hold an earlier view and verify a saved pin after another connection changes the task plan. Keep the original time and size limits. <!-- measured --> |
 | 15 | 2026-12-27 | 1300 prospective | 5067.628 | pending | sc26-104 ×1, sc26-135 ×1, sc26-157 ×1, sc1300-incomplete-copy ×2, sc1300-io ×8, sc26-128 ×1, sc1300-interrupted ×2, sc1300-dates ×1 | None verified | Stage all tracked inputs first. Verify the external Scratch image and workspace SSD, record the fixture and get a quiet shared slot before timing. Run the clean release gates before scoring or pushing. <!-- measured --> |
+| 16 | 2026-12-27 | 1301 prospective | 394.735 | pending | sc-wal-handoff ×1 | None verified | Reproduce the WAL fault before changing the lock path. Verify a paused room with a newly added participant and both generations after an installer refusal. <!-- measured --> |
+| 17 | 2026-12-27 | 1300 plus candidate | 10933.114 | pending | sc-wal-reopen ×2, sc-audience-after-edit ×1, sc-installer-rollback ×1, sc-app-host ×1, sc-palette-click ×3, sc-long-reply ×1, sc-legacy-host ×1, sc-package-notice ×1 | None verified | Before signing, repeat full serial UI suites and keep the event-level verification. Require the exact archive, hosted Checks, independent Mac upgrade and live accessibility evidence. Record every timing excursion. <!-- measured --> |
 
 ## Bookmark evidence
 
@@ -952,6 +954,165 @@ The initial six entries cover local diagnostics in UTC. The detailed timings mea
   "date": "2026-12-27",
   "version": "1300 prospective",
   "build_test_seconds": 5067.628,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 16 · ShadowCode review corrections · partial · timing pending</summary>
+
+~~~json
+{
+  "job": "ShadowCode review corrections",
+  "profile": "native-portable-enterprise-m6-local",
+  "unit": "finding",
+  "units": 1,
+  "seconds": null,
+  "outcome": "partial",
+  "evidence": "Build 1301 N interim receipts. 41 UI methods and four focused methods passed in overlapping runs. Core 138-method selection failed at immediate reopen. Stamped run incomplete. See Evolution report.",
+  "issues": {
+    "sc-wal-handoff": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "The next writer failed while switching to WAL after a pending approval. A final green summary hid issue events.",
+      "change": "Inspect every event, repeat immediate reopen, and verify retained reader denial."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "counted_operations": 8,
+    "resolver_equivalence_inputs": 16224,
+    "interrupted_stamped_runs": 1
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "partial | Candidate N passed the 41-method UI selection. Full customer journeys remain open.",
+    "Reliability": "fail | Immediate reopen failed in TwoCopiesTests and repeated stress tests.",
+    "Performance": "pending",
+    "Visual craftsmanship": "pending",
+    "Distinctive value": "pending",
+    "Accessibility": "pending",
+    "Testing": "partial | Timings cover eight preserved operation receipts only. Overall elapsed unavailable after interruption.",
+    "Security and data integrity": "pending",
+    "Distribution readiness": "pending"
+  },
+  "next": "Reproduce the WAL fault before changing the lock path. Verify a paused room with a newly added participant and both generations after an installer refusal.",
+  "run": 16,
+  "date": "2026-12-27",
+  "version": "1301 prospective",
+  "build_test_seconds": 394.735,
+  "crucible": null
+}
+~~~
+
+</details>
+
+<details><summary>Run 17 · Evolution 20x20 · partial · 8263.13 s</summary>
+
+~~~json
+{
+  "job": "Evolution 20x20",
+  "profile": "Mac handoff and distribution",
+  "unit": "run",
+  "units": 1,
+  "seconds": 8263.134,
+  "outcome": "partial",
+  "evidence": "Shadowfetch-Review/22-EVOLUTION.md and .ai-learning/BOOKMARK-EVOLUTION.md. Costs sum eleven completed Swift suite durations, including overlapping processes and failed runs. Focused builds and diagnostics are excluded. Release gates remain open.",
+  "issues": {
+    "sc-wal-reopen": {
+      "kind": "rework",
+      "count": 2,
+      "seconds": null,
+      "cause": "Guards alone did not eliminate the lock error.",
+      "change": "Require complete event counts and query-only retired access with compatible file locking."
+    },
+    "sc-audience-after-edit": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Editing a reviewed plain draft discarded the audience.",
+      "change": "Remember the inspected set through edits and forget it after both text and attachments clear."
+    },
+    "sc-installer-rollback": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Rotating backups before checking for a running copy lost a generation.",
+      "change": "Stage and verify both generations before promotion."
+    },
+    "sc-app-host": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "A detached mention row read a missing environment object.",
+      "change": "Pass the agent directory explicitly and run both full styles."
+    },
+    "sc-palette-click": {
+      "kind": "rework",
+      "count": 3,
+      "seconds": null,
+      "cause": "The mouse event did not open a result on the standard full run. Isolated tests missed it.",
+      "change": "Use a full-width borderless control with a minimum target and require the actual click in the entire suite."
+    },
+    "sc-long-reply": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Repeated stamped runs exceeded budget with reply-wide URL action changes.",
+      "change": "Scope link handling per group. Retain absolute and relative gates."
+    },
+    "sc-legacy-host": {
+      "kind": "rework",
+      "count": 1,
+      "seconds": null,
+      "cause": "Legacy Linux scripts and Control shortcuts did not run cleanly on macOS.",
+      "change": "Keep the original failures and require a native Linux host."
+    },
+    "sc-package-notice": {
+      "kind": "mistake",
+      "count": 1,
+      "seconds": null,
+      "cause": "The project notice was missing from packaging.",
+      "change": "Check missing and empty notices plus actual team and signature metadata."
+    }
+  },
+  "verified": {},
+  "metrics": {
+    "handoff_before_errors": 7,
+    "handoff_before_trials": 250,
+    "handoff_after_errors": 0,
+    "handoff_after_trials": 500,
+    "mean_handoff_batch_seconds": 13.833,
+    "installed_generations_retained": 2,
+    "core_executed": 865,
+    "app_executed": 373,
+    "word_before_ms": 21.058,
+    "word_after_ms": 4.459,
+    "concurrent_word_median_ms": 21.542,
+    "browser_passes": 129,
+    "browser_failures": 7,
+    "rust_passes": 1506,
+    "snapshots_generated": 104
+  },
+  "quality": {
+    "Workflow efficiency": "pending",
+    "Usability": "partial | Paused composer tests retained both drafts on membership change. Live workflows pending.",
+    "Reliability": "partial | Two batches of 250 reopen repetitions with no recorded issues. Eight active hours pending.",
+    "Performance": "partial | 13.833 s mean for 250 handoffs. Stamped reply benchmark changed from 21.058 to 4.459 ms after scoping the URL handler.",
+    "Visual craftsmanship": "partial | 104 offscreen fixtures generated and representative captures inspected. Native tabs remain unverified.",
+    "Distinctive value": "pending",
+    "Accessibility": "partial | Length warning and retry labels passed inspection. VoiceOver is pending.",
+    "Testing": "partial | 865 core and 373 standard application methods passed. Legacy Linux and opt-in checks remain.",
+    "Security and data integrity": "partial | Both install generations retained and reviewed participants preserved. Live account checks pending.",
+    "Distribution readiness": "partial | Previous public signature verified. Candidate Apple and GitHub checks still required."
+  },
+  "next": "Before signing, repeat full serial UI suites and keep the event-level verification. Require the exact archive, hosted Checks, independent Mac upgrade and live accessibility evidence. Record every timing excursion.",
+  "run": 17,
+  "date": "2026-12-27",
+  "version": "1300 plus candidate",
+  "build_test_seconds": 10933.114,
   "crucible": null
 }
 ~~~

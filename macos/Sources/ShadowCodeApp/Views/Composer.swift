@@ -188,6 +188,8 @@ struct ComposerView: View {
     @State private var text = ""
     @State private var showingRecipients = false
     @State private var reviewingSend = false
+    // A preview is not consent to send, nor is it a picker selection.
+    @State private var inspectedIDs: Set<String>?
     @State private var caret = 0
     @State private var requestedCaret: Int?
     @State private var textHeight = ComposerTextView.minTextHeight
@@ -252,6 +254,10 @@ struct ComposerView: View {
                 if !room.isArchived && !room.agentIDs.isEmpty {
                     Button("Recipients") {
                         reviewingSend = false
+                        if !showingRecipients {
+                            let preview = RecipientPreview(draft: draft(at: editedAt ?? .now), room: room, model: model)
+                            remember(preview.recipients, for: preview.draft)
+                        }
                         showingRecipients.toggle()
                     }
                         .buttonStyle(.borderless)
@@ -263,7 +269,7 @@ struct ComposerView: View {
                         .accessibilityHint("Check who gets a task and how to share another agent’s reply.")
                         .popover(isPresented: $showingRecipients) {
                             RecipientPreview(draft: draft(at: editedAt ?? .now), room: room, model: model,
-                                             confirm: reviewingSend ? { ids in send(confirmed: ids) } : nil)
+                                             inspectedIDs: inspectedIDs, confirm: reviewingSend ? { ids in send(confirmed: ids) } : nil)
                         }
                 }
                 Button { dictate() } label: { Image(systemName: "mic") }
@@ -320,7 +326,7 @@ struct ComposerView: View {
             let selected = index.map { agents[$0] }
             guard old.ids != new.ids || highlightedID != selected?.id else { return }
             highlightedID = selected?.id
-            model.announcer.announceLatest(selected.map { "\(agents.count) \(agents.count == 1 ? "agent" : "agents"), \(suggestionName($0))" }, key: "mentions")
+            model.announcer.announceLatest(selected.map { "\(agents.count) \(agents.count == 1 ? "agent" : "agents"), \(suggestionName($0, directory: model.agents))" }, key: "mentions")
         }
         .onDisappear {
             guard !quickChat, editedAt != nil else { return }
@@ -354,7 +360,7 @@ struct ComposerView: View {
                 FittedScroll(maxHeight: suggestionHeight, estimate: CGFloat(agents.count) * 26) {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
-                            suggestion(agent, chosen: index == selected)
+                            suggestion(agent, chosen: index == selected, directory: model.agents)
                         }
                     }
                 }
@@ -370,8 +376,8 @@ struct ComposerView: View {
         .accessibilityLabel("Mention suggestions")
     }
 
-    private func suggestionName(_ agent: AgentRecord) -> String {
-        let namesakes = model.agents.filter {
+    private func suggestionName(_ agent: AgentRecord, directory: [AgentRecord]) -> String {
+        let namesakes = directory.filter {
             room.agentIDs.contains($0.id) && $0.name.caseInsensitiveCompare(agent.name) == .orderedSame
         }
         guard namesakes.count > 1 else { return agent.name }
@@ -381,7 +387,7 @@ struct ComposerView: View {
         return "\(label) · \(index + 1) of \(siblings.count)"
     }
 
-    func suggestion(_ agent: AgentRecord, chosen: Bool) -> some View {
+    func suggestion(_ agent: AgentRecord, chosen: Bool, directory: [AgentRecord]) -> some View {
         Button { insert(agent) } label: {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark")
@@ -389,7 +395,7 @@ struct ComposerView: View {
                     .frame(width: 16).opacity(chosen ? 1 : 0)
                     .accessibilityHidden(true)
                 AgentAvatar(agent, size: 18).accessibilityHidden(true)
-                Text(suggestionName(agent))
+                Text(suggestionName(agent, directory: directory))
                 if !agent.role.isEmpty { Text(agent.role).foregroundStyle(.secondary).lineLimit(1) }
                 Spacer()
             }
@@ -456,7 +462,8 @@ struct ComposerView: View {
                     }
                     .buttonStyle(.plain)
                     .help(gone ? "\(name) was moved or deleted. Click to remove it." : "Remove \(name)")
-                    .accessibilityLabel("Remove attachment \(name)" + (gone ? ", missing" : ""))
+                    .accessibilityLabel("Remove attachment \(name)")
+                    .accessibilityValue(gone ? "Missing" : "")
                 }
             }
         }
@@ -474,7 +481,7 @@ struct ComposerView: View {
             guard let index = selected else { return false }
             let next = agents[(index + (key == .up ? -1 : 1) + agents.count) % agents.count]
             highlightedID = next.id
-            model.announcer.announceLatest(suggestionName(next), key: "mentions")
+            model.announcer.announceLatest(suggestionName(next, directory: model.agents), key: "mentions")
             return true
         case .escape:
             guard !agents.isEmpty else { return false }
@@ -509,7 +516,23 @@ struct ComposerView: View {
 
     func setAttachments(_ files: [URL]) {
         attachments = files
+        stageChanges()
+    }
+
+    private func stageChanges() {
+        // Editing a reviewed room-wide message is not consent to add new
+        // members. Only discard the review when the draft is cleared.
+        if text.isEmpty && attachments.isEmpty { inspectedIDs = nil }
         editedAt = quickChat ? .now : model.stageDraft(draft(at: .now))
+        if !quickChat, let editedAt, let inspectedIDs {
+            model.rememberRecipients(inspectedIDs, for: draft(at: editedAt))
+        }
+    }
+
+    private func remember(_ recipients: [AgentRecord]?, for draft: Draft) {
+        let ids = Set(recipients?.map(\.id) ?? [])
+        inspectedIDs = ids
+        if !quickChat { model.rememberRecipients(ids, for: draft) }
     }
 
     func draft(at date: Date) -> Draft {
@@ -521,13 +544,19 @@ struct ComposerView: View {
             mentions = MentionQuery.retained(mentions, from: text, to: value, agents: model.roomAgents(room))
         }
         text = value
-        editedAt = quickChat ? .now : model.stageDraft(draft(at: .now))
+        stageChanges()
     }
 
     func loadDraft() async {
         do {
             guard let draft = try await model.roomDraft(room.id), !Task.isCancelled,
                   editedAt == nil else { return }
+            inspectedIDs = model.inspectedRecipients(for: draft)
+            // Typed names have no persistent ID. After reopening a draft we
+            // cannot distinguish a departed @name from a room-wide message.
+            if inspectedIDs == nil, draft.mentions.isEmpty, draft.body.contains("@") {
+                inspectedIDs = []
+            }
             text = draft.body
             mentions = draft.mentions
             attachments = draft.attachments.map { URL(fileURLWithPath: $0) }
@@ -542,16 +571,17 @@ struct ComposerView: View {
         guard canSend else { return }
         let draft = draft(at: editedAt ?? .now)
         var expected = confirmed
-        if !mentions.isEmpty, confirmed == nil {
-            // A pasted name or a provider renamed since the draft was saved
-            // can add someone the user didn't pick. Show the actual targets.
-            let preview = RecipientPreview(draft: draft, room: room, model: model)
-            guard let recipients = preview.recipients, !preview.needsConfirmation else {
+        if confirmed == nil, !mentions.isEmpty || text.contains("@") || inspectedIDs != nil,
+           (try? Limits.message(text)) != nil {
+            let preview = RecipientPreview(draft: draft, room: room, model: model, inspectedIDs: inspectedIDs)
+            let resolution = preview.resolution
+            guard let resolution, resolution.reason == nil else {
+                if inspectedIDs == nil { remember(resolution?.recipients, for: draft) }
                 reviewingSend = true
                 showingRecipients = true
                 return
             }
-            expected = Set(recipients.map(\.id))
+            expected = Set(resolution.recipients.map(\.id))
         }
         let revision = editedAt
         let files = attachments
@@ -563,6 +593,7 @@ struct ComposerView: View {
             // Keep any next message that was typed while the database was committing the first.
             guard editedAt == revision, text == draft.body, files == attachments else { return }
             text = ""
+            inspectedIDs = nil
             mentions = []
             attachments = []
         }
@@ -576,27 +607,38 @@ struct RecipientPreview: View {
     let draft: Draft
     let room: Room
     let model: AppModel
+    var inspectedIDs: Set<String>? = nil
     var confirm: ((Set<String>) -> Void)? = nil
 
-    var needsConfirmation: Bool {
-        guard !draft.mentions.isEmpty, let recipients else { return false }
-        return recipients.contains { !draft.mentions.contains($0.id) }
-    }
+    var needsConfirmation: Bool { resolution?.reason != nil }
+    var recipients: [AgentRecord]? { resolution?.recipients }
 
-    // Store.turnContext filters Store.agents() in creation order. Room order
-    // can differ. Match the order used for dispatch and for namesake labels.
+    // Match dispatch order, including namesake labels. A nil result means
+    // that membership or a name cannot be resolved, not "send to everyone".
     private var agents: [AgentRecord] {
         model.agents.filter { room.agentIDs.contains($0.id) }
     }
 
-    var recipients: [AgentRecord]? {
+    var resolution: (recipients: [AgentRecord], reason: String?)? {
         let members = agents
         let ids = Set(members.map(\.id))
         guard room.id == draft.roomID, !members.isEmpty, ids == Set(room.agentIDs),
               Set(draft.mentions).isSubset(of: ids) else { return nil }
         let prompt = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let addressed = try? Coordinator.resolvedAddresses(prompt, mentions: draft.mentions, agents: members) else { return nil }
-        return addressed.isEmpty ? members : addressed
+        guard prompt.count <= Limits.messageCharacters,
+              let addressed = try? Coordinator.resolvedAddresses(prompt, mentions: draft.mentions, agents: members) else { return nil }
+        let targets = addressed.isEmpty ? members : addressed
+        if let inspectedIDs, inspectedIDs != Set(targets.map(\.id)) {
+            if inspectedIDs.isEmpty {
+                return (targets, "Check who will receive this message before sending. A name may have changed.")
+            }
+            return (targets, "The recipients changed after you checked them. Review the new list before sending.")
+        }
+        if draft.mentions.isEmpty {
+            return (targets, addressed.count > 1 ? "This message names several agents. Check quoted and pasted names before sending." : nil)
+        }
+        let added = addressed.contains { !draft.mentions.contains($0.id) }
+        return (targets, added ? "The message names more agents than you picked. Check who will receive it." : nil)
     }
 
     private func label(for agent: AgentRecord, among members: [AgentRecord]) -> String {
@@ -612,14 +654,15 @@ struct RecipientPreview: View {
     }
 
     var body: some View {
+        let audience = resolution
         VStack(alignment: .leading, spacing: 10) {
             Text("Recipients and sharing").font(.headline).accessibilityAddTraits(.isHeader)
-            FittedScroll(maxHeight: 338, estimate: 268) { details }
+            FittedScroll(maxHeight: 338, estimate: 268) { details(audience) }
             HStack {
                 Spacer()
-                if let confirm, let recipients {
+                if let confirm, let recipients = audience?.recipients {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Button("Send to \(recipients.count) agents") {
+                    Button(recipients.count == 1 ? "Send to 1 agent" : "Send to \(recipients.count) agents") {
                         dismiss()
                         confirm(Set(recipients.map(\.id)))
                     }
@@ -635,12 +678,12 @@ struct RecipientPreview: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var details: some View {
+    private func details(_ audience: (recipients: [AgentRecord], reason: String?)?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let recipients {
+            if let recipients = audience?.recipients {
                 let members = agents
-                if needsConfirmation {
-                    Text("The message names more agents than you picked. Check who will receive it.")
+                if let reason = audience?.reason {
+                    Text(reason)
                         .foregroundStyle(.warningInk)
                 }
                 Text(recipients.count == members.count ? "Everyone in this room (\(recipients.count))" : "Who gets a task (\(recipients.count))")
@@ -660,6 +703,9 @@ struct RecipientPreview: View {
                 if recipients.contains(where: { $0.kind == .grokBot }) {
                     Text("Grok Bot’s webhook receives your message and delivery instructions with a result folder path. ShadowCode adds no room history or workspace memory to this request.")
                 }
+            } else if draft.body.trimmingCharacters(in: .whitespacesAndNewlines).count > Limits.messageCharacters {
+                Text("Shorten your message to \(Limits.messageCharacters.formatted()) characters or fewer to check recipients.")
+                    .foregroundStyle(.warningInk)
             } else {
                 Text("A participant is missing or a name has changed or is ambiguous. Check the room and pick one agent per name from the @ list.")
                     .foregroundStyle(.warningInk)

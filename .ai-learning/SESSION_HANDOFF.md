@@ -1,5 +1,10 @@
 # ShadowCode engineering handoff
 
+## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
+
+Resume the recorded verification before release. Check the commit count, current branch and outstanding platform gates.
+
+
 ## 27 December 2026 · Build 1300 review
 
 Read the [dashboard](../Shadowfetch-Review/00-MASTER-DASHBOARD.md), [continuity notes](../Shadowfetch-Review/21-SESSION-CONTINUITY.md) and [test results](../Shadowfetch-Review/16-REGRESSION-REPORT.md) first. Review only. Do not push until the entire certification passes. The original local checkpoint is 6f5e7957. Review notes after the candidate commit belong on the separate evidence branch, preserving the tested source identity. Check for an existing campaign receipt before reserving a new scope. Keep the active display, normal profile and installs undisturbed. Run Bookmark before the next production job.

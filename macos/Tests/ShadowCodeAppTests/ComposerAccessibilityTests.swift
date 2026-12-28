@@ -43,20 +43,46 @@ import Testing
 
             let reopened = HostedView(ComposerView(room: room), model: app.model)
             defer { reopened.close() }
-            var expected = names
-            if missing { expected[removed] += ", missing" }
             let chips = await reopened.elements().filter { $0.label.hasPrefix("Remove attachment ") }
-            #expect(chips.map(\.label) == expected)
+            #expect(chips.map(\.label) == names)
+            #expect(chips.filter { $0.value == "Missing" }.map(\.label) == (missing ? [names[removed]] : []))
             let help = NSSelectorFromString("accessibilityHelp")
             for (chip, folder) in zip(chips, folders) {
                 try #require(chip.object.responds(to: help))
                 let words = try #require(chip.object.perform(help)?.takeUnretainedValue() as? String)
                 #expect(words.contains("\(folder)/notes.md") && !words.contains(app.project.path))
             }
-            try #require(await reopened.press(expected[removed]))
+            try #require(await reopened.press(names[removed]))
             #expect(await reopened.elements().contains { $0.label == "Remove attachment notes.md" })
             try await app.model.flushDraft(room.id)
             #expect(try await app.coordinator.draft(roomID: room.id)?.attachments == [files[1 - removed].path])
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func missingStatusCannotImpersonateAnActualFilename(reverse: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let room = try await app.room("Files")
+            let missing = app.project.appendingPathComponent("notes.md")
+            let present = app.project.appendingPathComponent("notes.md, missing")
+            try "fixture".write(to: present, atomically: true, encoding: .utf8)
+            let files = reverse ? [present, missing] : [missing, present]
+            app.model.stageDraft(Draft(roomID: room.id, body: "Read", attachments: files.map(\.path)))
+            try await app.model.flushDraft(room.id)
+            app.model.selection = .room(room.id)
+            let view = HostedView(ComposerView(room: room), model: app.model)
+            defer { view.close() }
+            let chips = await view.elements().filter { $0.label.hasPrefix("Remove attachment ") }
+            #expect(chips.map(\.label) == files.map { "Remove attachment \($0.lastPathComponent)" })
+            #expect(chips.filter { $0.value == "Missing" }.map(\.label) == ["Remove attachment notes.md"])
+            try #require(await view.press("Remove attachment notes.md"))
+            try await app.model.flushDraft(room.id)
+            #expect(try await app.coordinator.draft(roomID: room.id)?.attachments == [present.path])
         } catch {
             await app.close()
             throw error
@@ -140,13 +166,23 @@ import Testing
             defer { sidebar.close() }
             let rows = await sidebar.elements()
             let pixels = Pixels(try #require(sidebar.bitmap.cgImage))
-            for title in ["Rooms", "Workspace", "Status: " + app.model.statusLine.text] {
+            for title in ["Rooms", "Workspace", "Settings", "Status: " + app.model.statusLine.text] {
                 let row = try #require(rows.last {
                     ($0.label == title || $0.value == title) && sidebar.frame(of: $0).midX < Layout.sidebar.ideal
                 }, "Missing \(title)")
                 let ratio = try #require(InkTests.wordRatio(of: row, in: sidebar, pixels))
                 #expect(ratio >= 4.5, "\(title), dark \(dark), increased \(increased): \(ratio)")
             }
+
+            let empty = try await app.room("Start")
+            app.model.selection = .room(empty.id)
+            try #require(await eventually { app.model.currentRoom?.id == empty.id && app.model.messages.isEmpty })
+            let heading = try #require(await sidebar.elements().first {
+                ($0.label + $0.value).contains("Start the conversation")
+            })
+            let rendered = Pixels(try #require(sidebar.bitmap.cgImage))
+            let headingRatio = try #require(InkTests.wordRatio(of: heading, in: sidebar, rendered))
+            #expect(headingRatio >= 4.5, "Empty room heading, dark \(dark), increased \(increased): \(headingRatio)")
 
             let paths = AppPaths(root: app.root.appendingPathComponent(String(repeating: "long-folder-", count: 7)))
             let failure = StartupFailure(CocoaError(.fileWriteOutOfSpace), paths: paths, libraryClosed: true)

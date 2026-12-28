@@ -1,5 +1,10 @@
 # Design decisions (ShadowCode 3.0 for Mac, milestone M1)
 
+## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
+
+For WAL handoff, keep SQL permissions restricted on a lock-compatible descriptor. Bind checked recipients through edits and verify the exact set at dispatch. Preserve the prior installation on abort.
+
+
 ## 27 December 2026 · Build 1300 review
 
 Group a draft body and its file references in a single transaction. If a writer is already running, use a savepoint to preserve unrelated edits. Compare the complete saved row with an exactly representable test time. Bind a picked participant to its ID. Ask for confirmation if names in the text would widen the audience, and check the roster at dispatch. Determine prompt eligibility before limiting history. Preserve visible revision neighbors and fetch interruption state without relying on the first 200 completed tasks.

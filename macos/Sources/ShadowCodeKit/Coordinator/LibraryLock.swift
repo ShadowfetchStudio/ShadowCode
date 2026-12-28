@@ -17,7 +17,7 @@ final class LibraryLock: Sendable {
 
     deinit { close(folder) }
 
-    /// Only a drive that explicitly lacks flock support can open without protection.
+    /// A nil result means the drive explicitly lacks flock support. Never start a writer without ownership.
     /// Failure to open the directory tells us nothing about its locking capabilities.
     static func take(_ library: URL,
                      openFolder: (String) -> Int32 = { open($0, O_RDONLY | O_DIRECTORY | O_CLOEXEC) },
@@ -43,12 +43,12 @@ final class LibraryLock: Sendable {
             nextStep: "Look for it in the Dock or the menu bar. To use this copy instead, quit the other one first, then open this one again.")
     }
 
-    /// Repair moves the original files. It requires positive ownership even
-    /// when the drive allows a normal launch without a lock.
-    static func forRepair(_ folder: URL, acquire: (URL) throws -> LibraryLock? = { try take($0) }) throws -> LibraryLock {
+    /// Both ordinary startup and repair can change the library. A second
+    /// unprotected writer could mistake ongoing work for a crashed session.
+    static func forWriting(_ folder: URL, acquire: (URL) throws -> LibraryLock? = { try take($0) }) throws -> LibraryLock {
         guard let owner = try acquire(folder) else {
             throw ShadowError.unavailable(
-                reason: "This drive cannot lock the library for repair.",
+                reason: "This drive cannot lock the library for safe changes.",
                 nextStep: "Quit all copies of ShadowCode. Keep the original folder intact and copy the whole folder to a local drive that supports locking.")
         }
         return owner

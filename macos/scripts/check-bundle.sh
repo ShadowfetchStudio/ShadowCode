@@ -23,6 +23,7 @@ minimum="$(xcrun vtool -show-build "$server" | awk '$1 == "minos" { print $2 }')
 # Every license file is listed in the notices, and every one listed is there.
 licenses="$APP/Contents/Resources/Licenses"
 notices="$licenses/THIRD_PARTY_NOTICES.md"
+[[ -s "$licenses/NOTICE" ]] || fail "NOTICE is missing or empty"
 [[ -s "$notices" ]] || fail "THIRD_PARTY_NOTICES.md is missing"
 # The `|` before the name limits this to the component table's last column.
 listed="$(grep -oE '\| `[A-Za-z0-9._-]+-LICENSE\.txt` \|$' "$notices" | grep -oE '[A-Za-z0-9._-]+-LICENSE\.txt')"

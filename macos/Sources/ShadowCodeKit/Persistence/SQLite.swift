@@ -109,8 +109,19 @@ final class SQLiteConnection {
     /// Called once each time the log passes `walSoftLimit` after a checkpoint.
     var onWalGrowth: (() -> Void)?
 
-    init(path: String, readOnly: Bool = false, standalone: Bool = false) throws {
-        let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+    convenience init(path: String, readOnly: Bool = false, standalone: Bool = false) throws {
+        try self.init(path: path, readOnly: readOnly, standalone: standalone, retired: false)
+    }
+
+    // On macOS an O_RDONLY descriptor held across the next writer’s WAL
+    // transition can produce SQLITE_IOERR_LOCK (EBADF). Allow compatible
+    // file locking without granting any SQL write or file creation authority.
+    static func retiredReader(path: String) throws -> SQLiteConnection {
+        try SQLiteConnection(path: path, readOnly: false, standalone: false, retired: true)
+    }
+
+    private init(path: String, readOnly: Bool, standalone: Bool, retired: Bool) throws {
+        let access = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | (retired ? 0 : SQLITE_OPEN_CREATE)
         // Only a closed, private, verified-standalone copy can ignore WAL
         // discovery. A read-only WAL-header open otherwise needs side files.
         let immutable = readOnly && standalone
@@ -155,6 +166,26 @@ final class SQLiteConnection {
         // The writer has already configured and checked the database. A display
         // reader never migrates, creates or takes ownership of WAL maintenance.
         if readOnly { return }
+        if retired {
+            try execute("PRAGMA query_only = ON")
+            // Do not allow callers to switch query_only off, attach databases
+            // or request journal maintenance through this handle.
+            guard sqlite3_set_authorizer(handle, { _, action, name, argument, _, _ in
+                switch action {
+                case SQLITE_PRAGMA:
+                    guard argument == nil, let name else { return SQLITE_DENY }
+                    switch String(cString: name) {
+                    case "data_version", "user_version", "page_count", "page_size": return SQLITE_OK
+                    default: return SQLITE_DENY
+                    }
+                case SQLITE_SELECT, SQLITE_READ, SQLITE_FUNCTION, SQLITE_TRANSACTION, SQLITE_RECURSIVE:
+                    return SQLITE_OK
+                default:
+                    return SQLITE_DENY
+                }
+            }, nil) == SQLITE_OK else { throw ShadowError.storage("Cannot retire the library safely.") }
+            return
+        }
         try execute("PRAGMA journal_mode = WAL")
         try execute("PRAGMA synchronous = NORMAL")
         try execute("PRAGMA foreign_keys = ON")

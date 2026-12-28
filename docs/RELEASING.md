@@ -3,23 +3,26 @@
 ## ShadowCode 3 for Mac
 
 The current Mac release is
-[**3.0.2**](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2). No
+[**3.0.2**](https://github.com/ShadowfetchStudio/ShadowCode/releases/tag/v3.0.2-1249) (build 1249). No
 workflow publishes the Mac app. The owner approves and publishes each release by hand.
 
 1. Set the version in `macos/Resources/Info.plist.in`, and update `CHANGELOG.md` and the
    README. The build number is the commit count, so commit first.
 2. Wait for **Checks** to pass on that commit. It tests the package, assembles the app and
    starts it.
-3. From a clean checkout, run `SIGNING_IDENTITY="…" macos/scripts/build-app.sh` with the
-   owner's signing identity. The script rebuilds llama.cpp from the pinned commit, checks
+3. From a clean checkout, run `SIGNING_IDENTITY="Developer ID Application: …" macos/scripts/build-app.sh --distribution` with the
+   full certificate name. This mode requires a clean tree and requests secure timestamps. The script rebuilds llama.cpp from the pinned commit, checks
    the bundle and writes a receipt beside the app.
-4. For a notarized release, sign with a Developer ID identity and a secure timestamp, send
-   the app to Apple with `xcrun notarytool`, then staple the ticket. `build-app.sh` does
-   none of these three.
-5. Make the ZIP with `ditto -c -k --keepParent` and a `.sha256` file for it. Extract the
-   ZIP on another Mac, check the signature and open the app.
-6. Before giving the app to anyone else, settle the licensing questions listed in
-   [the notices](../macos/THIRD_PARTY_NOTICES.md).
+4. Resolve the artwork and attribution questions in [the notices](../macos/THIRD_PARTY_NOTICES.md)
+   before sharing the app. Confirm the project's NOTICE is present in Resources/Licenses.
+5. Create a submission ZIP with `ditto -c -k --keepParent ShadowCode.app submission.zip`.
+   Submit it with `xcrun notarytool submit submission.zip --wait` using the authorized
+   signing account. Require Accepted, then run `xcrun stapler staple ShadowCode.app`
+   and `xcrun stapler validate ShadowCode.app`. The build script does not submit or staple.
+6. Create a fresh release ZIP from the stapled app using `ditto -c -k --keepParent`.
+   Generate its companion `.sha256` with `shasum -a 256`. On another Mac verify the
+   checksum, extract the ZIP, run `macos/scripts/check-distribution.sh ShadowCode.app`,
+   validate the ticket, and verify first launch and upgrade from the previous release.
 
 # ShadowCode 2.x
 

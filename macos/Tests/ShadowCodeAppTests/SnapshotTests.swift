@@ -19,8 +19,8 @@ import Testing
 struct SnapshotTests {
     static let sizes: [(name: String, size: CGSize)] = [("default", CGSize(width: 1180, height: 760)), ("compact", CGSize(width: 820, height: 560))]
 
-    static func verifySetupFooter(in hosting: NSView, window: NSWindow) throws {
-        let controls = ScreenText.elements(in: hosting)
+    static func verifySetupFooter(in hosting: NSView, window: NSWindow, height: CGFloat) throws {
+        let controls = ScreenText.elements(in: hosting, role: .button)
         let skip = try #require(controls.first { $0.words == "Skip Setup" })
         // When a selected agent is unavailable, the final action names the
         // roster that will open. A folder chooser adds the ellipsis.
@@ -33,8 +33,13 @@ struct SnapshotTests {
         let primary = try #require(controls.first { actions.contains($0.words) },
                                    "Missing primary setup action beside Skip Setup")
         let frame = window.convertToScreen(hosting.convert(hosting.bounds, to: nil))
-        for button in [skip, primary] {
-            #expect(!button.frame.isEmpty && frame.contains(button.frame), "Clipped setup action: \(button.words)")
+        let sheet = frame.insetBy(dx: max(0, (frame.width - 760) / 2), dy: max(0, (frame.height - height) / 2))
+        var buttons = [skip, primary]
+        if primary.words != "Get Started" {
+            buttons.append(try #require(controls.first { $0.words == "Back" }))
+        }
+        for button in buttons {
+            #expect(!button.frame.isEmpty && sheet.contains(button.frame), "Clipped setup action: \(button.words)")
         }
     }
 
@@ -71,7 +76,7 @@ struct SnapshotTests {
             // Suspend rather than run the loop here, so views can finish their own loading.
             try await Task.sleep(for: .milliseconds(100))
         }
-        if setupPage { try Self.verifySetupFooter(in: hosting, window: window) }
+        if setupPage { try Self.verifySetupFooter(in: hosting, window: window, height: model.sheetHeight(680)) }
         AppExitProbe.mark("render-bitmap")
         guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return false }
         appearance.performAsCurrentDrawingAppearance {

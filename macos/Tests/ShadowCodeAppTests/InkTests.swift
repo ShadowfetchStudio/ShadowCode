@@ -493,8 +493,8 @@ import Testing
         app.model.selection = .room(room.id)
         #expect(await eventually { app.model.currentRoom?.id == room.id })
         let view = HostedView(ComposerView(room: room).background(.background), model: app.model, size: CGSize(width: 600, height: 160), dark: dark, increasedContrast: increasedContrast)
-        let name = "Remove attachment gone.txt, missing"
-        #expect(await eventually { await view.elements().contains { $0.label == name } })
+        let name = "Remove attachment gone.txt"
+        #expect(await eventually { await view.elements().contains { $0.label == name && $0.value == "Missing" } })
         let element = try #require(await view.elements().last { $0.label == name }), pixels = Pixels(try #require(view.bitmap.cgImage))
         let ratio = try #require(Self.ratio(at: element, in: view, pixels) { Int($0[0]) - Int($0[2]) > 50 }, "“Missing” was not drawn")
         #expect(ratio >= 4.5, "dark \(dark), Increase Contrast \(increasedContrast): \(ratio)")

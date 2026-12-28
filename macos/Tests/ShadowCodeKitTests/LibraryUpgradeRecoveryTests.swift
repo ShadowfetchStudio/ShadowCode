@@ -51,6 +51,68 @@ import Testing
         #expect(try await Store(url: url).needsBackupWarning())
     }
 
+    @Test func olderInterruptedUpgradeWithoutAMarkerDoesNotGuessFromDates() async throws {
+        _ = try prepare(6)
+        var originals: [URL: String] = [:]
+        do {
+            let db = try SQLiteConnection(path: url.path)
+            for days in [365, 730, 0] {
+                let file = try Store.backUp(db, at: url, prune: false, now: { Date(timeIntervalSinceNow: Double(days * 86400)) })
+                originals[file] = try FileHash.sha256(file)
+            }
+            try db.execute(Store.migrations[6])
+            try db.execute("PRAGMA user_version = 7")
+        }
+        let opened = try Store(url: url)
+        #expect(try await opened.schemaVersion() == 8)
+        #expect(Store.backups(of: url).map(\.schema).sorted() == [6, 6, 6, 7])
+        for (file, digest) in originals { #expect(try FileHash.sha256(file) == digest) }
+    }
+
+    @Test func aRetryAfterAClockCorrectionKeepsTheOriginalRollbackCopy() async throws {
+        _ = try prepare(6)
+        var future: [URL] = []
+        do {
+            let db = try SQLiteConnection(path: url.path)
+            for days in [365, 730] {
+                future.append(try Store.backUp(db, at: url, prune: false, now: { Date(timeIntervalSinceNow: Double(days * 86400)) }))
+            }
+        }
+        #expect {
+            try Store(url: url) { db in
+                // Interrupt the last transaction without changing the backed-up schema.
+                try db.execute("""
+                    CREATE TEMP TRIGGER interrupt_last_step BEFORE DELETE ON main.settings
+                    WHEN OLD.key = 'library.upgrade_original_backup'
+                    BEGIN SELECT RAISE(ABORT, 'Interrupted final step'); END;
+                    """)
+            }
+        } throws: { $0.localizedDescription.contains("Interrupted final step") }
+        let original = try #require(Store.backups(of: url).first { !future.contains($0.url) })
+        let digest = try FileHash.sha256(original.url)
+        do {
+            let db = try SQLiteConnection(path: url.path)
+            #expect(try db.userVersion() == 7)
+        }
+        do {
+            let opened = try Store(url: url)
+            #expect(try await opened.schemaVersion() == 8)
+        }
+        let kept = Store.backups(of: url)
+        #expect(kept.count == Store.backupsKept)
+        #expect(kept.contains { $0.url == future[1] })
+        #expect(kept.contains { $0.schema == 7 })
+        #expect(kept.contains { $0.url == original.url && $0.schema == 6 })
+        #expect(try FileHash.sha256(original.url) == digest)
+        let broken = Data(repeating: 0x41, count: 8192)
+        try broken.write(to: url)
+        let preserved = try Store.restoreBackup(original, to: url)
+        #expect(try Data(contentsOf: preserved) == broken)
+        let restored = try Store(url: url)
+        #expect(try await restored.rooms().map(\.title) == ["Keep this room"])
+        #expect(try FileHash.sha256(original.url) == digest)
+    }
+
     @Test(arguments: [false, true])
     func aFailedEighthStepKeepsTheSixthStepCopyOrItsWarning(_ space: Bool) async throws {
         _ = try prepare(6, conflict: true)

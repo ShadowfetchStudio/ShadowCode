@@ -299,6 +299,8 @@ struct AgentSettings: View {
 }
 
 struct PermissionSettings: View {
+    static let fileEditScope = "ShadowCode refuses file edit requests outside the project folder. Commands and external tools can change files elsewhere."
+
     @Environment(AppModel.self) private var model
     @State private var allowCommands = StoredSetting("agents.allow_commands", default: "0")
     @State private var expiry = StoredSetting("approvals.expiry_minutes", default: "15")
@@ -316,7 +318,7 @@ struct PermissionSettings: View {
             }
             Section("Requests handled by ShadowCode") {
                 Label("Review proposed file edits before approving them.", systemImage: "doc.badge.ellipsis")
-                Label("ShadowCode refuses file edit requests outside the project folder. Commands and external tools can change files elsewhere.", systemImage: "folder.badge.minus")
+                Label(Self.fileEditScope, systemImage: "folder.badge.minus")
                 Label("Each approval covers one action. “Always allow” choices from an agent are treated as “allow once”.", systemImage: "1.circle")
                 Label("Agents never get a cloud model behind your back.", systemImage: "icloud.slash")
             }

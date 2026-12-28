@@ -80,6 +80,9 @@ final class PaletteSearch {
     private(set) var request = Request(query: "", generation: 0)
     private var results: Coordinator.SearchResults? = Coordinator.SearchResults()
     private var chosenID: String?
+    private(set) var lookupFailed = false
+    static let lookupFailure = "Couldn’t search the library. Edit the search to retry. Commands are still available."
+    static let chooseStop = "To stop work, select the command with an arrow key, then press Return."
 
     var pending: Bool { results == nil }
 
@@ -90,6 +93,7 @@ final class PaletteSearch {
         request = Request(query: query, generation: request.generation &+ 1)
         results = query.count < 2 ? Coordinator.SearchResults() : nil
         chosenID = nil
+        lookupFailed = false
         model.announcer.announceLatest(nil, key: "palette")
     }
 
@@ -99,14 +103,15 @@ final class PaletteSearch {
         if request.query.count >= 2 {
             try? await Task.sleep(for: .milliseconds(150))
             guard request == self.request, !Task.isCancelled else { return }
-            let found = (try? await lookup(request.query)) ?? .init()
+            let found = try? await lookup(request.query)
             guard request == self.request, !Task.isCancelled else { return }
-            results = found
+            lookupFailed = found == nil
+            results = found ?? .init()
         }
         let all = entries(in: model)
         let title = all.isEmpty ? nil : all[highlighted(in: all)].title
         let summary = title.map { "\(all.count) \(all.count == 1 ? "result" : "results"), \($0)" } ?? "No results"
-        model.announcer.announceLatest(summary, key: "palette")
+        model.announcer.announceLatest(lookupFailed ? Self.lookupFailure : summary, key: "palette")
     }
 
     struct Entry: Identifiable {
@@ -134,7 +139,10 @@ final class PaletteSearch {
                 : Entry(id: "connect-t3", section: "Commands", title: "Connect T3 Code…", symbol: "point.3.connected.trianglepath.dotted") { model.bridge.openConnect() },
             Entry(id: "stop", section: "Commands", title: "Stop All Work in This Room", symbol: "stop.circle") { model.stopCurrentRoom() },
         ]
-        return query.isEmpty ? list : list.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        // Down must not arm a temporary Stop row while a matching room is loading.
+        return query.isEmpty ? list : list.filter {
+            !(pending && $0.id == "stop") && $0.title.localizedCaseInsensitiveContains(query)
+        }
     }
 
     func entries(in model: AppModel) -> [Entry] {
@@ -171,6 +179,10 @@ final class PaletteSearch {
         return all.firstIndex { $0.id == chosenID } ?? 0
     }
 
+    func isSelected(_ entry: Entry, at index: Int, highlighted: Int) -> Bool {
+        index == highlighted && (entry.id != "stop" || chosenID == entry.id)
+    }
+
     /// Focus stays in the field. Tell VoiceOver which row is selected.
     func move(_ step: Int, in model: AppModel) {
         let all = entries(in: model)
@@ -183,7 +195,14 @@ final class PaletteSearch {
     func submit(in model: AppModel, dismiss: () -> Void) {
         let all = entries(in: model)
         guard !all.isEmpty else { return }
-        run(all[highlighted(in: all)], for: request, dismiss: dismiss)
+        let entry = all[highlighted(in: all)]
+        // Result order changes while searching. Never interpret a partial search
+        // or an unavailable library as an instruction to cancel active tasks.
+        if entry.id == "stop", chosenID != entry.id {
+            model.announcer.announceLatest(Self.chooseStop, key: "palette")
+            return
+        }
+        run(entry, for: request, dismiss: dismiss)
     }
 
     func run(_ entry: Entry, for request: Request, dismiss: () -> Void) {
@@ -223,20 +242,31 @@ struct CommandPalette: View {
                             Text(entry.section).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 .accessibilityAddTraits(.isHeader)
                         }
+                        let selected = search.isSelected(entry, at: index, highlighted: highlighted)
                         Button { search.run(entry, for: request) { dismiss() } } label: {
                             HStack {
                                 Label(entry.title, systemImage: entry.symbol).lineLimit(1)
                                 Spacer()
                                 Text(entry.detail).lineLimit(1).foregroundStyle(.secondary).font(.caption)
                             }
+                            .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .listRowBackground(index == highlighted ? Color.accentColor.opacity(0.18) : Color.clear)
+                        .buttonStyle(.borderless)
+                        .listRowBackground(selected ? Color.accentColor.opacity(0.18) : Color.clear)
                         .id(entry.id)
-                        .accessibilityAddTraits(index == highlighted ? .isSelected : [])
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                    if all.isEmpty && !search.pending { Text("Nothing matches “\(request.query)”.").foregroundStyle(.secondary) }
+                    if search.pending && all.isEmpty {
+                        ProgressView("Searching…").controlSize(.small)
+                    } else if search.lookupFailed {
+                        Text(PaletteSearch.lookupFailure).foregroundStyle(.warningInk)
+                    } else if all.isEmpty && !search.pending {
+                        Text("Nothing matches “\(request.query)”.").foregroundStyle(.secondary)
+                    }
+                    if all.first?.id == "stop" {
+                        Text(PaletteSearch.chooseStop).foregroundStyle(.secondary)
+                    }
                 }
                 .listStyle(.plain)
                 .onChange(of: highlighted) { if all.indices.contains(highlighted) { proxy.scrollTo(all[highlighted].id) } }

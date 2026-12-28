@@ -31,7 +31,9 @@ fi
 
 if [[ $BUILD -eq 1 ]]; then "$HERE/build-app.sh" $TEST >&2; fi
 SOURCE="$BUILD_ROOT/dist/$NAME.app"
-[[ -d "$SOURCE" ]] || { echo "No build at $SOURCE" >&2; exit 1; }
+RECEIPT="$BUILD_ROOT/dist/$NAME-build-receipt.txt"
+[[ -d "$SOURCE" && ! -L "$SOURCE" ]] || { echo "No build at $SOURCE" >&2; exit 1; }
+[[ -f "$RECEIPT" && ! -L "$RECEIPT" ]] || { echo "Missing or invalid build receipt. Rebuild $NAME." >&2; exit 1; }
 
 echo "==> Verify signature of the build"
 codesign --verify --deep --strict "$SOURCE"
@@ -45,6 +47,16 @@ STAGE="$WORK/$NAME.app"
 echo "==> Stage at $STAGE"
 ditto "$SOURCE" "$STAGE"
 codesign --verify --deep --strict "$STAGE"
+# A publisher may have exchanged the source while ditto was copying it.
+swift "$HERE/promote.swift" --verify "$STAGE" "$RECEIPT" "$BUNDLE_ID"
+
+# A second installer must never take the same backup and then swap a
+# different app into place. Keep the descriptor open through verification.
+exec 9< "$INSTALL_DIR"
+python3 -B -c 'import fcntl
+try: fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError: raise SystemExit("Another installation in progress. Wait for it to finish, then try again.")
+except OSError: raise SystemExit("Cannot lock the installation folder. Choose a local folder that supports locking.")'
 
 # Keep the live path intact even if copying the backup or activating the
 # new build is interrupted. Only retire matching bundles into our work area.
@@ -53,14 +65,28 @@ if [[ -e "$DEST" || -L "$DEST" ]]; then
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$DEST/Contents/Info.plist")" == "$BUNDLE_ID" ]] \
         || { echo "Different app at $DEST" >&2; exit 1; }
     ditto "$DEST" "$WORK/Previous.app"
-    swift "$HERE/promote.swift" "$WORK/Previous.app" "$DEST.previous"
 fi
 if running && [[ $FORCE -eq 0 ]]; then
     echo "$NAME started during installation. Quit it and try again." >&2
     exit 1
 fi
 echo "==> Swap into $DEST"
-swift "$HERE/promote.swift" "$STAGE" "$DEST"
+if [[ -d "$WORK/Previous.app" ]]; then
+    swift "$HERE/promote.swift" "$WORK/Previous.app" "$DEST.previous"
+fi
+if ! swift "$HERE/promote.swift" "$STAGE" "$DEST"; then
+    # A successful backup exchange left the displaced generation in WORK.
+    # Keep it recoverable even if the disk also refuses the reverse swap.
+    if [[ -d "$WORK/Previous.app" ]]; then
+        trap - EXIT
+        swift "$HERE/promote.swift" "$WORK/Previous.app" "$DEST.previous" || {
+            echo "Previous installation preserved in $WORK. Keep this folder for recovery." >&2
+            exit 1
+        }
+        trap 'rm -rf "$WORK"' EXIT
+    fi
+    exit 1
+fi
 codesign --verify --deep --strict "$DEST"
 echo "Installed $DEST"
 # (An `[[ … ]] && echo` last line would make a first install exit 1.)

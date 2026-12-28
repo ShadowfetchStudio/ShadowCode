@@ -1,5 +1,10 @@
 # Known issues
 
+## [Build 1301 · Evolution](../Shadowfetch-Review/22-EVOLUTION.md)
+
+Package qualification and full workflow evidence are still outstanding. Review the original and repeated failures separately.
+
+
 ## 27 December 2026 · Build 1300 review
 
 The [current register](../Shadowfetch-Review/13-DEFECT-REGISTER.md) has 53 open entries, including verification gaps. Treat this as an unreleased candidate. The earlier full run stopped at Core. A later run exposed a nested draft transaction regression. A scoped savepoint now passes both exercised cases, with clean release replay outstanding. Test transient and saved credentials separately and retain an interrupted setup fixture. Mixed-text links, focus and physical screen-reader operation still need verification. Keep the 616.79 kB portable entry warning visible. The signed production release remains separate.

@@ -81,10 +81,10 @@ import Testing
         #expect(view.views(NSTextView.self).contains { $0.string == "Look at these" })
         let labels = await view.elements().map(\.label)
         #expect(labels.contains("Remove attachment kept.txt"))
-        #expect(labels.contains("Remove attachment lost.txt, missing"))
+        #expect(await view.elements().contains { $0.label == "Remove attachment lost.txt" && $0.value == "Missing" })
         try view.shoot("composer-attachments")
         // Removing one is saved, and so is a draft with files and no text yet.
-        #expect(await view.press("Remove attachment lost.txt, missing"))
+        #expect(await view.press("Remove attachment lost.txt"))
         await view.settle(1)
         #expect(try await app.coordinator.draft(roomID: room.id)?.attachments == [kept.path])
         view.close()
@@ -214,7 +214,7 @@ import Testing
             return words
         }
         for (place, words) in [("a compact task", await read(CompactTaskRow(task: task))), ("an agent's row", await read(ConnectedAgentRow(agent: agent))),
-                               ("a mention", await read(ComposerView(room: room).suggestion(agent, chosen: false))), ("an activity row", await read(ActivityTaskRow(task: task)))] {
+                               ("a mention", await read(ComposerView(room: room).suggestion(agent, chosen: false, directory: app.model.agents))), ("an activity row", await read(ActivityTaskRow(task: task)))] {
             let names = words.flatMap { $0.components(separatedBy: ", ") }.filter { $0 == "Ada" }
             #expect(names.count == 1, "\(place): \(words)")
         }

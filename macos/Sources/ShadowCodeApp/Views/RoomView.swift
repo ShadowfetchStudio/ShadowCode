@@ -256,6 +256,7 @@ struct ConversationView: View {
         if model.messages.isEmpty && waiting.isEmpty {
             ContentUnavailableView {
                 Label("Start the conversation", systemImage: "bubble.left.and.text.bubble.right")
+                    .foregroundStyle(.primary)
             } description: {
                 Group {
                     if room.isArchived {
@@ -400,6 +401,7 @@ struct MessageRow: View, Equatable {
     let liveBody: String?
     var highlighted = false
     @State private var editing = false
+    @State private var pendingRegeneration: RepeatRequest?
 
     // A single plain line has no Markdown runs, links or list markers. Keep the
     // fast path narrow so that Markdown and multiline text retain their semantics.
@@ -470,6 +472,7 @@ struct MessageRow: View, Equatable {
         .background(highlighted ? Color(nsColor: .textBackgroundColor) : .clear, in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
         .contextMenu { menu(body) }
+        .confirmGrokBotRepeat($pendingRegeneration, model: model)
         .sheet(isPresented: $editing) { EditMessageSheet(message: message) }
     }
 
@@ -529,7 +532,7 @@ struct MessageRow: View, Equatable {
             Button("Edit…") { editing = true }.disabled(model.activeTaskInRoom)
         }
         if case .agent = message.sender, message.complete {
-            Button("Regenerate") { model.regenerate(message) }.disabled(model.activeTaskInRoom)
+            RepeatRequestButton(request: .regenerate(message), pending: $pendingRegeneration)
             Button("Remember This…") { model.remember(message) }
         }
     }
@@ -588,7 +591,11 @@ struct RoutingLine: View {
                     HStack(spacing: 4) {
                         if let agent = model.agent(task.ownerAgentID) { AgentAvatar(agent, size: 14) }
                         Text(model.agent(task.ownerAgentID)?.name ?? "an agent")
-                        Image(systemName: TaskStateLabel.symbol(task.state)).foregroundStyle(.secondary)
+                        if task.state == .failed {
+                            TaskStateLabel(state: task.state)
+                        } else {
+                            Image(systemName: TaskStateLabel.symbol(task.state)).foregroundStyle(.secondary)
+                        }
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(model.agent(task.ownerAgentID)?.name ?? "An agent"), \(task.state.label)")
@@ -709,28 +716,120 @@ struct EditMessageSheet: View {
     }
 }
 
+/// Preserve the exact operation selected in the menu. Regeneration creates a
+/// conversation version, while a retry depends on the previous attempt.
+enum RepeatRequest {
+    case retry(TaskRecord)
+    case regenerate(Message)
+
+    var title: String {
+        switch self {
+        case .retry: "Retry"
+        case .regenerate: "Regenerate"
+        }
+    }
+
+    @MainActor func participant(in model: AppModel) -> AgentRecord? {
+        let owner: String, roomID: String
+        switch self {
+        case .retry(let task):
+            guard task.state.isTerminal, !model.onOtherVersion(task) else { return nil }
+            owner = task.ownerAgentID
+            roomID = task.roomID
+        case .regenerate(let reply):
+            guard case .agent(let id) = reply.sender, reply.complete, reply.taskID != nil else { return nil }
+            owner = id
+            roomID = reply.roomID
+        }
+        guard let agent = model.agent(owner), !agent.isRemoved,
+              let room = model.rooms.first(where: { $0.id == roomID }),
+              !room.isArchived, room.agentIDs.contains(owner) else { return nil }
+        return agent
+    }
+
+    @MainActor func isBusy(in model: AppModel) -> Bool {
+        if case .regenerate = self { return model.activeTaskInRoom }
+        return false
+    }
+
+    @MainActor func alreadyRetried(in model: AppModel) -> Bool {
+        if case .retry(let task) = self { return model.wasRetried(task) }
+        return false
+    }
+
+    /// A menu or question may outlive a change to the roster.
+    @MainActor func send(in model: AppModel, confirmedGrokBot: Bool) {
+        if alreadyRetried(in: model) {
+            model.error = UserFacingError(message: "This task was already retried.", nextStep: "Check Activity for the latest attempt.")
+            return
+        }
+        guard let agent = participant(in: model), (agent.kind == .grokBot) == confirmedGrokBot,
+              !isBusy(in: model) else {
+            model.error = UserFacingError(message: "No new request was sent.", nextStep: "Check the room’s participants, current version and running tasks.")
+            return
+        }
+        switch self {
+        case .retry(let task): model.retry(task)
+        case .regenerate(let reply): model.regenerate(reply)
+        }
+    }
+}
+
+/// Keep the question on the row so it survives dismissal of either menu.
+struct RepeatRequestButton: View {
+    @Environment(AppModel.self) private var model
+    let request: RepeatRequest
+    @Binding var pending: RepeatRequest?
+    var interrupted = false
+
+    var body: some View {
+        if request.alreadyRetried(in: model) {
+            Label("Retried", systemImage: "checkmark.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(interrupted ? "This interrupted task was already retried" : "This task was already retried")
+        } else if let agent = request.participant(in: model) {
+            Button(request.title) {
+                guard let current = request.participant(in: model), !request.isBusy(in: model) else { return }
+                if current.kind == .grokBot { pending = request }
+                else { request.send(in: model, confirmedGrokBot: false) }
+            }
+            .disabled(request.isBusy(in: model))
+            .accessibilityLabel(interrupted ? "Retry interrupted task" : request.title)
+            .accessibilityHint(agent.kind == .grokBot
+                               ? "Asks before sending another request to Grok Bot"
+                               : interrupted ? "Starts another attempt. Check completed actions first." : "")
+        }
+    }
+}
+
+extension View {
+    @MainActor func confirmGrokBotRepeat(_ pending: Binding<RepeatRequest?>, model: AppModel) -> some View {
+        confirmationDialog("Send this task to Grok Bot again?",
+                           isPresented: Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } }),
+                           titleVisibility: .visible, presenting: pending.wrappedValue) { request in
+            Button("Send Again") { request.send(in: model, confirmedGrokBot: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The previous run may still finish in Grok Bot. Sending another request can repeat the work and count toward your plan.")
+        }
+    }
+}
+
 struct TaskRetryButton: View {
     @Environment(AppModel.self) private var model
+    @State private var pendingRetry: RepeatRequest?
     let taskID: String?
 
     var body: some View {
         if let task = model.roomTasks.first(where: { $0.id == taskID }), task.state.isTerminal {
-            let alreadyRetried = model.roomTasks.contains {
-                $0.id != task.id && $0.branchID == task.branchID && $0.dependencies.contains(task.id)
-                    && $0.state != .cancelled && $0.state != .failed
-            }
             if model.onOtherVersion(task) {
                 OpenTaskVersionButton(task: task).controlSize(.small)
-            } else if alreadyRetried {
-                Label("Retried", systemImage: "checkmark.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("This interrupted task was already retried")
             } else {
-                Button("Retry") { model.retry(task) }
+                RepeatRequestButton(request: .retry(task), pending: $pendingRetry, interrupted: true)
                     .controlSize(.small)
-                    .accessibilityLabel("Retry interrupted task")
-                    .accessibilityHint("Runs one retry without repeating already-approved actions")
+                    .confirmGrokBotRepeat($pendingRetry, model: model)
             }
         }
     }

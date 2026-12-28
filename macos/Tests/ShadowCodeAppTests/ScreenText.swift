@@ -35,9 +35,10 @@ import SwiftUI
         return pressed
     }
 
-    static func elements(in hosted: NSView) -> [Element] {
+    static func elements(in hosted: NSView, role: NSAccessibility.Role? = nil) -> [Element] {
         var found: [Element] = []
         visit(hosted) { object in
+            if let role, read(object, "accessibilityRole") as? String != role.rawValue { return }
             for name in ["accessibilityLabel", "accessibilityTitle", "accessibilityValue"] {
                 if let text = read(object, name) as? String, !text.isEmpty, found.last?.words != text {
                     found.append(Element(words: text, frame: (read(object, "accessibilityFrame") as? NSValue)?.rectValue ?? .zero))

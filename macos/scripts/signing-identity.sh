@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the identity to sign a build with.
 #
-#   scripts/signing-identity.sh [--test]
+#   scripts/signing-identity.sh [--test|--distribution]
 #
 # SIGNING_IDENTITY, when set, is the answer as given. A test build (--test) is signed ad
 # hoc ("-"). Neither looks anything up, so neither asks the login Keychain.
@@ -11,7 +11,14 @@
 set -uo pipefail
 case "${1:-}" in
     ""|--test) ;;
-    *) echo "usage: signing-identity.sh [--test]" >&2; exit 2 ;;
+    --distribution)
+        [[ "${SIGNING_IDENTITY:-}" == "Developer ID Application: "?* ]] || {
+            echo "Distribution requires the full Developer ID Application identity in SIGNING_IDENTITY." >&2
+            exit 1
+        }
+        printf '%s\n' "$SIGNING_IDENTITY"
+        exit 0 ;;
+    *) echo "usage: signing-identity.sh [--test|--distribution]" >&2; exit 2 ;;
 esac
 if [[ -n "${SIGNING_IDENTITY:-}" ]]; then printf '%s\n' "$SIGNING_IDENTITY"; exit 0; fi
 if [[ "${1:-}" == "--test" ]]; then echo "-"; exit 0; fi

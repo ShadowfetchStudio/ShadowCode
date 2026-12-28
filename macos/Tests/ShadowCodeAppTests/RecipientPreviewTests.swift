@@ -4,6 +4,23 @@ import Testing
 @testable import ShadowCodeKit
 
 @MainActor @Suite(.serialized) struct RecipientPreviewTests {
+    @Test func overlongDraftExplainsTheLimitInsteadOfBlamingParticipants() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        let room = try await app.room("Limit")
+        let limit = String(repeating: "x", count: Limits.messageCharacters)
+        let valid = Draft(roomID: room.id, body: " " + limit + " ")
+        #expect(RecipientPreview(draft: valid, room: room, model: app.model).recipients?.count == 1)
+        let draft = Draft(roomID: room.id, body: limit + "x")
+        let preview = RecipientPreview(draft: draft, room: room, model: app.model)
+        #expect(preview.recipients == nil)
+        let view = HostedView(preview, model: app.model, size: CGSize(width: 380, height: 540))
+        let words = await view.elements().map { $0.label + " " + $0.value }.joined(separator: "\n")
+        #expect(words.contains(Limits.messageCharacters.formatted()) && words.contains("characters"))
+        #expect(!words.contains("A participant is missing"))
+        view.close()
+        await app.close()
+    }
+
     @Test func previewMatchesDispatchIncludingCopiedNamesAndRemovedSelections() async throws {
         let app = try await InterfaceFixture(agents: ["Ada", "Bo", "Bo Two"])
         let room = try await app.room("Review")
@@ -97,29 +114,214 @@ import Testing
         await app.close()
     }
 
+    @Test func pastedNamesAndChangedPreviewsRequireANewDecision() async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo", "Grace"])
+        do {
+            let room = try await app.room("Check names", agents: ["ada", "bo"])
+            try await app.coordinator.setPaused(true, roomID: room.id)
+            func preview(_ body: String, checked: Set<String>? = nil, picked: [String] = []) -> RecipientPreview {
+                RecipientPreview(draft: Draft(roomID: room.id, body: body, mentions: picked, updatedAt: Date(timeIntervalSince1970: 123)),
+                                 room: room, model: app.model, inspectedIDs: checked)
+            }
+            for body in ["Everyone", "See @Ada/file", "@Ada see @Bo/file", "@Ada @Ada"] {
+                #expect(!preview(body).needsConfirmation)
+            }
+            #expect(!preview("@Ada and @Bo", picked: ["ada", "bo"]).needsConfirmation)
+            #expect(!preview("@Ada review", checked: ["ada"]).needsConfirmation)
+            #expect(preview("@Ada review", checked: ["bo"]).needsConfirmation)
+            let quoted = preview("@Ada review “@Bo chose blue”")
+            #expect(quoted.needsConfirmation)
+            let ids = Set(try #require(quoted.recipients).map(\.id))
+            #expect(ids == ["ada", "bo"])
+            let single = Draft(roomID: room.id, body: "@Ada review", updatedAt: Date(timeIntervalSince1970: 100))
+            let inspected = Set(try #require(preview(single.body).recipients).map(\.id))
+            var saved = single
+            saved.updatedAt = app.model.stageDraft(single)
+            app.model.rememberRecipients(inspected, for: saved)
+            try await app.model.flushDraft(room.id)
+            app.model.selection = .projects
+            try await app.coordinator.setParticipant(false, agentID: "ada", roomID: room.id)
+            app.model.selection = .room(room.id)
+            let loaded = try #require(try await app.model.roomDraft(room.id))
+            #expect(app.model.inspectedRecipients(for: loaded) == inspected)
+            let changed = try #require(try await app.coordinator.room(room.id))
+            let after = RecipientPreview(draft: single, room: changed, model: app.model, inspectedIDs: inspected)
+            #expect(after.recipients?.map(\.id) == ["bo"])
+            #expect(after.needsConfirmation)
+            for quick in [false, true] {
+                await #expect(throws: ShadowError.self) {
+                    try await app.coordinator.sendDraft(quoted.draft, attachmentList: "", quickChat: quick, expectedRecipients: ids)
+                }
+                #expect(try await app.coordinator.tasks(roomID: room.id).isEmpty)
+            }
+            #expect(try await app.coordinator.draft(roomID: room.id) == quoted.draft)
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func pastedNamesDoNotSendFromTheComposerOnReturn(quick: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Review")
+            try await app.coordinator.setPaused(true, roomID: room.id)
+            app.model.selection = .room(room.id)
+            let draft = Draft(roomID: room.id, body: "Main draft")
+            if quick {
+                app.model.stageDraft(draft)
+                try await app.model.flushDraft(room.id)
+            }
+            let view = HostedView(ComposerView(room: room, quickChat: quick), model: app.model)
+            defer { view.close() }
+            await view.settle()
+            let field = try #require(view.views(NSTextView.self).first)
+            let pasted = "@Ada review “@Bo chose blue”"
+            field.insertText(pasted, replacementRange: NSRange(location: 0, length: 0))
+            field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            await view.settle(0.8)
+            #expect(field.string == pasted)
+            #expect(try await app.coordinator.tasks(roomID: room.id).isEmpty)
+            if quick { #expect(try await app.coordinator.draft(roomID: room.id)?.body == draft.body) }
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func restoringAnUnpickedNameCannotSilentlyBroadcast(edit: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Reopen")
+            try await app.coordinator.setPaused(true, roomID: room.id)
+            let body = "@Ada review this"
+            let draft = Draft(roomID: room.id, body: body, updatedAt: Date(timeIntervalSince1970: 876))
+            try #require(try await app.coordinator.saveDraft(draft))
+            try await app.coordinator.setParticipant(false, agentID: "ada", roomID: room.id)
+            let changed = try #require(try await app.coordinator.room(room.id))
+            app.model.selection = .room(room.id)
+            await app.model.reloadAll()
+            let view = HostedView(ComposerView(room: changed, quickChat: false), model: app.model)
+            await view.settle()
+            defer { view.close() }
+            let field = try #require(view.views(NSTextView.self).first)
+            try #require(await eventually { field.string == body })
+            if edit {
+                field.insertText(" please", replacementRange: NSRange(location: body.utf16.count, length: 0))
+                try await app.model.flushDraft(room.id)
+            }
+            let expected = edit ? body + " please" : body
+            let saved = try #require(try await app.coordinator.draft(roomID: room.id))
+            try #require(saved.body == expected)
+            field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            await view.settle(0.8)
+            #expect(field.string == expected)
+            #expect(try await app.coordinator.tasks(roomID: room.id).isEmpty)
+            #expect(try await app.coordinator.draft(roomID: room.id) == saved)
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func editingReviewedPlainTextDoesNotAuthorizeNewMembers(quick: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada", "Bo"])
+        do {
+            let room = try await app.room("Check again", agents: ["ada"])
+            try await app.coordinator.setPaused(true, roomID: room.id)
+            app.model.selection = .room(room.id)
+            let view = HostedView(ComposerView(room: room, quickChat: quick), model: app.model)
+            defer { view.close() }
+            await view.settle()
+            let field = try #require(view.views(NSTextView.self).first)
+            field.insertText("Review", replacementRange: NSRange(location: 0, length: 0))
+            try #require(await view.press("Recipients"))
+            await view.settle()
+            field.insertText(".", replacementRange: NSRange(location: 6, length: 0))
+            try #require(field.string == "Review.")
+            // The room snapshot still shows Ada. Dispatch must enforce that inspection.
+            try await app.coordinator.setParticipant(true, agentID: "bo", roomID: room.id)
+            field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            await view.settle(0.8)
+            #expect(try await app.coordinator.tasks(roomID: room.id).isEmpty)
+            #expect(field.string == "Review.")
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
+    @Test(arguments: [false, true])
+    func clearingReviewedDraftForgetsRecipientsInEitherOrder(textFirst: Bool) async throws {
+        let app = try await InterfaceFixture(agents: ["Ada"])
+        do {
+            let room = try await app.room("Clear")
+            app.model.selection = .room(room.id)
+            let file = app.root.appendingPathComponent("note.txt")
+            try Data("Note".utf8).write(to: file)
+            app.model.stageDraft(Draft(roomID: room.id, body: "Review", attachments: [file.path]))
+            let view = HostedView(ComposerView(room: room, quickChat: false), model: app.model)
+            defer { view.close() }
+            await view.settle()
+            let field = try #require(view.views(NSTextView.self).first)
+            try #require(await eventually { field.string == "Review" })
+            try #require(await view.press("Recipients"))
+            await view.settle()
+            let original = try #require(try await app.model.roomDraft(room.id))
+            try #require(app.model.inspectedRecipients(for: original) == ["ada"])
+            func clearText() {
+                field.insertText("", replacementRange: NSRange(location: 0, length: 6))
+            }
+            if textFirst { clearText() }
+            try #require(await view.press("Remove attachment note.txt"))
+            if !textFirst { clearText() }
+            try #require(field.string.isEmpty)
+            field.insertText("Fresh", replacementRange: NSRange(location: 0, length: 0))
+            let fresh = try #require(try await app.model.roomDraft(room.id))
+            #expect(fresh.body == "Fresh" && fresh.attachments.isEmpty)
+            #expect(app.model.inspectedRecipients(for: fresh) == nil)
+        } catch {
+            await app.close()
+            throw error
+        }
+        await app.close()
+    }
+
     @Test func additionalRecipientsRequireReviewAndCannotChangeAfterConfirmation() async throws {
         let app = try await InterfaceFixture(agents: ["Ada", "Bo", "Grace"])
-        let room = try await app.room("Before sending", agents: ["ada", "bo"])
-        try await app.coordinator.setPaused(true, roomID: room.id)
-        let draft = Draft(roomID: room.id, body: "@Ada ask @Bo to review", mentions: ["ada"], updatedAt: Date(timeIntervalSince1970: 456))
-        var confirmed: Set<String>?
-        let preview = RecipientPreview(draft: draft, room: room, model: app.model) { confirmed = $0 }
-        #expect(preview.needsConfirmation)
-        let view = HostedView(preview, model: app.model, size: CGSize(width: 380, height: 580))
-        await view.settle()
-        #expect(await view.press("Send to 2 agents"))
-        view.close()
-        let ids = try #require(confirmed)
-        #expect(ids == ["ada", "bo"])
-        try await app.coordinator.setParticipant(false, agentID: "bo", roomID: room.id)
-        await #expect(throws: ShadowError.self) {
-            try await app.coordinator.sendDraft(draft, attachmentList: "", quickChat: false, expectedRecipients: ids)
+        do {
+            let room = try await app.room("Before sending", agents: ["ada", "bo"])
+            try await app.coordinator.setPaused(true, roomID: room.id)
+            let draft = Draft(roomID: room.id, body: "@Ada ask @Bo to review", mentions: ["ada"], updatedAt: Date(timeIntervalSince1970: 456))
+            var confirmed: Set<String>?
+            let preview = RecipientPreview(draft: draft, room: room, model: app.model) { confirmed = $0 }
+            #expect(preview.needsConfirmation)
+            let view = HostedView(preview, model: app.model, size: CGSize(width: 380, height: 580))
+            defer { view.close() }
+            await view.settle()
+            #expect(await view.press("Send to 2 agents"))
+            let ids = try #require(confirmed)
+            #expect(ids == ["ada", "bo"])
+            try await app.coordinator.setParticipant(false, agentID: "bo", roomID: room.id)
+            await #expect(throws: ShadowError.self) {
+                try await app.coordinator.sendDraft(draft, attachmentList: "", quickChat: false, expectedRecipients: ids)
+            }
+            #expect(try await app.coordinator.tasks(roomID: room.id).isEmpty)
+            #expect(try await app.coordinator.draft(roomID: room.id) == draft)
+            try await app.coordinator.setParticipant(true, agentID: "bo", roomID: room.id)
+            let sent = try await app.coordinator.sendDraft(draft, attachmentList: "", quickChat: false, expectedRecipients: ids)
+            #expect(Set(sent.map(\.ownerAgentID)) == ids)
+        } catch {
+            await app.close()
+            throw error
         }
-        #expect(try await app.coordinator.tasks(roomID: room.id).isEmpty)
-        #expect(try await app.coordinator.draft(roomID: room.id) == draft)
-        try await app.coordinator.setParticipant(true, agentID: "bo", roomID: room.id)
-        let sent = try await app.coordinator.sendDraft(draft, attachmentList: "", quickChat: false, expectedRecipients: ids)
-        #expect(Set(sent.map(\.ownerAgentID)) == ids)
         await app.close()
     }
 

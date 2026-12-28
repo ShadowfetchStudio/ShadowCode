@@ -2,7 +2,7 @@
 
 **On a Mac**, read down to [Earlier desktop workflow](#earlier-desktop-workflow). Almost everything after that heading describes ShadowCode 2.x for Linux and Windows.
 
-### Changes under review in Mac build 3.0.2 (1300)
+### Changes under review in Mac build 3.0.2 (1301)
 
 If ShadowCode reports that a damaged log may hide an Undo, keep the whole data folder together, including the database, its `-wal` file and its `-shm` file. Make a separate copy before restoring a verified backup. If ShadowCode rejects a backup, keep it and try another copy.
 
@@ -46,7 +46,9 @@ In the R28 source preview, a tool that finishes late cannot put its status into 
 
 In the Mac source preview, select a participant or type their full name after `@`. For example, if Alex and Sam are in the room, `@Sam, review @Alex/library` asks Sam alone to respond. A slash or backslash immediately after a name marks a path. A colon or comma still works after a mention. A longer identifier such as `@Sam-pkg`, `@Sam_id` or `@Sam.ext` does not select Sam.
 
-If you pick Sam, then paste text that also mentions Alex, ShadowCode asks you to review **Recipients** before sending. Check the names and whether each agent works locally or online. Choose **Send to 2 agents** to include both or **Cancel** to change the message.
+For new messages in the main composer or Quick Chat, ShadowCode asks you to review **Recipients** if you type or paste multiple recognized names, or if a name in the message adds someone you didn’t pick. Names in quotations count too. During the same app session, if the room changes after you check **Recipients**, ShadowCode asks you to review any new audience before sending the same draft. After relaunch, check plain messages again. When you reopen a saved draft containing @ without a picked agent, ShadowCode asks you to check the list before sending. This also applies to email addresses. Check the names and whether each agent works locally or online. Choose **Send to 2 agents** to include both or **Cancel** to change the message.
+
+**Edit Message** resends the edited message directly. Check every name before saving an edit.
 
 **Without a selected participant or a recognized mention, the message goes to the whole room.** Directing a task does not make it private. A new session can receive earlier messages from the current conversation and its shared history. An ongoing session can miss another agent’s reply.
 

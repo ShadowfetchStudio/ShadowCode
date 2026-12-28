@@ -12,7 +12,8 @@ mkdir "$tools"
 real_git="$(command -v git)"
 real_grep="$(command -v grep)"
 real_shasum="$(command -v shasum)"
-export root server real_git real_grep real_shasum
+real_swift="$(command -v swift)"
+export root server real_git real_grep real_shasum real_swift
 export PATH="$tools:$PATH" FAULT=""
 
 # A valid-looking prefix followed by an error must never count as a successful inspection.
@@ -89,27 +90,36 @@ LLAMA_BUILD="$root/fresh" reject checkout bash "$helper" --clean
     || failed "source drift left an eligible fresh server"
 git -C "$LLAMA_SRC" checkout -q -- LICENSE
 
-# Assemble a tiny app with the actual script, without Swift, signing, or a live destination.
+# Use the real publisher but no Swift build, signing, or live destination.
 repo="$root/app source"
 package="$repo/macos"
 scripts="$package/scripts"
 bin="$root/fixture bin"
 export repo bin
 mkdir -p "$scripts" "$package/Resources/AgentArt" "$package/Sources" "$bin"
-cp "$here/build-app.sh" "$here/build_inputs.py" "$scripts/"
+cp "$here/build-app.sh" "$here/build_inputs.py" "$here/promote.swift" "$scripts/"
 echo license > "$repo/LICENSE"
+echo notice > "$repo/NOTICE"
 echo notices > "$package/THIRD_PARTY_NOTICES.md"
 echo help > "$package/Resources/Help.html"
-echo '@BUNDLE_ID@ @NAME@ @BUILD@' > "$package/Resources/Info.plist.in"
+cat > "$package/Resources/Info.plist.in" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>@BUNDLE_ID@</string>
+<key>CFBundleExecutable</key><string>ShadowCode</string>
+<key>CFBundleVersion</key><string>@BUILD@</string>
+</dict></plist>
+PLIST
 touch "$package/Resources/AgentArt/"{art.svg,art-LICENSE.txt}
 echo program > "$bin/ShadowCode"
 echo watchdog > "$bin/shadowcode-watchdog"
+chmod +x "$bin/ShadowCode" "$bin/shadowcode-watchdog"
 echo '#!/bin/bash' > "$bin/ShadowCodeArtwork"
 echo 'mkdir -p "$1/AppIcon.iconset"' >> "$bin/ShadowCodeArtwork"
 chmod +x "$bin/ShadowCodeArtwork"
 echo '#!/bin/bash' > "$tools/iconutil"
 echo 'touch "$5"' >> "$tools/iconutil"
-for stub in "$scripts/stamp.sh" "$tools/codesign" "$tools/plutil"; do
+for stub in "$scripts/stamp.sh" "$tools/codesign"; do
     printf '#!/bin/bash\nexit 0\n' > "$stub"
 done
 : > "$scripts/runtime_paths.py"
@@ -139,7 +149,7 @@ case "$1" in
     --version)
         echo 'Apple Swift version 0.0-fixture'
         if [[ "$FAULT" == swift ]]; then touch "$root/injected"; exit 1; fi ;;
-    */promote.swift) touch "$root/promoted"; mv "$2" "$3" ;;
+    */promote.swift) touch "$root/promoted"; exec "$real_swift" "$@" ;;
     *) exit 2 ;;
 esac
 STUB
@@ -159,6 +169,7 @@ grep -Fxq 'app=ShadowCode Test build 1' "$receipt"
 grep -Fxq 'uncommitted_changes=no' "$receipt"
 grep -Fxq 'swift=Apple Swift version 0.0-fixture' "$receipt"
 [[ "$(grep -c '^signed_sha256_' "$receipt")" == 3 ]] || failed "missing signed hashes"
+cp "$receipt" "$root/clean.txt"
 mv "$app" "$root/clean.app"
 git -C "$repo" update-index --assume-unchanged LICENSE
 echo changed >> "$repo/LICENSE"
@@ -170,7 +181,18 @@ echo 'extra.svg' >> "$repo/.git/info/exclude"
 echo icon > "$package/Resources/AgentArt/extra.svg"
 "${build[@]}" > "$root/out"
 grep -Fxq 'uncommitted_changes=yes' "$receipt"
-mv "$app" "$root/ignored.app"
+
+# Stop an isolated publisher after the app swap, bypassing catch/defer. Inject
+# the exit in the fixture copy only. The following normal build must recover.
+sed 's/^        try commitReceipt(receipt, target)$/        _exit(73)/' \
+    "$scripts/promote.swift" > "$root/interrupted.swift"
+cp -R "$root/clean.app" "$root/ShadowCode Test.app"
+status=0
+"$real_swift" "$root/interrupted.swift" --build "$root/ShadowCode Test.app" "$app" \
+    "$root/clean.txt" "$receipt" com.shadowfetch.shadowcode.test || status=$?
+[[ "$status" == 73 && ! -e "$receipt" && ! -L "$receipt" ]] || failed "interrupted publication left a receipt"
+diff -r "$root/clean.app" "$app"
+grep -Fxq 'uncommitted_changes=yes' "$root/clean.txt.previous"
 
 echo initial > "$repo/LICENSE"
 echo initial > "$package/Sources/local file.swift"
@@ -182,6 +204,30 @@ grep -Fxq "commit=$expected_head" "$receipt"
 grep -Fxq 'uncommitted_changes=yes' "$receipt"
 cp -R "$app" "$root/previous.app"
 cp "$receipt" "$root/previous.txt"
+# Do not even assemble the app when another build owns the shared root.
+rm -f "$root/verified"
+python3 -B - "$SHADOWCODE_BUILD_ROOT" "${build[@]}" > "$root/out" 2> "$root/errors" <<'PY'
+import fcntl, os, subprocess, sys
+folder = os.open(sys.argv[1], os.O_RDONLY)
+fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+if subprocess.run(sys.argv[2:], timeout=60).returncode != 1:
+    sys.exit("competing build did not refuse shared intermediates")
+PY
+[[ ! -e "$root/verified" ]] && grep -q 'Cannot reserve the build folder' "$root/errors" \
+    || failed "build with overlapping intermediates"
+# Hold the same advisory lock as an active publisher in a different process.
+rm -f "$root/promoted"
+python3 -B - "$dist/.ShadowCode Test.app.lock" "${build[@]}" > "$root/out" 2> "$root/errors" <<'PY'
+import fcntl, subprocess, sys
+with open(sys.argv[1], "r+b") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if subprocess.run(sys.argv[2:], timeout=60).returncode != 1:
+        sys.exit("competing publisher did not refuse the occupied lock")
+PY
+[[ -e "$root/promoted" ]] && grep -q 'Cannot publish app and receipt' "$root/errors" \
+    || failed "competing build did not reach the publisher"
+diff -r "$root/previous.app" "$app"
+cmp "$root/previous.txt" "$receipt"
 for fault in empty partial head inventory shallow count late swift signed edit untracked redirected hidden revision; do
     reject "$fault" "${build[@]}"
     diff -r "$root/previous.app" "$app"

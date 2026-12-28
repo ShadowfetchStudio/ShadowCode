@@ -48,6 +48,66 @@ import Testing
         }
     }
 
+    @Test func searchingForStopDoesNotCancelAnApprovalOrItsQueue() async throws {
+        try await withFixture { app in
+            let current = try await app.room("Work"), target = try await app.room("Stop")
+            let model = app.model, search = PaletteSearch(), coordinator = app.coordinator
+            model.selection = .room(current.id)
+            let first = try #require(try await coordinator.send("EDIT one.txt", roomID: current.id).first)
+            try #require(await eventually { model.pendingApprovals.first?.taskID == first.id })
+            let next = try #require(try await coordinator.send("Queued", roomID: current.id).first)
+            try #require(await eventually { model.roomTasks.contains { $0.id == next.id && $0.state == .queued } })
+
+            var dismissals = 0
+            search.update("Stop", in: model)
+            let request = search.request
+            search.move(1, in: model)
+            search.submit(in: model) { dismissals += 1 }
+            #expect(search.pending && dismissals == 0)
+            await search.load(request, in: model) { _ in throw ShadowError.storage("Read failed") }
+            #expect(search.lookupFailed)
+            search.submit(in: model) { dismissals += 1 }
+            #expect(dismissals == 0)
+            #expect(try await coordinator.store.task(first.id)?.state == .awaitingApproval)
+            #expect(try await coordinator.store.task(next.id)?.state == .queued)
+
+            search.update("Stop!", in: model)
+            search.update("Stop", in: model)
+            search.move(1, in: model)
+            await search.load(search.request, in: model) { try await coordinator.search($0) }
+            #expect(!search.lookupFailed)
+            search.submit(in: model) { dismissals += 1 }
+            #expect(model.selection == .room(target.id) && dismissals == 1)
+            #expect(try await coordinator.store.task(first.id)?.state == .awaitingApproval)
+            #expect(try await coordinator.store.task(next.id)?.state == .queued)
+        }
+    }
+
+    @Test func aDeliberatelySelectedStopCommandStillWorks() async throws {
+        try await withFixture { app in
+            let room = try await app.room("Work")
+            let model = app.model, search = PaletteSearch()
+            model.selection = .room(room.id)
+            for useArrow in [true, false] {
+                let task = try #require(try await app.coordinator.send("HANG", roomID: room.id).first)
+                try #require(await eventually { model.roomTasks.contains { $0.id == task.id && $0.state == .running } })
+                search.update("", in: model)
+                search.update("Stop", in: model)
+                await search.load(search.request, in: model) { try await app.coordinator.search($0) }
+                var dismissed = false
+                if useArrow {
+                    search.move(1, in: model)
+                    search.submit(in: model) { dismissed = true }
+                } else {
+                    let stop = try #require(search.entries(in: model).first { $0.id == "stop" })
+                    search.run(stop, for: search.request) { dismissed = true }
+                }
+                #expect(dismissed)
+                #expect(await eventually { model.roomTasks.contains { $0.id == task.id && $0.state == .cancelled } })
+            }
+        }
+    }
+
     @Test func arrowSelectionAndFeedbackFollowTheCommandAsRowsArrive() async throws {
         try await withFixture { app in
             _ = try await app.room("Show plans")
@@ -182,18 +242,27 @@ import Testing
             let editor = try #require(palette.firstResponder as? NSTextView)
             editor.insertText("Quasar", replacementRange: NSRange(location: NSNotFound, length: 0))
             try #require(await eventually { app.spoken.last?.text == "4 results, Quasar" })
+            var clickedFrame = CGRect.zero
             if click {
                 let row = try #require(await view.elements().first { $0.sheet && ($0.label + $0.value).contains(target.body) })
                 let frame = view.frame(of: row)
                 try #require(!frame.isEmpty)
+                #expect(frame.height >= 24)
+                clickedFrame = frame
                 view.click(CGPoint(x: frame.midX, y: frame.midY), in: palette)
             } else {
                 editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
             }
-            try #require(await eventually {
+            let opened = await eventually {
                 model.selection == .memory && model.memoryWorkspace?.id == target.workspaceID && model.memoriesLoaded
                     && !model.showCommandPalette && view.window.attachedSheet != nil && view.sheetFields.isEmpty
-            })
+            }
+            try #require(opened, """
+                Memory selected=\(model.selection == .memory), project matches=\(model.memoryWorkspace?.id == target.workspaceID),
+                loaded=\(model.memoriesLoaded), search pending=\(model.memorySearchID != nil),
+                palette presented=\(model.showCommandPalette), original sheet=\(view.window.attachedSheet === palette),
+                attached=\(view.window.attachedSheet != nil), fields=\(view.sheetFields.count), row=\(clickedFrame)
+                """)
             let details = await view.elements().filter(\.sheet).map { $0.label + $0.value }.joined(separator: "\n")
             #expect(details.contains(target.body))
             #expect(model.memorySearchID == nil)

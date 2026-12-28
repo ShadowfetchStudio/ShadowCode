@@ -210,6 +210,7 @@ public actor Store {
 
     // A later launch can back up an intermediate format, but it cannot
     // replace the missing copy from before the first successful step.
+    private static let originalBackupKey = "library.upgrade_original_backup"
     static let missingBackupKey = "library.upgrade_backup_missing"
     private var missedBackup = false
 
@@ -249,7 +250,13 @@ public actor Store {
             }
         }
         let created = backup.flatMap { try? LibraryFile.at($0) }
-        do { try Self.migrate(db, missedBackup: missedBackup) } catch {
+        var original: String?
+        do {
+            if version > 0, version < Self.migrations.count {
+                original = try db.query("SELECT value FROM settings WHERE key = ?", [Self.originalBackupKey]).first?.string("value")
+            }
+            try Self.migrate(db, missedBackup: missedBackup, originalBackup: original ?? backup?.lastPathComponent)
+        } catch {
             // Nothing changed, so this copy adds nothing. Repeated failures would push out older copies.
             if let backup, let created, (try? db.userVersion()) == version, Self.managed(backup, created) {
                 unlink(backup.path)
@@ -264,7 +271,7 @@ public actor Store {
             }
             throw error
         }
-        if let backup { Self.pruneBackups(at: url, keeping: backup) }
+        if let backup { Self.pruneBackups(at: url, keeping: backup, original: original, startingSchema: version) }
         // Additions that version 8 builds ignore. They stay outside the numbered
         // migrations, because a higher version would lock those builds out.
         try Self.addOptional(db, "completion_record_deferred", ["completed_approvals": Self.completionTable])
@@ -378,12 +385,14 @@ public actor Store {
 
     static let checkpointDelay = Duration.milliseconds(500)
     var checkpointRunning: Bool { db.idleCheckpoint != nil }
+    // Cancelled turns can resume during the next launch. Reject their writes
+    // before even preparing SQL on the replacement reader.
     private var writerRetired = false
 
     /// A cancelled turn can retain this store after the next launch takes
     /// the library lock. Keep reads available, but end its authority to write.
     func retireWriter(openReader: @Sendable (String) throws -> SQLiteConnection = {
-        try SQLiteConnection(path: $0, readOnly: true)
+        try SQLiteConnection.retiredReader(path: $0)
     }) throws {
         guard !writerRetired else { return }
         try db.execute("PRAGMA query_only = ON")
@@ -434,7 +443,8 @@ public actor Store {
         return db.recordCheckpoint(result) ? .done : .blocked
     }
 
-    static func migrate(_ db: SQLiteConnection, validatingCopy: Bool = false, missedBackup: Bool = false) throws {
+    static func migrate(_ db: SQLiteConnection, validatingCopy: Bool = false, missedBackup: Bool = false,
+                        originalBackup: String? = nil) throws {
         let current = try db.userVersion()
         guard current <= migrations.count else {
             throw ShadowError.storage("This database was made by a newer ShadowCode (schema \(current)). Update ShadowCode to open it.")
@@ -443,6 +453,18 @@ public actor Store {
             try db.transaction {
                 try db.execute(sql, validatingCopy: validatingCopy)
                 try db.execute("PRAGMA user_version = \(index + 1)")
+                // A crash between steps must leave the original copy identifiable
+                // on retry. Only compare this name with already managed siblings.
+                if let originalBackup, index == current, index + 1 < migrations.count {
+                    try db.run("INSERT OR IGNORE INTO settings(key, value) VALUES(?, ?)", [originalBackupKey, originalBackup])
+                    guard try db.query("SELECT value FROM settings WHERE key = ?", [originalBackupKey])
+                        .first?.string("value") == originalBackup else {
+                        throw ShadowError.storage("Couldn’t record the original backup.")
+                    }
+                }
+                if index + 1 == migrations.count, current > 0 {
+                    try db.run("DELETE FROM settings WHERE key = ?", [originalBackupKey])
+                }
                 // Changing the old format without a copy must leave a durable warning.
                 // If recording it fails, the old format must remain usable.
                 if missedBackup, index == current {
@@ -471,7 +493,7 @@ public actor Store {
 
     static func quarantineDatabase(at url: URL, acquire: (URL) throws -> LibraryLock?) throws -> URL {
         // Another copy may have repaired and opened the library since this one failed to.
-        let lock = try LibraryLock.forRepair(url.deletingLastPathComponent(), acquire: acquire)
+        let lock = try LibraryLock.forWriting(url.deletingLastPathComponent(), acquire: acquire)
         defer { withExtendedLifetime(lock) {} }
         let original = try checkStillDamaged(url)
         return try quarantineDatabase(at: url, inspected: original, move: FileManager.default.moveItem(at:to:))
@@ -1693,6 +1715,7 @@ public actor Store {
     }
 
     public func updateMessage(id: String, body: String, complete: Bool) throws {
+        guard !writerRetired else { throw ShadowError.cancelled }
         defer { changes.mark(id) }
         // A delayed checkpoint of streamed text must not undo quit settlement.
         try db.run("UPDATE messages SET body = ?, complete = ? WHERE id = ? AND (complete = 0 OR ?)",
@@ -2024,6 +2047,9 @@ public actor Store {
     func queueRetry(_ task: TaskRecord, originalID: String) throws -> Admission {
         try db.transaction {
             let room = try activeRoom(for: task)
+            guard try participant(task) != nil else {
+                throw ShadowError.conflict("The original agent is no longer in this room. Review participants before retrying.")
+            }
             try clearAttention(taskID: originalID)
             try insertTask(task)
             return admission(room.paused
@@ -2164,6 +2190,7 @@ public actor Store {
     }
 
     public func recordUsage(taskID: String, turns: Int, tokens: Int) throws {
+        guard !writerRetired else { throw ShadowError.cancelled }
         try db.run("UPDATE tasks SET turns_used = ?, tokens_used = ?, updated_at = ? WHERE id = ?", [turns, tokens, Date.now, taskID])
     }
 
@@ -2316,7 +2343,8 @@ public actor Store {
 
     /// An approval that never reached the agent is kept as expired. Returns nil if there was none.
     func expireUnsentApproval(_ id: String) throws -> ApprovalRequest? {
-        try db.transaction {
+        guard !writerRetired else { throw ShadowError.cancelled }
+        return try db.transaction {
             guard var approval = try db.query("SELECT * FROM approvals WHERE id = ?", [id]).first.flatMap(self.approval),
                   approval.state == .approved else { return nil }
             approval.state = .expired

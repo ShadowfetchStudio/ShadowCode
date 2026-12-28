@@ -21,6 +21,15 @@ import Testing
         #expect(EditConflictMerge.threeWay(base: base3, preferred: pref3, secondary: sec3) == "A\nb\nc\nd\nE\n")
     }
 
+    @Test func repeatedAndEmbeddedMentionsPreserveWholeNames() {
+        let agents = ["A", "B", "A @B", "Café"].map {
+            AgentRecord(id: $0, kind: .hermes, name: $0, executablePath: "/bin/true",
+                        modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "")
+        }
+        let body = String(repeating: "@A @B ", count: 5_000) + "@CAFE\u{301}"
+        #expect(Coordinator.addressed(body, mentions: [], agents: agents).map(\.id) == ["A @B", "Café"])
+    }
+
     @Test func addressedIgnoresHyphenatedUnderscoredAndDottedIdentifiers() {
         let claude = AgentRecord(id: "claude", kind: .hermes, name: "Claude", executablePath: "/bin/true",
                                  modelID: nil, state: .connected, lastCheckAt: nil, lastCheckSummary: "")

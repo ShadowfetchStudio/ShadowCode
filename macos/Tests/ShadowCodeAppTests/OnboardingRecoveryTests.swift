@@ -338,7 +338,12 @@ import Testing
         try #require(await eventually { view.window.attachedSheet == nil })
         try #require(await eventually { if case .failed = setup.states["grok"] { true } else { false } })
         #expect(await account.prompts.count == 1)
+        let model = ModelCatalog.qwen3_4b
+        app.downloads[model.id] = DownloadProgress(modelID: model.id, phase: .downloading, received: 1, total: model.sizeBytes)
         setup.next()
+        let mixed = await ScreenText.of(OnboardingView(onboarding: setup), model: app)
+        #expect(mixed.contains("connection check failed for Grok") && mixed.contains("Wait here for Hermes"))
+        app.downloads[model.id]?.phase = .installed
         try await SetupScreensTests().installStandIn(app)
         try #require(await eventually { if case .failed = setup.states["hermes"] { true } else { false } })
         setup.modelsChanged()

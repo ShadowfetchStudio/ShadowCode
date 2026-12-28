@@ -65,8 +65,10 @@ has its own gateway key, and the model server gets a new random key at each laun
 **Keys and stored data.** Agent keys, the Grok Bot key and the T3 Code sign-in are in your
 login Keychain, in items named "ShadowCode: …". Rooms, messages, approvals and memory are
 in a database in `~/Library/Application Support/ShadowCode/`, which only your account can
-open. Up to three earlier copies can be beside it. None of them is encrypted by ShadowCode, so
-use FileVault. Known patterns for
+open. ShadowCode normally keeps three automatic copies alongside it. Older formats or
+interrupted upgrades can leave additional copies to protect a possible original. Include
+all of them when backing up or removing your data. ShadowCode does not encrypt these
+files. Use FileVault. Known patterns for
 keys and tokens are removed from logs, Activity and diagnostics. Pattern matching can miss
 a secret, so read a diagnostics file before you share it.
 
@@ -75,8 +77,7 @@ the grant from T3 Code ends. Disconnect requests revocation and clears the activ
 cleanup warning and revoke access in T3 Code if requested. Pre-upgrade copies can
 retain data from that connection.
 
-**The download.** The Mac app has a development signature and is not notarized by
-Apple. Check it against its `.sha256` file as described in the
+**The download.** The public Mac release 3.0.2 build 1249 has a Developer ID signature and a stapled Apple notarization ticket. Local test builds are not notarized and should not be distributed. Check the release ZIP against its `.sha256` file as described in the
 [README](README.md#install-on-a-mac). A checksum finds a damaged file. It does not prove
 who published it.
 

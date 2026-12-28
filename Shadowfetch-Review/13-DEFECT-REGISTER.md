@@ -1,3 +1,9 @@
+## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
+
+EVO-01 (P1, reliability) tracks next-launch WAL failure. EVO-02 (P1, recipient privacy) covers the changed audience after a plain edit. EVO-03 (P2, installation) covers loss of rollback on launch during installation. EVO-04 (P1, QA) covers detached mention rendering in the test host. EVO-05 (P2, documentation) tracks stale distribution and permission guidance. EVO-06 (P2, distribution) covers the missing project NOTICE. EVO-07 (P2, usability) covers an incorrect participant error on overlong input. EVO-08 (P3, accessibility) covers inaccurate retry status. These supplement the historical register. EVO-09 (P2, navigation) covers the repeated failure to open the clicked memory result. Both styles passed after changing the result button. EVO-10 (P2, performance) covers the repeated long-reply budget failure. Both final suites and three isolated checks passed after URL handling moved to the group boundary. No formal release closure is implied. Their evidence and correction limits are in the verification record.
+
+---
+
 ## Supplemental verification · No release closures
 
 Independent checker check1300_detail verified the second-root regression at ConversationWindowTests.swift 59–73 passed. The public groups can retain the first adjacent window per visible root beyond the 50,000-slot body budget. Further windows may require internal labels. SQL still ranks all relevant versions. Measure memory for many roots before claiming a performance improvement.

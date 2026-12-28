@@ -7,6 +7,16 @@ root="$(cd "$(mktemp -d "${TMPDIR:?}/shadowcode-build-test.XXXXXXXX")" && pwd -P
 trap 'rm -rf "$root"' EXIT
 failed() { echo "test_build: $*" >&2; exit 1; }
 
+# Distribution cannot silently fall back to a development or ad hoc signature.
+for invalid in "" "-" "Apple Development: Fixture"; do
+    if SIGNING_IDENTITY="$invalid" "$here/build-app.sh" --distribution > "$root/distribution" 2>&1; then
+        failed "accepted non-distribution identity"
+    fi
+    grep -q 'requires the full Developer ID' "$root/distribution" || failed "wrong refusal"
+done
+valid="Developer ID Application: Fixture"
+[[ "$(SIGNING_IDENTITY="$valid" "$here/signing-identity.sh" --distribution)" == "$valid" ]] || failed "distribution identity changed"
+
 # A misspelled test option must stop before selecting a production identity or building.
 for option in --tset --test; do
     flags=("$option")
@@ -138,7 +148,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
-cp "$here/../THIRD_PARTY_NOTICES.md" "$licenses/"
+cp "$here/../THIRD_PARTY_NOTICES.md" "$here/../../NOTICE" "$licenses/"
 for name in ShadowCode-LICENSE.txt $(grep -oE '\| `[A-Za-z0-9._-]+-LICENSE\.txt` \|$' "$licenses/THIRD_PARTY_NOTICES.md" | grep -oE '[A-Za-z0-9._-]+-LICENSE\.txt'); do
     echo text > "$licenses/$name"
 done
@@ -151,6 +161,13 @@ for file in "$(dirname "$server")/../licenses/"*; do
 done
 check || failed "a complete fixture app was refused: $(tail -1 "$root/log")"
 
+if "$here/check-distribution.sh" "$app" > "$root/dist-check" 2>&1; then failed "accepted ad hoc distribution"; fi
+grep -q 'Developer ID' "$root/dist-check" || failed "unexpected ad hoc refusal"
+: > "$licenses/NOTICE"
+if check; then failed "an empty project notice was accepted"; fi
+rm "$licenses/NOTICE"
+if check; then failed "a missing project notice was accepted"; fi
+cp "$here/../../NOTICE" "$licenses/"
 : > "$licenses/cpp-httplib-LICENSE.txt"
 if check; then failed "an empty license text was accepted"; fi
 rm "$licenses/cpp-httplib-LICENSE.txt"

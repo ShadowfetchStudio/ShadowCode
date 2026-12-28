@@ -76,11 +76,19 @@ extension Store {
             && (try? LibraryRepair.files(url)) == ["": file]
     }
 
-    static func pruneBackups(at url: URL, keeping copy: URL) {
+    static func pruneBackups(at url: URL, keeping copy: URL, original: String? = nil, startingSchema: Int? = nil) {
         let owned = backups(of: url).filter { managed($0.url, $0.file) }
         guard owned.contains(where: { $0.url == copy }) else { return }
         // A clock correction can put the new copy before older ones in wall time.
-        for old in owned.filter({ $0.url != copy }).dropFirst(backupsKept - 1) {
+        // A retry after an intermediate schema commit must also retain the
+        // pre-upgrade copy, even if unrelated copies have later timestamps.
+        // An older app may have stopped between steps without recording a
+        // name. Keep every possible original if we cannot distinguish them.
+        let firstSchema = owned.first { $0.url.lastPathComponent == original }?.schema ?? startingSchema
+        let remaining = owned.filter { item in
+            item.url != copy && item.url.lastPathComponent != original && item.schema >= (firstSchema ?? 0)
+        }
+        for old in remaining.dropFirst(max(0, backupsKept - (owned.count - remaining.count))) {
             guard managed(old.url, old.file) else { continue }
             unlink(old.url.path)
         }
@@ -88,7 +96,7 @@ extension Store {
 
     /// Migration callers delay rotation until the format change commits.
     static func backUp(_ db: SQLiteConnection, at url: URL, freeSpace: (URL) -> Int64 = freeSpace,
-                       prune: Bool = true) throws -> URL {
+                       prune: Bool = true, now: () -> Date = { .now }) throws -> URL {
         let folder = url.deletingLastPathComponent(), manager = FileManager.default
         let prefix = url.lastPathComponent + ".partial-"
         for name in try manager.contentsOfDirectory(atPath: folder.path) where name.hasPrefix(prefix) {
@@ -111,7 +119,7 @@ extension Store {
         try verify(partial, schema: schema)
         let value = try created.fingerprint(at: partial)
         guard try LibraryRepair.files(partial) == ["": created] else { throw LibraryRepair.changed }
-        let copy = folder.appendingPathComponent("\(url.lastPathComponent).backup-v\(schema)-\(stamp.string(from: .now))")
+        let copy = folder.appendingPathComponent("\(url.lastPathComponent).backup-v\(schema)-\(stamp.string(from: now()))")
         // moveItem never replaces a file.
         try manager.moveItem(at: partial, to: copy)
         removexattr(copy.path, partialMarker, XATTR_NOFOLLOW)
@@ -232,7 +240,7 @@ extension Store {
                               acquire: (URL) throws -> LibraryLock? = { try LibraryLock.take($0) },
                               move: (URL, URL) throws -> Void) throws -> URL {
         // Another copy may have repaired and opened the library since this one failed to.
-        let lock = try LibraryLock.forRepair(url.deletingLastPathComponent(), acquire: acquire)
+        let lock = try LibraryLock.forWriting(url.deletingLastPathComponent(), acquire: acquire)
         defer { withExtendedLifetime(lock) {} }
         try LibraryRepair.check(url)
         guard backups(of: url).contains(backup) else {

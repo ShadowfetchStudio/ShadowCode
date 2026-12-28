@@ -539,6 +539,7 @@ struct TaskCard: View {
     @Environment(AppModel.self) private var model
     let task: TaskRecord
     @State private var expanded = false
+    @State private var pendingRetry: RepeatRequest?
 
     var body: some View {
         DisclosureGroup(isExpanded: $expanded) {
@@ -551,7 +552,7 @@ struct TaskCard: View {
                 HStack {
                     if model.onOtherVersion(task) { OpenTaskVersionButton(task: task) }
                     else if task.state == .paused { Button("Resume") { model.resume(task) } }
-                    else if task.state.isTerminal { Button("Retry") { model.retry(task) } }
+                    else if task.state.isTerminal { RepeatRequestButton(request: .retry(task), pending: $pendingRetry) }
                     if !task.state.isTerminal { Button("Stop") { model.stop(task) } }
                 }
                 .controlSize(.small)
@@ -564,6 +565,7 @@ struct TaskCard: View {
                 Text(task.objective).lineLimit(2).font(.callout)
             }
         }
+        .confirmGrokBotRepeat($pendingRetry, model: model)
     }
 }
 
@@ -631,7 +633,7 @@ struct PermissionsSection: View {
             if let workspace = model.workspaces.first(where: { $0.id == room.workspaceID }) {
                 Label(workspace.rootPath, systemImage: "folder").font(.caption).lineLimit(2).truncationMode(.middle)
             }
-            Text("Agents with a local model ask before they edit a file, and edits outside the project folder are refused. Most agents can't run commands unless you allow them. \(AgentKind.hermes.commandRule)")
+            Text("\(PermissionSettings.fileEditScope) Most agents can't run commands unless you allow them. \(AgentKind.hermes.commandRule)")
                 .font(.caption).foregroundStyle(.hintInk)
             SettingsLink { Text("Agent Permissions…") }.controlSize(.small)
         }

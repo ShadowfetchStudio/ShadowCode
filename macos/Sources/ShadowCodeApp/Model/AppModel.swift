@@ -132,6 +132,8 @@ public final class AppModel {
             // Menus and Stop observe only whether the room has work they can act on.
             let active = roomTasks.contains { $0.state.isActive || $0.state == .queued }
             if activeTaskInRoom != active { activeTaskInRoom = active }
+            let retried = Self.retryOrigins(in: roomTasks)
+            if roomRetries != retried { roomRetries = retried }
             originalTasksByCorrelation = Dictionary(grouping: roomTasks.lazy.filter { $0.revisionOf == nil },
                                                     by: \.correlationID)
         }
@@ -140,6 +142,37 @@ public final class AppModel {
     // the number of active agents. A queued turn changes neither value.
     private(set) var taskByID: [String: TaskRecord] = [:]
     private(set) var replyIssues: [String: Store.ReplyIssue] = [:]
+    // Activity and the selected room have separate history limits. Match
+    // Store.existingRetry even when another room fills global history.
+    private struct RetryOrigin: Hashable {
+        let id, branch, room, correlation, owner: String
+
+        init(_ task: TaskRecord, id: String) {
+            self.id = id
+            branch = task.branchID
+            room = task.roomID
+            correlation = task.correlationID
+            owner = task.ownerAgentID
+        }
+    }
+    private var globalRetries: Set<RetryOrigin> = []
+    private var roomRetries: Set<RetryOrigin> = []
+
+    func wasRetried(_ task: TaskRecord) -> Bool {
+        let key = RetryOrigin(task, id: task.id)
+        return globalRetries.contains(key) || roomRetries.contains(key)
+    }
+
+    private static func retryOrigins(in tasks: [TaskRecord]) -> Set<RetryOrigin> {
+        var result = Set<RetryOrigin>()
+        for attempt in tasks where !attempt.dependencies.isEmpty && attempt.state != .failed && attempt.state != .cancelled {
+            for id in attempt.dependencies where id != attempt.id {
+                result.insert(RetryOrigin(attempt, id: id))
+            }
+        }
+        return result
+    }
+
     public var allTasks: [TaskRecord] = [] {
         didSet {
             #if SHADOWCODE_ROOM_PROBE
@@ -147,6 +180,8 @@ public final class AppModel {
             defer { RoomTrace.mark("taskPublish.end", count: allTasks.count) }
             #endif
             taskByID = Dictionary(allTasks.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let retried = Self.retryOrigins(in: allTasks)
+            if globalRetries != retried { globalRetries = retried }
             let attention = allTasks.filter(\.needsAttention)
             if attentionTasks != attention { attentionTasks = attention }
             let running = Set(allTasks.lazy.filter { $0.state == .running }.map(\.ownerAgentID)).count
@@ -1176,6 +1211,20 @@ public final class AppModel {
     // arrive, before the delayed autosave runs. Typing must not redraw the room.
     @ObservationIgnored private var pendingDrafts: [String: Draft] = [:]
 
+    // Keep the audience of an inspected draft across room switches during
+    // this session. Store only IDs and the exact SQLite revision, never text.
+    @ObservationIgnored private var inspectedDrafts: [String: (revision: Double, ids: Set<String>)] = [:]
+
+    func rememberRecipients(_ ids: Set<String>, for draft: Draft) {
+        inspectedDrafts[draft.roomID] = (draft.updatedAt.timeIntervalSince1970, ids)
+    }
+
+    func inspectedRecipients(for draft: Draft) -> Set<String>? {
+        guard let saved = inspectedDrafts[draft.roomID],
+              saved.revision == draft.updatedAt.timeIntervalSince1970 else { return nil }
+        return saved.ids
+    }
+
     @ObservationIgnored private var lastDraftTime: Double = 0
 
     /// Order keystrokes even across a wall-clock correction. Advance the exact
@@ -1186,6 +1235,7 @@ public final class AppModel {
         lastDraftTime = max(lastDraftTime.nextUp, input.updatedAt.timeIntervalSince1970)
         draft.updatedAt = Date(timeIntervalSince1970: lastDraftTime)
         pendingDrafts[draft.roomID] = draft
+        inspectedDrafts[draft.roomID] = nil
         return draft.updatedAt
     }
 
@@ -1281,6 +1331,7 @@ public final class AppModel {
             }
             try await coordinator.sendDraft(draft, attachmentList: attachmentList, quickChat: quickChat,
                                             expectedRecipients: expectedRecipients)
+            if !quickChat, inspectedRecipients(for: draft) != nil { inspectedDrafts[draft.roomID] = nil }
             if quickChat { await loadQuickChat() }
             else if let staged = pendingDrafts[draft.roomID], staged.updatedAt <= draft.updatedAt {
                 pendingDrafts[draft.roomID] = nil

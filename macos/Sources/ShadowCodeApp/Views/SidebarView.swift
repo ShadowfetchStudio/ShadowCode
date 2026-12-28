@@ -171,8 +171,8 @@ struct SidebarFooter: View {
     var body: some View {
         let status = model.statusLine
         VStack(alignment: .leading, spacing: 6) {
-            SettingsLink { Label("Settings", systemImage: "gearshape") }
-                .buttonStyle(.borderless)
+            SettingsLink { Label("Settings", systemImage: "gearshape").foregroundStyle(.linkInk) }
+                .buttonStyle(.plain)
                 .help("Settings (⌘,)")
             Button {
                 model.selection = model.inboxCount == 0 ? .models : .inbox

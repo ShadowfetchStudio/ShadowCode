@@ -1,6 +1,17 @@
 # Changelog
 
-## 3.0.2 build 1300 — Unreleased review branch
+## 3.0.2 build 1301 — Unreleased Mac candidate
+
+- Check the audience again if a reviewed draft would reach different agents, including after editing a plain message. Quick Chat uses the same check. Review pasted names and restored mentions before sending.
+- Keep the last streamed reply when quitting during approval. A retired session rejects late writes and the next launch can reclaim the library. Drives without exclusive locking are refused.
+- Preserve original upgrade backups and show recovery guidance when setup or an agent download fails. The command palette requires deliberate selection before stopping work.
+- Improve light appearance contrast and reduce repeated mention lookup time in long messages.
+- Avoid refreshing link handling for unchanged sections of a long streaming reply.
+- Enlarge command palette click targets, explain overlong messages in Recipients and distinguish retry status for assistive technology.
+- Include the project notice and verify the signing team, hardened runtime and secure timestamp on distribution builds.
+- Verify staged binaries against the receipt, serialize concurrent installs and preserve the previous rollback copy if the app starts during preparation or activation fails.
+
+## 3.0.2 build 1300 — Earlier review build
 
 - Room drafts save text and file references together. Recipients lets you check who will reply before you send. Setup asks before sending a Grok test message.
 - Check the warning if a library update could not save a recovery copy. Deleting a room explains when Undo ends and which work stays cancelled. The agent list identifies incomplete cleanup.

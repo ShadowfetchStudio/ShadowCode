@@ -108,7 +108,16 @@ import Testing
         #expect(profile.contains("Read only cannot limit what Grok Bot does in its own app"))
         #expect(!profile.contains("Every request to change something is denied"))
         let settings = await ScreenText.of(PermissionSettings(), model: model)
-        #expect(settings.contains("Commands and external tools can change files elsewhere"))
+        let warning = "Commands and external tools can change files elsewhere"
+        #expect(settings.contains(warning))
+        for allow in [false, true] {
+            let step = AgentPermissionChoices(kind: .hermes, autonomy: .constant(.supervised), allowCommands: .constant(allow))
+            #expect(await ScreenText.of(step, model: model).contains(warning))
+        }
+        model.openProject(model.coordinator.home.appendingPathComponent("project"))
+        try #require(await eventually { model.currentRoom != nil })
+        let inspector = PermissionsSection(room: try #require(model.currentRoom))
+        #expect(await ScreenText.of(inspector, model: model).contains(warning))
         await model.shutdown()
     }
 
@@ -132,7 +141,11 @@ import Testing
                 let hosted = HostedView(OnboardingView(onboarding: setup), model: model, size: size, dark: dark)
                 defer { hosted.close() }
                 await hosted.settle()
-                try SnapshotTests.verifySetupFooter(in: hosted.hosting, window: hosted.window)
+                try SnapshotTests.verifySetupFooter(in: hosted.hosting, window: hosted.window, height: model.sheetHeight(680))
+                setup.next()
+                await hosted.settle()
+                try SnapshotTests.verifySetupFooter(in: hosted.hosting, window: hosted.window, height: model.sheetHeight(680))
+                setup.back()
             }
         } catch {
             await model.shutdown()

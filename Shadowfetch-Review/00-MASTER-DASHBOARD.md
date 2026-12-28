@@ -1,3 +1,9 @@
+## [Build 1301 · Evolution 20×20](22-EVOLUTION.md)
+
+Phase 6 verification on Mac 3.0.2 build 1301. The earlier L source review scored 68.85 with chair 63. No new package votes. Verification incomplete. Local core passed 865 with 31 skips. Each final UI style passed 373 with six skips. A prior concurrent performance failure is retained. Ten local corrections await release qualification. No certified streak or eight-hour receipt. See the linked report for baseline, failures, independent checks and outstanding release criteria.
+
+---
+
 # ShadowCode 3.0.2 · Build 1300 local review · 27 December 2026
 
 **VERIFICATION INCOMPLETE.** Phase 5 corrections and Phase 6 local checks, after eleven independent Round 1 reviews and eleven challenges on 1299. The [initial and last recorded individual scores](17-BEFORE-AFTER-SCORES.md) are 70, 79, 75, 62, 77, 76, 77, 71, 70, 70 and chair 67. Weighted baseline 72.95/100. Build 1300 has no new score or release approval.

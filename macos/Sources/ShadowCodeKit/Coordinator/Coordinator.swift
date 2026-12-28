@@ -155,7 +155,7 @@ public actor Coordinator {
                 adapters: [AgentKind: any AgentAdapter]? = nil, actionToolbox: ActionToolbox = ActionToolbox(),
                 locksLibrary: Bool = false) throws {
         // Before anything in the library is read or written.
-        libraryLock = locksLibrary ? try LibraryLock.take(paths.root) : nil
+        libraryLock = locksLibrary ? try LibraryLock.forWriting(paths.root) : nil
         try paths.prepare()
         self.paths = paths
         self.home = home
@@ -1262,7 +1262,9 @@ public actor Coordinator {
         guard text.contains("@") else {
             return mentions.isEmpty ? [] : agents.filter { mentions.contains($0.id) }
         }
-        var claimed: [Range<String.Index>] = []
+        // Bound overlap checks by the matched text. Comparing the next
+        // mention to every earlier range stalls large pasted messages.
+        var claimed = Set<String.Index>()
         var typed = Set<String>()
         for agent in agents.sorted(by: { $0.name.count > $1.name.count }) {
             var search = text.startIndex..<text.endIndex
@@ -1276,8 +1278,8 @@ public actor Coordinator {
                     let before = text[text.index(before: range.lowerBound)]
                     startsName = before.isWhitespace || "([{<,;:‘“'\"".contains(before)
                 }
-                if startsName && wholeName && !claimed.contains(where: { $0.overlaps(range) }) {
-                    claimed.append(range)
+                if startsName && wholeName && claimed.isDisjoint(with: text[range].indices) {
+                    claimed.formUnion(text[range].indices)
                     // Claim the entire prefix so a shorter agent name cannot win either,
                     // and ignore scoped paths or compound identifiers (@name/path, @name-pkg, @name_id, @name.ext).
                     let continuesToken: Bool

@@ -486,12 +486,17 @@ struct FirstRoomStep: View {
         guard !unconnected.isEmpty else { return nil }
         let names = unconnected.map(\.name).formatted()
         let failed = unconnected.filter { if case .failed = onboarding.states[$0.id] { true } else { false } }
-        if !failed.isEmpty {
-            return "The connection check failed for \(failed.map(\.name).formatted()). Go back to retry, or open the room without \(names)."
-        }
         let waiting = unconnected.filter { onboarding.states[$0.id] == .needsModel }
+        var advice: [String] = []
+        if !failed.isEmpty {
+            advice.append("The connection check failed for \(failed.map(\.name).formatted()). Go back to retry.")
+        }
         if !waiting.isEmpty, app.downloads.values.contains(where: \.isUnderWay) {
-            return "Wait here for \(waiting.map(\.name).formatted()) to connect after the download, or open the room without \(names)."
+            advice.append("Wait here for \(waiting.map(\.name).formatted()) to connect after the download.")
+        }
+        if !advice.isEmpty {
+            advice.append("You can also open the room without \(names).")
+            return advice.joined(separator: " ")
         }
         return "Go back to review or retry connections, or open the room without \(names)."
     }

@@ -149,6 +149,7 @@ struct OpenTaskVersionButton: View {
 /// A task with its agent, room, real state, agent-reported progress and what you can do.
 struct ActivityTaskRow: View {
     @Environment(AppModel.self) private var model
+    @State private var pendingRetry: RepeatRequest?
     let task: TaskRecord
 
     var agentName: String { model.agent(task.ownerAgentID)?.name ?? "Removed agent" }
@@ -179,6 +180,7 @@ struct ActivityTaskRow: View {
         }
         .padding(.vertical, 4)
         .contextMenu { contextActions }
+        .confirmGrokBotRepeat($pendingRetry, model: model)
     }
 
     @ViewBuilder
@@ -219,7 +221,7 @@ struct ActivityTaskRow: View {
                 case .running, .awaitingApproval:
                     Button("Stop") { model.stop(task) }
                 case .failed, .cancelled:
-                    if !elsewhere { Button("Retry") { model.retry(task) } }
+                    if !elsewhere { RepeatRequestButton(request: .retry(task), pending: $pendingRetry) }
                     if task.needsAttention { Button("Dismiss") { model.dismissAttention(task) } }
                 case .succeeded:
                     EmptyView()

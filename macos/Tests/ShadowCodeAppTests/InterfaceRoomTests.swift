@@ -854,7 +854,7 @@ import Testing
     @Test func groupedCodeRespectsTheLongCodeStyleBoundary() {
         func group(_ body: String, growing: Bool = false) -> MarkdownGroup {
             MarkdownGroup(blocks: [MarkdownBlockView(block: .code("swift", body, closed: false),
-                                                      growing: growing, longCodeIsPlain: true)])
+                                                      growing: growing, longCodeIsPlain: true)], linkNotice: .constant(nil))
         }
         // Equal Swift strings can cross the UTF-8 byte limit in different forms.
         let short = String(repeating: "\u{e9}", count: 3_000)
